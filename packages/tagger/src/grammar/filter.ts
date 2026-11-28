@@ -1736,7 +1736,11 @@ function post(c: Cursor, r: Reading): boolean | null {
     if (nominal(c, x) === true && c.done) {
       const types = x.groups.flatMap((g) => g.types), subs = x.groups.flatMap((g) => g.subtypes);
       if (types.length && !subs.length && r.groups.length === 1 && !r.groups[0]!.types.some((t) => (CARD_TYPES as readonly string[]).includes(t))) {
-        r.groups[0]!.types.push(...types); return true;
+        // ONE group is a compound noun and joins the head ("if it's an artifact creature"); an OR-list of alternatives ("if it's an artifact, creature, or land") stays its alternatives, as the "that's a ..." clause below keeps them (#1822 review): flattened they read as a three-way AND.
+        if (x.groups.length === 1) { r.groups[0]!.types.push(...types); return true; }
+        const head = r.groups[0]!;
+        r.groups = x.groups.map((g, i) => ({ ...g, types: i === 0 ? [...head.types, ...g.types] : g.types, adj: i === 0 ? [...head.adj, ...g.adj] : g.adj, from: undefined }));
+        return true;
       }
     }
     c.i = save; return null;

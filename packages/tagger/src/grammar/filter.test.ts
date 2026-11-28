@@ -526,3 +526,17 @@ test("'from that player's graveyard' is a graveyard, whose the filter does not n
     .toEqual(parse("a creature card from a graveyard that was put there from their library this turn"));
   expect(parse("a creature card from that player's graveyard")).toMatchObject({ type: "creature", fromZone: "graveyard" });
 });
+
+// #1822 (and its review): a compound of THREE card types is all three, but an OR-list is never a conjunction.
+test("a compound noun of three card types is all three (Hammer of Purphoros's Golem), of two is both, and an OR-list names no conjunction", () => {
+  expect(parse("enchantment artifact creature token")).toMatchObject({ allTypes: ["enchantment", "artifact", "creature"], token: true });
+  expect(parse("artifact creature land")).toMatchObject({ allTypes: ["artifact", "creature", "land"] });
+  expect(parse("artifact creature spells")).toMatchObject({ allTypes: ["artifact", "creature"] });
+  expect(parse("target artifact, creature, or land")).not.toHaveProperty("allTypes");
+});
+
+test("'target permanent if it's an artifact, creature, or land' is an OR, not a three-way AND", () => {
+  expect(parse("target permanent if it's an artifact, creature, or land")).not.toHaveProperty("allTypes");
+  // a single-group condition still narrows the head: the permanent that is a creature
+  expect(parse("target permanent if it's a creature")).toMatchObject({ type: expect.anything(), scope: "target" });
+});
