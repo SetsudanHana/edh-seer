@@ -75,6 +75,7 @@ const TESTED: Record<string, string> = {
   "702.11": "derive.test.ts — hexproof's scoped printed form is `targeting-ban` by spells or abilities your opponents control (Shielding Plax, Canopy Cover, #1423)",
   "702.167a": "derive/craft.test.ts — a craft ability is an activated ability whose cost exiles its materials (#1500)",
   "702.41a": "derive/artifact-cost-1804.test.ts — affinity for artifacts is a static cost reduction per artifact you control (#1804)",
+  "702.183": "matcher/tiered-orphans-1835.test.ts — a Tiered mode line (\"Galian Beast — {0} — 3/2\") is a mode of the spell, not an ability of its own (Vincent's Limit Break, Cloud's Limit Break; #1835)",
   "702.126a": "derive/artifact-cost-1804.test.ts — improvise reads as the same per-artifact cost reduction (#1804)",
   "701.67a": "derive/waterbend-1815.test.ts — a waterbend cost the card pays itself reads as a count of artifacts you control plus creatures you control (#1815)",
   "508.1d": "derive/forced-attack-1334.test.ts — an attack requirement (\"attacks this turn if able\") is no cant: the grammar reads it as the inert `other`, parked unread (#1334)",
