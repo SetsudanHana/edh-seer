@@ -1656,6 +1656,15 @@ function recastsItself(p: DeckCard): boolean {
     || text.includes(`cast ${name.split(",")[0]} from your graveyard`);
 }
 
+/** WHAT LEAVES IS A TOKEN (#1818 review): the token node's OWN leave (`self`, or the trigger's own object: Dragon Spirit's `ref: trigger`), or an emit whose subject is a TOKEN and nothing else a nontoken could be: "sacrifice a token", "destroy target creature token". A subject that also names another creature
+ *  ("another creature or a token": Old Man Willow `other`, Anje, Maid of Dishonor `anyOf`; a token node whose ability sacrifices "another creature": the Demon, Heart-Piercer Manticore) can be a nontoken creature, so it is not gated: those keep their pair. */
+function tokenLeaves(p: DeckCard, e: GameEvent): boolean {
+  const s = e.subject;
+  const tokenProducer = p.isToken === true || p.tags?.characteristics.token === true;
+  if (tokenProducer && (s.self === true || s.ref === "trigger")) return true;
+  return s.token === true && s.other !== true && (s.anyOf?.length ?? 0) === 0;
+}
+
 /** A GRANT WHOSE WHOLE PAYOFF IS RETURNING THE DYING CREATURE ITSELF HEARS NO TOKEN'S DEATH (#1818; CR 704.5d: "If a token is in a zone other than the battlefield, it ceases to exist"). "When this creature dies, return it to the battlefield tapped under its owner's control" (Not Dead After All,
  *  Malakir Rebirth, Infuse with Vitality, Undying Malice ... 19 cards) does nothing when the creature is a token, so a token's death (an Eldrazi Spawn or Scion its maker sacrifices: ~69 makers) is no trigger of it. Read off the granted clause's own words in the consumer's text: every quoted death
  *  grant of the card must be the bare return (with what only acts on the returned creature: its arrival state, a counter on it, "suspect it", a Role "attached to it"). A grant that pays anything else on death keeps its token pairs through that part: Fake Your Own Death ("and you create a Treasure token"),
@@ -2791,7 +2800,7 @@ function eventEdges({ p, c, h, opts, pEvents, reasons, replacementOnly, cAbiliti
       if (!a.trigger) continue;
       if (isReflexiveTrigger(a)) continue;
       // A TOKEN'S DEATH HEARS NO GRANT THAT ONLY RETURNS THE DYING CREATURE (#1818, CR 704.5d): the token node itself, or a maker's emit of its token's death on the card page.
-      if ((e0.verb === "dies" || e0.verb === "leaves" || e0.verb === "exiled") && (p.isToken === true || p.tags?.characteristics.token === true || e0.subject.token === true) && grantReturnsOnlyItself(c, a)) continue;
+      if ((e0.verb === "dies" || e0.verb === "leaves" || e0.verb === "exiled") && tokenLeaves(p, e0) && grantReturnsOnlyItself(c, a)) continue;
       if (a.effect.kind === "proliferate" && notAnOrigin.has(JSON.stringify(e0))) continue;
       for (const rawVerb of a.trigger.verbs) {
         // YOUR OWN ACTION INTO A PUNISHER OF "THAT PLAYER" IS A COST, NOT A PAYOFF (#1591): see `punishesItsActor`.

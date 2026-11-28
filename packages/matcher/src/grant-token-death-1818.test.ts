@@ -29,6 +29,25 @@ test.each(PURE)("%s: a nontoken creature's death still pairs (Prey Upon: your fi
   expect(dies(dc("Prey Upon"), c).length, c).toBeGreaterThan(0);
 });
 
-test("a mixed grant keeps its token pair through the other payoff (Fake Your Own Death's Treasure, Kaya the Inexorable's Spirit)", () => {
-  for (const c of ["Fake Your Own Death", "Kaya the Inexorable"]) expect(dies(spawn(), c).length, `Spawn token -> ${c}`).toBeGreaterThan(0);
+test("a mixed grant keeps its token pair through the other payoff (Fake Your Own Death's Treasure)", () => {
+  expect(dies(spawn(), "Fake Your Own Death").length, "Spawn token -> Fake Your Own Death").toBeGreaterThan(0);
+});
+
+// CEILING case, not a correct-by-design one: Kaya the Inexorable's grant is aimed at a NONTOKEN creature ("up to one target nontoken creature ... gains"), so no token ever carries it and its token pairs are false. They are kept here only because the gate reads the printed grant (it pays
+// a Spirit too); a reader who reads the recipient would drop them, and this expectation would then change.
+test("CEILING (expected to change): Kaya the Inexorable keeps its token pair although its grant never reaches a token", () => {
+  expect(dies(spawn(), "Kaya the Inexorable").length).toBeGreaterThan(0);
+});
+
+// REVIEW: only a token's OWN leave (and a plain "sacrifice a token") is gated. A token or card that makes a player sacrifice ANOTHER creature (the Demon token of Rite of Belzenlok, Old Man Willow's "another creature or a token", Anje's "another creature or a Blood token") can kill a nontoken
+// creature, so it keeps its pair with a pure grant.
+const demon = (): DeckCard => ({ card: { name: "Demon", typeLine: "Token Creature — Demon", oracleText: "", keywords: [], colors: [], manaValue: 0 }, tags: tokens["demon-b3dc62be"]!.tags, isToken: true });
+test.each(PURE)("%s still hears the Demon token that sacrifices another creature", (c) => {
+  expect(dies(demon(), c).length, `Demon token -> ${c}`).toBeGreaterThan(0);
+});
+test.each(PURE)("%s still hears Old Man Willow ('sacrifice another creature or a token')", (c) => {
+  expect(dies(dc("Old Man Willow"), c, { tokensMediate: false }).length, `Old Man Willow -> ${c}`).toBeGreaterThan(0);
+});
+test.each(PURE)("%s still hears Anje, Maid of Dishonor ('sacrifice another creature or a Blood token')", (c) => {
+  expect(dies(dc("Anje, Maid of Dishonor"), c, { tokensMediate: false }).length, `Anje -> ${c}`).toBeGreaterThan(0);
 });
