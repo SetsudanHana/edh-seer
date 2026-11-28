@@ -179,6 +179,8 @@ export function subjectMatches(producer: SubjectFilter, consumer: SubjectFilter,
   // ...and so is a cast COPY of an opponent's card (`copyOf.owner: "opp"`, #1608): the copy is created in the zone the copied card is in (CR 707.12), an opponent's hand or graveyard, or exile (Reversal of Fortune).
   const theirCard = consumer.notFromZone === "hand" && (producer.owner === "opp" || producer.copyOf?.owner === "opp");
   if (consumer.notFromZone !== undefined && !theirCard && (producer.fromZone ?? "hand") === consumer.notFromZone) return false;
+  // A TOKEN IS OWNED BY WHOEVER MADE IT, the player who controls it (#1831): "a creature YOU OWN but don't control" (Jon Irenicus, Shattered One) is never an opponent's token. A producer that states no owner and is a token takes its controller's; a card's owner is not read off its control (it may be yours, taken).
+  if ((consumer.owner === "you" || consumer.owner === "opp") && producer.token === true && producer.owner === undefined && (producer.control === "you" || producer.control === "opp") && producer.control !== consumer.owner) return false;
   // A PLAYER BRANCH ("target player or planeswalker"): met by a player-shaped producer, one that
   // names no type and no subtype.
   if (consumer.player === true && (producer.type !== undefined || producer.subtype !== undefined || producer.anyOf !== undefined)) return false;
