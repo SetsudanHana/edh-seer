@@ -20,3 +20,8 @@ test.each(["Self-Destruct", "Prey Upon", "Prizefight", "Pounce", "Grim Contest"]
 test("a one-sided bite (Rabid Bite) damages nothing of yours: no pair with the death of your creature", () => {
   expect(reasons("Rabid Bite", "Not Dead After All").filter((x) => x.tag.startsWith("dies"))).toEqual([]);
 });
+
+// REVIEW (owner 2026-11-28): a damage redirection kills nothing by itself.
+test("Empyrial Archangel's 'all damage that would be dealt to you is dealt to this creature instead' feeds no death payoff (Blood Artist)", () => {
+  expect(reasons("Empyrial Archangel", "Blood Artist").filter((x) => x.tag.startsWith("dies"))).toEqual([]);
+});

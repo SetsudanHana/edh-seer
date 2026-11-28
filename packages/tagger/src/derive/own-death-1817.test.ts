@@ -37,6 +37,23 @@ describe("the #1734 opponent side is unchanged", () => {
   });
 });
 
+// REVIEW OF #1817 (owner 2026-11-28). A DAMAGE REDIRECTION KILLS NOTHING BY ITSELF: "All damage that would be dealt to you is dealt to this creature instead" (Empyrial Archangel), "The next 1 damage that would be dealt to this creature this turn is dealt to target creature you control instead"
+// (Nomads en-Kor and the en-Kor family) move damage another source deals; they carry no you-side conditional dies. And THE "WOULD DIE ... EXILE IT INSTEAD" RIDER removes only the events its subject names: "that creature" / "the creature an opponent controls" after a fight is the
+// opponent's creature (the you side keeps its fill: Mawloc, Unnatural Aggression, Faunsbane Troll), "a creature dealt damage this way" is every creature (Anger of the Gods).
+describe("a redirection carries no death of yours; the exile rider is scoped to its subject", () => {
+  test.each(["Empyrial Archangel", "Nomads en-Kor"])("%s: no dies at control you, no self dies", (name) => {
+    expect(yours(name), name).toEqual([]);
+    expect(dies(name).filter((e) => e.subject.self === true), name).toEqual([]);
+  });
+  test.each(["Mawloc", "Unnatural Aggression", "Faunsbane Troll"])("%s: a rider on 'that creature' / 'the creature an opponent controls' keeps your conditional dies and silences the opponent's", (name) => {
+    expect(yours(name).filter((e) => e.conditional === true).length, name).toBeGreaterThan(0);
+    expect(opp(name).filter((e) => e.conditional === true), name).toEqual([]);
+  });
+  test("Anger of the Gods ('a creature dealt damage this way would die'): silent on every side", () => {
+    expect(dies("Anger of the Gods")).toEqual([]);
+  });
+});
+
 describe("what stays silent", () => {
   test("a one-sided bite takes no damage on your side: Rabid Bite gains no dies at control you", () => {
     expect(String(F["Rabid Bite"]!.source.oracleText)).toBe("Target creature you control deals damage equal to its power to target creature you don't control.");
