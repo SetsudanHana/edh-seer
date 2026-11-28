@@ -2261,7 +2261,7 @@ function lower(r: Reading): SubjectFilter | null {
   if (umbrella) out.umbrella = umbrella;
   // A compound noun: two concrete card types in ONE group, in the order printed.
   const compound = r.groups.map((g) => [...new Set(g.types.filter((t) => (CARD_TYPES as readonly string[]).includes(t)))]).find((ts) => ts.length >= 2);
-  if (compound) out.allTypes = compound.slice(0, 2);
+  if (compound) out.allTypes = compound.slice(0, 3);
   if (subtypes.length) out.subtype = subtypes.length === 1 ? subtypes[0] : subtypes;
   if (r.notSubtypes.length) out.notSubtype = r.notSubtypes;
   // A CROSS-SLOT OR: one alternative names only a type, another only a subtype. The outer subject
@@ -2284,7 +2284,7 @@ function lower(r: Reading): SubjectFilter | null {
       } else if (g.types.length > 0) {
         branches.push({
           type: lowerTypes(g.types, []).type!,
-          ...(cmp.length >= 2 ? { allTypes: cmp.slice(0, 2) } : {}),
+          ...(cmp.length >= 2 ? { allTypes: cmp.slice(0, 3) } : {}),
           ...(g.subtypes.length ? { subtype: g.subtypes.length === 1 ? g.subtypes[0] : g.subtypes } : {}),
         });
       }

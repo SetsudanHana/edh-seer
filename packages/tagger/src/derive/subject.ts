@@ -160,8 +160,9 @@ function negatedTypes(t: string): { negated: string[]; plural: boolean } {
  *  Only the eight real card types take part. The umbrellas are excluded deliberately: "creature
  *  spell" is a creature, and requiring a card to be both a creature AND a `spell` would fail every
  *  producer, since a creature's expanded type set contains `creature` and not `spell`. */
+// A RUN OF TWO OR THREE card types ("enchantment artifact creature": Hammer of Purphoros's Golem, #1822); the third is optional so the match stays linear.
 const COMPOUND_TYPE = new RegExp(
-  `\\b(${CARD_TYPES.join("|")})\\s+(${CARD_TYPES.join("|")})s?\\b`,
+  `\\b(${CARD_TYPES.join("|")})\\s+(${CARD_TYPES.join("|")})(?:\\s+(${CARD_TYPES.join("|")}))?s?\\b`,
   "i",
 );
 
@@ -237,8 +238,8 @@ function copiesNonCreatureTarget(t: string, out: SubjectFilter): boolean {
 function compoundTypes(t: string): string[] | undefined {
   const m = t.match(COMPOUND_TYPE);
   if (!m) return undefined;
-  const pair = [m[1].toLowerCase(), m[2].toLowerCase()];
-  return pair[0] === pair[1] ? undefined : pair;
+  const run = [...new Set([m[1], m[2], m[3]].filter((x): x is string => x !== undefined).map((x) => x.toLowerCase()))];
+  return run.length < 2 ? undefined : run;
 }
 
 /** The concrete card types a group of umbrella nouns denotes TOGETHER — their intersection.
