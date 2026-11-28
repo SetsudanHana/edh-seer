@@ -21,11 +21,12 @@ export function ownSacrificeCost(a: Ability, e: { subject: SubjectFilter; victim
   return OWN_PRINTED.test(oracleText ?? "");
 }
 
-/** THE IMPERATIVE ONLY: "Target permanent's controller sacrifices IT" (Reweave) names a target's permanent and is the polymorph's real outlet, so a third-person "sacrifices it" is not read.
+/** NO SINGULAR THIRD-PERSON "sacrifices it": "Target permanent's controller sacrifices IT" (Reweave) names a target's permanent and is the polymorph's real outlet, so it is not read. The plural third person ("sacrifice them") does match, harmlessly: City in a Bottle ("their controllers sacrifice them") is owner-ruled, and
+ *  Vaevictis Asmadi ("Those players sacrifice those permanents") is no polymorph and had no fodder edges.
  *  A SACRIFICE OF NOTHING BUT THE TOKENS THE CARD MADE ITSELF IS NO OUTLET (#1821, the single-type sibling of #1805). "Create a token that's a copy of another target creature ... Sacrifice IT at the beginning of the next end step" (Saheeli, the Sun's Brilliance; Kiki-Jiki, Mirror Breaker,
  *  Molten Duplication, Harried Dronesmith's Thopter) sacrifices a back-reference, the permanent the card just made, so no outside permanent feeds it. Derive files it as a `sacrifice {control: you, type: creature}` all the same. Read off the printed words, as `ownSacrificeCost` is: the card
  *  sacrifices a pronoun or a "that creature" and prints NO own-cost sacrifice (the activation payment, an additional cost, "you may sacrifice a ...", ...). A card that also has a real outlet is read by it (`ownSacrificeCost`), as #1805 reads a card with both an edict and a cost.
- *  CEILING: card-level, not per sentence; the bare printed "sacrifice a/an ..." forms `OWN_PRINTED` misses (a modal bullet: "- Sacrifice a creature") count as no cost, so such a card with ALSO a pronoun sacrifice would lose its outlet (none in the corpus today). */
+ *  CEILING: the test is CARD-LEVEL, not per sentence. The cards that print a back-reference sacrifice BESIDE a real outlet (a class sacrifice such as "sacrifice a creature" or a cost `ownSacrificeCost` reads: 24 corpus cards, e.g. Tempestra, Dame of Games; Foot Chopper; Gorbag of Minas Morgul) keep the outlet for the whole card, so their back-reference ability keeps a false outlet too. */
 const BACK_REFERENCE_SACRIFICE = /\bsacrifice (?:it|them|that (?:creature|token|permanent|artifact|land)|those (?:creatures|tokens|permanents|lands|artifacts)|the (?:creature|token|permanent))\b/i;
 const CLASS_SACRIFICE = /\bsacrifices? (?:an?|another|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|up to|all|each|half|that many)\b/i;
 export function sacrificesOnlyItsOwnTokens(a: Ability, e: { subject: SubjectFilter; victimMay?: boolean }, oracleText: string | undefined): boolean {

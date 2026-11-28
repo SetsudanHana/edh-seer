@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { deriveCardTags, deriveInputOf } from "@edh-seer/tagger";
 import type { CardTags, ClauseRecord } from "@edh-seer/tagger";
 import { loadHierarchy, pairReasons } from "./index.js";
+import { fodderDemandsOf } from "./partners-core.js";
 import type { DeckCard } from "./types.js";
 import fixtures from "./fixtures/own-token-sacrifice-1821.json" with { type: "json" };
 
@@ -24,4 +25,13 @@ test.each(["Saheeli, the Sun's Brilliance", "Kiki-Jiki, Mirror Breaker", "Molten
 
 test.each(["Ashnod's Altar", "Viscera Seer"])("a real sacrifice outlet (%s) still takes Harried Dronesmith's Thopter as fodder", (c) => {
   expect(fodder("Harried Dronesmith", c, { tokensMediate: false })).toContain("fodder:creature");
+});
+
+// THE CARD PAGE ASKS FOR NOTHING EITHER (`fodderDemandsOf`, the page's demand keys): a card that sacrifices only its own copies demands no fodder, a real outlet still does.
+test.each(["Kiki-Jiki, Mirror Breaker", "Molten Duplication", "Saheeli, the Sun's Brilliance"])("%s demands no fodder key (its sacrifice is its own token copy)", (c) => {
+  expect(fodderDemandsOf(dc(c)).map((k) => k.key), c).toEqual([]);
+});
+test("Viscera Seer still demands fodder|-|creature|-", () => {
+  expect(fodderDemandsOf(dc("Viscera Seer")).map((k) => k.key)).toEqual(["fodder|-|creature|-"]);
+  expect(fodderDemandsOf(dc("Ashnod's Altar")).map((k) => k.key)).toEqual(["fodder|-|creature|-"]);
 });
