@@ -108,7 +108,11 @@ describe("damage at creatures records a conditional fill (#1734)", () => {
   });
   test.each(["Tail Swipe", "Beastie Beatdown", "Cinderheart Giant", "Mega Flare"])("%s: damage at a creature an opponent controls with no scope keeps its stated opponent: an opp fill", (n) => {
     expect(fills(n).length).toBeGreaterThan(0);
-    expect(fills(n).every((e) => e.subject.control === "opp")).toBe(true);
+    expect(fills(n).some((e) => e.subject.control === "opp")).toBe(true);
+    // #1817: a two-way fight (Tail Swipe: "those creatures fight each other") also records the death of the creature YOU control, conditional; a one-sided damage card has no such fill.
+    const others = fills(n).filter((e) => e.subject.control !== "opp");
+    if (n === "Tail Swipe") expect(others.every((e) => e.subject.control === "you" && e.conditional === true)).toBe(true);
+    else expect(others).toEqual([]);
   });
   test("a sure and a conditional reason with one tag and text are one claim: the sure one", () => {
     for (const c of ["Blood Artist", "Massacre Wurm", "Wight of Precinct Six"]) {

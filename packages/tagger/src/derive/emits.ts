@@ -1026,18 +1026,31 @@ function exilesWhatDies(clauseText: string | undefined, cardText: string | undef
  *  (a target, "each creature", "any target") records the `dies` of the creatures it hits, flagged `conditional` so the matcher weighs it below a destroy's. Without it Goblin Bombardment, Siege-Gang Commander,
  *  Devastating Dreams and Rupture never paired with an opponent-death or opponent-graveyard payoff (Massacre Wurm, Wight of Precinct Six).
  *  CONTROL follows the destroy precedent (`REMOVAL_VERBS`, derive.ts): a TARGETED hit with no stated controller is aimed at an opponent's creature (`opp`); a sweep ("each creature") keeps `any`, since it hits your own creatures as a destroy sweep does;
- *  a stated controller is kept, and a creature you control gets no fill. Players, planeswalkers and the card itself get none.
+ *  a stated controller is kept, and a creature you control or the card itself gets the same conditional fill (#1817). Players and planeswalkers get none.
  *  CEILING: the fill is conditional even when the source has deathtouch (CR 702.2b: damage from a deathtouch source destroys any creature it hits), which would make it certain. No deathtouch reader is built; two cards are known under-weighted by it, Undercity Uprising ("Creatures you control gain deathtouch until end of turn. Then target creature you control fights ...") and The Curse of Fenric (chapter III: a Mutant, the 3/3 deathtouch token of chapter I, fights Fenric).
  *  CEILING: damage a creature is later regenerated from or prevented from, or that an indestructible creature survives, is not read; the fill is conditional on the amount alone.
  */
-function damageDeathFill(events: readonly GameEvent[], clauseText: string | undefined, cardText: string | undefined, cardName: string | undefined): GameEvent[] {
+function damageDeathFill(events: readonly GameEvent[], clauseText: string | undefined, cardText: string | undefined, cardName: string | undefined, object?: string): GameEvent[] {
   if (exilesWhatDies(clauseText, cardText, cardName)) return [];
   const out: GameEvent[] = [];
   for (const e of events) {
     const s = e.subject;
-    if (e.verb !== "non-combat-damage" || s.player === true || s.self === true || s.control === "you") continue;
+    if (e.verb !== "non-combat-damage" || s.player === true) continue;
     const types = s.type === undefined ? [] : [s.type].flat();
     if (types.length > 0 && !types.includes("creature")) continue;
+    // YOUR OWN CREATURE'S DEATH IS CONDITIONAL TOO (#1817, owner ruling 2026-11-28, exactly as the opponent side above): the creature you control that fights (Prey Upon, Prizefight, Pounce, Grim Contest, Rivals' Duel), the one that deals "X damage to itself" (Self-Destruct) and the card
+    // itself dealt damage by what it hit (Karplusan Yeti: "that creature deals damage equal to its power to this creature") may die by CR 704.5g. A one-sided bite (Rabid Bite) emits no damage at your creature, so it has none. The card itself reads as your creature (control `you`).
+    // CEILING: a SELF recipient with no creature type is not read, and the fill is conditional on the amount alone (a deathtouch fight, a toughness-0 or indestructible creature, a fight your creature survives are not read).
+    // "...to this creature" / the card's own name (Karplusan Yeti's fight-back half): the card itself, read here from the action's object since `self` is stamped on the damage after this runs.
+    if (s.self === true || (object !== undefined && isSelfSubject(object, cardName))) {
+      if (types.includes("creature")) out.push({ verb: "dies", subject: { ...s, type: "creature", control: "you" }, conditional: true });
+      continue;
+    }
+    if (s.control === "you") {
+      if (types.length === 0 && s.scope !== "target") continue;
+      out.push({ verb: "dies", subject: { ...s, type: "creature" }, conditional: true });
+      continue;
+    }
     // AN UNTYPED RECIPIENT IS "ANY TARGET" (a creature, a player, a planeswalker), and only that: an untyped "them" / "it" is a player or a back-reference (Scytheclaw Raptor's "deals 4 damage to them").
     if (types.length === 0 && s.scope !== "target") continue;
     out.push({
@@ -1531,6 +1544,6 @@ export function actionEmits(action: Action, clauseText?: string, opts: { self?: 
       }
     }
   }
-  if (action.verb === "deal-damage" || action.verb === "fight") events.push(...damageDeathFill(events, clauseText, opts.cardText, opts.cardName));
+  if (action.verb === "deal-damage" || action.verb === "fight") events.push(...damageDeathFill(events, clauseText, opts.cardText, opts.cardName, action.verb === "deal-damage" ? action.object : undefined));
   return events;
 }

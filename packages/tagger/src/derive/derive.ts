@@ -795,7 +795,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 606: #1815 -- waterbend (CR 701.67a) is both an artifact demand (like improvise) and a creature demand: a waterbend cost the card pays itself derives a cost-reduction counting artifacts you control plus creatures you control (costOf waterbend); 27 of the 29 waterbend cards (Avatar Aang's trigger and The Unagi's ward pay nothing)
 // 607: #1335 -- 'repeat this process' is a loop: the clause's abilities carry the new Ability.loop (conditional / unbounded / fixed), and the misfiled trigger-again of the 13 cards is claimed by it instead of dropped (vocabulary only; no matcher reads it)
 // 608: #1824 -- a token created by 'that creature's controller' or 'its owner' (the #1808 sibling) belongs to that player: the create cue reads the phrases (Rapid Hybridization, Amphin Mutineer, Ovinomancer, Incubation // Incongruity read an opponent's; Genesis Chamber, Bramble Sovereign, Funeral Pyre, Pharika read any); nine corpus cards
-export const DERIVE_VERSION = 608;
+// 609: #1817 -- (owner 2026-11-28) your own creature's death from a fight or self-damage is a conditional dies (GameEvent.conditional, control you, weighed 0.5 as #1734's opponent side): the creature you control that fights (Prey Upon, Prizefight, Pounce, Grim Contest, Rivals' Duel), 'X damage to itself' (Self-Destruct) and the card itself hit back (Karplusan Yeti). A one-sided bite and a 'would die ... exile it instead' rider stay silent
+export const DERIVE_VERSION = 609;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -4198,7 +4199,8 @@ export function deriveAbilities(
       if ((action.verb === "put" || action.verb === "return") && action.toZone === "battlefield" && UNDER_YOUR_CONTROL.test(text) && putsNonToken && (clause.actions ?? []).some((a) => a.verb === "exile" && PUT_PRONOUN.test((a.object ?? "").trim()))) for (const e of emits) if (e.verb === "enters" && e.subject.self !== true) e.subject = { ...e.subject, control: "you", ...(OPPONENTS_GRAVEYARD.test(action.object ?? "") ? { owner: "opp" as const } : {}) };
       // THE CARD ITSELF HIT BY A FIGHT-BACK is bare `self` (Garruk's "him" kept the antecedent "target creature": a planeswalker typed creature, scope target) (#1266, burn).
       const selfDamage = action.verb === "deal-damage" && damageHitsSelf(action.object ?? "", text);
-      if (selfDamage) for (const e of emits) e.subject = { control: "any", token: null, self: true };
+      // ...AND ITS CONDITIONAL DEATH (#1817, the `dies` fill of that damage) is the card itself, yours.
+      if (selfDamage) for (const e of emits) e.subject = e.verb === "dies" ? { control: "you", token: null, type: "creature", self: true } : { control: "any", token: null, self: true };
       // THE DEALER IS READ OFF THE DAMAGE SENTENCE'S PRINTED SUBJECT (#1462): "target creature you control deals", "that creature deals", "each creature deals", "enchanted creature deals", "target land deals" are
       // another object, a typed dealer a damage trigger hears as "a creature ... thanks to <card>" (Rabid Bite) and the matcher never reads as the card; "this creature / ~ / it (the trigger's subject is the card) deals" is
       // `self`. Anything unclear stays a bare dealer. The k-th deal-damage action takes the k-th " deals " of the text, when the counts agree (Stalking Yeti); a granted ability's "this creature" is the grantee, so never `self`.
