@@ -3894,7 +3894,7 @@ function staticEdges({ p, c, h, reasons }: PairScope): void {
     // self-trigger gate depends on, and widening it there is exactly how the `entersTapped` strip
     // silently deleted 29 real claims.
     if (a.effect.subject.self === true) return undefined;
-    // A TOKEN IS NO CARD AND NO SPELL (#1831, CR 111.2: a token is not a card; it cannot be cast): a static over the SPELLS or CARDS an opponent owns in exile (Draugr Necromancer's "cards in exile your opponents own with ice counters") applies to no token node, which is a permanent that ceases to exist in exile (CR 704.5d).
+    // A TOKEN IS NO CARD AND NO SPELL (#1831, CR 111.6: a token isn't a card, so it is never cast): a static over the SPELLS or CARDS an opponent owns in exile (Draugr Necromancer's "cards in exile your opponents own with ice counters") applies to no token node, which is a permanent that ceases to exist in exile (CR 111.7, 704.5d).
     if (c.tags.characteristics.token === true && a.effect.subject.token !== true && [a.effect.subject.type].flat().some((t) => t === "spell" || t === "card")) return undefined;
     // A WHOLE-CLASS BASE POWER AND TOUGHNESS SET IS NOT AN ANTHEM (owner ruling 2026-11-08, #1572): it pairs with the token makers and small creatures it upgrades and with the power payoffs, below.
     if (a.effect.kind === "base-pt-set") return baseSetReason(p, c, a, h);
