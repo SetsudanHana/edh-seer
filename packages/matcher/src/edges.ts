@@ -1656,6 +1656,17 @@ function recastsItself(p: DeckCard): boolean {
     || text.includes(`cast ${name.split(",")[0]} from your graveyard`);
 }
 
+/** A GRANT WHOSE WHOLE PAYOFF IS RETURNING THE DYING CREATURE ITSELF HEARS NO TOKEN'S DEATH (#1818; CR 704.5d: "If a token is in a zone other than the battlefield, it ceases to exist"). "When this creature dies, return it to the battlefield tapped under its owner's control" (Not Dead After All,
+ *  Malakir Rebirth, Infuse with Vitality, Undying Malice ... 19 cards) does nothing when the creature is a token, so a token's death (an Eldrazi Spawn or Scion its maker sacrifices: ~69 makers) is no trigger of it. Read off the granted clause's own words in the consumer's text: every quoted death
+ *  grant of the card must be the bare return (with what only acts on the returned creature: its arrival state, a counter on it, "suspect it", a Role "attached to it"). A grant that pays anything else on death keeps its token pairs through that part: Fake Your Own Death ("and you create a Treasure token"),
+ *  Kaya the Inexorable ("and create a 1/1 white Spirit creature token"). CEILING: the printed words of the quoted grant, a card with two quoted death grants is judged by all of them; Kaya's grant is aimed at a NONTOKEN creature, so a token death can never trigger it either, which is not read here. */
+const RETURN_ONLY_GRANT = /^when this creature dies(?: or is put into exile(?: from the battlefield)?)?, (?:you may pay [^.]{0,40}\. if you do, |you may )?return (?:it|this card) (?:to the battlefield|to its owner's hand)(?: tapped)?(?: under (?:its owner's|your) control)?(?: with an? [+\-\d/]{1,8} counter on it)?(?: at the beginning of your next upkeep)?(?:,? (?:and|then) (?:suspect it|create an? [a-z ]{1,24} token attached to it))?\.?$/i;
+function grantReturnsOnlyItself(c: DeckCard, a: Ability): boolean {
+  if (a.grantedBy === undefined) return false;
+  const quotes = [...(c.card.oracleText ?? "").matchAll(/["\u201c]([^"\u201d]{0,300})["\u201d]/g)].map((m) => m[1]!.trim()).filter((q) => /^when this creature dies\b/i.test(q));
+  return quotes.length > 0 && quotes.every((q) => RETURN_ONLY_GRANT.test(q));
+}
+
 /** A CARD WHOSE OWN ENTRY BOUNCES IT ENTERS AGAIN AND AGAIN (owner ruling 2026-11-26, #1811): "When Acererak enters, if you haven't completed Tomb of Annihilation, return Acererak to its owner's hand and venture into the dungeon." The next cast enters it once more, so its single implied entry is
  *  a repeatable one, as a card that recasts itself is (`recastsItself`). Only the card's OWN enters trigger returning ITSELF to its owner's hand counts: a trigger of another permanent's entry ("When a Dragon you control enters, return this enchantment": the Dragonstorms), a bounce at another time (Cactuar's end
  *  step), and "return a creature you control" (Whitemane Lion), which names no card, do not. A condition that does not run out by itself does not stop it (Acererak's dungeon, Wild Wurm's coin flip). A condition the bounce itself defeats does (owner 2026-11-27): Glitch Interpreter's bounce manifests a face-down permanent,
@@ -2779,6 +2790,8 @@ function eventEdges({ p, c, h, opts, pEvents, reasons, replacementOnly, cAbiliti
       if ((a.replacement === true) !== (replacementOnly === true)) continue;
       if (!a.trigger) continue;
       if (isReflexiveTrigger(a)) continue;
+      // A TOKEN'S DEATH HEARS NO GRANT THAT ONLY RETURNS THE DYING CREATURE (#1818, CR 704.5d): the token node itself, or a maker's emit of its token's death on the card page.
+      if ((e0.verb === "dies" || e0.verb === "leaves" || e0.verb === "exiled") && (p.isToken === true || p.tags?.characteristics.token === true || e0.subject.token === true) && grantReturnsOnlyItself(c, a)) continue;
       if (a.effect.kind === "proliferate" && notAnOrigin.has(JSON.stringify(e0))) continue;
       for (const rawVerb of a.trigger.verbs) {
         // YOUR OWN ACTION INTO A PUNISHER OF "THAT PLAYER" IS A COST, NOT A PAYOFF (#1591): see `punishesItsActor`.
