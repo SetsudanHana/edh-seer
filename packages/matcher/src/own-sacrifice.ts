@@ -20,3 +20,18 @@ export function ownSacrificeCost(a: Ability, e: { subject: SubjectFilter; victim
   if (a.payment?.sacrifice?.some((x) => typesOf(x.subject as SubjectFilter).join() === want)) return true;
   return OWN_PRINTED.test(oracleText ?? "");
 }
+
+/** NO SINGULAR THIRD-PERSON "sacrifices it": "Target permanent's controller sacrifices IT" (Reweave) names a target's permanent and is the polymorph's real outlet, so it is not read. The plural third person ("sacrifice them") does match, harmlessly: City in a Bottle ("their controllers sacrifice them") is owner-ruled, and
+ *  Vaevictis Asmadi ("Those players sacrifice those permanents") is no polymorph and had no fodder edges.
+ *  A SACRIFICE OF NOTHING BUT THE TOKENS THE CARD MADE ITSELF IS NO OUTLET (#1821, the single-type sibling of #1805). "Create a token that's a copy of another target creature ... Sacrifice IT at the beginning of the next end step" (Saheeli, the Sun's Brilliance; Kiki-Jiki, Mirror Breaker,
+ *  Molten Duplication, Harried Dronesmith's Thopter) sacrifices a back-reference, the permanent the card just made, so no outside permanent feeds it. Derive files it as a `sacrifice {control: you, type: creature}` all the same. Read off the printed words, as `ownSacrificeCost` is: the card
+ *  sacrifices a pronoun or a "that creature" and prints NO own-cost sacrifice (the activation payment, an additional cost, "you may sacrifice a ...", ...). A card that also has a real outlet is read by it (`ownSacrificeCost`), as #1805 reads a card with both an edict and a cost.
+ *  CEILING: the test is CARD-LEVEL, not per sentence. The cards that print a back-reference sacrifice BESIDE a real outlet (a class sacrifice such as "sacrifice a creature" or a cost `ownSacrificeCost` reads: 24 corpus cards, e.g. Tempestra, Dame of Games; Foot Chopper; Gorbag of Minas Morgul) keep the outlet for the whole card, so their back-reference ability keeps a false outlet too. */
+const BACK_REFERENCE_SACRIFICE = /\bsacrifice (?:it|them|that (?:creature|token|permanent|artifact|land)|those (?:creatures|tokens|permanents|lands|artifacts)|the (?:creature|token|permanent))\b/i;
+const CLASS_SACRIFICE = /\bsacrifices? (?:an?|another|one|two|three|four|five|six|seven|eight|nine|ten|x|any number of|up to|all|each|half|that many)\b/i;
+export function sacrificesOnlyItsOwnTokens(a: Ability, e: { subject: SubjectFilter; victimMay?: boolean }, oracleText: string | undefined): boolean {
+  if (a.payment?.sacrifice?.length) return false;
+  const text = oracleText ?? "";
+  // ANY OTHER SACRIFICE OF A CLASS the card prints ("sacrifice five lands" in Jokulmorder's unless clause, "sacrifice a nontoken Elemental", a number, "all", "half") may be a real cost `OWN_PRINTED` does not list: the card is left as it was.
+  return BACK_REFERENCE_SACRIFICE.test(text) && !CLASS_SACRIFICE.test(text) && !ownSacrificeCost(a, e, text, true);
+}

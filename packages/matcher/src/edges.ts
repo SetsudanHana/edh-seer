@@ -1,7 +1,7 @@
 import type { Reason } from "@edh-seer/engine";
 import type { Ability, CardTags, GameEvent, SubjectFilter } from "@edh-seer/tagger";
 import { conjunctionKey, countedClassesOf, makesConjunction, tapCostClassesOf } from "./counted-classes.js";
-import { ownSacrificeCost } from "./own-sacrifice.js";
+import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
 export { conjunctionKey, countedClassesOf, makesConjunction, tapCostClassesOf };
 import { CREATURE_SUBTYPES, LAND_SUBTYPES } from "@edh-seer/tagger/subtypes";
 import { isEveryCreatureType } from "@edh-seer/tagger/characteristics";
@@ -4338,6 +4338,8 @@ function fodderEdges({ p, c, h, opts, reasons }: PairScope): void {
     const isToken = p.tags?.characteristics.token === true;
     const subtype = Array.isArray(wanted.subtype) ? wanted.subtype[0] : wanted.subtype;
     const types = Array.isArray(wanted.type) ? wanted.type : wanted.type ? [wanted.type] : [];
+    // A SACRIFICE OF ONLY THE TOKENS THE CARD MADE ITSELF IS NO OUTLET (#1821, the sibling of #1805's list guard below: the copies that are an artifact AND a creature, a lone creature): "Sacrifice it at the beginning of the next end step" (Saheeli, the Sun's Brilliance; Kiki-Jiki).
+    if (eats.verb === "sacrifice" && sacrificesOnlyItsOwnTokens(a, eats, c.card.oracleText)) continue;
     // A POWER LINE NARROWS "a creature" THE WAY A SUBTYPE DOES (owner 2026-09-28, casualty): "in
     // deck like anhelo you need to have fodder with 2 power". `subjectMatches` checks the stat.
     // A DISJUNCTION OF TYPES IN YOUR OWN COST IS EACH TYPE'S FODDER (owner ruling 2026-11-24, #1805: "it is not an answer it is part of the cost of the spell"): "sacrifice an artifact or creature" (Deadly Dispute) takes what a lone
