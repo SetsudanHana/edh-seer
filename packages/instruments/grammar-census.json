@@ -23290,11 +23290,15 @@
   }
  ],
  "coverage": {
-  "cardsFullyRead": 28313,
-  "cardsNoneRead": 2226,
-  "cardsPartlyRead": 2021,
-  "clausesRead": 56471,
+  "cardsFullyRead": 28422,
+  "cardsNoneRead": 1503,
+  "cardsPartlyRead": 2635,
+  "clausesRead": 58222,
   "clausesTotal": 62862
+ },
+ "coverageCeiling": {
+  "completeCardsWithALineUnreadAlone": 1,
+  "note": "cards the grammar reads completely as a whole where some printed line does NOT read on its own: the neighbour-dependent lines (modal bullets, back-references, Saga chapters) that per-line coverage of a blocked card undercounts"
  },
  "denominator": {
   "cards": 35018,
@@ -23386,19 +23390,85 @@
      "Worldknit",
      "Yawgmoth's Bargain"
     ],
-    "why": "commander-banned: derive-corpus does not derive it"
+    "why": "commander-banned, and not derived (a banned card WITH a clause doc is in derivedOutsideScope instead): no reading could exist"
+   },
+   "derived-outside-scope": {
+    "cards": 10,
+    "cardsRead": [
+     {
+      "legality": "not-legal",
+      "name": "Five-Finger Discount",
+      "readState": "model-read",
+      "rowSource": "model"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Learned Learner",
+      "readState": "grammar-read",
+      "rowSource": "grammar"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Leisure Bicycle",
+      "readState": "grammar-read",
+      "rowSource": "grammar"
+     },
+     {
+      "legality": "not-legal",
+      "name": "May of the Machine",
+      "readState": "model-read",
+      "rowSource": "model"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Poison Counter",
+      "readState": "grammar-read",
+      "rowSource": "grammar"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Red Herring",
+      "readState": "model-read",
+      "rowSource": "model"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Ricochet",
+      "readState": "model-read",
+      "rowSource": "model"
+     },
+     {
+      "legality": "not-legal",
+      "name": "Tarnation",
+      "readState": "grammar-read",
+      "rowSource": "grammar"
+     },
+     {
+      "legality": "not-legal",
+      "name": "The Dogronmaster",
+      "readState": "grammar-read",
+      "rowSource": "grammar"
+     },
+     {
+      "legality": "not-legal",
+      "name": "The Kami Knight",
+      "readState": "model-read",
+      "rowSource": "model"
+     }
+    ],
+    "why": "derived outside scope (clause doc, not commander-legal): derive-corpus's clause-doc loop is unscoped, so a bought answer derives whatever the card's legality, and build-static ships its tags. Read like any card, listed with its state, never in the denominator"
    },
    "not-legal": {
     "byKind": {
      "attraction": 14,
      "conspiracy": 4,
-     "other": 1941,
-     "plane/phenomenon": 207,
+     "other": 1932,
+     "plane/phenomenon": 206,
      "scheme": 102,
      "vanguard": 107
     },
-    "cards": 2375,
-    "why": "not commander-legal and not an upcoming spoiler: derive-corpus does not derive it"
+    "cards": 2365,
+    "why": "not commander-legal and not an upcoming spoiler, and with no clause doc or derived row: derive-corpus's scope filter does not reach it (a card of this kind WITH a clause doc is in derivedOutsideScope instead)"
    },
    "sticker": {
     "cards": 0,

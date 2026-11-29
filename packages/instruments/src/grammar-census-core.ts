@@ -42,6 +42,10 @@ export interface CardFacts {
   answerMatchesText: boolean;
   /** The derived row's `clauseSource`, when the card has one. */
   rowSource?: "grammar" | "model";
+  /** The hashes `staleRow` compares: the derived row's, the stored answer's, the printed text's. */
+  rowHash?: string;
+  answerHash?: string;
+  textHash?: string;
   /** `grammarClauseRecords(card).complete`. */
   grammarComplete: boolean;
   /** How the stored answer compares with the grammar's reading, when both exist: `deriveDiff` null is "same". */
@@ -73,11 +77,20 @@ export function phraseShape(phrase: string | undefined, cardName: string): strin
 /** The card-page contract: one card in, `{ readState, clausesRead, clausesTotal, blocker? }` out (plus the `reason` the rule fired on). */
 export function readStateOf(f: CardFacts): CardRead {
   const base = { clausesRead: f.clausesRead, clausesTotal: f.clausesTotal, ...(f.blocker ? { blocker: { kind: f.blocker.kind, shape: phraseShape(f.blocker.phrase, f.name) } } : {}) };
-  if (f.grammarComplete && !f.answerMatchesText) return { readState: "grammar-read", reason: "grammar-only", ...base };
+  if (f.grammarComplete && !f.answerMatchesText && f.rowSource === "grammar") return { readState: "grammar-read", reason: "grammar-only", ...base };
   if (f.answerMatchesText && f.rowSource === "grammar") return { readState: "grammar-read", reason: "switched", ...base };
   if (f.answerMatchesText && f.grammarComplete && f.vsModel?.same === true) return { readState: "grammar-read", reason: "same-as-stored", ...base };
   if (f.answerMatchesText) return { readState: "model-read", reason: "bought", ...base };
   return { readState: "unread", reason: f.hasAnswer ? "stale-answer" : "no-record", ...base };
+}
+
+/** A derived row that was not derived from what the census reads, so its `clauseSource` cannot be trusted: a grammar row from other text, a model row from
+ *  an answer it does not carry, or a MODEL row for a card the grammar now reads completely though its answer is stale (derive-corpus would have switched it
+ *  to the grammar: the row predates the last derive). The instrument refuses a corpus that holds one. */
+export function staleRow(f: CardFacts): boolean {
+  if (f.rowSource === undefined) return false;
+  if (f.rowHash !== (f.rowSource === "grammar" ? f.textHash : f.answerHash)) return true;
+  return f.rowSource === "model" && f.grammarComplete && !f.answerMatchesText;
 }
 
 export type ScopeClass = "in" | "sticker" | "banned" | "not-legal";
@@ -100,6 +113,42 @@ export function notLegalKind(typeLine: string | undefined, layout: string | unde
   if (/\bConspiracy\b/.test(t)) return "conspiracy";
   if (/\bEmblem\b/.test(t)) return "emblem";
   return "other";
+}
+
+/** A `cards` document as the partition sees it: its scope facts, its kind, and whether derive-corpus derived it anyway (a clause doc or a derived row). */
+export interface PopCard { id: string; name: string; scope: ScopeFacts; typeLine?: string; layout?: string; derived: boolean }
+
+export interface Population {
+  /** Ids of the denominator, in input order. */
+  inScope: string[];
+  /** Excluded and NOT derived: banned, not-legal, sticker. */
+  excluded: Record<"banned" | "not-legal" | "sticker", number>;
+  bannedNames: string[];
+  notLegalKinds: Record<string, number>;
+  /** Out of scope (banned or not commander-legal) yet derived: derive-corpus's clause-doc loop is unscoped (derive-corpus.ts), so a bought answer derives
+   *  whatever the card's legality. A class of its own, in none of the others, so the classes still partition `cards`. */
+  derivedOutside: { id: string; name: string; scope: "banned" | "not-legal" }[];
+}
+
+/** Class every card once. `inScope.length + the excluded counts + derivedOutside.length` is `cards.length`. */
+export function partitionPopulation(cards: readonly PopCard[]): Population {
+  const out: Population = { inScope: [], excluded: { banned: 0, "not-legal": 0, sticker: 0 }, bannedNames: [], notLegalKinds: {}, derivedOutside: [] };
+  for (const c of cards) {
+    const scope = scopeOf(c.scope);
+    if (scope === "in") { out.inScope.push(c.id); continue; }
+    if (scope !== "sticker" && c.derived) { out.derivedOutside.push({ id: c.id, name: c.name, scope }); continue; }
+    out.excluded[scope]++;
+    if (scope === "banned") out.bannedNames.push(c.name);
+    if (scope === "not-legal") { const k = notLegalKind(c.typeLine, c.layout); out.notLegalKinds[k] = (out.notLegalKinds[k] ?? 0) + 1; }
+  }
+  out.bannedNames.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  return out;
+}
+
+/** Derived rows by oracle id, TOKEN ROWS LEFT OUT: a token has its own derived row (`isToken`), is not a `cards` document, and must be neither a census
+ *  row nor a verb carrier. The instrument also asks Mongo for non-token rows only; this is the check that does not depend on that query. */
+export function indexRows<T extends { oracleId: string; isToken?: boolean }>(rows: readonly T[]): Map<string, T> {
+  return new Map(rows.filter((r) => r.isToken !== true).map((r) => [r.oracleId, r] as const));
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
