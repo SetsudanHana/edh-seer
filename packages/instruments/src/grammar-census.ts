@@ -15,9 +15,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, isStickerCard, loadConfig, type CardDoc } from "@edh-seer/data";
-import { DERIVE_VERSION, attachMeldResult, deriveCardTags, deriveDiff, deriveInputOf, grammarClauseRecords, meldResultName, segmentHash, type ClauseRecord } from "@edh-seer/tagger";
+import { DERIVE_VERSION, attachMeldResult, grammarClauseRecords, meldResultName, segmentHash, type ClauseRecord } from "@edh-seer/tagger";
 import { coverageOf } from "./grammar-census-coverage.js";
-import { carryStoredAmounts } from "@edh-seer/tagger/derive-worker";
+import { storedVersusGrammar } from "./grammar-census-compare.js";
 import { listSome, versionDrift, type VersionGroup } from "./role-ratchet-core.js";
 import {
   indexRows, partitionPopulation, readStateOf, serialise, serialiseCards, staleRow, summarise, sumsTo, type CardFacts, type CensusRow,
@@ -49,7 +49,6 @@ const pop = partitionPopulation(allDocs.map((d) => ({
   scope: { sticker: isStickerCard(d), commander: d.legalities?.commander, upcoming: d.upcoming !== undefined },
 })));
 const byId = new Map(allDocs.map((d) => [d._id, d] as const));
-const derivedOptions = { foldGrantTwins: false, collapseZoneSearches: false } as const;
 
 interface Reading { facts: CardFacts; verbs: string[]; vs?: CensusRow["vs"]; stale: boolean; noRow: boolean; aloneUnread: boolean }
 async function readCard(doc: CardDoc): Promise<Reading> {
@@ -64,9 +63,7 @@ async function readCard(doc: CardDoc): Promise<Reading> {
   let vs: CensusRow["vs"];
   if (matches && g.complete && row?.clauseSource === "model") {
     // The switch's own comparison (derive-worker `deriveRow`): the stored answer against the grammar's reading with the stored amounts carried.
-    const stored = deriveCardTags(deriveInputOf(doc as never, doc._id, doc.name, answer.canonical), derivedOptions).abilities;
-    const grammar = deriveCardTags(deriveInputOf(doc as never, doc._id, doc.name, carryStoredAmounts(g.records, answer.canonical), undefined, g.readings), derivedOptions).abilities;
-    const key = deriveDiff(stored, grammar);
+    const { key } = storedVersusGrammar(doc, answer.canonical, g);
     vs = key === null ? { same: true } : { same: false, key };
   }
   const facts: CardFacts = {

@@ -1,0 +1,1270 @@
+{
+ "format": 1,
+ "verdicts": {
+  "0068f8c1-d1a2-4f7b-b39f-963acb2c023b": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the exiled card returning when this creature leaves",
+   "uncertain": true
+  },
+  "00915480-ffa8-4930-a158-b1c1f75b7876": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "018327d1-a3ba-4912-9c88-f0f0c54a1750": {
+   "verdict": "model-right",
+   "reason": "Third trigger is 'fully unlock a Room'; grammar drops subtype=room"
+  },
+  "02746b0e-3ef9-46c0-9517-6c52c2905d0b": {
+   "verdict": "both-right",
+   "reason": "Only the self-exile count and type=sorcery differ; both read the card"
+  },
+  "02a45719-ee4a-49c4-96ec-a140cd6e1547": {
+   "verdict": "both-wrong",
+   "reason": "'exile it face down' on dealing damage: grammar animate self, model enters self; neither is exile"
+  },
+  "02a506bd-203f-421c-b72e-e2ba77e922aa": {
+   "verdict": "grammar-right",
+   "reason": "Model duplicates the -1/-1 counter ability"
+  },
+  "02bff648-fbad-4d61-ab09-93993a5fda58": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on exiled creature is implied"
+  },
+  "02c60b8b-f665-4279-a00f-ae03991df4a6": {
+   "verdict": "both-right",
+   "reason": "amount 1 on extra land play and fromZone on self exile are immaterial"
+  },
+  "046add85-952f-46ac-974a-463d2a7d3fd4": {
+   "verdict": "both-right",
+   "reason": "amount and subtype=book on self exile are immaterial"
+  },
+  "0581b047-ffa1-42cc-a175-b7bf928e279e": {
+   "verdict": "both-right",
+   "reason": "each creature and each player split into two lines vs anyOf; equivalent"
+  },
+  "0611beb7-a38d-4fbf-af9b-ee2a5b9a2896": {
+   "verdict": "both-wrong",
+   "reason": "Grammar's kicked +4/+4 loses scope=target; model duplicates the haste speed-increase",
+   "uncertain": true
+  },
+  "064f371c-e4f2-423b-9f35-443191dfbb4c": {
+   "verdict": "model-right",
+   "reason": "returns this creature from your graveyard; grammar returns the milled card (ref=trigger)"
+  },
+  "06f42f49-32f0-413b-8437-b8efa4d647c2": {
+   "verdict": "grammar-right",
+   "reason": "Model invents an exile from the library; only the rest go to hand"
+  },
+  "07eb70cf-e6af-4924-a00d-bdf2c6ba78e1": {
+   "verdict": "model-right",
+   "reason": "Shuffling the card from graveyard to library is a leave-graveyard event; grammar misses it",
+   "uncertain": true
+  },
+  "08781f2a-0d43-495c-aac8-7ff7a2e5752f": {
+   "verdict": "model-right",
+   "reason": "Grammar misses putting a creature or land card into hand"
+  },
+  "09619943-6aec-4080-ace5-a0c6ebb23f1c": {
+   "verdict": "grammar-right",
+   "reason": "Model misses the trample/lifelink grant to attacking creatures"
+  },
+  "0a72d6cd-b4a7-4c42-90ba-a14f1733d00e": {
+   "verdict": "grammar-right",
+   "reason": "'it explores' is self; model drops self"
+  },
+  "0b2481d6-97a0-4f92-b7e5-3451863fd7fb": {
+   "verdict": "both-wrong",
+   "reason": "'becomes an Angel in addition' is a type grant: grammar animate, model a duplicate keyword-grant",
+   "uncertain": true
+  },
+  "0b9b8e60-51eb-4d4a-95c1-48ca5b8153df": {
+   "verdict": "model-right",
+   "reason": "Becomes an Illusion creature is self-animation; grammar has no self and adds a spurious pump",
+   "uncertain": true
+  },
+  "0bbceb51-1fb8-44d7-8afc-b4746d292262": {
+   "verdict": "model-right",
+   "reason": "'sacrifice it' is this enchantment; grammar sacrifices a ref=trigger plan-counter permanent"
+  },
+  "0cbf6ad8-9bf1-455d-bd74-9c142e17acb0": {
+   "verdict": "both-right",
+   "reason": "bounce amount 1 is immaterial"
+  },
+  "0d09049a-6786-4b69-b448-35efaa926a71": {
+   "verdict": "both-right",
+   "reason": "subtype=aura on a self subject; immaterial"
+  },
+  "0d96b60b-a060-48ee-bb83-93f1c4a10669": {
+   "verdict": "grammar-right",
+   "reason": "shuffle Green Sun's Zenith itself: grammar self; model colors=G, no self"
+  },
+  "0e084342-31ff-47a5-9fd8-5b385add7a1a": {
+   "verdict": "grammar-right",
+   "reason": "grammar keeps the +1 affinity-for-artifacts ability that model drops; model's copyOf on -7 is a lesser detail",
+   "uncertain": true
+  },
+  "0e49ee63-a293-4b33-98cc-ebdcc2c64e82": {
+   "verdict": "both-right",
+   "reason": "named=~ vs named=skoa both name the card itself"
+  },
+  "0f77c0c9-4dc4-489a-b547-e93287c4d1a5": {
+   "verdict": "both-right",
+   "reason": "fromZone=library on the entering card and exile amount are immaterial"
+  },
+  "0fdfe986-0216-468b-aac8-bbcf588fd894": {
+   "verdict": "model-right",
+   "reason": "target is an artifact creature; grammar's sacrifice emit has no type and no target"
+  },
+  "1095fcd9-8127-4345-9052-fccb350296d3": {
+   "verdict": "model-right",
+   "reason": "model keeps the 'activated abilities can't be activated' static (as ability-loss); grammar drops that ability. Clue control=you vs any is minor",
+   "uncertain": true
+  },
+  "113fc13a-6df9-4eed-b9d4-002a85a036a1": {
+   "verdict": "grammar-right",
+   "reason": "grammar keeps named=Nissa's Chosen and Elf creature filters; model drops them"
+  },
+  "11cd0c42-4148-4d82-9172-b1a1967fe319": {
+   "verdict": "model-right",
+   "reason": "Browbeat deals 5 damage to a player; model marks player, grammar leaves damage subject unclassed",
+   "uncertain": true
+  },
+  "127b438d-e5c2-47ba-9554-d9d5af018d09": {
+   "verdict": "both-right",
+   "reason": "Attach emit subject is the equipment (grammar) vs the target creature you control (model); both are valid readings",
+   "uncertain": true
+  },
+  "1322734c-3c3e-4885-a6d2-d6460a16fca2": {
+   "verdict": "model-right",
+   "reason": "damage goes to target creature or planeswalker; grammar has any permanent, no target"
+  },
+  "17469f58-286e-4410-b717-5908d24eecdd": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on sacrificing Trickster's Talisman; immaterial"
+  },
+  "17916cf9-1e6c-41bd-96ce-2b050d828838": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the Cursed Role attaching to this creature",
+   "uncertain": true
+  },
+  "17be934e-1e33-4b95-a984-242fa018e280": {
+   "verdict": "both-right",
+   "reason": "type/amount on self sacrifice immaterial"
+  },
+  "17ce2c17-b69b-4ebf-9c3c-c64e771af101": {
+   "verdict": "model-right",
+   "reason": "'+1/+1 counter on it' is on Alesha itself; grammar's counter-added emit lacks self"
+  },
+  "198d31e4-1ae1-4bf9-a05a-7fa45c0aeddb": {
+   "verdict": "model-right",
+   "reason": "cards in graveyards to the battlefield: grammar lacks fromZone=graveyard and recursion kind"
+  },
+  "1a8072c9-e2b8-4173-af88-ed0dd64d10fe": {
+   "verdict": "model-right",
+   "reason": "'becomes an artifact in addition to its other types' is a type grant, not animate"
+  },
+  "1a89c623-c9c3-443c-bbd3-834767b6bdb8": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the owner shuffling the damaged creature into their library"
+  },
+  "1b26a54f-6c27-4940-b77e-2a66175c5eff": {
+   "verdict": "model-right",
+   "reason": "exiles target nonland permanent; grammar narrows it to enchantment"
+  },
+  "1b788680-28e3-4378-9607-bd42acb4fbad": {
+   "verdict": "both-right",
+   "reason": "self/type on counter target immaterial; emits self in both"
+  },
+  "1bf982e9-5868-46bf-81e3-f29ada33d169": {
+   "verdict": "model-right",
+   "reason": "target multicolored creature gains double strike: model keeps target filter; grammar control=any only"
+  },
+  "1c6f95fd-f8d0-4d22-aa21-29e5c70b2f85": {
+   "verdict": "grammar-right",
+   "reason": "model attaches a nonexistent end-step trigger to the on-cast exile/token; only the token's exile is delayed"
+  },
+  "1daba4f6-2a7d-426a-97d1-0298a7100c45": {
+   "verdict": "model-right",
+   "reason": "'you get {E}': model control=you; grammar counter-placement/emits control=any",
+   "uncertain": true
+  },
+  "1e048c15-50d6-4313-880a-e04348952a51": {
+   "verdict": "both-right",
+   "reason": "counter=time on effect subject vs counter/ref on the granted cast; immaterial"
+  },
+  "1e267dbd-b009-4e98-bfef-19f8558cde29": {
+   "verdict": "grammar-right",
+   "reason": "you discard a card (and so does the opponent); grammar keeps a discard emit the model drops"
+  },
+  "1e5a5a7d-2c34-4e56-96e9-ebcf7745a03c": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "1f097c91-6c2e-410f-8c8f-c021f39491af": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the exiled creature returning when this creature leaves",
+   "uncertain": true
+  },
+  "1f0b3549-2d24-49e8-85bc-55e3a5e5f6b8": {
+   "verdict": "both-right",
+   "reason": "Only self on the flip-coin subject differs; immaterial"
+  },
+  "1f139012-fa71-4f5f-8c57-6847bff95678": {
+   "verdict": "model-right",
+   "reason": "model keeps target and power<=Army restriction on the untapped creature; grammar's effect subject drops target and power filter",
+   "uncertain": true
+  },
+  "1f57a9f1-6b95-4395-bdf0-c5289b786ab1": {
+   "verdict": "model-right",
+   "reason": "permanent becomes a copy of the spell: model clone/copy; grammar reads it as animate"
+  },
+  "200bbf1d-835d-4d61-a6ab-a0b2abfbed79": {
+   "verdict": "model-right",
+   "reason": "exiling this card from your graveyard is a cost, not graveyard hate; grammar adds a graveyard-hate kind",
+   "uncertain": true
+  },
+  "21591447-c045-4317-8d0e-705627aa157b": {
+   "verdict": "model-right",
+   "reason": "Grammar misses Coward's first ability (target can't block, becomes a Coward)"
+  },
+  "22d9eef5-0f86-4d1a-bde0-65b990d4be75": {
+   "verdict": "model-right",
+   "reason": "triggers draw, optional land discard and reflexive damage to target creature; grammar reads a damage-multiplier/double"
+  },
+  "23140c6f-c674-4d13-9b78-bce0ffcb981f": {
+   "verdict": "grammar-right",
+   "reason": "P/T set on Melek itself; model makes pump subject instant/sorcery spells (wrong class); grammar has no subject but nothing wrong",
+   "uncertain": true
+  },
+  "24919141-82d2-42ad-963c-e53511a868b3": {
+   "verdict": "grammar-right",
+   "reason": "Model splits the coven look into two lines, one with control=any"
+  },
+  "2597a1ee-fe9e-44b5-a5e3-d34332c6c123": {
+   "verdict": "model-right",
+   "reason": "Grammar misses bouncing the white Auras you own attached to the target"
+  },
+  "259ac30c-cc05-4c04-9b23-71283f84b808": {
+   "verdict": "model-right",
+   "reason": "'transform it' means this enchantment; grammar's transform subject is the Human token"
+  },
+  "25e1d5fe-c2d8-4a11-ad54-bf1626f9ab45": {
+   "verdict": "both-right",
+   "reason": "fromZone and counter field placement are immaterial"
+  },
+  "26b41c78-c5ee-4c50-93be-e3acc35ab355": {
+   "verdict": "grammar-right",
+   "reason": "red source deals extra damage to any permanent or player; model restricts the damaged permanent to red ones you control"
+  },
+  "26f034b1-9a96-4371-a28e-be00b02d9d60": {
+   "verdict": "both-right",
+   "reason": "return to owner's hand: grammar bounce self from stack, model leaves self; equivalent"
+  },
+  "27065d34-b22a-47af-aea2-980f47bafcea": {
+   "verdict": "both-wrong",
+   "reason": "exile-instead replaces this card leaving the stack: grammar drops self (any spell you control), model says from graveyard",
+   "uncertain": true
+  },
+  "280e05c5-7ab4-45bf-aa15-e594cec49ef3": {
+   "verdict": "model-right",
+   "reason": "'Draw another card' is amount 1; grammar has no amount"
+  },
+  "288fdfbb-1236-4732-afd7-e7eaba860007": {
+   "verdict": "model-right",
+   "reason": "grammar adds a spurious 'untaps [control=you]' trigger without self; only Merieke untapping triggers"
+  },
+  "29062094-594d-4557-9496-11a15d7e3bb0": {
+   "verdict": "grammar-right",
+   "reason": "grammar keeps the {1},{T}, sacrifice cost line that the model drops"
+  },
+  "2b2f2abd-6c0f-49a5-a44b-f366614c944d": {
+   "verdict": "grammar-right",
+   "reason": "Reanimation ability is activated with cost {2}{B}+EEEE; model reads it as static"
+  },
+  "2cd10c6c-f946-457e-9175-92501322f7a5": {
+   "verdict": "grammar-right",
+   "reason": "{X} ability sets base P/T of target creature you control; model's type-grant on control=any loses the target class"
+  },
+  "2d6a0d89-7ebd-420e-9892-be1506ab3714": {
+   "verdict": "grammar-right",
+   "reason": "Investigate gives you a Clue artifact; model has control=any and no type=artifact"
+  },
+  "2e665a03-bece-43df-bd15-b4496e233f2e": {
+   "verdict": "grammar-right",
+   "reason": "power-up is an activated ability with cost {5}{W}{W}; model reads it as static"
+  },
+  "2facb1b3-4522-4610-a0ab-29ac53ca7fcd": {
+   "verdict": "model-right",
+   "reason": "dying creature is exiled from the graveyard; grammar's exile emit has no graveyard zone",
+   "uncertain": true
+  },
+  "300f17a2-1594-40cb-9187-952898a83622": {
+   "verdict": "model-right",
+   "reason": "earthbend (701.66a) puts counters on a target land; grammar's counter-added emit lacks type=land"
+  },
+  "30afacd9-4680-4aac-8c22-584f9418822d": {
+   "verdict": "grammar-right",
+   "reason": "text says up to two basic lands/Gates; model fixes amount at 2"
+  },
+  "314a5c76-1a68-433b-a383-1834400254a8": {
+   "verdict": "model-right",
+   "reason": "exile applies to a creature dealt damage; grammar exiled subject lacks type=creature (any target could be a player)",
+   "uncertain": true
+  },
+  "34ee9883-ed7f-4c63-987f-96a5474c195d": {
+   "verdict": "grammar-right",
+   "reason": "Model reads 'loses flying' as a keyword-grant"
+  },
+  "351c4f85-8792-4710-8cc9-d3e36657f6db": {
+   "verdict": "both-wrong",
+   "reason": "target land becomes an Island in addition; grammar reads animate (not a creature), model reads pump",
+   "uncertain": true
+  },
+  "35426427-4268-4c8f-9fe1-270f2ce43d97": {
+   "verdict": "model-right",
+   "reason": "'return it to its owner's hand' is a bounce; grammar emits leaves with no effect kind"
+  },
+  "357ed28b-899f-404b-94ff-6fb2ef81d87b": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the {G}{U},{T} 'cast spells as though they had flash' ability"
+  },
+  "35ad9e15-3e00-4bd2-96cf-36a6ef49059f": {
+   "verdict": "grammar-right",
+   "reason": "equipped creature becomes a Wizard in addition (type-grant); model reads animate"
+  },
+  "370aced9-d8bc-4abe-b648-4c62b5aee5ba": {
+   "verdict": "model-right",
+   "reason": "'you get {E}{E}': model control=you; grammar control=any (upkeep counter choice imperfect in both)",
+   "uncertain": true
+  },
+  "37aae6d1-1de0-47d1-85dd-d4a6d9635c05": {
+   "verdict": "model-right",
+   "reason": "'3 damage to itself' is self; grammar damage subject is unclassed"
+  },
+  "37df5ade-6a21-4b0c-89f8-e2e917589a8d": {
+   "verdict": "model-right",
+   "reason": "'sacrifice it' is this enchantment; grammar drops self"
+  },
+  "3913c7f2-86b7-4dd4-84a6-9bd4c1c66781": {
+   "verdict": "both-wrong",
+   "reason": "'becomes the color of your choice' is a color change; grammar calls it animate, model pump (no P/T change)",
+   "uncertain": true
+  },
+  "3989308a-4c0f-493a-b38f-cb4f5019dfe7": {
+   "verdict": "both-right",
+   "reason": "menace and trample as two keyword-grant lines vs one; immaterial"
+  },
+  "3a16bdda-8499-47e4-b870-b9576f4c1a83": {
+   "verdict": "model-right",
+   "reason": "return this card from graveyard to hand: model has self graveyard-recursion; grammar only emits the life payment"
+  },
+  "3a877718-ff90-4d6e-9f95-47b06adad7f8": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on self-exile emit; immaterial"
+  },
+  "3a97bc8d-bd81-468e-9277-eba4fac11ee0": {
+   "verdict": "model-right",
+   "reason": "creature put onto battlefield from the milled cards in the graveyard: model fromZone=graveyard; grammar no zone"
+  },
+  "3aafbf63-35c0-4f62-9281-a4d460e8d6f3": {
+   "verdict": "both-right",
+   "reason": "switch each creature's P/T: exchange vs pump-switch, same reading",
+   "uncertain": true
+  },
+  "3d18cd9b-6013-48d7-9269-4787e7585a51": {
+   "verdict": "grammar-right",
+   "reason": "'suspect it' is the card itself: grammar self, model ref=trigger"
+  },
+  "3d5b71d4-ed5e-4c6d-be70-bebbb1475257": {
+   "verdict": "model-right",
+   "reason": "'remove a +1/+0 counter from it' is self; grammar drops self"
+  },
+  "3dee768a-612c-4960-bad2-2fe5b83a70c3": {
+   "verdict": "both-right",
+   "reason": "grammar lists the keyword grants six times, model three; duplicates of the same grant",
+   "uncertain": true
+  },
+  "3e978db3-77ef-4b93-8f8f-e414e27254bd": {
+   "verdict": "both-right",
+   "reason": "grammar adds fromZone=battlefield/type=artifact to self exile; immaterial"
+  },
+  "3f244320-3e74-4eff-ba4e-a345700c40c9": {
+   "verdict": "grammar-right",
+   "reason": "Equipment attaches to target creature you control; model makes the attached subject the Equipment itself"
+  },
+  "40ed32a6-ad56-48c7-aecf-b4238c34c212": {
+   "verdict": "grammar-right",
+   "reason": "Flurry copies any spell that targets; model narrows it to permanent spells"
+  },
+  "424f3d53-47e7-4212-8267-53279ea8900a": {
+   "verdict": "model-right",
+   "reason": "each creature damages itself; grammar's damage subject lacks scope=each type=creature and the dies emit"
+  },
+  "435c8d98-9fa3-40d8-9b7c-32474099e08e": {
+   "verdict": "both-right",
+   "reason": "grammar adds scope=each/selection=counted to graveyard exile emit; immaterial"
+  },
+  "45ddfa35-7b3c-4916-b231-dc721b7b56d9": {
+   "verdict": "grammar-right",
+   "reason": "Power-up is an activated ability with cost {5}{U}; model reads it as static"
+  },
+  "4853bb11-2994-4caf-9981-8a480d472004": {
+   "verdict": "model-right",
+   "reason": "exerted 'it gets +1/+0' pumps itself; grammar pump subject lacks self"
+  },
+  "48a8fce6-b493-4b1d-8ac8-2a4f4b4781b5": {
+   "verdict": "grammar-right",
+   "reason": "'destroy it' is the enchanted (trigger) creature; model's dies emit is any creature"
+  },
+  "49f92c0b-16ac-4cf0-8ec3-e3638990ee75": {
+   "verdict": "model-right",
+   "reason": "{7} makes this a 0/0 Spirit creature; grammar adds a spurious pump 0/0 and drops the subtype and type"
+  },
+  "4ad870b2-133c-4229-84a8-f91e4c62fcd0": {
+   "verdict": "both-wrong",
+   "reason": "target land becomes a basic land type; grammar reads animate (not a creature), model reads pump",
+   "uncertain": true
+  },
+  "4b1da9aa-a30c-44b8-a10e-f9dc3fe70b6f": {
+   "verdict": "model-right",
+   "reason": "chapter I hits creatures target opponent controls (grammar control=any) and III casts from graveyards (grammar lacks fromZone)"
+  },
+  "4ce156f8-6b0b-41ce-9e8f-b2735c757406": {
+   "verdict": "grammar-right",
+   "reason": "grammar has forced-sacrifice of greatest-MV creature/planeswalker; model has no effect kind"
+  },
+  "4e769107-0f32-4181-9e57-ffebc2228d3a": {
+   "verdict": "both-right",
+   "reason": "type=creature on the Zombie type grant is redundant"
+  },
+  "4e9b878b-80a2-433b-941b-92d854e83d58": {
+   "verdict": "model-right",
+   "reason": "returns from graveyard to hand; grammar reads bounce from battlefield"
+  },
+  "4f515250-0f1f-4fb7-aa75-b703b81ccd4a": {
+   "verdict": "both-right",
+   "reason": "fromZone=hand on spell cast from opponent's hand; owner=opp present in both"
+  },
+  "50fe31e9-473e-4d2f-b1b5-3eef3c7bb0e6": {
+   "verdict": "both-wrong",
+   "reason": "Creature-type change is a type change; grammar calls it animate, model pump",
+   "uncertain": true
+  },
+  "52867cdd-8bf2-4cae-bb8d-0f16a18a455b": {
+   "verdict": "grammar-right",
+   "reason": "Model duplicates the land search"
+  },
+  "54452df0-560c-4561-9dd2-3903ae49c91b": {
+   "verdict": "grammar-right",
+   "reason": "this creature explores; model's explore emit lacks self"
+  },
+  "55cba59c-932c-4295-87dc-9179fbdfbd53": {
+   "verdict": "model-right",
+   "reason": "Third mode returns the card attached to a creature you control; grammar misses the attach",
+   "uncertain": true
+  },
+  "55de434c-0fb9-4127-81b6-47c1c0b088fe": {
+   "verdict": "both-right",
+   "reason": "switch P/T on self: exchange vs pump-switch, same reading",
+   "uncertain": true
+  },
+  "55e3dfcb-0999-401a-ae59-9804e12f4cfe": {
+   "verdict": "both-wrong",
+   "reason": "target attacking OR blocking creature: grammar narrows to attacking, model drops combat entirely",
+   "uncertain": true
+  },
+  "55e4b27e-5447-4fc2-8cae-a03e344600c6": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield and amount on the exile/return; immaterial"
+  },
+  "55e897e9-5c70-4e32-8f24-3e0fefa319cd": {
+   "verdict": "model-right",
+   "reason": "Search covers library and graveyard for each named card; grammar collapses it and loses the graveyard zone and the other names",
+   "uncertain": true
+  },
+  "57ee0730-3ac5-4f17-ac82-bd4a6673c2bb": {
+   "verdict": "both-wrong",
+   "reason": "both add a spurious fourth line: grammar 'cast a land' trigger (playing a land is not casting), model draw control=any",
+   "uncertain": true
+  },
+  "587461ee-d104-4eef-a4d8-49b1abd56393": {
+   "verdict": "both-wrong",
+   "reason": "grammar discard amount 1 (text: one per charge counter); model drops the activated cost and the target",
+   "uncertain": true
+  },
+  "5ae03181-a436-4bad-be3a-6c9f6c0ed4d6": {
+   "verdict": "model-right",
+   "reason": "card goes from graveyard to library top; model has leaves fromZone=graveyard, grammar has no effect and no zone",
+   "uncertain": true
+  },
+  "5b3f041e-ad4a-47ea-bdc4-1be2353f2e18": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on self-exile emit; immaterial"
+  },
+  "5bf49f39-b3d5-4148-8dc2-b5b5011769d2": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "5c5b308c-07d5-422a-8b45-b8b19cb967ca": {
+   "verdict": "both-right",
+   "reason": "pump on target permanent: model spells scope/type, grammar implicit; same object"
+  },
+  "5d03e6a7-81ea-47d3-add7-8dfdbbfec6d3": {
+   "verdict": "grammar-right",
+   "reason": "Grammar captures the optional 2-life payment; model reads no effect (neither has the tap)",
+   "uncertain": true
+  },
+  "5d4ea910-3b16-4f98-89be-c1b2cfff4bf0": {
+   "verdict": "both-wrong",
+   "reason": "protection from each opponent goes to this creature; grammar grants a keyword to opponents, model omits it (grammar's animate stats/subtypes are better)",
+   "uncertain": true
+  },
+  "5ed533a7-82b0-4a71-a9e9-4dffe9d18851": {
+   "verdict": "model-right",
+   "reason": "grammar adds an extra enters-graveyard creature trigger with no fromZone (from anywhere); text is dies OR from library"
+  },
+  "5fe3aabd-3271-41bf-ae50-f6efaba7c4ae": {
+   "verdict": "both-wrong",
+   "reason": "grammar duplicates the sacrifice token line with control=any; model drops the activated cost and has sacrifice control=any",
+   "uncertain": true
+  },
+  "6047a38c-ec03-428d-9f4f-15d767f8176e": {
+   "verdict": "grammar-right",
+   "reason": "grammar keeps the {T}, sacrifice cost and control=you; model's activated lines have no cost (both duplicate the cast trigger)",
+   "uncertain": true
+  },
+  "604ad5b3-7f11-455e-9442-65b7484238e5": {
+   "verdict": "model-right",
+   "reason": "Grammar misses 'Tap that creature'"
+  },
+  "6096b221-7b6e-4528-8b5d-8ad0fcef3fba": {
+   "verdict": "both-right",
+   "reason": "type=creature on self is redundant"
+  },
+  "624bdbfb-b611-43b6-a3c5-cc8b11dbfaae": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on the library-instead line is implied"
+  },
+  "63305fd4-068f-498b-a01e-0b375c592797": {
+   "verdict": "model-right",
+   "reason": "'becomes a Samurai in addition' is a type grant, not animate"
+  },
+  "63c04040-e109-494e-baa6-c639a6c9a996": {
+   "verdict": "model-right",
+   "reason": "'that card' is the discarded card: model ref=trigger; grammar any card from your graveyard"
+  },
+  "63f60dfc-2bc4-411f-ae53-504156fe0102": {
+   "verdict": "model-right",
+   "reason": "search library AND/OR graveyard for a Shrine: grammar misses the graveyard route; model has both"
+  },
+  "64b41b54-ca22-41df-8bd3-dc4f7832fbb7": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the Role attachment and leaves the reflexive 'when you do' trigger with no event",
+   "uncertain": true
+  },
+  "653e4b68-3184-4352-ac91-127f7e6d7c12": {
+   "verdict": "both-right",
+   "reason": "self on extra-combat subject is meaningless either way"
+  },
+  "66a3ffde-4c81-4798-b99b-a6cc3a93c3e3": {
+   "verdict": "both-right",
+   "reason": "type=enchantment on the sacrificed self is redundant"
+  },
+  "6745e850-68f6-480b-a1e0-e06180dde169": {
+   "verdict": "model-right",
+   "reason": "Dragon tokens are created under your control; grammar has control=any"
+  },
+  "677bd655-b240-4862-912c-29209fb295e1": {
+   "verdict": "model-right",
+   "reason": "creature becomes a copy: model clone/copy; grammar animate (model's land line carries a wrong gate)",
+   "uncertain": true
+  },
+  "693d20e9-ad92-44ad-9190-d247c94660eb": {
+   "verdict": "grammar-right",
+   "reason": "this enchantment returns from the battlefield to hand: grammar bounce; model reads graveyard-recursion"
+  },
+  "69e0d9f1-f9dd-4614-ad9f-13e7153710ce": {
+   "verdict": "grammar-right",
+   "reason": "grammar gives the double-P/T effect a pump kind; model leaves effect kind empty"
+  },
+  "6a291cf5-13cc-4e04-a565-f36650fbe5a1": {
+   "verdict": "both-wrong",
+   "reason": "Creature-type change is a type change; grammar calls it animate, model pump",
+   "uncertain": true
+  },
+  "6aa96a6e-9a88-4662-aa26-b4c16c0ef650": {
+   "verdict": "model-right",
+   "reason": "'sacrifice it' is the Vehicle itself; grammar subject is counter=velocity without self"
+  },
+  "6ab1bd6f-866b-4665-bd8b-627aafafb94d": {
+   "verdict": "both-wrong",
+   "reason": "Becomes blue is a color change; grammar calls it animate, model pump",
+   "uncertain": true
+  },
+  "6b1e4940-11ac-4d85-98f4-3f50d1060b96": {
+   "verdict": "grammar-right",
+   "reason": "one search for Island+Swamp+Mountain: model adds duplicate separate swamp/mountain searches"
+  },
+  "6b4f1569-2025-46a8-89ba-79859208b04e": {
+   "verdict": "model-right",
+   "reason": "damage goes to the target opponent's creature or planeswalker; grammar has any permanent, no target"
+  },
+  "6c7239b0-e67f-4848-b244-8be9915bd2dc": {
+   "verdict": "grammar-right",
+   "reason": "discards cards from hand with spliced names; model types them as spells, grammar plain discard",
+   "uncertain": true
+  },
+  "6d776c7b-4ca1-48cd-88c7-dfbbe5a56a0b": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the replacement that exiles creatures Kumano damaged instead of dying"
+  },
+  "6dba119e-1b08-42e0-8d0a-b606bd90af02": {
+   "verdict": "grammar-right",
+   "reason": "'This artifact becomes a 4/4' animates itself; model drops self, reading any artifact"
+  },
+  "6eaa343d-0097-4f05-80ab-deb016d4e15e": {
+   "verdict": "both-right",
+   "reason": "amount on self exile is immaterial"
+  },
+  "6fe9fd59-9cac-4572-8f94-bc19bea44f94": {
+   "verdict": "model-right",
+   "reason": "damage hits each creature opponents control and is gated on second resolution; grammar has control=any creatures, ungated"
+  },
+  "705509e9-a034-4a5a-9c65-66f58748b8a2": {
+   "verdict": "grammar-right",
+   "reason": "text says up to two basic lands; model fixes amount at 2"
+  },
+  "715b4a12-a392-411b-935b-7bd64a270421": {
+   "verdict": "both-right",
+   "reason": "type=creature on self is redundant"
+  },
+  "721eb5a2-d7cf-4db0-8013-ef3f596c52a5": {
+   "verdict": "grammar-right",
+   "reason": "Model misses putting the chosen cards on top; grammar also gives the exile the library zone"
+  },
+  "73dad679-1edb-41c9-9d43-56dc93c3e9fe": {
+   "verdict": "model-right",
+   "reason": "grammar misses the replacement 'if a creature an opponent controls would die, exile it instead'"
+  },
+  "7404c078-228b-4296-bf1f-62f57bf832d9": {
+   "verdict": "model-right",
+   "reason": "'return it to its owner's hand' after dying is from the graveyard; grammar reads a battlefield bounce (wrong zone)"
+  },
+  "7432fbe1-dce6-4b3c-a6b4-764f4612a6b6": {
+   "verdict": "model-right",
+   "reason": "'Becomes an artifact in addition' is a type grant; grammar reads it as animate"
+  },
+  "755e2f3e-bb32-4902-af8d-d80f9899c69f": {
+   "verdict": "grammar-right",
+   "reason": "grammar has the Strive cost increase and 'another target creature'; model drops both"
+  },
+  "7578a192-82e5-43ff-8dee-225f313c484a": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on target creature leaving is implied"
+  },
+  "76f5445a-5193-4794-8593-b44f961334b6": {
+   "verdict": "grammar-right",
+   "reason": "artifacts you control have a granted sacrifice ability: grammar keeps the grant, model drops it"
+  },
+  "77bef290-7229-420a-a5c6-8c1b6fea63df": {
+   "verdict": "both-right",
+   "reason": "X scaling identical in both summaries"
+  },
+  "77ef82e6-16e3-44fa-9542-252060fa6c96": {
+   "verdict": "both-right",
+   "reason": "fromZone vs ref=trigger on returned discarded cards; equivalent"
+  },
+  "78780f37-f215-4ae1-adce-6255b0146873": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on self-exile emit; immaterial"
+  },
+  "7a98a1d1-7366-4b38-9047-48269790d328": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the static 'can't attack, block, or transform' restriction"
+  },
+  "7af3876e-5297-46e6-936e-6c8344f4b6ac": {
+   "verdict": "model-right",
+   "reason": "Returns from graveyard to the battlefield; grammar has no recursion kind or graveyard zone"
+  },
+  "7b3e74ad-0179-480b-871c-9e3bc30a43ff": {
+   "verdict": "grammar-right",
+   "reason": "Pay {E} lifelink is an activated ability on this Vehicle; model reads it as static and drops the energy count"
+  },
+  "7b599b4d-95bc-4ed2-a167-84a697944747": {
+   "verdict": "model-right",
+   "reason": "Grammar misses putting up to two instants/sorceries into hand"
+  },
+  "7d5126a9-ab81-4de6-817d-3b4b84c7ca5f": {
+   "verdict": "both-wrong",
+   "reason": "Color change on the target permanent; grammar calls it animate, model pump",
+   "uncertain": true
+  },
+  "7e6b9b59-cd68-4e3c-827b-38833c92d6eb": {
+   "verdict": "both-right",
+   "reason": "proliferate scope=each vs unscoped is immaterial"
+  },
+  "7f5124a4-9ffd-475a-8b77-3ff59a9871a1": {
+   "verdict": "both-right",
+   "reason": "type=enchantment on self and ability ordering differ only"
+  },
+  "7fa1430f-cd2e-4071-a161-e32a61e33714": {
+   "verdict": "both-right",
+   "reason": "untap subject scope/type spelled on subject vs only on emits; same target"
+  },
+  "8019e879-cfea-40a2-ac0d-86b47ec02b48": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "803971e6-67f3-4fda-aeb6-69ef8ea4b54e": {
+   "verdict": "both-right",
+   "reason": "Self-exile 'leaves' emit and count only; immaterial"
+  },
+  "813c19f5-3580-488d-9eee-c7a563def532": {
+   "verdict": "both-right",
+   "reason": "choice of three keywords as 1 vs 3 grant lines; fromZone immaterial"
+  },
+  "81bac4b8-277b-415a-9064-a80a68fd7051": {
+   "verdict": "both-right",
+   "reason": "scope=target on pump subject; same target creature"
+  },
+  "83c12f50-e5a1-479d-afab-edb0b40412f2": {
+   "verdict": "both-right",
+   "reason": "counter=+1/+1 on subject missing in grammar; emits carries it"
+  },
+  "83d8eda7-b8d2-479a-b1ec-de56833a3182": {
+   "verdict": "both-right",
+   "reason": "Self-exile 'leaves' emit and count only; immaterial"
+  },
+  "87f746a3-ca6b-404e-99cc-290a0b23f9c4": {
+   "verdict": "both-right",
+   "reason": "only difference is amount 1 on the remove-a-divinity-counter cost emit; immaterial"
+  },
+  "87f8b403-765c-4a2a-8b21-edaaaa889234": {
+   "verdict": "both-right",
+   "reason": "switch P/T: grammar emits exchange, model pump; both capture the P/T switch on self",
+   "uncertain": true
+  },
+  "8b2ba6f8-1060-4167-9941-3ab7bd4e0ca8": {
+   "verdict": "both-right",
+   "reason": "attach this Aura to target creature: grammar names self Aura as attached, model names target creature; both describe the same attach",
+   "uncertain": true
+  },
+  "8bdaa661-861b-4f91-83ea-467e34e11cc3": {
+   "verdict": "grammar-right",
+   "reason": "8 conditional keywords (flying..trample): grammar 8 static grants, model 1"
+  },
+  "8c4d7cbc-9cfc-4f0a-8844-e458ab806056": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the cost tax {2} on the exiled card"
+  },
+  "8cd45064-2ad9-4247-902e-aefaf3bc1a43": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on self-exile emit; immaterial"
+  },
+  "8d3c9646-2b6b-4315-939d-5a920efc0a60": {
+   "verdict": "model-right",
+   "reason": "revealed land enters: grammar's enters emit lacks type=land"
+  },
+  "8d6e0dab-400a-4761-8343-92c7eb7e8735": {
+   "verdict": "both-right",
+   "reason": "named=~ vs named=oriss on the discard cost; equivalent"
+  },
+  "8daed4d8-1a43-4452-85dd-51b320714489": {
+   "verdict": "grammar-right",
+   "reason": "text says up to seven cards; model fixes amount at 7"
+  },
+  "8f0ab2fb-297a-4824-8d2c-0120eec09e5e": {
+   "verdict": "both-right",
+   "reason": "readings identical; token creation and granted ability match"
+  },
+  "9155f78e-0ccc-4e08-ae79-ef5b2db1183f": {
+   "verdict": "model-right",
+   "reason": "blocker's controller sacrifices the blocking creature; grammar marks the sacrifice as self"
+  },
+  "91f410c5-4313-462f-8d21-da63988d919f": {
+   "verdict": "grammar-right",
+   "reason": "Sutina puts a basic land onto battlefield; model's enters emit lacks basic/type=land"
+  },
+  "920c4df3-9517-44cd-8304-28b1ef69d60e": {
+   "verdict": "both-wrong",
+   "reason": "returned cards are those exiled, not self: both emit enters self; model at least has fromZone=exile",
+   "uncertain": true
+  },
+  "931d3dcb-4bbb-4f1a-95e2-7e315faf4158": {
+   "verdict": "grammar-right",
+   "reason": "Pay {E}{E}{E} is an activated ability with energy removed and 3 mana; model reads it as static and drops the energy amount"
+  },
+  "94dd397e-0127-4c79-b9d9-22ce62ccdfe7": {
+   "verdict": "model-right",
+   "reason": "Grammar misses putting a creature and/or land card from the milled cards into hand"
+  },
+  "9602f262-62cb-4c1e-91b6-d94780e571cf": {
+   "verdict": "both-right",
+   "reason": "amount 1 vs none on self-sacrifice cost emit; immaterial"
+  },
+  "96189b18-8cab-4709-b3b6-c4f2003829eb": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on target permanent leaving is implied"
+  },
+  "97bff952-3bc8-41d0-b03f-5c76f3c7e0a3": {
+   "verdict": "model-right",
+   "reason": "Raid 6 damage goes to the target creature; grammar drops the target class and the dies emit"
+  },
+  "97cf544e-ffbf-4730-8cd2-4f1d5be933f2": {
+   "verdict": "grammar-right",
+   "reason": "populate creates a token you control: model control=any"
+  },
+  "98005890-d566-4a27-906f-625513171e85": {
+   "verdict": "both-wrong",
+   "reason": "target Mount becomes saddled; grammar reads animate, model reads keyword-grant on any",
+   "uncertain": true
+  },
+  "98492d7d-3b9e-4ae1-ac45-1b508d6d2670": {
+   "verdict": "grammar-right",
+   "reason": "opponent gains control of this artifact; grammar emits gains-control of self, model emits exchange of any artifact"
+  },
+  "99e89098-bc55-4297-9407-ab9256b609da": {
+   "verdict": "both-right",
+   "reason": "counter=+1/+1 on subject missing in grammar; emits carries it on self"
+  },
+  "9ac57a10-3402-4656-9079-f713884cde35": {
+   "verdict": "both-right",
+   "reason": "grammar splits damage to each creature and each player into two lines, model uses anyOf; equivalent"
+  },
+  "9b0abb58-4e2c-45dc-99b1-61a4cb79354b": {
+   "verdict": "grammar-right",
+   "reason": "becomes an artifact creature: grammar keeps allTypes artifact creature; model plain animate"
+  },
+  "9bdd6ece-b78c-4814-ac40-b48f91b405b5": {
+   "verdict": "both-right",
+   "reason": "fromZone=library on a look-at-top search is implied by search kind"
+  },
+  "9cac23a1-a0b3-490c-aea2-dc2928f6dc9e": {
+   "verdict": "grammar-right",
+   "reason": "counter target creature spell with mana value 4 or less; model drops the MV<=4 restriction"
+  },
+  "9d9b52b2-2edc-4f7f-a8d9-e024b1398847": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on self-exile emit; immaterial"
+  },
+  "9e3b373f-05f5-44df-9568-bd1f8039aa54": {
+   "verdict": "model-right",
+   "reason": "Returns from graveyard to hand; grammar reads bounce from the battlefield (wrong zone)"
+  },
+  "9fb7e7ca-ad2f-4677-859c-7a9adf8fb5fd": {
+   "verdict": "grammar-right",
+   "reason": "exiled nonland card can be instant or sorcery; model drops those types"
+  },
+  "a04f46b4-b0b0-4aef-907f-1df1a2e261de": {
+   "verdict": "both-right",
+   "reason": "scope=each on dice-rolled emit; immaterial"
+  },
+  "a08189f2-1643-496a-8a91-74864528b4db": {
+   "verdict": "model-right",
+   "reason": "Returns from graveyard to hand; grammar reads bounce from the battlefield (wrong zone)"
+  },
+  "a17633aa-b1a7-4ae5-b051-6747975d8a2f": {
+   "verdict": "both-right",
+   "reason": "type=creature on self is redundant"
+  },
+  "a1e71473-3eba-4d29-87e2-7f14acab2ccd": {
+   "verdict": "model-right",
+   "reason": "returns this card from your graveyard to hand; grammar reads it as a battlefield bounce (wrong zone)"
+  },
+  "a257426d-70c9-4d58-bd8b-97ec38f6e133": {
+   "verdict": "grammar-right",
+   "reason": "Power-up is an activated ability with cost {5}{R}; model reads it as static"
+  },
+  "a2743cb6-564d-43f1-99cc-4ba3ceb2e282": {
+   "verdict": "both-right",
+   "reason": "scope=target on untap subject; same target creature"
+  },
+  "a3643f66-dfa2-4275-a093-23e162496354": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the opponent's sacrifice/discard options in the 'unless'",
+   "uncertain": true
+  },
+  "a3a00b62-f07e-44ef-8d97-22a3e7a06f72": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "a45065e9-951a-4c6d-80b6-bd86a49f7439": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on target creature leaving is implied"
+  },
+  "a46454ad-d912-42f7-b228-492796161d82": {
+   "verdict": "both-right",
+   "reason": "type=creature on self transform emit; immaterial"
+  },
+  "a47ff11e-dbcf-45b1-a13d-fff677ea42c9": {
+   "verdict": "both-right",
+   "reason": "scope=target on damage to 'that player'; same player"
+  },
+  "a4814615-ffa2-4692-86bc-3a1b7fc2acc8": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the Role token attaching to the returned creature",
+   "uncertain": true
+  },
+  "a4e8d2ad-cce2-45de-b9a2-7ba3b1546efb": {
+   "verdict": "model-right",
+   "reason": "Connive: you draw and discard; grammar puts self/any as the subject"
+  },
+  "a5424e33-ff4e-4c82-8aa9-9d25ced7830a": {
+   "verdict": "model-right",
+   "reason": "'copy it X times' copies this spell; grammar copy subject/emits lack self/spell"
+  },
+  "a61f5100-aa38-4996-b23c-3ce4ed25ed09": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "a7df5dc0-2564-4288-bc53-59affd896f79": {
+   "verdict": "grammar-right",
+   "reason": "Release makes each player sacrifice one of EACH of five types; grammar has five edicts, model one edict over a type union"
+  },
+  "a8563a4f-a23b-4cb5-b6e5-795bf8d74ee6": {
+   "verdict": "grammar-right",
+   "reason": "Model emits a keyword-grant for the card's own printed keywords (first strike, banding)"
+  },
+  "a89ebf63-63c9-42cd-98b4-ec852cd9b0a8": {
+   "verdict": "model-right",
+   "reason": "Grammar misses putting a creature or land card into hand"
+  },
+  "aaa14260-2537-4668-8517-c825118777cc": {
+   "verdict": "grammar-right",
+   "reason": "target artifact card from your graveyard: grammar keeps control/zone/target; model control=any only"
+  },
+  "ab1cc360-b9de-48d9-9983-4dfe4a7d2a37": {
+   "verdict": "both-right",
+   "reason": "scope=target on opponent's draw is spurious but immaterial (not targeted)"
+  },
+  "adca3929-4ecc-45bc-932e-604bcc32550a": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on target attacking creature is implied"
+  },
+  "ae0a1d9c-19cb-42ee-97c3-464e38e84615": {
+   "verdict": "both-right",
+   "reason": "scope each vs all on mass reanimation; immaterial"
+  },
+  "ae198ce9-097b-4204-b599-12bdb36f5195": {
+   "verdict": "model-right",
+   "reason": "damage to target tapped creature; grammar's damage subject has no target, type or tapped"
+  },
+  "ae3da0be-2a3f-498a-8854-73d0a5526ec2": {
+   "verdict": "both-right",
+   "reason": "pump subject scope=target missing in model; same target creature"
+  },
+  "af1553eb-4f9f-4335-9078-56649bd8d8fc": {
+   "verdict": "model-right",
+   "reason": "transform applies to Brass's Tunnel-Grinder itself; grammar's transform subject is any permanent with bore counters, not self"
+  },
+  "af224f6f-cedd-498f-a08e-7be0db5a11b7": {
+   "verdict": "grammar-right",
+   "reason": "3 damage to you is damage; model reads it as life loss"
+  },
+  "aff223d4-6338-460d-a4d5-d45f522864dc": {
+   "verdict": "model-right",
+   "reason": "Dies trigger returns the card from graveyard to hand; grammar has no recursion kind or graveyard zone"
+  },
+  "b15c6203-6311-44eb-916d-a4c271960c74": {
+   "verdict": "model-right",
+   "reason": "exile trigger returns the card from exile (model flicker); grammar reads it from the graveyard. Enchant ... you control also favours model's control=you"
+  },
+  "b3488947-7142-4e6c-9c92-2728469b3ad9": {
+   "verdict": "model-right",
+   "reason": "the card goes to graveyard from exile: model fromZone=exile ref=trigger; grammar unscoped"
+  },
+  "b5a146e6-053f-43ce-8b01-24505a398976": {
+   "verdict": "model-right",
+   "reason": "return from graveyard to battlefield: grammar has no recursion kind and no graveyard zone"
+  },
+  "b63dad39-4dd5-4340-953e-b05df1a3c776": {
+   "verdict": "model-right",
+   "reason": "Grammar misses putting the chosen cards on top of the library"
+  },
+  "b6a50858-a013-4703-a9d7-5b69ef9bd9ae": {
+   "verdict": "both-right",
+   "reason": "named=~ vs named=myr servitor and artifact creature types; equivalent"
+  },
+  "b6b22bac-853a-45a8-a74d-9904ec2b34fd": {
+   "verdict": "grammar-right",
+   "reason": "Model emits 'double'/'triple' events from chapter flavor names"
+  },
+  "b6f8cc3b-b8f1-4b1a-8768-eddcb0631d80": {
+   "verdict": "grammar-right",
+   "reason": "13 conditional keywords granted to equipped creature: grammar has them, model drops them"
+  },
+  "b8ca5877-ac9e-4b15-8c23-c70f61b01895": {
+   "verdict": "model-right",
+   "reason": "only instant and sorcery cards are exiled: grammar drops the type filter"
+  },
+  "ba9ac0a9-735d-4bca-9d24-586aca963872": {
+   "verdict": "model-right",
+   "reason": "two counters only if the target is a Human, otherwise one; grammar puts 2 on any target, model puts 2 on a Human",
+   "uncertain": true
+  },
+  "bbee7921-19c9-4c70-8462-f16e7e9c25db": {
+   "verdict": "grammar-right",
+   "reason": "Power-up is an activated ability with cost {6}{G}; model reads it as static"
+  },
+  "bd002797-a545-4bee-88bf-b878436e7cca": {
+   "verdict": "grammar-right",
+   "reason": "'When you do' is a reflexive trigger off this sacrifice; model turns it into a 'whenever you sacrifice self' trigger",
+   "uncertain": true
+  },
+  "be14d3be-295e-431c-b891-590164b730dd": {
+   "verdict": "model-right",
+   "reason": "returns target permanent card from graveyard; grammar emits enters with no graveyard zone or recursion"
+  },
+  "be16e9d8-aa73-448b-919c-7d02e2e15911": {
+   "verdict": "both-right",
+   "reason": "Only self on the shuffle subject differs; immaterial"
+  },
+  "be48c721-bdc6-4f2c-96d6-82d934b31615": {
+   "verdict": "both-wrong",
+   "reason": "'becomes colorless' is neither animate (grammar) nor a second keyword-grant (model); only hexproof is a keyword",
+   "uncertain": true
+  },
+  "bef3fca4-7290-416c-a100-1b7abbe7886e": {
+   "verdict": "both-right",
+   "reason": "Grammar splits the delirium search across zones; both read the same effect",
+   "uncertain": true
+  },
+  "c0efafc6-8ffb-4908-ae64-3f391722370a": {
+   "verdict": "model-right",
+   "reason": "'sacrifice it' belongs to the returned creature's granted ability; grammar sacrifices Carnage itself (self), model refers to the returned creature",
+   "uncertain": true
+  },
+  "c358b9e2-524c-434b-b3fa-74d2aa6d1df7": {
+   "verdict": "model-right",
+   "reason": "puts this card from graveyard onto battlefield: grammar misses graveyard-recursion/fromZone"
+  },
+  "c54c1517-cf7c-4afb-92f8-70c9d1591b45": {
+   "verdict": "both-right",
+   "reason": "counter=+1/+1 on subject missing in grammar; emits carries it on self"
+  },
+  "c8259b0e-131f-44f0-86d4-7c4d711b328d": {
+   "verdict": "grammar-right",
+   "reason": "'put that card on top' is the searched land; model marks the top-set subject as self"
+  },
+  "c88eff74-def5-42ea-873c-b3b479f6fe18": {
+   "verdict": "both-right",
+   "reason": "Grammar adds count 1 on self-exile and scope=each/selection=counted on recursion; detail only, both read the card"
+  },
+  "c8fbcef0-2cbf-4a59-8322-374dd9153ebf": {
+   "verdict": "both-right",
+   "reason": "subtype=aura on self is redundant"
+  },
+  "ca79cd3f-13ba-4d11-b885-48a504ae69aa": {
+   "verdict": "grammar-right",
+   "reason": "grammar has the discard: return Jadzi to hand bounce and the 8-lands gate; model's land-to-battlefield subject has nonland types"
+  },
+  "cbd483b5-5554-43ed-a729-535d01b0d5d3": {
+   "verdict": "both-wrong",
+   "reason": "+1 exiles a nonland MV<=3 card from hand and plots it; grammar drops the ability, model reads it as foretell",
+   "uncertain": true
+  },
+  "cc20f910-03e9-4019-a62a-2e713ddb3c06": {
+   "verdict": "model-right",
+   "reason": "Grammar misses 'as long as tapped, you may cast spells as though they had flash'"
+  },
+  "cc913f28-18ef-485e-8d2b-ae0115523020": {
+   "verdict": "model-right",
+   "reason": "reveal X and put Dwarf and Vehicle cards into hand; grammar has no effect, model has a search on dwarf/vehicle"
+  },
+  "ccc2eb6d-21cf-45cf-b4e4-4b2a2517136a": {
+   "verdict": "grammar-right",
+   "reason": "equipped creature HAS the granted ability: grammar keeps keyword-grant line, model drops it"
+  },
+  "cd112962-b297-403c-bede-c8b587f379b3": {
+   "verdict": "both-right",
+   "reason": "fromZone=battlefield on exile emit; immaterial"
+  },
+  "ce7d555a-9197-4241-94ee-a164a65099a5": {
+   "verdict": "grammar-right",
+   "reason": "Model emits a keyword-grant for the card's own printed keywords (defender, reach)"
+  },
+  "ce84891f-07e1-4c72-a7b8-93b6afd1293e": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "cee583b7-7cc3-40ea-a227-b760839ec291": {
+   "verdict": "grammar-right",
+   "reason": "Model duplicates the hone-counter attack trigger"
+  },
+  "d12e374d-ed09-4d5e-bb7a-6c7d9ea80a1e": {
+   "verdict": "both-right",
+   "reason": "Morbid 5 damage to the same any target; grammar omits scope=target/dies on the replacement line only",
+   "uncertain": true
+  },
+  "d27f3338-4900-49eb-9d8b-994afd524abe": {
+   "verdict": "grammar-right",
+   "reason": "12 conditional keywords: grammar 12 static grants, model 1"
+  },
+  "d2a3e219-08f3-4c05-b239-abf80a1c1c6b": {
+   "verdict": "both-right",
+   "reason": "regenerate subject scope/type: same target creature"
+  },
+  "d44f3724-17b7-48f0-885d-75292669f971": {
+   "verdict": "model-right",
+   "reason": "'if that creature would die, exile it' exiles the damaged creature; grammar emits a second Equipment exile"
+  },
+  "d492eb9a-1f3b-4bf2-9a5d-0f4a4433f33f": {
+   "verdict": "model-right",
+   "reason": "-8 returns it to hand at next end step: model has it; grammar drops the delayed bounce"
+  },
+  "d4e2b541-31b6-4bcb-a28a-d897deb91484": {
+   "verdict": "model-right",
+   "reason": "'+1/+1 counter on it' is on Ezio itself; grammar's counter-added emit lacks self"
+  },
+  "d514704b-4055-48ed-9da3-e4397fca7576": {
+   "verdict": "both-right",
+   "reason": "copy of 'it' = this spell: self vs ref=trigger name the same object"
+  },
+  "d53fecd7-aa12-482e-8f45-5efe6348070d": {
+   "verdict": "model-right",
+   "reason": "revealed creature card goes from library to battlefield tapped and attacking; grammar reads flicker from exile"
+  },
+  "d7cba934-02ad-4677-bb4d-50808b01b4f9": {
+   "verdict": "model-right",
+   "reason": "only a countered permanent spell is exiled and castable; grammar exiles any target spell and casts anything from exile"
+  },
+  "d7dddeac-c6ed-4111-ba40-e2830c08d480": {
+   "verdict": "both-right",
+   "reason": "discarded nonland card: scope vs type list are equivalent spellings"
+  },
+  "d8c0f103-4658-4f4f-8429-c06bdd017846": {
+   "verdict": "both-right",
+   "reason": "omen counter on effect subject only in grammar; both emits carry counter=omen on self"
+  },
+  "d9193641-a7f4-40d3-ac62-15015acece4e": {
+   "verdict": "model-right",
+   "reason": "Grammar misses bouncing all Auras attached to the enchanted creature"
+  },
+  "da4f4094-b0ce-4b5b-8ac3-8c0a5159220f": {
+   "verdict": "model-right",
+   "reason": "'untap it' is this creature; grammar's untap subject lacks self"
+  },
+  "da6e24a4-8adc-41a1-b5eb-3e31dc1250c9": {
+   "verdict": "grammar-right",
+   "reason": "Power-up is an activated ability with cost {5}{U}{U}{U}; model reads it as static"
+  },
+  "db951ec2-d751-479d-af1f-885d3cf50027": {
+   "verdict": "both-wrong",
+   "reason": "target becomes black and gains fear; grammar reads animate, model reads pump, neither grants fear",
+   "uncertain": true
+  },
+  "db99d52b-bbe6-4a48-8f2c-bf77912dc0a9": {
+   "verdict": "grammar-right",
+   "reason": "power-up is an activated ability with cost {6}{G/W}; model reads it as static"
+  },
+  "dc859ce2-a267-481f-80d5-2cc38935baa0": {
+   "verdict": "both-wrong",
+   "reason": "land becomes a 0/0 Fractal creature (animate); grammar reads pump 0/0, model reads keyword-grant"
+  },
+  "dcddeac9-8de7-4347-a956-522f4f2fc63b": {
+   "verdict": "model-right",
+   "reason": "Only Equipment attached to that creature is destroyed; grammar destroys all Equipment"
+  },
+  "dd42b9eb-c341-4712-88ee-fce38aace663": {
+   "verdict": "grammar-right",
+   "reason": "Model duplicates the sacrifice line; grammar keeps the Construct artifact creature type"
+  },
+  "e024870c-af13-4ef3-be27-cdd84dab7d7d": {
+   "verdict": "model-right",
+   "reason": "'sacrifice it' sacrifices the equipped creature; grammar's sacrifice emit lacks type=creature"
+  },
+  "e0a9c4be-74fe-4984-9028-60380db1575b": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "e12da2a1-e390-4487-b154-69e439cb7b05": {
+   "verdict": "grammar-right",
+   "reason": "'Phyrexian in addition to its other types' is a type-grant; model calls it keyword-grant"
+  },
+  "e3f0a2a6-7a42-46bc-9736-d0f6a0ce0b37": {
+   "verdict": "grammar-right",
+   "reason": "Power-up is an activated ability with cost {5}{R}; model reads it as static"
+  },
+  "e42fb51e-254a-43ac-ad02-9f0fad0f4c8a": {
+   "verdict": "model-right",
+   "reason": "exile applies to 'that creature'; grammar exiled subject lacks type=creature",
+   "uncertain": true
+  },
+  "e5f96482-4bae-4d1b-97b2-dcc09676eb6e": {
+   "verdict": "model-right",
+   "reason": "search finds a basic land card; grammar's top-set subject lacks basic land"
+  },
+  "e6681d22-821a-47c8-9c0d-042a7d44f843": {
+   "verdict": "model-right",
+   "reason": "text deals 3 to the creature or 5 to its controller; grammar wrongly has 5 damage to the target creature, model's 5 to the player is right",
+   "uncertain": true
+  },
+  "e6e1b51c-ba4b-4997-968a-751b4cba110f": {
+   "verdict": "grammar-right",
+   "reason": "land becomes a basic land type: grammar animate (becomes), model pump; model's upkeep trigger control=you is wrong (next turn's upkeep)",
+   "uncertain": true
+  },
+  "e9784eb4-96f2-409e-a7b5-eb6478644943": {
+   "verdict": "both-wrong",
+   "reason": "model hangs every effect on an end-step trigger; grammar's delayed return-to-hand reads as leaving the graveyard, not the battlefield",
+   "uncertain": true
+  },
+  "ea016b84-7f77-42e7-bd14-2e62a1e35f3b": {
+   "verdict": "both-wrong",
+   "reason": "Becomes colorless is a color change; grammar calls it animate, model pump",
+   "uncertain": true
+  },
+  "ea4a9299-c2b3-4092-89dd-28142b203d60": {
+   "verdict": "grammar-right",
+   "reason": "shuffle White Sun's Zenith itself: grammar self; model has colors=W, no self"
+  },
+  "ebe61471-e236-4ff8-9416-151970b5efd6": {
+   "verdict": "both-right",
+   "reason": "X scaling identical in both summaries"
+  },
+  "ecd3ddd7-2fa8-466b-9319-ae51c744a05f": {
+   "verdict": "model-right",
+   "reason": "return the died card to battlefield: model has graveyard-recursion kind; grammar only emits",
+   "uncertain": true
+  },
+  "f034e8a3-82f7-4c70-93ea-0bf2688f66e1": {
+   "verdict": "model-right",
+   "reason": "grammar emits only the kicked battlefield return, missing the return-to-hand recursion; model has graveyard-recursion"
+  },
+  "f2a6dc8d-3c98-44ae-aff0-b838d7aee0b7": {
+   "verdict": "grammar-right",
+   "reason": "looks at YOUR library: grammar control=you fromZone=library, model control=any"
+  },
+  "f5aeed95-24f8-4f28-9e7c-1e3502d013cd": {
+   "verdict": "both-right",
+   "reason": "counter=quest on the sacrificed self is redundant"
+  },
+  "f7c84690-8c7c-41a6-b430-a9771030f903": {
+   "verdict": "model-right",
+   "reason": "Grammar misses the Awaken effect (four +1/+1 counters, land becomes a creature)",
+   "uncertain": true
+  },
+  "f7ed301a-dce7-49d0-a68a-d3a099201f65": {
+   "verdict": "grammar-right",
+   "reason": "ETB energy has amount 2 and a counter-placement kind in grammar; model has neither",
+   "uncertain": true
+  },
+  "fc6e170c-820c-48bb-95c7-ee79fba634de": {
+   "verdict": "both-right",
+   "reason": "copy emit ref=trigger type=artifact vs plain; same copied spell"
+  },
+  "fdb8e862-c642-4b7b-b061-400de6061ffe": {
+   "verdict": "both-right",
+   "reason": "amount text duplication only"
+  },
+  "fec7b50a-7ed3-461d-9e91-e5c6ca9f774f": {
+   "verdict": "both-wrong",
+   "reason": "creatures you control gain double strike; model has the right subject but emits 'double', grammar has control=any; both use speed-increase",
+   "uncertain": true
+  },
+  "ff959f1f-0982-4761-a6b0-3044dff1d617": {
+   "verdict": "grammar-right",
+   "reason": "Model invents a speed-increase and keyword-grant for the card's own printed keywords"
+  }
+ }
+}
