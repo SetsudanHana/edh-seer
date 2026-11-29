@@ -13,7 +13,7 @@ code was.
   file, so production pages can only gain land swaps over these.
 - **Build:** `npx tsx packages/web/scripts/build-precons.mts --static <static> --out <dir>`, all 197
   precons.
-- **Score:** `npx tsx packages/instruments/src/precon-package-score.ts --static <static> --pages <dir>`.
+- **Score:** the precon-package-score instrument (deleted in #1860 with the upgrade packages).
 
 ## The instrument, run by run
 

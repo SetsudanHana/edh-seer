@@ -5,7 +5,7 @@
  *  reason on both sides. Price is ignored (owner, 2026-09-28).
  *
  *  Only the shape and the target table live here, so the builder (`build-precons`) and the
- *  instrument that checks it (`precon-package-score`) read one definition. */
+ *  instrument that checked it read one definition. */
 import type { DeckBracket } from "./brackets.js";
 
 export type BracketTarget = 2 | 3 | 4;

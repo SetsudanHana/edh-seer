@@ -8,7 +8,7 @@ import { partnerShardOf } from "@edh-seer/matcher/partner-shard";
 import { renderCardPage } from "../../functions/_shared/render.js";
 import { renderBrowseIndex, renderBrowseLetter } from "../../functions/_shared/render-browse.js";
 import { renderPreconIndex, renderPreconPage } from "../../functions/_shared/render-precon.js";
-import type { PreconIndexEntry } from "./lib/precon-html.js";
+import { preconDescription, type PreconIndexEntry } from "./lib/precon-html.js";
 import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
 
@@ -412,4 +412,9 @@ test("a declared card name is not a verdict, and a verdict word beside it still 
   expect(countBannedWords(withoutNames("Flood Plain and Deadly Rollick, but a flood", ["Flood Plain"]))).toEqual({ flood: 1 });
   // Undeclared, the same name is a hit: the stripping is what makes it not one.
   expect(countBannedWords("Dead Weight")).toEqual({ dead: 1 });
+});
+
+test("a precon description promises a commander map only when the commander has links", () => {
+  expect(preconDescription(PAGE)).toContain("a map of the cards that work with its commander");
+  expect(preconDescription(PAGE_B)).not.toMatch(/map/);
 });

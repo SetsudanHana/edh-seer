@@ -22,7 +22,7 @@ export function preconTitle(p: Pick<PreconPage, "name" | "setName">): string {
 }
 export function preconDescription(p: PreconPage): string {
   const lead = p.commanders.join(" and ");
-  return `${p.name}, the ${p.setName} Commander precon led by ${lead}${p.theme ? `: ${p.theme}` : ""}. The decklist, and a map of the cards that work with its commander.`;
+  return `${p.name}, the ${p.setName} Commander precon led by ${lead}${p.theme ? `: ${p.theme}` : ""}. The decklist${p.commanderLinks > 0 ? ", and a map of the cards that work with its commander" : ""}.`;
 }
 
 export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntry[]): string {

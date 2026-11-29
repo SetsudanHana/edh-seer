@@ -167,7 +167,7 @@ The README and [edhseer.cards/how-it-works](https://edhseer.cards/how-it-works) 
 the real product: four of a report (the commander's map, the game plan, the suggestions and the
 manabase) and two of the pages beyond it (a commander page and a precon page). The README opens on an
 animated demo of the commander's map (paste, analyse, a card's links, the drawer, a walk and back)
-and carries a second of the pages beyond the report (a precon's swaps, the site search, a commander page). They are the first
+and carries a second of the pages beyond the report (a precon's theme and decklist, the site search, a commander page). They are the first
 picture of the product most people see, and a picture of last month's UI is a claim that is no
 longer true.
 
