@@ -36,8 +36,8 @@ let written = 0, skipped = 0, empty = 0, tokenWritten = 0, grammarSwitched = 0;
 
 // A CARD WITH NO ANSWER FOR ITS TEXT THAT THE GRAMMAR READS COMPLETELY (G-T1): normalize-corpus no
 // longer buys one, so it has no clause doc, or only one bought for text it no longer prints (an
-// erratum). It derives from its printed text here, and the stored loop below leaves it alone. Same
-// scope as `normalize-corpus --commander-legal`. A card the grammar does not read stays as before:
+// erratum). It derives from its printed text here, and the stored loop below leaves it alone. Scope:
+// `normalize-corpus --commander-legal` plus commander-BANNED cards (#1849: they have pages; nothing is bought for them). A card the grammar does not read stays as before:
 // derived from its stored answer if it has one, absent until bought if not.
 // SCOPE (owner 2026-10-25): `deriveScopeFilter` also takes UPCOMING spoiler cards, which Scryfall marks not_legal until release. Only this bin widens; see derive-scope.ts for why normalize-corpus and the ratchet bins do not.
 const answeredHash = new Map(clauseDocs.filter((d) => !(d as { isToken?: boolean }).isToken).map((d) => [d.oracleId, d.segmentHash] as const));

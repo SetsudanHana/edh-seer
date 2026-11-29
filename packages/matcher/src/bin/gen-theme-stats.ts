@@ -3,15 +3,16 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import type { Collection } from "mongodb";
 import { connect, loadConfig } from "@edh-seer/data";
-import type { CardTags } from "@edh-seer/tagger";
+import { bannedOracleIds, withoutBanned, type CardTags } from "@edh-seer/tagger";
 import { computeThemeStats } from "../theme-stats.js";
 
-/** Pull every cardTags document. Exported for testing against a fake collection. */
-export async function fetchTagDocs(cardTags: Pick<Collection, "find">): Promise<CardTags[]> {
+/** Pull every cardTags document, less the commander-banned cards' (derived for their page only, #1849: the theme IDF keeps its pre-#1849 population).
+ *  Exported for testing against a fake collection. */
+export async function fetchTagDocs(cardTags: Pick<Collection, "find">, banned: ReadonlySet<string>): Promise<CardTags[]> {
   const docs = cardTags.find({}) as unknown as AsyncIterable<CardTags>;
   const out: CardTags[] = [];
   for await (const d of docs) out.push(d);
-  return out;
+  return withoutBanned(out, banned);
 }
 
 async function main(): Promise<void> {
@@ -23,7 +24,7 @@ async function main(): Promise<void> {
   // so every tag the derived layer invented after the artifact was built looked maximally rare and
   // dominated the axis: `lose-life:opp` was absent, and orzhov-spellslinger themed as "lose life".
   const source = process.env.TAGS_SOURCE === "flat" ? "cardTags" : "cardTagsDerived";
-  const docs = await fetchTagDocs(store.db.collection<CardTags>(source));
+  const docs = await fetchTagDocs(store.db.collection<CardTags>(source), await bannedOracleIds(store.cards as never));
   const stats = computeThemeStats(docs);
   await store.close();
   const path = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "theme-stats.json");

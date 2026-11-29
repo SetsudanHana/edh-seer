@@ -3,7 +3,7 @@
  *  serves phase-A and phase-B batches. Everything it returns is plain data. */
 import { connect, docToCard, loadConfig } from "@edh-seer/data";
 import { serveWorker } from "@edh-seer/data/parallel";
-import { DERIVED_COLLECTION, type CardTags } from "@edh-seer/tagger";
+import { DERIVED_COLLECTION, bannedOracleIds, withoutBanned, type CardTags } from "@edh-seer/tagger";
 import { loadHierarchy } from "./hierarchy.js";
 import { partnerBuilder, type CandidateSets, type CardOutput } from "./partners-core.js";
 import type { DeckCard } from "./types.js";
@@ -43,7 +43,9 @@ serveWorker<PartnerJob, CandidateSets[] | CardOutput[]>(
     const store = await connect(loadConfig());
     try {
       const byId = new Map((await store.cards.find({ _id: { $in: msg.ids } }).toArray()).map((c) => [c._id, c] as const));
-      const tags = new Map((await store.db.collection<CardTags>(DERIVED_COLLECTION).find({}).toArray()).map((r) => [r.oracleId, r] as const));
+      // A banned card is derived for its page alone (#1849): the partner / similar / event indexes read it as tagless, exactly as build-static does.
+      const banned = await bannedOracleIds(store.cards as never);
+      const tags = new Map(withoutBanned(await store.db.collection<CardTags>(DERIVED_COLLECTION).find({}).toArray(), banned).map((r) => [r.oracleId, r] as const));
       const deckCards = msg.ids.map((id) => {
         const card = byId.get(id)!;
         return { card: { ...card, ...docToCard(card) }, tags: tags.get(card._id) ?? null };

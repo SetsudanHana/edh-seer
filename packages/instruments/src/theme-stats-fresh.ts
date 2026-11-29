@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { connect, loadConfig } from "@edh-seer/data";
-import { DERIVED_COLLECTION, type CardTags } from "@edh-seer/tagger";
+import { DERIVED_COLLECTION, bannedOracleIds, withoutBanned, type CardTags } from "@edh-seer/tagger";
 import { computeThemeStats, loadThemeStats } from "@edh-seer/matcher/theme-stats";
 import { compareThemeStats, driftReport } from "./theme-stats-fresh-core.js";
 
@@ -17,8 +17,10 @@ async function main(): Promise<void> {
   const source = process.env.TAGS_SOURCE === "flat" ? "cardTags" : DERIVED_COLLECTION;
   const docs: CardTags[] = [];
   for await (const d of store.db.collection<CardTags>(source).find({}) as unknown as AsyncIterable<CardTags>) docs.push(d);
+  // The same population gen-theme-stats counts: banned cards are derived for their page only (#1849).
+  const counted = withoutBanned(docs, await bannedOracleIds(store.cards as never));
   await store.close();
-  const drift = compareThemeStats(loadThemeStats(), computeThemeStats(docs));
+  const drift = compareThemeStats(loadThemeStats(), computeThemeStats(counted));
   console.log(driftReport(drift));
   if (!drift.fresh) process.exitCode = 1;
 }

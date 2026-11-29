@@ -29,7 +29,8 @@ test("phrase shapes fold the name, numbers and mana", () => {
 test("scope: a sticker, a banned card, a not-legal card and an upcoming spoiler", () => {
   expect(scopeOf({ sticker: false, commander: "legal", upcoming: false })).toBe("in");
   expect(scopeOf({ sticker: false, commander: "not_legal", upcoming: true })).toBe("in");
-  expect(scopeOf({ sticker: false, commander: "banned", upcoming: false })).toBe("banned");
+  // #1849: derive-corpus derives a banned card (it has a page), so it is in the denominator.
+  expect(scopeOf({ sticker: false, commander: "banned", upcoming: false })).toBe("in");
   expect(scopeOf({ sticker: false, commander: "not_legal", upcoming: false })).toBe("not-legal");
   expect(scopeOf({ sticker: true, commander: "legal", upcoming: false })).toBe("sticker");
   expect(notLegalKind("Scheme", "scheme")).toBe("scheme");
@@ -71,7 +72,7 @@ const card = (id: string, name: string, over: Partial<PopCard> & { commander?: s
   scope: { sticker: over.sticker ?? false, commander: over.commander ?? "legal", upcoming: over.upcoming ?? false },
 });
 
-test("the partition classes every card once: legal and upcoming in; banned, not-legal and sticker out; an out-of-scope card with a clause doc is derived-outside, in no other class", () => {
+test("the partition classes every card once: legal, banned and upcoming in; not-legal and sticker out; an out-of-scope card with a clause doc is derived-outside, in no other class", () => {
   const cards = [
     card("1", "Legal"), card("2", "Spoiler", { commander: "not_legal", upcoming: true }),
     card("3", "Ban", { commander: "banned" }), card("4", "Scheme Card", { commander: "not_legal", typeLine: "Scheme", layout: "scheme" }),
@@ -80,13 +81,12 @@ test("the partition classes every card once: legal and upcoming in; banned, not-
     card("9", "Sticker Bought", { sticker: true, derived: true }),
   ];
   const p = partitionPopulation(cards);
-  expect(p.inScope).toEqual(["1", "2"]);
-  expect(p.excluded).toEqual({ banned: 1, "not-legal": 2, sticker: 2 });
-  expect(p.bannedNames).toEqual(["Ban"]);
+  expect(p.inScope).toEqual(["1", "2", "3", "8"]);
+  expect(p.excluded).toEqual({ "not-legal": 2, sticker: 2 });
   expect(p.notLegalKinds).toEqual({ scheme: 1, other: 1 });
-  expect(p.derivedOutside).toEqual([{ id: "7", name: "Leisure Bicycle", scope: "not-legal" }, { id: "8", name: "Banned But Bought", scope: "banned" }]);
+  expect(p.derivedOutside).toEqual([{ id: "7", name: "Leisure Bicycle", scope: "not-legal" }]);
   // the classes partition `cards`: nothing counted twice, nothing dropped
-  expect(p.inScope.length + p.excluded.banned + p.excluded["not-legal"] + p.excluded.sticker + p.derivedOutside.length).toBe(cards.length);
+  expect(p.inScope.length + p.excluded["not-legal"] + p.excluded.sticker + p.derivedOutside.length).toBe(cards.length);
 });
 
 test("a token row is neither a census row nor a verb carrier: indexRows drops it, even under a card's own oracle id", () => {

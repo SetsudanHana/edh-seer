@@ -547,6 +547,19 @@
    "shape": "you choose a nonland card from"
   },
   {
+   "cards": 10,
+   "examples": [
+    "Agatha's Soul Cauldron",
+    "Brainstealer Dragon",
+    "Case File Auditor",
+    "Chromatic Orrery",
+    "Drana and Linvala"
+   ],
+   "key": "action: you may spend mana as though",
+   "kind": "action",
+   "shape": "you may spend mana as though"
+  },
+  {
    "cards": 9,
    "examples": [
     "Amy Rose",
@@ -588,6 +601,19 @@
   {
    "cards": 9,
    "examples": [
+    "Amulet of Quoz",
+    "Bronze Tablet",
+    "Contract from Below",
+    "Darkpact",
+    "Demonic Attorney"
+   ],
+   "key": "action: remove this card from your deck",
+   "kind": "action",
+   "shape": "remove this card from your deck"
+  },
+  {
+   "cards": 9,
+   "examples": [
     "Beacon of Destiny",
     "Dark Sphere",
     "Eye for an Eye",
@@ -623,19 +649,6 @@
    "key": "action: you may have this creature assign",
    "kind": "action",
    "shape": "you may have this creature assign"
-  },
-  {
-   "cards": 9,
-   "examples": [
-    "Agatha's Soul Cauldron",
-    "Brainstealer Dragon",
-    "Case File Auditor",
-    "Chromatic Orrery",
-    "Drana and Linvala"
-   ],
-   "key": "action: you may spend mana as though",
-   "kind": "action",
-   "shape": "you may spend mana as though"
   },
   {
    "cards": 8,
@@ -1550,6 +1563,19 @@
   {
    "cards": 5,
    "examples": [
+    "Burning-Rune Demon",
+    "Curse of Misfortunes",
+    "Hiveheart Shaman",
+    "Sovereigns of Lost Alara",
+    "Summoner's Bond"
+   ],
+   "key": "action: you may search your library for",
+   "kind": "action",
+   "shape": "you may search your library for"
+  },
+  {
+   "cards": 5,
+   "examples": [
     "Crystal Shard",
     "Granite Shard",
     "Heartwood Shard",
@@ -1696,6 +1722,18 @@
   {
    "cards": 4,
    "examples": [
+    "Balance",
+    "Balancing Act",
+    "Magus of the Balance",
+    "Restore Balance"
+   ],
+   "key": "action: each player chooses a number of",
+   "kind": "action",
+   "shape": "each player chooses a number of"
+  },
+  {
+   "cards": 4,
+   "examples": [
     "Visions of Dominance",
     "Visions of Dread",
     "Visions of Duplicity",
@@ -1776,6 +1814,18 @@
    "key": "action: may choose a new target for",
    "kind": "action",
    "shape": "may choose a new target for"
+  },
+  {
+   "cards": 4,
+   "examples": [
+    "Barroom Brawl",
+    "Curse of Echoes",
+    "Echoing Boon",
+    "Tempt with Mayhem"
+   ],
+   "key": "action: may choose new targets for the",
+   "kind": "action",
+   "shape": "may choose new targets for the"
   },
   {
    "cards": 4,
@@ -2068,18 +2118,6 @@
   {
    "cards": 4,
    "examples": [
-    "Burning-Rune Demon",
-    "Curse of Misfortunes",
-    "Hiveheart Shaman",
-    "Sovereigns of Lost Alara"
-   ],
-   "key": "action: you may search your library for",
-   "kind": "action",
-   "shape": "you may search your library for"
-  },
-  {
-   "cards": 4,
-   "examples": [
     "Crater's Claws",
     "Hellfire",
     "Let the Galaxy Burn",
@@ -2347,17 +2385,6 @@
   {
    "cards": 3,
    "examples": [
-    "Balancing Act",
-    "Magus of the Balance",
-    "Restore Balance"
-   ],
-   "key": "action: each player chooses a number of",
-   "kind": "action",
-   "shape": "each player chooses a number of"
-  },
-  {
-   "cards": 3,
-   "examples": [
     "Cataclysmic Gearhulk",
     "Grenzo's Rebuttal",
     "Mythos of Snapdax"
@@ -2563,17 +2590,6 @@
    "key": "action: mana of any type can be",
    "kind": "action",
    "shape": "mana of any type can be"
-  },
-  {
-   "cards": 3,
-   "examples": [
-    "Barroom Brawl",
-    "Curse of Echoes",
-    "Tempt with Mayhem"
-   ],
-   "key": "action: may choose new targets for the",
-   "kind": "action",
-   "shape": "may choose new targets for the"
   },
   {
    "cards": 3,
@@ -3212,6 +3228,16 @@
   {
    "cards": 2,
    "examples": [
+    "Channel",
+    "Yavimaya Bloomsage // Channel"
+   ],
+   "key": "action: any time you could activate a",
+   "kind": "action",
+   "shape": "any time you could activate a"
+  },
+  {
+   "cards": 2,
+   "examples": [
     "Dance with Calamity",
     "Lim-Dûl's Vault"
    ],
@@ -3288,6 +3314,16 @@
    "key": "action: choose a color and a creature",
    "kind": "action",
    "shape": "choose a color and a creature"
+  },
+  {
+   "cards": 2,
+   "examples": [
+    "Call to Arms",
+    "Jihad"
+   ],
+   "key": "action: choose a color and an opponent",
+   "kind": "action",
+   "shape": "choose a color and an opponent"
   },
   {
    "cards": 2,
@@ -6191,15 +6227,6 @@
   {
    "cards": 1,
    "examples": [
-    "Yavimaya Bloomsage // Channel"
-   ],
-   "key": "action: any time you could activate a",
-   "kind": "action",
-   "shape": "any time you could activate a"
-  },
-  {
-   "cards": 1,
-   "examples": [
     "Serum Powder"
    ],
    "key": "action: any time you could mulligan and",
@@ -6425,6 +6452,15 @@
   {
    "cards": 1,
    "examples": [
+    "Emissary's Ploy"
+   ],
+   "key": "action: before drawing your opening hand",
+   "kind": "action",
+   "shape": "before drawing your opening hand"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Dragonkin Berserker"
    ],
    "key": "action: boast abilities you activate cost {}",
@@ -6610,15 +6646,6 @@
    "key": "action: choose a card type other than",
    "kind": "action",
    "shape": "choose a card type other than"
-  },
-  {
-   "cards": 1,
-   "examples": [
-    "Call to Arms"
-   ],
-   "key": "action: choose a color and an opponent",
-   "kind": "action",
-   "shape": "choose a color and an opponent"
   },
   {
    "cards": 1,
@@ -6889,6 +6916,15 @@
    "key": "action: choose a land card name",
    "kind": "action",
    "shape": "choose a land card name"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Sundering Titan"
+   ],
+   "key": "action: choose a land of each basic",
+   "kind": "action",
+   "shape": "choose a land of each basic"
   },
   {
    "cards": 1,
@@ -9233,6 +9269,15 @@
   {
    "cards": 1,
    "examples": [
+    "Backup Plan"
+   ],
+   "key": "action: draw an additional hand of seven",
+   "kind": "action",
+   "shape": "draw an additional hand of seven"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Teachings of the Archaics"
    ],
    "key": "action: draw three cards instead if an",
@@ -9913,6 +9958,15 @@
    "key": "action: each player chooses artifact, creature, or",
    "kind": "action",
    "shape": "each player chooses artifact, creature, or"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Limited Resources"
+   ],
+   "key": "action: each player chooses five lands they",
+   "kind": "action",
+   "shape": "each player chooses five lands they"
   },
   {
    "cards": 1,
@@ -11357,6 +11411,15 @@
   {
    "cards": 1,
    "examples": [
+    "Chaos Orb"
+   ],
+   "key": "action: flip it onto the battlefield from",
+   "kind": "action",
+   "shape": "flip it onto the battlefield from"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Yusri, Fortune's Flame"
    ],
    "key": "action: flip that many coins",
@@ -11371,6 +11434,15 @@
    "key": "action: flip three coins",
    "kind": "action",
    "shape": "flip three coins"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Falling Star"
+   ],
+   "key": "action: flip ~ onto the playing area",
+   "kind": "action",
+   "shape": "flip ~ onto the playing area"
   },
   {
    "cards": 1,
@@ -14336,6 +14408,15 @@
   {
    "cards": 1,
    "examples": [
+    "Shahrazad"
+   ],
+   "key": "action: players play a magic subgame, using",
+   "kind": "action",
+   "shape": "players play a magic subgame, using"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Stasis"
    ],
    "key": "action: players skip their untap steps",
@@ -15205,6 +15286,15 @@
    "key": "action: remove fifty charge counters from this",
    "kind": "action",
    "shape": "remove fifty charge counters from this"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Imprison"
+   ],
+   "key": "action: remove it from combat, and creatures",
+   "kind": "action",
+   "shape": "remove it from combat, and creatures"
   },
   {
    "cards": 1,
@@ -17752,6 +17842,15 @@
    "key": "action: that opponent may pay {}, where",
    "kind": "action",
    "shape": "that opponent may pay {}, where"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Trade Secrets"
+   ],
+   "key": "action: that opponent may repeat this process",
+   "kind": "action",
+   "shape": "that opponent may repeat this process"
   },
   {
    "cards": 1,
@@ -20879,6 +20978,15 @@
   {
    "cards": 1,
    "examples": [
+    "Power Play"
+   ],
+   "key": "action: you are the starting player",
+   "kind": "action",
+   "shape": "you are the starting player"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Irencrag Feat"
    ],
    "key": "action: you can cast only one more",
@@ -22733,6 +22841,15 @@
   {
    "cards": 1,
    "examples": [
+    "Time Vault"
+   ],
+   "key": "action: you may skip that turn instead",
+   "kind": "action",
+   "shape": "you may skip that turn instead"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Sunglasses of Urza"
    ],
    "key": "action: you may spend white mana as",
@@ -22904,6 +23021,15 @@
   {
    "cards": 1,
    "examples": [
+    "Advantageous Proclamation"
+   ],
+   "key": "action: your minimum deck size is reduced",
+   "kind": "action",
+   "shape": "your minimum deck size is reduced"
+  },
+  {
+   "cards": 1,
+   "examples": [
     "Detection Tower"
    ],
    "key": "action: your opponents and creatures your opponents",
@@ -22918,6 +23044,15 @@
    "key": "action: your opponents and permanents your opponents",
    "kind": "action",
    "shape": "your opponents and permanents your opponents"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Sovereign's Realm"
+   ],
+   "key": "action: your starting deck can't have basic",
+   "kind": "action",
+   "shape": "your starting deck can't have basic"
   },
   {
    "cards": 1,
@@ -23287,14 +23422,23 @@
    "key": "trigger: whenever any of those creatures deals",
    "kind": "trigger",
    "shape": "whenever any of those creatures deals"
+  },
+  {
+   "cards": 1,
+   "examples": [
+    "Erayo, Soratami Ascendant // Erayo's Essence"
+   ],
+   "key": "trigger: whenever the fourth spell of a",
+   "kind": "trigger",
+   "shape": "whenever the fourth spell of a"
   }
  ],
  "coverage": {
-  "cardsFullyRead": 28313,
-  "cardsNoneRead": 1503,
-  "cardsPartlyRead": 2744,
-  "clausesRead": 58113,
-  "clausesTotal": 62862
+  "cardsFullyRead": 28367,
+  "cardsNoneRead": 1522,
+  "cardsPartlyRead": 2754,
+  "clausesRead": 58222,
+  "clausesTotal": 63011
  },
  "coverageCeiling": {
   "completeCardsWithALineUnreadAlone": 1,
@@ -23303,95 +23447,6 @@
  "denominator": {
   "cards": 35018,
   "excluded": {
-   "banned": {
-    "cards": 83,
-    "names": [
-     "Adriana's Valor",
-     "Advantageous Proclamation",
-     "Amulet of Quoz",
-     "Ancestral Recall",
-     "Assemble the Rank and Vile",
-     "Backup Plan",
-     "Balance",
-     "Black Lotus",
-     "Brago's Favor",
-     "Bronze Tablet",
-     "Channel",
-     "Chaos Orb",
-     "Cleanse",
-     "Contract from Below",
-     "Crusade",
-     "Darkpact",
-     "Demonic Attorney",
-     "Dockside Extortionist",
-     "Double Stroke",
-     "Echoing Boon",
-     "Emissary's Ploy",
-     "Emrakul, the Aeons Torn",
-     "Erayo, Soratami Ascendant // Erayo's Essence",
-     "Falling Star",
-     "Fastbond",
-     "Flash",
-     "Golos, Tireless Pilgrim",
-     "Griselbrand",
-     "Hired Heist",
-     "Hold the Perimeter",
-     "Hullbreacher",
-     "Hymn of the Wilds",
-     "Immediate Action",
-     "Imprison",
-     "Incendiary Dissent",
-     "Invoke Prejudice",
-     "Iona, Shield of Emeria",
-     "Iterative Analysis",
-     "Jeweled Bird",
-     "Jeweled Lotus",
-     "Jihad",
-     "Karakas",
-     "Leovold, Emissary of Trest",
-     "Library of Alexandria",
-     "Limited Resources",
-     "Mana Crypt",
-     "Mox Emerald",
-     "Mox Jet",
-     "Mox Pearl",
-     "Mox Ruby",
-     "Mox Sapphire",
-     "Muzzio's Preparations",
-     "Nadu, Winged Wisdom",
-     "Natural Unity",
-     "Paradox Engine",
-     "Power Play",
-     "Pradesh Gypsies",
-     "Primeval Titan",
-     "Prophet of Kruphix",
-     "Rebirth",
-     "Recurring Nightmare",
-     "Rofellos, Llanowar Emissary",
-     "Secret Summoning",
-     "Secrets of Paradise",
-     "Sentinel Dispatch",
-     "Shahrazad",
-     "Sovereign's Realm",
-     "Stone-Throwing Devils",
-     "Summoner's Bond",
-     "Sundering Titan",
-     "Sylvan Primordial",
-     "Tempest Efreet",
-     "Time Vault",
-     "Time Walk",
-     "Timmerian Fiends",
-     "Tinker",
-     "Tolarian Academy",
-     "Trade Secrets",
-     "Unexpected Potential",
-     "Upheaval",
-     "Weight Advantage",
-     "Worldknit",
-     "Yawgmoth's Bargain"
-    ],
-    "why": "commander-banned, and not derived (a banned card WITH a clause doc is in derivedOutsideScope instead): no reading could exist"
-   },
    "derived-outside-scope": {
     "cards": 10,
     "cardsRead": [
@@ -23480,24 +23535,24 @@
     "withClauseRecords": 527
    }
   },
-  "inScope": 32560,
-  "rule": "every card in `cards` that derive-corpus derives (deriveScopeFilter: commander-legal, or an upcoming spoiler)"
+  "inScope": 32643,
+  "rule": "every card in `cards` that derive-corpus derives (deriveScopeFilter: commander-legal, commander-banned, or an upcoming spoiler)"
  },
  "deriveVersion": 611,
- "derivedRowMissing": 18,
+ "derivedRowMissing": 47,
  "format": 1,
  "reasons": {
-  "grammar-read:grammar-only": 584,
+  "grammar-read:grammar-only": 638,
   "grammar-read:same-as-stored": 70,
   "grammar-read:switched": 25444,
   "model-read:bought": 6444,
-  "unread:no-record": 18
+  "unread:no-record": 47
  },
  "rules": "see packages/instruments/src/grammar-census-core.ts: grammar-read = grammar-only | switched (clauseSource grammar) | same-as-stored (grammar complete, deriveDiff null, row still model); model-read = a stored answer matches the text and no grammar rule holds; unread = no matching answer and the grammar is blocked (no-record, or stale-answer). Coverage is the grammar's, whatever the state.",
  "states": {
-  "grammar-read": 26098,
+  "grammar-read": 26152,
   "model-read": 6444,
-  "unread": 18
+  "unread": 47
  },
  "verbCarriers": {
   "gains-control": {
