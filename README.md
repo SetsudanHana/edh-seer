@@ -68,9 +68,9 @@ what works with it, over every card a deck it leads could legally hold.
   <a href="https://edhseer.cards/precons/"><img src="docs/images/browse.webp" width="880" alt="The precons page. Multiverse Reforged is opened: its theme, synergy and bracket, a map of what Jace works with, and four swaps, each card out beside the card in. Then the site search finds Krenko, Mob Boss, and his commander page shows the cards that work with him on a map."></a>
 </p>
 
-| A page per commander | A page per precon |
-|---|---|
-| ![The commander page for Krenko, Mob Boss: the card, how the engine reads it, and a map of the cards that work well with it](packages/web/client/how-it-works/shot-commander.webp) | ![The precon page for Multiverse Reforged: theme, synergy and bracket, a map of what Jace works with, and the swaps that make the deck work together](packages/web/client/how-it-works/shot-precon.webp) |
+| A page per commander |
+|---|
+| ![The commander page for Krenko, Mob Boss: the card, how the engine reads it, and a map of the cards that work well with it](packages/web/client/how-it-works/shot-commander.webp) |
 
 Start anywhere:
 [Skullclamp](https://edhseer.cards/cards/skullclamp) ·

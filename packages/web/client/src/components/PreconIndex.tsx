@@ -23,7 +23,7 @@ export function PreconIndex() {
     <div className="flex flex-col gap-8 py-6" data-testid="precon-index">
       <div className="flex flex-col gap-2">
         <h1 className="t-title">Commander precons</h1>
-        <p className="max-w-[65ch] text-(--muted)">Every Commander precon, read card by card: its theme, how well its cards work together, and the swaps that make them work together more.</p>
+        <p className="max-w-[65ch] text-(--muted)">Every Commander precon, read card by card: its theme, its decklist, and a map of the cards that work with its commander.</p>
       </div>
       {list && list.length > 0 ? (
         <label className="flex flex-col gap-1 max-w-md">

@@ -9,15 +9,12 @@ import { year } from "../lib/precon-html.js";
 import { loadPrecon, preconDecklist, type PreconRecord } from "../lib/precons.js";
 import type { PreconPage as Page } from "../lib/precon-page.js";
 import type { AnalyzeResponse } from "../types.js";
-import { cardImageUrl } from "./card-node.js";
 import { CardDrawerProvider } from "./card-drawer.js";
 import { allPartners, Constellation } from "./Constellation.js";
 import { useNarrow } from "./engine-parts.js";
 import { useIsNarrow } from "../lib/use-narrow.js";
 import { ManaSymbols } from "./ManaSymbols.js";
 import { MapKey } from "./MapKey.js";
-import { UpgradePackages } from "./UpgradePackages.js";
-import { defaultTarget, GROUP_WORD, heroUpgradesLine, REPORT_DIFFERS, swapsOf } from "../lib/precon-upgrades.js";
 
 import { Arrow } from "./icons.js";
 import { Breadcrumb } from "./Breadcrumb.js";
@@ -26,7 +23,7 @@ import { CardPeek } from "./CardPeek.js";
 import { PeekContext, usePeek, usePeekState } from "./peek.js";
 import type { MenuItem } from "./card-menu.js";
 /** `/precons/:slug` (Precon mockup, 2026-09-27): the precon's theme and scores beside its
- *  commander's map, then its upgrade packages by bracket (#767), then the list. The page
+ *  commander's map, then the list. The page
  *  is the file `build-precons` wrote; only the map is drawn live, from the list, once the page is up. */
 export function PreconPage() {
   const { slug = "" } = useParams();
@@ -49,9 +46,8 @@ export function PreconPage() {
   return <PreconView page={rec.page} siblings={rec.siblings} />;
 }
 
-/** ONE CARD PANEL ON THIS PAGE (#1003): a swap, a card in the box and a node on the map all open the
- *  peek, as every card does on the card and commander pages. The swaps and the box navigated away,
- *  so a reader comparing swaps lost the page on every click, and the map opened the report's drawer. */
+/** ONE CARD PANEL ON THIS PAGE (#1003): a card in the box and a node on the map both open the
+ *  peek, as every card does on the card and commander pages. */
 function PreconPeek({ children }: { children: React.ReactNode }) {
   const peek = usePeekState();
   return (
@@ -68,12 +64,8 @@ function PreconView(props: { page: Page; siblings: PreconRecord["siblings"] }) {
 }
 
 function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord["siblings"] }) {
-  const opening = defaultTarget(p);
-  const upgrades = opening ? swapsOf(p.packages!.find((k) => k.target === opening)!).length : 0;
   const pip = p.identity.map((c) => `{${c}}`).join("");
-  // THE ANALYSIS RUNS ONCE, FOR THE WHOLE PAGE (#983): it fed only the map, so the drawer stopped at
-  // the map's edge and a swap reason naming Thwart the Grave -- seven of Party Time's eleven -- could
-  // not open the card it rests on. One provider now covers the map and the swaps.
+  // THE ANALYSIS RUNS ONCE, FOR THE WHOLE PAGE (#983): one provider covers the map and the list.
   const [data, setData] = useState<AnalyzeResponse | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -87,7 +79,7 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
       {/* THE MAP TAKES THE ROW (designer review 2026-09-30, #770): capped at 30rem it was a 480x393
         *  picture in the top-right corner of a 2560 screen with ~1,500px of nothing between it and
         *  the header. The header keeps its measure; the map has the rest, 16:9 from 1600px, held to
-        *  the screen's height so the swaps still start on the first screen. */}
+        *  the screen's height so the list still starts on the first screen. */}
       {/* TOP-ALIGNED (designer review 2026-10-03, #988): centred against the map, the page opened on
         *  170-230px of nothing above the breadcrumb. */}
       <section className="grid items-start gap-8 lg:grid-cols-[minmax(0,34rem)_minmax(0,1fr)]">
@@ -99,47 +91,21 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
             {p.commanders.map((c, i) => <span key={c}>{i > 0 ? " and " : ""}<Link className="hover:text-(--foreground)" to={`/commanders/${slugOfName(c)}`}>{c}</Link></span>)}
             {pip ? <> · <span aria-hidden="true" className="inline-flex align-[-0.15em]"><ManaSymbols cost={pip} /></span> {identityLabel(p.identity)}</> : null}
           </p>
-          {/* THREE ACROSS ON A PHONE TOO (designer review 2026-09-30): at 8rem each the tiles wrapped
-            *  two and one, leaving "Bracket" alone on its row. */}
           <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" data-testid="precon-facts">
             {p.theme ? <Fact label="Main theme" value={p.theme} /> : null}
-            {p.synergy ? <Fact label="Synergy" value={<>{p.synergy.score.toFixed(1)}<span className="text-sm text-(--muted)">/5</span></>} note={p.synergy.band.toLowerCase()} /> : null}
-            {p.bracket ? <Fact label="Bracket" value={p.bracket.band.replace("-", "–")} note={p.bracket.gameChangers ? `${p.bracket.gameChangers} Game Changer${p.bracket.gameChangers === 1 ? "" : "s"}` : "no Game Changers"} /> : null}
           </div>
           <p className="max-w-[60ch] text-lg">
             {/* SAID AS WHAT IT IS: an engine that reads no link is not a deck with none (Yidris, Zedruu). */}
             {p.commanderLinks > 0 ? `${p.commanders[0]} works with ${p.commanderLinks} of its cards.` : `We can't yet see how any of its cards work with ${p.commanders[0]}.`}
-            {upgrades && opening ? ` ${heroUpgradesLine(spell(upgrades), upgrades, opening)}` : ""}
           </p>
           <div className="flex flex-wrap gap-2">
-            {upgrades ? <a href="#upgrades" className="btn-primary gap-1.5">See the upgrades <Arrow dir="down" /></a> : null}
             {p.report ? <a href={p.report} className="btn-secondary">Open the full report</a> : null}
           </div>
-          {upgrades && p.report ? <p className="max-w-[60ch] text-sm text-(--muted)">{REPORT_DIFFERS}</p> : null}
         </div>
         <div className="min-w-0 w-full justify-self-center lg:max-w-[calc(55svh*1.2222)] min-[100rem]:max-w-[calc(55svh*1.7778)]">
           <PreconMap data={data} commanders={p.commanders} />
         </div>
       </section>
-
-      <UpgradePackages page={p}>
-        {p.route || p.gaps.length ? (
-          <>
-            {p.route ? (
-              <div className="flex items-center gap-3 rounded-(--radius) border border-dashed border-(--accent) p-3">
-                {p.route.art ? <img src={cardImageUrl(p.route.art) ?? undefined} alt="" width={488} height={680} loading="lazy" className="w-14 shrink-0 rounded-[4.5%/3.3%]" /> : null}
-                <div className="flex flex-col"><span className="eyebrow text-(--accent)">Opens a route</span><CardLink name={p.route.name} slug={p.route.slug} className="font-bold hover:text-(--accent)">{p.route.name}</CardLink><span className="text-sm text-(--muted)">{p.route.reach} of its cards reach {p.route.to} through it.</span></div>
-              </div>
-            ) : null}
-            {p.gaps.length ? (
-              <p className="text-sm text-(--muted)">
-                {p.gaps.map((g, i) => <span key={g.group}>{i === 0 ? "" : i === p.gaps.length - 1 ? " and " : ", "}<b className="text-(--foreground)">{g.target - g.have} short on {GROUP_WORD(g.group)}</b></span>)}, against a typical Commander deck.
-                {p.report ? <> The <a href={p.report} className="text-(--accent) underline underline-offset-2">full report</a> lists cards for {p.gaps.length === 1 ? "it" : p.gaps.length === 2 ? "both" : "each"}.</> : null}
-              </p>
-            ) : null}
-          </>
-        ) : null}
-      </UpgradePackages>
 
       <section className="flex flex-col gap-1" aria-labelledby="list-title">
         <h2 id="list-title" className="mb-2 t-section">What&rsquo;s in the box</h2>
@@ -177,9 +143,6 @@ function Fact({ label, value, note }: { label: string; value: React.ReactNode; n
     </div>
   );
 }
-
-const WORDS = ["", "One", "Two", "Three", "Four", "Five", "Six"];
-const spell = (n: number) => WORDS[n] ?? String(n);
 
 /** THE COMMANDER'S MAP, DRAWN FROM THE LIST ONCE THE PAGE IS UP: the page itself is precomputed, the
  *  map needs the engine's links, so it runs the analysis the report runs and draws what the Glance

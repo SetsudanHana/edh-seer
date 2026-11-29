@@ -1,7 +1,6 @@
 /** Writes one page file per Commander precon, plus an index, for `/precons/<slug>` (Precon mockup,
  *  2026-09-27). Each page is the precon's own report, cut down to what the page shows
- *  (`lib/precon-page.ts`), computed by the SAME code the report runs in a browser: the analysis,
- *  the page's cut list and the suggestions made against it.
+ *  (`lib/precon-page.ts`), computed by the SAME code the report runs in a browser: the analysis.
  *
  *  Run after `build-static` (it reads the card shards it wrote) and before `assemble-deploy`:
  *
@@ -28,13 +27,9 @@ import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 import { preconDecklist, type Precon } from "@edh-seer/data/precons";
 import { slugOf } from "@edh-seer/matcher/slug";
-import { suggestForDeck } from "@edh-seer/matcher/suggest-static";
-import { analyzeDeckStatic, readDeckStatic } from "../client/src/api.static.ts";
-import { buildEngineModel } from "../client/src/lib/engine-model.ts";
-import { chooseCuts, swapCandidates } from "../client/src/lib/cut-choice.ts";
-import { gapsOf, preconPage, type PreconPage } from "../client/src/lib/precon-page.ts";
+import { analyzeDeckStatic } from "../client/src/api.static.ts";
+import { preconPage, type PreconPage } from "../client/src/lib/precon-page.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
-import { preconPackages } from "../client/src/lib/precon-packages.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 
 const arg = (name: string, fallback?: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
@@ -94,11 +89,10 @@ rmSync(stampPath, { force: true }); // a run that dies, or an `--only` one, leav
 if (!explicitOut) rmSync(stagingDir, { recursive: true, force: true });
 mkdirSync(outDir, { recursive: true });
 
-// ONE LOOKUP FOR EVERY PRECON'S UPGRADE PACKAGES: their candidate pools overlap almost entirely, so
-// each card shard is read once for the whole build.
-const packageLookup = new StaticLookup(baseUrl, fetchImpl);
+// ONE LOOKUP FOR THE WHOLE BUILD: which card names have a page.
+const lookup = new StaticLookup(baseUrl, fetchImpl);
 const precons = (JSON.parse(readFileSync(preconsPath, "utf8")) as Precon[]).filter((p) => !onlyIdx || p.name === onlyIdx);
-const pagedIndex = await packageLookup.nameIndex();
+const pagedIndex = await lookup.nameIndex();
 const paged = { names: new Set(pagedIndex.map((e) => e.name)), slugs: new Set(pagedIndex.map((e) => e.slug)) };
 if (paged.names.size === 0) throw new Error("name-index.json is empty: every card would read as having no page");
 const taken = new Set<string>();
@@ -111,33 +105,11 @@ for (const p of precons) {
   taken.add(slug);
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
-    const model = data.graph ? buildEngineModel(data.report, data.graph) : null;
-    const cuts = chooseCuts(data.report, model && model.totalLinks ? model : null);
-    const suggestions = await suggestForDeck({
-      report: data.report, commanderColorIdentity: data.commanderColorIdentity, baseUrl, fetchImpl,
-      cuts: [...cuts.map((c) => c.name), ...swapCandidates(data.report, cuts)],
-    });
-    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data, suggestions);
-    const pk = await preconPackages({
-      lookup: packageLookup, commanders: p.commanders, deckNames: [...p.commanders, ...p.cards.map((c) => c.name)],
-      data, model: model && model.totalLinks ? model : null, suggestions, cards: p.cards,
-      // THE REPORT'S OWN READING OF THE SWAPPED LIST, so a package is held to the numbers the site
-      // would show for it, not to the builder's estimate of them.
-      analyse: async (list) => {
-        // WITHOUT THE MANA SIMULATION OR THE GRAPH (P1): none of the three numbers reads them, and
-        // they were about half of every one of the ~36 readings a precon takes.
-        const r = await readDeckStatic(list, p.commanders.join("\n"), baseUrl, fetchImpl);
-        return { band: r.bracket?.band ?? "1-2", mana: r.deckMath?.lands.manaBase?.total ?? 0, synergy: r.synergyOverall ?? 0, build: r.buildScore ?? 0, short: gapsOf(r) };
-      },
-    });
-    page.packages = pk.packages;
-    if (pk.unreachable.length) page.unreachable = pk.unreachable;
-    page.packageCards = pk.cards;
+    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data);
     // NO LINK TO A PAGE THAT DOES NOT EXIST (#1003 review): only a substantive card has one, so a
     // basic, a shock land or Command Tower is named as text. Checked by name and by slug, as a
     // double-faced card is indexed by its whole name.
-    const named = [...p.cards.map((c) => c.name), ...Object.keys(pk.cards), ...page.swaps.flatMap((w) => [w.out.name, w.in.name]), ...(page.route ? [page.route.name] : [])];
-    const unpaged = [...new Set(named)].filter((n) => !paged.names.has(n) && !paged.slugs.has(pk.cards[n]?.slug ?? slugOf(n))).sort();
+    const unpaged = [...new Set(p.cards.map((c) => c.name))].filter((n) => !paged.names.has(n) && !paged.slugs.has(slugOf(n))).sort();
     if (unpaged.length) page.unpaged = unpaged;
     // THE FULL REPORT IS ONE LINK AWAY, the same link "Copy link" makes, so it opens the list ready to edit.
     const payload = await encodeShare({ commanders: p.commanders.join("\n"), decklist: p.cards.map((c) => `${c.count} ${c.name}`).join("\n") });
@@ -146,8 +118,7 @@ for (const p of precons) {
     index.push({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders, identity: page.identity, theme: page.theme });
     // A NAME THAT DID NOT RESOLVE IS A CARD THE PAGE SILENTLY LACKS (a meld card listed with its
     // back did, 2026-09-27): said on every line, so the log shows it.
-    const counts = pk.packages.map((k) => `${k.target}:${k.bringDown.length + k.sections.reduce((n, x) => n + x.swaps.length, 0)}`).join(" ");
-    console.log(`${slug}: ${page.swaps.length} swaps, packages ${counts}${pk.unreachable.length ? ` (unreachable ${pk.unreachable.join(",")})` : ""}, synergy ${page.synergy?.score.toFixed(1) ?? "-"}${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
+    console.log(`${slug}: ${page.decklist.reduce((n, g) => n + g.cards.length, 0)} cards${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
   } catch (err) {
     failed++;
     console.warn(`${slug}: failed`, err);

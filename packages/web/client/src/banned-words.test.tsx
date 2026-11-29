@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { countBannedWords } from "@edh-seer/data/banned-words";
@@ -11,18 +11,16 @@ import { renderPreconIndex, renderPreconPage } from "../../functions/_shared/ren
 import type { PreconIndexEntry } from "./lib/precon-html.js";
 import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
-import allowlist from "./banned-words-allowlist.json" with { type: "json" };
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
  *  "upgrades" are judgements. Every hosted surface is RENDERED from a small fixture by the code that
  *  serves it -- the Pages Function for what a crawler gets, the React page for what a reader sees
  *  once the app boots and hides `.prerendered` -- its text is counted against the one list in
- *  `@edh-seer/data/banned-words`, and the counts must equal `banned-words-allowlist.json` EXACTLY.
+ *  `@edh-seer/data/banned-words`, and every surface must count ZERO.
  *
- *  A SHRINKING ALLOWLIST: a count above its entry fails (a new verdict word); a count below its
- *  entry fails too (the page improved and the file was not lowered). So the file can only go down,
- *  and the unit that removes the precon swaps takes its entries to nothing. A surface with no entry
- *  must have none.
+ *  THERE IS NO ALLOWLIST (deleted with #1860, when the precon swaps went and the last entry fell to
+ *  nothing): a file of exceptions that is empty is a place for the next exception to go, so a new
+ *  verdict word fails outright and the only fix is to take the word out.
  *
  *  WHAT IS COUNTED: every text node, joined by a space (so `<h2>Swaps</h2><p>Take` is two words),
  *  plus `alt`, `aria-label`, `title`, `placeholder` and every `<meta content>`. `<script>` and
@@ -36,8 +34,7 @@ import allowlist from "./banned-words-allowlist.json" with { type: "json" };
  *
  *  COUNTS ARE OVER THE FIXTURES, not over the real precons. A fixture holds one of each block a page
  *  can print (the second precon fixture holds the branches the first does not), so a banned word in
- *  a template shows up; one in a single real card's data does not. Text that appears only after an
- *  interaction is covered where the test drives it: the precon page's bracket tabs and "show more". */
+ *  a template shows up; one in a single real card's data does not. */
 
 const CLIENT = join(import.meta.dirname, "..");
 const read = (...p: string[]) => readFileSync(join(CLIENT, ...p), "utf8");
@@ -149,48 +146,20 @@ async function cardSurface(kind: "card" | "commander", card: CardPageData = reco
 // Precon pages
 // ---------------------------------------------------------------------------------------------
 
-/** One swap, one package, one gap, one bracket it cannot reach. */
+/** A precon with a theme, a decklist with a land, and the report link. */
 const PAGE: PreconPage = {
   slug: "party-time-baldurs-gate", name: "Party Time", setCode: "CLB", setName: "Battle for Baldur's Gate", releaseDate: "2022-06-10",
-  commanders: ["Nalia de'Arnise"], identity: ["W", "B"], theme: "Cleric typal", synergy: { score: 2.9, band: "Developing" },
-  bracket: { band: "1-2", gameChangers: 0, combos: 0 }, commanderLinks: 19,
-  swaps: [{ out: { name: "Stick Together", connections: 13 }, in: { name: "Pious Evangel", slug: "pious-evangel", connections: 42, reason: "Pious Evangel gains life" } }],
-  route: null, gaps: [{ group: "Ramp", have: 9, target: 11 }], build: { score: 3.6, band: "Close" },
+  commanders: ["Nalia de'Arnise"], identity: ["W", "B"], theme: "Cleric typal", commanderLinks: 19,
   decklist: [{ group: "Creatures", cards: [{ name: "Burakos, Party Leader", count: 1 }] }, { group: "Lands", cards: [{ name: "Plains", count: 10 }] }],
   report: "/#deck=abc",
-  packages: [{
-    target: 2, from: "1-2", bringDown: [], after: { band: "1-2", synergy: 3.3, mana: 0.1, build: 4.2, short: [] },
-    sections: [{ id: "synergy", swaps: [{ kind: "synergy", out: { name: "Stick Together", reason: "Stick Together works with 13 cards in this deck." }, in: { name: "Pious Evangel", reason: "Pious Evangel gains life" } }] }],
-  }],
-  unreachable: [3],
-  packageCards: { "Pious Evangel": { name: "Pious Evangel", slug: "pious-evangel" } },
 };
-const sw = (out: string, into: string, kind: "synergy" | "land" | "bring-down" = "synergy") => ({
-  kind, out: { name: out, reason: `${out} works with 2 cards in this deck.` }, in: { name: into, reason: `${into} works with 9 cards in this deck.` },
-}) as never;
-/** THE BRANCHES THE FIRST FIXTURE DOES NOT REACH: two packages with identical swaps (sameAsBelow),
- *  cuts first (startsAbove, "First, to reach bracket"), a short list holding a NEW gap and a WORSENED
- *  one, a route, and put-ins with no card page. */
+/** THE BRANCHES THE FIRST FIXTURE DOES NOT REACH: no theme, no commander links, a card with no page
+ *  of its own, and a count above one. */
 const PAGE_B: PreconPage = {
   ...PAGE, slug: "second-deck-baldurs-gate", name: "Second Deck", commanders: ["Firkraag, Cunning Instigator"], identity: ["U", "R"],
-  theme: null, synergy: { score: 3.1, band: "Connected" }, bracket: { band: "3", gameChangers: 1, combos: 0 },
-  swaps: [], build: { score: 3.0, band: "Close" }, gaps: [{ group: "Ramp", have: 9, target: 11 }, { group: "Interaction", have: 7, target: 7 }],
-  route: { name: "Opal Palace", slug: "opal-palace", art: "https://cards.scryfall.io/art_crop/front/0/0/00.jpg", reach: 4, to: "Firkraag" },
+  theme: null, commanderLinks: 0,
   decklist: [{ group: "Creatures", cards: [{ name: "Firkraag, Cunning Instigator", count: 1 }, { name: "Stick Together", count: 2 }] }, { group: "Lands", cards: [{ name: "Command Tower", count: 1 }] }],
   unpaged: ["Command Tower"],
-  packages: [
-    {
-      target: 2, from: "3", after: { band: "1-2", synergy: 3.5, mana: 0.2, build: 2.4, short: [{ group: "Ramp", have: 8, target: 11 }, { group: "Card advantage", have: 3, target: 5 }] },
-      bringDown: [sw("Smothering Tithe", "Mind Stone", "bring-down")],
-      sections: [{ id: "synergy", swaps: [sw("Stick Together", "Command Tower", "land")] }],
-    },
-    {
-      target: 3, from: "3", after: { band: "3", synergy: 3.5, mana: 0.2, build: 2.4, short: [] }, bringDown: [],
-      sections: [{ id: "synergy", swaps: [sw("Stick Together", "Command Tower", "land"), sw("Smothering Tithe", "Mind Stone", "synergy")] }],
-    },
-  ],
-  unreachable: [4],
-  packageCards: { "Mind Stone": { name: "Mind Stone", slug: "mind-stone" }, "Command Tower": { name: "Command Tower", slug: "command-tower" } },
 };
 const INDEX: PreconIndexEntry[] = [PAGE, PAGE_B].map((p) => ({ slug: p.slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders, identity: p.identity, theme: p.theme }));
 const PRECONS = assets({
@@ -202,9 +171,6 @@ const PRECONS = assets({
 /** Every card name a precon page's own data declares. */
 const preconNames = (p: PreconPage): string[] => [
   ...p.commanders, ...INDEX.flatMap((e) => e.commanders), ...p.decklist.flatMap((g) => g.cards.map((c) => c.name)),
-  ...p.swaps.flatMap((s) => [s.out.name, s.in.name]), ...(p.route ? [p.route.name] : []),
-  ...(p.packages ?? []).flatMap((k) => [...k.bringDown, ...k.sections.flatMap((s) => s.swaps)].flatMap((s) => [s.out.name, s.in.name])),
-  ...Object.values(p.packageCards ?? {}).map((c) => c.name),
 ];
 const preconSurface = async (p: PreconPage): Promise<Rendered> => ({
   text: servedText(await (await renderPreconPage(new Request(`${ORIGIN}/precons/${p.slug}`), PRECONS, p.slug)).text()), names: preconNames(p),
@@ -263,22 +229,6 @@ async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: 
 }
 const withNames = (r: Rendered, names: readonly string[]): Rendered => ({ ...r, names });
 
-/** THE PRECON PAGE SHOWS ONE BRACKET AT A TIME: click through each and add what only it shows, and
- *  open every folded section. The first state is read whole by `mounted`; later states add just the
- *  package, so the heading above the tabs is not counted once per tab. */
-function preconTabs(): string[] {
-  const more = () => document.querySelectorAll<HTMLButtonElement>("#upgrades button").forEach((b) => { if (/^Show \d+ more$/.test(b.textContent ?? "")) fireEvent.click(b); });
-  more();
-  const out = [wordsOf(document.body)];
-  for (const b of [...document.querySelectorAll<HTMLButtonElement>('[role="group"] button')].filter((x) => /^Bracket/.test(x.textContent ?? "") && x.getAttribute("aria-pressed") === "false")) {
-    fireEvent.click(b);
-    more();
-    for (const el of document.querySelectorAll('[data-testid="precon-package"], [data-testid="precon-unreachable"]')) out.push(wordsOf(el));
-  }
-  // The first state was already taken whole by `mounted`; drop the copy taken here so it is read once.
-  return out.slice(1);
-}
-
 const cardUi = (card: CardPageData, slug = "krenko-mob-boss", load = async () => card as CardPageData | null) =>
   mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug").then((r) => withNames(r, nameSet(card)));
 const commanderUi = (card: CardPageData, load = async () => card as CardPageData | null) =>
@@ -288,7 +238,7 @@ const SEARCH_INDEX = [
   { slug: "krenko-mob-boss", name: "Krenko, Mob Boss", identity: ["R"], commander: true },
   { slug: "sol-ring", name: "Sol Ring", identity: [], commander: false },
 ];
-const preconUi = (p: PreconPage) => mounted(<PreconPageView />, `/precons/${p.slug}`, "/precons/:slug", preconTabs).then((r) => withNames(r, preconNames(p)));
+const preconUi = (p: PreconPage) => mounted(<PreconPageView />, `/precons/${p.slug}`, "/precons/:slug").then((r) => withNames(r, preconNames(p)));
 
 // ---------------------------------------------------------------------------------------------
 // Every surface
@@ -341,21 +291,13 @@ function stringsOf(v: unknown): string[] {
 }
 
 type Counts = Record<string, Record<string, number>>;
-const ALLOWED = allowlist as Counts;
 
-/** THE COMPARISON, so the two failure directions are themselves tested. Every word on either side is
- *  checked: a rise, a fall, a new word and a stale entry are all problems. */
-function problems(surface: string, actual: Record<string, number>, allowed: Record<string, number> = {}): string[] {
-  const out: string[] = [];
-  for (const w of new Set([...Object.keys(actual), ...Object.keys(allowed)])) {
-    const a = actual[w] ?? 0, e = allowed[w] ?? 0;
-    if (a > e) out.push(`${surface}: "${w}" appears ${a} times, allowlist says ${e}. Remove the word; do not raise the allowlist.`);
-    if (a < e) out.push(`${surface}: "${w}" appears ${a} times, allowlist says ${e}. Lower the allowlist to ${a}.`);
-  }
-  return out;
+/** THE COMPARISON: a surface with any banned word fails, naming the word and how often. */
+function problems(surface: string, actual: Record<string, number>): string[] {
+  return Object.entries(actual).filter(([, n]) => n > 0).map(([w, n]) => `${surface}: "${w}" appears ${n} times. Remove the word.`);
 }
 
-test("every hosted surface carries exactly the banned words its allowlist entry says", async () => {
+test("every hosted surface carries no banned word", async () => {
   const found: Counts = {};
   for (const [name, text] of Object.entries(SURFACES)) {
     const r = await text();
@@ -363,9 +305,7 @@ test("every hosted surface carries exactly the banned words its allowlist entry 
     found[name] = countOf(r);
   }
   if (process.env.BANNED_WORDS_PRINT) console.log(JSON.stringify(Object.fromEntries(Object.entries(found).filter(([, c]) => Object.keys(c).length)), null, 1));
-  const all = Object.keys(found).flatMap((s) => problems(s, found[s], ALLOWED[s]));
-  const unknown = Object.keys(ALLOWED).filter((s) => !(s in SURFACES)).map((s) => `allowlist names a surface that is not rendered: ${s}`);
-  expect([...all, ...unknown]).toEqual([]);
+  expect(Object.keys(found).flatMap((s) => problems(s, found[s]!))).toEqual([]);
 }, 120_000);
 
 // ---------------------------------------------------------------------------------------------
@@ -439,24 +379,18 @@ test("the completeness check refuses a file nobody mapped, and a mapping to noth
 test("a card page with a verdict word injected fails, on the card page and on the commander page", async () => {
   const card = countOf(await cardSurface("card", record({}, ", then the game stalled")));
   expect(card.stalled).toBe(6);
-  expect(problems("card-page", card, ALLOWED["card-page"])).toEqual([expect.stringContaining('"stalled" appears 6 times, allowlist says 0')]);
+  expect(problems("card-page", card)).toEqual([expect.stringContaining('"stalled" appears 6 times')]);
   const cmd = countOf(await cardSurface("commander", record({}, ", then the game stalled")));
-  expect(problems("commander-page", cmd, ALLOWED["commander-page"]).join()).toContain('"stalled"');
+  expect(problems("commander-page", cmd).join()).toContain('"stalled"');
 });
 
 test("a verdict word in the mounted React page is caught too", async () => {
   expect(countOf(await cardUi(RICH(", then the game stalled"))).stalled).toBeGreaterThan(0);
 });
 
-test("a count that falls without the allowlist being lowered fails, and so does one that rises", () => {
-  expect(problems("s", { swaps: 2 }, { swaps: 3 })).toEqual([expect.stringContaining("Lower the allowlist to 2")]);
-  expect(problems("s", { swaps: 4 }, { swaps: 3 })).toEqual([expect.stringContaining("do not raise the allowlist")]);
-  expect(problems("s", {}, { swaps: 1 })).toHaveLength(1);
-  expect(problems("s", { swaps: 3 }, { swaps: 3 })).toEqual([]);
-});
-
-test("a surface the allowlist has no entry for must be clean", () => {
-  expect(problems("new-page", { dead: 1 }, undefined)).toHaveLength(1);
+test("a word that appears fails, and a clean surface does not", () => {
+  expect(problems("s", { swaps: 2 })).toEqual([expect.stringContaining('"swaps" appears 2 times')]);
+  expect(problems("s", {})).toEqual([]);
 });
 
 test("text in sibling elements is not glued into one word", () => {

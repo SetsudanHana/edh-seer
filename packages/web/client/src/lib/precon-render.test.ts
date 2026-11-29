@@ -8,18 +8,9 @@ import type { PreconPage } from "./precon-page.js";
 const shell = readFileSync(join(import.meta.dirname, "..", "..", "index.html"), "utf8");
 const page: PreconPage = {
   slug: "party-time-baldurs-gate", name: "Party Time", setCode: "CLB", setName: "Battle for Baldur's Gate", releaseDate: "2022-06-10",
-  commanders: ["Nalia de'Arnise"], identity: ["W", "B"], theme: "Cleric typal", synergy: { score: 2.9, band: "Developing" },
-  bracket: { band: "1-2", gameChangers: 0, combos: 0 }, commanderLinks: 19,
-  swaps: [{ out: { name: "Stick Together", connections: 13 }, in: { name: "Pious Evangel", slug: "pious-evangel", connections: 42, reason: "Pious Evangel <b>gains</b> life" } }],
-  route: null, gaps: [{ group: "Ramp", have: 9, target: 11 }], build: { score: 3.6, band: "Close" },
+  commanders: ["Nalia de'Arnise"], identity: ["W", "B"], theme: "Cleric typal", commanderLinks: 19,
   decklist: [{ group: "Creatures", cards: [{ name: "Burakos, Party Leader", count: 1 }] }, { group: "Lands", cards: [{ name: "Plains", count: 10 }] }],
   report: "/#deck=abc",
-  packages: [{
-    target: 2, from: "1-2", bringDown: [], after: { band: "1-2", synergy: 3.3, mana: 0.1, build: 4.2, short: [] },
-    sections: [{ id: "synergy", swaps: [{ kind: "synergy", out: { name: "Stick Together", reason: "Stick Together works with 13 cards in this deck." }, in: { name: "Pious Evangel", reason: "Pious Evangel <b>gains</b> life" } }] }],
-  }],
-  unreachable: [3],
-  packageCards: { "Pious Evangel": { name: "Pious Evangel", slug: "pious-evangel" } },
 };
 const index: PreconIndexEntry[] = [
   { slug: page.slug, name: page.name, setCode: "CLB", setName: page.setName, releaseDate: page.releaseDate, commanders: page.commanders, identity: page.identity, theme: page.theme },
@@ -40,20 +31,15 @@ test("a precon page is served with its own head, its crawler block and its recor
   const res = await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), site, page.slug);
   expect(res.status).toBe(200);
   const html = await res.text();
-  expect(html).toContain("<title>Party Time precon upgrades — Battle for Baldur&#39;s Gate — EDH Seer</title>".replace("&#39;", "'"));
+  expect(html).toContain("<title>Party Time Commander precon — Battle for Baldur&#39;s Gate — EDH Seer</title>".replace("&#39;", "'"));
   expect(html).toContain(`<link rel="canonical" href="https://edhseer.cards/precons/${page.slug}" />`);
   expect(html).not.toContain('name="robots" content="noindex"');
   expect(html).toContain(`data-slug="${preconDataSlug(page.slug)}"`);
   expect(html).toContain('<a href="/precons/draconic-dissent-baldurs-gate">Draconic Dissent</a>');
-  // The package is there, by bracket and section, and the engine's sentence is escaped, never markup.
-  expect(html).toContain("<h2>Upgrades at bracket 1–2</h2>");
-  expect(html).toContain("<h3>Cards that work together</h3>");
-  expect(html).toContain('Take out Stick Together: Stick Together works with 13 cards in this deck. Put in <a href="/cards/pious-evangel">Pious Evangel</a>: Pious Evangel &lt;b&gt;gains&lt;/b&gt; life');
-  expect(html).toContain("No swaps bring this deck to bracket 3");
-  // The effect of the swaps, in words, and the synergy change said once.
-  expect(html).toContain("synergy 2.9 → 3.3 of 5, from developing to connected.");
-  expect(html).toContain("Build 3.6 → 4.2 of 5, from close to on target; no longer short on ramp");
-  expect(html).not.toContain("synergy score goes from");
+  // The page is its facts: the theme and the commander's links, never a score, a swap or a bracket.
+  expect(html).toContain("Main theme: Cleric typal");
+  expect(html).toContain("Nalia de'Arnise works with 19 of its cards");
+  expect(preconPageHtml(page, index)).not.toMatch(/swap|upgrade|synergy|bracket/i);
   expect(res.headers.get("x-robots-tag")).toBeNull();
 });
 
@@ -81,7 +67,7 @@ test("the precon list links every precon, sets newest first", async () => {
   expect(html).toContain('<a href="/precons/draconic-dissent-baldurs-gate">Draconic Dissent</a>');
 });
 
-test("the crawler block carries names and the engine's sentences, never card rules text", () => {
+test("the crawler block carries names, never card rules text", () => {
   const html = preconPageHtml(page, index);
   expect(html).toContain("<h1>Party Time</h1>");
   expect(html).toContain("10 Plains");
