@@ -6,7 +6,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { connect, loadConfig, mongoLookup, resolveNames, parseDecklistSections, normalizeName, CALIBRATION_DECKS } from "@edh-seer/data";
 import { ComboIndex } from "@edh-seer/engine";
-import type { CardTags } from "@edh-seer/tagger";
+import { createTagsLookup } from "@edh-seer/tagger";
 import { analyzeDeckStructured, buildDeckCards, type CardTagsLookup } from "../index.js";
 import { themeMembership, themeCandidates } from "../themes.js";
 
@@ -15,8 +15,8 @@ const dir = process.argv[2] ?? CALIBRATION_DECKS;
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
-const cardTagsCol = store.db.collection<CardTags>("cardTags");
-const tagsLookup: CardTagsLookup = { findOne: (oracleId) => cardTagsCol.findOne({ oracleId }) };
+// The derived corpus the engine ships; the flat `cardTags` collection is retired (#1605).
+const tagsLookup: CardTagsLookup = createTagsLookup(store.db, "derived");
 
 // Resolve every deck once; only the cap varies, and resolution is the slow part.
 const decks: { name: string; cards: Awaited<ReturnType<typeof buildDeckCards>>; report: ReturnType<typeof analyzeDeckStructured> }[] = [];

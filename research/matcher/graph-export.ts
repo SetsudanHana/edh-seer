@@ -87,7 +87,7 @@ async function main(): Promise<void> {
         ? await cards.find({ typeLine: { $regex: subtypeRe! } }).limit(limit * 4).toArray()
         : await cards.find({ colorIdentity: { $not: { $elemMatch: { $nin: [...identity!.toUpperCase()] } } } }).limit(limit * 4).toArray();
       const tagged = new Set(
-        (await store.db.collection("cardTags").find({ oracleId: { $in: wide.map((d) => d._id) } }).project({ oracleId: 1 }).toArray())
+        (await store.db.collection("cardTagsDerived").find({ oracleId: { $in: wide.map((d) => d._id) } }).project({ oracleId: 1 }).toArray())
           .map((t) => t.oracleId as string),
       );
       const preferred = wide.filter((d) => tagged.has(d._id));
@@ -105,7 +105,7 @@ async function main(): Promise<void> {
     // the honest answer for a big selection is "this will take a while", not a silently smaller graph.
     if (docs.length > 300) console.warn(`--events on ${docs.length} cards: ~${docs.length ** 2} pair evaluations, this will take a moment`);
     const tagsFor = async (d: CardDoc): Promise<CardTags | null> =>
-      (await store.db.collection("cardTags").findOne({ oracleId: d._id })) as CardTags | null;
+      (await store.db.collection("cardTagsDerived").findOne({ oracleId: d._id })) as CardTags | null;
     const deckCards: DeckCard[] = [];
     for (const d of docs) deckCards.push({ card: docToCard(d), tags: await tagsFor(d) });
     g = addEventEdges(g, deckCards, loadHierarchy());

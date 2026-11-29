@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, docToCard, parseDecklistText } from "@edh-seer/data";
-import { loadOtagSemantics } from "@edh-seer/tagger";
-import type { CardTags, Verb } from "@edh-seer/tagger";
+import { createTagsLookup, loadOtagSemantics } from "@edh-seer/tagger";
+import type { Verb } from "@edh-seer/tagger";
 import type { Reason } from "@edh-seer/engine";
 import { loadHierarchy, pairReasons } from "@edh-seer/matcher";
 import { producerEvents } from "@edh-seer/matcher/edges";
@@ -67,7 +67,7 @@ function reasonVerb(tag: string): string {
 async function main(): Promise<void> {
   const store = await connect(loadConfig());
   const lookup = mongoLookup(store);
-  const cardTags = store.db.collection("cardTags");
+  const cardTags = createTagsLookup(store.db, "derived"); // the derived corpus the engine ships; the flat `cardTags` collection is retired (#1605)
   const cardOtags = store.db.collection("cardOtags");
   const hierarchy = loadHierarchy();
   const semantics = loadOtagSemantics();
@@ -80,7 +80,7 @@ async function main(): Promise<void> {
     for (const name of parseDecklistText(readFileSync(join(DECK_DIR, d.path), "utf8"))) {
       const doc = await lookup.findByName(normalizeName(name));
       if (!doc) continue;
-      const tags = (await cardTags.findOne({ oracleId: doc._id })) as CardTags | null;
+      const tags = await cardTags.findOne(doc._id);
       const card = docToCard(doc as never);
       cards.push({ card, tags });
       const od = (await cardOtags.findOne({ _id: doc._id } as never)) as { otags?: string[] } | null;
