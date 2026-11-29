@@ -241,13 +241,14 @@ export function DeckInput({
  *  count to give, so it returns null and the summary says what it is instead. */
 export function cardCount(commanders: string, decklist: string): number | null {
   if (/^\s*https?:\/\//i.test(decklist.trim())) return null;
-  const HEADER = /^(commanders?|deck|main(board)?|sideboard|companion|maybeboard|considering)\s*:?\s*(\(\d+\))?$/i;
+  const HEADER = /^(commanders?|deck|main(board)?|sideboard|companion|maybeboard|considering)(?:\s*:\s*\(\d+\)|\s*:\s*|\s*\(\d+\)|\s*)$/i;
   const rows = (text: string) => text.split("\n").map((l) => l.trim())
     .filter((l) => l && !l.startsWith("//") && !l.startsWith("#") && !HEADER.test(l))
     .map((l) => {
-      const m = /^(\d+)\s*x?\s+(.+)$/i.exec(l);
+      // `[x]`, not `x`: the mandatory letter keeps the two space runs apart, but the redos lint reads a bare word between them as touching (#1842).
+      const m = /^(\d+)(?:\s*[x]\s+|\s+)(\S.*)$/i.exec(l);
       // The name without a set code or collector number, to spot a commander listed twice.
-      const name = (m ? m[2]! : l).replace(/\s*\(.*$/, "").toLowerCase();
+      const name = (m ? m[2]! : l).replace(/\(.*$/, "").trimEnd().toLowerCase();
       return { qty: m ? Number(m[1]) : 1, name };
     });
   const deck = rows(decklist);

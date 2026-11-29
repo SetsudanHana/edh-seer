@@ -118,3 +118,30 @@ test("and the cap does not refuse a real deck", async () => {
   expect(payload!.length).toBeLessThanOrEqual(MAX_PAYLOAD);
   expect(await decodeShare(payload!)).toEqual(DECK);
 });
+
+// #1842: tidyDecklist's set-code strip, pinned on real printings, and linear on a long run of spaces.
+test("tidyDecklist strips set codes, collector numbers and foil stars as before (#1842)", () => {
+  const t = tidyDecklist;
+  expect(t("1 Sol Ring (CMM) 1")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM)")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM) 1a")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM) 411 *F*")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM) *F*")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM)411*F*")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring (CMM) 411   *Foil Etched*   ")).toBe("1 Sol Ring");
+  expect(t("1 Sol Ring   (CMM)   411")).toBe("1 Sol Ring");
+  expect(t("1 Jötun Grunt (ONE) 12-3")).toBe("1 Jötun Grunt");
+  expect(t("1 Fire // Ice (MH2) 290")).toBe("1 Fire // Ice");
+  expect(t("1 Sol Ring (C)")).toBe("1 Sol Ring (C)");
+  expect(t("1 Sol Ring (CMM) 4 1")).toBe("1 Sol Ring (CMM) 4 1");
+  expect(t("1 Sol Ring (CMM) *F")).toBe("1 Sol Ring (CMM) *F");
+  expect(t("1 Sol Ring")).toBe("1 Sol Ring");
+});
+
+test("tidyDecklist is linear on a long run of spaces with a rejecting tail (#1842; 1,000 spaces, the old pattern is cubic, 20k would not finish)", () => {
+  const spaces = " ".repeat(1000);
+  const lines = [`1 Sol Ring (CMM)${spaces}411${spaces}z`, `1 Sol Ring${spaces}z`].join("\n");
+  const t = performance.now();
+  tidyDecklist(lines);
+  expect(performance.now() - t).toBeLessThan(100);
+});

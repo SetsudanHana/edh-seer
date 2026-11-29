@@ -38,7 +38,7 @@ export function tidyDecklist(text: string): string {
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "")
-    .map((line) => line.replace(/\s*\([A-Za-z0-9]{2,5}\)\s*[\dA-Za-z-]*\s*(?:\*[^*]*\*)?\s*$/, "").trim())
+    .map((line) => line.replace(/\([A-Za-z0-9]{2,5}\)(?:\s*[\dA-Za-z-]+\s*\*[^*]*\*\s*|\s*[\dA-Za-z-]+\s*|\s*\*[^*]*\*\s*|\s*)$/, "").trim())
     .join("\n");
 }
 
