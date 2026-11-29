@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, docToCard, parseDecklistText } from "@edh-seer/data";
-import type { CardTags } from "@edh-seer/tagger";
+import { createTagsLookup, type CardTags } from "@edh-seer/tagger";
 import { cardThemeTags } from "../../packages/matcher/src/index.js";
 import { ARCHETYPE_SIGNATURE, type Archetype } from "../../packages/matcher/src/archetypes.js";
 import type { SaltPayload } from "../../packages/matcher/src/bin/calibrate-core.js";
@@ -60,7 +60,7 @@ function engineMatches(tags: CardTags, oracleText: string, arch: Archetype): boo
 async function main(): Promise<void> {
   const store = await connect(loadConfig());
   const lookup = mongoLookup(store);
-  const cardTags = store.db.collection("cardTags");
+  const cardTags = createTagsLookup(store.db, "derived"); // the derived corpus the engine ships; the flat `cardTags` collection is retired (#1605)
   const cardOtags = store.db.collection("cardOtags");
 
   // Universe keyed by CS slug, so all three sources address the same cards.
@@ -110,7 +110,7 @@ async function main(): Promise<void> {
       // analyze.ts:262 excludes lands from CardSignal construction (isLand filter) -- match that
       // here so lands are not eligible for engine signature matching, same as the real pipeline.
       if (isLand(card.typeLine)) continue;
-      const t = (await cardTags.findOne({ oracleId: doc._id })) as CardTags | null;
+      const t = await cardTags.findOne(doc._id);
       if (t) engineCards.set(key, { tags: t, oracleText: card.oracleText });
     }
   }

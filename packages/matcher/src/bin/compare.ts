@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, parseDecklistText, docToCard, DECKS_DIR } from "@edh-seer/data";
 import { analyzeDeck } from "@edh-seer/engine";
-import type { CardTags } from "@edh-seer/tagger";
+import { createTagsLookup, type CardTags } from "@edh-seer/tagger";
 import { analyzeDeckStructured } from "../analyze.js";
 import { rankTable } from "../compare-core.js";
 import type { DeckCard } from "../types.js";
@@ -14,7 +14,7 @@ const DECK_DIR = DECKS_DIR;
 async function main(): Promise<void> {
   const store = await connect(loadConfig());
   const lookup = mongoLookup(store);
-  const cardTags = store.db.collection("cardTags");
+  const cardTags = createTagsLookup(store.db, "derived"); // the derived corpus the engine ships; the flat `cardTags` collection is retired (#1605)
 
   for (const deck of DECKS) {
     const inputs: DeckCard[] = [];
@@ -22,7 +22,7 @@ async function main(): Promise<void> {
     for (const name of parseDecklistText(readFileSync(join(DECK_DIR, `${deck}.txt`), "utf8"))) {
       const doc = await lookup.findByName(normalizeName(name));
       if (!doc) continue;
-      const tags = (await cardTags.findOne({ oracleId: doc._id })) as CardTags | null;
+      const tags = await cardTags.findOne(doc._id);
       if (!tags) untagged++;
       inputs.push({ card: docToCard(doc), tags });
     }
