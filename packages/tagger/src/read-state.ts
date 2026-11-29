@@ -176,7 +176,11 @@ export function readOfCard(doc: CoverageCard & { _id: string }, stored: StoredRe
   return { facts, read: readStateOf(facts), ...(vs ? { vs } : {}), aloneUnread: g.complete && cov.aloneUnread };
 }
 
-/** The wire shape of a card page's `read` (`CardPageRecord.read`): the census's contract, the blocker phrase being its SHAPE. */
-export function pageReadOf(r: CardRead): { state: ReadState; clausesRead: number; clausesTotal: number; blocker?: { kind: "trigger" | "action"; phrase: string } } {
-  return { state: r.readState, clausesRead: r.clausesRead, clausesTotal: r.clausesTotal, ...(r.blocker ? { blocker: { kind: r.blocker.kind, phrase: r.blocker.shape } } : {}) };
+/** The wire shape of a card page's `read` (`CardPageRecord.read`): the census's contract, the blocker phrase being its SHAPE.
+ *  A blocker the grammar refused WITHOUT a phrase ships without one: the census's "(none)" is a placeholder for its table, not a value for a page. */
+export function pageReadOf(r: CardRead, facts: Pick<CardFacts, "blocker">): { state: ReadState; clausesRead: number; clausesTotal: number; blocker?: { kind: "trigger" | "action"; phrase?: string } } {
+  return {
+    state: r.readState, clausesRead: r.clausesRead, clausesTotal: r.clausesTotal,
+    ...(r.blocker ? { blocker: { kind: r.blocker.kind, ...(facts.blocker?.phrase !== undefined ? { phrase: r.blocker.shape } : {}) } } : {}),
+  };
 }

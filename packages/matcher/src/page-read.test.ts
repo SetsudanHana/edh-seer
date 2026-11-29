@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { segmentHash } from "@edh-seer/tagger";
 import { partnerShardOf, type CardPageRecord } from "./partners-core.js";
-import { attachPageReads, pageReadFor, type PageCardDoc, type PageReadSources } from "./page-read.js";
+import { StaleReadRowsError, attachPageReads, pageReadFor, type PageCardDoc, type PageReadSources } from "./page-read.js";
 
 /** REAL CARD TEXT (Mongo `cards`, 2026-11-29), the same cards the census coverage test reads. */
 const ELVES: PageCardDoc = { _id: "id-elves", name: "Llanowar Elves", typeLine: "Creature — Elf Druid", keywords: [], oracleText: "{T}: Add {G}." };
@@ -17,6 +17,8 @@ const SOURCES: PageReadSources = {
   byName: () => null,
 };
 const OLD: PageCardDoc = { ...KAYA, _id: "id-old", name: "Kaya Old" };
+/** OLD's derived row is from older text than its answer's: a stale row, which the census refuses a corpus for. */
+SOURCES.rows = new Map([...SOURCES.rows, ["id-old", { clauseSource: "model" as const, segmentHash: "older" }]]);
 
 test("a grammar-read card carries state grammar-read, every clause read, no blocker", () => {
   expect(pageReadFor(ELVES, SOURCES)).toEqual({ state: "grammar-read", clausesRead: 1, clausesTotal: 1 });
@@ -40,7 +42,7 @@ test("an unread card (no clause record, grammar blocked) and a stale-answer card
 });
 
 test("attachPageReads writes `read` on the record of every page card, by slug, and leaves the card document alone", () => {
-  const cards = [ELVES, AJANI, KAYA, OLD];
+  const cards = [ELVES, AJANI, KAYA];
   const slugOf = (c: PageCardDoc) => c.name.toLowerCase().replace(/ /g, "-");
   const shards = new Map<string, Record<string, CardPageRecord>>();
   for (const c of cards) {
@@ -49,13 +51,22 @@ test("attachPageReads writes `read` on the record of every page card, by slug, a
   }
   const before = JSON.stringify(cards);
   const n = attachPageReads(shards, cards.map((c) => ({ name: c.name, slug: slugOf(c) })), partnerShardOf, (name) => cards.find((c) => c.name === name), SOURCES);
-  expect(n).toBe(4);
+  expect(n).toBe(3);
   const read = (c: PageCardDoc) => shards.get(partnerShardOf(slugOf(c)))![slugOf(c)]!.read;
-  expect([ELVES, AJANI, KAYA, OLD].map((c) => read(c)?.state)).toEqual(["grammar-read", "model-read", "unread", "unread"]);
+  expect([ELVES, AJANI, KAYA].map((c) => read(c)?.state)).toEqual(["grammar-read", "model-read", "unread"]);
   expect(JSON.stringify(cards)).toBe(before);
 });
 
 test("an old shard record with no `read` is a valid CardPageRecord and loads as is", () => {
   const old = JSON.parse('{"name":"Llanowar Elves"}') as CardPageRecord;
   expect(old.read).toBeUndefined();
+});
+
+test("a stale derived row refuses the build, naming the card (the census's staleRow, on the page path)", () => {
+  const slug = "kaya-old";
+  const shards = new Map([[partnerShardOf(slug), { [slug]: { name: OLD.name } as CardPageRecord }]]);
+  const run = () => attachPageReads(shards, [{ name: OLD.name, slug }], partnerShardOf, () => OLD, SOURCES);
+  expect(run).toThrow(StaleReadRowsError);
+  expect(run).toThrow(/Kaya Old/);
+  expect(shards.get(partnerShardOf(slug))![slug]!.read).toBeUndefined();
 });
