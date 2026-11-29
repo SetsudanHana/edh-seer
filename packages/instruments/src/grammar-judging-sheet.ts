@@ -15,10 +15,11 @@
  *  either way. The pair panel's by-name ratchet is not used here.
  *
  *  Usage: npx tsx packages/instruments/src/grammar-judging-sheet.ts [--out <dir>]   (the HTML sheet defaults to the scratch directory) */
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { connect, isStickerCard, loadConfig, scratchDir, type CardDoc } from "@edh-seer/data";
+import { connect, isStickerCard, loadConfig, type CardDoc } from "@edh-seer/data";
 import { DERIVE_VERSION, attachMeldResult, grammarClauseRecords, meldResultName, segmentHash, type ClauseRecord } from "@edh-seer/tagger";
 import { storedVersusGrammar } from "./grammar-census-compare.js";
 import { indexRows, partitionPopulation } from "./grammar-census-core.js";
@@ -106,8 +107,10 @@ for (const [id, v] of Object.entries(verdictFile.verdicts)) if (inSample.has(id)
 const bar = grammarBar(counts);
 const disputeIds = new Set(sampleRows.filter((r) => isDispute(verdictFile.verdicts[r.oracleId])).map((r) => r.oracleId));
 
-const outDir = values.out ?? scratchDir("grammar-judging");
-mkdirSync(outDir, { recursive: true });
+// The sheet is read by a person, never by another bin, so a fresh private directory per run is right (CodeQL js/insecure-temporary-file;
+// scratchDir's stable path is for sample -> score handoffs).
+const outDir = values.out ?? mkdtempSync(join(tmpdir(), "edh-seer-grammar-judging-"));
+if (values.out) mkdirSync(outDir, { recursive: true });
 const sheet = join(outDir, "grammar-judging-sheet.html");
 writeFileSync(sheet, renderJudgingSheet(sampleRows, verdictFile.verdicts, disputeIds, bar));
 
