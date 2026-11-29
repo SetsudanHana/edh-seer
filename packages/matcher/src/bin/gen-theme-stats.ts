@@ -8,7 +8,7 @@ import { computeThemeStats } from "../theme-stats.js";
 
 /** Pull every cardTags document, less the commander-banned cards' (derived for their page only, #1849: the theme IDF keeps its pre-#1849 population).
  *  Exported for testing against a fake collection. */
-export async function fetchTagDocs(cardTags: Pick<Collection, "find">, banned: ReadonlySet<string> = new Set()): Promise<CardTags[]> {
+export async function fetchTagDocs(cardTags: Pick<Collection, "find">, banned: ReadonlySet<string>): Promise<CardTags[]> {
   const docs = cardTags.find({}) as unknown as AsyncIterable<CardTags>;
   const out: CardTags[] = [];
   for await (const d of docs) out.push(d);
