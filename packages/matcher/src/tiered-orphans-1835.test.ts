@@ -43,7 +43,8 @@ test("the demon token keeps its pair with Vincent's Limit Break only through the
   for (const r of rs) expect(vincent.tags!.abilities[r.consumerAbility as number]!.grantedBy, `ability ${r.consumerAbility}`).toBeDefined();
 });
 
-test("another Tiered card is read correctly: Cloud's Limit Break's three modes derive no triggered ability at all", () => {
+// Pins the NON-skip of spell-shaped mode clauses: Cloud's Limit Break's modes are filed as `spell` clauses (not trigger-less `triggered`), so the Tiered skip never touches them; this passes at base too and guards against the skip widening.
+test("Cloud's Limit Break: spell-shaped Tiered modes stay spell abilities and derive no triggered ability", () => {
   expect(String(F["Cloud's Limit Break"]!.source.oracleText)).toContain("• Cross-Slash — {0} — Destroy target tapped creature.");
   expect(dc("Cloud's Limit Break").tags!.abilities.filter((a) => a.kind === "triggered" && a.trigger !== undefined)).toEqual([]);
 });

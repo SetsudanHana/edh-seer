@@ -3501,7 +3501,7 @@ export function deriveAbilities(
       : cardText;
     let kind = abilityKind(clause);
     // A TIERED MODE LINE IS NO ABILITY (#1835): "Galian Beast — {0} — 3/2" under a "Tiered" keyword is a mode of the SPELL, the cost it adds and what it chooses (CR 702.183); the model files it as a trigger-less `triggered` clause with an inert `other` action.
-    if (kind === "triggered" && !clause.trigger?.event && /^Tiered\b/m.test(cardText) && TIER_MODE_LINE.test(clauseTexts?.[clause.id as number] ?? "")) continue;
+    if (kind === "triggered" && !clause.trigger?.event && /^Tiered\b/m.test(cardText) && TIER_MODE_LINE.test(clauseTexts?.[clause.id as number] ?? "") && (clause.actions ?? []).every((a) => a.verb === "other")) continue;
     // A MODE TAKES ITS HEADER'S TRIGGER (#846). "Whenever you cast a spell, choose up to one —"
     // segments into a trigger clause and one clause per bullet, and the model repeats the trigger on
     // some bullets (Kairi, the Swirling Sky) and not on others (Hullbreaker Horror, 306 corpus
