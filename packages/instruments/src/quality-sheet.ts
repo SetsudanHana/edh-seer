@@ -12,7 +12,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { connect, docToCard, loadConfig } from "@edh-seer/data";
-import type { CardTags } from "@edh-seer/tagger";
+import { notBannedFilter, type CardTags } from "@edh-seer/tagger";
 import { ingredients, loadQualityWeights, qualityScore, rolesOfCard, ROLES, type Role } from "@edh-seer/matcher/quality";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { BUILD_CATEGORIES } from "@edh-seer/matcher/build";
@@ -37,7 +37,7 @@ const store = await connect(loadConfig());
 const tags = new Map<string, CardTags>();
 for await (const t of store.db.collection<CardTags>("cardTagsDerived").find({})) tags.set(t.oracleId, t);
 const used: DeckCard[] = [];
-for await (const card of store.cards.find({})) {
+for await (const card of store.cards.find(notBannedFilter() as never)) {
   if (!usage.has(norm(card.name))) continue;
   const t = tags.get(card._id);
   if (t) used.push({ card: { ...card, ...docToCard(card) }, tags: t } as unknown as DeckCard);

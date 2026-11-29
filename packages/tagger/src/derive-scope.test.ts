@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { deriveScopeFilter } from "./derive-scope.js";
+import { bannedOracleIds, deriveScopeFilter, notBannedFilter, withoutBanned } from "./derive-scope.js";
 
 /** The Mongo filter, evaluated on a plain object (only the three operators the filter uses). */
 const matches = (card: { legalities?: { commander?: string }; upcoming?: unknown }): boolean => {
@@ -32,4 +32,17 @@ test("derive scope takes a commander-banned card", () => {
 test("derive scope still leaves out not-legal cards (planes, schemes, vanguards)", () => {
   expect(matches({ legalities: { commander: "not_legal" } })).toBe(false);
   expect(matches({ legalities: {} })).toBe(false);
+});
+
+// #1849: banned cards are derived for their page only; a corpus statistic keeps its old population.
+test("notBannedFilter leaves out exactly the commander-banned cards", () => {
+  expect(notBannedFilter()).toEqual({ "legalities.commander": { $ne: "banned" } });
+});
+
+test("withoutBanned drops a banned row and keeps a legal one, bannedOracleIds finds the banned ids", async () => {
+  const cards = [{ _id: "b", legalities: { commander: "banned" } }, { _id: "l", legalities: { commander: "legal" } }];
+  const fake = { find: (q: { "legalities.commander": string }) => (async function* () { for (const c of cards) if (c.legalities.commander === q["legalities.commander"]) yield c; })() };
+  const banned = await bannedOracleIds(fake as never);
+  expect([...banned]).toEqual(["b"]);
+  expect(withoutBanned([{ oracleId: "b" }, { oracleId: "l" }], banned)).toEqual([{ oracleId: "l" }]);
 });

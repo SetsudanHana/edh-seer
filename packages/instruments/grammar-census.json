@@ -23447,11 +23447,6 @@
  "denominator": {
   "cards": 35018,
   "excluded": {
-   "banned": {
-    "cards": 0,
-    "names": [],
-    "why": "none expected: derive-corpus derives commander-banned cards (#1849), so they are in the denominator"
-   },
    "derived-outside-scope": {
     "cards": 10,
     "cardsRead": [

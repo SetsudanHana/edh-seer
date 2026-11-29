@@ -4,7 +4,6 @@
  *  commander-banned (#1849) and upcoming spoilers). Every other card is counted by class in `excluded`, never silently dropped:
  *    - token       a token is not in `cards` (its own `tokens` collection); counted from there, never in the denominator
  *    - sticker     a Stickers card (`isStickerCard`): dropped from the whole engine (owner 2026-10-02/14), not in `cards` any more
- *    - banned      none any more: derive-corpus derives commander-banned cards (#1849), so they are in the denominator with a read state
  *    - not-legal   not commander-legal and not an upcoming spoiler (schemes, planes, vanguards, conspiracies, Attractions, silver
  *                  border and the like), broken down by kind: the same reason
  *    The states below sum to the denominator and to nothing else.
@@ -92,13 +91,13 @@ export function staleRow(f: CardFacts): boolean {
   return f.rowSource === "model" && f.grammarComplete && !f.answerMatchesText;
 }
 
-export type ScopeClass = "in" | "sticker" | "banned" | "not-legal";
+export type ScopeClass = "in" | "sticker" | "not-legal";
 
 export interface ScopeFacts { sticker: boolean; commander?: string; upcoming: boolean }
 /** Which class a `cards` document falls in. Mirrors `deriveScopeFilter` (legal, banned, or upcoming) and `isStickerCard`. */
 export function scopeOf(f: ScopeFacts): ScopeClass {
   if (f.sticker) return "sticker";
-  // #1849: a commander-banned card is derived too (it has a page), so it is in the denominator; "banned" stays a class only so the output shape holds.
+  // #1849: a commander-banned card is derived too (it has a page), so it is in the denominator.
   if (f.commander === "legal" || f.commander === "banned" || f.upcoming) return "in";
   return "not-legal";
 }
@@ -121,27 +120,24 @@ export interface PopCard { id: string; name: string; scope: ScopeFacts; typeLine
 export interface Population {
   /** Ids of the denominator, in input order. */
   inScope: string[];
-  /** Excluded and NOT derived: banned, not-legal, sticker. */
-  excluded: Record<"banned" | "not-legal" | "sticker", number>;
-  bannedNames: string[];
+  /** Excluded and NOT derived: not-legal, sticker. */
+  excluded: Record<"not-legal" | "sticker", number>;
   notLegalKinds: Record<string, number>;
-  /** Out of scope (banned or not commander-legal) yet derived: derive-corpus's clause-doc loop is unscoped (derive-corpus.ts), so a bought answer derives
+  /** Out of scope (not commander-legal) yet derived: derive-corpus's clause-doc loop is unscoped (derive-corpus.ts), so a bought answer derives
    *  whatever the card's legality. A class of its own, in none of the others, so the classes still partition `cards`. */
-  derivedOutside: { id: string; name: string; scope: "banned" | "not-legal" }[];
+  derivedOutside: { id: string; name: string; scope: "not-legal" }[];
 }
 
 /** Class every card once. `inScope.length + the excluded counts + derivedOutside.length` is `cards.length`. */
 export function partitionPopulation(cards: readonly PopCard[]): Population {
-  const out: Population = { inScope: [], excluded: { banned: 0, "not-legal": 0, sticker: 0 }, bannedNames: [], notLegalKinds: {}, derivedOutside: [] };
+  const out: Population = { inScope: [], excluded: { "not-legal": 0, sticker: 0 }, notLegalKinds: {}, derivedOutside: [] };
   for (const c of cards) {
     const scope = scopeOf(c.scope);
     if (scope === "in") { out.inScope.push(c.id); continue; }
     if (scope !== "sticker" && c.derived) { out.derivedOutside.push({ id: c.id, name: c.name, scope }); continue; }
     out.excluded[scope]++;
-    if (scope === "banned") out.bannedNames.push(c.name);
     if (scope === "not-legal") { const k = notLegalKind(c.typeLine, c.layout); out.notLegalKinds[k] = (out.notLegalKinds[k] ?? 0) + 1; }
   }
-  out.bannedNames.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return out;
 }
 

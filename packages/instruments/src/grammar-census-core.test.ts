@@ -82,12 +82,11 @@ test("the partition classes every card once: legal, banned and upcoming in; not-
   ];
   const p = partitionPopulation(cards);
   expect(p.inScope).toEqual(["1", "2", "3", "8"]);
-  expect(p.excluded).toEqual({ banned: 0, "not-legal": 2, sticker: 2 });
-  expect(p.bannedNames).toEqual([]);
+  expect(p.excluded).toEqual({ "not-legal": 2, sticker: 2 });
   expect(p.notLegalKinds).toEqual({ scheme: 1, other: 1 });
   expect(p.derivedOutside).toEqual([{ id: "7", name: "Leisure Bicycle", scope: "not-legal" }]);
   // the classes partition `cards`: nothing counted twice, nothing dropped
-  expect(p.inScope.length + p.excluded.banned + p.excluded["not-legal"] + p.excluded.sticker + p.derivedOutside.length).toBe(cards.length);
+  expect(p.inScope.length + p.excluded["not-legal"] + p.excluded.sticker + p.derivedOutside.length).toBe(cards.length);
 });
 
 test("a token row is neither a census row nor a verb carrier: indexRows drops it, even under a card's own oracle id", () => {

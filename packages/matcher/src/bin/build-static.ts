@@ -16,7 +16,7 @@ import { getHeapStatistics } from "node:v8";
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, docToCard, loadConfig, normalizeName } from "@edh-seer/data";
-import { DERIVED_COLLECTION, DERIVE_VERSION, type CardTags } from "@edh-seer/tagger";
+import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } from "@edh-seer/tagger";
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
@@ -216,9 +216,12 @@ writeFileSync(join(stagingDir, "token-text.json"), JSON.stringify(tokenText));
 // AN UPCOMING SPOILER (owner 2026-10-25) is not_legal everywhere only until release: `hasPage` keeps it.
 const pageCards = cards.filter(hasPage);
 console.log(`cards with a page: ${pageCards.length} of ${cards.length} (${cards.length - pageCards.length} legal in no format)`);
+// A COMMANDER-BANNED CARD IS DERIVED FOR ITS PAGE ALONE (#1849): its shard row carries its tags, but the partner, similar and event
+// indexes (corpus statistics every legal card's page reads) see it tagless, as before it was derived.
+const bannedIds = await bannedOracleIds(store.cards as never);
 const partnerDeckCards = pageCards.map((card) => ({
   card: { ...card, ...docToCard(card) },
-  tags: tagsByOracle.get(card._id) ?? null,
+  tags: bannedIds.has(card._id) ? null : tagsByOracle.get(card._id) ?? null,
 }));
 // EVERY CORE (owner 2026-09-29): `--workers N` (default: cores - 1); `--workers 1` builds in this
 // thread. Same steps either way, so the same bytes -- the manifest version below is the check.

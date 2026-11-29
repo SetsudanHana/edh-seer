@@ -100,7 +100,6 @@ derivedOutside.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 const total = allDocs.length;
 const excluded = pop.excluded;
 const notLegalKinds = pop.notLegalKinds;
-const bannedNames = pop.bannedNames;
 // TOKENS are not in `cards`: their own collection, counted for the record, never in the denominator.
 const tokenDocs = await store.db.collection("tokens").countDocuments({});
 const tokenAnswers = await store.db.collection("cardClauses").countDocuments({ isToken: true } as never);
@@ -112,7 +111,7 @@ if (staleRows.length > 0) {
 }
 const result = summarise(census, labels);
 const inScope = census.length;
-if (!sumsTo(result, inScope) || inScope + excluded.sticker + excluded.banned + excluded["not-legal"] + derivedOutside.length !== total) {
+if (!sumsTo(result, inScope) || inScope + excluded.sticker + excluded["not-legal"] + derivedOutside.length !== total) {
   console.error(`BUG: the states (${JSON.stringify(result.states)}) or the classes do not sum: in scope ${inScope}, excluded ${JSON.stringify(excluded)}, derived outside scope ${derivedOutside.length}, cards ${total}`);
   process.exit(1);
 }
@@ -124,7 +123,6 @@ const summary = {
     inScope,
     rule: "every card in `cards` that derive-corpus derives (deriveScopeFilter: commander-legal, commander-banned, or an upcoming spoiler)",
     excluded: {
-      banned: { cards: excluded.banned, names: [...bannedNames].sort(), why: "none expected: derive-corpus derives commander-banned cards (#1849), so they are in the denominator" },
       "not-legal": { cards: excluded["not-legal"], byKind: Object.fromEntries(Object.keys(notLegalKinds).sort().map((k) => [k, notLegalKinds[k]])), why: "not commander-legal and not an upcoming spoiler, and with no clause doc or derived row: derive-corpus's scope filter does not reach it (a card of this kind WITH a clause doc is in derivedOutsideScope instead)" },
       "derived-outside-scope": { cards: derivedOutside.length, cardsRead: derivedOutside, why: "derived outside scope (clause doc, not commander-legal): derive-corpus's clause-doc loop is unscoped, so a bought answer derives whatever the card's legality, and build-static ships its tags. Read like any card, listed with its state, never in the denominator" },
       sticker: { cards: excluded.sticker, why: "a Stickers card: dropped from the whole engine (owner 2026-10-02, 2026-10-14); ingest skips it, so none is in `cards`" },
@@ -141,7 +139,7 @@ if (values.cards) writeFileSync(values.cards, serialiseCards(census));
 
 const pct = (n: number, d: number): string => `${(100 * n / (d || 1)).toFixed(1)}%`;
 const s = result.states;
-console.log(`DERIVE_VERSION ${DERIVE_VERSION}; ${total} cards in \`cards\`: ${inScope} in the denominator; derived outside scope ${derivedOutside.length}; excluded banned ${excluded.banned}, not-legal ${excluded["not-legal"]} (${Object.entries(notLegalKinds).sort().map(([k, v]) => `${k} ${v}`).join(", ")}), sticker ${excluded.sticker}; tokens (separate collection) ${tokenDocs}, ${tokenAnswers} with clause records`);
+console.log(`DERIVE_VERSION ${DERIVE_VERSION}; ${total} cards in \`cards\`: ${inScope} in the denominator; derived outside scope ${derivedOutside.length}; excluded not-legal ${excluded["not-legal"]} (${Object.entries(notLegalKinds).sort().map(([k, v]) => `${k} ${v}`).join(", ")}), sticker ${excluded.sticker}; tokens (separate collection) ${tokenDocs}, ${tokenAnswers} with clause records`);
 console.log(`READ STATE: grammar-read ${s["grammar-read"]} (${pct(s["grammar-read"], inScope)}), model-read ${s["model-read"]} (${pct(s["model-read"], inScope)}), unread ${s.unread} (${pct(s.unread, inScope)}); sum ${s["grammar-read"] + s["model-read"] + s.unread} = ${inScope}`);
 console.log(`BY RULE: ${Object.entries(result.reasons).map(([k, v]) => `${k} ${v}`).join("; ")}`);
 console.log(`COVERAGE: ${result.coverage.clausesRead} of ${result.coverage.clausesTotal} clauses read by the grammar (${pct(result.coverage.clausesRead, result.coverage.clausesTotal)}); cards fully read ${result.coverage.cardsFullyRead}, partly ${result.coverage.cardsPartlyRead}, none ${result.coverage.cardsNoneRead}`);

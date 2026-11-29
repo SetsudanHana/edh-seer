@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, docToCard, loadConfig } from "@edh-seer/data";
-import { DERIVE_VERSION, type CardTags } from "@edh-seer/tagger";
+import { DERIVE_VERSION, notBannedFilter, type CardTags } from "@edh-seer/tagger";
 import { fitAll, usablePair, type Pair } from "../quality-fit.js";
 import { ingredients, rolesOfCard } from "../quality.js";
 import { RULES_VERSION } from "../rules.js";
@@ -39,7 +39,7 @@ async function main(): Promise<void> {
   const tags = new Map<string, CardTags>();
   for await (const t of store.db.collection<CardTags>("cardTagsDerived").find({})) tags.set(t.oracleId, t);
   const byName = new Map<string, DeckCard>();
-  for await (const card of store.cards.find({})) {
+  for await (const card of store.cards.find(notBannedFilter() as never)) {
     const t = tags.get(card._id);
     if (!t) continue;
     const d = { card: { ...card, ...docToCard(card) }, tags: t } as unknown as DeckCard;

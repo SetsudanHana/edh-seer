@@ -23,7 +23,7 @@ import { writeFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { connect, docToCard, loadConfig } from "@edh-seer/data";
-import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
+import { createTagsLookup, DERIVE_VERSION, notBannedFilter } from "@edh-seer/tagger";
 import { answerClassesOf, loadRules, ruleMatches } from "../rules.js";
 import { POOL_CLASSES, identityKey, type AnswerPool } from "../answer-pool.js";
 import { ANSWER_BASELINE, GRAVEYARD_HATE_SHARE } from "../answer-coverage.js";
@@ -78,7 +78,7 @@ const hateCounts: Record<string, number> = Object.fromEntries(HATE_CLASSES.map((
 let hateOther = 0;
 let scanned = 0;
 let untagged = 0;
-for await (const doc of store.db.collection("cards").find({})) {
+for await (const doc of store.db.collection("cards").find(notBannedFilter() as never)) {
   scanned++;
   const d = doc as { colorIdentity?: string[]; typeLine?: string; oracleText?: string; gameChanger?: boolean };
   const tags = await tagsLookup.findOne((doc as { _id: never })._id);

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "mongodb";
 import { connect, docToCard, loadConfig } from "@edh-seer/data";
-import { segment } from "@edh-seer/tagger";
+import { bannedOracleIds, segment } from "@edh-seer/tagger";
 import * as matcher from "./index.js";
 import type { ClauseFixture, PairRecord, Stratum, TagDefect, Verdict } from "./index.js";
 
@@ -145,7 +145,10 @@ async function makeCalibrateDeps(store: { db: Db }, repoRoot: string): Promise<C
 
   /** Built once: the derived corpus is the sampling universe, and re-reading it per request would
    *  make every judgement wait on a full collection scan. */
-  const derived = await store.db.collection("cardTagsDerived").find({}).toArray();
+  // Less the banned cards (derived for their page alone, #1849): the sampling universe keeps its pre-#1849 population.
+  const allDerived = await store.db.collection("cardTagsDerived").find({}).toArray();
+  const banned = await bannedOracleIds(store.db.collection("cards") as never);
+  const derived = allDerived.filter((d) => !banned.has(d.oracleId as string));
   const docsById = new Map(derived.map((d) => [d.oracleId as string, d]));
   const cards = await store.db.collection("cards")
     .find({ _id: { $in: [...docsById.keys()] } as never }).toArray();
