@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, parseDecklistText, docToCard, DECKS_DIR } from "@edh-seer/data";
 import { SEED_IMPACT_WEIGHTS, loadImpactWeights, impactEdgeWeight, dampByAlpha, COMMANDER_BOOST, type ImpactWeights } from "@edh-seer/engine";
-import { createTagsLookup, type CardTags } from "@edh-seer/tagger";
+import { createTagsLookup } from "@edh-seer/tagger";
 import { analyzeDeckStructured } from "../analyze.js";
 import { saltCardScores, spearman, meanSpearman, looCV, type SaltPayload, type ScoreDeck } from "./calibrate-core.js";
 import type { DeckCard } from "../types.js";

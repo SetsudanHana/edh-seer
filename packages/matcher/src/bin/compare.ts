@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, parseDecklistText, docToCard, DECKS_DIR } from "@edh-seer/data";
 import { analyzeDeck } from "@edh-seer/engine";
-import { createTagsLookup, type CardTags } from "@edh-seer/tagger";
+import { createTagsLookup } from "@edh-seer/tagger";
 import { analyzeDeckStructured } from "../analyze.js";
 import { rankTable } from "../compare-core.js";
 import type { DeckCard } from "../types.js";

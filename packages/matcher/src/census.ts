@@ -4,7 +4,6 @@ import type { Hierarchy } from "./types.js";
 import { COMBAT_VERBS, castSelfSupplied, combatNarrowsByType, combatSelfSupplied, eventMatches, producerEvents, punishesItsActor } from "./edges.js";
 import { OTHER_PLAYER_SUFFIX, WILDCARD_SUBJECT, normalizeZoneEvent, zoneEventKeyRaw } from "./zones.js";
 import { ALSO_SUPPLIED_BY } from "./suggest-keys.js";
-import { keywordAbilities } from "./implied.js";
 
 const list = (v: string | string[] | undefined): string[] =>
   v === undefined ? [] : Array.isArray(v) ? v : [v];
@@ -283,8 +282,7 @@ export function buildCensus(
     // A DEATH DAMAGE MAY CAUSE (#1734, `GameEvent.conditional`) IS NO SUPPLIER HERE: availability counts the cards a deck can rely on to put the event on the board.
     // CEILING: conditional suppliers are not counted in availability (`deckAvailability`), so a deck whose only death producers are burn spells reads as having none; the matcher still pairs them, at a weight.
     for (const e of producerEvents(tags)) if (e.conditional !== true) collect(prodShapes, e, i, authored.has(JSON.stringify(e)));
-    // A PRINTED KEYWORD'S TRIGGER IS A DEMAND TOO (#1605): prowess and extort are inert in `tags.abilities`, and `keywordAbilities` is what edge formation reads.
-    for (const a of [...(tags.abilities ?? []), ...keywordAbilities(tags.characteristics)]) {
+    for (const a of tags.abilities ?? []) {
       if (!a.trigger) continue;
       for (const v of a.trigger.verbs) {
         const punisher = opts.oracleTexts !== undefined && punishesItsActor(a, v, opts.oracleTexts[i]);

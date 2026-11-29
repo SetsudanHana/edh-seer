@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, docToCard, parseDecklistText } from "@edh-seer/data";
 import { createTagsLookup, loadOtagSemantics } from "@edh-seer/tagger";
-import type { CardTags, Verb } from "@edh-seer/tagger";
+import type { Verb } from "@edh-seer/tagger";
 import type { Reason } from "@edh-seer/engine";
 import { loadHierarchy, pairReasons } from "@edh-seer/matcher";
 import { producerEvents } from "@edh-seer/matcher/edges";
