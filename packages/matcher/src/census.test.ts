@@ -335,3 +335,18 @@ test("an untyped attacks consumer rows as attacks:*, and that row translates to 
   expect(row(c.consumers, "attacks:*")).toBeDefined();
   expect(eventKeysForDemand("attacks:*", ["attacks|-|-|-"])).not.toEqual([]);
 });
+
+// #1605: A PRINTED KEYWORD'S TRIGGER IS A DEMAND TOO. `tags.abilities` never holds prowess or extort (the segmenter makes a keyword line
+// inert), so a prowess deck had no cast demand row; edge formation and the card pages already read `keywordAbilities`.
+test("a prowess creature is a cast consumer, and an extort card too", () => {
+  const withKeyword = (id: string, keyword: string): CardTags => ({ ...card(id, []), characteristics: { ...card(id, []).characteristics, keywords: [keyword] } });
+  const prowess = buildCensus([withKeyword("p", "Prowess")], H).consumers.filter((r) => r.key.startsWith("cast:"));
+  expect(prowess).toHaveLength(1);
+  expect(prowess[0]).toMatchObject({ cards: 1, selfSupplied: false });
+  // Extort's "a spell" subject is the bare umbrella: deck-level, so a self-supplied cast row rather than a demand.
+  const extort = buildCensus([withKeyword("e", "Extort")], H).consumers.filter((r) => r.key.startsWith("cast:"));
+  expect(extort).toHaveLength(1);
+  expect(extort[0]).toMatchObject({ cards: 1, selfSupplied: true });
+  // A keyword with no trigger adds no row.
+  expect(buildCensus([withKeyword("f", "Flying")], H).consumers).toHaveLength(0);
+});
