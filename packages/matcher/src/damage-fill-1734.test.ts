@@ -15,10 +15,16 @@ import fixtures from "./fixtures/damage-fill-1734.json" with { type: "json" };
 type Fx = { source: Record<string, unknown>; canonical?: unknown[]; segmentHash?: string };
 const F = fixtures as unknown as Record<string, Fx>;
 const H = loadHierarchy();
+// Derived once per card: the whole file calls `dc` on a handful of names hundreds of times, and every call re-derived it (#1398, #1449). Nothing here mutates a DeckCard.
+const derived = new Map<string, DeckCard>();
 const dc = (name: string): DeckCard => {
+  const hit = derived.get(name);
+  if (hit) return hit;
   const f = F[name]!;
   const tags: CardTags = deriveAsCorpus({ doc: { oracleId: name, name, canonical: f.canonical ?? [], segmentHash: f.segmentHash } as never, source: f.source, isToken: false }).tags;
-  return { card: { _id: name, ...f.source } as unknown as DeckCard["card"], tags };
+  const made = { card: { _id: name, ...f.source } as unknown as DeckCard["card"], tags };
+  derived.set(name, made);
+  return made;
 };
 const fillEmits = (name: string) => dc(name).tags!.abilities.flatMap((a) => a.emits ?? []).filter((e) => (e.verb === "dies" || e.verb === "enters-graveyard") && e.subject.control !== "you");
 const reasons = (p: string, c: string) => pairReasonsAcrossFaces(dc(p), dc(c), H, {});

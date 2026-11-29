@@ -13,7 +13,15 @@ import fixtures from "./fixtures/chosen-type-deck.json" with { type: "json" };
  *  only with creatures of that type. Neither an anthem over every creature (Mimic paired with 547 creature consumers) nor a refusal.
  *  Source documents and stored `cardClauses.canonical` dumped from Mongo 2026-11-07. */
 const F = fixtures as unknown as Record<string, { source: Record<string, unknown> & { _id: string }; canonical: ClauseRecord[] }>;
-const tagsOf = (name: string): CardTags => deriveCardTags(deriveInputOf(F[name]!.source as never, name, name, F[name]!.canonical)) as CardTags;
+// Derived once per fixture: `mimicConsumers` maps EVERY fixture to its tags on each call, so each of its tests re-derived all of them (#1398, #1449). The tests only read the result.
+const derivedTags = new Map<string, CardTags>();
+const tagsOf = (name: string): CardTags => {
+  const hit = derivedTags.get(name);
+  if (hit) return hit;
+  const tags = deriveCardTags(deriveInputOf(F[name]!.source as never, name, name, F[name]!.canonical)) as CardTags;
+  derivedTags.set(name, tags);
+  return tags;
+};
 const dc = (name: string): DeckCard => ({ card: F[name]!.source as unknown as DeckCard["card"], tags: tagsOf(name) });
 
 /** The REAL orchestrate path (`analyzeDecklist` -> `analyzeResolvedDeck` -> `analyzeDeckStructured`), fed stored documents and the tags derived from their stored clauses. */
