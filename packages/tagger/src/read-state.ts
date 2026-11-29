@@ -79,7 +79,7 @@ export function phraseShape(phrase: string | undefined, cardName: string): strin
   let s = phrase.toLowerCase();
   const name = cardName.toLowerCase();
   if (name) s = s.split(name).join("~");
-  s = s.replace(/\{[^}]*\}/g, "{}").replace(/\d+/g, "N").replace(/\s+/g, " ").trim();
+  s = s.replace(/\{[^{}]*\}/g, "{}").replace(/\d+/g, "N").replace(/\s+/g, " ").trim();
   return s.split(" ").slice(0, 6).join(" ");
 }
 
