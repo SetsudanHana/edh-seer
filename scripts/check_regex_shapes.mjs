@@ -138,6 +138,16 @@ export function shapesOf(lit, line = "") {
     const end = m.index + m[0].length;
     if (groups.some((g) => g.optional && spaceCapable(g) && (g.open === end || g.close + 1 === m.index || g.close + 2 === m.index && /[?*]/.test(body[g.close + 1])))) { hits.push("space-optional-group"); break; }
   }
+  // R9. Two UNBOUNDED space-matching quantifiers with only OPTIONAL single tokens between them (`\s*[x]?\s*`, `\s*(?:-)?\s*`, ` *-? *`): when the optional token is absent the two runs are adjacent and share every
+  // space, so a run of n spaces splits n ways, polynomial even under `^` (CodeQL js/polynomial-redos, #1840 TIER_MODE_LINE). A bounded `{0,4}` is not unbounded.
+  // CEILING: R9 reads `\s`, a literal space and a `[ \t]` class with `*`/`+` only; it misses `{n,}` upper-open counts, a space class with other members (`[ \t,]*`), an optional token that is a NESTED group or an alternation, and a gap of two or more mandatory-optional tokens split across a group boundary.
+  const SP = String.raw`(?:\\s|(?<![\\\[]) |\[(?: |\\t|\\s)+\])[*+]\??`;
+  const OPT = String.raw`(?:\[(?:\\.|[^\]\\])*\]|\((?:\?:)?[^()]*\)|\\.|[^\\\[\]()*+?{}|^$.\s])\?`;
+  for (const m of body.matchAll(new RegExp(`(${SP})(?:${OPT})+(${SP})`, "g"))) {
+    if (inClass(m.index)) continue;
+    hits.push("space-optional-gap");
+    break;
+  }
   // R3. `(?:^|\n)\s*`: the newline and \s* overlap. Use /^.../m. #1063.
   if (/\(\??:?\^\|\\n\)\\s[*+]/.test(body)) hits.push("newline-space");
   // R4. `[^}]+` / `[^\]]+` inside a repeated group: the class admits the delimiter, so `{{{{` splits
@@ -176,6 +186,7 @@ export function shapesOf(lit, line = "") {
 const REWRITE = {
   "space-adjacent": "use ONE literal space (` and `), or `search` + `slice`, instead of \\s+ beside .* / another \\s+",
   "space-optional-group": "cut the optional tail with indexOf/slice/trim and a one-character anchor, not \\s* beside (...)?",
+  "space-optional-gap": "bound the runs (`[ \\t]{0,4}`) or fold the optional token into one run, so two unbounded space quantifiers never touch",
   "newline-space": "use /^.../m instead of (?:^|\\n)\\s*",
   "delimiter-class-in-repeated-group": "use [^{}] / [^[\\]] (exclude the opener too) inside a repeated group",
   "tag-strip": "read HTML with DOMParser (`.body.textContent`); do not strip tags with a regex",
@@ -253,6 +264,8 @@ const MUST_FLAG = [
   String.raw`if (/\bdamage (?:dealt to [a-z ]+ )?is halved\b/.test(t)) return "halved";`,
   String.raw`x.match(/[^ ]+ x/)`,
   String.raw`const m = t.match(/\bif\s+([^.]{0,60}?)\s+would deal\b/i);`,
+  String.raw`const TIER_MODE_LINE = /^\s*[\u2022*-]?\s*[^\u2014{}\n]{1,40}\s\u2014\s(?:\{[^}\n]{1,10}\}){1,6}\s\u2014\s/;`, // #1840
+  String.raw`x.match(/^\s*(?:[-*])?\s*Add /)`,
 ];
 const MUST_PASS = [
   String.raw`const words = text.replace(/x/g, "y").split(/[.,;]+ /);`,
@@ -278,6 +291,9 @@ const MUST_PASS = [
   String.raw`x.match(/^the next [\w ]*?spell (?:with [\w ]+ )?you cast$/i)`,
   String.raw`x.replace(/[.,;]/g, "")`,
   String.raw`x.match(/\bdamage (?:dealt to [a-z]+ )?is halved\b/)`,
+  String.raw`const TIER_MODE_LINE = /^[ \t]{0,4}(?:[\u2022*-][ \t]{0,4})?[^\u2014{}\n\s][^\u2014{}\n]{0,39} \u2014 (?:\{[^}\n]{1,10}\}){1,6} \u2014 /;`, // #1840
+  String.raw`x.match(/^\s*,\s*x/)`,
+  String.raw`x.match(/^ {0,4}(?:[-*] {0,4})?Add /)`,
 ];
 
 function selfTest() {
