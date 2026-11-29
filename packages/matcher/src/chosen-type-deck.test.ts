@@ -13,7 +13,15 @@ import fixtures from "./fixtures/chosen-type-deck.json" with { type: "json" };
  *  only with creatures of that type. Neither an anthem over every creature (Mimic paired with 547 creature consumers) nor a refusal.
  *  Source documents and stored `cardClauses.canonical` dumped from Mongo 2026-11-07. */
 const F = fixtures as unknown as Record<string, { source: Record<string, unknown> & { _id: string }; canonical: ClauseRecord[] }>;
-const tagsOf = (name: string): CardTags => deriveCardTags(deriveInputOf(F[name]!.source as never, name, name, F[name]!.canonical)) as CardTags;
+// Derived once per fixture: `mimicConsumers` maps EVERY fixture to its tags on each call, so each of its tests re-derived all of them (#1398, #1449). The tests only read the result.
+const derivedTags = new Map<string, CardTags>();
+const tagsOf = (name: string): CardTags => {
+  const hit = derivedTags.get(name);
+  if (hit) return hit;
+  const tags = deriveCardTags(deriveInputOf(F[name]!.source as never, name, name, F[name]!.canonical)) as CardTags;
+  derivedTags.set(name, tags);
+  return tags;
+};
 const dc = (name: string): DeckCard => ({ card: F[name]!.source as unknown as DeckCard["card"], tags: tagsOf(name) });
 
 /** The REAL orchestrate path (`analyzeDecklist` -> `analyzeResolvedDeck` -> `analyzeDeckStructured`), fed stored documents and the tags derived from their stored clauses. */
@@ -68,9 +76,11 @@ test("with no deck, Herald's Horn (cost reduction) and Haunting Voyage (recursio
 });
 
 test("'odd or even' is not a creature-type choice: Extinction Event's tags are left exactly as they were, Haunting Voyage's are not", () => {
+  // A COPY of the tags: the refusal is memoised on the tags object, and `tagsOf` hands out one shared object per card.
   const ee = dc("Extinction Event"), hv = dc("Haunting Voyage");
-  expect(refuseUnresolvedChosenTypes(ee.tags!, ee.card.oracleText)).toBe(ee.tags);
-  expect(refuseUnresolvedChosenTypes(hv.tags!, hv.card.oracleText)).not.toBe(hv.tags);
+  const [eeTags, hvTags] = [{ ...ee.tags! }, { ...hv.tags! }];
+  expect(refuseUnresolvedChosenTypes(eeTags, ee.card.oracleText)).toBe(eeTags);
+  expect(refuseUnresolvedChosenTypes(hvTags, hv.card.oracleText)).not.toBe(hvTags);
 });
 
 // DERIVE DOES NOT RECORD A TYPE NAMED ONLY IN A CONDITION, A COST OR A COUNT, so the printed text is read too (owner decision 2026-11-07, #1526 part 2): a kindred payoff the derived path misses still pairs.
@@ -117,7 +127,9 @@ test("in a deck of Elves, Cloud Key's card-type choice is NOT resolved to the El
 });
 
 test("with no deck the refusal keys on the kind: a creature-type choice is refused whatever the subject's type or the printed words, a card-type or parity choice never is", () => {
-  const gs = tagsOf("Gathering Stone"), ck = tagsOf("Cloud Key"), ee = tagsOf("Extinction Event");
+  // Copies, not the shared tags: the refusal is memoised on the tags object, and another test has already called it on these with the card's own words (cue false), so a shared object would answer
+  // `toBe(ee)` from that cache and the "creature type" cue below would never be read.
+  const [gs, ck, ee] = [tagsOf("Gathering Stone"), tagsOf("Cloud Key"), tagsOf("Extinction Event")].map((t) => ({ ...t }));
   // Gathering Stone's chosen subjects are spells and untyped cards, not creatures: the old creature-subject scope left them the wildcard they were.
   expect(refuseUnresolvedChosenTypes(gs, "")).not.toBe(gs);
   // the words say "creature type" but the derived kind says what was chosen

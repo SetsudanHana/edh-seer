@@ -43,7 +43,8 @@ function fakeStatic(): string {
   }));
   return root;
 }
-const run = (args: string[]) => spawnSync("npx", ["tsx", SCRIPT, ...args], { encoding: "utf8", cwd: join(import.meta.dirname, "../../../..") });
+// `node --import tsx`, not `npx tsx`: npx resolves the bin and tsx then re-spawns node, so every build paid two process starts (#1398, #1449).
+const run = (args: string[]) => spawnSync(process.execPath, ["--import", "tsx", SCRIPT, ...args], { encoding: "utf8", cwd: join(import.meta.dirname, "../../../..") });
 const manifest = (root: string) => JSON.parse(readFileSync(join(root, "manifest.json"), "utf8"));
 
 test("build promotes search/s-<hash>, keeps the other manifest keys, and --verify answers the acceptance query", () => {
@@ -224,19 +225,22 @@ test("shards derived before #1785 build no `cares` field: a question about it is
 });
 
 // #1785: the every-creature-type flag may name Mistform Ultimus beside the changelings, and nothing else.
-test("--verify passes with Mistform among the every-type cards and FAILS on a granter such as Omo", () => {
-  const withExtra = (name: string): string => {
-    const root = fakeStatic();
-    const file = join(root, "v-t", "name-index.json");
-    const idx = JSON.parse(readFileSync(file, "utf8"));
-    idx.cards.push({ slug: name.toLowerCase(), name, identity: ["W"], t: [0], s: [0, 1, 2, 3] });
-    writeFileSync(file, JSON.stringify(idx));
-    expect(run(["--static", root, "--creatures", "borg,elf,human,wizard", "--lands", "forest"]).status).toBe(0);
-    return root;
-  };
+// Two tests, not one: five node starts in one test sat near 4 s in a loaded full run (#1398, #1449).
+const withExtra = (name: string): string => {
+  const root = fakeStatic();
+  const file = join(root, "v-t", "name-index.json");
+  const idx = JSON.parse(readFileSync(file, "utf8"));
+  idx.cards.push({ slug: name.toLowerCase(), name, identity: ["W"], t: [0], s: [0, 1, 2, 3] });
+  writeFileSync(file, JSON.stringify(idx));
+  expect(run(["--static", root, "--creatures", "borg,elf,human,wizard", "--lands", "forest"]).status).toBe(0);
+  return root;
+};
+test("--verify passes with Mistform among the every-type cards (#1785)", () => {
   const ok = run(["--static", withExtra("Mistform Ultimus"), "--creatures", "borg,elf,human,wizard", "--verify"]);
   expect(ok.status, ok.stderr + ok.stdout).toBe(0);
   expect(ok.stdout).toMatch(/without the keyword \(the card says so\): 1 \(Mistform Ultimus\)/);
+});
+test("--verify FAILS on a granter such as Omo among the every-type cards (#1785)", () => {
   const bad = run(["--static", withExtra("Omo, Queen of Vesuva"), "--creatures", "borg,elf,human,wizard", "--verify"]);
   expect(bad.status).toBe(1);
   expect(bad.stderr).toMatch(/neither a changeling nor on the by-text list.*Omo, Queen of Vesuva/);

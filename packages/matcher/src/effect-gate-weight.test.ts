@@ -304,7 +304,9 @@ test("simulate: a lone fractional draw pays in about its weight's share of the g
   const veils = copies("Veil of Summer", 20);
   const deck = [...lands, ...veils, ...filler(44)];
   const total = (r: ReturnType<typeof simulate>, t: number): number => 36 * r.seenShare.land[t] + 64 * r.seenShare.cheap[t];
-  const opts = { trials: 3000, turns: 8, seed: 7 };
+  // Trials cut for the load a full `npm test` puts on a 4-vCPU box (#1398, #1449). `extra` measured 1.447 at 3,000 trials and 1.444 at 1,000, against bounds of 0.5 and 10: it moved by 0.003 between the two counts,
+  // and the nearer bound is 0.94 away, more than 300 times that move.
+  const opts = { trials: 1000, turns: 8, seed: 7 };
   const plain = simulate(deck, opts);
   const gated = simulate(deck, { ...opts, gates: makeGateWeigher(deck) });
   const extra = total(gated, 7) - total(plain, 7);
@@ -313,7 +315,9 @@ test("simulate: a lone fractional draw pays in about its weight's share of the g
   expect(extra).toBeLessThan(10);
   // a single Veil: its half draw still pays in some games (the old carry started at 0 and a lone 0.5 never paid)
   const lone = [...lands, ...copies("Veil of Summer", 1), ...filler(63)];
-  const loneOpts = { trials: 4000, turns: 8, seed: 11 };
+  // The lone Veil's gain is paired (one seed, both arms) and small: +0.067 at 4,000 trials, +0.073 at 1,500. If each gain is one card it comes from about 7% of games, so the standard error is
+  // sqrt(0.07 / 1,500) = 0.007 and the bound (greater than 0) is 10 SE away at 1,500.
+  const loneOpts = { trials: 1500, turns: 8, seed: 11 };
   expect(total(simulate(lone, { ...loneOpts, gates: makeGateWeigher(lone) }), 7)).toBeGreaterThan(total(simulate(lone, loneOpts), 7));
   // no gated draw, no change: the same seed reads the same table with and without a weigher
   const calm = [...lands, ...copies("Divination", 10), ...filler(54)];

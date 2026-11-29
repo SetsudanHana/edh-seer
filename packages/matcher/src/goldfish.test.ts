@@ -41,6 +41,10 @@ const spellCopies = (n: number, manaValue: number): DeckCard[] => Array.from({ l
  *  tolerances below, small enough to stay in `npm test` — the 20k × 71 sweep is a bin, like every
  *  other instrument here. */
 const TRIALS = 20_000;
+/** The trial count for a test whose assertion is a THRESHOLD or an ORDERING far outside Monte Carlo noise (#1398, #1449): a proportion near 1/2 at 5,000 trials has a standard error of 0.007, and every
+ *  assertion moved to it clears its bound by 9 standard errors or more (the margin is in the comment at each). The closed-form anchors (A1, A3) and the narrow-margin comparisons (A2, #1183, the basics
+ *  fixer) stay at their own larger counts: their margin is a few standard errors at 20,000, so fewer trials would make them flaky, not faster. */
+const PROBE_TRIALS = 5_000;
 
 // C6. DETERMINISM. A Monte Carlo whose output moves between runs cannot be a ratchet baseline, and
 // `Math.random` is banned by this test rather than by convention.
@@ -107,11 +111,12 @@ test("A2: a rock pays the turn it lands and a dork waits one", () => {
 // C3 — THE TAPPED PREDICATE FIRES IN BOTH DIRECTIONS, through the simulator rather than through the
 // classifier's own unit tests: a slow land is tapped as the first drop and untapped later, so a deck
 // of nothing but slow lands makes strictly less mana early and catches up.
+// PROBE_TRIALS: turn 1 is exactly 0 by construction, turn 2 reads 0 against 0.995 (bare), so the ordering is a ~100-point gap.
 test("C3: a conditional land is tapped early and untapped later", () => {
   const slow = Array.from({ length: 37 }, () =>
     card("Sundown Pass", "Land", 0, "This land enters tapped unless you control two or more other lands.\n{T}: Add {R} or {W}."));
-  const r = simulate([...slow, ...spellCopies(62, 3)], { trials: TRIALS, turns: 6, seed: 19 });
-  const bare = simulate([...basicCopies(37), ...spellCopies(62, 3)], { trials: TRIALS, turns: 6, seed: 19 });
+  const r = simulate([...slow, ...spellCopies(62, 3)], { trials: PROBE_TRIALS, turns: 6, seed: 19 });
+  const bare = simulate([...basicCopies(37), ...spellCopies(62, 3)], { trials: PROBE_TRIALS, turns: 6, seed: 19 });
   // Turn 1 and 2 are strictly worse — every drop enters tapped.
   expect(pAtLeastMana(r, 1, 1)).toBe(0);
   expect(pAtLeastMana(r, 2, 2)).toBeLessThan(pAtLeastMana(bare, 2, 2));
@@ -133,6 +138,7 @@ test("C3: a conditional land is tapped early and untapped later", () => {
 // What a unit test CAN anchor without the corpus is the DOSE: more accelerants must be worth more,
 // and none must be worth nothing.
 // A full simulation over many seeds: 1.1 s locally, 2.5-4.4 s on a CI runner on main, against the 5 s default (timed out on #1213).
+// PROBE_TRIALS: at 5,000 trials the margins are 0.108 vs a standard error of 0.010 (b > a, 10.8 SE), 0.32 vs 0.010 (c > b), and 0.216 vs 0.017 on c - 2b + a (12.5 SE); 20,000 gave 0.11, 0.31, 0.20.
 test("accelerants are monotone in count, and three are worth less than thirteen", () => {
   const bare = [...basicCopies(37), ...spellCopies(62, 3)];
   const rocks = (n: number): DeckCard[] =>
@@ -141,7 +147,7 @@ test("accelerants are monotone in count, and three are worth less than thirteen"
   // Thirteen is the corpus MEDIAN accelerant count, so this is the shape of a real deck's dose.
   const thick = [...basicCopies(37), ...rocks(13), ...spellCopies(49, 3)];
   const at6 = (deck: DeckCard[]): number =>
-    pAtLeastMana(simulate(deck, { trials: TRIALS, turns: 6, seed: 23 }), 6, 6);
+    pAtLeastMana(simulate(deck, { trials: PROBE_TRIALS, turns: 6, seed: 23 }), 6, 6);
   const [a, b, c] = [at6(bare), at6(thin), at6(thick)];
   expect(b).toBeGreaterThan(a);
   expect(c).toBeGreaterThan(b);
@@ -225,10 +231,12 @@ test("#1183: Sceptre of Eternal Glory taps for 1 until three same-named lands ar
   expect(manaOutput(sceptre)).toEqual({ amount: 3, needsLands: 3, sameName: true, below: 1 });
   expect(manaOutput(real("Temple of the False God"))).toEqual({ amount: 2, needsLands: 5 });
   const grey = withTap(card("Grey Rock", "Artifact", sceptre.card.manaValue ?? 4, "{T}: Add {C}."), ["C"]);
-  const run = (rock: DeckCard, lands: DeckCard[]) => simulate([...lands, rock, ...spellCopies(61, 3)], { trials: 6_000, turns: 8, seed: 23 });
+  // The `alike` arm is the narrow one (0.4247 against 0.4127, 0.012 at 6,000 trials) and keeps 6,000. The other two read a structural identity (the sceptre as a plain rock, 0 difference) or a margin of
+  // 0.07 (`two`: 0.2235 against 0.15, about 6 SE at 1,500 trials, SE 0.011), so they run at 1,500 (#1398, #1449).
+  const run = (rock: DeckCard, lands: DeckCard[], trials = 6_000) => simulate([...lands, rock, ...spellCopies(61, 3)], { trials, turns: 8, seed: 23 });
   // lands that all differ in name: the gate never holds, so the Sceptre is the one-mana rock it prints beside its gate.
   const distinct = basics(37);
-  expect(run(sceptre, distinct).manaAt).toEqual(run(grey, distinct).manaAt);
+  expect(run(sceptre, distinct, 1_500).manaAt).toEqual(run(grey, distinct, 1_500).manaAt);
   // three lands of one name: the gate holds, and it makes more than the one-mana rock.
   const alike = basics(37).map((d) => ({ ...d, card: { ...d.card, name: "Forest" } }));
   const [a, b] = [run(sceptre, alike), run(grey, alike)];
@@ -237,7 +245,7 @@ test("#1183: Sceptre of Eternal Glory taps for 1 until three same-named lands ar
   // at turn 8 it makes what a three-mana rock does wherever five lands are out (eight mana needs 5 lands + 3, or more lands).
   const two = basics(37).map((d, i) => ({ ...d, card: { ...d.card, name: i % 2 ? "Forest" : "Island" } }));
   const grey3 = withTap(card("Grey Rock 3", "Artifact", sceptre.card.manaValue ?? 4, "{T}: Add {C}{C}{C}."), ["C"], 3);
-  const [s2, g2] = [run(sceptre, two), run(grey3, two)];
+  const [s2, g2] = [run(sceptre, two, 1_500), run(grey3, two, 1_500)];
   expect(pAtLeastMana(s2, 8, 8)).toBeGreaterThan(0.15);
   expect(Math.abs(pAtLeastMana(s2, 8, 8) - pAtLeastMana(g2, 8, 8))).toBeLessThan(0.005);
 });
@@ -733,6 +741,7 @@ test("N15: a fetch removes a UNIFORMLY RANDOM land, not the first one in draw or
 });
 
 // A full simulation over many seeds: 1.1 s locally, 2.3-4.4 s on a CI runner on main, against the 5 s default (timed out on #1213).
+// PROBE_TRIALS (5,000): the bounds clear by 0.19 (0.35 vs 0.16, 27 SE) and 0.16 (0.81 vs 0.65, 29 SE; SE 0.0055-0.007).
 test("N15: the simulator's fetches read the corrected policy, and it pays on a fetch-heavy deck", () => {
   const FETCH = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.";
   const fetchland = (): DeckCard => ({ ...card("Fetch", "Land", 0, FETCH, []), tags: fetchTags({ kind: "permanent", tapped: false, reach: WUBRG }) });
@@ -743,7 +752,7 @@ test("N15: the simulator's fetches read the corrected policy, and it pays on a f
   ];
   // MEASURED under the old earliest-land policy at this seed: 14.76%. The correction can only move
   // it UP, since taking the earliest land is what delayed the survivors.
-  const r = simulate(deck, { trials: TRIALS, turns: 8, seed: 11 });
+  const r = simulate(deck, { trials: PROBE_TRIALS, turns: 8, seed: 11 });
   expect(pAtLeastMana(r, 6, 6)).toBeGreaterThan(0.16);
 
   // THE OTHER SITE. A land-fetch SPELL resolves through its own branch, so the fetchland arm above
@@ -754,7 +763,7 @@ test("N15: the simulator's fetches read the corrected policy, and it pays on a f
     ...basicCopies(30),
     ...spellCopies(49, 3),
   ];
-  const withRamp = simulate(ramp, { trials: TRIALS, turns: 8, seed: 11 });
+  const withRamp = simulate(ramp, { trials: PROBE_TRIALS, turns: 8, seed: 11 });
   expect(pAtLeastMana(withRamp, 6, 6)).toBeGreaterThan(0.65);
 }, 30000);
 
@@ -762,25 +771,27 @@ test("N15: the simulator's fetches read the corrected policy, and it pays on a f
 // the cycle prints "an Island or Mountain CARD", so ~110 slots -- concentrated in exactly the
 // multicolour decks the colour model was built for -- were an untapped land making one colourless
 // mana and thinning nothing.
+// PROBE_TRIALS (5,000): 0.64 against a 0.3 bound, 50 SE.
 test("N2: the fetch cycle matches the gate, on its own printed text", () => {
   const tarns = Array.from({ length: 20 }, () => real("Scalding Tarn", "Tarn"));
   const islands = Array.from({ length: 17 }, () => card("Island", "Basic Land — Island", 0, "", ["U"]));
   const blue = Array.from({ length: 62 }, () => card("Blue", "Sorcery", 3, "", undefined));
   // The fetch produces nothing of its own, so without the colour read the deck has 17 blue sources
   // for a {U}{U}{U} cost and reads far under its real mana. WITH it, every Tarn is a blue source.
-  const r = simulate([...tarns, ...islands, ...blue.slice(0, 61), card("Cryptic", "Instant", 4, "", undefined)], { trials: TRIALS, turns: 6, seed: 4 });
+  const r = simulate([...tarns, ...islands, ...blue.slice(0, 61), card("Cryptic", "Instant", 4, "", undefined)], { trials: PROBE_TRIALS, turns: 6, seed: 4 });
   expect(r.byCardCastable.get("Cryptic")).toBeDefined();
 
   // MEASURED with the fetch inert (the old gate): 22.29% at turn 4 for a triple-blue four-drop.
   const triple = card("Triple", "Sorcery", 4, "", undefined);
   (triple.card as { manaCost?: string }).manaCost = "{1}{U}{U}{U}";
-  const withFetch = simulate([...tarns, ...islands, ...blue.slice(0, 61), triple], { trials: TRIALS, turns: 6, seed: 4 });
+  const withFetch = simulate([...tarns, ...islands, ...blue.slice(0, 61), triple], { trials: PROBE_TRIALS, turns: 6, seed: 4 });
   expect(withFetch.byCardCastable.get("Triple")![3]).toBeGreaterThan(0.3);
 });
 
 // N3. CR 712.8a -- A CARD IN HAND IS ITS FRONT FACE, so a transform card's land back can never be
 // played as a land. `land-count.ts` already makes this check (E4); `goldfish.ts` never learned it,
 // and took a phantom land drop on 23 deck-slots while dropping the card from the priced denominator.
+// PROBE_TRIALS (5,000): the tightest bound is 0.362 > 0.3, 0.062 = 9 SE (SE 0.0068); the other is 0.019 < 0.1.
 test("N3: a transform card's land back is not a land drop, and the front face is priced", () => {
   const compass = (): DeckCard => {
     const c = card("Compass", "Artifact // Land", 3, "{3}, {T}: Search your library for a basic land card, reveal it, put it into your hand, then shuffle.");
@@ -788,7 +799,7 @@ test("N3: a transform card's land back is not a land drop, and the front face is
     return c;
   };
   const deck = [...Array.from({ length: 20 }, () => compass()), ...basicCopies(17), ...spellCopies(62, 3)];
-  const r = simulate(deck, { trials: TRIALS, turns: 6, seed: 4 });
+  const r = simulate(deck, { trials: PROBE_TRIALS, turns: 6, seed: 4 });
   // It is a SPELL, so it is priced -- a land is not, which is how the phantom land drop also removed
   // it from `payableShareAt`'s denominator.
   expect(r.byCard.has("Compass")).toBe(true);
@@ -802,7 +813,7 @@ test("N3: a transform card's land back is not a land drop, and the front face is
     (c.card as { layout?: string }).layout = "modal_dfc";
     return c;
   };
-  const withMdfc = simulate([...Array.from({ length: 20 }, () => mdfc()), ...basicCopies(17), ...spellCopies(62, 3)], { trials: TRIALS, turns: 6, seed: 4 });
+  const withMdfc = simulate([...Array.from({ length: 20 }, () => mdfc()), ...basicCopies(17), ...spellCopies(62, 3)], { trials: PROBE_TRIALS, turns: 6, seed: 4 });
   // 34.0% here; refusing the land face reads 0.96%, measured by mutating the allow-list.
   expect(pAtLeastMana(withMdfc, 6, 6)).toBeGreaterThan(0.3);
 });
@@ -1181,21 +1192,22 @@ test("O1: a restricted phase trigger counts when the deck makes the restriction 
 // decks. It is the most reliable accelerant a deck can have: available from the command zone every
 // game, no draw required. So it starts in hand rather than in the library, and rule 3 casts it when
 // the mana is there, like anything else.
+// 4,000 trials: 0.572 vs 0.388, 0.184 = 23 SE (SE 0.0079); the toBe pair is two runs of one seed.
 test("O1: a commander that makes mana is deployed, because the command zone always has it", () => {
   const bear = card("Bear", "Creature — Bear", 2, "");
   const dork = withTap(card("Mana Commander", "Legendary Creature — Elf Druid", 2, "{T}: Add {G}."), ["G"]);
   const deck = [...basicCopies(37), ...spellCopies(62, 4)];
 
   // No mulligan: a cheap commander is itself "a play by turn 3", so the keep would differ by commander.
-  const withMana = simulate(deck, { trials: 8_000, turns: 8, seed: 41, alsoPrice: [dork], mulligan: false });
-  const without = simulate(deck, { trials: 8_000, turns: 8, seed: 41, alsoPrice: [bear], mulligan: false });
+  const withMana = simulate(deck, { trials: 4_000, turns: 8, seed: 41, alsoPrice: [dork], mulligan: false });
+  const without = simulate(deck, { trials: 4_000, turns: 8, seed: 41, alsoPrice: [bear], mulligan: false });
   // The same 99 cards; the only difference is whether the commander taps for mana.
   expect(pAtLeastMana(withMana, 6, 6)).toBeGreaterThan(pAtLeastMana(without, 6, 6) + 0.05);
 
   // IT IS STILL PRICED, not silently turned into a library card: the commander keeps its own row and
   // never dilutes the deck it is not in.
   expect(withMana.byCard.has("Mana Commander")).toBe(true);
-  expect(pAtLeastMana(without, 6, 6)).toBe(pAtLeastMana(simulate(deck, { trials: 8_000, turns: 8, seed: 41, mulligan: false }), 6, 6));
+  expect(pAtLeastMana(without, 6, 6)).toBe(pAtLeastMana(simulate(deck, { trials: 4_000, turns: 8, seed: 41, mulligan: false }), 6, 6));
 });
 
 // --- coloured-source sequencing (roadmap L4) ---
