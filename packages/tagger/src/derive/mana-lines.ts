@@ -492,13 +492,13 @@ export function scaleBounds(scales: string, text: string, chars: Characteristics
   if (/^total power of attacking creatures$/.test(s) && creature && new RegExp(`\\bwhenever (?:this creature|${selfNames.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")}) attacks\\b`, "i").test(text)) return { ...out, floor: out.floor + power };
   const counters = /^number of ([a-z+/-]+) counters on (?:this [a-z]+|it)$/.exec(s);
   if (counters && new RegExp(`\\bput an? ${counters[1]} counter on (?:this [a-z]+|it)\\b`, "i").test(text)) return { ...out, floor: out.floor + 1 };
-  const counted = /^(?:number of (.+?) (?:you control|on the battlefield)|for each (.+?) (?:you control|on the battlefield))(?: with ([a-z ]+))?$/.exec(s);
+  const counted = countedAmount(s);
   if (counted) {
-    const phrase = (counted[1] ?? counted[2])!;
+    const phrase = counted[1];
     const kinds = phrase.split(/ or | and |, /).map((k) => k.trim());
     if (kinds.length === 1 && !kinds[0]!.startsWith("other ") && permanent) {
       const kind = kinds[0]!;
-      const qualified = counted[3] === undefined || new RegExp(`(?:^|\\n)${counted[3]}\\b`, "i").test(oracleText);
+      const qualified = counted[2] === undefined || new RegExp(`(?:^|\\n)${counted[2]}\\b`, "i").test(oracleText);
       if (qualified && (lowerTypes.includes(kind) || lowerTypes.includes(singular(kind)))) out.floor += 1;
     }
   }
@@ -1047,6 +1047,27 @@ function staticFixerOf(input: ManaInput): StaticFixer | null {
       if (made.anyColour === "any" && made.amount.fixed === 1 && cost.tap && cost.mana === 0 && !cost.sacrificeSelf && !cost.sacrificeOther
         && restrictionOf([input.textOf(child)]) === null) return { covers: "lands", colours: [...WUBRG] };
     }
+  }
+  return null;
+}
+
+/** "number of <X> you control|on the battlefield[ with <q>]" / "for each <X> ..." -> [whole, X, q?]. The same answer as
+ *  `/^(?:number of (.+?) (?:you control|on the battlefield)|for each (.+?) (?:you control|on the battlefield))(?: with ([a-z ]+))?$/`
+ *  (the shortest X whose tail fits), without its backtracking: a run of " on the battlefield with " made the lazy group
+ *  retry every split (CodeQL js/polynomial-redos, #1862). Exported for its equivalence test. */
+export function countedAmount(s: string): [string, string, string | undefined] | null {
+  const prefix = s.startsWith("number of ") ? "number of " : s.startsWith("for each ") ? "for each " : null;
+  if (prefix === null) return null;
+  const rest = s.slice(prefix.length);
+  const newline = rest.indexOf("\n");
+  const limit = newline < 0 ? rest.length : newline;
+  const cuts: number[] = [];
+  for (const sep of [" you control", " on the battlefield"]) for (let i = rest.indexOf(sep, 1); i >= 1 && i <= limit; i = rest.indexOf(sep, i + 1)) cuts.push(i * 2 + (sep === " you control" ? 0 : 1));
+  cuts.sort((a, b) => a - b);
+  for (const c of cuts) {
+    const at = c >> 1, sep = c & 1 ? " on the battlefield" : " you control";
+    const tail = /^(?: with ([a-z ]+))?$/.exec(rest.slice(at + sep.length));
+    if (tail) return [s, rest.slice(0, at), tail[1]];
   }
   return null;
 }
