@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connect, docToCard, loadConfig, mongoLookup, normalizeName, parseDecklistSections, CALIBRATION_DECKS } from "@edh-seer/data";
-import type { CardTags } from "@edh-seer/tagger";
+import { createTagsLookup } from "@edh-seer/tagger";
 import { ComboIndex } from "@edh-seer/engine";
 import { analyzeDeckStructured } from "../../packages/matcher/src/analyze.js";
 import type { DeckCard } from "../../packages/matcher/src/types.js";
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
   const limit = Number(process.argv[2] ?? 8);
   const store = await connect(loadConfig());
   const lookup = mongoLookup(store);
-  const cardTags = store.db.collection("cardTags");
+  const cardTags = createTagsLookup(store.db, "derived"); // the derived corpus the engine ships; the flat `cardTags` collection is retired (#1605)
   const combos = (await store.db.collection("combos").find({}).toArray()) as never[];
 
   const emptyEverywhere = new Map<string, { count: number; why: string }>();
@@ -67,7 +67,7 @@ async function main(): Promise<void> {
     for (const name of [...sections.commanders, ...sections.deck]) {
       const doc = await lookup.findByName(normalizeName(name));
       if (!doc) continue;
-      const tags = (await cardTags.findOne({ oracleId: doc._id })) as CardTags | null;
+      const tags = await cardTags.findOne(doc._id);
       inputs.push({ card: docToCard(doc), tags });
     }
     // Called the way the PRODUCT calls it (data.module.ts / cli main.ts): a ComboIndex, and the

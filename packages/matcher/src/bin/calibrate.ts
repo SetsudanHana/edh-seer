@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { connect, loadConfig, mongoLookup, normalizeName, parseDecklistText, docToCard, DECKS_DIR } from "@edh-seer/data";
 import { SEED_IMPACT_WEIGHTS, loadImpactWeights, impactEdgeWeight, dampByAlpha, COMMANDER_BOOST, type ImpactWeights } from "@edh-seer/engine";
-import type { CardTags } from "@edh-seer/tagger";
+import { createTagsLookup } from "@edh-seer/tagger";
 import { analyzeDeckStructured } from "../analyze.js";
 import { saltCardScores, spearman, meanSpearman, looCV, type SaltPayload, type ScoreDeck } from "./calibrate-core.js";
 import type { DeckCard } from "../types.js";
@@ -37,7 +37,7 @@ async function main(): Promise<void> {
 
   const store = await connect(loadConfig());
   const lookup = mongoLookup(store);
-  const cardTags = store.db.collection("cardTags");
+  const cardTags = createTagsLookup(store.db, "derived"); // the derived corpus the engine ships; the flat `cardTags` collection is retired (#1605)
 
   const scoreDecks: ScoreDeck[] = [];
   const salts: number[][] = [];
@@ -51,7 +51,7 @@ async function main(): Promise<void> {
     for (const name of parseDecklistText(readFileSync(join(DECK_DIR, d.path), "utf8"))) {
       const doc = await lookup.findByName(normalizeName(name));
       if (!doc) continue;
-      const tags = (await cardTags.findOne({ oracleId: doc._id })) as CardTags | null;
+      const tags = await cardTags.findOne(doc._id);
       inputs.push({ card: docToCard(doc), tags });
     }
     // CommanderSalt reference, aligned to OUR card order (drop cards salt does not score).
