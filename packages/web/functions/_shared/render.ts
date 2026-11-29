@@ -78,7 +78,14 @@ export async function renderCardPage(
     // THE TITLE MUST NOT CLAIM WHAT THE PAGE REFUSES. A `noindex` page is still shared, still read
     // aloud, and still shows its title in a tab: "what a deck led by Impact Tremors wants" is a
     // false sentence about an enchantment, and hiding it from a crawler does not make it true.
-    const title = !usable
+    // A BANNED CARD'S PAGE-ONLY RECORD (#1864) and a card the engine has not read have no partner list to promise; their titles say what the page is.
+    const banned = record.banned === true;
+    const unread = record.read?.state === "unread";
+    const title = banned
+      ? `${record.name} is banned in Commander — EDH Seer`
+      : unread
+      ? `${record.name} in Commander: our read of the card — EDH Seer`
+      : !usable
       ? `${record.name} cannot lead a deck — EDH Seer`
       : isCommanderPage
       // THE CARD'S NAME, THEN THE WORDS A PLAYER SEARCHES WITH IT ("krenko commander", "impact
@@ -88,7 +95,11 @@ export async function renderCardPage(
       : `${record.name} in Commander: synergies and combos — EDH Seer`;
     // A CARD PAGE WITH A JOB AND NOTHING TO LIST explains the job, so its snippet should too.
     const job = isCommanderPage ? null : jobOf(record.roles);
-    const description = !usable
+    const description = banned
+      ? `${record.name} is banned in Commander. How we read its printed text.`
+      : unread
+      ? `Our read of ${record.name}: not read yet.`
+      : !usable
       ? `${record.name} cannot be a commander. The card itself has a page.`
       : job && partners.length < MIN_INDEXABLE_PARTNERS
       ? `${record.name} is ${job.noun} in Commander. See what it does in a deck and how it counts toward your ${job.tally} total.`
@@ -109,7 +120,8 @@ export async function renderCardPage(
     // design, and its page now says why. `isIndexableCard` is the same rule the build writes into
     // the sitemap, so the two stay in step. A commander page is about its partners and keeps the
     // partner floor alone.
-    const indexable = usable && (isCommanderPage
+    // A BANNED CARD IS NOT IN THE SITEMAP (it is not in the name index the sitemap reads), and a card not read yet has no content: both `noindex` (#1864).
+    const indexable = !banned && !unread && usable && (isCommanderPage
       ? partners.length >= MIN_INDEXABLE_PARTNERS
       : isIndexableCard(partners.length, record.roles));
 

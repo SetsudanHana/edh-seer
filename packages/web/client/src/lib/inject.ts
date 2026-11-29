@@ -25,6 +25,7 @@ import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/pa
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
 import { upcomingLine } from "./release-date.js";
 import { groupAnchor } from "./group-anchor.js";
+import { BANNED_LINE, BLOCKER_LABEL, READ_GLOSSARY, READ_HEADING, READ_LABEL, blockerLine, clausesLine, type PageRead } from "./read-block.js";
 import { SECURITY_HEADERS } from "./csp.js";
 
 const esc = (s: string): string =>
@@ -256,6 +257,10 @@ export interface InjectableCard {
   /** THE DERIVED ABILITY ROWS, each stamped with the clause that printed it (roadmap AJ4). Rides
    *  in on the record spread; declared here because the crawlable block renders them now. */
   abilities?: { kind: string; cost?: string; effect: string; amount?: string; when: string[]; emits: string[]; applies?: string[]; clause?: number; self?: true; selfEmits?: string[] }[];
+  /** HOW THE CARD WAS READ (#1862), the data behind block 1. Absent on an old record: no block. */
+  read?: PageRead;
+  /** A commander-banned card's page-only record (#1864): the page says so and lists no partners. */
+  banned?: true;
   /** THE CARD'S BUILD ROLES, which name its job (`jobOf`) on a page with too few partners to list. */
   roles?: string[];
 }
@@ -431,6 +436,18 @@ function factorLead(rows: InjectableCard["partners"]):
   return out.some((r) => r.text.length === 0) ? whole() : { head, rows: out };
 }
 
+/** BLOCK 1, "OUR READ OF THE CARD" (#1864), the served twin of `ReadBlock.tsx`: the same words from `read-block.ts`. Empty on a record with neither `read` nor `banned`. */
+export function readBlockHtml(card: Pick<InjectableCard, "read" | "banned">): string {
+  const { read } = card;
+  if (!read && !card.banned) return "";
+  const blocker = read ? blockerLine(read) : null;
+  return `    <h2>${esc(READ_HEADING)}</h2>\n`
+    + (card.banned ? `    <p>${esc(BANNED_LINE)}</p>\n` : "")
+    + (read ? `    <p>${esc(READ_LABEL[read.state])}</p>\n    <p>${esc(clausesLine(read))}</p>\n` : "")
+    + (blocker ? `    <p>${esc(BLOCKER_LABEL)}: ${esc(blocker)}</p>\n` : "")
+    + (read ? `    <p>${esc(READ_GLOSSARY)}</p>\n` : "");
+}
+
 /** THE STATIC BLOCK A CRAWLER READS, and the one place this feature's claim is testable without a
  *  browser: if the partner sentences are not in this string, the 17,775 URLs in the sitemap are
  *  17,775 empty divs.
@@ -555,10 +572,14 @@ export function cardPageHtml(
   const image = card.artCrop == null ? null : cardImageUrl(card.artCrop);
   const art = image === null ? ""
     : `    <img src="${esc(image)}" alt="${esc(card.name)}" width="488" height="680" />\n`;
-  return `    <section class="prerendered">
+  const head = `    <section class="prerendered">
     <h1>${esc(card.name)}</h1>
 ${art}    <p>${esc(card.typeLine)}</p>
-${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""}${card.manaCost ? `    <p>Mana cost: ${esc(card.manaCost)}</p>\n` : ""}${read}${crossLink}    <p>Causes: ${card.emits.map((e) => esc(eventKeyAction(e) ?? eventKeyClause(e))).join(", ") || "nothing"}.</p>
+${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""}${card.manaCost ? `    <p>Mana cost: ${esc(card.manaCost)}</p>\n` : ""}${readBlockHtml(card)}`;
+  // A CARD THE ENGINE HAS NOT READ IS BLOCK 1 ALONE. A BANNED CARD KEEPS ITS READING OF THE TEXT and nothing about partners: it has none, by construction (#1864).
+  if (card.read?.state === "unread") return `${head}    </section>`;
+  if (card.banned) return `${head}${read}    </section>`;
+  return `${head}${read}${crossLink}    <p>Causes: ${card.emits.map((e) => esc(eventKeyAction(e) ?? eventKeyClause(e))).join(", ") || "nothing"}.</p>
     <p>Cares about: ${card.demands.map((d) => esc(eventKeyClause(d))).join(", ") || "nothing"}.</p>
 ${partners}
     </section>`;

@@ -1738,6 +1738,9 @@ export interface CardPageRecord {
    *  read out of the card's clauses, and the first clause it did not read (`kind` and a phrase SHAPE: lowercased, the name as `~`, numbers as `N`).
    *  A blocked card never reads "N of N". `phrase` is absent when the grammar refused without one. ABSENT ON AN OLD ARTIFACT: a build made before this field has none, and the reader must render without it. */
   read?: { state: "grammar-read" | "model-read" | "unread"; clausesRead: number; clausesTotal: number; blocker?: { kind: "trigger" | "action"; phrase?: string } };
+  /** A COMMANDER-BANNED CARD'S PAGE-ONLY RECORD (#1864, owner ruling on #1849): the page says the card is banned in Commander. Such a record has no partners, no
+   *  similar list and no commander lists, and it is in no shared table (`addBannedPages`). ABSENT ON EVERY OTHER RECORD. */
+  banned?: true;
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
    *  half of it that was missing while the record carried only the UNION of a card's events. */
   abilities: AbilityRow[];
@@ -2633,4 +2636,57 @@ export function buildPartnerArtifact(all: DeckCard[], h: Hierarchy): PartnerArti
   const cands = Array.from({ length: b.size }, (_, i) => b.candidatesAt(i));
   const p = b.withDegrees(b.degreesFrom(cands), (i) => cands[i]!);
   return p.assemble(Array.from({ length: b.size }, (_, i) => p.cardOutputAt(i)));
+}
+
+/** A COMMANDER-BANNED CARD'S PAGE, AND NOTHING ELSE (#1864, owner ruling on #1849).
+ *
+ *  Feeding a banned card's tags into the partner build moves every legal card's entries (Sol Ring `q` 75 -> 83, measured on #1851): it would enter the quality
+ *  and role tables, the event members, the frequencies, the consumers, every `pi` list. So the shared build sees it TAGLESS, as it always did, and its record is
+ *  written here, AFTER the build, into a shard and nowhere else: not the name index (whose positions are ids in `sim`, `pi` and every event list, and which the
+ *  sitemap and the browse pages read), not the events, not the frequencies, not a partner row. The page is reached by its URL.
+ *
+ *  A card with no derived tags, or whose name a page card already holds, gets no record. A slug a page card owns is never reused: the banned card takes the next
+ *  free `-N`, by sorted name so a rebuild keeps its URL. Returns what it wrote, in slug order; `read` is attached by the caller (`attachPageReads`). */
+export function addBannedPages(artifact: Pick<PartnerArtifact, "shards" | "index">, banned: readonly DeckCard[]): { slug: string; name: string; shardName: string; record: CardPageRecord }[] {
+  const names = new Set(artifact.index.map((e) => e.name));
+  const used = new Set(artifact.index.map((e) => e.slug));
+  for (const sh of artifact.shards.values()) for (const [slug, r] of Object.entries(sh)) { used.add(slug); names.add(r.name); }
+  const out: { slug: string; name: string; shardName: string; record: CardPageRecord }[] = [];
+  const todo = banned.filter((d) => d.tags && !names.has(d.card.name))
+    .filter((d, i, all) => all.findIndex((o) => o.card.name === d.card.name) === i)
+    .sort((a, b) => (a.card.name < b.card.name ? -1 : a.card.name > b.card.name ? 1 : 0));
+  for (const d of todo) {
+    const base = slugOf(d.card.name) || "card";
+    let slug = base;
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`;
+    used.add(slug);
+    const upcoming = (d.card as { upcoming?: string }).upcoming;
+    const keywords = d.tags?.characteristics?.keywords ?? [];
+    const clauses = clauseTextsOf(d);
+    const rates = ratesOf(d);
+    const record: CardPageRecord = {
+      name: d.card.name,
+      typeLine: d.card.typeLine ?? "",
+      ...(upcoming ? { upcoming } : {}),
+      manaCost: (d.card as { manaCost?: string }).manaCost ?? null,
+      artCrop: artCropOf(d),
+      backArtCrop: (d.card as { faces?: { artCrop?: string }[] }).faces?.[1]?.artCrop ?? null,
+      abilities: abilityRowsOf(d),
+      ...(keywords.length > 0 ? { keywords: [...keywords] } : {}),
+      ...(clauses.length > 0 ? { clauses } : {}),
+      ...(rates.length > 0 ? { rates } : {}),
+      identity: d.card.colorIdentity ?? [],
+      commander: false,
+      emits: [...new Set(emitKeysOf(d))],
+      demands: [...new Set([...demandKeysOf(d), ...staticKeysOf(d), ...meldKeysOf(d)])],
+      partners: [], pool: {}, rarity: {},
+      banned: true,
+    };
+    const shardName = partnerShardOf(slug);
+    const shard = artifact.shards.get(shardName) ?? {};
+    shard[slug] = record;
+    artifact.shards.set(shardName, shard);
+    out.push({ slug, name: d.card.name, shardName, record });
+  }
+  return out;
 }
