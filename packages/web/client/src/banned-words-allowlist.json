@@ -1,0 +1,7 @@
+{
+  "commander-page": { "best cards": 3 },
+  "how-it-works": { "swaps": 2 },
+  "precon-page": { "short on": 1, "swap": 4, "swaps": 1, "upgrades": 7 },
+  "precons-index": { "swaps": 4, "synergy upgrades": 3 },
+  "precons-index-ui": { "swaps": 1 }
+}
