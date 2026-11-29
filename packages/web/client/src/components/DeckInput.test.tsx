@@ -191,3 +191,12 @@ test("cardCount is linear on a long run of spaces: 20k spaces and a rejecting ta
   for (const l of lines) cardCount("", l);
   expect(performance.now() - t).toBeLessThan(100);
 });
+
+// The quantity pattern is slow only when a line terminator sits INSIDE the line after the spaces (cardCount trims the ends), and the old form is cubic there: 1,000 spaces, as 20k would not finish red.
+test("cardCount's quantity pattern is linear on spaces followed by a rejecting tail inside the line (#1842)", () => {
+  const sp = " ".repeat(1000);
+  const lines = [`4${sp}a\u2028b`, `4${sp}x${sp}a\rb`];
+  const t = performance.now();
+  for (const l of lines) cardCount("", l);
+  expect(performance.now() - t).toBeLessThan(100);
+});
