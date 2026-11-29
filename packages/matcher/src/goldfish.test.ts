@@ -137,7 +137,6 @@ test("C3: a conditional land is tapped early and untapped later", () => {
 //
 // What a unit test CAN anchor without the corpus is the DOSE: more accelerants must be worth more,
 // and none must be worth nothing.
-// PROBE_TRIALS (5,000): the bounds clear by 0.19 (0.35 vs 0.16, 27 SE) and 0.16 (0.81 vs 0.65, 29 SE; SE 0.0055-0.007).
 // A full simulation over many seeds: 1.1 s locally, 2.5-4.4 s on a CI runner on main, against the 5 s default (timed out on #1213).
 // PROBE_TRIALS: at 5,000 trials the margins are 0.108 vs a standard error of 0.010 (b > a, 10.8 SE), 0.32 vs 0.010 (c > b), and 0.216 vs 0.017 on c - 2b + a (12.5 SE); 20,000 gave 0.11, 0.31, 0.20.
 test("accelerants are monotone in count, and three are worth less than thirteen", () => {
@@ -233,7 +232,7 @@ test("#1183: Sceptre of Eternal Glory taps for 1 until three same-named lands ar
   expect(manaOutput(real("Temple of the False God"))).toEqual({ amount: 2, needsLands: 5 });
   const grey = withTap(card("Grey Rock", "Artifact", sceptre.card.manaValue ?? 4, "{T}: Add {C}."), ["C"]);
   // The `alike` arm is the narrow one (0.4247 against 0.4127, 0.012 at 6,000 trials) and keeps 6,000. The other two read a structural identity (the sceptre as a plain rock, 0 difference) or a margin of
-  // 0.07 (`two`: 0.2235 against 0.15, 6 SE at 1,500 trials, SE 0.011), so they run at 1,500 (#1398, #1449).
+  // 0.07 (`two`: 0.2235 against 0.15, about 6 SE at 1,500 trials, SE 0.011), so they run at 1,500 (#1398, #1449).
   const run = (rock: DeckCard, lands: DeckCard[], trials = 6_000) => simulate([...lands, rock, ...spellCopies(61, 3)], { trials, turns: 8, seed: 23 });
   // lands that all differ in name: the gate never holds, so the Sceptre is the one-mana rock it prints beside its gate.
   const distinct = basics(37);
@@ -742,6 +741,7 @@ test("N15: a fetch removes a UNIFORMLY RANDOM land, not the first one in draw or
 });
 
 // A full simulation over many seeds: 1.1 s locally, 2.3-4.4 s on a CI runner on main, against the 5 s default (timed out on #1213).
+// PROBE_TRIALS (5,000): the bounds clear by 0.19 (0.35 vs 0.16, 27 SE) and 0.16 (0.81 vs 0.65, 29 SE; SE 0.0055-0.007).
 test("N15: the simulator's fetches read the corrected policy, and it pays on a fetch-heavy deck", () => {
   const FETCH = "{T}, Pay 1 life, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield, then shuffle.";
   const fetchland = (): DeckCard => ({ ...card("Fetch", "Land", 0, FETCH, []), tags: fetchTags({ kind: "permanent", tapped: false, reach: WUBRG }) });
