@@ -21,6 +21,7 @@
     "./mana-bounds": "./src/derive/mana-lines.ts",
     "./emblem": "./src/emblem.ts",
     "./segment": "./src/segment.ts",
+    "./read-state": "./src/read-state.ts",
     "./clause-record": "./src/grammar/clause-record.ts",
     "./cr-keywords": "./src/derive/cr-keywords.json"
   },

@@ -349,3 +349,17 @@ test("similarOf decodes a record's lists against the name index and chip table; 
     commanderSimilar: [{ name: "Blood Artist", slug: "blood-artist", tier: "same", chips: [] }],
   });
 });
+
+test("cardPage returns a shard record with its `read`, and an old shard record without one (#1862)", async () => {
+  const { partnerShardOf } = await import("./partners-core.js");
+  const withRead = { name: "A", read: { state: "model-read", clausesRead: 1, clausesTotal: 2, blocker: { kind: "action", phrase: "x" } } };
+  const old = { name: "B" };
+  const shard = (slug: string) => `/static/${VERSION}/partners/${partnerShardOf(slug)}.json`;
+  const files: Record<string, unknown> = { "/static/manifest.json": { version: VERSION } };
+  for (const [slug, rec] of [["a", withRead], ["b", old]] as const) files[shard(slug)] = { ...(files[shard(slug)] as object ?? {}), [slug]: rec };
+  const lookup = new StaticLookup("/static", fetchOf(files));
+  expect((await lookup.cardPage("a"))?.read).toEqual(withRead.read);
+  const b = await lookup.cardPage("b");
+  expect(b?.name).toBe("B");
+  expect(b?.read).toBeUndefined();
+});

@@ -1733,6 +1733,11 @@ export interface CardPageRecord {
    *  no `keywords` on any card, and a row that assumed one would be a crash rather than an
    *  absence. */
   keywords?: string[];
+  /** HOW WELL THE ENGINE READ THE CARD (#1862), from the grammar census's own per-card function (`readOfCard`, `@edh-seer/tagger/read-state`):
+   *  `grammar-read` (the printed text parses), `model-read` (a bought normalization, which counts as read) or `unread`; the clauses the GRAMMAR
+   *  read out of the card's clauses, and the first clause it did not read (`kind` and a phrase SHAPE: lowercased, the name as `~`, numbers as `N`).
+   *  A blocked card never reads "N of N". `phrase` is absent when the grammar refused without one. ABSENT ON AN OLD ARTIFACT: a build made before this field has none, and the reader must render without it. */
+  read?: { state: "grammar-read" | "model-read" | "unread"; clausesRead: number; clausesTotal: number; blocker?: { kind: "trigger" | "action"; phrase?: string } };
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
    *  half of it that was missing while the record carried only the UNION of a card's events. */
   abilities: AbilityRow[];

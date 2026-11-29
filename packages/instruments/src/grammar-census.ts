@@ -15,9 +15,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, isStickerCard, loadConfig, type CardDoc } from "@edh-seer/data";
-import { DERIVE_VERSION, attachMeldResult, grammarClauseRecords, meldResultName, segmentHash, type ClauseRecord } from "@edh-seer/tagger";
-import { coverageOf } from "./grammar-census-coverage.js";
-import { storedVersusGrammar } from "./grammar-census-compare.js";
+import { DERIVE_VERSION, attachMeldResult, meldResultName, type ClauseRecord } from "@edh-seer/tagger";
+import { readOfCard } from "@edh-seer/tagger/read-state";
 import { listSome, versionDrift, type VersionGroup } from "./role-ratchet-core.js";
 import {
   indexRows, partitionPopulation, readStateOf, serialise, serialiseCards, staleRow, summarise, sumsTo, type CardFacts, type CensusRow,
@@ -55,24 +54,11 @@ async function readCard(doc: CardDoc): Promise<Reading> {
   // The same source derive-corpus reads: a meld card carries the card it melds into.
   const meld = meldResultName(doc as never);
   if (meld !== undefined) attachMeldResult(doc, await store.cards.findOne({ name: meld } as never));
-  const textHash = segmentHash(doc.oracleText ?? "", doc.typeLine ?? "", doc.keywords ?? []);
   const answer = answers.get(doc._id), row = rows.get(doc._id);
-  const matches = answer !== undefined && answer.segmentHash === textHash;
-  const g = grammarClauseRecords(doc as never);
-  const cov = coverageOf(doc, g);
-  let vs: CensusRow["vs"];
-  if (matches && g.complete && row?.clauseSource === "model") {
-    // The switch's own comparison (derive-worker `deriveRow`): the stored answer against the grammar's reading with the stored amounts carried.
-    const { key } = storedVersusGrammar(doc, answer.canonical, g);
-    vs = key === null ? { same: true } : { same: false, key };
-  }
-  const facts: CardFacts = {
-    name: doc.name, hasAnswer: answer !== undefined, answerMatchesText: matches, ...(row?.clauseSource ? { rowSource: row.clauseSource } : {}),
-    ...(row?.segmentHash !== undefined ? { rowHash: row.segmentHash } : {}), ...(answer ? { answerHash: answer.segmentHash } : {}), textHash,
-    grammarComplete: g.complete, ...(vs ? { vsModel: vs } : {}), clausesRead: cov.read, clausesTotal: cov.total,
-    ...(g.blocker ? { blocker: { kind: g.blocker.kind, ...(g.blocker.phrase !== undefined ? { phrase: g.blocker.phrase } : {}) } } : {}),
-  };
-  return { facts, vs, noRow: !row, stale: staleRow(facts), aloneUnread: g.complete && cov.aloneUnread, verbs: [...new Set((row?.abilities ?? []).flatMap((a) => (a.emits ?? []).flatMap((e) => (e.verb ? [e.verb] : []))))] };
+  // ONE IMPLEMENTATION (#1862): the same `readOfCard` build-static writes the card page's `read` from.
+  const r = readOfCard(doc as never, { ...(answer ? { answer } : {}), ...(row ? { row } : {}) });
+  const facts = r.facts;
+  return { facts, vs: r.vs, noRow: !row, stale: staleRow(facts), aloneUnread: r.aloneUnread, verbs: [...new Set((row?.abilities ?? []).flatMap((a) => (a.emits ?? []).flatMap((e) => (e.verb ? [e.verb] : []))))] };
 }
 
 const census: CensusRow[] = [];

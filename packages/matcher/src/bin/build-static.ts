@@ -23,6 +23,7 @@ import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippe
 import { browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, type PartnerId } from "../partners-core.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
+import { StaleReadRowsError, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
 import { eventPatterns, patternFrequency } from "../event-pattern.js";
 import { loadHierarchy } from "../hierarchy.js";
@@ -256,6 +257,29 @@ partners.index.forEach((e, id) => {
   }
 });
 console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct chips, ${((Date.now() - similarStart) / 1000).toFixed(1)} s`);
+// HOW WELL THE CARD IS READ (#1862): every page record carries `read`, from the grammar census's own per-card function (`readOfCard`), so the page and
+// the census cannot disagree. One extra Mongo read: the bought answers (`cardClauses`, tokens left out), by oracle id; the derived rows are already loaded.
+{
+  const answers = new Map((await store.db.collection("cardClauses").find({ isToken: { $ne: true } } as never, { projection: { oracleId: 1, segmentHash: 1, canonical: 1 } })
+    .toArray() as unknown as { oracleId: string; segmentHash: string; canonical: never[] }[]).map((d) => [d.oracleId, d] as const));
+  const rows = new Map((derivedRows as unknown as { oracleId: string; isToken?: boolean; clauseSource?: "grammar" | "model"; segmentHash?: string }[])
+    .filter((r) => r.isToken !== true).map((r) => [r.oracleId, r] as const));
+  // The card a name-index row stands for is the one `deckByName` (the similar pass above) takes; its RAW document, not `docToCard`'s, is what derive-corpus read.
+  const rawById = new Map(cards.map((c) => [c._id, c] as const));
+  const rawByName = new Map<string, (typeof cards)[number]>();
+  for (const c of cards) if (!rawByName.has(c.name)) rawByName.set(c.name, c);
+  const t0 = Date.now();
+  let n = 0;
+  try {
+    n = attachPageReads(partners.shards, partners.index, partnerShardOf, (name) => { const id = deckByName.get(name)?.card._id; return (id === undefined ? undefined : rawById.get(id)) as never; }, { answers, rows, byName: (name) => rawByName.get(name) });
+  } catch (e) {
+    if (!(e instanceof StaleReadRowsError)) throw e;
+    console.error(`build-static refused: ${e.message}`);
+    await store.close();
+    process.exit(1);
+  }
+  console.log(`read state: ${n} page records, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+}
 // THE REPORT'S CANDIDATE POOL RIDES IN THE CARD SHARDS (spec 2026-09-24 deck suggestions, §1): the
 // report already prefetches these, so `pi` costs it no request, where reading `partners/` would
 // have cost about 9 MB a report. One entry object serves every alias of a card, so setting it once
