@@ -120,7 +120,7 @@ export function serialiseSnapshot(s: Snapshot): string {
 }
 
 /** The lines a failing run prints: each deck, then each field of it that moved. */
-export function formatDiff(d: SnapshotDiff, max = 40): string[] {
+export function formatDiff(d: SnapshotDiff, max = Number(process.env.FROZEN_DIFF_MAX ?? 40)): string[] {
   const lines: string[] = [];
   for (const deck of d.movedDecks) {
     const fs = d.moved.filter((m) => m.deck === deck);
