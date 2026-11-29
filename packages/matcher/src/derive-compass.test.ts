@@ -8,7 +8,13 @@ const GOLD = JSON.parse(
   readFileSync(new URL("./compass-pairs.json", import.meta.url), "utf8"),
 ) as CompassPair[];
 const byName = { has: (n: string) => fixtureNames.has(n) };
-const deckCard = fixtureDeckCard;
+// Derived once per card: a gold pair re-derives both its cards, and a card sits in many pairs (#1398, #1449). `pairReasons` only reads them.
+const derivedCards = new Map<string, ReturnType<typeof fixtureDeckCard>>();
+const deckCard = (name: string): ReturnType<typeof fixtureDeckCard> => {
+  let hit = derivedCards.get(name);
+  if (!hit) derivedCards.set(name, hit = fixtureDeckCard(name));
+  return hit;
+};
 
 test("the fixture covers every card the verified gold pairs reference", () => {
   const needed = [...new Set(GOLD.filter((p) => p.verified).flatMap((p) => [p.a, p.b]))];

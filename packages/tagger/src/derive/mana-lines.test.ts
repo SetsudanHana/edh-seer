@@ -12,11 +12,17 @@ import { COMMANDER_OPPONENTS, COMMANDER_PLAYERS } from "../table.js";
 import fixtures from "./mana-lines.fixtures.json" with { type: "json" };
 
 const WUBRG = ["W", "U", "B", "R", "G"];
+// Derived once per fixture name: two tests walk every fixture and most call this on the same few names, so each used to re-derive them (#1398, #1449). The tests only read the result.
+const derivedTags = new Map<string, CardTags>();
 const tagsOf = (name: string): CardTags => {
+  const hit = derivedTags.get(name);
+  if (hit) return hit;
   const fx = (fixtures as unknown as Record<string, { card: Record<string, unknown> & { _id: string; name: string }; clauses: never[] }>)[
     Object.keys(fixtures).find((k) => k === name || k.startsWith(`${name} //`)) ?? name]!;
   expect(fx, `fixture for ${name}`).toBeDefined();
-  return deriveCardTags(deriveInputOf(fx.card as never, fx.card._id, fx.card.name, fx.clauses));
+  const tags = deriveCardTags(deriveInputOf(fx.card as never, fx.card._id, fx.card.name, fx.clauses));
+  derivedTags.set(name, tags);
+  return tags;
 };
 const selfPutReady = (...a: Parameters<typeof selfPut>): number | null => selfPut(...a)?.readyTurn ?? null;
 const linesOf = (name: string, source?: ManaLine["source"]): ManaLine[] =>
