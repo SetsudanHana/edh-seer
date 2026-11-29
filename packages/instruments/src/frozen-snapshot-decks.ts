@@ -4,7 +4,7 @@
  *  A deck goes through `analyzeDecklist()` as the browser runs it: the pasted list, the commander field, a
  *  `makeSources` that returns the cards, their tags and the token tags. Calibration decks are pasted as they are
  *  (no commander field); a precon is its `preconDecklist` with its commanders in the commander field, the way the
- *  precon pages and `precon-package-score` read it. */
+ *  precon pages read it. */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { CALIBRATION_DECKS } from "@edh-seer/data";

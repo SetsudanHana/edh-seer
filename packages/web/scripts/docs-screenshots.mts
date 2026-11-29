@@ -44,13 +44,12 @@ const FRAMES = {
   mana: { file: "shot-mana.webp", width: 1296, height: 240, quality: 0.85 },
   // The pages beyond the report, taken at a taller viewport so each fits in one frame.
   commander: { file: "shot-commander.webp", width: 1408, height: 1290, quality: 0.8 },
-  precon: { file: "shot-precon.webp", width: 1408, height: 900, quality: 0.8 },
 } satisfies Record<string, Frame>;
 
-/** Krenko again for the commander page, so the README's pictures follow one commander; and the
- *  newest precon for the precon page. */
+/** Krenko again for the commander page, so the README's pictures follow one commander. The precon
+ *  frame was removed with the precon upgrades (#1860); it returns when the rebuilt precon page is
+ *  re-shot at the Phase 1 exit. */
 const COMMANDER = "/commanders/krenko-mob-boss";
-const PRECON = "/precons/multiverse-reforged-reality-fracture-commander";
 
 /** PNG from Playwright, WebP from the browser's own encoder: no image library in the repo for six
  *  files a quarter. */
@@ -168,7 +167,6 @@ async function pageFrame(path: string, ready: string, frame: Frame): Promise<voi
   await save(page, frame, { x: 16, y: below + 8 }, false);
 }
 await pageFrame(COMMANDER, "h2:text-is('Works well with')", FRAMES.commander);
-await pageFrame(PRECON, "h2:has-text('swaps')", FRAMES.precon);
 
 await ctx.unrouteAll({ behavior: "ignoreErrors" });
 await browser.close();

@@ -122,7 +122,7 @@ Target 4 has no guard.
 Written 2026-09-30, before any package code exists. Once a measure has failed it is recorded as a
 failure, never loosened afterwards.
 
-`packages/instruments/src/precon-package-score.ts` reads a directory of built precon pages. Where a
+the precon-package-score instrument (deleted in #1860) reads a directory of built precon pages. Where a
 measure needs card data it reads the static corpus, just as `build-precons` does.
 
 **Hard: 100%, and the instrument exits 1 otherwise**

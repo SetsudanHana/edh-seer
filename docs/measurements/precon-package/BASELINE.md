@@ -6,7 +6,7 @@ production build of that day. The measures are pre-registered in
 
 ## The instrument on today's pages
 
-`npx tsx packages/instruments/src/precon-package-score.ts --static https://edhseer.cards/static`
+the precon-package-score instrument (deleted in #1860 with the upgrade packages)
 
 | Measure | Baseline |
 |---|---|

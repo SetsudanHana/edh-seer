@@ -84,7 +84,7 @@ export async function renderCardPage(
       // THE CARD'S NAME, THEN THE WORDS A PLAYER SEARCHES WITH IT ("krenko commander", "impact
       // tremors synergy"). The old titles spent the space after the name on the engine's own
       // vocabulary -- "what the engine reads" -- which nobody types (review 2026-09-25).
-      ? `${record.name} Commander: synergies and best cards — EDH Seer`
+      ? `${record.name} Commander: synergies and cards that work with it — EDH Seer`
       : `${record.name} in Commander: synergies and combos — EDH Seer`;
     // A CARD PAGE WITH A JOB AND NOTHING TO LIST explains the job, so its snippet should too.
     const job = isCommanderPage ? null : jobOf(record.roles);

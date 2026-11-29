@@ -224,10 +224,10 @@ async function browseStory(): Promise<void> {
   });
   await play(1400);
   await click(precon);
-  await offCamera(() => page.waitForSelector("h2:has-text('swaps')", { timeout: 60_000 }));
+  await offCamera(() => page.waitForSelector("h2:has-text('in the box')", { timeout: 60_000 }));
   // The orbit's entrance plays as the page arrives.
   await play(3800);
-  await scroll((await top("h2:has-text('swaps')")) - 110, 1200);
+  await scroll((await top("h2:has-text('in the box')")) - 110, 1200);
   await play(3000);
 
   // The site search: a few letters, the suggestions, and the commander picked from them.

@@ -65,8 +65,8 @@ export async function renderPreconIndex(request: Request, assets: Assets): Promi
   try {
     if (!list) return degraded();
     return new Response(injectPage(shell, {
-      title: "Commander precons: synergy upgrades for every deck — EDH Seer",
-      description: `${list.length} Commander precons, each read card by card: its theme, how well its cards work together, and the swaps that make them work together more.`,
+      title: "Every Commander precon: theme, decklist and commander map — EDH Seer",
+      description: `${list.length} Commander precons, each read card by card: its theme, its decklist, and a map of the cards that work with its commander.`,
       canonical: `${origin}/precons`,
       indexable: true,
       bodyHtml: preconIndexHtml(list),

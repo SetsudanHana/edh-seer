@@ -157,7 +157,6 @@
   "packages/web/client/src/components/art-cache.ts": 1,
   "packages/web/client/src/components/card-drawer.tsx": 1,
   "packages/web/client/src/lib/deck-gauge.ts": 1,
-  "packages/web/client/src/lib/precon-upgrades.ts": 1,
   "packages/web/client/src/lib/search/ability-rows.ts": 1,
   "packages/web/client/src/lib/search/ability-scope.ts": 1,
   "packages/web/client/src/lib/search/evaluate.ts": 1,
