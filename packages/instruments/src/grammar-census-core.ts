@@ -28,68 +28,9 @@
  *  rule 3 (a model row the grammar reads identically is grammar-read here), `stale-answer` (a model row built from superseded text is
  *  unread here), and the population (the build's is the name index, this one is the derive scope). The census is the authority. */
 
-export type ReadState = "grammar-read" | "model-read" | "unread";
-export type ReadReason = "grammar-only" | "switched" | "same-as-stored" | "bought" | "stale-answer" | "no-record";
-
-/** The facts about one card the rule needs, all plain data (the instrument gathers them; a card page can too). */
-export interface CardFacts {
-  name: string;
-  /** A clause doc exists for the card. */
-  hasAnswer: boolean;
-  /** ...and its segmentHash equals the hash of the card's printed text (a mismatch is an erratum: the answer is for old text). */
-  answerMatchesText: boolean;
-  /** The derived row's `clauseSource`, when the card has one. */
-  rowSource?: "grammar" | "model";
-  /** The hashes `staleRow` compares: the derived row's, the stored answer's, the printed text's. */
-  rowHash?: string;
-  answerHash?: string;
-  textHash?: string;
-  /** `grammarClauseRecords(card).complete`. */
-  grammarComplete: boolean;
-  /** How the stored answer compares with the grammar's reading, when both exist: `deriveDiff` null is "same". */
-  vsModel?: { same: true } | { same: false; key: string };
-  clausesRead: number;
-  clausesTotal: number;
-  blocker?: { kind: "trigger" | "action"; phrase?: string };
-}
-
-export interface CardRead {
-  readState: ReadState;
-  reason: ReadReason;
-  clausesRead: number;
-  clausesTotal: number;
-  /** Only when the grammar left a clause unread: its kind and phrase shape. */
-  blocker?: { kind: "trigger" | "action"; shape: string };
-}
-
-/** The first six words of a phrase, the card's name as `~`, digits as `N`, mana symbols as `{}`. */
-export function phraseShape(phrase: string | undefined, cardName: string): string {
-  if (!phrase) return "(none)";
-  let s = phrase.toLowerCase();
-  const name = cardName.toLowerCase();
-  if (name) s = s.split(name).join("~");
-  s = s.replace(/\{[^}]*\}/g, "{}").replace(/\d+/g, "N").replace(/\s+/g, " ").trim();
-  return s.split(" ").slice(0, 6).join(" ");
-}
-
-/** The card-page contract: one card in, `{ readState, clausesRead, clausesTotal, blocker? }` out (plus the `reason` the rule fired on). */
-export function readStateOf(f: CardFacts): CardRead {
-  const base = { clausesRead: f.clausesRead, clausesTotal: f.clausesTotal, ...(f.blocker ? { blocker: { kind: f.blocker.kind, shape: phraseShape(f.blocker.phrase, f.name) } } : {}) };
-  if (f.grammarComplete && !f.answerMatchesText && f.rowSource === "grammar") return { readState: "grammar-read", reason: "grammar-only", ...base };
-  if (f.answerMatchesText && f.rowSource === "grammar") return { readState: "grammar-read", reason: "switched", ...base };
-  if (f.answerMatchesText && f.grammarComplete && f.vsModel?.same === true) return { readState: "grammar-read", reason: "same-as-stored", ...base };
-  if (f.answerMatchesText) return { readState: "model-read", reason: "bought", ...base };
-  return { readState: "unread", reason: f.hasAnswer ? "stale-answer" : "no-record", ...base };
-}
-
-/** A derived row that was not derived from what the census reads, so its `clauseSource` cannot be trusted: a grammar row from other text, a model row from
- *  an answer it does not carry, or a MODEL row for a card the grammar now reads completely though its answer is stale (derive-corpus would have switched it
- *  to the grammar: the row predates the last derive). The instrument refuses a corpus that holds one. */
-export function staleRow(f: CardFacts): boolean {
-  if (f.rowSource === undefined) return false;
-  if (f.rowHash !== (f.rowSource === "grammar" ? f.textHash : f.answerHash)) return true;
-  return f.rowSource === "model" && f.grammarComplete && !f.answerMatchesText;
-}
+import { phraseShape, readStateOf, staleRow, type CardFacts, type CardRead, type ReadReason, type ReadState } from "@edh-seer/tagger/read-state";
+export { phraseShape, readStateOf, staleRow };
+export type { CardFacts, CardRead, ReadReason, ReadState };
 
 export type ScopeClass = "in" | "sticker" | "not-legal";
 
