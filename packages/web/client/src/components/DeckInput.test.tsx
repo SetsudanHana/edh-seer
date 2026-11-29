@@ -166,3 +166,37 @@ test("the collapsed summary counts cards, not lines", () => {
   expect(cardCount("1 The Rani", "Commander\n1 The Rani\n1 Sol Ring")).toBe(2);
   expect(cardCount("", "https://moxfield.com/decks/abc")).toBeNull();
 });
+
+// #1842: the header and quantity patterns of cardCount, pinned on real decklist lines, and linear on a long run of spaces.
+test("cardCount reads quantity prefixes and section headers as before (#1842)", () => {
+  const n = (deck: string) => cardCount("", deck);
+  expect(n("4x Sol Ring")).toBe(4);
+  expect(n("4 x Sol Ring")).toBe(4);
+  expect(n("4X Sol Ring")).toBe(4);
+  expect(n("4 Sol Ring")).toBe(4);
+  expect(n("4   x   Sol Ring")).toBe(4);
+  expect(n("4Sol Ring")).toBe(1);
+  expect(n("4x")).toBe(1);
+  expect(n("Sol Ring")).toBe(1);
+  for (const h of ["Commander:", "Commander", "Commanders :", "Deck (99)", "Deck: (99)", "deck  (99)", "Mainboard", "Sideboard:", "Companion (1)", "Maybeboard", "Considering:"]) expect(n(h)).toBe(0);
+  expect(n("Deck (99)\n4x Sol Ring\nSideboard:\n1 Island")).toBe(5);
+  expect(n("Deckhand")).toBe(1);
+  expect(n("Deck (x)")).toBe(1);
+});
+
+test("cardCount is linear on a long run of spaces: 20k spaces and a rejecting tail finish fast (#1842)", () => {
+  const spaces = " ".repeat(20000);
+  const lines = [`Deck${spaces}z`, `Commander${spaces}:${spaces}z`, `4${spaces}x${spaces}`, `4${spaces} `, `4${spaces}z`];
+  const t = performance.now();
+  for (const l of lines) cardCount("", l);
+  expect(performance.now() - t).toBeLessThan(100);
+});
+
+// The quantity pattern is slow only when a line terminator sits INSIDE the line after the spaces (cardCount trims the ends), and the old form is cubic there: 1,000 spaces, as 20k would not finish red.
+test("cardCount's quantity pattern is linear on spaces followed by a rejecting tail inside the line (#1842)", () => {
+  const sp = " ".repeat(1000);
+  const lines = [`4${sp}a\u2028b`, `4${sp}x${sp}a\rb`];
+  const t = performance.now();
+  for (const l of lines) cardCount("", l);
+  expect(performance.now() - t).toBeLessThan(100);
+});

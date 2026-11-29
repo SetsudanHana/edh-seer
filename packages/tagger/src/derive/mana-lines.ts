@@ -418,7 +418,7 @@ export const addsManaText = (text: string): boolean => ADDS_MANA_OR_S.test(text.
 
 /** "Add {R}{R}, then add {R} for each ..." / "Add {W}, then add an additional {W} for each ..." (Rite of Flame, the Mana Batteries): the symbols BEFORE ", then add" are a fixed part of the same
  *  sentence. */
-const FIXED_THEN_FOR_EACH = /\badd\s+((?:\{[^{}]+\})+)\s*,?\s*then add\b[^.]*\bfor each\b/i;
+export const FIXED_THEN_FOR_EACH = /\badd\s+((?:\{[^{}]+\})+)(?:\s*,\s*|\s+)?then add\b[^.]*\bfor each\b/i;
 const singular = (w: string): string => w.endsWith("ies") ? `${w.slice(0, -3)}y` : w.endsWith("ves") ? `${w.slice(0, -3)}f` : w.endsWith("s") ? w.slice(0, -1) : w;
 
 export type ScaleBounds = { floor: number; ceiling: number | null; bound?: "colours" | "basic-land-types" | "players" };

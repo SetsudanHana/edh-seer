@@ -1083,3 +1083,33 @@ describe("a folded textless twin keeps its token-maker line's repeats (#1376)", 
     expect((tags.manaLines ?? []).filter((l) => l.source === "fetch").map((l) => l.repeats)).toEqual(["once", "per-cycle"]);
   });
 });
+
+// #1842: FIXED_THEN_FOR_EACH, pinned on the printed shapes (Rite of Flame, the Mana Batteries), and linear on a long run of spaces.
+import { FIXED_THEN_FOR_EACH } from "./mana-lines.js";
+describe("FIXED_THEN_FOR_EACH (#1842)", () => {
+  it("matches the fixed-then-scaling sentences and only those", () => {
+    for (const s of [
+      "Add {R}{R}, then add {R} for each card named Rite of Flame in each graveyard.",
+      "Add {W}, then add an additional {W} for each charge counter on this artifact.",
+      "Add {R}{R} , then add {R} for each x.",
+      "Add {R}{R}   then add {R} for each x.",
+      "add {R}then add {R} for each x",
+      "ADD {G} ,then add {G} for each Forest you control.",
+    ]) expect(FIXED_THEN_FOR_EACH.test(s), s).toBe(true);
+    for (const s of [
+      "Add {R}{R}.",
+      "Add {R}. Then add {R} for each card.",
+      "Add {R}, then add {R}.",
+      "Add one mana, then add {R} for each x.",
+      "Add {R};, then add {R} for each x.",
+    ]) expect(FIXED_THEN_FOR_EACH.test(s), s).toBe(false);
+    expect("Add {R}{R}, then add {R} for each x".match(FIXED_THEN_FOR_EACH)![1]).toBe("{R}{R}");
+  });
+  it("is linear on a long run of spaces with a rejecting tail", () => {
+    const spaces = " ".repeat(20000);
+    const t = performance.now();
+    FIXED_THEN_FOR_EACH.test(`Add {R}${spaces}z`);
+    FIXED_THEN_FOR_EACH.test(`Add {R}${spaces},${spaces}z`);
+    expect(performance.now() - t).toBeLessThan(100);
+  });
+});
