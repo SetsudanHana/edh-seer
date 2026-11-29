@@ -1200,8 +1200,8 @@ function claimedAsDestination(action: Action, actions: readonly Action[], source
     && actions.some((o) => o !== action && o.fromZone === "library" && !DIG_REMAINDER.test((o.object ?? "").trim()));
 }
 
-/** A TIER LINE ("Galian Beast — {0} — 3/2", "Cross-Slash — {0} — Destroy target tapped creature."): a name, a mana cost, then what the tier does, after an optional bullet. Bounded and linear (CodeQL js/polynomial-redos). */
-const TIER_MODE_LINE = /^\s*[\u2022*-]?\s*[^\u2014{}\n]{1,40}\s\u2014\s(?:\{[^}\n]{1,10}\}){1,6}\s\u2014\s/;
+/** A TIER LINE ("Galian Beast — {0} — 3/2", "Cross-Slash — {0} — Destroy target tapped creature."): a name, a mana cost, then what the tier does, after an optional bullet. Bounded and linear (CodeQL js/polynomial-redos): the leading space runs are bounded and the name starts on a non-space, so no two quantifiers can share a run of spaces. */
+const TIER_MODE_LINE = /^[ \t]{0,4}(?:[\u2022*-][ \t]{0,4})?[^\u2014{}\n\s][^\u2014{}\n]{0,39} \u2014 (?:\{[^}\n]{1,10}\}){1,6} \u2014 /;
 
 /** A GRANTED PROTECTIVE SELF-RETURN IS ABOUT A CREATURE YOU CONTROL (#1256, owner ruling 2026-11-26, as #962: a target-any card is read by its PRIMARY use). Read off the granted clause's own words ("When this creature dies [or is put into exile [from the battlefield]],
  *  [you may] return it to the battlefield / to its owner's hand"). Malakir Rebirth's grant read `dies {control: any}` because "target creature" names no controller, so No Mercy and Mikaeus (deaths of an opponent's creatures) paired with it. Three readings, each narrowing EVERY trigger of the
