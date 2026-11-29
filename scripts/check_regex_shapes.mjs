@@ -140,11 +140,12 @@ export function shapesOf(lit, line = "") {
   }
   // R9. Two UNBOUNDED space-matching quantifiers with only OPTIONAL single tokens between them (`\s*[x]?\s*`, `\s*(?:-)?\s*`, ` *-? *`): when the optional token is absent the two runs are adjacent and share every
   // space, so a run of n spaces splits n ways, polynomial even under `^` (CodeQL js/polynomial-redos, #1840 TIER_MODE_LINE). A bounded `{0,4}` is not unbounded.
-  // CEILING: R9 reads `\s`, a literal space and a `[ \t]` class with `*`/`+` only; it misses `{n,}` upper-open counts, a space class with other members (`[ \t,]*`), an optional token that is a NESTED group or an alternation, and a gap of two or more mandatory-optional tokens split across a group boundary.
+  // CEILING: R9 reads `\s`, a literal space and a `[ \t]` class with `*`/`+` only; it misses `{n,}` upper-open counts, a space class with other members (`[ \t,]*`), an optional token that is a NESTED group (alternation inside a flat group is caught), and a gap split across a group boundary. A second run that ENDS the pattern (only `)` after it) is skipped as linear; one before `$` still flags.
   const SP = String.raw`(?:\\s|(?<![\\\[]) |\[(?: |\\t|\\s)+\])[*+]\??`;
-  const OPT = String.raw`(?:\[(?:\\.|[^\]\\])*\]|\((?:\?:)?[^()]*\)|\\.|[^\\\[\]()*+?{}|^$.\s])\?`;
+  const OPT = String.raw`(?:\[(?:\\.|[^\]\\])*\]|\((?:\?:)?[^()]*\)|\\.|[^\\\[\]()*+?{}|^$.\s])(?:\?\??|\*\??|\{0,\d+\})`;
   for (const m of body.matchAll(new RegExp(`(${SP})(?:${OPT})+(${SP})`, "g"))) {
-    if (inClass(m.index)) continue;
+    if (classes.some(([a, b]) => m.index > a && m.index <= b)) continue; // strictly inside a class; a `[ \t]*` run STARTS at its `[`
+    if (/^(?:\)[?*+]?)*$/.test(body.slice(m.index + m[0].length))) continue; // nothing after the second run can reject, so the match is linear
     hits.push("space-optional-gap");
     break;
   }
@@ -266,6 +267,15 @@ const MUST_FLAG = [
   String.raw`const m = t.match(/\bif\s+([^.]{0,60}?)\s+would deal\b/i);`,
   String.raw`const TIER_MODE_LINE = /^\s*[\u2022*-]?\s*[^\u2014{}\n]{1,40}\s\u2014\s(?:\{[^}\n]{1,10}\}){1,6}\s\u2014\s/;`, // #1840
   String.raw`x.match(/^\s*(?:[-*])?\s*Add /)`,
+  String.raw`x.match(/^[ \t]*x?[ \t]*Add/)`,
+  String.raw`x.match(/^[ \t]*x?\s*Add/)`,
+  String.raw`x.match(/^ +x? +b/)`,
+  String.raw`x.match(/^\s*?x?\s*?b/)`,
+  String.raw`x.match(/^\s*x??\s*b/)`,
+  String.raw`x.match(/^\s*x*\s*b/)`,
+  String.raw`x.match(/^\s*x*?\s*b/)`,
+  String.raw`x.match(/^\s*x{0,3}\s*b/)`,
+  String.raw`x.match(/^\d+\s*x?\s*$/)`,
 ];
 const MUST_PASS = [
   String.raw`const words = text.replace(/x/g, "y").split(/[.,;]+ /);`,
@@ -293,6 +303,9 @@ const MUST_PASS = [
   String.raw`x.match(/\bdamage (?:dealt to [a-z]+ )?is halved\b/)`,
   String.raw`const TIER_MODE_LINE = /^[ \t]{0,4}(?:[\u2022*-][ \t]{0,4})?[^\u2014{}\n\s][^\u2014{}\n]{0,39} \u2014 (?:\{[^}\n]{1,10}\}){1,6} \u2014 /;`, // #1840
   String.raw`x.match(/^\s*,\s*x/)`,
+  String.raw`x.match(/^\d+\s*x?\s*/i)`,
+  String.raw`x.match(/^(\d+)\s*x?\s+/i)`,
+  String.raw`x.match(/^(?:\d+\s*x?\s*)/i)`,
   String.raw`x.match(/^ {0,4}(?:[-*] {0,4})?Add /)`,
 ];
 
