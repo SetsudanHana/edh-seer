@@ -24,7 +24,8 @@ export const FIXED = {
   manaSeed: MANA_SEED,
   manaTrials: REPORT_TRIALS,
   tokenArt: "none supplied (art crops are looked up by id from the tokens collection and are not an engine judgement)",
-  excluded: "nothing: the report holds no clock, no Map and no random draw (checked by canonicalize, which throws on a Date or a function)",
+  tokenText: "supplied from tokens.oracleText, as the browser's token-text.json does, so a token node's oracleText is digested",
+  excluded: "only token art (not supplied): it is an art-crop URL looked up by id from the tokens collection, not an engine judgement. The report holds no clock, no Map and no random draw (canonicalize throws on a Date or a function)",
 } as const;
 
 export function calibrationDecks(): DeckInput[] {

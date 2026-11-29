@@ -14,7 +14,7 @@
  *    --bank             rewrite that snapshot (refused with --only)
  *    --only <s>         run and diff only the decks whose id contains <s> (a quick look; never banks)
  *    --fixture          Mongo-free: the 10 checked-in fixture decks against packages/instruments/frozen-snapshot-fixture.json
- *    --bank-fixture     Mongo-free: re-bank the fixture's expected digest after an intended report change
+ *    --bank-fixture     Mongo-free: re-bank the fixture's expected digest after an intended report change (BOTH tiers move together: `--bank` too)
  *    --capture-fixture  Mongo: re-record the fixture INPUTS (cards, tags, tokens, combos) and re-bank its digest; only when
  *                       the card data or the choice of decks moved, not for a report change
  *    (exit 1 on any move; the lines say `deck: N field(s) moved` then `field  was -> now`) */
@@ -36,13 +36,13 @@ const { values } = parseArgs({
   strict: true,
 });
 
-function compare(label: string, now: Record<string, DeckDigest>, banked: Snapshot, bankFlag: string, onlyDecks?: Set<string>): number {
+function compare(label: string, now: Record<string, DeckDigest>, banked: Snapshot, onlyDecks?: Set<string>): number {
   const bankedDecks = onlyDecks ? Object.fromEntries(Object.entries(banked.decks).filter(([d]) => onlyDecks.has(d))) : banked.decks;
   const d = diffSnapshots(now, bankedDecks);
   for (const line of formatDiff(d)) console.log(line);
   console.log(`${label}: ${Object.keys(now).length} decks, ${d.movedDecks.length} moved (${d.moved.length} fields), ${d.added.length} new, ${d.removed.length} gone`);
   if (!changed(d)) return 0;
-  console.error(`the frozen report moved. If intended, re-run with ${bankFlag} and say in the PR why each deck moved.`);
+  console.error(`the frozen report moved. If intended, re-bank BOTH tiers (--bank for the full snapshot, --bank-fixture for the fixture) and say in the PR why each deck moved.`);
   return 1;
 }
 
@@ -53,7 +53,7 @@ if (values.fixture || values["bank-fixture"]) {
   const now = await digestFixture(readInputs());
   console.log(`fixture: ${Object.keys(now).length} decks in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   if (values["bank-fixture"]) { writeFileSync(EXPECTED, serialiseSnapshot(emptySnapshot(now))); console.log("banked the fixture digest"); }
-  else process.exit(compare("fixture", now, readSnapshot(EXPECTED), "--bank-fixture"));
+  else process.exit(compare("fixture", now, readSnapshot(EXPECTED)));
 } else {
   const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
   const { createTagsLookup, DERIVE_VERSION } = await import("@edh-seer/tagger");
@@ -69,7 +69,12 @@ if (values.fixture || values["bank-fixture"]) {
     process.exit(1);
   }
   const lookup = mongoLookup(store), tagsLookup = createTagsLookup(store.db), tokenTags = await loadTokenTags(store.db);
-  const live = async () => ({ lookup, tagsLookup, tokenTags, tokenArt: async () => new Map<string, string>() });
+  // The browser's `tokenText` (api.static.ts), read from `tokens.oracleText` the way build-static writes token-text.json, so the join that sets a token node's oracleText runs here too.
+  const textById = new Map((await store.db.collection<{ _id: string; oracleText?: string }>("tokens").find({}, { projection: { oracleText: 1 } }).toArray()).flatMap((t) => (t.oracleText ? [[t._id, t.oracleText] as const] : [])));
+  const live = async () => ({
+    lookup, tagsLookup, tokenTags, tokenArt: async () => new Map<string, string>(),
+    tokenText: async (ids: string[]) => new Map(ids.flatMap((id) => (textById.has(id) ? [[id, textById.get(id)!] as const] : []))),
+  });
   const calibration = calibrationDecks(), preconInputs = preconDecks(precons);
   const all: DeckInput[] = [...calibration, ...preconInputs];
 
@@ -99,7 +104,7 @@ if (values.fixture || values["bank-fixture"]) {
       writeFileSync(SNAPSHOT, serialiseSnapshot(emptySnapshot(now)));
       console.log(`banked ${decks.length} decks`);
     } else {
-      process.exit(compare("frozen report", now, readSnapshot(SNAPSHOT), "--bank", values.only ? new Set(decks.map((d) => d.id)) : undefined));
+      process.exit(compare("frozen report", now, readSnapshot(SNAPSHOT), values.only ? new Set(decks.map((d) => d.id)) : undefined));
     }
   }
 }

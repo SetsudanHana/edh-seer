@@ -3,7 +3,7 @@
  *
  *  `src/fixtures/frozen-snapshot-inputs.json.gz` is what `analyzeDecklist` READ for those decks, recorded from
  *  Mongo by `frozen-snapshot.ts --capture-fixture`: each card document by normalised name (a miss is recorded as
- *  null), each card's derived tags by oracle id, each token's tags by printing id, and the combos that name a card of
+ *  null), each card's derived tags by oracle id, each token's tags by printing id, each token's rules text by oracle id, and the combos that name a card of
  *  the ten decks. It is gzip like `packages/tagger/actions.jsonl.gz`: ~3 MB of JSON, ~0.4 MB checked in.
  *  `frozen-snapshot-fixture.json` (next to the package.json) is the banked digest of those ten decks over THESE inputs.
  *
@@ -29,6 +29,8 @@ export interface FixtureInputs {
   tags: Record<string, CardTags | null>;
   /** Printing id -> token tags, or null. */
   tokenTags: Record<string, CardTags | null>;
+  /** Token oracle id -> rules text, for the tokens a deck's graph holds (the browser's `tokenText`, #983). */
+  tokenText: Record<string, string>;
   combos: ComboDoc[];
 }
 
@@ -40,7 +42,7 @@ export function readInputs(): FixtureInputs {
 
 /** Sorted keys, so a re-capture of unchanged data is byte-identical. */
 export function writeInputs(inputs: FixtureInputs): number {
-  const text = JSON.stringify({ decks: inputs.decks, cards: sortedObject(inputs.cards), tags: sortedObject(inputs.tags), tokenTags: sortedObject(inputs.tokenTags), combos: inputs.combos });
+  const text = JSON.stringify({ decks: inputs.decks, cards: sortedObject(inputs.cards), tags: sortedObject(inputs.tags), tokenTags: sortedObject(inputs.tokenTags), tokenText: sortedObject(inputs.tokenText), combos: inputs.combos });
   const gz = gzipSync(Buffer.from(text), { level: 9 });
   writeFileSync(INPUTS, gz);
   return gz.length;
@@ -54,6 +56,7 @@ export function fixtureSources(inputs: FixtureInputs): () => Promise<AnalysisSou
     tagsLookup: { findOne: async (id: string) => inputs.tags[id] ?? null },
     tokenTags: (ref) => (ref.printingId !== undefined ? inputs.tokenTags[ref.printingId] ?? null : null),
     tokenArt: async () => new Map<string, string>(),
+    tokenText: async (ids: string[]) => new Map(ids.flatMap((id) => (inputs.tokenText[id] ? [[id, inputs.tokenText[id]!] as const] : []))),
   });
 }
 
@@ -62,6 +65,7 @@ export function recorder(real: () => Promise<AnalysisSources>, decks: DeckInput[
   const cards: Record<string, CardDoc | null> = {};
   const tags: Record<string, CardTags | null> = {};
   const tokenTags: Record<string, CardTags | null> = {};
+  const tokenText: Record<string, string> = {};
   let combos: ComboDoc[] = [];
   const makeSources = async (): Promise<AnalysisSources> => {
     const s = await real();
@@ -72,6 +76,7 @@ export function recorder(real: () => Promise<AnalysisSources>, decks: DeckInput[
         allCombos: async () => { combos = await s.lookup.allCombos(); return combos; },
       },
       tagsLookup: { findOne: async (id) => { const t = await s.tagsLookup.findOne(id); tags[id] = t; return t; } },
+      tokenText: async (ids) => { const m = await s.tokenText!(ids); for (const [id, t] of m) tokenText[id] = t; return m; },
       tokenTags: (ref) => { const t = s.tokenTags(ref); if (ref.printingId !== undefined) tokenTags[ref.printingId] = t; return t; },
     };
   };
@@ -81,7 +86,7 @@ export function recorder(real: () => Promise<AnalysisSources>, decks: DeckInput[
      *  deck's own cards (`combosContainedIn`), so no other can touch these decks, and the full 120k would be 34 MB. */
     inputs: (): FixtureInputs => {
       const names = new Set(Object.values(cards).flatMap((d) => (d ? [normalizeName(d.name)] : [])));
-      return { decks, cards, tags, tokenTags, combos: combos.filter((c) => c.cards.every((n) => names.has(normalizeName(n)))) };
+      return { decks, cards, tags, tokenTags, tokenText, combos: combos.filter((c) => c.cards.every((n) => names.has(normalizeName(n)))) };
     },
   };
 }
