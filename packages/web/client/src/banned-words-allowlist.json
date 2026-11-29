@@ -1,7 +1,11 @@
 {
   "commander-page": { "best cards": 3 },
-  "how-it-works": { "swaps": 2 },
+  "commander-page-rich": { "best cards": 4 },
+  "how-it-works": { "swaps": 3, "weakest": 1 },
   "precon-page": { "short on": 1, "swap": 4, "swaps": 1, "upgrades": 7 },
+  "precon-page-b": { "short on": 5, "swap": 4, "swaps": 4, "upgrades": 8 },
+  "precon-page-b-ui": { "short on": 10, "swap": 1, "swaps": 5, "upgrade": 1, "upgrades": 2 },
+  "precon-page-ui": { "short on": 3, "swap": 2, "swaps": 2, "upgrades": 3 },
   "precons-index": { "swaps": 4, "synergy upgrades": 3 },
   "precons-index-ui": { "swaps": 1 }
 }
