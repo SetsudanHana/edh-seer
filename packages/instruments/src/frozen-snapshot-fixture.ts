@@ -15,6 +15,7 @@ import { normalizeName } from "@edh-seer/data/names";
 import type { CardDoc, ComboDoc } from "@edh-seer/data";
 import type { AnalysisSources } from "@edh-seer/matcher/orchestrate";
 import type { CardTags } from "@edh-seer/tagger";
+import type { DeckDigest, Snapshot } from "./frozen-snapshot-core.js";
 import type { DeckInput } from "./frozen-snapshot-decks.js";
 
 export const INPUTS = new URL("./fixtures/frozen-snapshot-inputs.json.gz", import.meta.url);
@@ -84,3 +85,6 @@ export function recorder(real: () => Promise<AnalysisSources>, decks: DeckInput[
     },
   };
 }
+
+export const readExpected = (): Snapshot => JSON.parse(readFileSync(EXPECTED, "utf8")) as Snapshot;
+export type ExpectedDecks = Record<string, DeckDigest>;

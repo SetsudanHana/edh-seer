@@ -36,13 +36,13 @@ const { values } = parseArgs({
   strict: true,
 });
 
-function compare(label: string, now: Record<string, DeckDigest>, banked: Snapshot, onlyDecks?: Set<string>): number {
+function compare(label: string, now: Record<string, DeckDigest>, banked: Snapshot, bankFlag: string, onlyDecks?: Set<string>): number {
   const bankedDecks = onlyDecks ? Object.fromEntries(Object.entries(banked.decks).filter(([d]) => onlyDecks.has(d))) : banked.decks;
   const d = diffSnapshots(now, bankedDecks);
   for (const line of formatDiff(d)) console.log(line);
   console.log(`${label}: ${Object.keys(now).length} decks, ${d.movedDecks.length} moved (${d.moved.length} fields), ${d.added.length} new, ${d.removed.length} gone`);
   if (!changed(d)) return 0;
-  console.error("the frozen report moved. If intended, re-run with --bank and say in the PR why each deck moved.");
+  console.error(`the frozen report moved. If intended, re-run with ${bankFlag} and say in the PR why each deck moved.`);
   return 1;
 }
 
@@ -53,7 +53,7 @@ if (values.fixture || values["bank-fixture"]) {
   const now = await digestFixture(readInputs());
   console.log(`fixture: ${Object.keys(now).length} decks in ${((performance.now() - t0) / 1000).toFixed(1)} s`);
   if (values["bank-fixture"]) { writeFileSync(EXPECTED, serialiseSnapshot(emptySnapshot(now))); console.log("banked the fixture digest"); }
-  else process.exit(compare("fixture", now, readSnapshot(EXPECTED)));
+  else process.exit(compare("fixture", now, readSnapshot(EXPECTED), "--bank-fixture"));
 } else {
   const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
   const { createTagsLookup, DERIVE_VERSION } = await import("@edh-seer/tagger");
@@ -99,7 +99,7 @@ if (values.fixture || values["bank-fixture"]) {
       writeFileSync(SNAPSHOT, serialiseSnapshot(emptySnapshot(now)));
       console.log(`banked ${decks.length} decks`);
     } else {
-      process.exit(compare("frozen report", now, readSnapshot(SNAPSHOT), values.only ? new Set(decks.map((d) => d.id)) : undefined));
+      process.exit(compare("frozen report", now, readSnapshot(SNAPSHOT), "--bank", values.only ? new Set(decks.map((d) => d.id)) : undefined));
     }
   }
 }
