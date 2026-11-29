@@ -29,3 +29,14 @@ test("a blocker inside a later line leaves the earlier lines read; a complete ca
   const gb = grammarClauseRecords(bears);
   expect(coverageOf(bears, gb)).toMatchObject({ read: 0, total: 0 });
 });
+
+test("a card whose WHOLE reading is blocked never reads 'all read', even when every line reads on its own (owner 2026-11-29: capped at total - 1)", () => {
+  // Every line of this text reads alone; the blocker stands in for one that depends on another line, which the census reports for 109 cards.
+  const doc = { name: "Test Card", typeLine: "Creature — Bear", keywords: [] as string[], oracleText: "Flying\nWhen this creature enters, draw a card." };
+  const alone = grammarClauseRecords(doc);
+  expect(alone.complete).toBe(true);
+  const blocked = { ...alone, complete: false, blocker: { clause: 2, kind: "action", phrase: "draw a card" } } as unknown as ReturnType<typeof grammarClauseRecords>;
+  const c = coverageOf(doc, blocked);
+  expect(c.total).toBeGreaterThan(1);
+  expect(c.read).toBe(c.total - 1);
+});

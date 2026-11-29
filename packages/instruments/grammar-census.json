@@ -23290,10 +23290,10 @@
   }
  ],
  "coverage": {
-  "cardsFullyRead": 28422,
+  "cardsFullyRead": 28313,
   "cardsNoneRead": 1503,
-  "cardsPartlyRead": 2635,
-  "clausesRead": 58222,
+  "cardsPartlyRead": 2744,
+  "clausesRead": 58113,
   "clausesTotal": 62862
  },
  "coverageCeiling": {

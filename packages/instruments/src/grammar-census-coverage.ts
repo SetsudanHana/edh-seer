@@ -26,6 +26,7 @@ export function coverageOf(doc: CoverageCard, g: ReturnType<typeof grammarClause
     read += gl.complete ? lineClauses.length : gl.records.filter((r) => ids.has(r.id as number)).length;
     if (!gl.complete) aloneUnread = true;
   }
-  return g.complete ? { read: total, total, aloneUnread } : { read: Math.min(read, total), total, aloneUnread };
+  // A card whose WHOLE reading is blocked never reads "N of N" (owner 2026-11-29): its blocker depends on another line, so at least one clause is not read in context.
+  return g.complete ? { read: total, total, aloneUnread } : { read: Math.min(read, Math.max(total - 1, 0)), total, aloneUnread };
 }
 
