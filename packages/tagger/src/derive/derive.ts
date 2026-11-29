@@ -797,7 +797,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 608: #1824 -- a token created by 'that creature's controller' or 'its owner' (the #1808 sibling) belongs to that player: the create cue reads the phrases (Rapid Hybridization, Amphin Mutineer, Ovinomancer, Incubation // Incongruity read an opponent's; Genesis Chamber, Bramble Sovereign, Funeral Pyre, Pharika read any); nine corpus cards
 // 609: #1817 -- (owner 2026-11-28) your own creature's death from a fight or self-damage is a conditional dies (GameEvent.conditional, control you, weighed 0.5 as #1734's opponent side): the creature you control that fights (Prey Upon, Prizefight, Pounce, Grim Contest, Rivals' Duel), 'X damage to itself' (Self-Destruct) and the card itself hit back (Karplusan Yeti). A one-sided bite and a 'would die ... exile it instead' rider stay silent REVIEW (owner 2026-11-28): a damage REDIRECTION ('all damage that would be dealt to you is dealt to this creature instead', the en-Kor 'next 1 damage ... is dealt to target creature you control instead', Beacon of Destiny, General's Regalia: 18 cards, 4 wordings) kills nothing by itself and gets no you-side fill; the 'would die ... exile it instead' rider removes only the events its subject names ('that creature' / 'the creature an opponent controls' after a fight is the opponent's, so Mawloc, Unnatural Aggression and Faunsbane Troll keep their you-side fill; 'a creature dealt damage this way', Anger of the Gods, is every creature). MEASURED (derive-impact vs b0bba980, DERIVE 608, pair-sample 0): 164 rows changed (fights 132, damage to this creature 12, self-damage 8, sweeps 3, other 9), 0 added, 0 removed, 0 source flips; pair reasons +293,050 / -0 (graveyard-recursion +134,148, dies +105,978, threshold +21,711, scales +15,283, leaves +13,661, enters-graveyard +2,269), magnitude-only 485, attributes strength x2,583 and producerFace x378; 0 same-card pairs; role-ratchet gained 0 lost 0, dropped-clauses 4,614 -> 4,614.
 // 610: #1822 -- (2026-11-28) a compound of THREE card types is all three: 'Create a 3/3 colorless Golem enchantment artifact creature token' (Hammer of Purphoros) stored allTypes [enchantment, artifact], losing creature, so the conjunction maker test of #1813 refused its Golem for Collective Drone, Robobrain War Mind, Battle of Wolf 359 and Collation Trimatrix. The compound-type readers (derive/subject.ts, grammar/filter.ts) took the first two adjacent types; they take up to three. The census finds this one card
-export const DERIVE_VERSION = 610;
+// 611: #1835 -- (2026-11-29) a QUOTED GRANT is no mode header and a Tiered mode line is no ability: Vincent's Limit Break's three tier lines ("Galian Beast — {0} — 3/2") were stored as trigger-less triggered clauses and each inherited the quoted grant's dies trigger (#846 inheritance took the nearest earlier triggered clause), deriving three orphan dies abilities with no grantedBy that paired with every death, token deaths included. A clause that is a grant no longer sets the inherited header, and a Tiered mode line (CR 702.183) derives nothing
+export const DERIVE_VERSION = 611;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -1198,6 +1199,9 @@ function claimedAsDestination(action: Action, actions: readonly Action[], source
   return unclaimed && DIG_REMAINDER.test(object) && action.fromZone === "library" && action.toZone === "library"
     && actions.some((o) => o !== action && o.fromZone === "library" && !DIG_REMAINDER.test((o.object ?? "").trim()));
 }
+
+/** A TIER LINE ("Galian Beast — {0} — 3/2", "Cross-Slash — {0} — Destroy target tapped creature."): a name, a mana cost, then what the tier does, after an optional bullet. Bounded and linear (CodeQL js/polynomial-redos): the leading space runs are bounded and the name starts on a non-space, so no two quantifiers can share a run of spaces. */
+const TIER_MODE_LINE = /^[ \t]{0,4}(?:[\u2022*-][ \t]{0,4})?[^\u2014{}\n\s][^\u2014{}\n]{0,39} \u2014 (?:\{[^}\n]{1,10}\}){1,6} \u2014 /;
 
 /** A GRANTED PROTECTIVE SELF-RETURN IS ABOUT A CREATURE YOU CONTROL (#1256, owner ruling 2026-11-26, as #962: a target-any card is read by its PRIMARY use). Read off the granted clause's own words ("When this creature dies [or is put into exile [from the battlefield]],
  *  [you may] return it to the battlefield / to its owner's hand"). Malakir Rebirth's grant read `dies {control: any}` because "target creature" names no controller, so No Mercy and Mikaeus (deaths of an opponent's creatures) paired with it. Three readings, each narrowing EVERY trigger of the
@@ -3496,6 +3500,8 @@ export function deriveAbilities(
       ? Object.entries(clauseTexts).filter(([id]) => clauseFaces?.[Number(id)] === face).map(([, t]) => t).join("\n")
       : cardText;
     let kind = abilityKind(clause);
+    // A TIERED MODE LINE IS NO ABILITY (#1835): "Galian Beast — {0} — 3/2" under a "Tiered" keyword is a mode of the SPELL, the cost it adds and what it chooses (CR 702.183); the model files it as a trigger-less `triggered` clause with an inert `other` action.
+    if (kind === "triggered" && !clause.trigger?.event && /^Tiered\b/m.test(cardText) && TIER_MODE_LINE.test(clauseTexts?.[clause.id as number] ?? "") && (clause.actions ?? []).every((a) => a.verb === "other")) continue;
     // A MODE TAKES ITS HEADER'S TRIGGER (#846). "Whenever you cast a spell, choose up to one —"
     // segments into a trigger clause and one clause per bullet, and the model repeats the trigger on
     // some bullets (Kairi, the Swirling Sky) and not on others (Hullbreaker Horror, 306 corpus
@@ -5637,7 +5643,8 @@ export function deriveAbilities(
     }
     assimilatedAreYours(abilities, before, text, oracleText ?? "");
     // A clause that states its own trigger is the header any following bullets inherit (#846).
-    if (!inherits && clause.trigger?.event) {
+    // A QUOTED GRANT IS NO MODE HEADER (#1835): "gains 'When this creature dies, return it ...'" is the grantee's ability, and the trigger-less clauses after it (Vincent's Limit Break's Tiered mode lines) are not its modes. Only a clause that is not a grant sets the header.
+    if (!inherits && clause.trigger?.event && clauseGrants?.[clause.id as number] === undefined) {
       inheritedTrigger = clause.trigger;
       headerTrigger = abilities.slice(before).find((a) => a.trigger)?.trigger;
       headerRefused = headerTrigger === undefined ? unknownTriggers.slice(refusedBefore) : [];

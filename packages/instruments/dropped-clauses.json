@@ -3871,7 +3871,7 @@
 "Vile Requiem": ["2:cant:partial"],
 "Villainous Hideout": ["2:other:partial"],
 "Vincent Valentine // Galian Beast": ["4:tap:partial"],
-"Vincent's Limit Break": ["2:modify-pt:partial","3:tap:partial","4:other:partial","5:other:partial","6:other:partial"],
+"Vincent's Limit Break": ["2:modify-pt:partial","3:tap:partial","4:other","5:other","6:other"],
 "Vindictive Triumph": ["1:tap:partial"],
 "Vinebred Brawler": ["1:cant"],
 "Vinereap Mentor": ["2:spliced"],
