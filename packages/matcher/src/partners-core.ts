@@ -40,6 +40,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
 // pulling this whole module -- and, through `themesOf`, the archetype table -- into the entry chunk.
 import { slugOf } from "./slug.js";
 import type { SimilarRow } from "./similar-shard.js";
+import type { TheftWire } from "./interaction-sentence.js";
 import { BUILD_CATEGORIES, detectAnswerClasses, detectBuildCategories, rampGrade, type BuildCategory } from "./build.js";
 import { POOL_CLASSES } from "./answer-pool.js";
 import { BASIC_LAND_TYPE_SET } from "./typeline.js";
@@ -1746,6 +1747,9 @@ export interface CardPageRecord {
    *  read out of the card's clauses, and the first clause it did not read (`kind` and a phrase SHAPE: lowercased, the name as `~`, numbers as `N`).
    *  A blocked card never reads "N of N". `phrase` is absent when the grammar refused without one. ABSENT ON AN OLD ARTIFACT: a build made before this field has none, and the reader must render without it. */
   read?: { state: "grammar-read" | "model-read" | "unread"; clausesRead: number; clausesTotal: number; blocker?: { kind: "trigger" | "action"; phrase?: string } };
+  /** THE CARD TAKES CONTROL OF AN OPPONENT'S PERMANENT (#1884, owner 2026-11-30): the words of the one sentence the page says beside its jobs (`theftSentence`).
+   *  Written by the build from `interactionKinds`, ABSENT on every card that does not steal. Not a build category and not read by the deck report. */
+  theft?: TheftWire;
   /** A COMMANDER-BANNED CARD'S PAGE-ONLY RECORD (#1864, owner ruling on #1849): the page says the card is banned in Commander. Such a record has no partners, no
    *  similar list and no commander lists, and it is in no shared table (`addBannedPages`). ABSENT ON EVERY OTHER RECORD. */
   banned?: true;

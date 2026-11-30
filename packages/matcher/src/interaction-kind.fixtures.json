@@ -1,0 +1,3342 @@
+{
+ "Act of Treason": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{R}",
+   "manaValue": 3,
+   "name": "Act of Treason",
+   "oracleText": "Gain control of target creature until end of turn. Untap that creature. It gains haste until end of turn. (It can attack and {T} this turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af1941772",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "speed-increase",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "haste"
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "9d08af23-9f4a-4097-9abc-3b17475ab744",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "953a1db5bab520f550f745b312a2122ad4c5698164d5f3c5d3d27ce554820384"
+  }
+ },
+ "Agent of Treachery": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{5}{U}{U}",
+   "manaValue": 7,
+   "name": "Agent of Treachery",
+   "oracleText": "When this creature enters, gain control of target permanent.\nAt the beginning of your end step, if you control three or more permanents you don't own, draw three cards.",
+   "power": "2",
+   "toughness": "3",
+   "typeLine": "Creature — Human Rogue"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af194126a",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "3",
+     "clause": 2,
+     "count": {
+      "ceiling": 3,
+      "floor": 3
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "threshold": {
+      "atLeast": 3
+     },
+     "thresholdSubject": {
+      "control": "you",
+      "scope": "all",
+      "token": null,
+      "type": "permanent"
+     },
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 7,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "human",
+     "rogue"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "4cd82c7a-86df-4d29-b578-c009208c0d4b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "454f09802597b7b526f68693bc6c7c1c9c4fd368e0a52e74092e334c947d0c11"
+  }
+ },
+ "Brand": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Cycling"
+   ],
+   "layout": "normal",
+   "manaCost": "{R}",
+   "manaValue": 1,
+   "name": "Brand",
+   "oracleText": "Gain control of all permanents you own. (This effect lasts indefinitely.)\nCycling {2} ({2}, Discard this card: Draw a card.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af1940866",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "owner": "you",
+       "scope": "all",
+       "token": null,
+       "type": "permanent"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "owner": "you",
+        "scope": "all",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [
+     "cycling"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "eec7500b-418d-4387-beb2-d53e047c1d22",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "898406e4b0dc0f26b1e34f709ab9f86e1e4cafc3fa0ce9e5c115a05749f51df1"
+  }
+ },
+ "Commandeer": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{5}{U}{U}",
+   "manaValue": 7,
+   "name": "Commandeer",
+   "oracleText": "You may exile two blue cards from your hand rather than pay this spell's mana cost.\nGain control of target noncreature spell. You may choose new targets for it. (If that spell is an artifact, enchantment, or planeswalker, the permanent enters under your control.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af194184a",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "fromZone": "hand",
+        "token": null
+       },
+       "verb": "exiled"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "fromZone": "stack",
+        "notType": [
+         "creature"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": "spell"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "notType": [
+        "creature"
+       ],
+       "type": [
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "instant",
+        "sorcery",
+        "battle"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 7,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "ae1d61fa92840c1395a2234a07e1efb567afc88f28f88b467368af00a0e03086"
+  }
+ },
+ "Contested War Zone": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Contested War Zone",
+   "oracleText": "Whenever a creature deals combat damage to you, that creature's controller gains control of this land.\n{T}: Add {C}.\n{1}, {T}: Attacking creatures get +1/+0 until end of turn.",
+   "power": null,
+   "producedMana": [
+    "C"
+   ],
+   "toughness": null,
+   "typeLine": "Land"
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af1942926",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "land"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "triggered"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "+1/+0",
+     "clause": 3,
+     "cost": "{1}, {T}",
+     "effect": {
+      "kind": "pump",
+      "subject": {
+       "combat": "attacking",
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "land"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 1,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ed73de2b-d7f4-48d9-9be2-aa9d111b7aa7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "04d4130b881d6e2f67be655e70b13efca92a1f58857ea002d1189d67528c6695",
+   "unknownTriggers": [
+    "narrowing:damage-dealt"
+   ]
+  }
+ },
+ "Control Magic": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Enchant"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}{U}",
+   "manaValue": 4,
+   "name": "Control Magic",
+   "oracleText": "Enchant creature\nYou control enchanted creature.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Aura"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193abc4",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    },
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "enchant"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "aura"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "cd0d7141-46d2-4aa3-bc77-6b3b4513803e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c1d3a856c2d4fbc10af57b76e69d48f8d70135da2215c53cde7be0c1a20e555a"
+  }
+ },
+ "Coveted Falcon": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Coveted Falcon",
+     "printingId": "03e5b027-7cd5-4343-b029-f4d197e1f1da",
+     "typeLine": "Artifact Creature — Bird"
+    },
+    {
+     "component": "combo_piece",
+     "name": "A Mysterious Creature",
+     "printingId": "241b3b6d-a25f-4a43-b5d6-1d1079e7e498",
+     "typeLine": "Creature"
+    }
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Disguise"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}{U}",
+   "manaValue": 3,
+   "name": "Coveted Falcon",
+   "oracleText": "Flying\nWhenever this creature attacks, gain control of target permanent you own but don't control.\nDisguise {1}{U}\nWhen this creature is turned face up, target opponent gains control of any number of target permanents you control. Draw a card for each one they gained control of this way.",
+   "power": "1",
+   "toughness": "4",
+   "typeLine": "Artifact Creature — Bird"
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193df78",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "owner": "you",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "permanent"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": "",
+      "scaling": "per-permanent",
+      "scalingSubject": {
+       "control": "you",
+       "scope": "target",
+       "token": null,
+       "type": "permanent",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      },
+      {
+       "control": "you",
+       "type": "permanent"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "turned-face-up"
+      ]
+     }
+    },
+    {
+     "amount": "for each one they gained control of this way",
+     "clause": 4,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      },
+      {
+       "control": "you",
+       "type": "permanent"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "turned-face-up"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying",
+     "disguise"
+    ],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "bird"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "4c495e94-3194-47c7-8129-dd0a0f915daa",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "88d73dd5202c6f119d553e16ffd0fbb74a1ae2541148c9f7cff42378ad8f3b38"
+  }
+ },
+ "Disrupt Decorum": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Goad"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{R}{R}",
+   "manaValue": 4,
+   "name": "Disrupt Decorum",
+   "oracleText": "Goad all creatures you don't control. (Until your next turn, those creatures attack each combat if able and attack a player other than you if able.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af12234ce",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "opp",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "goad"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [
+     "goad"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4144e0d4606b7c54f05f2468c7277d2c7fc51926a82e6924f9340db0f103e730"
+  }
+ },
+ "Donate": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Donate",
+   "oracleText": "Target player gains control of target permanent you control.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193fe5a",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      },
+      {
+       "control": "you",
+       "type": "permanent"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "049d1fb2-cce7-40e7-a633-e84cf9782d89",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "65964008f9afc80af2f444e6a7a3e7a1e6a8e459880d830d1e6eaed8fb877f87"
+  }
+ },
+ "Eyes Everywhere": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Scry"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Eyes Everywhere",
+   "oracleText": "At the beginning of your upkeep, scry 1.\n{5}{U}: Exchange control of this enchantment and target nonland permanent. Activate only as a sorcery.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment"
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af194362a",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "scry",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "scry"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "cost": "{5}{U}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": "enchantment"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{5}{U}"
+     },
+     "repeats": "repeatable",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "scry"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "7d0a1ae5-cd93-4789-9666-fc7bbbc6b613",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "11d040591fc84a4657237f9322dc089288e3402846ecd8ff270f85acd824810e"
+  }
+ },
+ "Gilded Drake": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Gilded Drake",
+   "oracleText": "Flying\nWhen this creature enters, exchange control of this creature and up to one target creature an opponent controls. If you don't or can't make an exchange, sacrifice this creature. This ability still resolves if its target becomes illegal.",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Creature — Drake"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af1941922",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "you don't or can't make an exchange"
+     },
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "drake"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "7f06c098-6482-4bf3-a9a1-110d6d5b5703",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "59ceac5e58016f3297f4c24204c56daf3372c0c9403effca395c49c0214b8a50"
+  }
+ },
+ "Humble Defector": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{R}",
+   "manaValue": 2,
+   "name": "Humble Defector",
+   "oracleText": "{T}: Draw two cards. Target opponent gains control of this creature. Activate only during your turn.",
+   "power": "2",
+   "toughness": "1",
+   "typeLine": "Creature — Human Rogue"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222b5f",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "cost": "{T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "human",
+     "rogue"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "1582e16d-4825-4cc5-b12c-449c45e4e449",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "46147336fe3bb747a251a04e31d4c65ea5971ff16895ab16a08414f2d3b127f0"
+  }
+ },
+ "Insurrection": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{5}{R}{R}{R}",
+   "manaValue": 8,
+   "name": "Insurrection",
+   "oracleText": "Untap all creatures and gain control of them until end of turn. They gain haste until end of turn.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222b73",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "speed-increase",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "haste"
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 8,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "7f7c204f-be1a-47e4-91c6-ba6f906d9012",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "7bf6a1cef6c1d865d10969ca64d58f89ad0576bae82295ddde64fe170c539b71"
+  }
+ },
+ "Juxtapose": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "manaValue": 4,
+   "name": "Juxtapose",
+   "oracleText": "You and target player exchange control of the creature you each control with the greatest mana value. Then exchange control of artifacts the same way. If two or more permanents a player controls are tied for greatest, their controller chooses one of them.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec083a",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "a52ccb40-e950-4cd0-93ab-50daa52b03f3",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "af35d259022e204a60202deab1ef5b298c08b7336dbd9afc7d7fd166b7274407"
+  }
+ },
+ "Mindslaver": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{6}",
+   "manaValue": 6,
+   "name": "Mindslaver",
+   "oracleText": "{4}, {T}, Sacrifice Mindslaver: You control target player during that player's next turn. (You see all cards that player could see and make all decisions for them.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Artifact"
+  },
+  "tags": {
+   "_id": "6a932a54f6eb344af193c5a0",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{4}, {T}, Sacrifice Mindslaver",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{4}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "cost": "{4}, {T}, Sacrifice Mindslaver",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{4}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "artifact"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "a806f4ee-f48a-46c3-8772-5aaabebe4c7e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a5c6b6eae7a00a43dc7da7d4b3614e554f6575ead9963aeb4ba1eafeadbf15e0"
+  }
+ },
+ "Oko, Thief of Crowns": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Oko, Thief of Crowns",
+     "printingId": "95da027e-34c1-4098-827d-1647693ad8f4",
+     "typeLine": "Legendary Planeswalker — Oko"
+    },
+    {
+     "component": "token",
+     "name": "Food",
+     "printingId": "261aed78-2d57-4ed4-b3d2-53b139b6bd44",
+     "typeLine": "Token Artifact — Food"
+    }
+   ],
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Food"
+   ],
+   "layout": "normal",
+   "loyalty": "4",
+   "manaCost": "{1}{G}{U}",
+   "manaValue": 3,
+   "name": "Oko, Thief of Crowns",
+   "oracleText": "+2: Create a Food token. (It's an artifact with \"{2}, {T}, Sacrifice this token: You gain 3 life.\")\n+1: Target artifact or creature loses all abilities and becomes a green Elk creature with base power and toughness 3/3.\n−5: Exchange control of target artifact or creature you control and target creature an opponent controls with power 3 or less.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Oko"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af19357bc",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "+2",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "subtype": "food",
+       "token": true
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "subtype": "food",
+        "token": true,
+        "type": "artifact"
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "subtype": "food",
+        "token": true,
+        "type": "artifact"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+2"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 2,
+     "cost": "+1",
+     "effect": {
+      "kind": "ability-loss",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "creature"
+       ]
+      }
+     ]
+    },
+    {
+     "amount": "3/3",
+     "clause": 2,
+     "cost": "+1",
+     "effect": {
+      "becomes": {
+       "colors": [
+        "G"
+       ],
+       "control": "any",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ],
+       "subtype": "elk",
+       "token": null,
+       "type": "creature"
+      },
+      "becomesLasts": true,
+      "kind": "animate",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "creature"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": "−5",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "lte",
+          "value": 3
+         }
+        ],
+        "token": null,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-5"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": [
+        "artifact",
+        "creature"
+       ]
+      },
+      {
+       "control": "opp",
+       "type": "creature",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "keywords": [
+     "food"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "oko"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "60c60923-ff1b-43f7-8768-731499fcffc9",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "257a4a4452e4f0d95ddf8b9a06d0f3ec9e866e94ccf83b626c063cbf99edc2c3",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "target artifact or creature",
+     "verb": "modify-pt"
+    }
+   ]
+  }
+ },
+ "Opposition Agent": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": true,
+   "keywords": [
+    "Flash"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{B}",
+   "manaValue": 3,
+   "name": "Opposition Agent",
+   "oracleText": "Flash\nYou control your opponents while they're searching their libraries.\nWhile an opponent is searching their library, they exile each card they find. You may play those cards for as long as they remain exiled, and you may spend mana as though it were mana of any color to cast them.",
+   "power": "3",
+   "toughness": "2",
+   "typeLine": "Creature — Human Rogue"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12226db",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "fromZone": "library",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "fromZone": "library",
+        "scope": "each",
+        "token": null
+       },
+       "verb": "exiled"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "fromZone": "exile",
+       "owner": "opp",
+       "scope": "each",
+       "token": null,
+       "type": "spell"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "exile",
+        "owner": "opp",
+        "scope": "each",
+        "token": null,
+        "type": "spell"
+       },
+       "verb": "cast"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [
+     "flash"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "human",
+     "rogue"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "1f438b8f-fe23-4f3b-ab2e-f6c33676c462",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "b38fee39c282ea0943abfa0399950400903318468cd4779e44cf612f20b905e8"
+  }
+ },
+ "Perplexing Chimera": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}{U}",
+   "manaValue": 5,
+   "name": "Perplexing Chimera",
+   "oracleText": "Whenever an opponent casts a spell, you may exchange control of this creature and that spell. If you do, you may choose new targets for the spell. (If the spell becomes a permanent, you control that permanent.)",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Enchantment Creature — Chimera"
+  },
+  "tags": {
+   "_id": "6a932a51f6eb344af1939450",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "subject": {
+       "control": "opp",
+       "token": null,
+       "type": "spell"
+      },
+      "verbs": [
+       "cast"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "chimera"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "enchantment",
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "7d075b8a-a606-4590-b52b-b4ef3a9e342f",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "279f008816801b8f4b954e254de9449fd12218035dca7f30fce4065bc82d15cc",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "choose new targets for the spell",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Seasinger": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{U}{U}",
+   "manaValue": 3,
+   "name": "Seasinger",
+   "oracleText": "When you control no Islands, sacrifice this creature.\nYou may choose not to untap this creature during your untap step.\n{T}: Gain control of target creature whose controller controls an Island for as long as you control this creature and this creature remains tapped.",
+   "power": "0",
+   "toughness": "1",
+   "typeLine": "Creature — Merfolk"
+  },
+  "tags": {
+   "_id": "6aa131ca22a4c97a52ec454c",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "triggered"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap"
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 3,
+     "cost": "{T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "subtype": "island",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": "creature",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "0",
+    "subtypes": [
+     "merfolk"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "13745b92-1e30-4075-9733-5d00da11408c",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "796c8689474bcbe07d53f228177c37d04fcb93bf79c32415b631aeeccd1648a0",
+   "unknownTriggers": [
+    "state"
+   ]
+  }
+ },
+ "Sol Ring": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}",
+   "manaValue": 1,
+   "name": "Sol Ring",
+   "oracleText": "{T}: Add {C}{C}.",
+   "power": null,
+   "producedMana": [
+    "C"
+   ],
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c32",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 2,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 2,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+  }
+ },
+ "Sower of Temptation": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}{U}",
+   "manaValue": 4,
+   "name": "Sower of Temptation",
+   "oracleText": "Flying\nWhen this creature enters, gain control of target creature for as long as this creature remains on the battlefield.",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Faerie Wizard"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af1943ec6",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "faerie",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "5881aac2-4f31-45cb-bdb5-64a29ec23316",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "3860741568029ccca8c78ec1a8954b3d189e8037876409eae9d020cd86bd46a2"
+  }
+ },
+ "Switcheroo": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}{U}",
+   "manaValue": 5,
+   "name": "Switcheroo",
+   "oracleText": "Exchange control of two target creatures.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936bd8",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      },
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "68227969-39cf-42cf-b3b8-cf8a04647d7e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "86f60dbb646327c593521ea83c531ac389c51ccf0bb26d238a0dce7a322aa880"
+  }
+ },
+ "Threaten": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{R}",
+   "manaValue": 3,
+   "name": "Threaten",
+   "oracleText": "Untap target creature and gain control of it until end of turn. That creature gains haste until end of turn. (It can attack and {T} this turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af19445fe",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "speed-increase",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "haste"
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "95b025c279c260974f7d27bd95e80598628e3724cf44eeacffadc87b9fb692ad"
+  }
+ },
+ "Treachery": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Enchant"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}{U}",
+   "manaValue": 5,
+   "name": "Treachery",
+   "oracleText": "Enchant creature\nWhen this Aura enters, untap up to five lands.\nYou control enchanted creature.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Aura"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936634",
+   "abilities": [
+    {
+     "amount": "5",
+     "clause": 2,
+     "count": {
+      "ceiling": 5,
+      "floor": 5
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "selection": "counted",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "subtype": "aura",
+       "token": null
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    },
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "enchant"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "aura"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "8ed57194-7508-4aef-9373-64f7e80612d8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "153288966f3e9bda1470592301ca8ab048733fbcf762bea88d1dc1d17fb003de"
+  }
+ },
+ "Tree of Redemption": {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Defender"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{G}",
+   "manaValue": 4,
+   "name": "Tree of Redemption",
+   "oracleText": "Defender\n{T}: Exchange your life total with this creature's toughness.",
+   "power": "0",
+   "toughness": "13",
+   "typeLine": "Creature — Plant"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221cde",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "G"
+    ],
+    "defender": true,
+    "identity": [
+     "G"
+    ],
+    "keywords": [
+     "defender"
+    ],
+    "layout": "normal",
+    "power": "0",
+    "subtypes": [
+     "plant"
+    ],
+    "token": false,
+    "toughness": "13",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "1372dd15-cdb9-470c-b3e8-3423697e46e8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "408b24e82ee25712aef60959b5d0b5f759fdc34cd17f131c117d32ec5d72f910"
+  }
+ },
+ "Visions of Dread": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{B}",
+   "manaValue": 3,
+   "name": "Visions of Dread",
+   "oracleText": "Target opponent puts a creature card of their choice from their graveyard onto the battlefield under your control.\nFlashback {8}{B}{B}. This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193f5ba",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "graveyard-recursion",
+      "subject": {
+       "control": "opp",
+       "fromZone": "graveyard",
+       "token": null,
+       "type": "creature",
+       "zone": "graveyard"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "graveyard",
+        "owner": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "enters"
+      },
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "graveyard",
+        "scope": "target",
+        "token": null,
+        "type": "creature",
+        "zone": "graveyard"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "gains-control"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [
+     "flashback"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "0b12fee3-1ad1-4dc3-bd19-e9ccce5cb829",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "dbd242e1dc53a1f59734fa3f10721c92fdfbabcf9ddd4889d18165b240c030e2",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "Flashback {8}{B}{B}. This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone.",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Visions of Duplicity": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Visions of Duplicity",
+   "oracleText": "Exchange control of two target creatures you don't control.\nFlashback {8}{U}{U}. This spell costs {X} less to cast this way, where X is the greatest mana value of a commander you own on the battlefield or in the command zone. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af1944b86",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exchange"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      },
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flashback"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ba85f0b0-b08c-4e62-a56e-b3ab7d699175",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "022c9a8be8f9fb166a8f9ba29db143357bdfa3ea1f90845a240e4d946915302b"
+  }
+ }
+}
