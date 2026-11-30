@@ -90,9 +90,19 @@ export function jobSentence(name: string, job: CardJob, facts: RoleFacts | null 
   return roleFactsSentence(name, job.noun, facts);
 }
 
+/** A CARD THAT CAN NEVER BE IN A COMMANDER DECK (#1870; owner 2026-09-27 "no one plays stickers", and no Attraction or token is ever in a decklist):
+ *  by its front-face type line. Stickers are never stored (`isStickerCard`, ingest) and tokens live in their own collection, so today only
+ *  Attractions reach the name index (21 cards, measured on a full build, Scryfall calls them commander-legal); the type words are named all the same,
+ *  so a future ingest cannot put one in the sitemap or the browse letters. The three kinds are the owner's whole ruling, not a sample of it. */
+export function isNeverInADeck(typeLine: string | undefined): boolean {
+  return /\b(?:Attraction|Stickers?|Token)\b/.test((typeLine ?? "").split(" // ")[0]!);
+}
+
 /** WHAT THE ONE INDEXING RULE READS OFF A CARD'S PAGE RECORD, and nothing it would have to import to say it.
  *  `similar` is the number of rows the page's "Similar cards" block lists (`sim.length`: the build writes only rows it can decode). */
 export interface IndexableInputs {
+  /** The card's type line; a card that can never be in a Commander deck is not promised (`isNeverInADeck`). */
+  typeLine?: string | undefined;
   partners: number;
   roles?: readonly string[] | undefined;
   read?: { state: string } | undefined;
@@ -102,12 +112,12 @@ export interface IndexableInputs {
 /** THE ONE INDEXING RULE FOR A CARD PAGE (#1870), read by the build (`thin`, so the sitemap, IndexNow and the browse letters) and the edge
  *  (`noindex`), so the two cannot disagree. The card must be READ (an unread card has no content to promise), AND have something to say:
  *  enough partners, a job the page can explain, or at least one similar card. A banned card and a commander page are decided by their callers. */
-export function isIndexableCard({ partners, roles, read, similar }: IndexableInputs): boolean {
-  if (read?.state === "unread") return false;
+export function isIndexableCard({ typeLine, partners, roles, read, similar }: IndexableInputs): boolean {
+  if (read?.state === "unread" || isNeverInADeck(typeLine)) return false;
   return partners >= MIN_INDEXABLE_PARTNERS || jobOf(roles) !== null || (similar ?? 0) >= 1;
 }
 
 /** A COMMANDER PAGE keeps its own floor -- it is about its partners -- and, like a card page, is never promised unread. */
-export function isIndexableCommanderPage(partners: number, read?: { state: string }): boolean {
-  return read?.state !== "unread" && partners >= MIN_INDEXABLE_PARTNERS;
+export function isIndexableCommanderPage(partners: number, read?: { state: string }, typeLine?: string): boolean {
+  return read?.state !== "unread" && !isNeverInADeck(typeLine) && partners >= MIN_INDEXABLE_PARTNERS;
 }

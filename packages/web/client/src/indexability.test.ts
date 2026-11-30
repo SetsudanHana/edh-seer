@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { partnerShardOf } from "@edh-seer/matcher/partner-shard";
-import { settleThin, type CardPageRecord, type NameIndexEntry } from "@edh-seer/matcher/partners-core";
+import { browseSlices, settleThin, type CardPageRecord, type NameIndexEntry } from "@edh-seer/matcher/partners-core";
 import { renderCardPage } from "../../functions/_shared/render.js";
 import { browseLetters, sitemapEntries, sitemapUrlLists } from "../../scripts/sitemap-urls.mjs";
 
@@ -29,6 +29,10 @@ const FIXTURE: Record<string, [ReturnType<typeof rec>, boolean]> = {
   "read-bare": [rec("Read Bare"), false],
   "staple": [rec("Staple", { partners: partner(3) as never }), false],
   "ramp": [rec("Ramp", { roles: ["ramp"] as never }), false],
+  // Never in a deck (owner ruling): a sticker sheet, an Attraction and a token, each otherwise indexable (3 partners, read).
+  "sticker": [rec("Some Stickers", { typeLine: "Stickers", partners: partner(3) as never }), false],
+  "attraction": [rec("Some Ride", { typeLine: "Artifact — Attraction", partners: partner(3) as never }), false],
+  "token": [rec("Some Token", { typeLine: "Token Creature — Goblin", partners: partner(3) as never }), false],
   "cmdr-ok": [rec("Cmdr Ok", { partners: partner(3) as never, commanderPartners: partner(3), commander: true }), true],
   "cmdr-thin": [rec("Cmdr Thin", { partners: partner(5) as never, commanderPartners: partner(1), commander: true }), true],
 };
@@ -96,4 +100,18 @@ test("a read card with 0 partners, no job and 1 similar row is indexable; with n
   expect(cardUrls).toContain(`${ORIGIN}/cards/read-sim`);
   expect(await edgeNoindex("card", "read-bare")).toBe(true);
   expect(cardUrls).not.toContain(`${ORIGIN}/cards/read-bare`);
+});
+
+test("a sticker, an Attraction and a token are in neither the sitemap, the browse letters nor the edge's index", async () => {
+  const { cardUrls, commanderUrls } = lists();
+  const browse = [...browseSlices(index, (slug) => shards.get(partnerShardOf(slug)) as never).values()].flat().map((r) => r.slug);
+  for (const slug of ["sticker", "attraction", "token"]) {
+    expect(cardUrls, slug).not.toContain(`${ORIGIN}/cards/${slug}`);
+    expect(commanderUrls, slug).not.toContain(`${ORIGIN}/commanders/${slug}`);
+    expect(browse, slug).not.toContain(slug);
+    expect(await edgeNoindex("card", slug), slug).toBe(true);
+  }
+  // The ordinary cards are still listed, so the filter is not just emptying everything.
+  expect(browse).toContain("staple");
+  expect(cardUrls).toContain(`${ORIGIN}/cards/staple`);
 });

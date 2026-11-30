@@ -378,7 +378,8 @@ console.log(`events: ${partners.events.size} keys, ${memberships} memberships, $
 // start with a letter, so walking the alphabet reaches every card rather than almost every card.
 const browseDir = join(stagingDir, "browse");
 mkdirSync(browseDir, { recursive: true });
-const slices = browseSlices(partners.index);
+// A CARD THAT CAN NEVER BE IN A DECK IS NOT LISTED (#1870): the browse letters, the sitemap and IndexNow cover the cards a deck can hold, the way the rule that sets `thin` does.
+const slices = browseSlices(partners.index, (slug) => partners.shards.get(partnerShardOf(slug)));
 for (const [letter, rows] of slices) {
   writeFileSync(join(browseDir, `${letter === "#" ? "0" : letter.toLowerCase()}.json`), JSON.stringify(rows));
 }

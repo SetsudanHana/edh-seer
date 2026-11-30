@@ -122,8 +122,8 @@ export async function renderCardPage(
     // partner floor alone.
     // A BANNED CARD IS NOT IN THE SITEMAP (it is not in the name index the sitemap reads), and a card not read yet has no content: both `noindex` (#1864).
     const indexable = !banned && !unread && usable && (isCommanderPage
-      ? isIndexableCommanderPage(partners.length, record.read)
-      : isIndexableCard({ partners: partners.length, roles: record.roles, read: record.read, similar: record.sim?.length }));
+      ? isIndexableCommanderPage(partners.length, record.read, record.typeLine)
+      : isIndexableCard({ typeLine: record.typeLine, partners: partners.length, roles: record.roles, read: record.read, similar: record.sim?.length }));
 
     return new Response(injectPage(shell, {
       title,

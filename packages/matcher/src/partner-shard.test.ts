@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { ROLE_PARENTS } from "./role-parents.js";
-import { MIN_INDEXABLE_PARTNERS, isIndexableCard, isIndexableCommanderPage, jobOf, jobsOf } from "./partner-shard.js";
+import { MIN_INDEXABLE_PARTNERS, isIndexableCard, isIndexableCommanderPage, isNeverInADeck, jobOf, jobsOf } from "./partner-shard.js";
 
 test("a card with a counted job is indexable without partners; a card with neither is not", () => {
   expect(isIndexableCard({ partners: 0, roles: ["ramp"] })).toBe(true);
@@ -50,4 +50,13 @@ test("jobsOf names every job, ordered, one per noun", () => {
   expect(jobsOf(["lands", "burn"])).toEqual([]);
   expect(jobsOf(undefined)).toEqual([]);
   expect(jobsOf(["draw", "ramp"])[0]).toEqual(jobOf(["draw", "ramp"]));
+});
+
+test("a sticker sheet, an Attraction and a token are never in a deck, and never indexable", () => {
+  for (const t of ["Stickers", "Artifact — Attraction", "Token Creature — Goblin", "Token Artifact — Treasure"]) {
+    expect(isNeverInADeck(t), t).toBe(true);
+    expect(isIndexableCard({ typeLine: t, partners: 10, roles: ["ramp"], read: { state: "grammar-read" }, similar: 3 }), t).toBe(false);
+    expect(isIndexableCommanderPage(10, { state: "grammar-read" }, t), t).toBe(false);
+  }
+  for (const t of ["Legendary Creature — Elf", "Artifact", "Instant", undefined]) expect(isNeverInADeck(t), String(t)).toBe(false);
 });
