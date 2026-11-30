@@ -71,3 +71,21 @@ describe("changelings=keep", () => {
     expect(eventsToParams(base, new URLSearchParams("changelings=keep")).has("changelings")).toBe(false);
   });
 });
+
+describe("the fact orders (#1873)", () => {
+  test("role plus sort=cost:asc,repeats:desc reads back as the same query and writes the same URL", () => {
+    const p = new URLSearchParams("f=r:ramp&sort=cost:asc,repeats:desc");
+    const q = eventsFromParams(p);
+    expect(q).toMatchObject({ fieldFilters: [{ field: "r", op: "must", value: "ramp" }], sort: "cost", dir: "asc", thenBy: [{ sort: "repeats", dir: "desc" }] });
+    expect(q.sortIssues).toBeUndefined();
+    const out = eventsToParams(q, new URLSearchParams());
+    expect(out.getAll("f")).toEqual(["r:ramp"]);
+    expect(out.get("sort")).toBe("cost:asc,repeats:desc");
+    expect(eventsFromParams(out)).toEqual(q);
+  });
+  test("their natural ends: repeats and timing most first, cost cheapest, rate highest", () => {
+    expect([NATURAL_DIR.repeats, NATURAL_DIR.cost, NATURAL_DIR.timing, NATURAL_DIR.rate]).toEqual(["desc", "asc", "desc", "desc"]);
+    expect(eventsToParams(eventsFromParams(new URLSearchParams("sort=cost")), new URLSearchParams()).get("sort")).toBe("cost");
+    expect(eventsToParams(eventsFromParams(new URLSearchParams("sort=cost&dir=desc")), new URLSearchParams()).get("dir")).toBe("desc");
+  });
+});

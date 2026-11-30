@@ -152,7 +152,7 @@ function chargedExtra(d: DeckCard, role: Role): number {
 }
 
 /** The yield roles and the rate families that measure them (rate.ts). */
-const YIELD: Partial<Record<Role, readonly RateFamily[]>> = {
+export const YIELD: Partial<Record<Role, readonly RateFamily[]>> = {
   ramp: ["mana", "search"], draw: ["cards"], tutor: ["search"], burn: ["damage"],
 };
 /** The same rate read at its ceiling: a trigger's floor is 0 by the interval ruling, its ceiling is what it can do. */

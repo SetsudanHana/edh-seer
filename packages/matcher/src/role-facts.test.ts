@@ -117,3 +117,66 @@ test("a job's facts come off the record's roles and f; no f at all reads not rea
   expect(factsOfJob(["ramp"], undefined, "ramp")).toEqual({ repeats: NOT_READ, cost: NOT_READ, timing: NOT_READ });
   expect(factsOfJob(["draw"], [[0, 1, 2]], "ramp")).toBeNull();
 });
+
+/** #1873: THE FACT ORDERS. A raw ladder, never a score; a fact that is not read sorts last in either direction. */
+import { compareFact, FACT_NATURAL_DIR, FACT_ROLES, factTuple, perMana, RATE_FAMILY_OF, RATE_ROLES, ROLE_CODES } from "./role-facts.js";
+import { ROLES, YIELD } from "./quality.js";
+
+test("ROLE_CODES is the wire order of BUILD_CATEGORIES; RATE_ROLES and their families are quality.ts YIELD's; FACT_ROLES are quality.ts ROLES (every role but lands)", () => {
+  expect([...ROLE_CODES]).toEqual([...BUILD_CATEGORIES]);
+  expect(new Set(RATE_ROLES)).toEqual(new Set(Object.keys(YIELD)));
+  for (const [role, families] of Object.entries(YIELD)) expect(RATE_FAMILY_OF[role], role).toBe(families![0]);
+  expect(new Set(FACT_ROLES)).toEqual(new Set(ROLES));
+  // and the wire agrees: a role carries a rate slot iff it is a rate role
+  for (const name of Object.keys(fixtures)) {
+    const d = fixtures[name as keyof typeof fixtures] as unknown as DeckCard;
+    for (const role of rolesOfCard(d)) expect(roleFacts(d, role).length > 3, `${name} ${role}`).toBe(RATE_ROLES.includes(role));
+  }
+});
+
+test("perMana: n per mana; a yield for no mana is the best there is (Infinity), nothing for nothing is 0, an open ceiling is Infinity", () => {
+  expect(perMana(4, 2)).toBe(2);
+  expect(perMana(1, 4)).toBe(0.25);
+  expect(perMana(2, 0)).toBe(Infinity);
+  expect(perMana(0, 0)).toBe(0);
+  expect(perMana(0, 3)).toBe(0);
+  expect(perMana(null, 3)).toBe(Infinity);
+  expect(perMana(null, 0)).toBe(Infinity);
+});
+
+test("factTuple: rate reads ONE family, the role's own (ramp: mana); a card with no row in it is not read, never ranked on another family's row", () => {
+  type Row = { family: "mana" | "search"; span: [number, number, number | null, number] };
+  const mana: Row = { family: "mana", span: [2, 2, 4, 1] };
+  const search: Row = { family: "search", span: [2, 3, 2, 3] };
+  const facts = { repeats: 2, cost: 3, timing: 1, rate: [search, mana] };
+  expect(factTuple(facts, "repeats", "ramp")).toEqual([2]);
+  expect(factTuple(facts, "cost", "ramp")).toEqual([3]);
+  expect(factTuple(facts, "timing", "ramp")).toEqual([1]);
+  // the mana row although the search row is listed first: ceiling per mana 4/1, floor per mana 2/2
+  expect(factTuple(facts, "rate", "ramp")).toEqual([4, 1]);
+  // a search-only ramp card (Cultivate) has no mana row: not read
+  expect(factTuple({ ...facts, rate: [search] }, "rate", "ramp")).toBeNull();
+  // tutor's own family is search
+  expect(factTuple({ ...facts, rate: [mana, search] }, "rate", "tutor")).toEqual([2 / 3, 2 / 3]);
+  expect(factTuple({ ...facts, rate: [mana] }, "rate", "draw")).toBeNull();
+  expect(factTuple({ ...facts, repeats: NOT_READ }, "repeats", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: NOT_READ }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: [] }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ repeats: 1, cost: 1, timing: 1 }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: [mana] }, "rate", "targetedRemoval")).toBeNull();
+  expect(factTuple(null, "cost", "ramp")).toBeNull();
+});
+
+test("compareFact: sign turns the order round, but a null is last either way and two nulls tie", () => {
+  expect(compareFact([1], [2], 1)).toBeLessThan(0);
+  expect(compareFact([1], [2], -1)).toBeGreaterThan(0);
+  expect(compareFact([1, 5], [1, 2], 1)).toBeGreaterThan(0);
+  expect(compareFact([Infinity], [Infinity], -1)).toBe(0);
+  expect(compareFact([Infinity], [3], -1)).toBeLessThan(0);
+  for (const sign of [1, -1] as const) {
+    expect(compareFact(null, [0], sign)).toBeGreaterThan(0);
+    expect(compareFact([0], null, sign)).toBeLessThan(0);
+    expect(compareFact(null, null, sign)).toBe(0);
+  }
+  expect(FACT_NATURAL_DIR).toEqual({ repeats: "desc", cost: "asc", timing: "desc", rate: "desc" });
+});

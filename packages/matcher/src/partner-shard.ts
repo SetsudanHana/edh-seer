@@ -90,6 +90,19 @@ export function jobSentence(name: string, job: CardJob, facts: RoleFacts | null 
   return roleFactsSentence(name, job.noun, facts);
 }
 
+/** WHAT A ROLE'S CARDS ARE CALLED IN A LINK'S TEXT (#1873), plural, for "More ramp cards, cheapest first". */
+const ROLE_MORE: Record<string, string> = {
+  ramp: "ramp cards", boardWipe: "board wipes", targetedRemoval: "removal cards", stackInteraction: "interaction cards", protection: "protection cards",
+  graveyardHate: "graveyard hate cards", tutor: "tutors", draw: "draw cards", cardSelection: "card selection cards", impulseDraw: "draw cards", handFill: "card advantage cards",
+};
+
+/** THE LINK FROM A CARD PAGE'S JOB TO SEARCH (#1873), shared by the served page and the React page so the two cannot differ: `/cards` filtered on the job's role
+ *  (`f=r:<role>`, the search page's own spelling) and ordered by cost, cheapest first. The sort is written as the page itself writes it (`sort=cost`: the
+ *  natural end is not spelled), so opening the link rewrites nothing. A plain statement of what the link opens: no verdict. */
+export function roleSearchLink(job: CardJob): { href: string; text: string } {
+  return { href: `/cards?f=r:${job.role}&sort=cost`, text: `More ${ROLE_MORE[job.role] ?? job.noun}, cheapest first` };
+}
+
 /** A CARD THAT CAN NEVER BE IN A COMMANDER DECK (#1870; owner 2026-09-27 "no one plays stickers", and no Attraction or token is ever in a decklist):
  *  by its front-face type line. Stickers are never stored (`isStickerCard`, ingest) and tokens live in their own collection, so today only
  *  Attractions reach the name index (21 cards, measured on a full build, Scryfall calls them commander-legal); the type words are named all the same,

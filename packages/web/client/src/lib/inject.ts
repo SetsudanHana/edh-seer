@@ -21,7 +21,7 @@ import { cardImageUrl } from "../components/card-node.js";
 // it; `tsc -p client` did not, because the client config is the one that HAS those types.
 // `sentence.ts` imports nothing at all.
 import { effectPhrase } from "@edh-seer/matcher/sentence";
-import { jobsOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
@@ -524,7 +524,7 @@ export function cardPageHtml(
   // EVERY JOB, ONE SENTENCE EACH (#1868: Mind Stone is ramp and draw).
   const jobs = kind === "card" ? jobsOf(card.roles) : [];
   const jobBlock = jobs.length > 0
-    ? `    <h2>What it does in a deck</h2>\n    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n`).join("")}`
+    ? `    <h2>What it does in a deck</h2>\n    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}`
     : "";
   const partners = card.partners.length === 0
     ? jobBlock || "    <p>No connections specific enough to list.</p>"

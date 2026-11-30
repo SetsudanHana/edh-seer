@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { jobsOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
@@ -92,7 +92,14 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           <h2 className="t-section">What it does in a deck</h2>
           <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>
           {/* COUNT-ONLY (#1868): the role and its shown facts from the record's `f`, no target for a deck to be measured against. */}
-          {jobs.map((j) => <p key={j.role} className="max-w-[65ch]">{jobSentence(page.name, j, factsOfJob(page.roles, page.f, j.role))}</p>)}
+          {jobs.map((j) => {
+            // THE ROLE LINK sits OUTSIDE the sentence (#1873): the sentence says what we read, the link opens search on that role.
+            const more = roleSearchLink(j);
+            return (<Fragment key={j.role}>
+              <p className="max-w-[65ch]">{jobSentence(page.name, j, factsOfJob(page.roles, page.f, j.role))}</p>
+              <p><Link to={more.href} className="text-(--accent) hover:underline">{more.text}</Link></p>
+            </Fragment>);
+          })}
           <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}

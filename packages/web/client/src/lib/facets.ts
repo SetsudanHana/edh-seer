@@ -1,6 +1,7 @@
 import type { RateFamily, RateSpan } from "@edh-seer/matcher/rate";
 import { ABILITY_KINDS, REPEATS_LADDER, type FactFilter, type FactKind } from "@edh-seer/matcher/member-facts";
 import type { Repeats } from "@edh-seer/tagger";
+import { FACT_NATURAL_DIR, FACT_SORTS, type FactSort } from "@edh-seer/matcher/role-facts";
 export type { RateFamily } from "@edh-seer/matcher/rate";
 
 /** FIND BY WHAT A CARD CAUSES AND WHAT IT ASKS FOR (spec 2026-09-19, roadmap AJ3).
@@ -143,7 +144,7 @@ export interface EventQuery {
    *  events outranking good cards -- Ashnod's Altar 242nd on "sacrifices a creature" -- and reached
    *  staples "only by already knowing their names and typing them in". `partners` is the artifact's
    *  own order, best connected first. */
-  sort?: "effect" | "partners" | "mv" | "name" | "pow" | "tou" | TypeCountSort;
+  sort?: "effect" | "partners" | "mv" | "name" | "pow" | "tou" | TypeCountSort | FactSort;
   /** Which end comes first. Absent means the order's own natural direction (`NATURAL_DIR`), so a
    *  link written before the control existed still reads the way it did. */
   dir?: "asc" | "desc";
@@ -161,6 +162,8 @@ export type SortKey = NonNullable<EventQuery["sort"]>;
 export const NATURAL_DIR: Record<NonNullable<EventQuery["sort"]>, "asc" | "desc"> = {
   effect: "desc", partners: "desc", mv: "asc", name: "asc", pow: "desc", tou: "desc",
   cardtypes: "desc", fronttypes: "desc", supertypes: "desc", subtypes: "desc", creaturetypes: "desc",
+  // THE FACT ORDERS (#1873), read off the one role the query filters on: repeats most often first, cost cheapest, timing fastest, rate highest per mana.
+  ...FACT_NATURAL_DIR,
 };
 
 /** THE ORDER A QUERY READS IN. A CAUSE IS MEASURED: asked what a card causes, the default is how
@@ -178,7 +181,7 @@ export function orderOf(q: EventQuery): NonNullable<EventQuery["sort"]> {
  *
  *  `does` AND `theme` ARE NOT READ. An old link carrying them lands on an unfiltered page, which
  *  is a smaller lie than answering a question the vocabulary no longer has. */
-export const SORT_KEYS = new Set(["effect", "partners", "mv", "name", "pow", "tou", "cardtypes", "fronttypes", "supertypes", "subtypes", "creaturetypes"]);
+export const SORT_KEYS = new Set(["effect", "partners", "mv", "name", "pow", "tou", "cardtypes", "fronttypes", "supertypes", "subtypes", "creaturetypes", ...FACT_SORTS]);
 
 /** ONE BOUND OUT OF THE URL. A BAD ONE IS NO FILTER, NOT ZERO: `?mvmax=abc` reading as "at most 0
  *  mana" would answer a question nobody asked with a confident empty list. Zero itself IS allowed,

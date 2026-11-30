@@ -87,3 +87,24 @@ test("a card with two jobs gets a sentence for each", async () => {
   await waitFor(() => expect(container.querySelector("h1")).not.toBeNull());
   expect([...container.querySelectorAll("p")].map((p) => p.textContent!).filter((t) => t.startsWith("Mind Stone is"))).toEqual(served);
 });
+
+/** THE ROLE LINK (#1873): after each job's sentence, outside it, served as a plain <a> and by React as a <Link>, with the same href and words. */
+test("each job has a role link outside its sentence: served and React agree, and it opens search on the role, sorted by cost", async () => {
+  const c = { ...card([[1, 2, 2, [[2, 1, 2, 1, 0]]], [0, 3, 2, [[0, 1, 3, 1, 3]]]]), roles: ["ramp", "draw"] } as unknown as InjectableCard & CardPageData;
+  const doc = new DOMParser().parseFromString(cardPageHtml(c, "mind-stone", "card"), "text/html");
+  const served = [...doc.querySelectorAll("a")].filter((a) => /cheapest first/.test(a.textContent!)).map((a) => [a.getAttribute("href"), a.textContent]);
+  expect(served).toEqual([
+    ["/cards?f=r:ramp&sort=cost", "More ramp cards, cheapest first"],
+    ["/cards?f=r:draw&sort=cost", "More draw cards, cheapest first"],
+  ]);
+  const { container } = render(<MemoryRouter initialEntries={["/cards/mind-stone"]}><Routes><Route path="/cards/:slug" element={<CardPage load={async () => c} />} /></Routes></MemoryRouter>);
+  await waitFor(() => expect(container.querySelector("h1")).not.toBeNull());
+  const react = [...container.querySelectorAll("a")].filter((a) => /cheapest first/.test(a.textContent!)).map((a) => [a.getAttribute("href"), a.textContent]);
+  expect(react).toEqual(served);
+  expect(JUDGES.test(served.map((s) => s[1]).join(" "))).toBe(false);
+});
+
+test("a card with no job has no role link", () => {
+  const html = cardPageHtml({ ...card(undefined), roles: undefined } as unknown as InjectableCard, "mind-stone", "card");
+  expect(html).not.toContain("cheapest first");
+});

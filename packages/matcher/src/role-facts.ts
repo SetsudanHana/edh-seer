@@ -109,3 +109,51 @@ export function factsOfJob(roles: readonly string[] | undefined, f: readonly (Ro
   if (!f) return { repeats: NOT_READ, cost: NOT_READ, timing: NOT_READ };
   return decodeRoleFacts({ r: (roles ?? []).map((_, k) => k), f: [...f] }).get(i) ?? null;
 }
+
+/** WIRE ORDER of `NameIndexEntry.r` (#1873): a role's code is its index here, the same list as `BUILD_CATEGORIES` (build.ts, which the browser cannot import;
+ *  `role-facts.test.ts` pins them equal). Append only. */
+export const ROLE_CODES: readonly string[] = [
+  "ramp", "draw", "cardSelection", "impulseDraw", "targetedRemoval", "stackInteraction", "boardWipe", "burn", "stax", "protection", "tutor", "graveyardHate", "lands", "handFill",
+];
+/** The roles that define a rate, each with the ONE family its rate order reads: the first family of quality.ts `YIELD` (ramp: mana, not the lands it
+ *  searches for). The test pins both to `YIELD`. */
+export const RATE_FAMILY_OF: Readonly<Record<string, RateFamily>> = { ramp: "mana", draw: "cards", tutor: "search", burn: "damage" };
+export const RATE_ROLES: readonly string[] = Object.keys(RATE_FAMILY_OF);
+/** The roles that define facts at all (quality.ts `ROLES`: every role but `lands`, whose slot is a whole-slot null). The only ones any fact order is offered for. */
+export const FACT_ROLES: readonly string[] = ROLE_CODES.filter((r) => r !== "lands");
+
+/** THE FOUR ORDERS A ROLE'S FACTS GIVE (#1873), each a raw ladder and never a score. Natural ends (owner): repeats most often first,
+ *  cost cheapest first, timing fastest first, rate highest per mana first. */
+export const FACT_SORTS = ["repeats", "cost", "timing", "rate"] as const;
+export type FactSort = (typeof FACT_SORTS)[number];
+export const FACT_NATURAL_DIR: Record<FactSort, "asc" | "desc"> = { repeats: "desc", cost: "asc", timing: "desc", rate: "desc" };
+
+/** A YIELD PER MANA, as `rate.ts` `per` reads it: for no mana at all any yield is the best there is (Infinity) and no yield for nothing is 0;
+ *  an open ceiling (`null`, a trigger's yield is what a deck makes of it) is above every bounded one, so it is Infinity too. */
+export function perMana(n: number | null, mana: number): number {
+  return n === null ? Infinity : mana > 0 ? n / mana : n > 0 ? Infinity : 0;
+}
+
+/** WHAT A CARD IS ORDERED BY for one fact of `role`: `null` = not read (never a zero). Rate is `[ceiling per mana, floor per mana]` of the card's row in the
+ *  role's OWN family (`RATE_FAMILY_OF`), and only that: a card with no row in it (Cultivate under ramp has a search row and no mana row) is not read, because
+ *  rates are never compared across families. */
+export function factTuple(facts: RoleFacts | null, key: FactSort, role: string): number[] | null {
+  if (!facts) return null;
+  if (key !== "rate") { const v = facts[key]; return typeof v === "number" ? [v] : null; }
+  const family = RATE_FAMILY_OF[role];
+  const row = family === undefined || facts.rate === undefined || facts.rate === NOT_READ ? undefined : facts.rate.find((r) => r.family === family);
+  if (!row) return null;
+  const [floor, floorMana, ceiling, ceilingMana] = row.span;
+  return [perMana(ceiling, ceilingMana), perMana(floor, floorMana)];
+}
+
+/** `sign` 1 = ascending. A null (not read) is LAST in either direction, and two of them tie, so the next key settles them. */
+export function compareFact(a: number[] | null, b: number[] | null, sign: 1 | -1): number {
+  if (a === null) return b === null ? 0 : 1;
+  if (b === null) return -1;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!, y = b[i]!;
+    if (x !== y) return sign * (x < y ? -1 : 1);
+  }
+  return 0;
+}
