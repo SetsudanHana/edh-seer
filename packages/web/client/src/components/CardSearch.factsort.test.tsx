@@ -18,12 +18,13 @@ import type { Column } from "../lib/search/walk.js";
  *    Delta   repeats 2 cost 2 timing 1 rate 2/0..2/0   (Infinity: yield for no mana, Infinity)
  *    Echo    nothing read
  *    Foxtrot repeats 2 cost 0 timing 2 rate 1/1..open  (open ceiling = Infinity, floor 1)
- *    Golf    draw only        Hotel   targeted removal only (defines no rate) */
+ *    Golf    draw only        Hotel   targeted removal only (defines no rate)
+ *    India   ramp, search row only (no mana row)    Juliet  a land (the role defines no facts) */
 const VOCAB = { types: ["creature"], subtypes: [], keywords: [] };
 const row = (slug: string, name: string, r: number[], f: unknown): NameIndexEntry =>
   ({ slug, name, identity: [], commander: false, t: [0], s: [], mv: 1, r, f } as unknown as NameIndexEntry);
 const INDEX: NameIndexEntry[] = [
-  row("alpha", "Alpha", [0, 1], [[2, 2, 2, [[0, 2, 1, 3, 1]]], [0, 3, 2, [[0, 1, 3, 1, 3]]]]),
+  row("alpha", "Alpha", [0, 1], [[2, 2, 2, [[2, 2, 1, 3, 1]]], [0, 3, 2, [[0, 1, 3, 1, 3]]]]),
   row("bravo", "Bravo", [0], [[4, 1, 0, [[2, 0, 1, 1, 1]]]]),
   row("charlie", "Charlie", [0], [[0, 3, 1, [[2, 1, 3, 1, 3]]]]),
   row("delta", "Delta", [0], [[2, 2, 1, [[2, 2, 0, 2, 0]]]]),
@@ -31,20 +32,24 @@ const INDEX: NameIndexEntry[] = [
   row("foxtrot", "Foxtrot", [0], [[2, 0, 2, [[2, 1, 1, null, 1]]]]),
   row("golf", "Golf", [1], [[0, 1, 2, [[0, 1, 1, 1, 1]]]]),
   row("hotel", "Hotel", [4], [[0, 2, 2]]),
+  // India: a ramp card whose only rate row is SEARCH (Cultivate): a huge rate in another family must not rank it; it has no mana row, so its rate is not read
+  row("india", "India", [0], [[null, null, null, [[8, 9, 1, 9, 1]]]]),
+  // Juliet: a land. The role defines no facts (a whole-slot null)
+  row("juliet", "Juliet", [12], [null]),
 ];
 const NAMES = INDEX.map((e) => e.name);
 const CATALOGUE: Catalogue = {
   formatVersion: 1, version: "v", deriveVersion: 1,
   groups: {
-    types: { file: null, fields: [{ id: "t", kind: "set", values: [{ v: "creature", n: 8 }] }] },
+    types: { file: null, fields: [{ id: "t", kind: "set", values: [{ v: "creature", n: 10 }] }] },
     roles: { file: "roles.json", fields: [
-      { id: "r", kind: "set", label: "Build role", alias: "role", values: [{ v: "ramp", n: 6 }, { v: "draw", n: 2 }, { v: "targetedRemoval", n: 1 }] },
+      { id: "r", kind: "set", label: "Build role", alias: "role", values: [{ v: "ramp", n: 7 }, { v: "draw", n: 2 }, { v: "targetedRemoval", n: 1 }, { v: "lands", n: 1 }] },
     ] },
   },
   namedLists: {},
 } as unknown as Catalogue;
 const COLUMNS: Column[] = [
-  { kind: "set", path: "r", group: "roles", values: new Map([["ramp", [0, 1, 2, 3, 4, 5]], ["draw", [0, 6]], ["targetedRemoval", [7]]]) },
+  { kind: "set", path: "r", group: "roles", values: new Map([["ramp", [0, 1, 2, 3, 4, 5, 8]], ["draw", [0, 6]], ["targetedRemoval", [7]], ["lands", [9]]]) },
 ];
 const loader = (): SearchLoader => ({
   catalogue: vi.fn(async () => CATALOGUE),
@@ -75,17 +80,17 @@ const orderOptions = () => within(screen.getByLabelText("Order")).getAllByRole("
 const issues = () => screen.queryByRole("status", { name: /Problems with the order/ });
 
 const ORDERS: [key: string, dir: "asc" | "desc", want: string[]][] = [
-  ["repeats", "desc", ["Bravo", "Alpha", "Delta", "Foxtrot", "Charlie", "Echo"]],
-  ["repeats", "asc", ["Charlie", "Alpha", "Delta", "Foxtrot", "Bravo", "Echo"]],
-  ["cost", "asc", ["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo"]],
-  ["cost", "desc", ["Charlie", "Alpha", "Delta", "Bravo", "Foxtrot", "Echo"]],
-  ["timing", "desc", ["Alpha", "Foxtrot", "Charlie", "Delta", "Bravo", "Echo"]],
-  ["timing", "asc", ["Bravo", "Charlie", "Delta", "Alpha", "Foxtrot", "Echo"]],
+  ["repeats", "desc", ["Bravo", "Alpha", "Delta", "Foxtrot", "Charlie", "Echo", "India"]],
+  ["repeats", "asc", ["Charlie", "Alpha", "Delta", "Foxtrot", "Bravo", "Echo", "India"]],
+  ["cost", "asc", ["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo", "India"]],
+  ["cost", "desc", ["Charlie", "Alpha", "Delta", "Bravo", "Foxtrot", "Echo", "India"]],
+  ["timing", "desc", ["Alpha", "Foxtrot", "Charlie", "Delta", "Bravo", "Echo", "India"]],
+  ["timing", "asc", ["Bravo", "Charlie", "Delta", "Alpha", "Foxtrot", "Echo", "India"]],
   // ceiling per mana then floor per mana: Delta (free yield) and Foxtrot (open ceiling) tie on the ceiling, the floor puts Delta first
-  ["rate", "desc", ["Delta", "Foxtrot", "Alpha", "Bravo", "Charlie", "Echo"]],
-  ["rate", "asc", ["Charlie", "Bravo", "Alpha", "Foxtrot", "Delta", "Echo"]],
+  ["rate", "desc", ["Delta", "Foxtrot", "Alpha", "Bravo", "Charlie", "Echo", "India"]],
+  ["rate", "asc", ["Charlie", "Bravo", "Alpha", "Foxtrot", "Delta", "Echo", "India"]],
 ];
-test.each(ORDERS)("role ramp, sort=%s:%s gives the exact order, and the card with nothing read (Echo) is last", async (key, dir, want) => {
+test.each(ORDERS)("role ramp, sort=%s:%s gives the exact order, and the cards with nothing read (Echo, and India on rate) are last", async (key, dir, want) => {
   atUrl(`/cards?f=r:ramp&sort=${key}:${dir}`);
   await screen.findByRole("list", { name: "Results" });
   expect(names()).toStrictEqual(want);
@@ -98,17 +103,17 @@ test("a fact key ties fall to the next key, then the name: cost asc, then repeat
   atUrl("/cards?f=r:ramp&sort=cost:asc,repeats:desc");
   await screen.findByRole("list", { name: "Results" });
   // cost 2 is Alpha and Delta, both repeats 2, so the name settles them
-  expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo"]);
+  expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo", "India"]);
   cleanup();
   atUrl("/cards?f=r:ramp&sort=timing:desc,cost:asc");
   await screen.findByRole("list", { name: "Results" });
-  expect(names()).toStrictEqual(["Foxtrot", "Alpha", "Delta", "Charlie", "Bravo", "Echo"]);
+  expect(names()).toStrictEqual(["Foxtrot", "Alpha", "Delta", "Charlie", "Bravo", "Echo", "India"]);
 });
 
 test("the typed form, x=role:ramp, offers and applies the same order", async () => {
   atUrl(`/cards?x=${encodeURIComponent("role:ramp")}&sort=cost`);
   await screen.findByRole("list", { name: "Results" });
-  await waitFor(() => expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo"]));
+  await waitFor(() => expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo", "India"]));
   expect(issues()).toBeNull();
 });
 
@@ -180,7 +185,7 @@ test("the card page's role link opens search on that role, sorted by cost, and t
   const link = roleSearchLink(job!);
   expect(link.text).toBe("More ramp cards, cheapest first");
   const spy = atUrl(link.href);
-  await waitFor(() => expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo"]));
+  await waitFor(() => expect(names()).toStrictEqual(["Foxtrot", "Bravo", "Alpha", "Delta", "Charlie", "Echo", "India"]));
   expect(names()).not.toContain("Golf");
   expect(issues()).toBeNull();
   expect(screen.getByLabelText("Order")).toHaveValue("cost");
@@ -189,4 +194,18 @@ test("the card page's role link opens search on that role, sorted by cost, and t
   expect(q.fieldFilters).toEqual([{ field: "r", op: "must", value: "ramp" }]);
   expect(eventsToParams(q, new URLSearchParams()).toString()).toBe(new URLSearchParams(link.href.slice(link.href.indexOf("?") + 1)).toString());
   void spy;
+});
+
+test("a role that defines no facts (lands) offers no fact order, and a link asking for one says so", async () => {
+  atUrl("/cards?f=r:lands&sort=cost");
+  await screen.findByRole("list", { name: "Results" });
+  expect(issues()).toHaveTextContent(/"cost".*exactly one build role that has facts/);
+  for (const k of ["repeats", "cost", "timing", "rate"]) expect(orderOptions()).not.toContain(k);
+  expect(screen.getByLabelText("Order")).not.toHaveValue("cost");
+});
+
+test("on ramp the rate order says its family in words", async () => {
+  atUrl("/cards?f=r:ramp&sort=rate");
+  await screen.findByRole("list", { name: "Results" });
+  expect(within(screen.getByLabelText("Order")).getByRole("option", { name: "Mana made per mana" })).toBeInTheDocument();
 });

@@ -16,7 +16,7 @@ import { TypeCountRow } from "./TypeCountRow.js";
 import { FieldRow } from "./FieldRow.js";
 import { sharedEventFrequency, sharedEventMembers, sharedNameIndex, sharedNameIndexVocabulary, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "../lib/partners.js";
 import { FACT_SORTS, type FactSort } from "@edh-seer/matcher/role-facts";
-import { factComparator, factSortIssue, isFactSort, roleOfFilters, roleOfQuery } from "../lib/fact-sort.js";
+import { RATE_LABEL, factComparator, factSortIssue, isFactSort, roleOfFilters, roleOfQuery } from "../lib/fact-sort.js";
 import { eventsFromParams, eventsToParams, filterKindsOf, factFilterOf, orderOf, withoutFilterKind, EFFECT_KINDS, FILTER_KINDS, NATURAL_DIR, TYPE_COUNTS, type EventQuery, type FieldFilter, type FilterKind, type SortKey, type TypeCountSort } from "../lib/facets.js";
 import { BY_WHAT_IT_IS, TIMING_UNKNOWN, effectCaption } from "../lib/effect-caption.js";
 import { isEmptyFilter } from "@edh-seer/matcher/member-facts";
@@ -1455,7 +1455,7 @@ export function CardSearch({
                         {row.sort === null && <option value="">None</option>}
                         {i > 0 && row.sort !== null && <option value="">None (drop this one)</option>}
                         {ORDER_KEYS.filter((k) => (k !== "effect" || eventQuery.produce.length > 0) && (!isFactSort(k) || k === row.sort || (factRole !== null && factSortIssue(k, factRole) === null)) && (k === row.sort || !usedKeys.includes(k))).map((k) => (
-                          <option key={k} value={k}>{ORDER_LABEL[k] ?? TYPE_COUNTS.find((c) => c.sort === k)?.label ?? k}</option>
+                          <option key={k} value={k}>{(k === "rate" && factRole !== null ? RATE_LABEL[factRole] : undefined) ?? ORDER_LABEL[k] ?? TYPE_COUNTS.find((c) => c.sort === k)?.label ?? k}</option>
                         ))}
                       </select>
                     </label>

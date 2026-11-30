@@ -115,8 +115,12 @@ export function factsOfJob(roles: readonly string[] | undefined, f: readonly (Ro
 export const ROLE_CODES: readonly string[] = [
   "ramp", "draw", "cardSelection", "impulseDraw", "targetedRemoval", "stackInteraction", "boardWipe", "burn", "stax", "protection", "tutor", "graveyardHate", "lands", "handFill",
 ];
-/** The roles that define a rate (quality.ts `YIELD`): the only ones a `rate` order is offered for. */
-export const RATE_ROLES: readonly string[] = ["ramp", "draw", "tutor", "burn"];
+/** The roles that define a rate, each with the ONE family its rate order reads: the first family of quality.ts `YIELD` (ramp: mana, not the lands it
+ *  searches for). The test pins both to `YIELD`. */
+export const RATE_FAMILY_OF: Readonly<Record<string, RateFamily>> = { ramp: "mana", draw: "cards", tutor: "search", burn: "damage" };
+export const RATE_ROLES: readonly string[] = Object.keys(RATE_FAMILY_OF);
+/** The roles that define facts at all (quality.ts `ROLES`: every role but `lands`, whose slot is a whole-slot null). The only ones any fact order is offered for. */
+export const FACT_ROLES: readonly string[] = ROLE_CODES.filter((r) => r !== "lands");
 
 /** THE FOUR ORDERS A ROLE'S FACTS GIVE (#1873), each a raw ladder and never a score. Natural ends (owner): repeats most often first,
  *  cost cheapest first, timing fastest first, rate highest per mana first. */
@@ -130,13 +134,14 @@ export function perMana(n: number | null, mana: number): number {
   return n === null ? Infinity : mana > 0 ? n / mana : n > 0 ? Infinity : 0;
 }
 
-/** WHAT A CARD IS ORDERED BY for one fact: `null` = not read (never a zero). Rate is `[ceiling per mana, floor per mana]` of the role's FIRST rate row
- *  (A role with several families, ramp's mana and search, orders on the first row the card lists, which is the best of its own family;
- *  families are never compared with each other). */
-export function factTuple(facts: RoleFacts | null, key: FactSort): number[] | null {
+/** WHAT A CARD IS ORDERED BY for one fact of `role`: `null` = not read (never a zero). Rate is `[ceiling per mana, floor per mana]` of the card's row in the
+ *  role's OWN family (`RATE_FAMILY_OF`), and only that: a card with no row in it (Cultivate under ramp has a search row and no mana row) is not read, because
+ *  rates are never compared across families. */
+export function factTuple(facts: RoleFacts | null, key: FactSort, role: string): number[] | null {
   if (!facts) return null;
   if (key !== "rate") { const v = facts[key]; return typeof v === "number" ? [v] : null; }
-  const row = facts.rate === undefined || facts.rate === NOT_READ ? undefined : facts.rate[0];
+  const family = RATE_FAMILY_OF[role];
+  const row = family === undefined || facts.rate === undefined || facts.rate === NOT_READ ? undefined : facts.rate.find((r) => r.family === family);
   if (!row) return null;
   const [floor, floorMana, ceiling, ceilingMana] = row.span;
   return [perMana(ceiling, ceilingMana), perMana(floor, floorMana)];

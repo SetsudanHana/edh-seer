@@ -119,17 +119,19 @@ test("a job's facts come off the record's roles and f; no f at all reads not rea
 });
 
 /** #1873: THE FACT ORDERS. A raw ladder, never a score; a fact that is not read sorts last in either direction. */
-import { compareFact, FACT_NATURAL_DIR, factTuple, perMana, RATE_ROLES, ROLE_CODES } from "./role-facts.js";
+import { compareFact, FACT_NATURAL_DIR, FACT_ROLES, factTuple, perMana, RATE_FAMILY_OF, RATE_ROLES, ROLE_CODES } from "./role-facts.js";
+import { ROLES, YIELD } from "./quality.js";
 
-test("ROLE_CODES is the wire order of BUILD_CATEGORIES, and RATE_ROLES are exactly the roles whose facts carry a rate slot", () => {
+test("ROLE_CODES is the wire order of BUILD_CATEGORIES; RATE_ROLES and their families are quality.ts YIELD's; FACT_ROLES are quality.ts ROLES (every role but lands)", () => {
   expect([...ROLE_CODES]).toEqual([...BUILD_CATEGORIES]);
-  const withRate = new Set<string>();
+  expect(new Set(RATE_ROLES)).toEqual(new Set(Object.keys(YIELD)));
+  for (const [role, families] of Object.entries(YIELD)) expect(RATE_FAMILY_OF[role], role).toBe(families![0]);
+  expect(new Set(FACT_ROLES)).toEqual(new Set(ROLES));
+  // and the wire agrees: a role carries a rate slot iff it is a rate role
   for (const name of Object.keys(fixtures)) {
     const d = fixtures[name as keyof typeof fixtures] as unknown as DeckCard;
-    for (const role of rolesOfCard(d)) if (roleFacts(d, role).length > 3) withRate.add(role);
+    for (const role of rolesOfCard(d)) expect(roleFacts(d, role).length > 3, `${name} ${role}`).toBe(RATE_ROLES.includes(role));
   }
-  for (const role of withRate) expect(RATE_ROLES, role).toContain(role);
-  expect([...RATE_ROLES].sort()).toEqual(["burn", "draw", "ramp", "tutor"]);
 });
 
 test("perMana: n per mana; a yield for no mana is the best there is (Infinity), nothing for nothing is 0, an open ceiling is Infinity", () => {
@@ -142,18 +144,27 @@ test("perMana: n per mana; a yield for no mana is the best there is (Infinity), 
   expect(perMana(null, 0)).toBe(Infinity);
 });
 
-test("factTuple: the role's own family (the first rate row), not read -> null", () => {
-  const facts = { repeats: 2, cost: 3, timing: 1, rate: [{ family: "mana" as const, span: [2, 2, 4, 1] as [number, number, number | null, number] }, { family: "search" as const, span: [1, 1, 1, 1] as [number, number, number | null, number] }] };
-  expect(factTuple(facts, "repeats")).toEqual([2]);
-  expect(factTuple(facts, "cost")).toEqual([3]);
-  expect(factTuple(facts, "timing")).toEqual([1]);
-  // ceiling per mana first (4/1), then floor per mana (2/2): the FIRST rate row only
-  expect(factTuple(facts, "rate")).toEqual([4, 1]);
-  expect(factTuple({ ...facts, repeats: NOT_READ }, "repeats")).toBeNull();
-  expect(factTuple({ ...facts, rate: NOT_READ }, "rate")).toBeNull();
-  expect(factTuple({ ...facts, rate: [] }, "rate")).toBeNull();
-  expect(factTuple({ repeats: 1, cost: 1, timing: 1 }, "rate")).toBeNull();
-  expect(factTuple(null, "cost")).toBeNull();
+test("factTuple: rate reads ONE family, the role's own (ramp: mana); a card with no row in it is not read, never ranked on another family's row", () => {
+  type Row = { family: "mana" | "search"; span: [number, number, number | null, number] };
+  const mana: Row = { family: "mana", span: [2, 2, 4, 1] };
+  const search: Row = { family: "search", span: [2, 3, 2, 3] };
+  const facts = { repeats: 2, cost: 3, timing: 1, rate: [search, mana] };
+  expect(factTuple(facts, "repeats", "ramp")).toEqual([2]);
+  expect(factTuple(facts, "cost", "ramp")).toEqual([3]);
+  expect(factTuple(facts, "timing", "ramp")).toEqual([1]);
+  // the mana row although the search row is listed first: ceiling per mana 4/1, floor per mana 2/2
+  expect(factTuple(facts, "rate", "ramp")).toEqual([4, 1]);
+  // a search-only ramp card (Cultivate) has no mana row: not read
+  expect(factTuple({ ...facts, rate: [search] }, "rate", "ramp")).toBeNull();
+  // tutor's own family is search
+  expect(factTuple({ ...facts, rate: [mana, search] }, "rate", "tutor")).toEqual([2 / 3, 2 / 3]);
+  expect(factTuple({ ...facts, rate: [mana] }, "rate", "draw")).toBeNull();
+  expect(factTuple({ ...facts, repeats: NOT_READ }, "repeats", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: NOT_READ }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: [] }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ repeats: 1, cost: 1, timing: 1 }, "rate", "ramp")).toBeNull();
+  expect(factTuple({ ...facts, rate: [mana] }, "rate", "targetedRemoval")).toBeNull();
+  expect(factTuple(null, "cost", "ramp")).toBeNull();
 });
 
 test("compareFact: sign turns the order round, but a null is last either way and two nulls tie", () => {
