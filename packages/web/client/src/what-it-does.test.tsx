@@ -95,7 +95,7 @@ test("each job has a role link outside its sentence: served and React agree, and
   const served = [...doc.querySelectorAll("a")].filter((a) => /cheapest first/.test(a.textContent!)).map((a) => [a.getAttribute("href"), a.textContent]);
   expect(served).toEqual([
     ["/cards?f=r:ramp&sort=cost", "More ramp cards, cheapest first"],
-    ["/cards?f=r:draw&sort=cost", "More card draw cards, cheapest first"],
+    ["/cards?f=r:draw&sort=cost", "More draw cards, cheapest first"],
   ]);
   const { container } = render(<MemoryRouter initialEntries={["/cards/mind-stone"]}><Routes><Route path="/cards/:slug" element={<CardPage load={async () => c} />} /></Routes></MemoryRouter>);
   await waitFor(() => expect(container.querySelector("h1")).not.toBeNull());
