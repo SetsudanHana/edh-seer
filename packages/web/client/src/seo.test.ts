@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { isNeverInADeck, partnerShardOf } from "@edh-seer/matcher/partner-shard";
 /** The web package, found from this file rather than from the working directory, so the test runs
  *  the same from `packages/web` and from the repository root (the root vitest config). */
 const WEB = join(import.meta.dirname, "..", "..");
@@ -205,8 +206,15 @@ test.skipIf(!existsSync(builtSitemap))("every indexable card is reachable by wal
   const missing = index.filter((e) => !e.thin).filter((e) => !reachable.has(e.slug));
   expect(missing.map((e) => e.slug).slice(0, 5)).toEqual([]);
   // And the slices hold the WHOLE index, not just the indexable part -- a thin page is still a page
-  // and a reader browsing to it is the case the search box cannot serve.
-  expect(reachable.size).toBe(index.length);
+  // and a reader browsing to it is the case the search box cannot serve. EXCEPT a card that is never
+  // in a deck (#1870: Attractions, stickers, tokens), which keeps its page but leaves the browse tree;
+  // each one left out is checked against its own shard record's type line.
+  const left = index.filter((e) => !reachable.has(e.slug));
+  for (const e of left) {
+    const shard = JSON.parse(readFileSync(join(DIST, "static", version, "partners", `${partnerShardOf(e.slug)}.json`), "utf8")) as Record<string, { typeLine?: string }>;
+    expect(isNeverInADeck(shard[e.slug]?.typeLine), `${e.slug} is left out of the browse tree`).toBe(true);
+  }
+  expect(reachable.size).toBe(index.length - left.length);
 });
 
 /** THE PRERENDER ROUTES EXIST, AND ARE NAMED WHAT CLOUDFLARE EXPECTS.
