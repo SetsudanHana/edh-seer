@@ -44,13 +44,13 @@ function factsOf(d: DeckCard, role: Role): RoleFacts | null {
   return m.get(role)!;
 }
 
-/** The most one use makes (the row's ceiling) in the role's own family; null when not read, or open ("what a deck makes of it"). */
-function amountOf(f: RoleFacts | null, role: string): number | null {
+/** The least and the most one use makes (the row's floor and ceiling) in the role's own family; null when not read, or open ("what a deck makes of it"). */
+function amountOf(f: RoleFacts | null, role: string): { floor: number; ceiling: number } | null {
   const family = RATE_FAMILY_OF[role];
   if (!f || family === undefined || f.rate === undefined || f.rate === NOT_READ) return null;
   const row = f.rate.find((r) => r.family === family);
-  const ceiling = row?.span[2];
-  return typeof ceiling === "number" ? ceiling : null;
+  const floor = row?.span[0], ceiling = row?.span[2];
+  return typeof floor === "number" && typeof ceiling === "number" ? { floor, ceiling } : null;
 }
 
 /** The job chips of one pair: `seed` is the page's card (the cut), `cand` the listed one (the add, as `sameJob` reads the add). */
@@ -66,9 +66,14 @@ export function jobChips(seed: DeckCard, cand: DeckCard, existing: readonly Chip
       const label = REPEATS_CHIP[b.repeats];
       if (label !== undefined && !has(label)) out.push({ dim: "job", label });
     }
-    const x = amountOf(a, role), y = amountOf(b, role);
+    const ax = amountOf(a, role), ay = amountOf(b, role);
     const w = AMOUNT_WORDS[RATE_FAMILY_OF[role] ?? ""];
-    if (x !== null && y !== null && x !== y && w && Number.isInteger(x) && Number.isInteger(y)) {
+    // Chip the ceilings only when the floors move the same way (or hold): a span that overlaps the
+    // seed's ("finds 0-2" against "finds 1", Increasing Ambition's 2 is its flashback mode) is no
+    // "more" a player can rely on, so it gets no chip.
+    const x = ax?.ceiling, y = ay?.ceiling;
+    const dominates = ax && ay && ((ay.ceiling > ax.ceiling && ay.floor >= ax.floor) || (ay.ceiling < ax.ceiling && ay.floor <= ax.floor));
+    if (dominates && x !== undefined && y !== undefined && w && Number.isInteger(x) && Number.isInteger(y)) {
       const n = Math.abs(y - x);
       const noun = n === 1 ? w.one : w.many;
       const label = `${w.head}${n} ${y > x ? "more" : w.fewer} ${noun}`;

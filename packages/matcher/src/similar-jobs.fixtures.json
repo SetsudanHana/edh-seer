@@ -1,130 +1,178 @@
 {
- "Sol Ring": {
+ "Aeolipile": {
   "card": {
-   "_id": "6ad8011d-3471-4369-9d68-b264cc027487",
-   "name": "Sol Ring",
-   "typeLine": "Artifact",
-   "oracleText": "{T}: Add {C}{C}.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 1,
+   "_id": "0897adea-2759-40e8-a05a-c722473e1cf3",
    "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
-   "manaCost": "{1}",
-   "producedMana": [
-    "C"
-   ],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
    "layout": "normal",
-   "gameChanger": false
+   "manaCost": "{2}",
+   "manaValue": 2,
+   "name": "Aeolipile",
+   "oracleText": "{1}, {T}, Sacrifice this artifact: It deals 2 damage to any target.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": []
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
   },
   "tags": {
-   "_id": "6a736ac8f6eb344af1221c32",
-   "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 1,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
+   "_id": "6aa131cb22a4c97a52ec57ac",
    "abilities": [
     {
-     "kind": "activated",
+     "amount": "1",
+     "clause": 1,
+     "cost": "{1}, {T}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
-      "kind": "mana-generation",
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "once",
+     "targets": [
+      {}
+     ]
+    },
+    {
+     "amount": "2",
+     "clause": 1,
+     "cost": "{1}, {T}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "damage",
       "subject": {
        "control": "any",
+       "scope": "target",
        "token": null
       }
      },
-     "cost": "{T}",
-     "amount": "2",
-     "clause": 1,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "non-combat-damage"
+      },
+      {
+       "conditional": true,
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
      "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
       "tap": true
-     }
+     },
+     "repeats": "once",
+     "targets": [
+      {}
+     ]
     }
    ],
-   "manaLines": [
-    {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 0,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
-     "colours": [],
-     "colourless": 2,
-     "anyColour": null,
-     "amount": {
-      "fixed": 2,
-      "scales": null
-     },
-     "unread": false,
-     "net": 2,
-     "gate": null,
-     "restriction": null,
-     "timing": "now",
-     "producesToken": null,
-     "trigger": null
-    }
-   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
    "deriveVersion": 611,
-   "normalizeVersion": 12,
-   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97",
-   "clauseSource": "grammar"
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "0897adea-2759-40e8-a05a-c722473e1cf3",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "d168ecae44364fa27f81fb85f8f9a1c767f0f32dc3bb6b993ee46f6c07b7d850"
   }
  },
  "Arcane Signet": {
   "card": {
    "_id": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
-   "name": "Arcane Signet",
-   "typeLine": "Artifact",
-   "oracleText": "{T}: Add one mana of any color in your commander's color identity.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 2,
    "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
    "manaCost": "{2}",
+   "manaValue": 2,
+   "name": "Arcane Signet",
+   "oracleText": "{T}: Add one mana of any color in your commander's color identity.",
+   "power": null,
    "producedMana": [
     "B",
     "G",
@@ -132,111 +180,614 @@
     "U",
     "W"
    ],
-   "layout": "normal",
-   "gameChanger": false
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
   },
   "tags": {
    "_id": "6a736ac8f6eb344af1221e16",
-   "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 2,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
    "abilities": [
     {
-     "kind": "activated",
+     "amount": "1",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": "mana-generation",
       "subject": {
+       "commander": true,
        "control": "you",
-       "token": null,
-       "commander": true
+       "token": null
       }
      },
-     "cost": "{T}",
-     "amount": "1",
-     "clause": 1,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
+     "kind": "activated",
      "payment": {
       "tap": true
-     }
+     },
+     "repeats": "per-cycle"
     }
    ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
    "manaLines": [
     {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 0,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
-     "colours": [],
-     "colourless": 0,
-     "anyColour": "identity",
      "amount": {
       "fixed": 1,
       "scales": null
      },
-     "unread": false,
-     "net": 1,
+     "anyColour": "identity",
+     "colourless": 0,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
      "gate": null,
-     "restriction": null,
-     "timing": "now",
+     "net": 1,
      "producesToken": null,
-     "trigger": null
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
     }
    ],
-   "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 12,
-   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a",
-   "clauseSource": "grammar"
+   "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a"
+  }
+ },
+ "Blasting Station": {
+  "card": {
+   "_id": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}",
+   "manaValue": 3,
+   "name": "Blasting Station",
+   "oracleText": "{T}, Sacrifice a creature: This artifact deals 1 damage to any target.\nWhenever a creature enters, you may untap this artifact.",
+   "power": null,
+   "tags": {
+    "cares": [
+     "creature-etb",
+     "sacrifice-fodder"
+    ],
+    "produces": [
+     "sacrifice-event"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221ed2",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {}
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "non-combat-damage"
+      },
+      {
+       "conditional": true,
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {}
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "self": true,
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "aa48e14e7b8e1a1088ba9461e805e19d5eabfb3742f2aed07e56ba8e300e0b8f"
+  }
+ },
+ "Demonic Tutor": {
+  "card": {
+   "_id": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": true,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{B}",
+   "manaValue": 2,
+   "name": "Demonic Tutor",
+   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": [
+     "cast:sorcery"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221d86",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "search"
+      }
+     ],
+     "kind": "on-cast",
+     "librarySearch": "yours",
+     "repeats": "once",
+     "toZone": "hand"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "shuffle"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca"
+  }
+ },
+ "Diabolic Tutor": {
+  "card": {
+   "_id": "14589b6b-1814-46f9-a364-83cc15dacac2",
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{B}{B}",
+   "manaValue": 4,
+   "name": "Diabolic Tutor",
+   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": [
+     "cast:sorcery"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af1941cee",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "search"
+      }
+     ],
+     "kind": "on-cast",
+     "librarySearch": "yours",
+     "repeats": "once",
+     "toZone": "hand"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "shuffle"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "14589b6b-1814-46f9-a364-83cc15dacac2",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca"
+  }
+ },
+ "Divination": {
+  "card": {
+   "_id": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Divination",
+   "oracleText": "Draw two cards.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": [
+     "card-draw",
+     "cast:sorcery"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af19361f8",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "17355689cbade1387b1d3c84bcd13db182eedbde9a26c911519c0b4ccae4bb58"
   }
  },
  "Gilded Lotus": {
   "card": {
    "_id": "9a02a9a7-39d9-4763-85d3-747a0540b60b",
-   "name": "Gilded Lotus",
-   "typeLine": "Artifact",
-   "oracleText": "{T}: Add three mana of any one color.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 5,
    "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
    "manaCost": "{5}",
+   "manaValue": 5,
+   "name": "Gilded Lotus",
+   "oracleText": "{T}: Add three mana of any one color.",
+   "power": null,
    "producedMana": [
     "B",
     "G",
@@ -244,32 +795,26 @@
     "U",
     "W"
    ],
-   "layout": "normal",
-   "gameChanger": false
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
   },
   "tags": {
    "_id": "6a932a52f6eb344af193a60c",
-   "oracleId": "9a02a9a7-39d9-4763-85d3-747a0540b60b",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 5,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
    "abilities": [
     {
-     "kind": "activated",
+     "amount": "3",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 3,
+      "floor": 3
+     },
      "effect": {
       "kind": "mana-generation",
       "subject": {
@@ -277,197 +822,37 @@
        "token": null
       }
      },
-     "cost": "{T}",
-     "amount": "3",
-     "clause": 1,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 3,
-      "ceiling": 3
-     },
+     "kind": "activated",
      "payment": {
       "tap": true
-     }
+     },
+     "repeats": "per-cycle"
     }
    ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
    "manaLines": [
     {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 0,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
-     "colours": [
-      "W",
-      "U",
-      "B",
-      "R",
-      "G"
-     ],
-     "colourless": 0,
-     "anyColour": "any",
      "amount": {
       "fixed": 3,
       "scales": null
      },
-     "unread": false,
-     "net": 3,
-     "gate": null,
-     "restriction": null,
-     "timing": "now",
-     "producesToken": null,
-     "trigger": null
-    }
-   ],
-   "deriveVersion": 611,
-   "normalizeVersion": 14,
-   "segmentHash": "bdde0b3c12a562468a9772cb1d01ed52a646e43c96f8f4940f0214e4961f52ad",
-   "clauseSource": "grammar"
-  }
- },
- "Khalni Gem": {
-  "card": {
-   "_id": "b0a96e47-91da-43ee-93dd-f866721029c6",
-   "name": "Khalni Gem",
-   "typeLine": "Artifact",
-   "oracleText": "When this artifact enters, return two lands you control to their owner's hand.\n{T}: Add two mana of any one color.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 4,
-   "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
-   "manaCost": "{4}",
-   "producedMana": [
-    "B",
-    "G",
-    "R",
-    "U",
-    "W"
-   ],
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a932a50f6eb344af1938018",
-   "oracleId": "b0a96e47-91da-43ee-93dd-f866721029c6",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 4,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "triggered",
-     "effect": {
-      "kind": "bounce",
-      "subject": {
-       "control": "you",
-       "token": null,
-       "type": "land",
-       "scope": "all",
-       "zone": "battlefield"
-      }
-     },
-     "trigger": {
-      "verbs": [
-       "enters"
-      ],
-      "subject": {
-       "control": "you",
-       "token": null,
-       "type": "artifact",
-       "self": true
-      }
-     },
-     "amount": "2",
-     "emits": [
-      {
-       "verb": "leaves",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "selection": "counted",
-        "type": "land",
-        "scope": "all",
-        "fromZone": "battlefield"
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     }
-    },
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": "mana-generation",
-      "subject": {
-       "control": "any",
-       "token": null
-      }
-     },
-     "cost": "{T}",
-     "amount": "2",
-     "clause": 2,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     },
-     "payment": {
-      "tap": true
-     }
-    }
-   ],
-   "manaLines": [
-    {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 0,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
+     "anyColour": "any",
+     "colourless": 0,
      "colours": [
       "W",
       "U",
@@ -475,46 +860,138 @@
       "R",
       "G"
      ],
-     "colourless": 0,
-     "anyColour": "any",
-     "amount": {
-      "fixed": 2,
-      "scales": null
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
      },
-     "unread": false,
-     "net": 2,
+     "face": 0,
      "gate": null,
-     "restriction": null,
-     "timing": "now",
+     "net": 3,
      "producesToken": null,
-     "trigger": null
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
     }
    ],
-   "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 14,
-   "segmentHash": "a8a3cc2a858ef656cc69b894014393240e8d710dcbd9cd1fe0ca1a60b0fe7703",
-   "clauseSource": "grammar"
+   "oracleId": "9a02a9a7-39d9-4763-85d3-747a0540b60b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "bdde0b3c12a562468a9772cb1d01ed52a646e43c96f8f4940f0214e4961f52ad"
+  }
+ },
+ "Harmonize": {
+  "card": {
+   "_id": "7eff84f1-f772-497a-b350-bbc93d0230f7",
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{G}{G}",
+   "manaValue": 4,
+   "name": "Harmonize",
+   "oracleText": "Draw three cards.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": [
+     "card-draw",
+     "cast:sorcery"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222367",
+   "abilities": [
+    {
+     "amount": "3",
+     "clause": 1,
+     "count": {
+      "ceiling": 3,
+      "floor": 3
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "7eff84f1-f772-497a-b350-bbc93d0230f7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "19f35dceeb2fec2460d1e8ce6bb0c6495cd053b1270eb2179156031d44ca353d"
   }
  },
  "Implements of Sacrifice": {
   "card": {
    "_id": "74558981-4226-4961-be33-0af867d0bdf2",
-   "name": "Implements of Sacrifice",
-   "typeLine": "Artifact",
-   "oracleText": "{1}, {T}, Sacrifice this artifact: Add two mana of any one color.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 2,
    "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
    "manaCost": "{2}",
+   "manaValue": 2,
+   "name": "Implements of Sacrifice",
+   "oracleText": "{1}, {T}, Sacrifice this artifact: Add two mana of any one color.",
+   "power": null,
    "producedMana": [
     "B",
     "G",
@@ -522,68 +999,55 @@
     "U",
     "W"
    ],
-   "layout": "normal",
-   "gameChanger": false
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
   },
   "tags": {
    "_id": "6aa131c522a4c97a52ebf066",
-   "oracleId": "74558981-4226-4961-be33-0af867d0bdf2",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 2,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
    "abilities": [
     {
-     "kind": "activated",
+     "amount": "1",
+     "claimsNothing": "mana-rider",
+     "clause": 1,
+     "cost": "{1}, {T}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": ""
      },
-     "cost": "{1}, {T}, Sacrifice this artifact",
-     "amount": "1",
      "emits": [
       {
-       "verb": "sacrifice",
+       "instantSpeed": true,
        "subject": {
         "control": "you",
+        "self": true,
         "token": null,
-        "type": "artifact",
-        "self": true
+        "type": "artifact"
        },
-       "instantSpeed": true
+       "verb": "sacrifice"
       },
       {
-       "verb": "dies",
+       "instantSpeed": true,
        "subject": {
         "control": "you",
+        "self": true,
         "token": null,
-        "type": "artifact",
-        "self": true
+        "type": "artifact"
        },
-       "instantSpeed": true
+       "verb": "dies"
       }
      ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
+     "kind": "activated",
      "payment": {
       "mana": "{1}",
-      "tap": true,
       "sacrifice": [
        {
         "amount": "1",
@@ -591,12 +1055,19 @@
          "self": true
         }
        }
-      ]
+      ],
+      "tap": true
      },
-     "claimsNothing": "mana-rider"
+     "repeats": "once"
     },
     {
-     "kind": "activated",
+     "amount": "2",
+     "clause": 1,
+     "cost": "{1}, {T}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
      "effect": {
       "kind": "mana-generation",
       "subject": {
@@ -604,17 +1075,9 @@
        "token": null
       }
      },
-     "cost": "{1}, {T}, Sacrifice this artifact",
-     "amount": "2",
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     },
+     "kind": "activated",
      "payment": {
       "mana": "{1}",
-      "tap": true,
       "sacrifice": [
        {
         "amount": "1",
@@ -622,177 +1085,37 @@
          "self": true
         }
        }
-      ]
-     }
+      ],
+      "tap": true
+     },
+     "repeats": "once"
     }
    ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "isOneShot": true,
    "manaLines": [
     {
-     "face": 0,
-     "source": "activated",
-     "repeats": "once",
-     "cost": {
-      "mana": 1,
-      "tap": true,
-      "sacrificeSelf": true,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
-     "colours": [
-      "W",
-      "U",
-      "B",
-      "R",
-      "G"
-     ],
-     "colourless": 0,
-     "anyColour": "any",
      "amount": {
       "fixed": 2,
       "scales": null
      },
-     "unread": false,
-     "net": 1,
-     "gate": null,
-     "restriction": null,
-     "timing": "now",
-     "producesToken": null,
-     "trigger": null
-    }
-   ],
-   "isOneShot": true,
-   "deriveVersion": 611,
-   "normalizeVersion": 19,
-   "segmentHash": "8d66926335809c36f57b281afe78b3924b4aa02a6a374d4e0d1830f6906c5a4e",
-   "clauseSource": "grammar"
-  }
- },
- "Standing Stones": {
-  "card": {
-   "_id": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
-   "name": "Standing Stones",
-   "typeLine": "Artifact",
-   "oracleText": "{1}, {T}, Pay 1 life: Add one mana of any color.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 3,
-   "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
-   "manaCost": "{3}",
-   "producedMana": [
-    "B",
-    "G",
-    "R",
-    "U",
-    "W"
-   ],
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6aa131cb22a4c97a52ec5038",
-   "oracleId": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 3,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": ""
-     },
-     "cost": "{1}, {T}, Pay 1 life",
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "lose-life",
-       "subject": {
-        "control": "you",
-        "token": null
-       },
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
-     "payment": {
-      "mana": "{1}",
-      "tap": true,
-      "life": "1"
-     },
-     "claimsNothing": "mana-rider"
-    },
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": "mana-generation",
-      "subject": {
-       "control": "any",
-       "token": null
-      }
-     },
-     "cost": "{1}, {T}, Pay 1 life",
-     "amount": "1",
-     "clause": 1,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
-     "payment": {
-      "mana": "{1}",
-      "tap": true,
-      "life": "1"
-     }
-    }
-   ],
-   "manaLines": [
-    {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 1,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 1,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
-     },
+     "anyColour": "any",
+     "colourless": 0,
      "colours": [
       "W",
       "U",
@@ -800,48 +1123,356 @@
       "R",
       "G"
      ],
-     "colourless": 0,
-     "anyColour": "any",
-     "amount": {
-      "fixed": 1,
-      "scales": null
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 1,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": true,
+      "tap": true,
+      "tapOther": false
      },
-     "unread": false,
-     "net": 0,
+     "face": 0,
      "gate": null,
-     "restriction": null,
-     "timing": "now",
+     "net": 1,
      "producesToken": null,
-     "trigger": null
+     "repeats": "once",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
     }
    ],
-   "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 19,
-   "segmentHash": "352abecda02ead56d742247c822f91efa981255cd3c27abf17852edaf981acc5",
-   "clauseSource": "grammar"
+   "oracleId": "74558981-4226-4961-be33-0af867d0bdf2",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "8d66926335809c36f57b281afe78b3924b4aa02a6a374d4e0d1830f6906c5a4e"
+  }
+ },
+ "Increasing Ambition": {
+  "card": {
+   "_id": "09027657-bc9a-4702-88c1-e5b3534ad188",
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaCost": "{4}{B}",
+   "manaValue": 5,
+   "name": "Increasing Ambition",
+   "oracleText": "Search your library for a card and put that card into your hand. If this spell was cast from a graveyard, instead search your library for two cards and put those cards into your hand. Then shuffle.\nFlashback {7}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "power": null,
+   "tags": {
+    "cares": [
+     "graveyard"
+    ],
+    "produces": [
+     "cast:sorcery"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af1939eb0",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "search"
+      }
+     ],
+     "kind": "on-cast",
+     "librarySearch": "yours",
+     "repeats": "once",
+     "toZone": "hand"
+    },
+    {
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "search"
+      }
+     ],
+     "kind": "on-cast",
+     "librarySearch": "yours",
+     "repeats": "once",
+     "toZone": "hand"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "shuffle"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [
+     "flashback"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "09027657-bc9a-4702-88c1-e5b3534ad188",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "bd4ce461c63645fd27767dab008363d8bdfc88c7400278eb7ef3d288993a7d75"
+  }
+ },
+ "Khalni Gem": {
+  "card": {
+   "_id": "b0a96e47-91da-43ee-93dd-f866721029c6",
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}",
+   "manaValue": 4,
+   "name": "Khalni Gem",
+   "oracleText": "When this artifact enters, return two lands you control to their owner's hand.\n{T}: Add two mana of any one color.",
+   "power": null,
+   "producedMana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a932a50f6eb344af1938018",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "land",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "battlefield",
+        "scope": "all",
+        "selection": "counted",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "artifact"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "2",
+     "clause": 2,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "anyColour": "any",
+     "colourless": 0,
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 2,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "b0a96e47-91da-43ee-93dd-f866721029c6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a8a3cc2a858ef656cc69b894014393240e8d710dcbd9cd1fe0ca1a60b0fe7703"
   }
  },
  "Mana Geode": {
   "card": {
    "_id": "0844f4e6-2b98-4d09-a5c5-92f0a3b6a517",
-   "name": "Mana Geode",
-   "typeLine": "Artifact",
-   "oracleText": "When this artifact enters, scry 1.\n{T}: Add one mana of any color.",
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
    "keywords": [
     "Scry"
    ],
-   "colors": [],
-   "manaValue": 3,
-   "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "mana"
-    ],
-    "cares": []
-   },
+   "layout": "normal",
    "manaCost": "{3}",
+   "manaValue": 3,
+   "name": "Mana Geode",
+   "oracleText": "When this artifact enters, scry 1.\n{T}: Add one mana of any color.",
+   "power": null,
    "producedMana": [
     "B",
     "G",
@@ -849,34 +1480,25 @@
     "U",
     "W"
    ],
-   "layout": "normal",
-   "gameChanger": false
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
   },
   "tags": {
    "_id": "6a932a57f6eb344af194044a",
-   "oracleId": "0844f4e6-2b98-4d09-a5c5-92f0a3b6a517",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 3,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": [
-     "scry"
-    ]
-   },
    "abilities": [
     {
-     "kind": "triggered",
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": "scry",
       "subject": {
@@ -884,36 +1506,37 @@
        "token": null
       }
      },
-     "trigger": {
-      "verbs": [
-       "enters"
-      ],
-      "subject": {
-       "control": "you",
-       "token": null,
-       "type": "artifact",
-       "self": true
-      }
-     },
-     "amount": "1",
      "emits": [
       {
-       "verb": "scry",
        "subject": {
         "control": "you",
         "token": null
-       }
+       },
+       "verb": "scry"
       }
      ],
-     "clause": 1,
+     "kind": "triggered",
      "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "artifact"
+      },
+      "verbs": [
+       "enters"
+      ]
      }
     },
     {
-     "kind": "activated",
+     "amount": "1",
+     "clause": 2,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": "mana-generation",
       "subject": {
@@ -921,36 +1544,39 @@
        "token": null
       }
      },
-     "cost": "{T}",
-     "amount": "1",
-     "clause": 2,
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
+     "kind": "activated",
      "payment": {
       "tap": true
-     }
+     },
+     "repeats": "per-cycle"
     }
    ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [],
+    "identity": [],
+    "keywords": [
+     "scry"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
    "manaLines": [
     {
-     "face": 0,
-     "source": "activated",
-     "repeats": "per-cycle",
-     "cost": {
-      "mana": 0,
-      "tap": true,
-      "sacrificeSelf": false,
-      "sacrificeOther": false,
-      "life": 0,
-      "counters": null,
-      "tapOther": false,
-      "loyalty": null,
-      "consumes": [],
-      "other": []
+     "amount": {
+      "fixed": 1,
+      "scales": null
      },
+     "anyColour": "any",
+     "colourless": 0,
      "colours": [
       "W",
       "U",
@@ -958,251 +1584,76 @@
       "R",
       "G"
      ],
-     "colourless": 0,
-     "anyColour": "any",
-     "amount": {
-      "fixed": 1,
-      "scales": null
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
      },
-     "unread": false,
-     "net": 1,
+     "face": 0,
      "gate": null,
-     "restriction": null,
-     "timing": "now",
+     "net": 1,
      "producesToken": null,
-     "trigger": null
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
     }
    ],
-   "deriveVersion": 611,
-   "normalizeVersion": 14,
-   "segmentHash": "8c545505620a636242362748c70dda7a4cba43591ba09ecd209d5f130a0147a5",
-   "clauseSource": "grammar"
-  }
- },
- "Divination": {
-  "card": {
-   "_id": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
-   "name": "Divination",
-   "typeLine": "Sorcery",
-   "oracleText": "Draw two cards.",
-   "keywords": [],
-   "colors": [
-    "U"
-   ],
-   "manaValue": 3,
-   "colorIdentity": [
-    "U"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "card-draw",
-     "cast:sorcery"
-    ],
-    "cares": []
-   },
-   "manaCost": "{2}{U}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a932a4ef6eb344af19361f8",
-   "oracleId": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
-   "schemaVersion": 1,
-   "promptVersion": 0,
    "model": "derived",
-   "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "U"
-    ],
-    "identity": [
-     "U"
-    ],
-    "cmc": 3,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "draw-card",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "2",
-     "emits": [
-      {
-       "verb": "draw",
-       "subject": {
-        "control": "you",
-        "token": null
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     }
-    }
-   ],
-   "deriveVersion": 611,
    "normalizeVersion": 14,
-   "segmentHash": "17355689cbade1387b1d3c84bcd13db182eedbde9a26c911519c0b4ccae4bb58",
-   "clauseSource": "grammar"
-  }
- },
- "Harmonize": {
-  "card": {
-   "_id": "7eff84f1-f772-497a-b350-bbc93d0230f7",
-   "name": "Harmonize",
-   "typeLine": "Sorcery",
-   "oracleText": "Draw three cards.",
-   "keywords": [],
-   "colors": [
-    "G"
-   ],
-   "manaValue": 4,
-   "colorIdentity": [
-    "G"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "card-draw",
-     "cast:sorcery"
-    ],
-    "cares": []
-   },
-   "manaCost": "{2}{G}{G}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a736ac9f6eb344af1222367",
-   "oracleId": "7eff84f1-f772-497a-b350-bbc93d0230f7",
-   "schemaVersion": 1,
+   "oracleId": "0844f4e6-2b98-4d09-a5c5-92f0a3b6a517",
    "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "G"
-    ],
-    "identity": [
-     "G"
-    ],
-    "cmc": 4,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "draw-card",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "3",
-     "emits": [
-      {
-       "verb": "draw",
-       "subject": {
-        "control": "you",
-        "token": null
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 3,
-      "ceiling": 3
-     }
-    }
-   ],
-   "deriveVersion": 611,
-   "normalizeVersion": 12,
-   "segmentHash": "19f35dceeb2fec2460d1e8ce6bb0c6495cd053b1270eb2179156031d44ca353d",
-   "clauseSource": "grammar"
+   "schemaVersion": 1,
+   "segmentHash": "8c545505620a636242362748c70dda7a4cba43591ba09ecd209d5f130a0147a5"
   }
  },
  "Night's Whisper": {
   "card": {
    "_id": "7ffae8f8-3006-4969-a339-6d30678f87ea",
-   "name": "Night's Whisper",
-   "typeLine": "Sorcery",
-   "oracleText": "You draw two cards and lose 2 life.",
-   "keywords": [],
-   "colors": [
-    "B"
-   ],
-   "manaValue": 2,
    "colorIdentity": [
     "B"
    ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{B}",
+   "manaValue": 2,
+   "name": "Night's Whisper",
+   "oracleText": "You draw two cards and lose 2 life.",
    "power": null,
-   "toughness": null,
    "tags": {
+    "cares": [],
     "produces": [
      "card-draw",
      "cast:sorcery"
-    ],
-    "cares": []
+    ]
    },
-   "manaCost": "{1}{B}",
-   "layout": "normal",
-   "gameChanger": false
+   "toughness": null,
+   "typeLine": "Sorcery"
   },
   "tags": {
    "_id": "6a932a52f6eb344af1939a28",
-   "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "B"
-    ],
-    "identity": [
-     "B"
-    ],
-    "cmc": 2,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
    "abilities": [
     {
-     "kind": "on-cast",
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
      "effect": {
       "kind": "draw-card",
       "subject": {
@@ -1210,860 +1661,575 @@
        "token": null
       }
      },
-     "amount": "2",
      "emits": [
       {
-       "verb": "draw",
        "subject": {
         "control": "you",
         "token": null
-       }
+       },
+       "verb": "draw"
       }
      ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     }
+     "kind": "on-cast",
+     "repeats": "once"
     },
     {
-     "kind": "on-cast",
+     "amount": "2",
+     "clause": 1,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
      "effect": {
       "kind": ""
      },
-     "amount": "2",
      "emits": [
       {
-       "verb": "lose-life",
        "subject": {
         "control": "you",
         "token": null
-       }
+       },
+       "verb": "lose-life"
       }
      ],
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     }
+     "kind": "on-cast",
+     "repeats": "once"
     }
    ],
-   "deriveVersion": 611,
-   "normalizeVersion": 14,
-   "segmentHash": "e31cd9bf32c2a941ae6703c062958b11e67350b2be67777eaed93e4316a01f92",
-   "clauseSource": "grammar"
-  }
- },
- "Demonic Tutor": {
-  "card": {
-   "_id": "82004860-e589-4e38-8d61-8c0210e4ea39",
-   "name": "Demonic Tutor",
-   "typeLine": "Sorcery",
-   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
-   "keywords": [],
-   "colors": [
-    "B"
-   ],
-   "manaValue": 2,
-   "colorIdentity": [
-    "B"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "cast:sorcery"
-    ],
-    "cares": []
-   },
-   "manaCost": "{1}{B}",
-   "layout": "normal",
-   "gameChanger": true
-  },
-  "tags": {
-   "_id": "6a736ac8f6eb344af1221d86",
-   "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
    "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "B"
-    ],
-    "identity": [
-     "B"
-    ],
     "cmc": 2,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "search",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "search",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "fromZone": "library"
-       }
-      }
-     ],
-     "librarySearch": "yours",
-     "toZone": "hand",
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": ""
-     },
-     "emits": [
-      {
-       "verb": "shuffle",
-       "subject": {
-        "control": "you",
-        "token": null
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once"
-    }
-   ],
-   "deriveVersion": 611,
-   "normalizeVersion": 12,
-   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
-   "clauseSource": "grammar"
-  }
- },
- "Diabolic Tutor": {
-  "card": {
-   "_id": "14589b6b-1814-46f9-a364-83cc15dacac2",
-   "name": "Diabolic Tutor",
-   "typeLine": "Sorcery",
-   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
-   "keywords": [],
-   "colors": [
-    "B"
-   ],
-   "manaValue": 4,
-   "colorIdentity": [
-    "B"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "cast:sorcery"
-    ],
-    "cares": []
-   },
-   "manaCost": "{2}{B}{B}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a932a59f6eb344af1941cee",
-   "oracleId": "14589b6b-1814-46f9-a364-83cc15dacac2",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
     "colors": [
      "B"
     ],
     "identity": [
      "B"
     ],
-    "cmc": 4,
+    "keywords": [],
+    "layout": "normal",
     "power": null,
-    "toughness": null,
+    "subtypes": [],
     "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "search",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "search",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "fromZone": "library"
-       }
-      }
-     ],
-     "librarySearch": "yours",
-     "toZone": "hand",
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": ""
-     },
-     "emits": [
-      {
-       "verb": "shuffle",
-       "subject": {
-        "control": "you",
-        "token": null
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once"
-    }
-   ],
-   "deriveVersion": 611,
-   "normalizeVersion": 14,
-   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
-   "clauseSource": "grammar"
-  }
- },
- "Increasing Ambition": {
-  "card": {
-   "_id": "09027657-bc9a-4702-88c1-e5b3534ad188",
-   "name": "Increasing Ambition",
-   "typeLine": "Sorcery",
-   "oracleText": "Search your library for a card and put that card into your hand. If this spell was cast from a graveyard, instead search your library for two cards and put those cards into your hand. Then shuffle.\nFlashback {7}{B} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
-   "keywords": [
-    "Flashback"
-   ],
-   "colors": [
-    "B"
-   ],
-   "manaValue": 5,
-   "colorIdentity": [
-    "B"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "cast:sorcery"
-    ],
-    "cares": [
-     "graveyard"
+    "toughness": null,
+    "types": [
+     "sorcery"
     ]
    },
-   "manaCost": "{4}{B}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a932a52f6eb344af1939eb0",
-   "oracleId": "09027657-bc9a-4702-88c1-e5b3534ad188",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "sorcery"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "B"
-    ],
-    "identity": [
-     "B"
-    ],
-    "cmc": 5,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": [
-     "flashback"
-    ]
-   },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "search",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "search",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "fromZone": "library"
-       }
-      }
-     ],
-     "librarySearch": "yours",
-     "toZone": "hand",
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "search",
-      "subject": {
-       "control": "you",
-       "token": null
-      }
-     },
-     "amount": "2",
-     "emits": [
-      {
-       "verb": "search",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "fromZone": "library"
-       }
-      }
-     ],
-     "librarySearch": "yours",
-     "toZone": "hand",
-     "clause": 1,
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": ""
-     },
-     "emits": [
-      {
-       "verb": "shuffle",
-       "subject": {
-        "control": "you",
-        "token": null
-       }
-      }
-     ],
-     "clause": 1,
-     "repeats": "once"
-    }
-   ],
+   "clauseSource": "grammar",
    "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 14,
-   "segmentHash": "bd4ce461c63645fd27767dab008363d8bdfc88c7400278eb7ef3d288993a7d75",
-   "clauseSource": "grammar"
+   "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "e31cd9bf32c2a941ae6703c062958b11e67350b2be67777eaed93e4316a01f92"
   }
  },
- "Aeolipile": {
+ "Path to Exile": {
   "card": {
-   "_id": "0897adea-2759-40e8-a05a-c722473e1cf3",
-   "name": "Aeolipile",
-   "typeLine": "Artifact",
-   "oracleText": "{1}, {T}, Sacrifice this artifact: It deals 2 damage to any target.",
+   "_id": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
    "keywords": [],
-   "colors": [],
-   "manaValue": 2,
-   "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [],
-    "cares": []
-   },
-   "manaCost": "{2}",
    "layout": "normal",
-   "gameChanger": false
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Path to Exile",
+   "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
+   "power": null,
+   "tags": {
+    "cares": [],
+    "produces": [
+     "removal",
+     "cast:instant"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Instant"
   },
   "tags": {
-   "_id": "6aa131cb22a4c97a52ec57ac",
-   "oracleId": "0897adea-2759-40e8-a05a-c722473e1cf3",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 2,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
+   "_id": "6a736ac9f6eb344af1222186",
    "abilities": [
     {
-     "kind": "activated",
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": ""
      },
-     "cost": "{1}, {T}, Sacrifice this artifact",
-     "amount": "1",
      "emits": [
       {
-       "verb": "sacrifice",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "type": "artifact",
-        "self": true
-       },
-       "instantSpeed": true
-      },
-      {
-       "verb": "dies",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "type": "artifact",
-        "self": true
-       },
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "targets": [
-      {}
-     ],
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
-     "payment": {
-      "mana": "{1}",
-      "tap": true,
-      "sacrifice": [
-       {
-        "amount": "1",
-        "subject": {
-         "self": true
-        }
-       }
-      ]
-     }
-    },
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": "damage",
-      "subject": {
-       "control": "any",
-       "token": null,
-       "scope": "target"
-      }
-     },
-     "cost": "{1}, {T}, Sacrifice this artifact",
-     "amount": "2",
-     "emits": [
-      {
-       "verb": "non-combat-damage",
-       "subject": {
-        "control": "any",
-        "token": null,
-        "scope": "target"
-       },
-       "dealer": {
-        "control": "you",
-        "token": null
-       },
-       "instantSpeed": true
-      },
-      {
-       "verb": "dies",
+       "instantSpeed": true,
        "subject": {
         "control": "opp",
-        "token": null,
+        "fromZone": "battlefield",
         "scope": "target",
-        "type": "creature"
-       },
-       "conditional": true,
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "targets": [
-      {}
-     ],
-     "repeats": "once",
-     "count": {
-      "floor": 2,
-      "ceiling": 2
-     },
-     "payment": {
-      "mana": "{1}",
-      "tap": true,
-      "sacrifice": [
-       {
-        "amount": "1",
-        "subject": {
-         "self": true
-        }
-       }
-      ]
-     }
-    }
-   ],
-   "deriveVersion": 611,
-   "normalizeVersion": 19,
-   "segmentHash": "d168ecae44364fa27f81fb85f8f9a1c767f0f32dc3bb6b993ee46f6c07b7d850",
-   "clauseSource": "grammar"
-  }
- },
- "Blasting Station": {
-  "card": {
-   "_id": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
-   "name": "Blasting Station",
-   "typeLine": "Artifact",
-   "oracleText": "{T}, Sacrifice a creature: This artifact deals 1 damage to any target.\nWhenever a creature enters, you may untap this artifact.",
-   "keywords": [],
-   "colors": [],
-   "manaValue": 3,
-   "colorIdentity": [],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "sacrifice-event"
-    ],
-    "cares": [
-     "creature-etb",
-     "sacrifice-fodder"
-    ]
-   },
-   "manaCost": "{3}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a736ac8f6eb344af1221ed2",
-   "oracleId": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "artifact"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [],
-    "identity": [],
-    "cmc": 3,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
-   "abilities": [
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": ""
-     },
-     "cost": "{T}, Sacrifice a creature",
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "sacrifice",
-       "subject": {
-        "control": "you",
         "token": null,
         "type": "creature"
        },
-       "instantSpeed": true
+       "verb": "exiled"
       },
       {
-       "verb": "dies",
-       "subject": {
-        "control": "you",
-        "token": null,
-        "type": "creature"
-       },
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "targets": [
-      {}
-     ],
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
-     "payment": {
-      "tap": true,
-      "sacrifice": [
-       {
-        "amount": "1",
-        "subject": {
-         "control": "you",
-         "token": null,
-         "type": "creature"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "kind": "activated",
-     "effect": {
-      "kind": "damage",
-      "subject": {
-       "control": "any",
-       "token": null,
-       "scope": "target"
-      }
-     },
-     "cost": "{T}, Sacrifice a creature",
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "non-combat-damage",
-       "subject": {
-        "control": "any",
-        "token": null,
-        "scope": "target"
-       },
-       "dealer": {
-        "control": "you",
-        "token": null,
-        "self": true
-       },
-       "instantSpeed": true
-      },
-      {
-       "verb": "dies",
+       "instantSpeed": true,
        "subject": {
         "control": "opp",
-        "token": null,
+        "fromZone": "battlefield",
         "scope": "target",
+        "token": null,
         "type": "creature"
        },
-       "conditional": true,
-       "instantSpeed": true
+       "verb": "leaves"
       }
      ],
-     "clause": 1,
+     "kind": "on-cast",
+     "repeats": "once",
      "targets": [
-      {}
-     ],
-     "repeats": "per-cycle",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     },
-     "payment": {
-      "tap": true,
-      "sacrifice": [
-       {
-        "amount": "1",
-        "subject": {
-         "control": "you",
-         "token": null,
-         "type": "creature"
-        }
-       }
-      ]
-     }
-    },
-    {
-     "kind": "triggered",
-     "effect": {
-      "kind": "untap",
-      "subject": {
-       "control": "any",
-       "token": null,
-       "type": "artifact",
-       "self": true
-      }
-     },
-     "trigger": {
-      "verbs": [
-       "enters"
-      ],
-      "subject": {
-       "control": "any",
-       "token": null,
+      {
        "type": "creature"
       }
-     },
+     ]
+    },
+    {
      "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "basic": true,
+       "control": "opp",
+       "token": null,
+       "type": "land"
+      }
+     },
      "emits": [
       {
-       "verb": "untaps",
+       "instantSpeed": true,
        "subject": {
-        "control": "any",
+        "basic": true,
+        "control": "opp",
+        "fromZone": "library",
         "token": null,
-        "type": "artifact",
-        "self": true
-       }
+        "type": "land"
+       },
+       "verb": "search"
       }
      ],
-     "clause": 2,
-     "repeats": "repeatable",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
+     "kind": "on-cast",
+     "librarySearch": "other",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "toZone": "battlefield"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "shuffle"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
     }
    ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
    "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 12,
-   "segmentHash": "aa48e14e7b8e1a1088ba9461e805e19d5eabfb3742f2aed07e56ba8e300e0b8f",
-   "clauseSource": "grammar"
+   "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "77b6263cff389d1f226fa6a49b5acd0c3155a862fd112d924d474567f655d560",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "that card",
+     "verb": "tap"
+    }
+   ]
+  }
+ },
+ "Sol Ring": {
+  "card": {
+   "_id": "6ad8011d-3471-4369-9d68-b264cc027487",
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}",
+   "manaValue": 1,
+   "name": "Sol Ring",
+   "oracleText": "{T}: Add {C}{C}.",
+   "power": null,
+   "producedMana": [
+    "C"
+   ],
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c32",
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 2,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 2,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+  }
+ },
+ "Standing Stones": {
+  "card": {
+   "_id": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}",
+   "manaValue": 3,
+   "name": "Standing Stones",
+   "oracleText": "{1}, {T}, Pay 1 life: Add one mana of any color.",
+   "power": null,
+   "producedMana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "tags": {
+    "cares": [],
+    "produces": [
+     "mana"
+    ]
+   },
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6aa131cb22a4c97a52ec5038",
+   "abilities": [
+    {
+     "amount": "1",
+     "claimsNothing": "mana-rider",
+     "clause": 1,
+     "cost": "{1}, {T}, Pay 1 life",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "lose-life"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "life": "1",
+      "mana": "{1}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{1}, {T}, Pay 1 life",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "life": "1",
+      "mana": "{1}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": "any",
+     "colourless": 0,
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 1,
+      "loyalty": null,
+      "mana": 1,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 0,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "352abecda02ead56d742247c822f91efa981255cd3c27abf17852edaf981acc5"
   }
  },
  "Swords to Plowshares": {
   "card": {
    "_id": "b1544f21-7e98-461b-aed5-e748b0168c52",
-   "name": "Swords to Plowshares",
-   "typeLine": "Instant",
-   "oracleText": "Exile target creature. Its controller gains life equal to its power.",
-   "keywords": [],
-   "colors": [
-    "W"
-   ],
-   "manaValue": 1,
    "colorIdentity": [
     "W"
    ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Swords to Plowshares",
+   "oracleText": "Exile target creature. Its controller gains life equal to its power.",
    "power": null,
-   "toughness": null,
    "tags": {
+    "cares": [],
     "produces": [
      "lifegain",
      "removal",
      "cast:instant"
-    ],
-    "cares": []
+    ]
    },
-   "manaCost": "{W}",
-   "layout": "normal",
-   "gameChanger": false
+   "toughness": null,
+   "typeLine": "Instant"
   },
   "tags": {
    "_id": "6a736ac9f6eb344af122226e",
-   "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
-   "characteristics": {
-    "types": [
-     "instant"
-    ],
-    "subtypes": [],
-    "layout": "normal",
-    "colors": [
-     "W"
-    ],
-    "identity": [
-     "W"
-    ],
-    "cmc": 1,
-    "power": null,
-    "toughness": null,
-    "token": false,
-    "keywords": []
-   },
    "abilities": [
     {
-     "kind": "on-cast",
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
      "effect": {
       "kind": ""
      },
-     "amount": "1",
      "emits": [
       {
-       "verb": "exiled",
+       "instantSpeed": true,
        "subject": {
         "control": "opp",
-        "token": null,
-        "type": "creature",
+        "fromZone": "battlefield",
         "scope": "target",
-        "fromZone": "battlefield"
+        "token": null,
+        "type": "creature"
        },
-       "instantSpeed": true
+       "verb": "exiled"
       },
       {
-       "verb": "leaves",
+       "instantSpeed": true,
        "subject": {
         "control": "opp",
-        "token": null,
-        "type": "creature",
+        "fromZone": "battlefield",
         "scope": "target",
-        "fromZone": "battlefield"
+        "token": null,
+        "type": "creature"
        },
-       "instantSpeed": true
+       "verb": "leaves"
       }
      ],
-     "clause": 1,
+     "kind": "on-cast",
+     "repeats": "once",
      "targets": [
       {
        "type": "creature"
       }
-     ],
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
+     ]
     },
     {
-     "kind": "on-cast",
+     "amount": "its power",
+     "clause": 1,
      "effect": {
       "kind": "lifegain",
       "subject": {
@@ -2071,193 +2237,51 @@
        "token": null
       }
      },
-     "amount": "its power",
      "emits": [
       {
-       "verb": "gain-life",
+       "instantSpeed": true,
        "subject": {
         "control": "opp",
         "token": null
        },
-       "instantSpeed": true
+       "verb": "gain-life"
       }
      ],
-     "clause": 1,
+     "kind": "on-cast",
+     "repeats": "once",
      "targets": [
       {
        "type": "creature"
       }
-     ],
-     "repeats": "once"
+     ]
     }
    ],
-   "deriveVersion": 611,
-   "normalizeVersion": 12,
-   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558",
-   "clauseSource": "grammar"
-  }
- },
- "Path to Exile": {
-  "card": {
-   "_id": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
-   "name": "Path to Exile",
-   "typeLine": "Instant",
-   "oracleText": "Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.",
-   "keywords": [],
-   "colors": [
-    "W"
-   ],
-   "manaValue": 1,
-   "colorIdentity": [
-    "W"
-   ],
-   "power": null,
-   "toughness": null,
-   "tags": {
-    "produces": [
-     "removal",
-     "cast:instant"
-    ],
-    "cares": []
-   },
-   "manaCost": "{W}",
-   "layout": "normal",
-   "gameChanger": false
-  },
-  "tags": {
-   "_id": "6a736ac9f6eb344af1222186",
-   "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
-   "schemaVersion": 1,
-   "promptVersion": 0,
-   "model": "derived",
    "characteristics": {
-    "types": [
-     "instant"
-    ],
-    "subtypes": [],
-    "layout": "normal",
+    "cmc": 1,
     "colors": [
      "W"
     ],
     "identity": [
      "W"
     ],
-    "cmc": 1,
+    "keywords": [],
+    "layout": "normal",
     "power": null,
-    "toughness": null,
+    "subtypes": [],
     "token": false,
-    "keywords": []
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
    },
-   "abilities": [
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": ""
-     },
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "exiled",
-       "subject": {
-        "control": "opp",
-        "token": null,
-        "type": "creature",
-        "scope": "target",
-        "fromZone": "battlefield"
-       },
-       "instantSpeed": true
-      },
-      {
-       "verb": "leaves",
-       "subject": {
-        "control": "opp",
-        "token": null,
-        "type": "creature",
-        "scope": "target",
-        "fromZone": "battlefield"
-       },
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "targets": [
-      {
-       "type": "creature"
-      }
-     ],
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": "search",
-      "subject": {
-       "control": "opp",
-       "token": null,
-       "type": "land",
-       "basic": true
-      }
-     },
-     "amount": "1",
-     "emits": [
-      {
-       "verb": "search",
-       "subject": {
-        "control": "opp",
-        "token": null,
-        "basic": true,
-        "type": "land",
-        "fromZone": "library"
-       },
-       "instantSpeed": true
-      }
-     ],
-     "librarySearch": "other",
-     "toZone": "battlefield",
-     "clause": 1,
-     "targets": [
-      {
-       "type": "creature"
-      }
-     ],
-     "repeats": "once",
-     "count": {
-      "floor": 1,
-      "ceiling": 1
-     }
-    },
-    {
-     "kind": "on-cast",
-     "effect": {
-      "kind": ""
-     },
-     "emits": [
-      {
-       "verb": "shuffle",
-       "subject": {
-        "control": "you",
-        "token": null
-       },
-       "instantSpeed": true
-      }
-     ],
-     "clause": 1,
-     "targets": [
-      {
-       "type": "creature"
-      }
-     ],
-     "repeats": "once"
-    }
-   ],
+   "clauseSource": "grammar",
    "deriveVersion": 611,
+   "model": "derived",
    "normalizeVersion": 12,
-   "segmentHash": "77b6263cff389d1f226fa6a49b5acd0c3155a862fd112d924d474567f655d560",
-   "clauseSource": "grammar"
+   "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558"
   }
  }
 }

@@ -24,8 +24,9 @@ describe("a chip per job family, signed from the listed card's side (#1882)", ()
     expect(labels("Divination", "Harmonize")).toEqual(["1 more card to hand"]);
     expect(labels("Harmonize", "Divination")).toEqual(["1 fewer card to hand"]);
   });
-  test("tutor: Demonic Tutor (Search your library for a card, put that card into your hand, then shuffle.) against Increasing Ambition (…instead search your library for two cards… if cast from a graveyard)", () => {
-    expect(labels("Demonic Tutor", "Increasing Ambition")).toEqual(["finds 1 more card"]);
+  test("tutor: Demonic Tutor (Search your library for a card…) against Increasing Ambition (…instead search your library for two cards… if cast from a graveyard) gets no amount chip: cast from hand it finds 1, the same, so its 0-2 span overlaps Demonic Tutor's 1", () => {
+    expect(sameJob(card("Demonic Tutor"), card("Increasing Ambition"), "tutor")).toBe(true);
+    expect(labels("Demonic Tutor", "Increasing Ambition")).toEqual([]);
   });
   test("removal: Aeolipile ({1}, {T}, Sacrifice this artifact: It deals 2 damage to any target.) against Blasting Station ({T}, Sacrifice a creature: … 1 damage to any target. Whenever a creature enters, you may untap this artifact.)", () => {
     expect(sameJob(card("Aeolipile"), card("Blasting Station"), "targetedRemoval")).toBe(true);
@@ -56,7 +57,7 @@ describe("no chip where there is nothing to say", () => {
     expect(sameJob(card("Demonic Tutor"), card("Diabolic Tutor"), "tutor")).toBe(true);
     expect(labels("Demonic Tutor", "Diabolic Tutor")).toEqual([]);
   });
-  test("a fact not read on one side gets none: Standing Stones has no amount read, Mana Geode makes 3, both repeat per untap", () => {
+  test("a fact not read on one side gets none: Standing Stones has no amount read, Mana Geode makes 1, both repeat per untap", () => {
     expect(sameJob(card("Standing Stones"), card("Mana Geode"), "ramp")).toBe(true);
     expect(labels("Standing Stones", "Mana Geode")).toEqual([]);
     expect(labels("Mana Geode", "Standing Stones")).toEqual([]);
@@ -100,6 +101,6 @@ describe("the ban on verdict words covers the chips", () => {
         expect(c.label, "a verdict word").not.toMatch(/\b(better|worse|strictly|superior|inferior|upgrade)\b/i);
       }
     }
-    expect(seen.size).toBeGreaterThan(5);
+    expect(seen.size, "the loop is not vacuous").toBeGreaterThanOrEqual(5);
   });
 });
