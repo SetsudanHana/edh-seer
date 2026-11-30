@@ -117,3 +117,55 @@ test("a job's facts come off the record's roles and f; no f at all reads not rea
   expect(factsOfJob(["ramp"], undefined, "ramp")).toEqual({ repeats: NOT_READ, cost: NOT_READ, timing: NOT_READ });
   expect(factsOfJob(["draw"], [[0, 1, 2]], "ramp")).toBeNull();
 });
+
+/** #1873: THE FACT ORDERS. A raw ladder, never a score; a fact that is not read sorts last in either direction. */
+import { compareFact, FACT_NATURAL_DIR, factTuple, perMana, RATE_ROLES, ROLE_CODES } from "./role-facts.js";
+
+test("ROLE_CODES is the wire order of BUILD_CATEGORIES, and RATE_ROLES are exactly the roles whose facts carry a rate slot", () => {
+  expect([...ROLE_CODES]).toEqual([...BUILD_CATEGORIES]);
+  const withRate = new Set<string>();
+  for (const name of Object.keys(fixtures)) {
+    const d = fixtures[name as keyof typeof fixtures] as unknown as DeckCard;
+    for (const role of rolesOfCard(d)) if (roleFacts(d, role).length > 3) withRate.add(role);
+  }
+  for (const role of withRate) expect(RATE_ROLES, role).toContain(role);
+  expect([...RATE_ROLES].sort()).toEqual(["burn", "draw", "ramp", "tutor"]);
+});
+
+test("perMana: n per mana; a yield for no mana is the best there is (Infinity), nothing for nothing is 0, an open ceiling is Infinity", () => {
+  expect(perMana(4, 2)).toBe(2);
+  expect(perMana(1, 4)).toBe(0.25);
+  expect(perMana(2, 0)).toBe(Infinity);
+  expect(perMana(0, 0)).toBe(0);
+  expect(perMana(0, 3)).toBe(0);
+  expect(perMana(null, 3)).toBe(Infinity);
+  expect(perMana(null, 0)).toBe(Infinity);
+});
+
+test("factTuple: the role's own family (the first rate row), not read -> null", () => {
+  const facts = { repeats: 2, cost: 3, timing: 1, rate: [{ family: "mana" as const, span: [2, 2, 4, 1] as [number, number, number | null, number] }, { family: "search" as const, span: [1, 1, 1, 1] as [number, number, number | null, number] }] };
+  expect(factTuple(facts, "repeats")).toEqual([2]);
+  expect(factTuple(facts, "cost")).toEqual([3]);
+  expect(factTuple(facts, "timing")).toEqual([1]);
+  // ceiling per mana first (4/1), then floor per mana (2/2): the FIRST rate row only
+  expect(factTuple(facts, "rate")).toEqual([4, 1]);
+  expect(factTuple({ ...facts, repeats: NOT_READ }, "repeats")).toBeNull();
+  expect(factTuple({ ...facts, rate: NOT_READ }, "rate")).toBeNull();
+  expect(factTuple({ ...facts, rate: [] }, "rate")).toBeNull();
+  expect(factTuple({ repeats: 1, cost: 1, timing: 1 }, "rate")).toBeNull();
+  expect(factTuple(null, "cost")).toBeNull();
+});
+
+test("compareFact: sign turns the order round, but a null is last either way and two nulls tie", () => {
+  expect(compareFact([1], [2], 1)).toBeLessThan(0);
+  expect(compareFact([1], [2], -1)).toBeGreaterThan(0);
+  expect(compareFact([1, 5], [1, 2], 1)).toBeGreaterThan(0);
+  expect(compareFact([Infinity], [Infinity], -1)).toBe(0);
+  expect(compareFact([Infinity], [3], -1)).toBeLessThan(0);
+  for (const sign of [1, -1] as const) {
+    expect(compareFact(null, [0], sign)).toBeGreaterThan(0);
+    expect(compareFact([0], null, sign)).toBeLessThan(0);
+    expect(compareFact(null, null, sign)).toBe(0);
+  }
+  expect(FACT_NATURAL_DIR).toEqual({ repeats: "desc", cost: "asc", timing: "desc", rate: "desc" });
+});

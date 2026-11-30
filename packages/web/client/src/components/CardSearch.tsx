@@ -15,6 +15,8 @@ import { TypedQuery } from "./TypedQuery.js";
 import { TypeCountRow } from "./TypeCountRow.js";
 import { FieldRow } from "./FieldRow.js";
 import { sharedEventFrequency, sharedEventMembers, sharedNameIndex, sharedNameIndexVocabulary, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "../lib/partners.js";
+import { FACT_SORTS, type FactSort } from "@edh-seer/matcher/role-facts";
+import { factComparator, factSortIssue, isFactSort, roleOfFilters, roleOfQuery } from "../lib/fact-sort.js";
 import { eventsFromParams, eventsToParams, filterKindsOf, factFilterOf, orderOf, withoutFilterKind, EFFECT_KINDS, FILTER_KINDS, NATURAL_DIR, TYPE_COUNTS, type EventQuery, type FieldFilter, type FilterKind, type SortKey, type TypeCountSort } from "../lib/facets.js";
 import { BY_WHAT_IT_IS, TIMING_UNKNOWN, effectCaption } from "../lib/effect-caption.js";
 import { isEmptyFilter } from "@edh-seer/matcher/member-facts";
@@ -67,8 +69,15 @@ function useGridColumns(): [(el: HTMLElement | null) => void, number] {
  *  and were checked against the built artifact; an invented one would render an empty page. */
 /** How many keys the order rows offer (a link may carry more; they are all kept). */
 const MAX_ORDER_KEYS = 3;
-const ORDER_KEYS: readonly SortKey[] = ["effect", "partners", "mv", "pow", "tou", ...TYPE_COUNTS.map((c) => c.sort), "name"];
-const ORDER_LABEL: Partial<Record<SortKey, string>> = { effect: "How much it does", partners: "Connections", mv: "Mana value", pow: "Power", tou: "Toughness", name: "Name" };
+const ORDER_KEYS: readonly SortKey[] = ["effect", "partners", "mv", "pow", "tou", ...TYPE_COUNTS.map((c) => c.sort), ...FACT_SORTS, "name"];
+const ORDER_LABEL: Partial<Record<SortKey, string>> = { effect: "How much it does", partners: "Connections", mv: "Mana value", pow: "Power", tou: "Toughness", name: "Name", repeats: "Repeats", cost: "Cost", timing: "Timing", rate: "Rate per mana" };
+/** The two ends of each fact order, in the words a reader says: the natural end is `desc` or `asc` as `FACT_NATURAL_DIR` says. */
+const FACT_END: Record<FactSort, { desc: string; asc: string }> = {
+  repeats: { desc: "Most often first", asc: "Least often first" },
+  cost: { desc: "Most expensive first", asc: "Cheapest first" },
+  timing: { desc: "Fastest first", asc: "Slowest first" },
+  rate: { desc: "Most per mana first", asc: "Least per mana first" },
+};
 
 const EXAMPLES: Record<"cards" | "commanders", { label: string; query: EventQuery }[]> = {
   cards: [
@@ -245,30 +254,6 @@ export function CardSearch({
   // THE SKIPPED VIEW BELONGS TO ONE SET OF TERMS AND EFFECT ROWS: change either and it is dropped, or
   // it would stay armed and reopen on the skipped list when the filters next leave something out.
   const setEffects = (next: EventQuery) => { const { skipped: _s, ...rest } = next; setEvents(rest); };
-  // THE ORDER AS ROWS (#1787): the first key, each further key, and ONE empty row to add another while there is room. A key may be used once.
-  const effectiveKey = (k: SortKey): SortKey => (k === "effect" && eventQuery.produce.length === 0 ? "partners" : k);
-  const orderChain = useMemo(() => [{ sort: orderOf(eventQuery), dir: eventQuery.dir }, ...(eventQuery.thenBy ?? [])].map((k) => ({ sort: effectiveKey(k.sort), dir: k.dir })), [eventQuery]);
-  const usedKeys = orderChain.map((k) => k.sort);
-  const orderRows: { sort: SortKey | null; dir: "asc" | "desc" }[] = [
-    ...orderChain.map((k) => ({ sort: k.sort as SortKey | null, dir: k.dir ?? NATURAL_DIR[k.sort] })),
-    ...(orderChain.length < MAX_ORDER_KEYS ? [{ sort: null, dir: "desc" as const }] : []),
-  ];
-  const withChain = (chain: { sort: SortKey; dir?: "asc" | "desc" }[]): EventQuery => {
-    const { sort: _s, dir: _d, thenBy: _t, sortIssues: _i, ...rest } = eventQuery;
-    const [first, ...more] = chain;
-    return { ...rest, ...(first ? { sort: first.sort, ...(first.dir ? { dir: first.dir } : {}) } : {}), ...(more.length > 0 ? { thenBy: more } : {}) };
-  };
-  // CHANGING A KEY RESETS ITS OWN DIRECTION to that key's natural end (the first key's rule since #1783), and leaves the others alone.
-  const setOrderKey = (i: number, value: string): void => {
-    const chain = orderChain.map((k) => ({ ...k }));
-    if (value === "") chain.splice(i, 1);
-    else if (i >= chain.length) chain.push({ sort: value as SortKey, dir: undefined });
-    else chain[i] = { sort: value as SortKey, dir: undefined };
-    setEvents(withChain(chain.filter((k, j) => chain.findIndex((x) => x.sort === k.sort) === j).map((k) => ({ sort: k.sort, ...(k.dir ? { dir: k.dir } : {}) }))));
-  };
-  const setOrderDir = (i: number, dir: "asc" | "desc"): void => {
-    setEvents(withChain(orderChain.map((k, j) => ({ sort: k.sort, ...(j === i ? { dir } : k.dir ? { dir: k.dir } : {}) }))));
-  };
   const colours = eventQuery.colours;
   const setColours = (f: (cs: string[]) => string[]) => setEvents({ ...eventQuery, colours: f(colours) });
   const terms = useMemo(() => termsOf(eventQuery), [eventQuery]);
@@ -398,6 +383,39 @@ export function CardSearch({
     return typedActive ? (typedAst ? abilityTermsOf(typedAst, isAbility) : 0) : abilityTermsOfFilters(eventQuery.sameAbility === true ? fieldFilters.filter((f) => f.op === "not") : fieldFilters, isAbility) + (eventQuery.sameAbility === true && fieldFilters.some((f) => f.op !== "not" && isAbility(f.field)) ? 1 : 0);
   }, [typedActive, typedAst, fieldFilters, catalogueFields, eventQuery.sameAbility]);
   const typedShape = useMemo(() => (typedAst ? shapeNode(typedAst) : null), [typedAst]);
+  // THE ORDER AS ROWS (#1787): the first key, each further key, and ONE empty row to add another while there is room. A key may be used once.
+  const effectiveKey = (k: SortKey): SortKey => (k === "effect" && eventQuery.produce.length === 0 ? "partners" : k);
+  // THE FACT ORDERS (#1873) READ THE ONE ROLE THE QUERY FILTERS ON. With none or several a link that asks for one is SAID (never silently dropped) and the
+  // rest of its order stands; while the typed text is still being read nothing is judged, so no line flashes.
+  const factRole = useMemo((): string | null => (typedActive ? (typedAst ? roleOfQuery(typedAst) : null) : roleOfFilters(eventQuery.fieldFilters ?? [])), [typedActive, typedAst, eventQuery.fieldFilters]);
+  const factJudged = !typedActive || typedAst !== null;
+  const rawChain = useMemo(() => [{ sort: orderOf(eventQuery), dir: eventQuery.dir }, ...(eventQuery.thenBy ?? [])].map((k) => ({ sort: effectiveKey(k.sort), dir: k.dir })), [eventQuery]);
+  const factIssues = useMemo((): string[] => (!factJudged ? [] : rawChain.flatMap((k) => (isFactSort(k.sort) ? [factSortIssue(k.sort, factRole)] : [])).filter((m): m is string => m !== null)), [rawChain, factRole, factJudged]);
+  const orderChain = useMemo(() => {
+    const kept = rawChain.filter((k) => !isFactSort(k.sort) || !factJudged || factSortIssue(k.sort, factRole) === null);
+    return kept.length > 0 ? kept : [{ sort: (eventQuery.produce.length > 0 ? "effect" : "partners") as SortKey, dir: undefined }];
+  }, [rawChain, factRole, factJudged, eventQuery.produce.length]);
+  const usedKeys = orderChain.map((k) => k.sort);
+  const orderRows: { sort: SortKey | null; dir: "asc" | "desc" }[] = [
+    ...orderChain.map((k) => ({ sort: k.sort as SortKey | null, dir: k.dir ?? NATURAL_DIR[k.sort] })),
+    ...(orderChain.length < MAX_ORDER_KEYS ? [{ sort: null, dir: "desc" as const }] : []),
+  ];
+  const withChain = (chain: { sort: SortKey; dir?: "asc" | "desc" }[]): EventQuery => {
+    const { sort: _s, dir: _d, thenBy: _t, sortIssues: _i, ...rest } = eventQuery;
+    const [first, ...more] = chain;
+    return { ...rest, ...(first ? { sort: first.sort, ...(first.dir ? { dir: first.dir } : {}) } : {}), ...(more.length > 0 ? { thenBy: more } : {}) };
+  };
+  // CHANGING A KEY RESETS ITS OWN DIRECTION to that key's natural end (the first key's rule since #1783), and leaves the others alone.
+  const setOrderKey = (i: number, value: string): void => {
+    const chain = orderChain.map((k) => ({ ...k }));
+    if (value === "") chain.splice(i, 1);
+    else if (i >= chain.length) chain.push({ sort: value as SortKey, dir: undefined });
+    else chain[i] = { sort: value as SortKey, dir: undefined };
+    setEvents(withChain(chain.filter((k, j) => chain.findIndex((x) => x.sort === k.sort) === j).map((k) => ({ sort: k.sort, ...(k.dir ? { dir: k.dir } : {}) }))));
+  };
+  const setOrderDir = (i: number, dir: "asc" | "desc"): void => {
+    setEvents(withChain(orderChain.map((k, j) => ({ sort: k.sort, ...(j === i ? { dir } : k.dir ? { dir: k.dir } : {}) }))));
+  };
   const typedNeedsCatalogue = typedShape !== null && needsCatalogue(typedShape);
   const chosenKeys = useMemo(
     () => (typedAst ? [...new Set(eventsOf(typedAst).map((e) => e.key))] : typedActive ? [] : builderKeys),
@@ -739,10 +757,10 @@ export function CardSearch({
     // the ranking being the only way through the list.
     const byName = (a: NameIndexEntry, b: NameIndexEntry): number => a.name.localeCompare(b.name, "en");
     // A CAUSE-LESS `effect` MEASURES NOTHING and reads as connections, in any place of the order (`orderOf` says it for the first key).
-    const effective = (k: SortKey): SortKey => (k === "effect" && eventQuery.produce.length === 0 ? "partners" : k);
     // THE KEYS, FIRST TO LAST (#1787). Rows a key leaves tied go to the next; rows every key leaves tied go to the name, A to Z,
     // which is also all a single key ever fell back to, so a link with one key orders as it always did.
-    const chain = [{ sort: orderOf(eventQuery), dir: eventQuery.dir }, ...(eventQuery.thenBy ?? [])].map((k) => ({ sort: effective(k.sort), dir: k.dir }));
+    // A FACT ORDER THE QUERY CANNOT ANSWER (no single role) was already taken out of `orderChain`, which is this chain.
+    const chain = orderChain;
     // HOW MUCH IT DOES (owner 2026-09-23, AN3): each cause's list ships best doer first
     // (`effectOrder` in the build), so a card's place in it IS the measurement. Asked two causes,
     // the WEAKER place governs -- a card has to do both, and doing one superbly does not make up
@@ -769,6 +787,8 @@ export function CardSearch({
       const sign = (k.dir ?? NATURAL_DIR[k.sort]) === "asc" ? 1 : -1;
       if (k.sort === "effect" && place) return (a, b) => -sign * (place(a) - place(b)) || (b.partners ?? 0) - (a.partners ?? 0);
       if (k.sort === "name") return (a, b) => sign * byName(a, b);
+      // A FACT ORDER: the facts of the one role the query filters on; "not read" is last in either direction (`compareFact`).
+      if (isFactSort(k.sort) && factRole !== null) return factComparator(kept, factRole, k.sort, k.dir);
       if (k.sort === "mv") return byNumber(sign, (e) => e.mv ?? 0);
       if (k.sort === "pow") return byNumber(sign, (e) => e.pow);
       if (k.sort === "tou") return byNumber(sign, (e) => e.tou);
@@ -781,7 +801,7 @@ export function CardSearch({
       for (const c of cmps) { const r = c(a, b); if (r !== 0) return r; }
       return byName(a, b);
     });
-  }, [index, typed, keptIds, asked, eventQuery, lists, positionOf, fitCard, baseEntries, countsBy, typeCountsBlocked, typeCountsMissing, typeCountsFailed, filtersUnanswerable, unknownLines]);
+  }, [index, typed, keptIds, asked, eventQuery, orderChain, factRole, lists, positionOf, fitCard, baseEntries, countsBy, typeCountsBlocked, typeCountsMissing, typeCountsFailed, filtersUnanswerable, unknownLines]);
   // WHAT "Back to the N matches" RETURNS TO: the normal list's size, without sorting it.
   const normalCount = useMemo((): number => {
     if (!showSkipped || index === null || keptIds === undefined || keptIds === null) return 0;
@@ -1132,9 +1152,9 @@ export function CardSearch({
         leftOut={builderLeavesOut}
       />
       {/* A SORT THE LINK ASKED FOR AND NO ORDER ANSWERS IS SAID, not dropped (#1787). The keys that are known still apply. */}
-      {(eventQuery.sortIssues?.length ?? 0) > 0 && (
+      {(eventQuery.sortIssues?.length ?? 0) + factIssues.length > 0 && (
         <ul role="status" aria-label="Problems with the order in this link" className="list-none p-0 m-0 flex flex-col gap-1 text-(--muted) text-sm">
-          {eventQuery.sortIssues!.map((m) => <li key={m}>{m}</li>)}
+          {[...(eventQuery.sortIssues ?? []), ...factIssues].map((m) => <li key={m}>{m}</li>)}
         </ul>
       )}
       {typedActive ? (
@@ -1434,7 +1454,7 @@ export function CardSearch({
                       >
                         {row.sort === null && <option value="">None</option>}
                         {i > 0 && row.sort !== null && <option value="">None (drop this one)</option>}
-                        {ORDER_KEYS.filter((k) => (k !== "effect" || eventQuery.produce.length > 0) && (k === row.sort || !usedKeys.includes(k))).map((k) => (
+                        {ORDER_KEYS.filter((k) => (k !== "effect" || eventQuery.produce.length > 0) && (!isFactSort(k) || k === row.sort || (factRole !== null && factSortIssue(k, factRole) === null)) && (k === row.sort || !usedKeys.includes(k))).map((k) => (
                           <option key={k} value={k}>{ORDER_LABEL[k] ?? TYPE_COUNTS.find((c) => c.sort === k)?.label ?? k}</option>
                         ))}
                       </select>
@@ -1447,8 +1467,8 @@ export function CardSearch({
                         value={row.dir}
                         onChange={(e) => setOrderDir(i, e.target.value as "asc" | "desc")}
                       >
-                        <option value="desc">{{ name: "Z to A", effect: "Most first" }[row.sort as string] ?? "Highest first"}</option>
-                        <option value="asc">{{ name: "A to Z", effect: "Least first" }[row.sort as string] ?? "Lowest first"}</option>
+                        <option value="desc">{isFactSort(row.sort) ? FACT_END[row.sort].desc : ({ name: "Z to A", effect: "Most first" }[row.sort as string] ?? "Highest first")}</option>
+                        <option value="asc">{isFactSort(row.sort) ? FACT_END[row.sort].asc : ({ name: "A to Z", effect: "Least first" }[row.sort as string] ?? "Lowest first")}</option>
                       </select>
                     )}
                   </div>
