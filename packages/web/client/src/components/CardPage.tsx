@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { factsOfJob } from "@edh-seer/matcher/role-facts";
+import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
 import { CardShell } from "./CardShell.js";
 import { EngineReading } from "./EngineReading.js";
@@ -88,20 +90,17 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
       {job && (
         <section className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">What it does in a deck</h2>
-          <p className="text-(--muted) max-w-[65ch]">
-            {jobSentence(page.name, job)} <Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link>
-          </p>
+          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>
+          {/* COUNT-ONLY (#1868): the role and its shown facts from the record's `f`, no target for a deck to be measured against. */}
+          <p className="max-w-[65ch]">{jobSentence(page.name, job, factsOfJob(page.roles, page.f, job.role))}</p>
+          <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}
 
       {!banned && !(job && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
-          <p className="text-(--muted) max-w-[65ch]">
-            Sorted by how specific the link is, not by how good the cards are. A pairing only a few
-            cards can make comes before one that hundreds can. Read left to right: a small group can
-            fill a gap beside a bigger one. Pick a card, on the map or in the list, to preview it here.
-          </p>
+          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>
         </div>
         {/* WALKS IN PLACE (#1003), as the commander page's map does: a second tap loads that card's
           *  partners here instead of leaving for its page; "Open its card page" in its menu leaves. */}

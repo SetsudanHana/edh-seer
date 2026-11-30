@@ -1,3 +1,4 @@
+import { COMMANDER_GLOSSARY } from "../lib/commander-glossary.js";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { identityKeyOf, themesOf, unmetDemands } from "@edh-seer/matcher/partners-core";
@@ -211,6 +212,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
       {(licences.length > 0 || chooses) && (
         <section className="flex flex-col gap-4 max-w-[68ch]">
           <h2 className="t-section">Pair with</h2>
+          <p className="text-(--muted) max-w-[65ch]">{COMMANDER_GLOSSARY.pairWith}</p>
           {chooses && (
             <div className="flex flex-col gap-2">
               <p id="pair-colour" className="eyebrow text-(--muted)">
@@ -279,9 +281,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
           <p className="text-(--muted) max-w-[65ch]">
-            Ranked over the cards a deck led by {page.name}{pair ? ` and ${pair.name}` : ""} could
-            legally contain. The fewer cards can make a pairing, the higher it ranks. Pick a card, on
-            the map or in the list, to preview it here.
+            {COMMANDER_GLOSSARY.worksWith}
             {fallback ? " The pair's own list was not built; showing each card's own." : ""}
           </p>
         </div>

@@ -1,3 +1,4 @@
+import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { effectPhrase, type AbilityRow } from "@edh-seer/matcher/partners-core";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "../lib/demand-sentence.js";
 import { groupAnchor } from "../lib/group-anchor.js";
@@ -72,12 +73,11 @@ export function EngineReading({ clauses, abilities: allAbilities, rarity, groupe
 
   return (
     <section className="flex flex-col gap-4 max-w-[68ch]">
-      {headless !== true && (
-        <div className="flex flex-col gap-1">
-          <h2 className="t-section">How we read this card</h2>
-          <p className="text-(--muted) text-sm">The card&rsquo;s own lines, and what each one causes or cares about.</p>
-        </div>
-      )}
+      {/* THE LINE IS THE SECTION'S GLOSSARY (#1868) and stays when the heading is the disclosure's summary. */}
+      <div className="flex flex-col gap-1">
+        {headless !== true && <h2 className="t-section">How we read this card</h2>}
+        <p className="text-(--muted) text-sm">{CARD_GLOSSARY.howWeRead}</p>
+      </div>
       {faceNote}
       <ol className="flex flex-col gap-4 list-none p-0 m-0">
         {shown.map((c) => (

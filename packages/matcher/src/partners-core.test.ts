@@ -418,7 +418,7 @@ test("a page record carries metadata, derivation, and the clauses the engine rea
   const all = [...shards.values()].flatMap((s) => Object.entries(s));
   const rec = all.find(([slug]) => slug === "spoken-card")![1];
   expect(Object.keys(rec).sort()).toEqual(
-    ["abilities", "artCrop", "backArtCrop", "clauses", "commander", "demands", "emits", "identity",
+    ["abilities", "artCrop", "backArtCrop", "clauses", "commander", "demands", "emits", "f", "identity",
       "manaCost", "name", "partners", "pool", "rarity", "roles", "typeLine"],
   );
   // THE ID TRAVELS WITH THE TEXT since AJ4: every derived ability is stamped with the clause that

@@ -102,7 +102,7 @@ export async function renderCardPage(
       : !usable
       ? `${record.name} cannot be a commander. The card itself has a page.`
       : job && partners.length < MIN_INDEXABLE_PARTNERS
-      ? `${record.name} is ${job.noun} in Commander. See what it does in a deck and how it counts toward your ${job.tally} total.`
+      ? `${record.name} is ${job.noun} in Commander. How often it repeats, what it costs to use and what it makes, as our rules read it.`
       : partners.length > 0
       ? `${partners.length} cards that work with ${record.name} in Commander, each with the reason written out.`
       : `What we read on ${record.name}: what it makes happen and what it cares about.`;

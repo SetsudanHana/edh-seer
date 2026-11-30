@@ -46,3 +46,57 @@ export function decodeRoleFacts(row: { r?: number[]; f?: (RoleFactsWire | null)[
   });
   return out;
 }
+
+/** THE REPEATS CLASS IN PLAIN WORDS (#1868), index = the wire code: 0 once < 1 per cycle < 2 per turn < 3 unbounded trigger < 4 at will. */
+export const REPEATS_WORDS: readonly string[] = ["once", "once per cycle", "once each turn", "every time it triggers", "as often as you can pay"];
+
+/** [verb, singular, plural] per rate family, for the families a role defines a rate in; any other family reads "makes N <family>". */
+const RATE_WORDS: Partial<Record<RateFamily, [string, string, string]>> = {
+  mana: ["makes", "mana", "mana"],
+  cards: ["draws", "card", "cards"],
+  search: ["finds", "card", "cards"],
+  damage: ["deals", "damage", "damage"],
+};
+
+const manaWords = (n: number): string => (n === 0 ? "no mana" : `${n} mana`);
+
+/** ONE RATE ROW AS A PHRASE: "makes 1–2 mana for 2 mana". The floor is priced with the first cast, the ceiling with
+ *  what each use costs (`spanOf`), so when the two prices differ both are said rather than one hidden. An open
+ *  ceiling (a trigger's yield is what a deck makes of it) says "at least". */
+export function ratePhrase(family: RateFamily, span: RateSpan): string {
+  const [floor, floorMana, ceiling, ceilingMana, delayed] = span;
+  const [verb, one, many] = RATE_WORDS[family] ?? ["makes", family, family];
+  const noun = (n: number) => (n === 1 ? one : many);
+  const tail = delayed ? ", the turn after" : "";
+  if (ceiling === null) return `${verb} at least ${floor} ${noun(floor)} for ${manaWords(floorMana)}${tail}`;
+  if (ceilingMana === floorMana) {
+    return `${verb} ${floor === ceiling ? floor : `${floor}–${ceiling}`} ${noun(ceiling)} for ${manaWords(floorMana)}${tail}`;
+  }
+  return `${verb} ${floor} ${noun(floor)} for ${manaWords(floorMana)}, then up to ${ceiling} ${noun(ceiling)} for ${manaWords(ceilingMana)} each time${tail}`;
+}
+
+/** THE COUNT-ONLY SENTENCE for a card page's "What it does in a deck" (#1868): the role and its shown facts, attributed to
+ *  our rules, with no target to measure a deck against. `facts` null = the role defines none (only the role is said);
+ *  a slot that is `not read` says so. Timing is not said: no page section reads it yet. */
+export function roleFactsSentence(name: string, noun: string, facts: RoleFacts | null): string {
+  const out = [`${name} is ${noun}, as our rules read it.`];
+  if (facts) {
+    out.push(`Repeats: ${typeof facts.repeats === "number" ? REPEATS_WORDS[facts.repeats] ?? NOT_READ : NOT_READ}.`);
+    out.push(typeof facts.cost === "number" ? `Costs ${manaWords(facts.cost)} to use.` : `Cost to use: ${NOT_READ}.`);
+    if (facts.rate !== undefined) {
+      out.push(facts.rate === NOT_READ || facts.rate.length === 0
+        ? `Amount made: ${NOT_READ}.`
+        : facts.rate.map((r) => `${ratePhrase(r.family, r.span)}.`).map((x) => x[0]!.toUpperCase() + x.slice(1)).join(" "));
+    }
+  }
+  return out.join(" ");
+}
+
+/** The facts of the role a job names, off a card page record's `roles` and `f`: `null` = the role defines none; a record
+ *  with no `f` at all (a shard from before it existed) reads every slot "not read". */
+export function factsOfJob(roles: readonly string[] | undefined, f: readonly (RoleFactsWire | null)[] | undefined, role: string): RoleFacts | null {
+  const i = (roles ?? []).indexOf(role);
+  if (i < 0) return null;
+  if (!f) return { repeats: NOT_READ, cost: NOT_READ, timing: NOT_READ };
+  return decodeRoleFacts({ r: (roles ?? []).map((_, k) => k), f: [...f] }).get(i) ?? null;
+}

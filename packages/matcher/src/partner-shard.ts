@@ -7,6 +7,7 @@
  *  definition either way: a second copy of the hash in the Function is a URL that works until the
  *  day the two disagree, and then works for exactly half the corpus. */
 
+import { roleFactsSentence, type RoleFacts } from "./role-facts.js";
 import { parentOfRole } from "./role-parents.js";
 
 /** SMALLER THAN THE CARD SHARDS ON PURPOSE. The deploy is 18,457 files against a 20,000 cap, so the
@@ -65,20 +66,19 @@ const JOBS: readonly { role: string; noun: string; tally: string }[] = JOB_SPECS
 // NOT `lands`: every land carries that role, and "X is a land" would promise a search engine
 // thousands of pages that say nothing a type line does not.
 
-export interface CardJob { noun: string; tally: string }
+export interface CardJob { role: string; noun: string; tally: string }
 
 /** The job a card's build roles name, or null when none of them is one the report counts. */
 export function jobOf(roles: readonly string[] | undefined): CardJob | null {
   if (!roles || roles.length === 0) return null;
   const j = JOBS.find((x) => roles.includes(x.role));
-  return j ? { noun: j.noun, tally: j.tally } : null;
+  return j ? { role: j.role, noun: j.noun, tally: j.tally } : null;
 }
 
-/** The sentence a card page prints for a job, shared by the edge block and the React page. */
-export function jobSentence(name: string, job: CardJob): string {
-  return `${name} is ${job.noun}. It helps almost every deck, so EDH Seer counts it toward your `
-    + `${job.tally} total instead of pairing it with specific cards. Paste your deck to see whether `
-    + `you are over or under.`;
+/** The sentence a card page prints for a job, shared by the edge block and the React page (#1868): the role and its
+ *  shown facts, count-only. `facts` is `factsOfJob`'s answer for the record. */
+export function jobSentence(name: string, job: CardJob, facts: RoleFacts | null = null): string {
+  return roleFactsSentence(name, job.noun, facts);
 }
 
 /** THE ONE INDEXING RULE, read by the build (sitemap and `thin`) and the edge (`noindex`), so the
