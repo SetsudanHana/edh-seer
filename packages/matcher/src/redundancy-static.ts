@@ -19,6 +19,7 @@ import { loadHierarchy } from "./hierarchy.js";
 import { eventKey, splitKey, supplyForms, type EventMembers } from "./partners-core.js";
 import type { GameEvent } from "@edh-seer/tagger";
 import { findRedundancy, type RedundancyCandidate, type RedundancyHit } from "./redundancy.js";
+import { withJobChips } from "./similar-jobs.js";
 import { compareCards, seedBuckets, type SimilarCard, type SimilarTier } from "./similar.js";
 import { isUnjudgedFact, unpackFact } from "./member-facts.js";
 import type { DeckCard } from "./types.js";
@@ -226,6 +227,8 @@ export async function redundancyFor(input: {
   };
 
   const candidates: RedundancyCandidate[] = [];
+  // THE DECK CARD BEHIND EACH CANDIDATE, for the job chips (#1882): a post-pass over the rows `compareCards` produced, as the build does for a page's list.
+  const deckOfName = new Map<string, DeckCard>();
   // SHARED PARTNERS FOR AN OFF-DECK CANDIDATE: the engine, only for those `compareCards` keeps. CEILING: the deck's chosen types, commander mark and
   // land types are not threaded (as `suggestForDeck` does), so a partner that needs them reads as not shared.
   const h = loadHierarchy();
@@ -248,6 +251,7 @@ export async function redundancyFor(input: {
   for (const name of physical) {
     if (name === seed) continue;
     const c = await cardOf(name, atName.get(name)?.pos ?? -1);
+    if (c) deckOfName.set(name, c.dc);
     if (c) candidates.push({ card: c.card, inDeck: true, sharedPartners: [...(partnersOf.get(name) ?? [])].filter((p) => seedSet.has(p)).sort(), amplifiers: ampsLostBy(c.dc) });
   }
 
@@ -256,6 +260,7 @@ export async function redundancyFor(input: {
     const c = await cardOf(name, pos);
     if (!c) continue;
     poolSize++;
+    deckOfName.set(name, c.dc);
     try {
       if (!compareCards(seedCard, c.card, { drainIsDamage: true })) continue;
       candidates.push({ card: c.card, inDeck: false, sharedPartners: sharedOf(c.dc), amplifiers: ampsLostBy(c.dc) });
@@ -266,6 +271,6 @@ export async function redundancyFor(input: {
   // NOTHING TO SHOW WHILE A BUCKET WAS LOST TO A READ ERROR: the buckets that did read may have left nothing after the identity, land and
   // `compareCards` filters, and the unread one might have held the answer, so "no card does this job" would be the network talking. Reject.
   if (hits.length === 0 && outputs.some((o) => o.error)) throw new Error(`redundancy: the event index could not be read (${stats.errors.join(", ")})`);
-  const rows: RedundancyRow[] = hits.map((h) => { const slug = atName.get(h.name)?.slug; return slug ? { ...h, slug } : h; });
+  const rows: RedundancyRow[] = withJobChips(hits, seedDc, (n) => deckOfName.get(n)).map((h) => { const slug = atName.get(h.name)?.slug; return slug ? { ...h, slug } : h; });
   return { hits: rows, poolSize, seedPartners, amplifiers, stats };
 }

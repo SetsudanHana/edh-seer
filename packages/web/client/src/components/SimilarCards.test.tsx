@@ -44,6 +44,13 @@ test("a cost chip and an opponent-gift chip render beside the row's other chips 
   expect(countBannedWords(row.textContent ?? "")).toEqual({});
 });
 
+test("a job chip renders beside the cost chip, and says no banned word (#1882)", () => {
+  show([{ name: "Harmonize", slug: "harmonize", tier: "close", chips: [{ dim: "cost", label: "1 mana more" }, { dim: "job", label: "1 more card to hand" }, { dim: "job", label: "repeats each turn" }] }]);
+  const row = screen.getByRole("link", { name: "Harmonize" }).closest("li")!;
+  for (const t of ["1 mana more", "1 more card to hand", "repeats each turn"]) expect(within(row).getByText(t)).toBeInTheDocument();
+  expect(countBannedWords(row.textContent ?? "")).toEqual({});
+});
+
 test("the intro names the page's card, so a cost chip has a baseline (#1879)", () => {
   render(<MemoryRouter><SimilarCards items={ITEMS} seed="Swords to Plowshares" /></MemoryRouter>);
   expect(screen.getByText(/Each card says where it differs from Swords to Plowshares\./)).toBeInTheDocument();

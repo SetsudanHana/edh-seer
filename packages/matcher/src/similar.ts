@@ -73,7 +73,7 @@ export interface SimilarCard { id: number; name: string; tags: CardTags | null;
   manaCost?: string | null }
 
 export type SimilarTier = "same" | "close" | "output" | "outcome";
-export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient" | "cost";
+export type ChipDim = "job" | "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient" | "cost";
 export interface Chip { dim: ChipDim; label: string }
 export interface Comparison { tier: SimilarTier; chips: Chip[]; score: number }
 export interface SimilarHit extends Comparison { id: number; name: string }
