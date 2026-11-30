@@ -5,12 +5,12 @@
  *
  *  NOT HERE, because they carry a glossary of their own: "Our read of the card" (`read-block.ts`, #1864) and "Similar cards" (its own intro).
  *  Plain words, attributed to "our rules", no verdict words: the ban test counts every line.
- *  An EDGE is explained where it is first used: a link between two cards, one making something happen that the other cares about. */
+ *  A LINK is explained where it is first used: one card makes something happen that the other cares about (the phone review could not parse "edge"). */
 export const CARD_GLOSSARY = {
   /** Under "What it does in a deck": the sentence below it is count-only and uses these three terms. */
-  whatItDoes: "What this card does for a deck, as our rules read its text: how often it can happen, what it costs to cast and use once, and, where there is one, what it makes for that mana.",
+  whatItDoes: "How often it can happen, what it costs, and what it makes, as our rules read the card's text.",
   /** Under "How we read this card". */
   howWeRead: "The card's own lines of rules text, and under each one what our rules read it as causing or caring about.",
   /** Under "Works well with", and the map and list below it. */
-  worksWith: "Cards linked to this one by an edge: one of them makes something happen that the other cares about. Links only a few cards can make come first. Pick a card, on the map or in the list, to preview it here.",
+  worksWith: "Cards linked to this one: one of them makes something happen that the other cares about. Links that few other cards make are listed first. Pick a card, on the map or in the list, to preview it here.",
 } as const;

@@ -8,5 +8,5 @@ export const COMMANDER_GLOSSARY = {
   /** Under "How we read this card": the same section as the card page's. */
   howWeRead: CARD_GLOSSARY.howWeRead,
   /** Under "Works well with", and the map and list below it. */
-  worksWith: "Cards linked to this commander by an edge: one of them makes something happen that the other cares about. Only cards a deck led by it could legally contain are counted, and links only a few cards can make come first. Pick a card, on the map or in the list, to preview it here.",
+  worksWith: "Cards linked to this commander: one of them makes something happen that the other cares about. Only cards a deck led by it could legally contain are counted, and links that few other cards make are listed first. Pick a card, on the map or in the list, to preview it here.",
 } as const;

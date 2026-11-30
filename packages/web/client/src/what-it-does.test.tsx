@@ -14,7 +14,7 @@ const card = (f: unknown): InjectableCard & CardPageData => ({
 } as unknown as InjectableCard & CardPageData);
 
 const FACTS: Record<string, { f: unknown; says: string[] }> = {
-  "read": { f: [[2, 2, 2, [[2, 1, 2, 1, 0]]]], says: ["Mind Stone is ramp, as our rules read it.", "Repeats: once each turn.", "Costs 2 mana to cast and use once.", "Makes 1 mana the first time, for 2 mana counting the cast; after that up to 1 mana each time, for no mana."] },
+  "read": { f: [[2, 2, 2, [[2, 1, 2, 1, 0]]]], says: ["Mind Stone is ramp, as our rules read it.", "Repeats: once each turn.", "Costs 2 mana to cast and use once.", "Makes 1 mana for the 2 mana spent casting and using it; after that up to 1 mana each time, for no mana."] },
   "not read": { f: [[null, null, null, null]], says: ["Repeats: not read.", "Cost: not read.", "Amount made: not read."] },
   "no f on the record": { f: undefined, says: ["Repeats: not read.", "Cost: not read."] },
   "role defines none": { f: [null], says: ["Mind Stone is ramp, as our rules read it."] },
@@ -72,4 +72,18 @@ test("a role card with partners shows the section, before Works well with (serve
 test("a card with no job shows no section", () => {
   const html = cardPageHtml({ ...card(undefined), roles: undefined } as unknown as InjectableCard, "mind-stone", "card");
   expect(html).not.toContain("What it does in a deck");
+});
+
+/** A CARD WITH TWO JOBS SAYS BOTH (#1868 phone review: Mind Stone's draw was missing), one sentence each, served and React alike. */
+test("a card with two jobs gets a sentence for each", async () => {
+  const c = { ...card([[1, 2, 2, [[2, 1, 2, 1, 0]]], [0, 3, 2, [[0, 1, 3, 1, 3]]]]), roles: ["ramp", "draw"] } as unknown as InjectableCard & CardPageData;
+  const doc = new DOMParser().parseFromString(cardPageHtml(c, "mind-stone", "card"), "text/html");
+  const served = [...doc.querySelectorAll("p")].map((p) => p.textContent!).filter((t) => t.startsWith("Mind Stone is"));
+  expect(served).toEqual([
+    "Mind Stone is ramp, as our rules read it. Repeats: once each time it untaps. Costs 2 mana to cast and use once. Makes 1 mana for the 2 mana spent casting and using it; after that up to 1 mana each time, for no mana.",
+    "Mind Stone is card draw, as our rules read it. Repeats: once. Costs 3 mana to cast and use once. Adds 1 card to your hand for 3 mana.",
+  ]);
+  const { container } = render(<MemoryRouter initialEntries={["/cards/mind-stone"]}><Routes><Route path="/cards/:slug" element={<CardPage load={async () => c} />} /></Routes></MemoryRouter>);
+  await waitFor(() => expect(container.querySelector("h1")).not.toBeNull());
+  expect([...container.querySelectorAll("p")].map((p) => p.textContent!).filter((t) => t.startsWith("Mind Stone is"))).toEqual(served);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobsOf, jobSentence } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
@@ -53,7 +53,8 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
   const grouped = new Set(page.partners.map((r) => r.event));
   // THE CARD'S JOB, ON EVERY ROLE CARD (owner, 2026-11-30, #1868). It began as Sol Ring's fallback (review 2026-09-25: a card with
   // too few partners to list); in the real build that floor rendered it on no page, since every role card had 3 or more.
-  const job = jobOf(page.roles);
+  const jobs = jobsOf(page.roles);
+  const job = jobs[0] ?? null;
   // BLOCK 1 LEADS (#1864). A card the engine has not read shows it ALONE: everything below is built from a reading that does not exist. A banned card's page-only record
   // has no partners to list and says why in the block; an old record with no `read` prints no block and renders as it always did.
   const blockOnly = page.read?.state === "unread";
@@ -91,7 +92,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           <h2 className="t-section">What it does in a deck</h2>
           <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>
           {/* COUNT-ONLY (#1868): the role and its shown facts from the record's `f`, no target for a deck to be measured against. */}
-          <p className="max-w-[65ch]">{jobSentence(page.name, job, factsOfJob(page.roles, page.f, job.role))}</p>
+          {jobs.map((j) => <p key={j.role} className="max-w-[65ch]">{jobSentence(page.name, j, factsOfJob(page.roles, page.f, j.role))}</p>)}
           <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}

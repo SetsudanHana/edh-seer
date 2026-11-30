@@ -79,7 +79,7 @@ export function ratePhrase(family: RateFamily, span: RateSpan): string {
   if (ceilingMana === floorMana) {
     return `${verb} ${floor === ceiling ? `${floor} ${noun(floor)}` : `${floor}–${ceiling} ${many}`} for ${manaWords(floorMana)}${tail}`;
   }
-  return `${verb} ${floor} ${noun(floor)} the first time${delayed ? ", the turn after it is cast" : ""}, for ${manaWords(floorMana)} counting the cast; after that up to ${ceiling} ${noun(ceiling)} each time, for ${manaWords(ceilingMana)}`;
+  return `${verb} ${floor} ${noun(floor)}${delayed ? ", the turn after it is cast," : ""} for the ${manaWords(floorMana)} spent casting and using it; after that up to ${ceiling} ${noun(ceiling)} each time, for ${manaWords(ceilingMana)}`;
 }
 
 /** THE COUNT-ONLY SENTENCE for a card page's "What it does in a deck" (#1868): the role and its shown facts, attributed to

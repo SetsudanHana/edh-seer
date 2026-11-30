@@ -75,6 +75,15 @@ export function jobOf(roles: readonly string[] | undefined): CardJob | null {
   return j ? { role: j.role, noun: j.noun, tally: j.tally } : null;
 }
 
+/** EVERY JOB a card's build roles name, in `JOBS` order, one per noun (`draw` and `impulseDraw` both read "card draw"). The card page says
+ *  each (#1868: Mind Stone is ramp and draw); `jobOf` stays the first, for the snippet and the indexing rule. */
+export function jobsOf(roles: readonly string[] | undefined): CardJob[] {
+  if (!roles || roles.length === 0) return [];
+  const out: CardJob[] = [];
+  for (const j of JOBS) if (roles.includes(j.role) && !out.some((o) => o.noun === j.noun)) out.push({ role: j.role, noun: j.noun, tally: j.tally });
+  return out;
+}
+
 /** The sentence a card page prints for a job, shared by the edge block and the React page (#1868): the role and its
  *  shown facts, count-only. `facts` is `factsOfJob`'s answer for the record. */
 export function jobSentence(name: string, job: CardJob, facts: RoleFacts | null = null): string {

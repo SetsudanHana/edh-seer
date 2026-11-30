@@ -87,7 +87,7 @@ test("the sentence reads repeats, cost as charged and the rate span in plain wor
   const sentence = (f: RoleFactsWire | null) => roleFactsSentence("Mind Stone", "ramp", f && decodeRoleFacts({ r: [0], f: [f] }).get(0)!);
   expect(sentence([4, 0, 2, [[2, 1, 0, 1, 0]]])).toBe("Mind Stone is ramp, as our rules read it. Repeats: as often as you can pay. Costs no mana to cast and use once. Makes 1 mana for no mana.");
   // THE COST IS CAST PLUS ONE USE, PAID ONCE (review): never "each time".
-  expect(sentence([1, 2, 2, [[2, 1, 2, 1, 0]]])).toBe("Mind Stone is ramp, as our rules read it. Repeats: once each time it untaps. Costs 2 mana to cast and use once. Makes 1 mana the first time, for 2 mana counting the cast; after that up to 1 mana each time, for no mana.");
+  expect(sentence([1, 2, 2, [[2, 1, 2, 1, 0]]])).toBe("Mind Stone is ramp, as our rules read it. Repeats: once each time it untaps. Costs 2 mana to cast and use once. Makes 1 mana for the 2 mana spent casting and using it; after that up to 1 mana each time, for no mana.");
   expect(sentence([0, 1, 2])).toBe("Mind Stone is ramp, as our rules read it. Repeats: once. Costs 1 mana to cast and use once.");
   // CLASS 3 IS A TRIGGER OR A LASTING EFFECT (Lightning Greaves is static): never "every time it triggers".
   expect(sentence([3, 2, 1])).toBe("Mind Stone is ramp, as our rules read it. Repeats: no set limit (a trigger or a lasting effect). Costs 2 mana to cast and use once.");
@@ -107,7 +107,7 @@ test("a rate row says its span per family", () => {
   // AN OPEN CEILING ON A ZERO FLOOR IS NOT "at least 0": the amount is the game's.
   expect(ratePhrase("cards", [0, 4, null, 4])).toBe("adds cards to your hand for 4 mana; how many depends on the game");
   // A SUMMONING-SICK DORK (Llanowar Elves): the delay belongs to the first use, so it is said there.
-  expect(ratePhrase("mana", [1, 1, 1, 0, 1])).toBe("makes 1 mana the first time, the turn after it is cast, for 1 mana counting the cast; after that up to 1 mana each time, for no mana");
+  expect(ratePhrase("mana", [1, 1, 1, 0, 1])).toBe("makes 1 mana, the turn after it is cast, for the 1 mana spent casting and using it; after that up to 1 mana each time, for no mana");
   expect(ratePhrase("cards", [1, 3, 1, 3, 1])).toBe("adds 1 card to your hand for 3 mana, the turn after");
 });
 
