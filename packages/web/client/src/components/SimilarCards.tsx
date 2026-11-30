@@ -15,7 +15,7 @@ const GROUPS: { tier: SimilarItem["tier"]; heading: string }[] = [
   { tier: "same", heading: "Same effect" },
   { tier: "close", heading: "Close variants" },
   { tier: "output", heading: "Same result, different trigger" },
-  { tier: "outcome", heading: "Same payoff, different trigger" },
+  { tier: "outcome", heading: "Damage instead of life loss, or the reverse" },
 ];
 
 /** A row as this list draws it. The redundancy search (#1342) reuses the list: its rows may lack a page
@@ -59,7 +59,7 @@ export function SimilarCards({ items, note, title = "Similar cards", id = "simil
         <p className="text-(--muted) max-w-[65ch]">
           {items.length === 0 ? empty : intro ?? <>
             Similar means it does the same thing first, then the same trigger, amount and how
-            often it happens. Each card says where it differs.{note ? ` ${note}` : ""}
+            often it happens. Each card says where it differs.{items.some((i) => i.tier === "outcome") ? " The last group does the same job, but deals damage where this card makes players lose life, or the reverse." : ""}{note ? ` ${note}` : ""}
           </>}
         </p>
         {items.some((i) => i.slug !== undefined) && (

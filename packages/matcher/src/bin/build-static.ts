@@ -234,8 +234,8 @@ const partners = workers <= 1
 // the UI links each one: the index is built over exactly `partners.index`, so a candidate's id IS its
 // name-index position and the shard row needs no slug. Computed here, after the partner build, on the
 // main thread (workers return only after the index is final).
-// PER TIER, so Blood Artist-style `output` rows show beside a full `close` tier.
-const PER_TIER = { same: 12, close: 12, output: 8 };
+// PER TIER, so Blood Artist-style `output` rows show beside a full `close` tier. `outcome` (#1876): damage <-> life loss, the drain counterpart.
+const PER_TIER = { same: 12, close: 12, output: 8, outcome: 8 };
 const similarStart = Date.now();
 const deckByName = new Map<string, (typeof partnerDeckCards)[number]>();
 for (const d of partnerDeckCards) if (!deckByName.has(d.card.name)) deckByName.set(d.card.name, d);

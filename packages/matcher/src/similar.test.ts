@@ -459,7 +459,7 @@ describe("outcome tier: damage and life loss are one job in a deck (#1342)", () 
     const synth: SimilarCard = { id: 9999, name: "Synthetic Knight", tags };
     expect(compareCards(card("Impact Tremors"), synth, drain)?.chips).toContainEqual({ dim: "extra", label: "+ opponent life loss" });
   });
-  test("the page's index never emits `outcome`", () => {
+  test("a single-limit index call keeps its three tiers (`outcome` needs perTier, #1876)", () => {
     const all = cards.flatMap((c) => similarIndex(cards).similarTo(c.id, { limit: 99 }));
     expect(all.some((r) => r.tier === "outcome")).toBe(false);
   });

@@ -587,9 +587,15 @@ export function compareCards(seed: SimilarCard, cand: SimilarCard, opts: Compare
   const sw = drainSwapped(b);
   const rs = sw && rank(a, sw);
   if (!sw || !rs) return null;
+  return { tier: "outcome", score: rs.score, chips: outcomeChips(a, sw, rs) };
+}
+
+/** The chips of an `outcome` pair: `sw` is the candidate as `drainSwapped` reads it, `rs` its rank against the seed. One place, so the
+ *  deck context (`compareCards`) and the page index (`similarIndex`) cannot word the swap differently. */
+function outcomeChips(a: CardSig, sw: CardSig, rs: Ranked): Chip[] {
   // The pair that matched carries the swapped verb: damage there means the candidate's own output is life loss.
   const candLoses = rs.pairs.some(([, , p]) => p.shared.event.verb === "non-combat-damage");
-  return { tier: "outcome", score: rs.score, chips: [{ dim: "outcome", label: candLoses ? OUTCOME_LOSS_LABEL : OUTCOME_DAMAGE_LABEL }, ...chipsOf(a, sw, rs)] };
+  return [{ dim: "outcome", label: candLoses ? OUTCOME_LOSS_LABEL : OUTCOME_DAMAGE_LABEL }, ...chipsOf(a, sw, rs)];
 }
 
 /** ONE EVENT-INDEX BUCKET THE SEED'S OUTPUTS DRAW CANDIDATES FROM (#1342): `key` is the raw `eventKey` (what `events/` shards are keyed by),
@@ -636,8 +642,9 @@ function dropUniversalChips<T extends { chips: Chip[] }>(rows: T[]): T[] {
   return rows.map((r) => ({ ...r, chips: r.chips.filter((c) => !everywhere.includes(key(c))) }));
 }
 
-/** NEVER `outcome`: that tier is deck-context only (#1342), so a card page's index cannot produce it. */
-const TIER_NAMES: readonly SimilarTier[] = ["same", "close", "output"];
+/** ALL FOUR TIERS (owner ruling, #1876; #1342 had kept `outcome` to the deck context). `outcome` is produced only under `perTier`: a
+ *  single `limit` has no cap of its own to bound it, so that mode keeps its three tiers. */
+const TIER_NAMES: readonly SimilarTier[] = ["same", "close", "output", "outcome"];
 
 export interface SimilarOptions {
   /** Maximum hits; default 24. Ignored when `perTier` is given. */
@@ -682,6 +689,7 @@ export function similarIndex(cards: readonly SimilarCard[]) {
       const seed = cards[si]!;
       const allowed = opts.identityWithin ? new Set(opts.identityWithin) : null;
       const seen = new Set<number>([si]);
+      const plainHit = new Set<number>(); // candidates the plain comparison matched at any tier (cap or not): never also `outcome`
       const tops: Record<SimilarTier, { ci: number; tier: SimilarTier; score: number; name: string; r: Ranked }[]> = { same: [], close: [], output: [], outcome: [] };
       for (const k of sigs[si]!.outputs.keys()) {
         const g = gateOfKey(k);
@@ -694,6 +702,7 @@ export function similarIndex(cards: readonly SimilarCard[]) {
           if (allowed && !sigs[ci]!.identity.every((c) => allowed.has(c))) continue;
           const r = rank(sigs[si]!, sigs[ci]!);
           if (!r) continue;
+          plainHit.add(ci);
           const item = { ci, tier: r.tier, score: r.score, name: cand.name, r };
           const cap = capOf(r.tier);
           if (cap <= 0) continue;
@@ -706,7 +715,37 @@ export function similarIndex(cards: readonly SimilarCard[]) {
           if (top.length > cap) top.pop();
         }
       }
-      const rows = [...tops.same, ...tops.close, ...tops.output].map((t) => ({ id: cards[t.ci]!.id, name: t.name, tier: t.tier, score: t.score, chips: chipsOf(sigs[si]!, sigs[t.ci]!, t.r) }));
+      // THE DRAIN COUNTERPART (#1876): the candidates holding the swapped key of each of the seed's damage / life-loss outputs. A pair is
+      // `outcome` only when the plain comparison found nothing and the swapped candidate matches, as `compareCards` reads it.
+      if (opts.perTier && capOf("outcome") > 0) {
+        const seen2 = new Set<number>([si]);
+        for (const k of sigs[si]!.outputs.keys()) {
+          const g = gateOfKey(k);
+          if (g === "never" || (g === "alone" && sigs[si]!.strong > 0)) continue;
+          const sk = drainSwapKey(k);
+          if (sk === null) continue;
+          for (const ci of buckets.get(sk) ?? []) {
+            if (seen2.has(ci) || plainHit.has(ci)) continue;
+            seen2.add(ci);
+            const cand = cards[ci]!;
+            if (cand.name === seed.name) continue;
+            if (allowed && !sigs[ci]!.identity.every((c) => allowed.has(c))) continue;
+            if (rank(sigs[si]!, sigs[ci]!)) continue;
+            const sw = drainSwapped(sigs[ci]!);
+            const r = sw && rank(sigs[si]!, sw);
+            if (!sw || !r) continue;
+            const item = { ci, tier: "outcome" as const, score: r.score, name: cand.name, r };
+            const top = tops.outcome, cap = capOf("outcome");
+            if (top.length >= cap && order(item, top[top.length - 1]!) >= 0) continue;
+            let at2 = top.length;
+            while (at2 > 0 && order(item, top[at2 - 1]!) < 0) at2--;
+            top.splice(at2, 0, item);
+            if (top.length > cap) top.pop();
+          }
+        }
+      }
+      const rows = [...tops.same, ...tops.close, ...tops.output, ...tops.outcome].map((t) => ({ id: cards[t.ci]!.id, name: t.name, tier: t.tier, score: t.score,
+        chips: t.tier === "outcome" ? outcomeChips(sigs[si]!, drainSwapped(sigs[t.ci]!)!, t.r) : chipsOf(sigs[si]!, sigs[t.ci]!, t.r) }));
       return dropUniversalChips(rows);
     },
   };
