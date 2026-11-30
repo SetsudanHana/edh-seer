@@ -15,6 +15,7 @@ export interface TheftWire { what: string; until?: string; swap?: true; back?: s
 export function theftSentence(name: string, t: TheftWire): string {
   if (t.swap === true && t.back === undefined) return `${name} trades control of ${t.what}.`;
   const until = t.until === undefined ? "" : ` until ${t.until}`;
-  const back = t.swap === true ? `, and the opponent gets ${t.back}` : "";
-  return `${name} takes control of ${t.what}${until}${back}.`;
+  // A swap's duration covers BOTH halves, so it closes the sentence: "…, and the opponent gets all creatures you control, until end of turn".
+  if (t.swap === true) return `${name} takes control of ${t.what}, and the opponent gets ${t.back}${until === "" ? "" : `,${until}`}.`;
+  return `${name} takes control of ${t.what}${until}.`;
 }

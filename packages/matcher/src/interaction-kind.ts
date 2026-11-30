@@ -38,11 +38,11 @@ export type NotTheft = "donation" | "spell" | "from-zone" | "player" | "unaimed"
 const TEMPORARY = /\buntil ((?:the )?end of (?:your next turn|turn|combat)|your next turn)\b/i;
 const CONTROL_SENTENCE = /\b(?:gains?|exchange) control\b/i;
 /** WHAT A PLURAL STEAL TAKES, quoted as printed: "all creatures target opponent controls", "each noncommander creature with mana value 3 or less". */
-const PLURAL_OBJECT = /\bcontrol of ((?:all|each|every) [^.]*?)(?=\s+until\b|\s+for as long as\b|,\s+then\b|\s*\.|\s*$)/i;
+const PLURAL_OBJECT = /\bcontrol of ((?:all|each|every) [^.]*?)(?=\suntil\b|\sfor as long as\b|,\sthen\b|\.|$)/i;
 /** Insurrection: "Untap all creatures and gain control of them until end of turn." */
 const PLURAL_PRONOUN = /\buntap ((?:all|each) [a-z]+) and gain control of (?:them|those)\b/i;
 /** Reins of Power, Twist Allegiance: both players gain what the other controls. */
-const MUTUAL = /\byou and (?:that|target) (?:opponent|player) each gain control of\b/i;
+const MUTUAL = /\byou and (that|target) (opponent|player) each gain control of\b/i;
 /** "all creatures the other controls" without the tail (a literal slice, not a pattern: nothing here for a regex to backtrack on). */
 const withoutOther = (x: string): string => (x.toLowerCase().endsWith(" the other controls") ? x.slice(0, x.length - " the other controls".length) : x);
 /** A phrase that points back at something the sentence does not carry ("that type", "that player", "them"): it cannot stand alone on a card page. */
@@ -131,7 +131,9 @@ function classify(d: DeckCard, a: Ab, e: GameEvent, clause: string): TheftWire &
   if (mutual) {
     // Both gain what the other controls: the opponent gets your side of it back.
     const kind = withoutOther(printed!);
-    out.what = `${kind} your opponent controls`;
+    // Who, as printed: "target opponent"; "that opponent" points back at a sentence the page does not carry, so it reads "an opponent".
+    const who = MUTUAL.exec(sentence)!;
+    out.what = `${kind} ${who[1]!.toLowerCase() === "target" ? "target" : "an"} ${who[2]!.toLowerCase()} controls`;
     out.swap = true;
     out.back = `${kind} you control`;
   } else if (exchange) {

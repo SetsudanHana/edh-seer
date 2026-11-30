@@ -137,9 +137,9 @@ describe("the sentence says only what is printed (#1884 review)", () => {
   test("Geyadrone Dihada: the −7 (Gain control of each permanent with a corruption counter on it.) lasts and outranks the −3 until end of turn", () => {
     expect(said("Geyadrone Dihada")).toBe("Geyadrone Dihada takes control of each permanent with a corruption counter on it.");
   });
-  test("Reins of Power (You and that opponent each gain control of all creatures the other controls until end of turn.) is a mutual swap, worded", () => {
-    expect(said("Reins of Power")).toBe("Reins of Power takes control of all creatures your opponent controls until end of turn, and the opponent gets all creatures you control.");
-    expect(said("Twist Allegiance")).toBe("Twist Allegiance takes control of all creatures your opponent controls until end of turn, and the opponent gets all creatures you control.");
+  test("Reins of Power (You and that opponent each gain control of all creatures the other controls until end of turn.) and Twist Allegiance (You and target opponent each…) are mutual swaps: the duration closes both halves, the opponent as printed", () => {
+    expect(said("Reins of Power")).toBe("Reins of Power takes control of all creatures an opponent controls, and the opponent gets all creatures you control, until end of turn.");
+    expect(said("Twist Allegiance")).toBe("Twist Allegiance takes control of all creatures target opponent controls, and the opponent gets all creatures you control, until end of turn.");
   });
   test("the object stops where the sentence moves on: Karrthus (gain control of all Dragons, then untap all Dragons.)", () => {
     expect(said("Karrthus, Tyrant of Jund")).toBe("Karrthus, Tyrant of Jund takes control of all Dragons.");
