@@ -158,19 +158,19 @@ describe("scope, token recipient and chip wording", () => {
   test("Swords to Plowshares and Path to Exile stay close, and the extras read as nouns", () => {
     const r = compareCards(card("Swords to Plowshares"), card("Path to Exile"))!;
     expect(r.tier).toBe("close");
-    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["no life gain for them", "they get a land"]);
+    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["opponent gains no life", "opponent gets a land"]);
   });
 
   test("Path to Exile read from the other side: the opponent chips, no cost chip (#1879)", () => {
     const r = compareCards(card("Path to Exile"), card("Swords to Plowshares"))!;
-    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["no land for them", "they gain life"]);
+    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["opponent gains life", "opponent gets no land"]);
     expect(r.chips.some((c) => c.dim === "cost")).toBe(false);
     expect(compareCards(card("Swords to Plowshares"), card("Path to Exile"))!.chips.some((c) => c.dim === "cost")).toBe(false);
   });
 
   test("an output that goes to YOU keeps its plain wording", () => {
-    expect(compareCards(card("Soul Warden"), card("Essence Warden"))!.chips.map((c) => c.label)).not.toContain("they gain life");
-    expect(compareCards(card("Doom Blade"), card("Soul Warden"))?.chips.map((c) => c.label) ?? []).not.toContain("they gain life");
+    expect(compareCards(card("Soul Warden"), card("Essence Warden"))!.chips.map((c) => c.label)).not.toContain("opponent gains life");
+    expect(compareCards(card("Doom Blade"), card("Soul Warden"))?.chips.map((c) => c.label) ?? []).not.toContain("opponent gains life");
   });
 });
 
@@ -201,10 +201,10 @@ describe("cost chip (#1879): the candidate's cost against the page's card", () =
     change(tags.characteristics);
     return { id: 7001, name: "Variant", tags, ...(manaCost === "absent" ? {} : { manaCost }) };
   };
-  test("an X in the printed cost is an unknown cost (Balduvian Rage {X}{R}: the facts line leaves X unpriced)", () => {
+  test("an X cast is priced at its fixed pips, X = 0, as rate.ts prices it (Balduvian Rage {X}{R} is 1)", () => {
     expect(card("Balduvian Rage").manaCost).toBe("{X}{R}");
-    expect(cost(card("Befuddle"), card("Balduvian Rage"))).toEqual([]);
-    expect(cost(card("Balduvian Rage"), card("Befuddle"))).toEqual([]);
+    expect(cost(card("Befuddle"), card("Balduvian Rage"))).toEqual(["2 mana cheaper"]);
+    expect(cost(card("Balduvian Rage"), card("Befuddle"))).toEqual(["2 mana more"]);
   });
   test("an Equipment is unknown: its equip cost is charged on top and is printed text, not a tag", () => {
     expect(cost(card("Blood Artist"), variant(() => {}))).toEqual(["1 mana cheaper"]);
@@ -467,7 +467,7 @@ describe("an emit-less ability is a visible effect, never a gate (#1341 final re
       expect(r.tier, a + " vs " + b).not.toBe("same");
       expect(r.chips.some((c) => c.dim === "extra" || c.dim === "missing"), a + " vs " + b).toBe(true);
     }
-    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["+ pump", "no debuff"]);
+    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["2 mana cheaper", "+ pump", "no debuff"]);
   });
   test("the shared draw still joins them, one step out, with the effect named", () => {
     const r = compareCards(card("Stun"), card("Accelerate"))!;

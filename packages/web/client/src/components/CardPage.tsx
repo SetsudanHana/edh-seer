@@ -120,7 +120,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           empty="No standout pairings. Whatever this card helps, hundreds of other cards help just as well, or none of the possible pairings held up."
         />
       </section>}
-      <SimilarCards items={page.similar ?? []} />
+      <SimilarCards items={page.similar ?? []} seed={page.name} />
       </>}
     </CardShell>
   );

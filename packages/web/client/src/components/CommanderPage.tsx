@@ -311,7 +311,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
             ? "No pairings yet: we couldn't read this card's text, so there is nothing to rank them by."
             : "No standout pairings in these colours. Whatever this commander helps, hundreds of other cards help just as well, or none of the possible pairings held up."}
         />
-        <SimilarCards items={page.commanderSimilar ?? []} note="Only cards within this commander's color identity are listed." />
+        <SimilarCards items={page.commanderSimilar ?? []} seed={page.name} note="Only cards within this commander's color identity are listed." />
 
     </CardShell>
   );

@@ -71,7 +71,7 @@ export function RedundancySection({ seed, find, ask = 0 }: { seed: string; find:
         <SimilarCards
           items={rowsOf(state.result)} level={4} fold={5} deckView id="redundancy-title" title="Redundancy in this deck"
           titleClass="t-subsection" tierClass="eyebrow text-(--muted)"
-          intro={<>Cards that do the same job as {seed} in this deck, best match first. The figure is how many of the same deck cards each one works with.</>}
+          intro={<>Cards that do the same job as {seed} in this deck, best match first. Each card says where it differs from {seed}. The figure is how many of the same deck cards each one works with.</>}
           empty={state.result.stats?.comparable === false
             ? "This card has no effect the search can compare."
             : "No card in your colors does the same job as this one."}

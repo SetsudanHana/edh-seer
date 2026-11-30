@@ -259,4 +259,5 @@ test("the commander page lists commanderSimilar, not the card page's list, and s
   expect(screen.getByRole("link", { name: "Right Card" })).toHaveAttribute("href", "/cards/right-card");
   expect(screen.queryByRole("link", { name: "Wrong List" })).toBeNull();
   expect(screen.getByText(/within this commander.s color identity/i)).toBeInTheDocument();
+  expect(screen.getByText(/Each card says where it differs from Krenko, Mob Boss\./)).toBeInTheDocument();
 });

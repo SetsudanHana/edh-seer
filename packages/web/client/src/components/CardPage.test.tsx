@@ -367,6 +367,7 @@ test("similar cards follow the partners; a card with none shows no section", asy
   ] }));
   expect(await screen.findByRole("heading", { level: 2, name: "Similar cards" })).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Gamble" })).toHaveAttribute("href", "/cards/gamble");
+  expect(screen.getByText(/Each card says where it differs from Krenko, Mob Boss\./)).toBeInTheDocument();
   unmount();
   at("krenko-mob-boss", async () => KRENKO);
   await screen.findByRole("heading", { level: 1, name: /Krenko, Mob Boss/ });
