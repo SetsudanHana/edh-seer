@@ -13,6 +13,7 @@ const FIXTURES = [
   "ramp-colour.fixtures.json",
   "same-job.fixtures.json",
   "similar-jobs.fixtures.json",
+  "interaction-kind.fixtures.json",
   "similar.fixtures.json",
   "quality.fixtures.json",
   "same-job.labels.cards.json",

@@ -24,6 +24,7 @@ import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, 
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { withJobChips } from "../similar-jobs.js";
+import { interactionKinds, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
@@ -253,6 +254,9 @@ partners.index.forEach((e, id) => {
   const rec = partners.shards.get(partnerShardOf(e.slug))?.[e.slug];
   if (!rec) return;
   const seedDeck = deckOfName(e.name);
+  // THEFT (#1884): a page-level fact read off the derived tags, in no build category and in nothing the deck report reads; the record carries the compact words.
+  const theft = seedDeck ? interactionKinds(seedDeck).find((k) => k.kind === "theft") : undefined;
+  if (theft) rec.theft = theftWire(theft);
   const own = withJobChips(similar.similarTo(id, { perTier: PER_TIER }), seedDeck, deckOfName);
   if (own.length > 0) { rec.sim = encodeSimilar(own, chipTable); similarRows += own.length; }
   if (e.commander) {

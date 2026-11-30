@@ -257,6 +257,11 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page": () => cardSurface("card"),
   "card-page-rich": () => cardSurface("card", RICH()),
   "card-page-job": () => cardSurface("card", record({ partners: [partner(1)], commanderPartners: [partner(1)] })),
+  // THEFT (#1884): the sentence a stealing card's page says, in each of its wordings (lasting, until end of turn, an exchange with what comes back, a trade of two).
+  "card-page-theft": () => cardSurface("card", record({ partners: [partner(1)], commanderPartners: [partner(1)], theft: { what: "a creature" } })),
+  "card-page-theft-temporary": () => cardSurface("card", record({ theft: { what: "a creature an opponent controls", until: "end of turn" } })),
+  "card-page-theft-exchange": () => cardSurface("card", record({ theft: { what: "a creature an opponent controls", swap: true, back: "an artifact or creature you control" } })),
+  "card-page-theft-trade": () => cardSurface("card", record({ roles: [], theft: { what: "two creatures", swap: true } })),
   "card-page-unread": () => cardSurface("card", record({ partners: [], commanderPartners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
   "card-page-read": () => cardSurface("card", withRead()),
   "card-page-unread-read": () => cardSurface("card", unreadCard()),

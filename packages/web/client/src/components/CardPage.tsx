@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
+import { theftSentence } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
 import { CardShell } from "./CardShell.js";
@@ -87,10 +88,10 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         </div>
       </details>
 
-      {job && (
+      {(job || page.theft) && (
         <section className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">What it does in a deck</h2>
-          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>
+          {job && <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>}
           {/* COUNT-ONLY (#1868): the role and its shown facts from the record's `f`, no target for a deck to be measured against. */}
           {jobs.map((j) => {
             // THE ROLE LINK sits OUTSIDE the sentence (#1873): the sentence says what we read, the link opens search on that role.
@@ -100,11 +101,13 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
               <p><Link to={more.href} className="text-(--accent) hover:underline">{more.text}</Link></p>
             </Fragment>);
           })}
+          {/* THEFT (#1884): one plain sentence beside the job lines, from the record's `theft`; not a job, so no link and no tally. */}
+          {page.theft && <p className="max-w-[65ch]">{theftSentence(page.name, page.theft)}</p>}
           <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}
 
-      {!banned && !(job && page.partners.length === 0) && <section className="flex flex-col gap-5">
+      {!banned && !((job || page.theft) && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
           <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>
