@@ -22,5 +22,7 @@ export function slugOf(name: string): string {
     .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    // The line above collapsed every run of non-alphanumerics (hyphens included) to ONE hyphen, so at most one
+    // can lead or trail; trimming one is the same answer as `^-+|-+$` and linear (CodeQL js/polynomial-redos).
+    .replace(/^-|-$/g, "");
 }
