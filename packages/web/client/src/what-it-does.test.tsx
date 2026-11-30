@@ -53,3 +53,23 @@ test("the old over/under paragraph is gone from both pages", async () => {
   await reactSentence(card([[2, 2, 2]]));
   expect(document.body.textContent).not.toMatch(/over or under|Paste your deck/i);
 });
+
+/** EVERY ROLE CARD SHOWS IT (owner, 2026-11-30): the old floor (fewer than 3 partners) rendered it on no page of the real build, since every one of
+ *  the 15,091 role cards had 3 or more. A card with partners shows the section too, before "Works well with". The React half is in
+ *  `section-glossary.test.tsx`, which mounts a page with partners. */
+test("a role card with partners shows the section, before Works well with (served)", () => {
+  const partners = ["Thran Dynamo", "Gilded Lotus", "Basalt Monolith"].map((name) => ({
+    name, slug: name.toLowerCase().replace(/ /g, "-"), score: 0.1, event: "add-mana|-|-|t", reason: `${name} makes mana`,
+  }));
+  const c = { ...card([[1, 2, 2, [[2, 1, 2, 1, 0]]]]), partners } as unknown as InjectableCard & CardPageData;
+  const doc = new DOMParser().parseFromString(cardPageHtml(c, "mind-stone", "card"), "text/html");
+  const heads = [...doc.querySelectorAll("h2")].map((h) => h.textContent);
+  expect(heads.indexOf("What it does in a deck")).toBeGreaterThanOrEqual(0);
+  expect(heads.indexOf("What it does in a deck")).toBeLessThan(heads.indexOf("Works well with"));
+  expect(servedSentence(c)).toContain("Repeats: once each time it untaps.");
+});
+
+test("a card with no job shows no section", () => {
+  const html = cardPageHtml({ ...card(undefined), roles: undefined } as unknown as InjectableCard, "mind-stone", "card");
+  expect(html).not.toContain("What it does in a deck");
+});

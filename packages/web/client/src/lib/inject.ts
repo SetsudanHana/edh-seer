@@ -21,7 +21,7 @@ import { cardImageUrl } from "../components/card-node.js";
 // it; `tsc -p client` did not, because the client config is the one that HAS those types.
 // `sentence.ts` imports nothing at all.
 import { effectPhrase } from "@edh-seer/matcher/sentence";
-import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
@@ -517,9 +517,9 @@ export function cardPageHtml(
       ? `    <p><a href="/commanders/${esc(slug)}">What a deck led by this card wants</a></p>\n`
       : "")
     : `    <p><a href="/cards/${esc(slug)}">What we read on this card</a></p>\n`;
-  // A STAPLE'S JOB, where it has too few partners to be about them (review 2026-09-25). Card pages
-  // only: a commander page is about the deck it leads.
-  const job = kind === "card" && card.partners.length < MIN_INDEXABLE_PARTNERS ? jobOf(card.roles) : null;
+  // THE CARD'S JOB, ON EVERY ROLE CARD (owner, 2026-11-30, #1868; the same rule as `CardPage.tsx`). Card pages only: a commander
+  // page is about the deck it leads.
+  const job = kind === "card" ? jobOf(card.roles) : null;
   const jobBlock = job ? `    <h2>What it does in a deck</h2>\n    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n` : "";
   const partners = card.partners.length === 0
     ? jobBlock || "    <p>No connections specific enough to list.</p>"

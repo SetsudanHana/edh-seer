@@ -23,7 +23,7 @@ const base = {
   similar: [{ name: "Goblin Chieftain", slug: "goblin-chieftain", tier: "same", chips: [] }],
   commanderSimilar: [{ name: "Goblin Chieftain", slug: "goblin-chieftain", tier: "same", chips: [] }],
 };
-/** Many partners: no job section. One partner: the job section, and the list. */
+/** Many partners and one partner: both show the job section (every role card, owner 2026-11-30) and the list. */
 const MANY = { ...base, partners: six, commanderPartners: six } as unknown as CardPageData;
 const JOB = { ...base, partners: [partner(1)], commanderPartners: [partner(1)] } as unknown as CardPageData;
 const PAGE: PreconPage = {
@@ -91,4 +91,12 @@ test.each(Object.keys(SURFACES))("%s: the line is the shared module's", async (n
     expect(want[s.heading], `${name}: "${s.heading}" has a registered line`).toBeDefined();
     expect(s.line, `${name}: "${s.heading}"`).toBe(want[s.heading]);
   }
+});
+
+/** EVERY ROLE CARD SHOWS "What it does in a deck" (owner, 2026-11-30, #1868), with many partners too, before "Works well with"; a commander page does not. */
+test.each(["card page, served", "card page, React", "commander page, served", "commander page, React"])("%s: the job section with six partners", async (name) => {
+  const heads = (await SURFACES[name]!()).map((s) => s.heading);
+  if (name.startsWith("commander")) { expect(heads).not.toContain("What it does in a deck"); return; }
+  expect(heads.indexOf("What it does in a deck"), name).toBeGreaterThanOrEqual(0);
+  expect(heads.indexOf("What it does in a deck")).toBeLessThan(heads.indexOf("Works well with"));
 });
