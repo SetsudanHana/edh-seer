@@ -68,7 +68,9 @@ import { emitSubjectNoun } from "./sentence.js";
 import { verbEntry } from "./verbs.js";
 
 /** What a card carries here: the same pair `partners-core` builds per card (a card and its derived tags), flattened. */
-export interface SimilarCard { id: number; name: string; tags: CardTags | null }
+export interface SimilarCard { id: number; name: string; tags: CardTags | null;
+  /** The printed mana cost (`{X}{R}`), "" for a card with none. Tags carry the mana value but not the X, so a caller that omits this gets NO cost chip. */
+  manaCost?: string | null }
 
 export type SimilarTier = "same" | "close" | "output" | "outcome";
 export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient" | "cost";
@@ -169,6 +171,18 @@ function metaOf(key: string): { verb: string; gate: Gate; weak: boolean } {
 }
 const gateOfKey = (key: string): Gate => metaOf(key).gate;
 const isWeakKey = (key: string): boolean => metaOf(key).weak;
+
+/** THE PRICE WHEN TAGS AND THE PRINTED COST SAY IT, else null (no cost chip: a silent wrong answer is worse than a missing one).
+ *  Unknown: a land (no mana value to compare); an X in the printed cost (the facts line leaves X cards unpriced); a caller that gave no
+ *  `manaCost`; an Equipment (its equip cost is charged on top, and it is printed text, not a tag); a Spree card (the price is a mode's);
+ *  and no mana value in the tags. A free or alternative cast ("if you control a commander, you may cast this without paying its mana cost",
+ *  Force of Will's exile-a-card cost) is NOT excluded: derive records nothing for it on the card, so tags cannot tell. */
+function priceOf(card: SimilarCard, ch: CardTags["characteristics"] | undefined): number | null {
+  if (typeof ch?.cmc !== "number" || typeof card.manaCost !== "string" || /\{X\}/i.test(card.manaCost)) return null;
+  const lower = (v: string[] | undefined): string[] => (v ?? []).map((t) => t.toLowerCase());
+  if (lower(ch.types).includes("land") || lower(ch.subtypes).includes("equipment") || lower(ch.keywords).includes("spree")) return null;
+  return ch.cmc;
+}
 
 function outputOf(e: GameEvent, key: string, cost = false): Output {
   // A SEARCH FOR THE CARD'S OWN NAME ("up to three cards named Squadron Hawk") is not a tutor for anything.
@@ -281,7 +295,7 @@ function sigOf(card: SimilarCard): CardSig {
     keywords: [...new Set((ch?.keywords ?? []).map((k) => k.toLowerCase()).filter((k) => !ABILITY_WORDS.has(k)))].sort(),
     types: [...(ch?.types ?? [])].filter((t) => !SUPERTYPES.has(t)).sort(),
     identity: ch?.identity ?? [],
-    cmc: typeof ch?.cmc === "number" && !(ch.types ?? []).some((t) => t.toLowerCase() === "land") ? ch.cmc : null,
+    cmc: priceOf(card, ch),
     strong: [...outputs.keys()].filter((k) => gateOfKey(k) === "open").length,
   };
   sigCache.set(key, sig);
@@ -521,9 +535,7 @@ function oppGift(e: GameEvent, missing: boolean): string | null {
   return null;
 }
 
-/** THE COST OF ONE SIDE, as the facts line reads it: mana value, plus the cheapest activation when every matched ability is activated.
- *  CEILING candidate (owner to decide): the facts line also adds an Equipment's equip, a Spree mode and "free with a commander"; those read
- *  oracle text, which a `SimilarCard` does not carry, so a card with one of them is priced at its mana value alone. */
+/** THE COST OF ONE SIDE, as the facts line reads it: mana value, plus the cheapest activation when every matched ability is activated. Null when `priceOf` could not say. */
 function costOf(c: CardSig, matched: AbilitySig[]): number | null {
   if (c.cmc === null) return null;
   const acts = matched.length > 0 && matched.every((m) => m.activation !== null) ? matched.map((m) => m.activation!) : [];

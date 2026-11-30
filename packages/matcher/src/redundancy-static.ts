@@ -131,7 +131,7 @@ export async function redundancyFor(input: {
 
   const seedDc = await raw(seed);
   if (!seedDc?.tags) { stats.comparable = false; return empty; }
-  const seedCard: SimilarCard = { id: atName.get(seed)?.pos ?? index.length, name: seed, tags: seedDc.tags };
+  const seedCard: SimilarCard = { id: atName.get(seed)?.pos ?? index.length, name: seed, tags: seedDc.tags, manaCost: (seedDc.card as { manaCost?: string }).manaCost ?? null };
 
   // OFF-DECK POOL: members of the seed's output buckets (and their drain counterparts), identity-filtered on the DECODED INDEX before any card is
   // fetched, pre-ranked by how close the member's ability facts are to the seed's, capped.
@@ -221,7 +221,7 @@ export async function redundancyFor(input: {
   const cardOf = async (name: string, pos: number): Promise<{ card: SimilarCard; dc: DeckCard } | null> => {
     try {
       const dc = await raw(name);
-      return dc?.tags ? { card: { id: pos, name, tags: dc.tags }, dc } : null;
+      return dc?.tags ? { card: { id: pos, name, tags: dc.tags, manaCost: (dc.card as { manaCost?: string }).manaCost ?? null }, dc } : null;
     } catch (e) { console.warn(`redundancy: ${name} is unreadable`, e); return null; }
   };
 

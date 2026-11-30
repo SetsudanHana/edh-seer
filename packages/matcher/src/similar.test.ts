@@ -6,7 +6,7 @@ import { compareCards, signatureOf, similarIndex, type SimilarCard } from "./sim
 
 /** Cards as the corpus derives them (read from Mongo at DERIVE_VERSION 388; text checked against the oracle text beside each tag row). */
 const names = Object.keys(fixtures) as (keyof typeof fixtures)[];
-const cards: SimilarCard[] = names.map((n, i) => ({ id: i + 1, name: n, tags: (fixtures[n] as unknown as { tags: CardTags }).tags }));
+const cards: SimilarCard[] = names.map((n, i) => ({ id: i + 1, name: n, tags: (fixtures[n] as unknown as { tags: CardTags }).tags, manaCost: (fixtures[n] as unknown as { card: { manaCost: string } }).card.manaCost }));
 const card = (n: keyof typeof fixtures) => cards.find((c) => c.name === n)!;
 
 describe("Soul Warden as the seed", () => {
@@ -194,6 +194,33 @@ describe("cost chip (#1879): the candidate's cost against the page's card", () =
     };
     expect(cost(card("Soul Warden"), strip(card("Blood Artist")))).toEqual([]);
     expect(cost(strip(card("Soul Warden")), card("Blood Artist"))).toEqual([]);
+  });
+  /** Soul Warden's tags with one thing changed, as a candidate priced at 1 (Blood Artist is 2, so a chip would say "1 mana cheaper"). */
+  const variant = (change: (c: CardTags["characteristics"]) => void, manaCost: string | null | "absent" = "{W}"): SimilarCard => {
+    const tags = structuredClone(card("Soul Warden").tags!) as CardTags;
+    change(tags.characteristics);
+    return { id: 7001, name: "Variant", tags, ...(manaCost === "absent" ? {} : { manaCost }) };
+  };
+  test("an X in the printed cost is an unknown cost (Balduvian Rage {X}{R}: the facts line leaves X unpriced)", () => {
+    expect(card("Balduvian Rage").manaCost).toBe("{X}{R}");
+    expect(cost(card("Befuddle"), card("Balduvian Rage"))).toEqual([]);
+    expect(cost(card("Balduvian Rage"), card("Befuddle"))).toEqual([]);
+  });
+  test("an Equipment is unknown: its equip cost is charged on top and is printed text, not a tag", () => {
+    expect(cost(card("Blood Artist"), variant(() => {}))).toEqual(["1 mana cheaper"]);
+    expect(cost(card("Blood Artist"), variant((c) => { c.subtypes = ["Equipment"]; }))).toEqual([]);
+    expect(cost(variant((c) => { c.subtypes = ["equipment"]; }), card("Blood Artist"))).toEqual([]);
+  });
+  test("a Spree card is unknown: the price is a mode's", () => {
+    expect(cost(card("Blood Artist"), variant((c) => { c.keywords = ["Spree"]; }))).toEqual([]);
+  });
+  test("a caller that gives no mana cost gets no chip, and an empty printed cost is a known 0", () => {
+    expect(cost(card("Blood Artist"), variant(() => {}, "absent"))).toEqual([]);
+    expect(cost(card("Blood Artist"), variant(() => {}, null))).toEqual([]);
+    expect(cost(card("Blood Artist"), variant((c) => { c.cmc = 0; }, ""))).toEqual(["2 mana cheaper"]);
+  });
+  test("a land is unknown", () => {
+    expect(cost(card("Blood Artist"), variant((c) => { c.types = ["land"]; }))).toEqual([]);
   });
   test("no chip of any pair is a verdict word", () => {
     for (const a of cards) for (const b of cards) {
@@ -440,7 +467,7 @@ describe("an emit-less ability is a visible effect, never a gate (#1341 final re
       expect(r.tier, a + " vs " + b).not.toBe("same");
       expect(r.chips.some((c) => c.dim === "extra" || c.dim === "missing"), a + " vs " + b).toBe(true);
     }
-    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["2 mana cheaper", "+ pump", "no debuff"]);
+    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["+ pump", "no debuff"]);
   });
   test("the shared draw still joins them, one step out, with the effect named", () => {
     const r = compareCards(card("Stun"), card("Accelerate"))!;

@@ -241,7 +241,7 @@ const deckByName = new Map<string, (typeof partnerDeckCards)[number]>();
 for (const d of partnerDeckCards) if (!deckByName.has(d.card.name)) deckByName.set(d.card.name, d);
 const similar = similarIndex(partners.index.flatMap((e, id) => {
   const d = deckByName.get(e.name);
-  return d && commanderPlayable(d as never) ? [{ id, name: e.name, tags: d.tags }] : [];
+  return d && commanderPlayable(d as never) ? [{ id, name: e.name, tags: d.tags, manaCost: (d.card as { manaCost?: string }).manaCost ?? null }] : [];
 }));
 const chipTable = new ChipTable();
 let similarRows = 0;
