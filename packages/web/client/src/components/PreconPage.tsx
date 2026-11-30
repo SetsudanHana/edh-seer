@@ -1,3 +1,4 @@
+import { PRECON_GLOSSARY } from "../lib/precon-glossary.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { slugOf as slugOfName } from "@edh-seer/matcher/slug";
@@ -94,6 +95,7 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
           <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" data-testid="precon-facts">
             {p.theme ? <Fact label="Main theme" value={p.theme} /> : null}
           </div>
+          {p.theme ? <p className="max-w-[60ch] text-sm text-(--muted)">{PRECON_GLOSSARY.theme}</p> : null}
           <p className="max-w-[60ch] text-lg">
             {/* SAID AS WHAT IT IS: an engine that reads no link is not a deck with none (Yidris, Zedruu). */}
             {p.commanderLinks > 0 ? `${p.commanders[0]} works with ${p.commanderLinks} of its cards.` : `We can't yet see how any of its cards work with ${p.commanders[0]}.`}
@@ -104,11 +106,14 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
         </div>
         <div className="min-w-0 w-full justify-self-center lg:max-w-[calc(55svh*1.2222)] min-[100rem]:max-w-[calc(55svh*1.7778)]">
           <PreconMap data={data} commanders={p.commanders} />
+          {/* THE MAP'S OWN LINE (#1868), shown once the map is: the placeholder before it has nothing to explain. */}
+          {data?.graph ? <p className="mt-2 text-sm text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.map}</p> : null}
         </div>
       </section>
 
       <section className="flex flex-col gap-1" aria-labelledby="list-title">
-        <h2 id="list-title" className="mb-2 t-section">What&rsquo;s in the box</h2>
+        <h2 id="list-title" className="t-section">What&rsquo;s in the box</h2>
+        <p className="mb-2 text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.decklist}</p>
         {/* THE TYPES SIDE BY SIDE AND THE NAMES IN COLUMNS (designer review 2026-09-30, #770): each
           *  type was one running line of names, 3,600px long at 3840. */}
         <div className="grid items-start gap-x-8 min-[100rem]:grid-cols-2 min-[200rem]:grid-cols-4">
@@ -124,6 +129,7 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
       {siblings.length ? (
         <section className="flex flex-col gap-2">
           <h2 className="t-section">Other {p.setName} precons</h2>
+          <p className="text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.siblings}</p>
           <div className="flex flex-wrap gap-2">
             {siblings.map((s) => <Link key={s.slug} to={`/precons/${s.slug}`} className="inline-flex min-h-11 items-center rounded-full border border-(--separator) px-4 text-sm hover:border-(--foreground)">{s.name}</Link>)}
           </div>

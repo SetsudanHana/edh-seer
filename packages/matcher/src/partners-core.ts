@@ -54,6 +54,13 @@ export { slugOf };
  *
  *  The map is written into the artifact, so the BUILD is the authority on every slug and the client
  *  never recomputes one it might disagree about. */
+/** A CARD'S SHOWN FACTS PER ROLE CODE (#1866), the name index's `f` and the card page record's `f` (#1868): one encoder, so the two agree.
+ *  A SLOT FOR A CODE `rolesOfCard` does not give the card (`lands`, or an Attraction's role) is `null`: no facts are DEFINED there, which is not "not read". */
+function factsOfCodes(d: DeckCard, codes: readonly number[]): (RoleFactsWire | null)[] {
+  const cardRoles = rolesOfCard(d);
+  return codes.map((code): RoleFactsWire | null => { const role = ROLES.find((r) => r === BUILD_CATEGORIES[code]); return role && cardRoles.includes(role) ? roleFacts(d, role) : null; });
+}
+
 export function resolveSlugs(names: string[]): Map<string, string> {
   const out = new Map<string, string>();
   const taken = new Map<string, number>();
@@ -1813,6 +1820,9 @@ export interface CardPageRecord {
    *  with -- the index's `r` field, by name. A card page with no partners explains its job from
    *  these (`jobOf`), and a card with a job is indexable. Absent on a card with no role. */
   roles?: BuildCategory[];
+  /** SHOWN FACTS PER ROLE (#1868), aligned index-for-index with `roles`: the name index's `f` for this card, so the page reads
+   *  the facts its own role has without the 7 MB index. See `role-facts.ts`. */
+  f?: (RoleFactsWire | null)[];
   /** CARDS THAT DO THE SAME OR A SIMILAR JOB (#1341), as `SimilarRow`s over the name index (`similar-shard.ts`).
    *  Absent on a shard built before it shipped, which reads as empty. The page reads the DECODED
    *  `similar` (web `loadCardPage`), never this. */
@@ -2316,7 +2326,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
         ...(() => { const rates = ratesOf(d); return rates.length > 0 ? { rates } : {}; })(),
         identity: d.card.colorIdentity ?? [],
         commander,
-        ...(rolesOf.has(d.card.name) ? { roles: rolesOf.get(d.card.name)!.map((i) => BUILD_CATEGORIES[i]!) } : {}),
+        ...(rolesOf.has(d.card.name) ? { roles: rolesOf.get(d.card.name)!.map((i) => BUILD_CATEGORIES[i]!), f: factsOfCodes(d, rolesOf.get(d.card.name)!) } : {}),
         ...(commander && isBackground(d) ? { pairingOnly: true as const } : {}),
         emits: [...new Set(emits)],
         demands: [...new Set([...demandKeysOf(d), ...staticKeysOf(d), ...meldKeysOf(d)])],
@@ -2513,7 +2523,6 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
         const tou = stat(chars?.toughness);
         const colourMask = identityMask(chars?.colors ?? []);
         const grade = rampGrade(d);
-        const cardRoles = rolesOfCard(d);
         index.push({
           slug, name: d.card.name, identity: d.card.colorIdentity ?? [], commander,
           partners: degree.get(d.card.name) ?? 0,
@@ -2522,8 +2531,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           ...(sIdx.length > 0 ? { s: sIdx } : {}),
           ...(kIdx.length > 0 ? { k: kIdx } : {}),
           ...(rolesOf.has(d.card.name) ? { r: rolesOf.get(d.card.name)! } : {}),
-          // A SLOT FOR A CODE `rolesOfCard` does not give the card (`lands`, or an Attraction's role) is `null`: no facts are DEFINED there, which is not "not read".
-          ...(rolesOf.has(d.card.name) ? { f: rolesOf.get(d.card.name)!.map((code): RoleFactsWire | null => { const role = ROLES.find((r) => r === BUILD_CATEGORIES[code]); return role && cardRoles.includes(role) ? roleFacts(d, role) : null; }) } : {}),
+          ...(rolesOf.has(d.card.name) ? { f: factsOfCodes(d, rolesOf.get(d.card.name)!) } : {}),
           ...(rolesOf.has(d.card.name) ? { q: rolesOf.get(d.card.name)!.map((code) => quality.get(d.card.name)?.get(BUILD_CATEGORIES[code] as Role) ?? -1) } : {}),
           ...(answersOf.has(d.card.name) ? { a: answersOf.get(d.card.name)! } : {}),
           ...(narrowOf.has(d.card.name) ? { n: narrowOf.get(d.card.name)! } : {}),

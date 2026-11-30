@@ -1,4 +1,5 @@
 import { slugOf } from "@edh-seer/matcher/slug";
+import { PRECON_GLOSSARY } from "./precon-glossary.js";
 import type { PreconPage } from "./precon-page.js";
 
 /** THE PRECON PAGES AS A CRAWLER READS THEM (and a reader, for the moment before the app boots):
@@ -36,7 +37,9 @@ export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntr
     p.commanderLinks ? `${p.commanders[0] ? esc(p.commanders[0]) : "The commander"} works with ${p.commanderLinks} of its cards` : "",
   ].filter(Boolean);
   if (facts.length) lines.push(`    <p>${facts.join(" · ")}</p>`);
+  if (p.theme) lines.push(`    <p>${esc(PRECON_GLOSSARY.theme)}</p>`);
   lines.push(`    <h2>The decklist</h2>`);
+  lines.push(`    <p>${esc(PRECON_GLOSSARY.decklist)}</p>`);
   for (const g of p.decklist) {
     lines.push(`    <h3>${esc(g.group)}</h3>`);
     lines.push(`    <p>${g.cards.map((c) => `${c.count > 1 ? `${c.count} ` : ""}${esc(c.name)}`).join(" · ")}</p>`);
@@ -44,6 +47,7 @@ export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntr
   const mates = siblings.filter((s) => s.setCode === p.setCode && s.slug !== p.slug);
   if (mates.length) {
     lines.push(`    <h2>Other ${esc(p.setName)} precons</h2>`);
+    lines.push(`    <p>${esc(PRECON_GLOSSARY.siblings)}</p>`);
     lines.push(`    <ul>${mates.map((s) => `<li><a href="/precons/${esc(s.slug)}">${esc(s.name)}</a></li>`).join("")}</ul>`);
   }
   lines.push(`    </section>`);

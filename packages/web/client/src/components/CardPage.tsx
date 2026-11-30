@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobsOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { factsOfJob } from "@edh-seer/matcher/role-facts";
+import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
 import { CardShell } from "./CardShell.js";
 import { EngineReading } from "./EngineReading.js";
@@ -49,10 +51,10 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
   // WHICH EVENTS HAVE A GROUP ON THIS PAGE, so a clause's event row links only where the anchor
   // exists (spec C5). The partner list below groups by exactly this key.
   const grouped = new Set(page.partners.map((r) => r.event));
-  // A STAPLE'S JOB (review 2026-09-25). Sol Ring has no partners by design -- ramp is counted, not
-  // paired -- and "No standout pairings" under "Works well with" read as the tool failing on the
-  // most searched card in the format. The job is the answer, so the page leads with it.
-  const job = page.partners.length < MIN_INDEXABLE_PARTNERS ? jobOf(page.roles) : null;
+  // THE CARD'S JOB, ON EVERY ROLE CARD (owner, 2026-11-30, #1868). It began as Sol Ring's fallback (review 2026-09-25: a card with
+  // too few partners to list); in the real build that floor rendered it on no page, since every role card had 3 or more.
+  const jobs = jobsOf(page.roles);
+  const job = jobs[0] ?? null;
   // BLOCK 1 LEADS (#1864). A card the engine has not read shows it ALONE: everything below is built from a reading that does not exist. A banned card's page-only record
   // has no partners to list and says why in the block; an old record with no `read` prints no block and renders as it always did.
   const blockOnly = page.read?.state === "unread";
@@ -88,20 +90,17 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
       {job && (
         <section className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">What it does in a deck</h2>
-          <p className="text-(--muted) max-w-[65ch]">
-            {jobSentence(page.name, job)} <Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link>
-          </p>
+          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>
+          {/* COUNT-ONLY (#1868): the role and its shown facts from the record's `f`, no target for a deck to be measured against. */}
+          {jobs.map((j) => <p key={j.role} className="max-w-[65ch]">{jobSentence(page.name, j, factsOfJob(page.roles, page.f, j.role))}</p>)}
+          <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}
 
       {!banned && !(job && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
-          <p className="text-(--muted) max-w-[65ch]">
-            Sorted by how specific the link is, not by how good the cards are. A pairing only a few
-            cards can make comes before one that hundreds can. Read left to right: a small group can
-            fill a gap beside a bigger one. Pick a card, on the map or in the list, to preview it here.
-          </p>
+          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>
         </div>
         {/* WALKS IN PLACE (#1003), as the commander page's map does: a second tap loads that card's
           *  partners here instead of leaving for its page; "Open its card page" in its menu leaves. */}

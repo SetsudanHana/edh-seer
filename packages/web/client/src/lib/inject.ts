@@ -21,7 +21,10 @@ import { cardImageUrl } from "../components/card-node.js";
 // it; `tsc -p client` did not, because the client config is the one that HAS those types.
 // `sentence.ts` imports nothing at all.
 import { effectPhrase } from "@edh-seer/matcher/sentence";
-import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { jobsOf, jobSentence } from "@edh-seer/matcher/partner-shard";
+import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
+import { CARD_GLOSSARY } from "./card-glossary.js";
+import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
 import { upcomingLine } from "./release-date.js";
 import { groupAnchor } from "./group-anchor.js";
@@ -261,8 +264,10 @@ export interface InjectableCard {
   read?: PageRead;
   /** A commander-banned card's page-only record (#1864): the page says so and lists no partners. */
   banned?: true;
-  /** THE CARD'S BUILD ROLES, which name its job (`jobOf`) on a page with too few partners to list. */
+  /** THE CARD'S BUILD ROLES, which name its jobs (`jobsOf`). */
   roles?: string[];
+  /** Shown facts per role, aligned with `roles` (#1868). */
+  f?: (RoleFactsWire | null)[];
 }
 
 /** WHICH WAY A PARTNER GROUP RUNS. The three cases the copy already named -- "cause it", "feed it",
@@ -476,6 +481,7 @@ export function cardPageHtml(
   // and would have silently cut the 60-row pages back to 24 for every crawler.
   // The direction is read off the rows by `groupDirection` where it is needed, so the group no
   // longer carries a `producers` flag that answered only two of the three cases.
+  const glossary = kind === "commander" ? COMMANDER_GLOSSARY : CARD_GLOSSARY;
   const groups = groupPartnerRows(card.partners);
   const rows = groups.map((g) => {
     const n = card.rarity?.[g.event];
@@ -511,13 +517,16 @@ export function cardPageHtml(
       ? `    <p><a href="/commanders/${esc(slug)}">What a deck led by this card wants</a></p>\n`
       : "")
     : `    <p><a href="/cards/${esc(slug)}">What we read on this card</a></p>\n`;
-  // A STAPLE'S JOB, where it has too few partners to be about them (review 2026-09-25). Card pages
-  // only: a commander page is about the deck it leads.
-  const job = kind === "card" && card.partners.length < MIN_INDEXABLE_PARTNERS ? jobOf(card.roles) : null;
-  const jobBlock = job ? `    <h2>What it does in a deck</h2>\n    <p>${esc(jobSentence(card.name, job))}</p>\n` : "";
+  // THE CARD'S JOB, ON EVERY ROLE CARD (owner, 2026-11-30, #1868; the same rule as `CardPage.tsx`). Card pages only: a commander
+  // page is about the deck it leads.
+  // EVERY JOB, ONE SENTENCE EACH (#1868: Mind Stone is ramp and draw).
+  const jobs = kind === "card" ? jobsOf(card.roles) : [];
+  const jobBlock = jobs.length > 0
+    ? `    <h2>What it does in a deck</h2>\n    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n`).join("")}`
+    : "";
   const partners = card.partners.length === 0
     ? jobBlock || "    <p>No connections specific enough to list.</p>"
-    : `${jobBlock}    <h2>Works well with</h2>\n${rows}`;
+    : `${jobBlock}    <h2>Works well with</h2>\n    <p>${esc(glossary.worksWith)}</p>\n${rows}`;
   // WHAT THE ENGINE READ, so a reader can check a claim without leaving for Scryfall. Option 2 of
   // spec D2a, taken 2026-09-18: option 1 shipped with our derivation and nothing to check it
   // against, and "Produces: a card being drawn" is unfalsifiable on a page that never shows the
@@ -557,7 +566,7 @@ export function cardPageHtml(
     }).join("");
   const implied = (card.abilities ?? []).filter((a) => a.clause === undefined);
   const read = (card.clauses === undefined || card.clauses.length === 0) && implied.length === 0 ? ""
-    : `    <h2>How we read this card</h2>\n`
+    : `    <h2>How we read this card</h2>\n    <p>${esc(glossary.howWeRead)}</p>\n`
       + (card.clauses ?? []).map((c) =>
         `    <blockquote>${esc(c.text)}</blockquote>\n${abilityLines(c.id)}`).join("")
       // AN IMPLIED ABILITY HAS NO PRINTED LINE (spec C4): read off the card's characteristics, so
