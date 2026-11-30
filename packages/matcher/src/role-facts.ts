@@ -47,13 +47,16 @@ export function decodeRoleFacts(row: { r?: number[]; f?: (RoleFactsWire | null)[
   return out;
 }
 
-/** THE REPEATS CLASS IN PLAIN WORDS (#1868), index = the wire code: 0 once < 1 per cycle < 2 per turn < 3 unbounded trigger < 4 at will. */
-export const REPEATS_WORDS: readonly string[] = ["once", "once per cycle", "once each turn", "every time it triggers", "as often as you can pay"];
+/** THE REPEATS CLASS IN PLAIN WORDS (#1868), index = the wire code (`frequencyOf`): 0 once < 1 a {T} activation < 2 per turn
+ *  < 3 a repeatable trigger OR a lasting (static/continuous) effect < 4 an activation with no {T}, at will. Class 3 covers
+ *  Lightning Greaves's static abilities, so it never says "triggers"; class 1 never says "cycle" (a keyword to a player). */
+export const REPEATS_WORDS: readonly string[] = ["once", "once each time it untaps", "once each turn", "no set limit (a trigger or a lasting effect)", "as often as you can pay"];
 
-/** [verb, singular, plural] per rate family, for the families a role defines a rate in; any other family reads "makes N <family>". */
+/** [verb, singular, plural] per rate family, for the families a role defines a rate in; any other family reads "makes N <family>".
+ *  CARDS ARE NET OF WHAT IS GIVEN BACK (`rate.ts`: Big Score draws 2 and discards 1), so the verb is what reaches the hand. */
 const RATE_WORDS: Partial<Record<RateFamily, [string, string, string]>> = {
   mana: ["makes", "mana", "mana"],
-  cards: ["draws", "card", "cards"],
+  cards: ["adds", "card to your hand", "cards to your hand"],
   search: ["finds", "card", "cards"],
   damage: ["deals", "damage", "damage"],
 };
@@ -61,28 +64,34 @@ const RATE_WORDS: Partial<Record<RateFamily, [string, string, string]>> = {
 const manaWords = (n: number): string => (n === 0 ? "no mana" : `${n} mana`);
 
 /** ONE RATE ROW AS A PHRASE: "makes 1–2 mana for 2 mana". The floor is priced with the first cast, the ceiling with
- *  what each use costs (`spanOf`), so when the two prices differ both are said rather than one hidden. An open
- *  ceiling (a trigger's yield is what a deck makes of it) says "at least". */
+ *  what each later use costs (`spanOf`), so when the two prices differ both are said, each with what it counts. An open
+ *  ceiling (a trigger's yield is what a deck makes of it) says "at least", or, on a zero floor, that the game decides. */
 export function ratePhrase(family: RateFamily, span: RateSpan): string {
   const [floor, floorMana, ceiling, ceilingMana, delayed] = span;
   const [verb, one, many] = RATE_WORDS[family] ?? ["makes", family, family];
   const noun = (n: number) => (n === 1 ? one : many);
   const tail = delayed ? ", the turn after" : "";
-  if (ceiling === null) return `${verb} at least ${floor} ${noun(floor)} for ${manaWords(floorMana)}${tail}`;
-  if (ceilingMana === floorMana) {
-    return `${verb} ${floor === ceiling ? floor : `${floor}–${ceiling}`} ${noun(ceiling)} for ${manaWords(floorMana)}${tail}`;
+  if (ceiling === null) {
+    return floor === 0
+      ? `${verb} ${many} for ${manaWords(floorMana)}${tail}; how many depends on the game`
+      : `${verb} at least ${floor} ${noun(floor)} for ${manaWords(floorMana)}${tail}`;
   }
-  return `${verb} ${floor} ${noun(floor)} for ${manaWords(floorMana)}, then up to ${ceiling} ${noun(ceiling)} for ${manaWords(ceilingMana)} each time${tail}`;
+  if (ceilingMana === floorMana) {
+    return `${verb} ${floor === ceiling ? `${floor} ${noun(floor)}` : `${floor}–${ceiling} ${many}`} for ${manaWords(floorMana)}${tail}`;
+  }
+  return `${verb} ${floor} ${noun(floor)} the first time${delayed ? ", the turn after it is cast" : ""}, for ${manaWords(floorMana)} counting the cast; after that up to ${ceiling} ${noun(ceiling)} each time, for ${manaWords(ceilingMana)}`;
 }
 
 /** THE COUNT-ONLY SENTENCE for a card page's "What it does in a deck" (#1868): the role and its shown facts, attributed to
  *  our rules, with no target to measure a deck against. `facts` null = the role defines none (only the role is said);
- *  a slot that is `not read` says so. Timing is not said: no page section reads it yet. */
+ *  a slot that is `not read` says so. THE COST IS CAST PLUS ONE USE, PAID ONCE (`ingredients().manaValue`, the 09-17
+ *  ruling), so it is never worded as a per-use price. Timing is not stated here: it is a sort key for the commander
+ *  page's answer groups (owner, 2026-11-20), not a fact this sentence carries. */
 export function roleFactsSentence(name: string, noun: string, facts: RoleFacts | null): string {
   const out = [`${name} is ${noun}, as our rules read it.`];
   if (facts) {
     out.push(`Repeats: ${typeof facts.repeats === "number" ? REPEATS_WORDS[facts.repeats] ?? NOT_READ : NOT_READ}.`);
-    out.push(typeof facts.cost === "number" ? `Costs ${manaWords(facts.cost)} to use.` : `Cost to use: ${NOT_READ}.`);
+    out.push(typeof facts.cost === "number" ? `Costs ${manaWords(facts.cost)} to cast and use once.` : `Cost: ${NOT_READ}.`);
     if (facts.rate !== undefined) {
       out.push(facts.rate === NOT_READ || facts.rate.length === 0
         ? `Amount made: ${NOT_READ}.`

@@ -14,9 +14,9 @@ const card = (f: unknown): InjectableCard & CardPageData => ({
 } as unknown as InjectableCard & CardPageData);
 
 const FACTS: Record<string, { f: unknown; says: string[] }> = {
-  "read": { f: [[2, 2, 2, [[2, 1, 2, 1, 0]]]], says: ["Mind Stone is ramp, as our rules read it.", "Repeats: once each turn.", "Costs 2 mana to use.", "Makes 1 mana for 2 mana, then up to 1 mana for no mana each time."] },
-  "not read": { f: [[null, null, null, null]], says: ["Repeats: not read.", "Cost to use: not read.", "Amount made: not read."] },
-  "no f on the record": { f: undefined, says: ["Repeats: not read.", "Cost to use: not read."] },
+  "read": { f: [[2, 2, 2, [[2, 1, 2, 1, 0]]]], says: ["Mind Stone is ramp, as our rules read it.", "Repeats: once each turn.", "Costs 2 mana to cast and use once.", "Makes 1 mana the first time, for 2 mana counting the cast; after that up to 1 mana each time, for no mana."] },
+  "not read": { f: [[null, null, null, null]], says: ["Repeats: not read.", "Cost: not read.", "Amount made: not read."] },
+  "no f on the record": { f: undefined, says: ["Repeats: not read.", "Cost: not read."] },
   "role defines none": { f: [null], says: ["Mind Stone is ramp, as our rules read it."] },
 };
 

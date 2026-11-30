@@ -668,7 +668,7 @@ test("a card with a job and no partners explains the job instead of an empty lis
   const html = cardPageHtml(sol, "sol-ring", "card");
   expect(html).toContain("<h2>What it does in a deck</h2>");
   // COUNT-ONLY (#1868): the role and its facts, attributed, no tally to be over or under. This record has no `f`, so the facts read "not read".
-  expect(html).toContain("Sol Ring is ramp, as our rules read it. Repeats: not read. Cost to use: not read.");
+  expect(html).toContain("Sol Ring is ramp, as our rules read it. Repeats: not read. Cost: not read.");
   expect(html).not.toMatch(/total|over or under/);
   expect(html).not.toContain("No connections specific enough to list.");
   // A role the report does not count names no job.

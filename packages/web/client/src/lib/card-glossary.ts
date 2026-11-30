@@ -8,7 +8,7 @@
  *  An EDGE is explained where it is first used: a link between two cards, one making something happen that the other cares about. */
 export const CARD_GLOSSARY = {
   /** Under "What it does in a deck": the sentence below it is count-only and uses these three terms. */
-  whatItDoes: "The job our rules read for this card. Repeats is how often it can happen, cost is what you pay each time you use it, and the last figure, where there is one, is what it makes for that cost.",
+  whatItDoes: "What this card does for a deck, as our rules read its text: how often it can happen, what it costs to cast and use once, and, where there is one, what it makes for that mana.",
   /** Under "How we read this card". */
   howWeRead: "The card's own lines of rules text, and under each one what our rules read it as causing or caring about.",
   /** Under "Works well with", and the map and list below it. */
