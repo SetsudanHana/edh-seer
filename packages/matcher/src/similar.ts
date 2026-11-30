@@ -63,14 +63,17 @@ import type { CardTags, GameEvent, SubjectFilter } from "@edh-seer/tagger";
 import { isRefusedTrigger } from "./claims.js";
 import { REPEATS_LADDER, factAmountOf, factKindOf, type FactAmount, type FactKind } from "./member-facts.js";
 import { eventKey, splitKey } from "./partners-core.js";
+import { manaOf } from "./rate.js";
 import { emitSubjectNoun } from "./sentence.js";
 import { verbEntry } from "./verbs.js";
 
 /** What a card carries here: the same pair `partners-core` builds per card (a card and its derived tags), flattened. */
-export interface SimilarCard { id: number; name: string; tags: CardTags | null }
+export interface SimilarCard { id: number; name: string; tags: CardTags | null;
+  /** The printed mana cost (`{X}{R}`), "" for a card with none. Tags carry the mana value but not the X, so a caller that omits this gets NO cost chip. */
+  manaCost?: string | null }
 
 export type SimilarTier = "same" | "close" | "output" | "outcome";
-export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient";
+export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient" | "cost";
 export interface Chip { dim: ChipDim; label: string }
 export interface Comparison { tier: SimilarTier; chips: Chip[]; score: number }
 export interface SimilarHit extends Comparison { id: number; name: string }
@@ -93,6 +96,11 @@ export interface AbilitySig {
   outputs: Output[];
   amount: Amount;
   repeats: Ability["repeats"];
+  /** An ACTIVATED ability's mana (`manaOf` of its cost), null when it is not activated or its cost is not readable (an X). */
+  activation: number | null;
+  activated: boolean;
+  /** An activation that needs no cast: its payment discards or exiles THIS card from hand or graveyard (channel, cycling, "exile this card from your graveyard"). */
+  offCast: boolean;
 }
 interface CardSig {
   abilities: AbilitySig[];
@@ -101,6 +109,8 @@ interface CardSig {
   keywords: string[];
   types: string[];
   identity: string[];
+  /** The cast price (`priceOf`), null where it cannot be said: no cost chip, never a guess. */
+  price: { cast: number; activations: boolean } | null;
   /** Outputs that open the gate on their own. */
   strong: number;
 }
@@ -164,6 +174,27 @@ function metaOf(key: string): { verb: string; gate: Gate; weak: boolean } {
 }
 const gateOfKey = (key: string): Gate => metaOf(key).gate;
 const isWeakKey = (key: string): boolean => metaOf(key).weak;
+
+/** THE CAST PRICE WHEN TAGS AND THE PRINTED COST SAY IT, else null (no cost chip: a silent wrong answer is worse than a missing one).
+ *  Priced: the mana value, so an X cast is its fixed pips with X = 0, as `rate.ts` prices it. `activations` is false where a cast price cannot
+ *  sit under an activation: an X cost (rate.ts refuses it).
+ *  Unpriced: a land; a multi-face card (split, adventure, MDFC: `manaCost` holds both faces and the tags carry one mana value for the card);
+ *  an Equipment (its equip cost is charged on top, and the tags do not hold it); a Spree card (the price is a mode's); a caller that gave no
+ *  `manaCost`; an empty printed cost (suspend-only cards); no mana value in the tags.
+ *  CEILING: an alternative or free cast that derive does not tag is priced at the printed cost: Fierce Guardianship and Deflecting Swat ("if you
+ *  control a commander, you may cast this spell without paying its mana cost"), Force of Will (exile a card and pay 1 life). The chip says
+ *  "N mana more" of a card that costs nothing to a commander player. Upgrade path: a derive field for alternative costs, read here. */
+/** A cost paid by revealing the card itself from hand: the ability is used without casting it (forecast). */
+const FROM_HAND_REVEAL = /^reveal this (?:card|creature) from your hand$/i;
+
+function priceOf(card: SimilarCard, ch: CardTags["characteristics"] | undefined): { cast: number; activations: boolean } | null {
+  const mc = card.manaCost;
+  // An EMPTY printed cost on a nonland (Living End, Ancestral Vision, Lotus Bloom: suspend only) is no cast at all; rate.ts refuses it too.
+  if (typeof ch?.cmc !== "number" || typeof mc !== "string" || mc === "" || mc.includes(" // ")) return null;
+  const lower = (v: string[] | undefined): string[] => (v ?? []).map((t) => t.toLowerCase());
+  if (lower(ch.types).includes("land") || lower(ch.subtypes).includes("equipment") || lower(ch.keywords).includes("spree")) return null;
+  return { cast: ch.cmc, activations: !/\{X\}/i.test(mc) };
+}
 
 function outputOf(e: GameEvent, key: string, cost = false): Output {
   // A SEARCH FOR THE CARD'S OWN NAME ("up to three cards named Squadron Hawk") is not a tutor for anything.
@@ -267,6 +298,11 @@ function sigOf(card: SimilarCard): CardSig {
       outputs: [...own.values()],
       amount: amountOf(a),
       repeats: a.repeats,
+      activation: a.kind === "activated" ? manaOf(a.cost) : null,
+      activated: a.kind === "activated",
+      offCast: a.kind === "activated" && ([...(a.payment?.discard ?? []), ...(a.payment?.exile ?? [])].some((o) => o.subject?.self === true && (o.subject.zone === "hand" || o.subject.zone === "graveyard"))
+        // FORECAST ("Reveal this card from your hand"): derive keeps that payment as text in `other`.
+        || (a.payment?.other ?? []).some((t) => FROM_HAND_REVEAL.test(t))),
     });
   }
   const ch = card.tags?.characteristics;
@@ -275,6 +311,7 @@ function sigOf(card: SimilarCard): CardSig {
     keywords: [...new Set((ch?.keywords ?? []).map((k) => k.toLowerCase()).filter((k) => !ABILITY_WORDS.has(k)))].sort(),
     types: [...(ch?.types ?? [])].filter((t) => !SUPERTYPES.has(t)).sort(),
     identity: ch?.identity ?? [],
+    price: priceOf(card, ch),
     strong: [...outputs.keys()].filter((k) => gateOfKey(k) === "open").length,
   };
   sigCache.set(key, sig);
@@ -501,6 +538,38 @@ function typeLabel(seed: string[], cand: string[]): string {
   return gone.map((t) => `not ${/^[aeiou]/.test(t) ? "an" : "a"} ${t}`).join(" ");
 }
 
+/** WHO GETS IT, when an opponent does (#1879): "its controller gains life" and "target opponent gains life" both derive as `control: "opp"`.
+ *  Life gain, a library search and a token (Generous Gift, Beast Within): what an opponent is handed, worded for the table.
+ *  Null for anything that goes to you or to any player, which keeps its plain noun. */
+function oppGift(e: GameEvent, missing: boolean): string | null {
+  if (e.subject.control !== "opp") return null;
+  if (e.verb === "gain-life") return missing ? "opponent gains no life" : "opponent gains life";
+  if (e.verb === "search") {
+    if (list(e.subject.type).includes("land")) return missing ? "opponent gets no land" : "opponent gets a land";
+    return missing ? "opponent searches no library" : "opponent searches their library";
+  }
+  if (e.verb === "create-token" || (e.verb === "enters" && e.subject.token === true)) {
+    const noun = outputNoun(e);
+    return missing ? `opponent gets no ${noun}` : `opponent gets ${articled(noun)}`;
+  }
+  return null;
+}
+
+/** THE COST OF ONE SIDE: the cheapest way to get the matched output, the minimum over its matched abilities of the cast (a spell, a trigger, a
+ *  static: the card must be cast first) or, for an activated one, the cast plus the activation, or the activation alone when it needs no cast
+ *  (`offCast`). An ability that cannot be priced (an activation with an X, or on an X-cost or costless card) is left out of the minimum; when
+ *  none can be, no price. */
+function costOf(c: CardSig, matched: AbilitySig[]): number | null {
+  if (c.price === null) return null;
+  const { cast, activations } = c.price;
+  let best: number | null = null;
+  for (const m of matched) {
+    const p = !m.activated ? cast : m.activation === null ? null : m.offCast ? m.activation : activations ? cast + m.activation : null;
+    if (p !== null && (best === null || p < best)) best = p;
+  }
+  return best;
+}
+
 function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   const sameTypes = sameSet(a.types, b.types);
   const typeChip = typeLabel(a.types, b.types);
@@ -508,6 +577,8 @@ function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   const seen = new Set<string>();
   const add = (c: Chip) => { const k = `${c.dim}:${c.label}`; if (!seen.has(k)) { seen.add(k); chips.push(c); } };
   for (const [x, y, p] of r.pairs) for (const c of pairChips(x, y, p, sameTypes, typeChip)) add(c);
+  const ca = costOf(a, r.pairs.map((p) => p[0])), cb = costOf(b, r.pairs.map((p) => p[1]));
+  if (ca !== null && cb !== null && ca !== cb) add({ dim: "cost", label: `${Math.abs(cb - ca)} mana ${cb < ca ? "cheaper" : "more"}` });
   // ONE CHIP PER VERB: a card that creates a token also "enters" one, and two types of the same verb are one difference to a reader.
   const verbs = new Set<string>();
   const once = (dim: string, e: GameEvent): boolean => {
@@ -521,9 +592,9 @@ function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   // collapses to a count; trigger/amount/repeats/type/kind/recipient/scope chips are never capped.
   const extra: string[] = [];
   const missing: string[] = [];
-  for (const [k, e] of b.outputs) if (!a.outputs.has(k) && !isWeakKey(k) && once("extra", e)) extra.push(`+ ${outputNoun(e)}`);
+  for (const [k, e] of b.outputs) if (!a.outputs.has(k) && !isWeakKey(k) && once("extra", e)) extra.push(oppGift(e, false) ?? `+ ${outputNoun(e)}`);
   for (const kw of b.keywords) if (!a.keywords.includes(kw)) extra.push(`+ ${kw}`);
-  for (const [k, e] of a.outputs) if (!b.outputs.has(k) && !isWeakKey(k) && once("missing", e)) missing.push(`no ${outputNoun(e)}`);
+  for (const [k, e] of a.outputs) if (!b.outputs.has(k) && !isWeakKey(k) && once("missing", e)) missing.push(oppGift(e, true) ?? `no ${outputNoun(e)}`);
   for (const kw of a.keywords) if (!b.keywords.includes(kw)) missing.push(`no ${kw}`);
   if (extra.length === 1) add({ dim: "extra", label: extra[0]! });
   else if (extra.length > 1) add({ dim: "extra", label: `+ ${extra.length} other effects` });

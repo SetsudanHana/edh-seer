@@ -1,0 +1,2781 @@
+{
+ "Strike It Rich": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "keywords": [
+    "Treasure",
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaCost": "{R}",
+   "manaValue": 1,
+   "name": "Strike It Rich",
+   "oracleText": "Create a Treasure token. (It's an artifact with \"{T}, Sacrifice this token: Add one mana of any color.\")\nFlashback {2}{R} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "treasure",
+     "flashback"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "subtype": "treasure"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "treasure",
+        "type": "artifact"
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "treasure",
+        "type": "artifact"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "token-maker",
+     "repeats": "once",
+     "cost": {
+      "mana": 1,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": "any",
+     "restriction": null,
+     "unread": false,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "net": 0,
+     "gate": null,
+     "timing": "now",
+     "producesToken": "treasure",
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 13,
+   "segmentHash": "f71cd3b29776299cfdea1aeb63bd2fc58ee0c8d42193cc793a28ff514f255064",
+   "clauseSource": "grammar"
+  }
+ },
+ "Magma Opus": {
+  "card": {
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "keywords": [
+    "Treasure"
+   ],
+   "layout": "normal",
+   "manaCost": "{6}{U}{R}",
+   "manaValue": 8,
+   "name": "Magma Opus",
+   "oracleText": "Magma Opus deals 4 damage divided as you choose among any number of targets. Tap two target permanents. Create a 4/4 blue and red Elemental creature token. Draw two cards.\n{U/R}{U/R}, Discard this card: Create a Treasure token.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 8,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "treasure"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "4",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target",
+        "type": "creature"
+       },
+       "conditional": true,
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      },
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 4,
+      "ceiling": 4
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "taps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      },
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "elemental",
+       "colors": [
+        "U",
+        "R"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 4
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 4
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "U",
+         "R"
+        ],
+        "type": "creature",
+        "subtype": "elemental",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "U",
+         "R"
+        ],
+        "type": "creature",
+        "subtype": "elemental",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 4
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 4
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      },
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      },
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{U/R}{U/R}, Discard this card",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{U/R}{U/R}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "subtype": "treasure"
+      }
+     },
+     "cost": "{U/R}{U/R}, Discard this card",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "treasure",
+        "type": "artifact"
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "subtype": "treasure",
+        "type": "artifact"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{U/R}{U/R}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "token-maker",
+     "repeats": "once",
+     "cost": {
+      "mana": 2,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [
+       "discard"
+      ],
+      "other": [
+       "Discard this card"
+      ]
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": "any",
+     "restriction": null,
+     "unread": false,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "net": -1,
+     "gate": null,
+     "timing": "now",
+     "producesToken": "treasure",
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 13,
+   "segmentHash": "5374557dbfb8be9c3dd6896e93ed14fa9e4d4cace42fe25a26a134140daeee00",
+   "clauseSource": "grammar"
+  }
+ },
+ "Gift of Estates": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Gift of Estates",
+   "oracleText": "If an opponent controls more lands than you, search your library for up to three Plains cards, reveal them, put them into your hand, then shuffle.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "plains"
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": "plains",
+        "fromZone": "library",
+        "type": "land"
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "an opponent controls more lands than you"
+     },
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "an opponent controls more lands than you"
+     },
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "6665d3ec27e45249de25ebe6281e2a7457bc835287961007e2ecba82777dc1d0",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sunblade Samurai": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "keywords": [
+    "Vigilance",
+    "Channel"
+   ],
+   "layout": "normal",
+   "manaCost": "{4}{W}",
+   "manaValue": 5,
+   "name": "Sunblade Samurai",
+   "oracleText": "Vigilance (Attacking doesn't cause this creature to tap.)\nChannel — {2}, Discard this card: Search your library for a basic Plains card, reveal it, put it into your hand, then shuffle. You gain 2 life.",
+   "power": "4",
+   "toughness": "4",
+   "typeLine": "Enchantment Creature — Human Samurai"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment",
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "samurai"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 5,
+    "power": "4",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "vigilance",
+     "channel"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, Discard this card",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "plains",
+       "basic": true
+      }
+     },
+     "cost": "{2}, Discard this card",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "basic": true,
+        "subtype": "plains",
+        "fromZone": "library",
+        "type": "land"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, Discard this card",
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "payment": {
+      "mana": "{2}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{2}, Discard this card",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "mana": "{2}",
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "hand"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "6c21775de24135a1e2e079156f27d53811215748a414a6d181a15c695be8f0c7",
+   "clauseSource": "grammar"
+  }
+ },
+ "Opt": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "keywords": [
+    "Scry"
+   ],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Opt",
+   "oracleText": "Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\nDraw a card.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "scry"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "scry",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "scry",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "579232036f7dd2b667a443dadb8260cdd4c32abbe8794a243182984721917449",
+   "clauseSource": "grammar"
+  }
+ },
+ "Faerie Dreamthief": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "keywords": [
+    "Flying",
+    "Surveil"
+   ],
+   "layout": "normal",
+   "manaCost": "{B}",
+   "manaValue": 1,
+   "name": "Faerie Dreamthief",
+   "oracleText": "Flying\nWhen this creature enters, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)\n{2}{B}, Exile this card from your graveyard: You draw a card and you lose 1 life.",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Faerie Warlock"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "faerie",
+     "warlock"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 1,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "flying",
+     "surveil"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "surveil",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "surveil",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "graveyard-hate",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "self": true,
+       "zone": "graveyard"
+      }
+     },
+     "cost": "{2}{B}, Exile this card from your graveyard",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "exiled",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "fromZone": "graveyard",
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "zone": "graveyard",
+        "fromZone": "graveyard",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{B}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "graveyard"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{2}{B}, Exile this card from your graveyard",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{B}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "graveyard"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}{B}, Exile this card from your graveyard",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{B}",
+      "exile": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true,
+         "zone": "graveyard"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "b3d93858c4c5f7f4495d8541334298bd7b596c5b72fb7722bbe9fd416e5307e1",
+   "clauseSource": "grammar"
+  }
+ },
+ "Fire // Ice": {
+  "card": {
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "keywords": [],
+   "layout": "split",
+   "manaCost": "{1}{R} // {1}{U}",
+   "manaValue": 4,
+   "name": "Fire // Ice",
+   "oracleText": "Fire deals 2 damage divided as you choose among one or two targets.\n//\nTap target permanent.\nDraw a card.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant // Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "faces": [
+     {
+      "types": [
+       "instant"
+      ],
+      "subtypes": []
+     },
+     {
+      "types": [
+       "instant"
+      ],
+      "subtypes": []
+     }
+    ],
+    "layout": "split",
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target",
+        "type": "creature"
+       },
+       "conditional": true,
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "taps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "face": 1,
+     "clause": 2,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "face": 1,
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "6b5509220c251c37c4952b00865c3a244d859682e369904410f2826a68cabc97",
+   "clauseSource": "grammar"
+  }
+ },
+ "Shock": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{R}",
+   "manaValue": 1,
+   "name": "Shock",
+   "oracleText": "Shock deals 2 damage to any target.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target",
+        "type": "creature"
+       },
+       "conditional": true,
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {}
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "67de429b5099685acadd1c5b18c916c82e24ba64042a2ce2a43111a07e9f5026",
+   "clauseSource": "grammar"
+  }
+ },
+ "Bonecrusher Giant // Stomp": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "keywords": [],
+   "layout": "adventure",
+   "manaCost": "{2}{R} // {1}{R}",
+   "manaValue": 3,
+   "name": "Bonecrusher Giant // Stomp",
+   "oracleText": "Whenever this creature becomes the target of a spell, this creature deals 2 damage to that spell's controller.\n//\nDamage can't be prevented this turn. Stomp deals 2 damage to any target.",
+   "power": "4",
+   "toughness": "3",
+   "typeLine": "Creature — Giant // Instant — Adventure"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature",
+     "instant"
+    ],
+    "subtypes": [
+     "giant",
+     "adventure"
+    ],
+    "faces": [
+     {
+      "types": [
+       "creature"
+      ],
+      "subtypes": [
+       "giant"
+      ]
+     },
+     {
+      "types": [
+       "instant"
+      ],
+      "subtypes": [
+       "adventure"
+      ]
+     }
+    ],
+    "layout": "adventure",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 3,
+    "power": "4",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "player": true
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "player": true
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target",
+        "type": "creature"
+       },
+       "conditional": true,
+       "instantSpeed": true
+      }
+     ],
+     "face": 1,
+     "clause": 2,
+     "targets": [
+      {}
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "becomes-target"
+   ],
+   "unclaimed": [
+    {
+     "clause": 2,
+     "verb": "cant",
+     "object": "prevent damage"
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "21f0702ec7f4b4c8293583815f9aa777a1221aeab1f67c012b2b2e553f84fbe0",
+   "clauseSource": "grammar"
+  }
+ },
+ "Generous Gift": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Generous Gift",
+   "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Elephant creature token.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "permanent",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "opp",
+       "token": true,
+       "type": "creature",
+       "subtype": "elephant",
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "opp",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "elephant",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "opp",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "elephant",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "21c24a79ac6d749f0041079f3a92dc61dca68fc8fc55e1f0a4853c79eb29ac0a",
+   "clauseSource": "grammar"
+  }
+ },
+ "Beast Within": {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "manaValue": 3,
+   "name": "Beast Within",
+   "oracleText": "Destroy target permanent. Its controller creates a 3/3 green Beast creature token.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "permanent",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "opp",
+       "token": true,
+       "type": "creature",
+       "subtype": "beast",
+       "colors": [
+        "G"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "opp",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "opp",
+        "token": true,
+        "colors": [
+         "G"
+        ],
+        "type": "creature",
+        "subtype": "beast",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "8543d8918ed9fc497faf03440e0a181efb7e918df6ff36251d3e7f9e3599afc6",
+   "clauseSource": "grammar"
+  }
+ },
+ "Pride of the Clouds": {
+  "card": {
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "keywords": [
+    "Flying",
+    "Forecast"
+   ],
+   "layout": "normal",
+   "manaCost": "{W}{U}",
+   "manaValue": 2,
+   "name": "Pride of the Clouds",
+   "oracleText": "Flying\nThis creature gets +1/+1 for each other creature on the battlefield with flying.\nForecast — {2}{W}{U}, Reveal this creature from your hand: Create a 1/1 white and blue Bird creature token with flying. (Activate only during your upkeep and only once each turn.)",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Elemental Cat"
+  },
+  "tags": {
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elemental",
+     "cat"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "flying",
+     "forecast"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump",
+      "scaling": "per-creature",
+      "scalingSubject": {
+       "control": "any",
+       "token": null,
+       "other": true,
+       "type": "creature",
+       "scope": "all",
+       "zone": "battlefield"
+      }
+     },
+     "amount": "+1/+1 for each other creature on the battlefield with flying",
+     "clause": 2,
+     "repeats": "continuous",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "keyword": [
+        "flying"
+       ],
+       "other": true,
+       "type": "creature",
+       "scope": "all"
+      }
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "bird",
+       "colors": [
+        "W",
+        "U"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "cost": "{2}{W}{U}, Reveal this creature from your hand",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W",
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "bird",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W",
+         "U"
+        ],
+        "type": "creature",
+        "subtype": "bird",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}{W}{U}",
+      "other": [
+       "Reveal this creature from your hand"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Battle Screech": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "keywords": [
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{W}{W}",
+   "manaValue": 4,
+   "name": "Battle Screech",
+   "oracleText": "Create two 1/1 white Bird creature tokens with flying.\nFlashback—Tap three untapped white creatures you control. (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flashback"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": "bird",
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "keyword": [
+        "flying"
+       ]
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "bird",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "flying"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": "bird",
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ]
+  }
+ },
+ "Sky Hussar": {
+  "card": {
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "keywords": [
+    "Flying",
+    "Forecast"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{W}{U}",
+   "manaValue": 5,
+   "name": "Sky Hussar",
+   "oracleText": "Flying\nWhen this creature enters, untap all creatures you control.\nForecast — Tap two untapped white and/or blue creatures you control, Reveal this card from your hand: Draw a card. (Activate only during your upkeep and only once each turn.)",
+   "power": "4",
+   "toughness": "3",
+   "typeLine": "Creature — Human Knight"
+  },
+  "tags": {
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "knight"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "cmc": 5,
+    "power": "4",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying",
+     "forecast"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "all"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "Tap two untapped white and/or blue creatures you control, Reveal this card from your hand",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tapOther": [
+       {
+        "amount": "2",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "colors": [
+          "W",
+          "U"
+         ],
+         "type": "creature"
+        }
+       }
+      ],
+      "other": [
+       "Reveal this card from your hand"
+      ]
+     }
+    }
+   ]
+  }
+ },
+ "Living End": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "keywords": [
+    "Suspend"
+   ],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Living End",
+   "oracleText": "Suspend 3—{2}{B}{B}\nEach player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "suspend"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "graveyard-recursion",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "fromZone": "graveyard",
+       "zone": "graveyard"
+      }
+     },
+     "emits": [
+      {
+       "verb": "exiled",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "fromZone": "graveyard",
+        "type": "creature",
+        "scope": "all",
+        "owner": "you"
+       }
+      },
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "fromZone": "graveyard",
+        "type": "creature",
+        "scope": "all",
+        "zone": "graveyard"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "fromZone": "graveyard",
+       "type": "creature",
+       "scope": "all",
+       "owner": "you"
+      }
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "edictAll": true
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "edictAll": true
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "edictAll": true
+      }
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "flicker",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "fromZone": "exile"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "fromZone": "exile"
+      }
+     }
+    }
+   ],
+   "suspendOnly": true
+  }
+ },
+ "Living Death": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}{B}{B}",
+   "manaValue": 5,
+   "name": "Living Death",
+   "oracleText": "Each player exiles all creature cards from their graveyard, then sacrifices all creatures they control, then puts all cards they exiled this way onto the battlefield.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "graveyard-recursion",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "fromZone": "graveyard",
+       "zone": "graveyard"
+      }
+     },
+     "emits": [
+      {
+       "verb": "exiled",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "fromZone": "graveyard",
+        "type": "creature",
+        "scope": "all",
+        "owner": "you"
+       }
+      },
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "fromZone": "graveyard",
+        "type": "creature",
+        "scope": "all",
+        "zone": "graveyard"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "fromZone": "graveyard",
+       "type": "creature",
+       "scope": "all",
+       "owner": "you"
+      }
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "edictAll": true
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "edictAll": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "edictAll": true
+      }
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "flicker",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "scope": "all",
+        "fromZone": "exile"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "fromZone": "exile"
+      }
+     }
+    }
+   ]
+  }
+ }
+}

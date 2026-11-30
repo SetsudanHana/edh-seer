@@ -25,7 +25,7 @@ export type SimilarRow = Omit<SimilarItem, "slug"> & { slug?: string; deckChips?
   shared?: { n: number; of: number } };
 
 /** `level` 3 puts the section under a heading of its own (the card drawer); the tiers go one below it. */
-export function SimilarCards({ items, note, title = "Similar cards", id = "similar-cards", intro, empty, fold, deckView = false, level = 2, titleClass = "t-section", tierClass = "t-subsection" }: {
+export function SimilarCards({ items, note, title = "Similar cards", id = "similar-cards", intro, empty, fold, deckView = false, level = 2, seed, titleClass = "t-section", tierClass = "t-subsection" }: {
   items: readonly SimilarRow[]; note?: string;
   title?: string; id?: string;
   /** Replaces the default sentence under the title. */
@@ -38,6 +38,8 @@ export function SimilarCards({ items, note, title = "Similar cards", id = "simil
   deckView?: boolean;
   /** The title's heading level; the tiers sit one below. */
   level?: 2 | 3 | 4;
+  /** The card the rows differ from: a chip like "2 mana more" needs a baseline, so the default intro names it. */
+  seed?: string;
   /** The type styles of the title and the tier headings; the page's by default, the drawer's own in the drawer. */
   titleClass?: string; tierClass?: string;
 }) {
@@ -59,7 +61,7 @@ export function SimilarCards({ items, note, title = "Similar cards", id = "simil
         <p className="text-(--muted) max-w-[65ch]">
           {items.length === 0 ? empty : intro ?? <>
             Similar means it does the same thing first, then the same trigger, amount and how
-            often it happens. Each card says where it differs.{items.some((i) => i.tier === "outcome") ? " The last group does the same job, but deals damage where this card makes players lose life, or the reverse." : ""}{note ? ` ${note}` : ""}
+            often it happens. Each card says where it differs{seed ? ` from ${seed}` : ""}.{items.some((i) => i.tier === "outcome") ? " The last group does the same job, but deals damage where this card makes players lose life, or the reverse." : ""}{note ? ` ${note}` : ""}
           </>}
         </p>
         {items.some((i) => i.slug !== undefined) && (

@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import type { SimilarItem } from "@edh-seer/matcher/similar-shard";
+import { countBannedWords } from "@edh-seer/data/banned-words";
 import { SimilarCards, type SimilarRow } from "./SimilarCards.js";
 
 const ITEMS: SimilarItem[] = [
@@ -34,6 +35,23 @@ test("rows link to the card page and carry their differs-by chips", () => {
   expect(within(row).getByText("no haste")).toBeInTheDocument();
   expect(within(row).getByText(/differs by/i)).toBeInTheDocument();
   expect(within(screen.getByRole("link", { name: "Ghalta" }).closest("li")!).queryByText(/differs by/i)).toBeNull();
+});
+
+test("a cost chip and an opponent-gift chip render beside the row's other chips (#1879)", () => {
+  show([{ name: "Path to Exile", slug: "path-to-exile", tier: "close", chips: [{ dim: "cost", label: "2 mana cheaper" }, { dim: "extra", label: "opponent gets a land" }, { dim: "missing", label: "opponent gains no life" }] }]);
+  const row = screen.getByRole("link", { name: "Path to Exile" }).closest("li")!;
+  for (const t of ["2 mana cheaper", "opponent gets a land", "opponent gains no life"]) expect(within(row).getByText(t)).toBeInTheDocument();
+  expect(countBannedWords(row.textContent ?? "")).toEqual({});
+});
+
+test("the intro names the page's card, so a cost chip has a baseline (#1879)", () => {
+  render(<MemoryRouter><SimilarCards items={ITEMS} seed="Swords to Plowshares" /></MemoryRouter>);
+  expect(screen.getByText(/Each card says where it differs from Swords to Plowshares\./)).toBeInTheDocument();
+});
+
+test("without a seed the intro is the old sentence", () => {
+  show(ITEMS);
+  expect(screen.getByText(/Each card says where it differs\./)).toBeInTheDocument();
 });
 
 test("an empty list renders nothing", () => {
