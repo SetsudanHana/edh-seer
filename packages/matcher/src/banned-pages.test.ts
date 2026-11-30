@@ -1,7 +1,8 @@
 import { expect, test } from "vitest";
 import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard, Hierarchy } from "./types.js";
-import { addBannedPages, buildPartnerArtifact, partnerShardOf, type PartnerArtifact } from "./partners-core.js";
+import { addBannedPages, buildPartnerArtifact, commanderPlayable, partnerShardOf, type PartnerArtifact } from "./partners-core.js";
+import { similarIndex } from "./similar.js";
 
 /** PAGE-ONLY RECORDS FOR COMMANDER-BANNED CARDS (#1864, owner ruling on #1849). Feeding a banned card's tags into the partner build
  *  moves legal cards' entries (Sol Ring `q` 75 -> 83, measured on #1851), so a banned card's page is a record of its own, written AFTER the
@@ -80,7 +81,6 @@ test("the banned page is in no shared table: not in the name index, no event mem
   for (const sh of a.shards.values()) for (const [slug, r] of Object.entries(sh)) {
     if (slug === "dockside-extortionist") continue;
     expect(JSON.stringify(r.partners), slug).not.toContain("Dockside");
-    expect(r.sim).toBeUndefined();
   }
 });
 
@@ -108,4 +108,25 @@ test("a banned card with no derived tags, or a name a legal card already holds, 
   const [p] = addBannedPages(a, [taken]);
   expect(p!.slug).toBe("grizzly-bears-2");
   expect(a.shards.get(partnerShardOf("grizzly-bears"))!["grizzly-bears"]!.name).toBe("Grizzly Bears");
+});
+
+/** THE SIMILAR INDEX, computed as build-static computes it: over the name index's cards, by position, each with its tags. A banned card is in no index entry, so it is
+ *  nobody's candidate and nobody's neighbour. (`buildPartnerArtifact` never sets `sim`; this is where the similar lists come from.) */
+test("the similar index is identical with and without the banned card", () => {
+  // A legal twin of Krenko, so there ARE similar lists to compare (the banned card is a Krenko-alike too).
+  const twin = mk("Goblin Chief", krenko.tags!.abilities as unknown[], {}, ["goblin"]);
+  const legal = [...LEGAL, twin];
+  const similarOf = (a: PartnerArtifact, decks: DeckCard[]) => {
+    const byName = new Map(decks.map((d) => [d.card.name, d] as const));
+    const si = similarIndex(a.index.flatMap((e, id) => { const d = byName.get(e.name); return d && commanderPlayable(d) ? [{ id, name: e.name, tags: d.tags }] : []; }));
+    return a.index.map((_, id) => si.similarTo(id, { perTier: { same: 12, close: 12, output: 8 } }));
+  };
+  const without = buildPartnerArtifact(legal, H);
+  const withBanned = buildPartnerArtifact([...legal, dockside(false)], H);
+  addBannedPages(withBanned, [dockside(true)]);
+  // the banned card is also offered to the similar pass WITH its tags, exactly as build-static's deckByName holds it: it is absent from the index, so it cannot be a candidate
+  const a = similarOf(without, legal);
+  const b = similarOf(withBanned, [...legal, dockside(true)]);
+  expect(a.flat().length).toBeGreaterThan(0);
+  expect(JSON.stringify(b)).toBe(JSON.stringify(a));
 });

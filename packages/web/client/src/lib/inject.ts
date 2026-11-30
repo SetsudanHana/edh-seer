@@ -25,7 +25,7 @@ import { MIN_INDEXABLE_PARTNERS, jobOf, jobSentence } from "@edh-seer/matcher/pa
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
 import { upcomingLine } from "./release-date.js";
 import { groupAnchor } from "./group-anchor.js";
-import { BANNED_LINE, BLOCKER_LABEL, READ_GLOSSARY, READ_HEADING, READ_LABEL, blockerLine, clausesLine, type PageRead } from "./read-block.js";
+import { BANNED_LINE, READ_GLOSSARY, READ_HEADING, READ_LABEL, blockerLine, clausesLine, type PageRead } from "./read-block.js";
 import { SECURITY_HEADERS } from "./csp.js";
 
 const esc = (s: string): string =>
@@ -437,14 +437,16 @@ function factorLead(rows: InjectableCard["partners"]):
 }
 
 /** BLOCK 1, "OUR READ OF THE CARD" (#1864), the served twin of `ReadBlock.tsx`: the same words from `read-block.ts`. Empty on a record with neither `read` nor `banned`. */
-export function readBlockHtml(card: Pick<InjectableCard, "read" | "banned">): string {
+export function readBlockHtml(card: Pick<InjectableCard, "read" | "banned">, kind: "card" | "commander" = "card"): string {
+  // THE CARD PAGE'S BLOCK ONLY: `CommanderPage.tsx` does not render it, and the served page must not say what the app does not.
+  if (kind !== "card") return "";
   const { read } = card;
   if (!read && !card.banned) return "";
   const blocker = read ? blockerLine(read) : null;
   return `    <h2>${esc(READ_HEADING)}</h2>\n`
     + (card.banned ? `    <p>${esc(BANNED_LINE)}</p>\n` : "")
     + (read ? `    <p>${esc(READ_LABEL[read.state])}</p>\n    <p>${esc(clausesLine(read))}</p>\n` : "")
-    + (blocker ? `    <p>${esc(BLOCKER_LABEL)}: ${esc(blocker)}</p>\n` : "")
+    + (blocker ? `    <p>${esc(blocker)}</p>\n` : "")
     + (read ? `    <p>${esc(READ_GLOSSARY)}</p>\n` : "");
 }
 
@@ -575,10 +577,10 @@ export function cardPageHtml(
   const head = `    <section class="prerendered">
     <h1>${esc(card.name)}</h1>
 ${art}    <p>${esc(card.typeLine)}</p>
-${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""}${card.manaCost ? `    <p>Mana cost: ${esc(card.manaCost)}</p>\n` : ""}${readBlockHtml(card)}`;
+${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""}${card.manaCost ? `    <p>Mana cost: ${esc(card.manaCost)}</p>\n` : ""}${readBlockHtml(card, kind)}`;
   // A CARD THE ENGINE HAS NOT READ IS BLOCK 1 ALONE. A BANNED CARD KEEPS ITS READING OF THE TEXT and nothing about partners: it has none, by construction (#1864).
-  if (card.read?.state === "unread") return `${head}    </section>`;
-  if (card.banned) return `${head}${read}    </section>`;
+  if (kind === "card" && card.read?.state === "unread") return `${head}    </section>`;
+  if (kind === "card" && card.banned) return `${head}${read}    </section>`;
   return `${head}${read}${crossLink}    <p>Causes: ${card.emits.map((e) => esc(eventKeyAction(e) ?? eventKeyClause(e))).join(", ") || "nothing"}.</p>
     <p>Cares about: ${card.demands.map((d) => esc(eventKeyClause(d))).join(", ") || "nothing"}.</p>
 ${partners}
