@@ -20,7 +20,7 @@ import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } fr
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
-import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, type PartnerId } from "../partners-core.js";
+import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
@@ -284,16 +284,10 @@ console.log(`banned pages: ${bannedPages.length} of ${bannedDecks.length} comman
     process.exit(1);
   }
   console.log(`read state: ${n} page records, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
-  // A CARD NOT READ YET IS SERVED `noindex` (#1864), and the sitemap is built from these flags, "the same shard record the edge reads, so the two cannot drift":
-  // an unread card's index entry is thin, as a page below the partner floor already is. Flags only: no other field of the entry moves.
-  let unreadThin = 0;
-  for (const e of partners.index) {
-    if (partners.shards.get(partnerShardOf(e.slug))?.[e.slug]?.read?.state !== "unread") continue;
-    if (!e.thin) unreadThin++;
-    e.thin = true;
-    if (e.commander) e.thinCommander = true;
-  }
-  console.log(`unread, noindex, left out of the sitemap: ${unreadThin} more page cards`);
+  // ONE INDEXING RULE (#1870): `thin` / `thinCommander` are re-decided now that read state and similar rows are on the records, by the
+  // functions the edge asks of the same record, so the sitemap, IndexNow and the browse letters cannot list a page the edge marks `noindex`.
+  const moved = settleThin(partners.index, (slug) => partners.shards.get(partnerShardOf(slug)));
+  console.log(`indexability: ${moved.newlyThin} more page cards noindex, ${moved.newlyIndexable} fewer (read state and similar rows applied)`);
 }
 // THE REPORT'S CANDIDATE POOL RIDES IN THE CARD SHARDS (spec 2026-09-24 deck suggestions, §1): the
 // report already prefetches these, so `pi` costs it no request, where reading `partners/` would
@@ -384,7 +378,8 @@ console.log(`events: ${partners.events.size} keys, ${memberships} memberships, $
 // start with a letter, so walking the alphabet reaches every card rather than almost every card.
 const browseDir = join(stagingDir, "browse");
 mkdirSync(browseDir, { recursive: true });
-const slices = browseSlices(partners.index);
+// A CARD THAT CAN NEVER BE IN A DECK IS NOT LISTED (#1870): the browse letters, the sitemap and IndexNow cover the cards a deck can hold, the way the rule that sets `thin` does.
+const slices = browseSlices(partners.index, (slug) => partners.shards.get(partnerShardOf(slug)));
 for (const [letter, rows] of slices) {
   writeFileSync(join(browseDir, `${letter === "#" ? "0" : letter.toLowerCase()}.json`), JSON.stringify(rows));
 }

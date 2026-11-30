@@ -13,7 +13,7 @@ import type { RoleFactsWire } from "./role-facts.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Card } from "@edh-seer/engine";
 import { ARCHETYPE_LABELS, type Archetype } from "./archetypes.js";
-import { MIN_INDEXABLE_PARTNERS, PARTNER_SHARD_COUNT, isIndexableCard, partnerShardOf } from "./partner-shard.js";
+import { PARTNER_SHARD_COUNT, isIndexableCard, isIndexableCommanderPage, isNeverInADeck, partnerShardOf } from "./partner-shard.js";
 import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
 import { FACT_KINDS, POLYMORPH_HIT_MV, isPolymorphSwap, conjunctionKey, countedClassesOf, tapCostClassesOf, eventTagKey, ROLE_NOT_SYNERGY, WHOLE_DECK_TYPES, abilityIsKind, directedReasons, eventReasonTag, givesAPermanentAway, isPolymorph, meldReason, producerEvents, themeSubjectKey } from "./edges.js";
 import { impliedCounterEvents, impliedGraveyardEvents, keywordAbilities, selfFillTypes, selfLeavesTypes } from "./implied.js";
@@ -1968,7 +1968,7 @@ export function browseLetterOf(name: string): string {
  *  Worker to render 640 links is the kind of cost that only shows up under the crawl it exists to
  *  attract. Sorted by name here rather than in the Function, because the order is a property of the
  *  page and not of the request. */
-export function browseSlices(index: NameIndexEntry[]): Map<string, BrowseEntry[]> {
+export function browseSlices(index: NameIndexEntry[], shardOf?: (slug: string) => Record<string, Pick<CardPageRecord, "typeLine">> | undefined): Map<string, BrowseEntry[]> {
   // EVERY LETTER GETS A SLICE, EMPTY ONES INCLUDED, so the alphabet a browse page prints and the
   // files behind it cannot disagree. Keying the letter off `slugOf` emptied `#` -- the one card
   // that starts with no letter slugs to `card` -- and with slices written only for letters that had
@@ -1976,6 +1976,8 @@ export function browseSlices(index: NameIndexEntry[]): Map<string, BrowseEntry[]
   // shell. An empty page that says so is a fine page; a link into nothing is not.
   const out = new Map<string, BrowseEntry[]>(BROWSE_LETTER_KEYS.map((l) => [l, []]));
   for (const e of index) {
+    // A CARD THAT CAN NEVER BE IN A DECK IS NOT LISTED (#1870), by the type line on its page record (`shardOf` given: the build; absent: every entry).
+    if (shardOf && isNeverInADeck(shardOf(e.slug)?.[e.slug]?.typeLine)) continue;
     const key = browseLetterOf(e.name);
     const rows = out.get(key) ?? [];
     rows.push({ slug: e.slug, name: e.name, commander: e.commander });
@@ -1983,6 +1985,32 @@ export function browseSlices(index: NameIndexEntry[]): Map<string, BrowseEntry[]
   }
   for (const rows of out.values()) rows.sort((a, b) => a.name.localeCompare(b.name, "en"));
   return out;
+}
+
+/** THE `thin` / `thinCommander` FLAGS OF ONE INDEX ENTRY, off its page record, by the same two functions the edge asks (#1870). A record
+ *  not yet carrying `read` or `sim` (the build attaches both after this table is made) is judged on what it has;
+ *  `settleThin` re-applies this once they are there. */
+export function thinFlagsOf(rec: Pick<CardPageRecord, "typeLine" | "roles" | "read" | "sim"> & { partners: readonly unknown[]; commanderPartners?: readonly unknown[] }, commander: boolean): { thin?: true; thinCommander?: true } {
+  return {
+    ...(!isIndexableCard({ typeLine: rec.typeLine, partners: rec.partners.length, roles: rec.roles, read: rec.read, similar: rec.sim?.length }) ? { thin: true as const } : {}),
+    ...(commander && !isIndexableCommanderPage((rec.commanderPartners ?? []).length, rec.read, rec.typeLine) ? { thinCommander: true as const } : {}),
+  };
+}
+
+/** RE-DECIDE EVERY ENTRY'S FLAGS ONCE THE RECORDS ARE COMPLETE (read state and similar rows are attached after the index is made), so the
+ *  sitemap, IndexNow and the browse letters read the rule the edge applies to the same record. Returns how many entries each way it moved. */
+export function settleThin(index: NameIndexEntry[], shardOf: (slug: string) => Record<string, CardPageRecord & { commanderPartners?: readonly unknown[] }> | undefined): { newlyThin: number; newlyIndexable: number } {
+  let newlyThin = 0, newlyIndexable = 0;
+  for (const e of index) {
+    const rec = shardOf(e.slug)?.[e.slug];
+    if (!rec) continue;
+    const next = thinFlagsOf(rec, e.commander);
+    if (next.thin && !e.thin) newlyThin++;
+    if (!next.thin && e.thin) newlyIndexable++;
+    if (next.thin) e.thin = true; else delete e.thin;
+    if (next.thinCommander) e.thinCommander = true; else delete e.thinCommander;
+  }
+  return { newlyThin, newlyIndexable };
 }
 
 export interface PartnerArtifact {
@@ -2540,9 +2568,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           ...(pow !== undefined ? { pow } : {}),
           ...(tou !== undefined ? { tou } : {}),
           ...(colourMask > 0 ? { c: colourMask } : {}),
-          ...(!isIndexableCard(written.partners.length, written.roles) ? { thin: true as const } : {}),
-          ...(commander && (written.commanderPartners ?? []).length < MIN_INDEXABLE_PARTNERS
-            ? { thinCommander: true as const } : {}),
+          ...thinFlagsOf(written, commander),
         });
       }
 
