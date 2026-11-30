@@ -8,7 +8,8 @@ import { isZonedCardGrant } from "./subject.js";
 // and does nothing but read strings.
 import { commanderLegalityOf } from "@edh-seer/data/docs";
 import { qualityTable } from "./quality-percentiles.js";
-import type { Role } from "./quality.js";
+import { roleFacts, type Role } from "./quality.js";
+import type { RoleFactsWire } from "./role-facts.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Card } from "@edh-seer/engine";
 import { ARCHETYPE_LABELS, type Archetype } from "./archetypes.js";
@@ -1887,6 +1888,10 @@ export interface NameIndexEntry {
    *  (spec 2026-09-27-card-quality-per-role). Nothing reads it until the owner judges the sheet. */
   q?: number[];
   r?: number[];
+  /** SHOWN FACTS PER ROLE (#1866), aligned index-for-index with `r`: repeats class, cost as charged, timing,
+   *  and for a yield role the raw rate span per family. See `role-facts.ts`. Optional: a cached index from
+   *  before it existed simply has none, and a reader shows no facts rather than guessing. */
+  f?: RoleFactsWire[];
   /** STAPLE-GRADE RAMP, `rampGrade` (#534): how much a player would take this as ramp with nothing
    *  in the deck arguing for it, so a short ramp list can offer a Signet that joins no deck card.
    *  Absent when 0 -- about 1 card in 60 carries it. */
@@ -2516,6 +2521,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           ...(sIdx.length > 0 ? { s: sIdx } : {}),
           ...(kIdx.length > 0 ? { k: kIdx } : {}),
           ...(rolesOf.has(d.card.name) ? { r: rolesOf.get(d.card.name)! } : {}),
+          ...(rolesOf.has(d.card.name) ? { f: rolesOf.get(d.card.name)!.map((code) => roleFacts(d, BUILD_CATEGORIES[code] as Role)) } : {}),
           ...(rolesOf.has(d.card.name) ? { q: rolesOf.get(d.card.name)!.map((code) => quality.get(d.card.name)?.get(BUILD_CATEGORIES[code] as Role) ?? -1) } : {}),
           ...(answersOf.has(d.card.name) ? { a: answersOf.get(d.card.name)! } : {}),
           ...(narrowOf.has(d.card.name) ? { n: narrowOf.get(d.card.name)! } : {}),

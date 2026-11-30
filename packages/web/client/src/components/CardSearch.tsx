@@ -70,16 +70,16 @@ const MAX_ORDER_KEYS = 3;
 const ORDER_KEYS: readonly SortKey[] = ["effect", "partners", "mv", "pow", "tou", ...TYPE_COUNTS.map((c) => c.sort), "name"];
 const ORDER_LABEL: Partial<Record<SortKey, string>> = { effect: "How much it does", partners: "Connections", mv: "Mana value", pow: "Power", tou: "Toughness", name: "Name" };
 
-const EXAMPLES: Record<"cards" | "commanders", { label: string; q: EventQuery }[]> = {
+const EXAMPLES: Record<"cards" | "commanders", { label: string; query: EventQuery }[]> = {
   cards: [
-    { label: "mills a card, in blue", q: { produce: ["mill|-|-|-"], consume: [], colours: ["U"], types: [], subtypes: [], keywords: [], cardColours: [] } },
-    { label: "makes a creature token", q: { produce: ["create-token|creature|-|t"], consume: [], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
-    { label: "wants a creature to die", q: { produce: [], consume: ["dies|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "mills a card, in blue", query: { produce: ["mill|-|-|-"], consume: [], colours: ["U"], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "makes a creature token", query: { produce: ["create-token|creature|-|t"], consume: [], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "wants a creature to die", query: { produce: [], consume: ["dies|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
   ],
   commanders: [
-    { label: "wants a creature to die", q: { produce: [], consume: ["dies|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
-    { label: "wants a counter added", q: { produce: [], consume: ["counter-added|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
-    { label: "wants a land to enter, in green", q: { produce: [], consume: ["enters|land|-|-"], colours: ["G"], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "wants a creature to die", query: { produce: [], consume: ["dies|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "wants a counter added", query: { produce: [], consume: ["counter-added|creature|-|-"], colours: [], types: [], subtypes: [], keywords: [], cardColours: [] } },
+    { label: "wants a land to enter, in green", query: { produce: [], consume: ["enters|land|-|-"], colours: ["G"], types: [], subtypes: [], keywords: [], cardColours: [] } },
   ],
 };
 
@@ -1314,7 +1314,7 @@ export function CardSearch({
             <ul className="flex flex-wrap gap-2 list-none p-0 m-0 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:-mx-(--gutter) max-sm:px-(--gutter) max-sm:[scrollbar-width:none] [&>li]:shrink-0" aria-label="Example questions">
               {EXAMPLES[mode].map((ex) => (
                 <li key={ex.label}>
-                  <button type="button" className="chip" onClick={() => setEvents(ex.q)}>{ex.label}</button>
+                  <button type="button" className="chip" onClick={() => setEvents(ex.query)}>{ex.label}</button>
                 </li>
               ))}
             </ul>

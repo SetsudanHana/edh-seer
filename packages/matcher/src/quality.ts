@@ -11,6 +11,7 @@ import { ratePercentile } from "./rate-stats.js";
 import type { QualityWeights, RoleWeights } from "./quality-fit.js";
 import weightsJson from "../quality-weights.json" with { type: "json" };
 import type { DeckCard } from "./types.js";
+import { RATE_FAMILY_CODES, type RoleFactsWire } from "./role-facts.js";
 
 export type Role = Exclude<BuildCategory, "lands">;
 export const ROLES: readonly Role[] = BUILD_CATEGORIES.filter((c): c is Role => c !== "lands");
@@ -168,6 +169,28 @@ function isDrawback(e: { verb: string; subject: { control?: string } }): boolean
   return e.verb === "lose-life" && e.subject.control === "you";
 }
 
+/** THE BEST RATE ROW PER FAMILY the role's yield families measure; `undefined` for a role with no yield. */
+function yieldRates(d: DeckCard, role: Role): ReturnType<typeof bestPerFamily> | undefined {
+  const families = YIELD[role];
+  return families ? bestPerFamily(ratesOf(d)).filter((r) => families.includes(r.family)) : undefined;
+}
+
+/** THE FACTS A READER SEES FOR ONE ROLE, in the wire shape `role-facts.ts` decodes (#1866): repeats class
+ *  (`frequency`), cost as charged (`manaValue`), timing, and for a yield role the RAW rate span per family --
+ *  never the percentile. A fact the role defines and the card cannot be read for is `null` ("not read"); a
+ *  fact the role does not define (rate on a non-yield role) is absent. Read off `ingredients`, so the two
+ *  cannot disagree. */
+export function roleFacts(d: DeckCard, role: Role): RoleFactsWire {
+  const ing = ingredients(d, role);
+  const out: RoleFactsWire = [ing.frequency ?? null, ing.manaValue ?? null, ing.timing ?? null];
+  const rates = yieldRates(d, role);
+  if (rates) {
+    const rows = Object.keys(ing).length === 0 ? [] : rates.map((r) => [RATE_FAMILY_CODES.indexOf(r.family), ...spanOf(r)] as (number | null)[]);
+    out.push(rows.length > 0 ? rows : null);
+  }
+  return out;
+}
+
 export function ingredients(d: DeckCard, role: Role): Ingredients {
   const abilities = roleAbilities(d, role);
   if (abilities.length === 0) return {};
@@ -201,9 +224,8 @@ export function ingredients(d: DeckCard, role: Role): Ingredients {
   const timings = abilities.map((a) => timingOf(d, a)).filter((t): t is number => t !== undefined);
   if (timings.length > 0) out.timing = Math.max(...timings);
   out.frequency = Math.max(...abilities.map(frequencyOf));
-  const families = YIELD[role];
-  if (families) {
-    const best = bestPerFamily(ratesOf(d)).filter((r) => families.includes(r.family));
+  const best = yieldRates(d, role);
+  if (best) {
     const floors = best.map((r) => ratePercentile(spanOf(r), r.family)).filter((p): p is number => p !== undefined);
     const ceilings = best.map((r) => ratePercentile(ceilingSpan(spanOf(r)), r.family)).filter((p): p is number => p !== undefined);
     if (floors.length > 0) out.rateFloor = Math.round(100 * Math.max(...floors));
