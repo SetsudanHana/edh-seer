@@ -27,6 +27,7 @@
     "./page-read": "./src/page-read.ts",
     "./member-facts": "./src/member-facts.ts",
     "./sentence": "./src/sentence.ts",
+    "./role-facts": "./src/role-facts.ts",
     "./deck-sentence": "./src/deck-sentence.ts",
     "./format-count": "./src/format-count.ts",
     "./slug": "./src/slug.ts",
