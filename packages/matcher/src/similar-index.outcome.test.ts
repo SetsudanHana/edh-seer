@@ -51,6 +51,20 @@ describe("no duplicates", () => {
   });
 });
 
+describe("a card with both outputs is listed once, in its plain tier", () => {
+  // Impact Tremors plus Corpse Knight's life-loss ability: it matches Impact Tremors plainly (damage) AND sits in the
+  // swapped (life loss) bucket, so only the plain-hit guard keeps it from a second, outcome row.
+  const tags = structuredClone((fixtures["Impact Tremors"] as unknown as { tags: CardTags }).tags);
+  tags.abilities.push(structuredClone((fixtures["Corpse Knight"] as unknown as { tags: CardTags }).tags.abilities[0]!));
+  const both: SimilarCard = { id: cards.length, name: "Synthetic Tremors", tags };
+  const withBoth = similarIndex([...cards, both]);
+  test("Impact Tremors' page lists it once, never as outcome", () => {
+    const rows = withBoth.similarTo(id("Impact Tremors"), { perTier: PER }).filter((r) => r.name === "Synthetic Tremors");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.tier).not.toBe("outcome");
+  });
+});
+
 describe("caps and identity", () => {
   test("outcome: 0 or absent yields no outcome rows", () => {
     expect(outcomeRows("Impact Tremors", { same: 12, close: 12, output: 8, outcome: 0 })).toEqual([]);

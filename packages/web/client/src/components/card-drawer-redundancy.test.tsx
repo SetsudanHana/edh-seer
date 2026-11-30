@@ -51,7 +51,7 @@ test("the button asks, shows a full-strength 'Finding' state, then the tiers wit
   await act(async () => { done(result(HITS)); });
   expect(await within(d).findByRole("heading", { name: /^Same effect/ })).toBeInTheDocument();
   expect(within(d).getByRole("heading", { name: /^Close variants/ })).toBeInTheDocument();
-  expect(within(d).getByRole("heading", { name: /^Same payoff, different trigger/ })).toBeInTheDocument();
+  expect(within(d).getByRole("heading", { name: /^Damage instead of life loss, or the reverse/ })).toBeInTheDocument();
   expect(within(d).getByText("in your deck")).toBeInTheDocument();
   expect(within(d).getByText("works with 2 of 2 of the same deck cards")).toBeInTheDocument();
   const warn = within(d).getByText("loses synergy with Fiery Emancipation");
