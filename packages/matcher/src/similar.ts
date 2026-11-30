@@ -63,6 +63,7 @@ import type { CardTags, GameEvent, SubjectFilter } from "@edh-seer/tagger";
 import { isRefusedTrigger } from "./claims.js";
 import { REPEATS_LADDER, factAmountOf, factKindOf, type FactAmount, type FactKind } from "./member-facts.js";
 import { eventKey, splitKey } from "./partners-core.js";
+import { manaOf } from "./rate.js";
 import { emitSubjectNoun } from "./sentence.js";
 import { verbEntry } from "./verbs.js";
 
@@ -70,7 +71,7 @@ import { verbEntry } from "./verbs.js";
 export interface SimilarCard { id: number; name: string; tags: CardTags | null }
 
 export type SimilarTier = "same" | "close" | "output" | "outcome";
-export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient";
+export type ChipDim = "outcome" | "scope" | "trigger" | "amount" | "repeats" | "type" | "kind" | "extra" | "missing" | "recipient" | "cost";
 export interface Chip { dim: ChipDim; label: string }
 export interface Comparison { tier: SimilarTier; chips: Chip[]; score: number }
 export interface SimilarHit extends Comparison { id: number; name: string }
@@ -93,6 +94,8 @@ export interface AbilitySig {
   outputs: Output[];
   amount: Amount;
   repeats: Ability["repeats"];
+  /** An ACTIVATED ability's mana (`manaOf` of its cost), null when it is not activated or its cost is not readable (an X). */
+  activation: number | null;
 }
 interface CardSig {
   abilities: AbilitySig[];
@@ -101,6 +104,8 @@ interface CardSig {
   keywords: string[];
   types: string[];
   identity: string[];
+  /** Mana value as derive recorded it (an X counts 0, as printed); null for a land or when the tags carry none: no cost chip, never a guess. */
+  cmc: number | null;
   /** Outputs that open the gate on their own. */
   strong: number;
 }
@@ -267,6 +272,7 @@ function sigOf(card: SimilarCard): CardSig {
       outputs: [...own.values()],
       amount: amountOf(a),
       repeats: a.repeats,
+      activation: a.kind === "activated" ? manaOf(a.cost) : null,
     });
   }
   const ch = card.tags?.characteristics;
@@ -275,6 +281,7 @@ function sigOf(card: SimilarCard): CardSig {
     keywords: [...new Set((ch?.keywords ?? []).map((k) => k.toLowerCase()).filter((k) => !ABILITY_WORDS.has(k)))].sort(),
     types: [...(ch?.types ?? [])].filter((t) => !SUPERTYPES.has(t)).sort(),
     identity: ch?.identity ?? [],
+    cmc: typeof ch?.cmc === "number" && !(ch.types ?? []).some((t) => t.toLowerCase() === "land") ? ch.cmc : null,
     strong: [...outputs.keys()].filter((k) => gateOfKey(k) === "open").length,
   };
   sigCache.set(key, sig);
@@ -501,6 +508,28 @@ function typeLabel(seed: string[], cand: string[]): string {
   return gone.map((t) => `not ${/^[aeiou]/.test(t) ? "an" : "a"} ${t}`).join(" ");
 }
 
+/** WHO GETS IT, when an opponent does (#1879): "its controller gains life" and "target opponent gains life" both derive as `control: "opp"`.
+ *  Only the gifts whose plain noun does not already name the recipient ("opponent card draw" does): life gain and a library search.
+ *  Null for anything that goes to you or to any player, which keeps its plain noun. */
+function oppGift(e: GameEvent, missing: boolean): string | null {
+  if (e.subject.control !== "opp") return null;
+  if (e.verb === "gain-life") return missing ? "no life gain for them" : "they gain life";
+  if (e.verb === "search") {
+    if (list(e.subject.type).includes("land")) return missing ? "no land for them" : "they get a land";
+    return missing ? "no library search for them" : "they search their library";
+  }
+  return null;
+}
+
+/** THE COST OF ONE SIDE, as the facts line reads it: mana value, plus the cheapest activation when every matched ability is activated.
+ *  CEILING candidate (owner to decide): the facts line also adds an Equipment's equip, a Spree mode and "free with a commander"; those read
+ *  oracle text, which a `SimilarCard` does not carry, so a card with one of them is priced at its mana value alone. */
+function costOf(c: CardSig, matched: AbilitySig[]): number | null {
+  if (c.cmc === null) return null;
+  const acts = matched.length > 0 && matched.every((m) => m.activation !== null) ? matched.map((m) => m.activation!) : [];
+  return c.cmc + (acts.length > 0 ? Math.min(...acts) : 0);
+}
+
 function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   const sameTypes = sameSet(a.types, b.types);
   const typeChip = typeLabel(a.types, b.types);
@@ -508,6 +537,8 @@ function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   const seen = new Set<string>();
   const add = (c: Chip) => { const k = `${c.dim}:${c.label}`; if (!seen.has(k)) { seen.add(k); chips.push(c); } };
   for (const [x, y, p] of r.pairs) for (const c of pairChips(x, y, p, sameTypes, typeChip)) add(c);
+  const ca = costOf(a, r.pairs.map((p) => p[0])), cb = costOf(b, r.pairs.map((p) => p[1]));
+  if (ca !== null && cb !== null && ca !== cb) add({ dim: "cost", label: `${Math.abs(cb - ca)} mana ${cb < ca ? "cheaper" : "more"}` });
   // ONE CHIP PER VERB: a card that creates a token also "enters" one, and two types of the same verb are one difference to a reader.
   const verbs = new Set<string>();
   const once = (dim: string, e: GameEvent): boolean => {
@@ -521,9 +552,9 @@ function chipsOf(a: CardSig, b: CardSig, r: Ranked): Chip[] {
   // collapses to a count; trigger/amount/repeats/type/kind/recipient/scope chips are never capped.
   const extra: string[] = [];
   const missing: string[] = [];
-  for (const [k, e] of b.outputs) if (!a.outputs.has(k) && !isWeakKey(k) && once("extra", e)) extra.push(`+ ${outputNoun(e)}`);
+  for (const [k, e] of b.outputs) if (!a.outputs.has(k) && !isWeakKey(k) && once("extra", e)) extra.push(oppGift(e, false) ?? `+ ${outputNoun(e)}`);
   for (const kw of b.keywords) if (!a.keywords.includes(kw)) extra.push(`+ ${kw}`);
-  for (const [k, e] of a.outputs) if (!b.outputs.has(k) && !isWeakKey(k) && once("missing", e)) missing.push(`no ${outputNoun(e)}`);
+  for (const [k, e] of a.outputs) if (!b.outputs.has(k) && !isWeakKey(k) && once("missing", e)) missing.push(oppGift(e, true) ?? `no ${outputNoun(e)}`);
   for (const kw of a.keywords) if (!b.keywords.includes(kw)) missing.push(`no ${kw}`);
   if (extra.length === 1) add({ dim: "extra", label: extra[0]! });
   else if (extra.length > 1) add({ dim: "extra", label: `+ ${extra.length} other effects` });

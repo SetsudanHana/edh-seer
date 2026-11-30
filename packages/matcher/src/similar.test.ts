@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { CardTags } from "@edh-seer/tagger";
 import fixtures from "./similar.fixtures.json" with { type: "json" };
+import { countBannedWords } from "@edh-seer/data/banned-words";
 import { compareCards, signatureOf, similarIndex, type SimilarCard } from "./similar.js";
 
 /** Cards as the corpus derives them (read from Mongo at DERIVE_VERSION 388; text checked against the oracle text beside each tag row). */
@@ -16,24 +17,24 @@ describe("Soul Warden as the seed", () => {
     expect(ranked.map((r) => [r.tier, r.name, r.chips])).toEqual([
       ["same", "Essence Warden", []],
       ["same", "Soul's Attendant", []],
-      ["close", "Auriok Champion", [{ dim: "extra", label: "+ protection" }]],
-      ["close", "Impassioned Orator", [{ dim: "trigger", label: "your creatures" }]],
+      ["close", "Auriok Champion", [{ dim: "cost", label: "1 mana more" }, { dim: "extra", label: "+ protection" }]],
+      ["close", "Impassioned Orator", [{ dim: "trigger", label: "your creatures" }, { dim: "cost", label: "1 mana more" }]],
       ["close", "Ajani's Welcome", [{ dim: "trigger", label: "your creatures" }, { dim: "type", label: "enchantment" }]],
-      ["close", "Suture Priest", [{ dim: "trigger", label: "your creatures" }, { dim: "extra", label: "+ opponent life loss" }]],
-      ["output", "Blood Artist", [{ dim: "trigger", label: "when a creature dies" }, { dim: "extra", label: "+ life loss" }]],
-      ["output", "Zulaport Cutthroat", [{ dim: "trigger", label: "when a creature you control dies" }, { dim: "extra", label: "+ opponent life loss" }]],
+      ["close", "Suture Priest", [{ dim: "trigger", label: "your creatures" }, { dim: "cost", label: "1 mana more" }, { dim: "extra", label: "+ opponent life loss" }]],
+      ["output", "Blood Artist", [{ dim: "trigger", label: "when a creature dies" }, { dim: "cost", label: "1 mana more" }, { dim: "extra", label: "+ life loss" }]],
+      ["output", "Zulaport Cutthroat", [{ dim: "trigger", label: "when a creature you control dies" }, { dim: "cost", label: "1 mana more" }, { dim: "extra", label: "+ opponent life loss" }]],
       ["output", "Apothecary Initiate", [{ dim: "trigger", label: "when a white spell is cast" }]],
-      ["output", "Auspicious Ancestor", [{ dim: "trigger", label: "when a white spell is cast" }]],
-      ["output", "Dune Diviner", [{ dim: "trigger", label: "an activated ability" }]],
-      ["output", "Angel's Feather", [{ dim: "trigger", label: "when a white spell is cast" }, { dim: "type", label: "artifact" }]],
-      ["output", "Demon's Horn", [{ dim: "trigger", label: "when a black spell is cast" }, { dim: "type", label: "artifact" }]],
-      ["output", "Dragon's Claw", [{ dim: "trigger", label: "when a red spell is cast" }, { dim: "type", label: "artifact" }]],
-      ["output", "Kraken's Eye", [{ dim: "trigger", label: "when a blue spell is cast" }, { dim: "type", label: "artifact" }]],
-      ["output", "Wurm's Tooth", [{ dim: "trigger", label: "when a green spell is cast" }, { dim: "type", label: "artifact" }]],
-      ["output", "Bontu's Monument", [{ dim: "trigger", label: "when you cast a creature spell" }, { dim: "type", label: "artifact" }, { dim: "extra", label: "+ 2 other effects" }]],
+      ["output", "Auspicious Ancestor", [{ dim: "trigger", label: "when a white spell is cast" }, { dim: "cost", label: "3 mana more" }]],
+      ["output", "Dune Diviner", [{ dim: "trigger", label: "an activated ability" }, { dim: "cost", label: "3 mana more" }]],
+      ["output", "Angel's Feather", [{ dim: "trigger", label: "when a white spell is cast" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "1 mana more" }]],
+      ["output", "Demon's Horn", [{ dim: "trigger", label: "when a black spell is cast" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "1 mana more" }]],
+      ["output", "Dragon's Claw", [{ dim: "trigger", label: "when a red spell is cast" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "1 mana more" }]],
+      ["output", "Kraken's Eye", [{ dim: "trigger", label: "when a blue spell is cast" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "1 mana more" }]],
+      ["output", "Wurm's Tooth", [{ dim: "trigger", label: "when a green spell is cast" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "1 mana more" }]],
+      ["output", "Bontu's Monument", [{ dim: "trigger", label: "when you cast a creature spell" }, { dim: "type", label: "artifact" }, { dim: "cost", label: "2 mana more" }, { dim: "extra", label: "+ 2 other effects" }]],
       ["output", "Soldier of the Pantheon", [{ dim: "trigger", label: "when an opponent casts a multicoloured spell" }, { dim: "extra", label: "+ protection" }]],
-      ["output", "Sythis, Harvest's Hand", [{ dim: "trigger", label: "when you cast an enchantment spell" }, { dim: "type", label: "enchantment" }, { dim: "extra", label: "+ card draw" }]],
-      ["output", "Professor Onyx", [{ dim: "trigger", label: "when you cast an instant or sorcery spell" }, { dim: "amount", label: "2 life" }, { dim: "type", label: "planeswalker" }, { dim: "extra", label: "+ 6 other effects" }]],
+      ["output", "Sythis, Harvest's Hand", [{ dim: "trigger", label: "when you cast an enchantment spell" }, { dim: "type", label: "enchantment" }, { dim: "cost", label: "1 mana more" }, { dim: "extra", label: "+ card draw" }]],
+      ["output", "Professor Onyx", [{ dim: "trigger", label: "when you cast an instant or sorcery spell" }, { dim: "amount", label: "2 life" }, { dim: "type", label: "planeswalker" }, { dim: "cost", label: "5 mana more" }, { dim: "extra", label: "+ 6 other effects" }]],
     ]);
   });
 
@@ -157,7 +158,51 @@ describe("scope, token recipient and chip wording", () => {
   test("Swords to Plowshares and Path to Exile stay close, and the extras read as nouns", () => {
     const r = compareCards(card("Swords to Plowshares"), card("Path to Exile"))!;
     expect(r.tier).toBe("close");
-    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["+ library search", "no life gain"]);
+    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["no life gain for them", "they get a land"]);
+  });
+
+  test("Path to Exile read from the other side: the opponent chips, no cost chip (#1879)", () => {
+    const r = compareCards(card("Path to Exile"), card("Swords to Plowshares"))!;
+    expect(r.chips.filter((c) => c.dim !== "type").map((c) => c.label).sort()).toEqual(["no land for them", "they gain life"]);
+    expect(r.chips.some((c) => c.dim === "cost")).toBe(false);
+    expect(compareCards(card("Swords to Plowshares"), card("Path to Exile"))!.chips.some((c) => c.dim === "cost")).toBe(false);
+  });
+
+  test("an output that goes to YOU keeps its plain wording", () => {
+    expect(compareCards(card("Soul Warden"), card("Essence Warden"))!.chips.map((c) => c.label)).not.toContain("they gain life");
+    expect(compareCards(card("Doom Blade"), card("Soul Warden"))?.chips.map((c) => c.label) ?? []).not.toContain("they gain life");
+  });
+});
+
+describe("cost chip (#1879): the candidate's cost against the page's card", () => {
+  const cost = (seed: SimilarCard, cand: SimilarCard) => compareCards(seed, cand)!.chips.filter((c) => c.dim === "cost").map((c) => c.label);
+  test("cheaper and dearer, signed from the candidate's side", () => {
+    expect(cost(card("Blood Artist"), card("Soul Warden"))).toEqual(["1 mana cheaper"]);
+    expect(cost(card("Soul Warden"), card("Blood Artist"))).toEqual(["1 mana more"]);
+  });
+  test("equal cost gives no chip", () => {
+    expect(cost(card("Soul Warden"), card("Essence Warden"))).toEqual([]);
+  });
+  test("an activated shared output adds the activation's mana: Dune Diviner is 3 + 1 against Soul Warden's 1", () => {
+    expect(cost(card("Soul Warden"), card("Dune Diviner"))).toEqual(["3 mana more"]);
+  });
+  test("an unknown cost on either side gives no chip", () => {
+    const strip = (c: SimilarCard): SimilarCard => {
+      const tags = structuredClone(c.tags!) as CardTags;
+      delete (tags.characteristics as { cmc?: number }).cmc;
+      return { ...c, id: c.id + 5000, tags };
+    };
+    expect(cost(card("Soul Warden"), strip(card("Blood Artist")))).toEqual([]);
+    expect(cost(strip(card("Soul Warden")), card("Blood Artist"))).toEqual([]);
+  });
+  test("no chip of any pair is a verdict word", () => {
+    for (const a of cards) for (const b of cards) {
+      if (a === b) continue;
+      for (const c of compareCards(a, b, { drainIsDamage: true })?.chips ?? []) {
+        expect(Object.keys(countBannedWords(c.label)), c.label).toEqual([]);
+        expect(c.label, "a verdict word").not.toMatch(/\b(better|worse|strictly|superior|inferior|upgrade)\b/i);
+      }
+    }
   });
 });
 
@@ -395,7 +440,7 @@ describe("an emit-less ability is a visible effect, never a gate (#1341 final re
       expect(r.tier, a + " vs " + b).not.toBe("same");
       expect(r.chips.some((c) => c.dim === "extra" || c.dim === "missing"), a + " vs " + b).toBe(true);
     }
-    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["+ pump", "no debuff"]);
+    expect(compareCards(card("Befuddle"), card("Balduvian Rage"))!.chips.map((c) => c.label)).toEqual(["2 mana cheaper", "+ pump", "no debuff"]);
   });
   test("the shared draw still joins them, one step out, with the effect named", () => {
     const r = compareCards(card("Stun"), card("Accelerate"))!;

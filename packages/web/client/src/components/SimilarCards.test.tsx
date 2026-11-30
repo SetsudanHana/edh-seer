@@ -2,6 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import type { SimilarItem } from "@edh-seer/matcher/similar-shard";
+import { countBannedWords } from "@edh-seer/data/banned-words";
 import { SimilarCards, type SimilarRow } from "./SimilarCards.js";
 
 const ITEMS: SimilarItem[] = [
@@ -34,6 +35,13 @@ test("rows link to the card page and carry their differs-by chips", () => {
   expect(within(row).getByText("no haste")).toBeInTheDocument();
   expect(within(row).getByText(/differs by/i)).toBeInTheDocument();
   expect(within(screen.getByRole("link", { name: "Ghalta" }).closest("li")!).queryByText(/differs by/i)).toBeNull();
+});
+
+test("a cost chip and an opponent-gift chip render beside the row's other chips (#1879)", () => {
+  show([{ name: "Path to Exile", slug: "path-to-exile", tier: "close", chips: [{ dim: "cost", label: "2 mana cheaper" }, { dim: "extra", label: "they get a land" }, { dim: "missing", label: "no life gain for them" }] }]);
+  const row = screen.getByRole("link", { name: "Path to Exile" }).closest("li")!;
+  for (const t of ["2 mana cheaper", "they get a land", "no life gain for them"]) expect(within(row).getByText(t)).toBeInTheDocument();
+  expect(countBannedWords(row.textContent ?? "")).toEqual({});
 });
 
 test("an empty list renders nothing", () => {
