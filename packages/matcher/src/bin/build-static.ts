@@ -23,6 +23,8 @@ import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippe
 import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
+import { withJobChips } from "../similar-jobs.js";
+import type { DeckCard } from "../types.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
 import { eventPatterns, patternFrequency } from "../event-pattern.js";
@@ -245,14 +247,17 @@ const similar = similarIndex(partners.index.flatMap((e, id) => {
 }));
 const chipTable = new ChipTable();
 let similarRows = 0;
+// JOB CHIPS (#1882) ARE A POST-PASS over the rows `similar.ts` produced: it reads tags only, `sameJob` needs the whole DeckCard, which `deckByName` holds. Rows keep their order and tier.
+const deckOfName = (n: string): DeckCard | undefined => deckByName.get(n) as unknown as DeckCard | undefined;
 partners.index.forEach((e, id) => {
   const rec = partners.shards.get(partnerShardOf(e.slug))?.[e.slug];
   if (!rec) return;
-  const own = similar.similarTo(id, { perTier: PER_TIER });
+  const seedDeck = deckOfName(e.name);
+  const own = withJobChips(similar.similarTo(id, { perTier: PER_TIER }), seedDeck, deckOfName);
   if (own.length > 0) { rec.sim = encodeSimilar(own, chipTable); similarRows += own.length; }
   if (e.commander) {
     // CEILING: `identityWithin` is the commander's own identity, so a partner's wider identity (Partner, Background) is ignored here.
-    const within = similar.similarTo(id, { perTier: PER_TIER, identityWithin: e.identity });
+    const within = withJobChips(similar.similarTo(id, { perTier: PER_TIER, identityWithin: e.identity }), seedDeck, deckOfName);
     if (within.length > 0) { rec.commanderSim = encodeSimilar(within, chipTable); similarRows += within.length; }
   }
 });
