@@ -130,6 +130,13 @@ const RICH = (extra = ""): CardPageData => record({
   abilities: [{ kind: "activated", cost: "{T}", when: [], effect: "token-generation", scaling: "per-permanent", counts: "goblin", emits: ["create-token|creature|goblin|t"], clause: 0 }],
   rarity: { [EV]: 2879 }, pool: { [EV]: 1909 }, commanderRarity: { [EV]: 2879 }, commanderPool: { [EV]: 800 },
 } as Partial<CardPageData>, extra);
+/** BLOCK 1, "OUR READ OF THE CARD" (#1864): a card read with a model and blocked, a card not read yet, and a commander-banned card's page-only record. */
+const MODEL_READ = { state: "model-read", clausesRead: 4, clausesTotal: 5, blocker: { kind: "action", phrase: "put a loyalty counter on ~" } } as const;
+const UNREAD_READ = { state: "unread", clausesRead: 1, clausesTotal: 3, blocker: { kind: "trigger", phrase: "whenever ~ attacks, N" } } as const;
+const BARE = { partners: [], commanderPartners: [], roles: [] } satisfies Partial<CardPageData>;
+const withRead = (): CardPageData => ({ ...RICH(), read: MODEL_READ });
+const unreadCard = (): CardPageData => record({ ...BARE, clauses: undefined, emits: [], demands: [], abilities: [], read: UNREAD_READ });
+const bannedCard = (): CardPageData => record({ ...BARE, name: "Dockside Extortionist", commander: false, banned: true, read: { state: "grammar-read", clausesRead: 1, clausesTotal: 1 } } as Partial<CardPageData>);
 const nameSet = (c: CardPageData): string[] => [c.name, ...c.partners.map((p) => p.name), ...(c.commanderPartners ?? []).map((p) => p.name)];
 
 async function served(kind: "card" | "commander", slug: string, shard: Record<string, CardPageData>): Promise<Response> {
@@ -251,6 +258,9 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-rich": () => cardSurface("card", RICH()),
   "card-page-job": () => cardSurface("card", record({ partners: [partner(1)], commanderPartners: [partner(1)] })),
   "card-page-unread": () => cardSurface("card", record({ partners: [], commanderPartners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
+  "card-page-read": () => cardSurface("card", withRead()),
+  "card-page-unread-read": () => cardSurface("card", unreadCard()),
+  "card-page-banned": () => cardSurface("card", bannedCard()),
   "card-page-404": () => cardSurface("card", record(), 404, "no-such-card"),
   "commander-page": () => cardSurface("commander"),
   "commander-page-rich": () => cardSurface("commander", RICH()),
@@ -267,6 +277,9 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-ui": () => cardUi(RICH()),
   "card-page-ui-job": () => cardUi(record({ partners: [partner(1)], rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-unread": () => cardUi(record({ partners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
+  "card-page-ui-read": () => cardUi(withRead()),
+  "card-page-ui-unread-read": () => cardUi(unreadCard()),
+  "card-page-ui-banned": () => cardUi(bannedCard()),
   "card-page-ui-404": () => mounted(<CardPage load={async () => null} />, "/cards/no-such-card", "/cards/:slug"),
   "commander-page-ui": () => commanderUi(RICH()),
   "commander-page-ui-cannot-lead": () => commanderUi(record({ commander: false, name: "Sol Ring", typeLine: "Artifact", partners: [] })),
@@ -319,7 +332,7 @@ const FUNCTIONS: Record<string, Cover> = {
   "[[path]].ts": { out: "hands the unchanged shell to an app route; no copy of its own (the shell is landing-shell)" },
   "browse/cards/[letter].ts": ["browse-letter", "browse-letter-404"],
   "browse/commanders/[letter].ts": ["browse-letter-commanders"],
-  "cards/[slug].ts": ["card-page", "card-page-rich", "card-page-job", "card-page-unread", "card-page-404"],
+  "cards/[slug].ts": ["card-page", "card-page-rich", "card-page-job", "card-page-unread", "card-page-read", "card-page-unread-read", "card-page-banned", "card-page-404"],
   "cards/index.ts": ["browse-index"],
   "commanders/[slug].ts": ["commander-page", "commander-page-rich", "commander-page-cannot-lead"],
   "commanders/index.ts": ["browse-index-commanders"],
@@ -334,7 +347,7 @@ const PUBLIC_FILES: Record<string, Cover> = {
 };
 const ROUTES: Record<string, Cover> = {
   "/graph": REPORT, "/combos": REPORT,
-  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-404"],
+  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
@@ -382,6 +395,14 @@ test("a card page with a verdict word injected fails, on the card page and on th
   expect(problems("card-page", card)).toEqual([expect.stringContaining('"stalled" appears 6 times')]);
   const cmd = countOf(await cardSurface("commander", record({}, ", then the game stalled")));
   expect(problems("commander-page", cmd).join()).toContain('"stalled"');
+});
+
+test("block 1 is in the surfaces it names, so a verdict word in its copy would be counted", async () => {
+  for (const s of ["card-page-read", "card-page-unread-read", "card-page-banned", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned"]) {
+    const t = (await SURFACES[s]!()).text;
+    expect(t, s).toContain("Our read of the card");
+  }
+  expect((await SURFACES["card-page-banned"]!()).text).toContain("Banned in Commander");
 });
 
 test("a verdict word in the mounted React page is caught too", async () => {

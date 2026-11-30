@@ -7,6 +7,7 @@ import { EngineReading } from "./EngineReading.js";
 import { NotFound } from "./NotFound.js";
 import { PageMap } from "./PageMap.js";
 import { PartnerList } from "./PartnerList.js";
+import { ReadBlock } from "./ReadBlock.js";
 import { SimilarCards } from "./SimilarCards.js";
 
 /** ONE CARD: what the engine reads on it, and the cards it is most specifically connected to.
@@ -52,6 +53,10 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
   // paired -- and "No standout pairings" under "Works well with" read as the tool failing on the
   // most searched card in the format. The job is the answer, so the page leads with it.
   const job = page.partners.length < MIN_INDEXABLE_PARTNERS ? jobOf(page.roles) : null;
+  // BLOCK 1 LEADS (#1864). A card the engine has not read shows it ALONE: everything below is built from a reading that does not exist. A banned card's page-only record
+  // has no partners to list and says why in the block; an old record with no `read` prints no block and renders as it always did.
+  const blockOnly = page.read?.state === "unread";
+  const banned = page.banned === true;
 
   // THE MEASURE IS PER SECTION, NOT PER PAGE. Prose gets a reading width so hairlines stop running
   // a third of the viewport past the text they belong to; the TABLE does not, because a table is
@@ -59,6 +64,8 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
   // every cell. DESIGN.md's own rule: a wide viewport buys columns.
   return (
     <CardShell page={page} slug={slug} surface="card" peekLoad={load}>
+      <ReadBlock read={page.read} banned={banned} />
+      {!blockOnly && <>
       {/* The reading table on a phone sits here, above the partners, because the rail's stacked
         *  copy is hidden below `lg` (it is card-shaped metadata and the rail is the card's). */}
       {/* FOLDED ON A PHONE (UX review, 2026-09-17): open, this section put the partners 1,335px
@@ -87,7 +94,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         </section>
       )}
 
-      {!(job && page.partners.length === 0) && <section className="flex flex-col gap-5">
+      {!banned && !(job && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
           <p className="text-(--muted) max-w-[65ch]">
@@ -108,6 +115,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         />
       </section>}
       <SimilarCards items={page.similar ?? []} />
+      </>}
     </CardShell>
   );
 }

@@ -42,7 +42,9 @@ export function CardShell({ page, slug, surface, children, railExtra, peekLoad }
   // ONLY WHERE THE MIDDLE IS SHORT: a card with no partner list (Sol Ring, "counts toward your
   // Ramp total") has one paragraph there. A card with partners fills the middle with its map and
   // list, which a third column would only narrow.
-  const readsBeside = surface === "card" && page.partners.length === 0;
+  // A CARD THE ENGINE HAS NOT READ HAS NO READING TO SHOW (#1864): the page is its block 1 alone.
+  const unread = page.read?.state === "unread";
+  const readsBeside = surface === "card" && page.partners.length === 0 && !unread;
   const faceView = { face: back && page.backArtCrop ? 1 : 0, names: page.name.split(" // ") };
   // THE MARK IS CHROME, NEVER PROSE (owner's rule, 2026-09-20: "if it is part of the whole sentence
   // then do not replace it, but if we have the top search, then I would replace that"). A tab is a
@@ -118,7 +120,7 @@ export function CardShell({ page, slug, surface, children, railExtra, peekLoad }
         {(<>
             <CardArt artCrop={page.artCrop} backArtCrop={page.backArtCrop} name={page.name} back={back} onFlip={() => { setBack((b) => !b); }} />
             {railExtra}
-            <div className={`hidden lg:flex lg:flex-col gap-3 ${readsBeside ? "min-[120rem]:hidden" : ""}`}>
+            {!unread && <div className={`hidden lg:flex lg:flex-col gap-3 ${readsBeside ? "min-[120rem]:hidden" : ""}`}>
               {/* A label, not a heading: the rail is the card's, and a screen reader's heading list
                 *  should carry the page's sections, not the rail's captions (cohesion sweep). */}
               <p className="eyebrow text-(--muted)">how we read this card</p>
@@ -126,7 +128,7 @@ export function CardShell({ page, slug, surface, children, railExtra, peekLoad }
                 * lines, each carrying what it derived and what that produces or waits for. */}
               <EngineReading clauses={page.clauses} abilities={page.abilities} rarity={page.rarity}
                 grouped={new Set(page.partners.map((r) => r.event))} headless />
-            </div>
+            </div>}
           </>)}
       </aside>
       <CardPeek load={peekLoad} />

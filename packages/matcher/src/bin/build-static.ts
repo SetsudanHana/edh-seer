@@ -20,7 +20,7 @@ import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } fr
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
-import { browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, type PartnerId } from "../partners-core.js";
+import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, type PartnerId } from "../partners-core.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
@@ -257,6 +257,11 @@ partners.index.forEach((e, id) => {
   }
 });
 console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct chips, ${((Date.now() - similarStart) / 1000).toFixed(1)} s`);
+// A COMMANDER-BANNED CARD'S PAGE (#1864): a record of its own in its shard, written after every shared table above is final and read by none of them.
+// It is in no name index, event list, frequency, partner or similar list, and not in the sitemap (which is built from the name index): reached by its URL.
+const bannedDecks = pageCards.filter((c) => bannedIds.has(c._id)).map((card) => ({ card: { ...card, ...docToCard(card) }, tags: tagsByOracle.get(card._id) ?? null }));
+const bannedPages = addBannedPages(partners, bannedDecks as never);
+console.log(`banned pages: ${bannedPages.length} of ${bannedDecks.length} commander-banned page cards (page-only records, in no shared index)`);
 // HOW WELL THE CARD IS READ (#1862): every page record carries `read`, from the grammar census's own per-card function (`readOfCard`), so the page and
 // the census cannot disagree. One extra Mongo read: the bought answers (`cardClauses`, tokens left out), by oracle id; the derived rows are already loaded.
 {
@@ -271,7 +276,7 @@ console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct ch
   const t0 = Date.now();
   let n = 0;
   try {
-    n = attachPageReads(partners.shards, partners.index, partnerShardOf, (name) => { const id = deckByName.get(name)?.card._id; return (id === undefined ? undefined : rawById.get(id)) as never; }, { answers, rows, byName: (name) => rawByName.get(name) });
+    n = attachPageReads(partners.shards, [...partners.index, ...bannedPages], partnerShardOf, (name) => { const id = deckByName.get(name)?.card._id; return (id === undefined ? undefined : rawById.get(id)) as never; }, { answers, rows, byName: (name) => rawByName.get(name) });
   } catch (e) {
     if (!(e instanceof StaleReadRowsError)) throw e;
     console.error(`build-static refused: ${e.message}`);
@@ -279,6 +284,16 @@ console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct ch
     process.exit(1);
   }
   console.log(`read state: ${n} page records, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // A CARD NOT READ YET IS SERVED `noindex` (#1864), and the sitemap is built from these flags, "the same shard record the edge reads, so the two cannot drift":
+  // an unread card's index entry is thin, as a page below the partner floor already is. Flags only: no other field of the entry moves.
+  let unreadThin = 0;
+  for (const e of partners.index) {
+    if (partners.shards.get(partnerShardOf(e.slug))?.[e.slug]?.read?.state !== "unread") continue;
+    if (!e.thin) unreadThin++;
+    e.thin = true;
+    if (e.commander) e.thinCommander = true;
+  }
+  console.log(`unread, noindex, left out of the sitemap: ${unreadThin} more page cards`);
 }
 // THE REPORT'S CANDIDATE POOL RIDES IN THE CARD SHARDS (spec 2026-09-24 deck suggestions, §1): the
 // report already prefetches these, so `pi` costs it no request, where reading `partners/` would
