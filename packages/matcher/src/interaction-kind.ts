@@ -30,9 +30,23 @@ export interface TheftKind {
 export type InteractionKind = TheftKind;
 
 /** WHY A `gains-control` / `exchange` EMIT IS NOT THEFT, for the census. */
-export type NotTheft = "donation" | "spell" | "from-zone" | "player" | "unaimed" | "own" | "self" | "other-exchange";
+export type NotTheft = "donation" | "spell" | "from-zone" | "player" | "unaimed" | "own" | "self" | "other-exchange"
+  /** Theft the card does, but the engine cannot word truthfully: a plural with a printed restriction it cannot quote, a clause it cannot find. A wrong sentence is worse than none. */
+  | "wording";
 
-const TEMPORARY = /\buntil (end of turn|end of combat|your next turn|the end of turn|the end of combat)\b/i;
+/** HOW LONG, as the card says it: "until end of turn", "until the end of your next turn" (Treasure Nabber, Stilt-Man). Read from the sentence that gains control, not the clause. */
+const TEMPORARY = /\buntil ((?:the )?end of (?:your next turn|turn|combat)|your next turn)\b/i;
+const CONTROL_SENTENCE = /\b(?:gains?|exchange) control\b/i;
+/** WHAT A PLURAL STEAL TAKES, quoted as printed: "all creatures target opponent controls", "each noncommander creature with mana value 3 or less". */
+const PLURAL_OBJECT = /\bcontrol of ((?:all|each|every) [^.]*?)(?=\s+until\b|\s+for as long as\b|,\s+then\b|\s*\.|\s*$)/i;
+/** Insurrection: "Untap all creatures and gain control of them until end of turn." */
+const PLURAL_PRONOUN = /\buntap ((?:all|each) [a-z]+) and gain control of (?:them|those)\b/i;
+/** Reins of Power, Twist Allegiance: both players gain what the other controls. */
+const MUTUAL = /\byou and (?:that|target) (?:opponent|player) each gain control of\b/i;
+/** "all creatures the other controls" without the tail (a literal slice, not a pattern: nothing here for a regex to backtrack on). */
+const withoutOther = (x: string): string => (x.toLowerCase().endsWith(" the other controls") ? x.slice(0, x.length - " the other controls".length) : x);
+/** A phrase that points back at something the sentence does not carry ("that type", "that player", "them"): it cannot stand alone on a card page. */
+const DANGLING = /\b(?:that|those|them|it|chosen|this way)\b/i;
 const EXCHANGES = /\bexchange control\b/i;
 const CONTROLS_A_PLAYER = /\byou control (?:your opponents|target (?:player|opponent)|that player)\b/i;
 const SELF_SWAP = (name: string) => new RegExp(`\\bexchange control of (?:this (?:creature|artifact|permanent|enchantment|land|planeswalker|vehicle)|it|~|${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})\\b`, "i");
@@ -47,11 +61,15 @@ const sharesKind = (t: Target, s: { type?: string | string[]; subtype?: string |
 const NONLAND = ["artifact", "battle", "creature", "enchantment", "planeswalker"];
 /** The noun a player says for a subject: "a creature", "a nonland permanent" for the five non-land types (the list reads as a mouthful), "a permanent" when unread. */
 function nounOf(x: { type?: string | string[]; subtype?: string | string[]; anyOf?: unknown }): string {
+  const all = (x as { allTypes?: string[] }).allTypes;
+  // "enchant artifact creature": the card is BOTH (Domineer), not either.
+  if (all !== undefined && all.length > 1 && x.subtype === undefined) { const w = all.map((t) => t.toLowerCase()).join(" "); return `${/^[aeiou]/.test(w) ? "an" : "a"} ${w}`; }
   const types = [x.type ?? []].flat().map((t) => t.toLowerCase()).sort();
   if (x.subtype === undefined && types.length === NONLAND.length && types.every((t, i) => t === NONLAND[i])) return "a nonland permanent";
   return emitSubjectNoun(x as never) ?? "a permanent";
 }
-const plain = (noun: string): string => noun.replace(/^an? /, "");
+/** The sentence of the clause that gains control: a duration elsewhere in the clause (a haste "until end of turn") is not how long the control lasts. */
+const controlSentence = (clause: string): string => { const ss = clause.split(/(?<=[.!?])\s+/); return ss.find((x) => CONTROL_SENTENCE.test(x)) ?? ss.find((x) => /\bcontrol\b/i.test(x)) ?? ""; };
 
 /** Classify one emit: the theft it is, or the reason it is not. */
 function classify(d: DeckCard, a: Ab, e: GameEvent, clause: string): TheftWire & { lasting: boolean; exchange: boolean } | NotTheft {
@@ -85,8 +103,19 @@ function classify(d: DeckCard, a: Ab, e: GameEvent, clause: string): TheftWire &
   // Regaining what you own (Gruul Charm, Brand, Coveted Falcon's "you own"), or targets that are all yours.
   const typed = targets.filter((t) => t.player !== true);
   if (s.owner === "you" || (!exchange && typed.length > 0 && typed.every((t) => t.control === "you") && typed.some((t) => sharesKind(t, s)))) return "own";
-  const temp = exchange ? null : TEMPORARY.exec(clause);
+  const sentence = controlSentence(clause);
+  const temp = exchange ? null : TEMPORARY.exec(sentence);
   const plural = s.scope === "all" || s.scope === "each";
+  const mutual = plural && MUTUAL.test(sentence);
+  const name = (d.card as { name: string }).name;
+  // A plural steal is worded from what is printed, never as "every <type>": the printed object carries the restriction ("target opponent controls", "with power 4 or
+  // greater"). One it cannot quote alone, or one the engine stored as plural for a single card (Charisma), or an exchange of "any number", is refused.
+  let printed: string | undefined;
+  if (plural) {
+    const m = PLURAL_OBJECT.exec(sentence) ?? PLURAL_PRONOUN.exec(sentence);
+    printed = m?.[1]?.replace(/\bthis (?:creature|permanent|artifact|enchantment|land|planeswalker|vehicle)\b/gi, name);
+    if (printed === undefined || DANGLING.test(withoutOther(printed).replace(/\bon it\b/gi, "")) || (exchange && !mutual)) return "wording";
+  }
   const noun = (s as { commander?: boolean }).commander === true && s.type === undefined ? "a commander" : nounOf(s);
   const oppTarget = targets.find((t) => t.control === "opp" && (t.type !== undefined || t.subtype !== undefined));
   const mine = targets.find((t) => t.control === "you" && (t.type !== undefined || t.subtype !== undefined));
@@ -95,27 +124,33 @@ function classify(d: DeckCard, a: Ab, e: GameEvent, clause: string): TheftWire &
   // beside creature, Eyes Everywhere's types its own half. An exchange names the thing you TAKE by the opponent's target (Oko: "creature an opponent controls").
   const aimed = targets.find((t) => t.player !== true && t.control !== "you" && (t.type !== undefined || t.subtype !== undefined));
   const single = !plural && (!exchange || selfSwap || oppTarget !== undefined);
-  let what = plural ? `every ${plain(noun)}` : oppTarget ? nounOf(oppTarget) : single && aimed ? nounOf(aimed) : noun;
-  if (s.control === "opp" || targets.some((t) => t.control === "opp")) what = `${what} an opponent controls`;
-  const out: TheftWire & { lasting: boolean; exchange: boolean } = { what, lasting: temp === null, exchange };
-  if (temp) out.until = temp[1]!.replace(/^the /, "").toLowerCase();
-  if (exchange) {
+  let what = printed !== undefined ? printed : oppTarget ? nounOf(oppTarget) : single && aimed ? nounOf(aimed) : noun;
+  if (printed === undefined && (s.control === "opp" || targets.some((t) => t.control === "opp"))) what = `${what} an opponent controls`;
+  const out: TheftWire & { lasting: boolean; exchange: boolean } = { what, lasting: temp === null, exchange: exchange || mutual };
+  if (temp) out.until = temp[1]!.toLowerCase();
+  if (mutual) {
+    // Both gain what the other controls: the opponent gets your side of it back.
+    const kind = withoutOther(printed!);
+    out.what = `${kind} your opponent controls`;
+    out.swap = true;
+    out.back = `${kind} you control`;
+  } else if (exchange) {
     out.swap = true;
     if (selfSwap) out.back = (d.card as { name: string }).name;
     else if (mine) out.back = `${nounOf(mine)} you control`;
     else {
       // Two targets and nothing said about whose: they trade places ("two creatures"), the opponent's half is not named.
-      const many = noun.includes(",") || noun.includes(" or ") ? "permanents" : countedNounPlural(s as never).toLowerCase();
+      const many = noun === "a nonland permanent" ? "nonland permanents" : noun.includes(",") || noun.includes(" or ") ? "permanents" : countedNounPlural(s as never).toLowerCase();
       out.what = `two ${s.subtype === undefined ? many : countedNounPlural(s as never)}${oppTarget ? " an opponent controls" : ""}`;
     }
   }
   return out;
 }
 
-/** The clause text an ability was read from; the whole oracle text when the ability names none. */
-function clauseTextOf(d: DeckCard, a: Ab, byId: Map<number, string>): string {
+/** The clause text an ability was read from, or undefined when the ability names none (or none that exists): the caller refuses, it does not guess from the whole card. */
+function clauseTextOf(a: Ab, byId: Map<number, string>): string | undefined {
   const c = (a as { clause?: number }).clause;
-  return (c !== undefined ? byId.get(c) : undefined) ?? (d.card as { oracleText?: string }).oracleText ?? "";
+  return c !== undefined ? byId.get(c) : undefined;
 }
 
 /** EVERY REASON A CARD'S control-change EMITS WERE REFUSED, and the theft they were not: the census's one question per card. */
@@ -127,10 +162,12 @@ export function theftRead(d: DeckCard): { theft: TheftKind | null; refused: NotT
   const c = d.card as { oracleText?: string; keywords?: string[]; typeLine?: string };
   const byId = new Map(segment(c.oracleText ?? "", c.keywords ?? [], c.typeLine ?? "").map((x) => [x.id, x.text.trim()] as const));
   for (const a of abilities) {
-    const clause = clauseTextOf(d, a, byId);
+    const clause = clauseTextOf(a, byId);
     for (const e of a.emits ?? []) {
       if (e.verb !== "gains-control" && e.verb !== "exchange") continue;
-      const r = classify(d, a, e, clause);
+      // No clause to read the duration or the object from: whatever would have been a theft is refused as unworded; other refusals stand.
+      const got = classify(d, a, e, clause ?? "");
+      const r = clause === undefined && typeof got !== "string" ? "wording" as const : got;
       if (typeof r === "string") { refused.push(r); continue; }
       // The first steal is the card's line; a later LASTING one outranks a temporary first (the page says the strongest).
       if (theft === null || (!theft.lasting && r.lasting)) theft = { kind: "theft", lasting: r.lasting, exchange: r.exchange, what: r.what, ...(r.until !== undefined ? { until: r.until } : {}), ...(r.back !== undefined ? { back: r.back } : {}) };

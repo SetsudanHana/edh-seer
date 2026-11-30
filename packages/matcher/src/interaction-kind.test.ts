@@ -14,6 +14,12 @@ const card = (name: keyof typeof fixtures) => fixtures[name] as unknown as DeckC
 const theft = (name: keyof typeof fixtures) => interactionKinds(card(name)).find((k) => k.kind === "theft");
 const said = (name: keyof typeof fixtures) => { const t = theft(name); return t ? theftSentence(name, theftWire(t)) : null; };
 
+/** The card is not theft, and for this reason. */
+const not = (name: keyof typeof fixtures, why: string) => {
+  expect(theft(name), name).toBeUndefined();
+  expect(theftRead(card(name)).refused, name).toContain(why);
+};
+
 describe("theft: a card that takes control of a permanent that is not yours (#1884)", () => {
   test("Control Magic (Enchant creature / You control enchanted creature.) is a lasting theft", () => {
     expect(theft("Control Magic")).toMatchObject({ kind: "theft", lasting: true, exchange: false, what: "a creature" });
@@ -37,7 +43,7 @@ describe("theft: a card that takes control of a permanent that is not yours (#18
     expect(said("Threaten")).toBe("Threaten takes control of a creature until end of turn.");
   });
   test("Insurrection (Untap all creatures and gain control of them until end of turn.) takes every one", () => {
-    expect(said("Insurrection")).toBe("Insurrection takes control of every creature until end of turn.");
+    expect(said("Insurrection")).toBe("Insurrection takes control of all creatures until end of turn.");
   });
   test("the two wordings differ by exactly the duration: Control Magic against Act of Treason", () => {
     expect(said("Act of Treason")).toBe(said("Control Magic")!.replace("Control Magic", "Act of Treason").replace(/\.$/, " until end of turn."));
@@ -81,13 +87,14 @@ describe("theft: an exchange says what the opponent gets back", () => {
 });
 
 describe("not theft", () => {
-  const not = (name: keyof typeof fixtures, why: string) => {
-    expect(theft(name), name).toBeUndefined();
-    expect(theftRead(card(name)).refused, name).toContain(why);
-  };
-  test("goad is not control: Disrupt Decorum (Goad all creatures you don't control.)", () => {
+  test("goad is not control: Disrupt Decorum (Goad all creatures you don't control.) carries a goad emit and no control change", () => {
+    const verbs = (card("Disrupt Decorum").tags!.abilities as { emits?: { verb: string }[] }[]).flatMap((a) => (a.emits ?? []).map((e) => e.verb));
+    expect(verbs).toContain("goad");
+    expect(verbs).not.toContain("gains-control");
     expect(theft("Disrupt Decorum")).toBeUndefined();
-    expect(theftRead(card("Disrupt Decorum")).refused).toEqual([]);
+  });
+  test("a goad card WITH a control emit reaches classify and is refused: Hot Pursuit (suspect target creature an opponent controls ... that creature is also goaded) has an exchange emit that is no exchange of control", () => {
+    not("Hot Pursuit", "other-exchange");
   });
   test("giving yours away is not theft: Donate (Target player gains control of target permanent you control.)", () => not("Donate", "donation"));
   test("Humble Defector (Target opponent gains control of this creature.) is a gift (its exchange emit is no exchange of control)", () => not("Humble Defector", "other-exchange"));
@@ -103,6 +110,70 @@ describe("not theft", () => {
   test("a card with no control change reads nothing: Sol Ring", () => {
     expect(interactionKinds(card("Sol Ring"))).toEqual([]);
     expect(theftRead(card("Sol Ring"))).toEqual({ theft: null, refused: [] });
+  });
+});
+
+describe("the sentence says only what is printed (#1884 review)", () => {
+  test("a plural steal quotes its printed object, never 'every <type>': Ashiok (−11: Gain control of all creatures target opponent controls.)", () => {
+    expect(said("Ashiok, Sculptor of Fears")).toBe("Ashiok, Sculptor of Fears takes control of all creatures target opponent controls.");
+  });
+  test("Emrakul, the World Anew / Gilt-Leaf Archdruid keep the player they aim at", () => {
+    expect(said("Emrakul, the World Anew")).toBe("Emrakul, the World Anew takes control of all creatures target player controls.");
+    expect(said("Gilt-Leaf Archdruid")).toBe("Gilt-Leaf Archdruid takes control of all lands target player controls.");
+  });
+  test("Mob Rule (Gain control of all creatures with power 4 or greater until end of turn.) keeps its restriction and its duration", () => {
+    expect(said("Mob Rule")).toBe("Mob Rule takes control of all creatures with power 4 or greater until end of turn.");
+  });
+  test("Subjugate the Hobbits (Gain control of each noncommander creature with mana value 3 or less.)", () => {
+    expect(said("Subjugate the Hobbits")).toBe("Subjugate the Hobbits takes control of each noncommander creature with mana value 3 or less.");
+  });
+  test("Call for Aid and Broadcast Takeover keep who it is taken from", () => {
+    expect(said("Call for Aid")).toBe("Call for Aid takes control of all creatures target opponent controls until end of turn.");
+    expect(said("Broadcast Takeover")).toBe("Broadcast Takeover takes control of all artifacts your opponents control until end of turn.");
+  });
+  test("The Wretched (all creatures blocking this creature) names itself, not 'this creature'", () => {
+    expect(said("The Wretched")).toBe("The Wretched takes control of all creatures blocking The Wretched.");
+  });
+  test("Geyadrone Dihada: the −7 (Gain control of each permanent with a corruption counter on it.) lasts and outranks the −3 until end of turn", () => {
+    expect(said("Geyadrone Dihada")).toBe("Geyadrone Dihada takes control of each permanent with a corruption counter on it.");
+  });
+  test("Reins of Power (You and that opponent each gain control of all creatures the other controls until end of turn.) is a mutual swap, worded", () => {
+    expect(said("Reins of Power")).toBe("Reins of Power takes control of all creatures your opponent controls until end of turn, and the opponent gets all creatures you control.");
+    expect(said("Twist Allegiance")).toBe("Twist Allegiance takes control of all creatures your opponent controls until end of turn, and the opponent gets all creatures you control.");
+  });
+  test("the object stops where the sentence moves on: Karrthus (gain control of all Dragons, then untap all Dragons.)", () => {
+    expect(said("Karrthus, Tyrant of Jund")).toBe("Karrthus, Tyrant of Jund takes control of all Dragons.");
+  });
+  test("a printed object that points back at the sentence cannot stand alone and is refused: Elrond (each creature chosen this way), Peer Pressure (of that type), Hellkite Tyrant (artifacts that player controls), Fumble and Murderous Spoils (that were attached to it)", () => {
+    for (const n of ["Elrond of the White Council", "Peer Pressure", "Hellkite Tyrant", "Fumble", "Murderous Spoils"] as const) not(n, "wording");
+  });
+  test("a plural the engine stored for ONE creature is refused: Charisma (gain control of the other creature)", () => not("Charisma", "wording"));
+  test("an exchange of a plural is refused: Cultural Exchange (Choose any number of creatures target player controls … Those players exchange control of those creatures.), Confusion in the Ranks (Exchange control of those permanents.)", () => {
+    not("Cultural Exchange", "wording");
+    not("Confusion in the Ranks", "wording");
+  });
+  test("how long is as the card says it: Treasure Nabber (gain control of that artifact until the end of your next turn.)", () => {
+    expect(theft("Treasure Nabber")).toMatchObject({ lasting: false, until: "the end of your next turn" });
+    expect(said("Treasure Nabber")).toBe("Treasure Nabber takes control of an artifact until the end of your next turn.");
+  });
+  test("Stilt-Man (… gain control of target noncreature, nonland permanent that player controls until the end of your next turn.)", () => {
+    expect(said("Stilt-Man, Towering Terror")).toBe("Stilt-Man, Towering Terror takes control of an artifact, enchantment, planeswalker or battle until the end of your next turn.");
+  });
+  test("a haste 'until end of turn' in ANOTHER sentence is not the duration: Slave of Bolas, Momo's Heist and Spinal Embrace all just take control", () => {
+    expect(said("Slave of Bolas")).toBe("Slave of Bolas takes control of a creature.");
+    expect(said("Momo's Heist")).toBe("Momo's Heist takes control of an artifact.");
+    expect(said("Spinal Embrace")).toBe("Spinal Embrace takes control of a creature an opponent controls.");
+    expect(theft("Slave of Bolas")!.lasting).toBe(true);
+  });
+  test("an exchange of the five nonland types says 'nonland permanents': Bilbo, Luckwearer (Exchange control of two target nonland permanents that share a card type.)", () => {
+    expect(said("Bilbo, Luckwearer")).toBe("Bilbo, Luckwearer trades control of two nonland permanents.");
+  });
+  test("a creature that is also an artifact is both: Domineer (Enchant artifact creature / You control enchanted artifact creature.)", () => {
+    expect(said("Domineer")).toBe("Domineer takes control of an artifact creature.");
+  });
+  test("an emit whose clause cannot be found is refused, not read off the whole card: Frenzied Fugue carries one (clause 3, which does not exist) beside the real one", () => {
+    expect(theftRead(card("Frenzied Fugue")).refused).toContain("wording");
+    expect(said("Frenzied Fugue")).toBe("Frenzied Fugue takes control of a permanent until end of turn.");
   });
 });
 
