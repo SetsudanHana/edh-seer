@@ -19,16 +19,22 @@ const not = (name: Name, why: string) => {
   expect(fogRead(card(name)).refused, name).toContain(why);
 };
 
+const SYM = ", for every player and creature, opponents included";
+
 describe("fog: symmetric", () => {
   test("Fog (Prevent all combat damage that would be dealt this turn.) protects everyone, this turn only", () => {
     expect(fog("Fog")).toMatchObject({ kind: "fog", who: "all", scale: "combat", sym: true, lasting: false, repeatable: false });
-    expect(said("Fog")).toBe("Fog prevents all combat damage that would be dealt this turn, whoever it would hit.");
+    expect(said("Fog")).toBe("Fog prevents all combat damage that would be dealt this turn, for every player and creature, opponents included.");
   });
   test("Holy Day (same text) reads the same as Fog", () => {
     expect(said("Holy Day")).toBe(said("Fog")!.replace("Fog", "Holy Day"));
   });
-  test("Moment's Peace (Prevent all combat damage that would be dealt this turn. / Flashback {2}{G}) is symmetric", () => {
-    expect(fog("Moment's Peace")).toMatchObject({ who: "all", sym: true });
+  test("Moment's Peace (Prevent all combat damage that would be dealt this turn. / Flashback {2}{G}) is symmetric, and says it can be cast a second time", () => {
+    expect(fog("Moment's Peace")).toMatchObject({ who: "all", sym: true, flashback: "2G", repeatable: true });
+    expect(said("Moment's Peace")).toBe("Moment's Peace prevents all combat damage that would be dealt this turn"+SYM+". It has flashback (2G), so it can be cast a second time from the graveyard.");
+  });
+  test("symmetric wording says opponents are protected too: Fog", () => {
+    expect(said("Fog")).toBe("Fog prevents all combat damage that would be dealt this turn, for every player and creature, opponents included.");
   });
 });
 
@@ -53,22 +59,22 @@ describe("fog: one-sided", () => {
 describe("fog: how often", () => {
   test("Maze of Ith ({T}: Untap target attacking creature. Prevent all combat damage that would be dealt to and dealt by that creature this turn.) is repeatable, one creature's damage, and says what it costs", () => {
     expect(fog("Maze of Ith")).toMatchObject({ who: "creature", scale: "creature", repeatable: true, often: "each", lasting: false });
-    expect(said("Maze of Ith")).toBe("Maze of Ith prevents all combat damage that would be dealt to and by target attacking creature this turn, each time you activate it (cost: {T}).");
+    expect(said("Maze of Ith")).toBe("Maze of Ith prevents all combat damage that would be dealt to and by target attacking creature this turn, each time you activate it by tapping it.");
   });
   test("Maze of Shadows ({T}: Untap target attacking creature with shadow. …) keeps 'with shadow': the 'that creature' is worded from its printed antecedent, never shortened", () => {
-    expect(said("Maze of Shadows")).toBe("Maze of Shadows prevents all combat damage that would be dealt to and by target attacking creature with shadow this turn, each time you activate it (cost: {T}).");
+    expect(said("Maze of Shadows")).toBe("Maze of Shadows prevents all combat damage that would be dealt to and by target attacking creature with shadow this turn, each time you activate it by tapping it.");
   });
   test("Kor Haven ({1}{W}, {T}: Prevent all combat damage that would be dealt by target attacking creature this turn.) is repeatable", () => {
     expect(fog("Kor Haven")).toMatchObject({ repeatable: true });
-    expect(said("Kor Haven")).toContain("each time you activate it (cost: {1}{W}, {T})");
+    expect(said("Kor Haven")).toBe("Kor Haven prevents all combat damage that would be dealt by target attacking creature this turn, each time you activate it (cost: 1W, tap).");
   });
   test("Constant Mists (Buyback—Sacrifice a land. / Prevent all combat damage …) is repeatable by its buyback, as printed", () => {
     expect(fog("Constant Mists")).toMatchObject({ repeatable: true, buyback: "sacrifice a land", who: "all" });
-    expect(said("Constant Mists")).toBe("Constant Mists prevents all combat damage that would be dealt this turn, whoever it would hit. It has buyback (sacrifice a land), so it can be cast again.");
+    expect(said("Constant Mists")).toBe("Constant Mists prevents all combat damage that would be dealt this turn, for every player and creature, opponents included. It has buyback (sacrifice a land), so it can be cast again.");
   });
   test("Spore Frog (Sacrifice this creature: Prevent all combat damage that would be dealt this turn.) is a ONE-SHOT: it sacrifices itself, so it is not repeatable", () => {
     expect(fog("Spore Frog")).toMatchObject({ repeatable: false, often: "once" });
-    expect(said("Spore Frog")).toBe("Spore Frog prevents all combat damage that would be dealt this turn, whoever it would hit, once, by sacrificing itself.");
+    expect(said("Spore Frog")).toBe("Spore Frog prevents all combat damage that would be dealt this turn, for every player and creature, opponents included, once, by sacrificing itself.");
   });
   test("a trigger says so: Selfless Squire (When this creature enters, prevent all damage that would be dealt to you this turn.)", () => {
     expect(said("Selfless Squire")).toBe("Selfless Squire prevents all damage that would be dealt to you this turn, when it enters.");
@@ -87,10 +93,10 @@ describe("fog: lasting lock-outs say how long", () => {
     const verbs = (card("Teferi's Protection").tags!.abilities as { emits?: { verb: string }[] }[]).flatMap((a) => (a.emits ?? []).map((e) => e.verb));
     expect(verbs).not.toContain("prevented");
     expect(fog("Teferi's Protection")).toMatchObject({ lasting: true, who: "you", scale: "everything" });
-    expect(said("Teferi's Protection")).toBe("Teferi's Protection gives you protection from everything until your next turn.");
+    expect(said("Teferi's Protection")).toBe("Teferi's Protection gives you protection from everything until your next turn, so all damage to you is prevented.");
   });
   test("The Stasis Coffin ({2}, {T}, Exile The Stasis Coffin: You gain protection from everything until your next turn.) is used up once", () => {
-    expect(said("The Stasis Coffin")).toBe("The Stasis Coffin gives you protection from everything until your next turn, once, by exiling itself.");
+    expect(said("The Stasis Coffin")).toBe("The Stasis Coffin gives you protection from everything until your next turn, so all damage to you is prevented, once, by exiling itself.");
   });
   test("a duration is bound to the sentence that carries the prevention: Fog's 'this turn' is not 'until your next turn'", () => {
     expect(fog("Fog")!.when).toBe("this turn");
@@ -98,7 +104,49 @@ describe("fog: lasting lock-outs say how long", () => {
   });
 });
 
+describe("fog: widened shapes (owner 2026-11-30), each sentence read against its oracle", () => {
+  test("Chameleon Blur (Prevent all damage that creatures would deal to players this turn.) has Defend the Hearth's scope", () => {
+    expect(fog("Chameleon Blur")).toMatchObject({ who: "players", scale: "damage" });
+    expect(said("Chameleon Blur")).toBe("Chameleon Blur prevents all damage that creatures would deal to players this turn.");
+  });
+  test("Haze Frog (When this creature enters, prevent all combat damage that other creatures would deal this turn.) keeps 'other creatures'", () => {
+    expect(said("Haze Frog")).toBe("Haze Frog prevents all combat damage that other creatures would deal this turn, when it enters.");
+  });
+  test("Leery Fogbeast (Whenever this creature becomes blocked, prevent all combat damage that would be dealt this turn.) says when", () => {
+    expect(said("Leery Fogbeast")).toBe("Leery Fogbeast prevents all combat damage that would be dealt this turn"+SYM+", whenever it becomes blocked.");
+  });
+  test("Inquisitor's Snare (Prevent all damage target attacking or blocking creature would deal this turn. If that creature is black or red, destroy it.)", () => {
+    expect(said("Inquisitor's Snare")).toBe("Inquisitor's Snare prevents all damage that would be dealt by target attacking or blocking creature this turn.");
+  });
+  test("Benalish Missionary ({1}{W}, {T}: … by target blocked creature this turn.) and Songstitcher ({1}{W}: … this turn by target attacking creature with flying.)", () => {
+    expect(said("Benalish Missionary")).toBe("Benalish Missionary prevents all combat damage that would be dealt by target blocked creature this turn, each time you activate it (cost: 1W, tap).");
+    expect(said("Songstitcher")).toBe("Songstitcher prevents all combat damage that would be dealt by target attacking creature with flying this turn, each time you activate it (cost: 1W).");
+  });
+  test("Kiora, the Crashing Wave (+1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.) and Dovin (−1: same)", () => {
+    expect(fog("Kiora, the Crashing Wave")).toMatchObject({ who: "permanent", scale: "permanent", lasting: true, repeatable: true });
+    expect(said("Kiora, the Crashing Wave")).toBe("Kiora, the Crashing Wave prevents all damage that would be dealt to and by target permanent an opponent controls until your next turn, each time you activate its +1 loyalty ability.");
+    expect(said("Dovin, Hand of Control")).toBe("Dovin, Hand of Control prevents all damage that would be dealt to and by target permanent an opponent controls until your next turn, each time you activate its −1 loyalty ability.");
+  });
+  test("Gideon of the Trials (+1: Until your next turn, prevent all damage target permanent would deal.) reads its +1 only; the 0 that protects Gideon himself is refused", () => {
+    expect(said("Gideon of the Trials")).toBe("Gideon of the Trials prevents all damage target permanent would deal until your next turn, each time you activate its +1 loyalty ability.");
+    expect(fogRead(card("Gideon of the Trials")).refused).toContain("self");
+  });
+  test("Old Fat Spider Can't See Me (II — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.)", () => {
+    expect(said("Old Fat Spider Can't See Me")).toBe("Old Fat Spider Can't See Me prevents all damage that would be dealt by up to one target creature for as long as it remains on the battlefield.");
+  });
+});
+
 describe("not fog", () => {
+  test("census reasons: 'this turn' after 'would deal' is not a self (Hallow: Prevent all damage target spell would deal this turn.), and an Aura's host is a host, not your creature (Muzzle, Candletrap)", () => {
+    expect(fogRead(card("Hallow")).refused).not.toContain("self");
+    expect(fogRead(card("Soul Parry")).refused).not.toContain("self");
+    for (const n of ["Muzzle", "Candletrap"] as const) { expect(fog(n)).toBeNull(); expect(fogRead(card(n)).refused, n).toEqual(["host"]); }
+  });
+  test("a prevention for ALL creatures and no player is a creature shield, not yours and not a fog: Forfend (Prevent all damage that would be dealt to creatures this turn.)", () => not("Forfend", "creatures-only"));
+  test("what is still outside the shapes stays refused: Scarecrow ({6}, {T}: … to you this turn by creatures with flying.)", () => {
+    expect(fog("Scarecrow")).toBeNull();
+    expect(fogRead(card("Scarecrow")).refused).toContain("shape");
+  });
   test("partial prevention is a shield: Healing Salve (Prevent the next 3 damage that would be dealt to any target this turn.), Elvish Healer", () => {
     not("Healing Salve", "partial");
     expect(fog("Elvish Healer")).toBeNull();
@@ -154,7 +202,7 @@ describe("the words", () => {
     for (const n of all) { const s = said(n); if (s) expect(countBannedWords(s.replace(n, " ")), s).toEqual({}); }
   });
   test("no engine word on a page: every sentence is the card's name plus plain English", () => {
-    for (const n of all) { const s = said(n); if (s) expect(s, n).not.toMatch(/prevented|emit|subject|scope|derived|carrier/i); }
+    for (const n of all) { const s = said(n); if (s) { expect(s, n).not.toMatch(/emit|subject|scope|derived|carrier/i); expect(s.replace("all damage to you is prevented", ""), n).not.toMatch(/prevented/i); } }
   });
   test("every detected fixture says its name first and ends in one full stop", () => {
     for (const n of all) { const s = said(n); if (s) { expect(s.startsWith(`${n} `), n).toBe(true); expect(s.split(/\.(?: |$)/).length - 1, n).toBeGreaterThanOrEqual(1); } }

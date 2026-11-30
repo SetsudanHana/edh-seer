@@ -22,13 +22,15 @@ async function react(c: CardPageData): Promise<HTMLElement> {
 }
 const paragraphs = (root: ParentNode) => [...root.querySelectorAll("p")].map((p) => p.textContent!);
 
+const S = ", for every player and creature, opponents included";
 const CASES: [string, string, FogWire][] = [
-  ["Fog", "Fog prevents all combat damage that would be dealt this turn, whoever it would hit.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, who: "all", scale: "combat" }],
+  ["Fog", "Fog prevents all combat damage that would be dealt this turn, for every player and creature, opponents included.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, who: "all", scale: "combat" }],
   ["Safe Passage", "Safe Passage prevents all damage that would be dealt to you and creatures you control this turn.", { says: "prevents all damage that would be dealt to you and creatures you control", when: "this turn", who: "you+", scale: "damage" }],
-  ["Maze of Ith", "Maze of Ith prevents all combat damage that would be dealt to and by target attacking creature this turn, each time you activate it (cost: {T}).", { says: "prevents all combat damage that would be dealt to and by target attacking creature", when: "this turn", how: ", each time you activate it (cost: {T})", who: "creature", scale: "creature", often: "each" }],
-  ["Spore Frog", "Spore Frog prevents all combat damage that would be dealt this turn, whoever it would hit, once, by sacrificing itself.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, how: ", once, by sacrificing itself", who: "all", scale: "combat", often: "once" }],
-  ["Constant Mists", "Constant Mists prevents all combat damage that would be dealt this turn, whoever it would hit. It has buyback (sacrifice a land), so it can be cast again.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, buyback: "sacrifice a land", who: "all", scale: "combat" }],
-  ["Teferi's Protection", "Teferi's Protection gives you protection from everything until your next turn.", { says: "gives you protection from everything", when: "until your next turn", who: "you", scale: "everything" }],
+  ["Maze of Ith", "Maze of Ith prevents all combat damage that would be dealt to and by target attacking creature this turn, each time you activate it by tapping it.", { says: "prevents all combat damage that would be dealt to and by target attacking creature", when: "this turn", how: ", each time you activate it by tapping it", who: "creature", scale: "creature", often: "each" }],
+  ["Spore Frog", "Spore Frog prevents all combat damage that would be dealt this turn, for every player and creature, opponents included, once, by sacrificing itself.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, how: ", once, by sacrificing itself", who: "all", scale: "combat", often: "once" }],
+  ["Constant Mists", "Constant Mists prevents all combat damage that would be dealt this turn, for every player and creature, opponents included. It has buyback (sacrifice a land), so it can be cast again.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, buyback: "sacrifice a land", who: "all", scale: "combat" }],
+  ["Teferi's Protection", "Teferi's Protection gives you protection from everything until your next turn, so all damage to you is prevented.", { says: "gives you protection from everything", when: "until your next turn", note: ", so all damage to you is prevented", who: "you", scale: "everything" }],
+  ["Moment's Peace", "Moment's Peace prevents all combat damage that would be dealt this turn"+S+". It has flashback (2G), so it can be cast a second time from the graveyard.", { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, flashback: "2G", who: "all", scale: "combat" }],
 ];
 
 test.each(CASES)("%s: the page says one sentence, served and rendered alike, under What it does in a deck", async (name, sentence, fog) => {
@@ -55,7 +57,7 @@ test("beside a job line it follows it: Mind Stone's ramp sentence, then the fog 
   expect(html.indexOf("Mind Stone takes control of a creature.")).toBeGreaterThan(html.indexOf("Mind Stone is ramp"));
   const c = await react(card("Mind Stone", { roles: ["ramp"], f: [null], fog }) as CardPageData);
   const ps = paragraphs(c);
-  expect(ps.indexOf("Mind Stone prevents all combat damage that would be dealt this turn, whoever it would hit.")).toBeGreaterThan(ps.findIndex((t) => t.startsWith("Mind Stone is ramp")));
+  expect(ps.indexOf("Mind Stone prevents all combat damage that would be dealt this turn, for every player and creature, opponents included.")).toBeGreaterThan(ps.findIndex((t) => t.startsWith("Mind Stone is ramp")));
 });
 
 test("a card that is no fog says nothing of it, served or rendered (Healing Salve: no `fog` on the record)", async () => {

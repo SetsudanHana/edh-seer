@@ -56,6 +56,7 @@ const TESTED: Record<string, string> = {
   "722.3": "prepared: implied.ts preparedAbilities", "722.3a": "only a card with a prepare spell takes the designation", "722.3d": "a prepare spell's cast is a prepared spell (SubjectFilter.prepared)",
   "111.10u": "resource tokens: Lander, Mutagen, Vibranium, Heartwood (archetypes.ts RESOURCE_TOKENS)",
   "111.1": "edges.test.ts — a token is never cast (CR 111.1), so it is never reduced",
+  "702.16j": "interaction-fog.test.ts — protection from everything prevents all damage dealt to the player, so Teferi's Protection and The Stasis Coffin say 'so all damage to you is prevented' (#1886)",
   "903.5b": "legality.test.ts — 903.5b flags a repeated nonbasic",
   "903.4b": "legality.test.ts — 903.4b a card that chooses its colour",
   "702.124": "partners.test.ts — 702.124a/c",

@@ -136,6 +136,110 @@
    "segmentHash": "a7df34b908382d88abcd3080599f55d7dc2b474c87daf1b3d9c39099c23fdc92"
   }
  },
+ "Benalish Missionary": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Benalish Missionary",
+   "oracleText": "{1}{W}, {T}: Prevent all combat damage that would be dealt by target blocked creature this turn.",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Human Cleric"
+  },
+  "tags": {
+   "_id": "6aa131c822a4c97a52ec1f60",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{1}{W}, {T}",
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}{W}",
+      "tap": true
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "combat",
+      "duration": "this-turn",
+      "from": {
+       "control": "any",
+       "scope": "target",
+       "status": [
+        "blocked"
+       ],
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": "creature",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "human",
+     "cleric"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "84fdcfd3-2b22-4570-af34-7e3f55f97466",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "48ed6434ff555134ecac7bf9af4a95ddc224b9eb33ce4d79f0dee9a66f0a40a8"
+  }
+ },
  "Blessed Sanctuary": {
   "card": {
    "colorIdentity": [
@@ -318,6 +422,327 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "b939ee0a35443579ded8efe044a69e60d57109c2fae87df6080d3eeefaa20db7"
+  }
+ },
+ "Candletrap": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Enchant",
+    "Coven"
+   ],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Candletrap",
+   "oracleText": "Enchant creature\nEnchanted creature has defender.\nPrevent all combat damage that would be dealt by enchanted creature.\nCoven — {2}{W}, Sacrifice this Aura: Exile enchanted creature. Activate only if you control three or more creatures with different powers.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Aura"
+  },
+  "tags": {
+   "_id": "6a932a54f6eb344af193cd90",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": "keyword-grant"
+     },
+     "grants": [
+      "defender"
+     ],
+     "host": true,
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "host": true,
+     "kind": "static",
+     "prevention": {
+      "amount": "all",
+      "damage": "combat",
+      "duration": "continuous"
+     },
+     "repeats": "continuous"
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "cost": "{2}{W}, Sacrifice this Aura",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "subtype": "aura",
+        "token": null
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "subtype": "aura",
+        "token": null
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}{W}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "threshold": {
+      "atLeast": 3
+     },
+     "thresholdSubject": {
+      "control": "you",
+      "scope": "all",
+      "token": null,
+      "type": "creature"
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "cost": "{2}{W}, Sacrifice this Aura",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "battlefield",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "battlefield",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}{W}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "threshold": {
+      "atLeast": 3
+     },
+     "thresholdSubject": {
+      "control": "you",
+      "scope": "all",
+      "token": null,
+      "type": "creature"
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    },
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "enchant",
+     "coven"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "aura"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "089788ce-d06c-4a85-915c-82e2cb5b0103",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a906b4acc8ce417666441a0e437ce6984ed905f9fd65d834ea1871990df066ff"
+  }
+ },
+ "Chameleon Blur": {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}{G}",
+   "manaValue": 4,
+   "name": "Chameleon Blur",
+   "oracleText": "Prevent all damage that creatures would deal to players this turn.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c822a4c97a52ec25ac",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "player": true,
+       "scope": "all",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "on-cast",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "6ac8ac31-02ce-48e0-98b9-1c5858e1f593",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "00a4e06e53857f903c4b1fe2d4306faabb3fdab1b7f4f4204ed7b615800edc7d"
   }
  },
  "Constant Mists": {
@@ -579,6 +1004,122 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "4d4deaff214de59aac58c632f06635049ee137d904a21ab8a18f9f10b44ffaa5"
+  }
+ },
+ "Dovin, Hand of Control": {
+  "card": {
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "5",
+   "manaCost": "{2}{W/U}",
+   "manaValue": 3,
+   "name": "Dovin, Hand of Control",
+   "oracleText": "Artifact, instant, and sorcery spells your opponents cast cost {1} more to cast.\n−1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Dovin"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b2ec",
+   "abilities": [
+    {
+     "amount": "+1",
+     "clause": 1,
+     "effect": {
+      "kind": "tax",
+      "subject": {
+       "control": "opp",
+       "scope": "all",
+       "token": null,
+       "type": [
+        "artifact",
+        "instant",
+        "sorcery"
+       ]
+      }
+     },
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 2,
+     "cost": "−1",
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-1"
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "any"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "permanent"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "dovin"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "95bbe04c-bcea-461d-9946-6c1a35dfbeb1",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c8457f6f75b332e44c6f2a5df7d507fa395d13f47fa24235a4b8fabe9aa71454"
   }
  },
  "Ebony Horse": {
@@ -1418,6 +1959,427 @@
    "segmentHash": "a6645ec22af6152e4259fd5eb7b56529342ba8c46df2192187976b497afe1807"
   }
  },
+ "Forfend": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Forfend",
+   "oracleText": "Prevent all damage that would be dealt to creatures this turn.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c422a4c97a52ebdfe2",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "on-cast",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "59f8f2c4-d30d-411c-9fac-a5a3219bb124",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "d402fbda70add45a9f779545550c8d63b91113756c3b2d5119208f8fb4731903"
+  }
+ },
+ "Gideon of the Trials": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Gideon of the Trials Emblem",
+     "printingId": "cbebd89c-0b29-44c7-bc99-53dd4b836520",
+     "typeLine": "Emblem — Gideon"
+    }
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "3",
+   "manaCost": "{1}{W}{W}",
+   "manaValue": 3,
+   "name": "Gideon of the Trials",
+   "oracleText": "+1: Until your next turn, prevent all damage target permanent would deal.\n0: Until end of turn, Gideon becomes a 4/4 Human Soldier creature with indestructible that's still a planeswalker. Prevent all damage that would be dealt to him this turn.\n0: You get an emblem with \"As long as you control a Gideon planeswalker, you can't lose the game and your opponents can't win the game.\"",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Gideon"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af1943fae",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "+1",
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "from": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "permanent"
+      }
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 2,
+     "cost": "0",
+     "effect": {
+      "becomes": {
+       "control": "any",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 4
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 4
+        }
+       ],
+       "subtype": [
+        "human",
+        "soldier"
+       ],
+       "token": null,
+       "type": "creature"
+      },
+      "kind": "animate",
+      "subject": {
+       "control": "any",
+       "keyword": [
+        "indestructible"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 4
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 4
+        }
+       ],
+       "subtype": [
+        "human",
+        "soldier"
+       ],
+       "token": null,
+       "type": [
+        "creature",
+        "planeswalker"
+       ]
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "0"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 2,
+     "cost": "0",
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "0"
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 3,
+     "cost": "0",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "planeswalker"
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "0"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "gideon"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "a9bbaad7-c016-4908-a6a7-2c26112a6bf6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a1d0c3ad69eda38412ffdbebc38d58ce64cf10ae10e601774c711c05555f3eb1"
+  }
+ },
+ "Hallow": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Hallow",
+   "oracleText": "Prevent all damage target spell would deal this turn. You gain life equal to the damage prevented this way.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af19441c6",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "spell"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "on-cast",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn",
+      "from": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "spell"
+      }
+     },
+     "repeats": "once"
+    },
+    {
+     "amount": "the damage prevented this way",
+     "clause": 1,
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "gain-life"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "60b6a31f-043e-4de3-ad37-67eec02114f8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a37517c51cf56494c8ebb6acb5e3492e8301cc49f2bf91e31a796a38892395f3"
+  }
+ },
  "Harmless Assault": {
   "card": {
    "colorIdentity": [
@@ -1516,6 +2478,113 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "cc94bbaa49abbdb7c29126e6adca0b0965597f2e339d6569156b8cc92e7be991"
+  }
+ },
+ "Haze Frog": {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flash"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{G}{G}",
+   "manaValue": 5,
+   "name": "Haze Frog",
+   "oracleText": "Flash (You may cast this spell any time you could cast an instant.)\nWhen this creature enters, prevent all combat damage that other creatures would deal this turn.",
+   "power": "2",
+   "toughness": "1",
+   "typeLine": "Creature — Frog"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935858",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "triggered",
+     "prevention": {
+      "amount": "all",
+      "damage": "combat",
+      "duration": "this-turn"
+     },
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [
+     "flash"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "frog"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "d4cbf16d-6da8-4018-8398-8e263ef6c69e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "f0067b9d87f25a9d6bef251f09f1859e60c8704fb297fbc170e709ae0769a394"
   }
  },
  "Healing Salve": {
@@ -2173,6 +3242,301 @@
    "segmentHash": "aba6d2593bebaf782766e0a871128bcb731406f526519528330acd3decc2d05f"
   }
  },
+ "Inquisitor's Snare": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Inquisitor's Snare",
+   "oracleText": "Prevent all damage target attacking or blocking creature would deal this turn. If that creature is black or red, destroy it.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c822a4c97a52ec2810",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "combat": "attacking",
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "on-cast",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "that creature is black or red"
+     },
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "55e3dfcb-0999-401a-ae59-9804e12f4cfe",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a85b3761ab7fa52888f93bf717671baea583cee62e0723b9254b704ff3aa48bf"
+  }
+ },
+ "Kiora, the Crashing Wave": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Kiora, the Crashing Wave Emblem",
+     "printingId": "e45f7850-2ebb-4530-9859-f87b4e0e27be",
+     "typeLine": "Emblem — Kiora"
+    },
+    {
+     "component": "token",
+     "name": "Kraken",
+     "printingId": "d0cd85cc-ad22-446b-8378-5eb69fee1959",
+     "typeLine": "Token Creature — Kraken"
+    }
+   ],
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "2",
+   "manaCost": "{2}{G}{U}",
+   "manaValue": 4,
+   "name": "Kiora, the Crashing Wave",
+   "oracleText": "+1: Until your next turn, prevent all damage that would be dealt to and dealt by target permanent an opponent controls.\n−1: Draw a card. You may play an additional land this turn.\n−5: You get an emblem with \"At the beginning of your end step, create a 9/9 blue Kraken creature token.\"",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Kiora"
+  },
+  "tags": {
+   "_id": "6a932a50f6eb344af193845c",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "+1",
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "any"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "permanent"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "−1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "−1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "land-play"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 3,
+     "cost": "−5",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-5"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "kiora"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "58cc2097-f4b4-4695-9076-78666050cdb6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "02749a3d7dd92563dc9b671bbcdbac62c37716159cbad2a7967d1c16c5925ade"
+  }
+ },
  "Kor Haven": {
   "card": {
    "colorIdentity": [
@@ -2325,6 +3689,107 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "c55f72794dc36c073eeb542c93091b5248f166934214e1f86ee3fdbdbfad2043"
+  }
+ },
+ "Leery Fogbeast": {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "manaValue": 3,
+   "name": "Leery Fogbeast",
+   "oracleText": "Whenever this creature becomes blocked, prevent all combat damage that would be dealt this turn.",
+   "power": "4",
+   "toughness": "2",
+   "typeLine": "Creature — Beast"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec1038",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "triggered",
+     "prevention": {
+      "amount": "all",
+      "damage": "combat",
+      "duration": "this-turn"
+     },
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "becomes-blocked"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "4",
+    "subtypes": [
+     "beast"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "174dfb7f-fe1e-4089-80c4-1788a9307263",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "417f4cf434ea8dd8bd777bc0c4a84058dd442f7e529154d0c0a52ae25ea9bd11"
   }
  },
  "Maze of Ith": {
@@ -2949,6 +4414,108 @@
    ]
   }
  },
+ "Muzzle": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Enchant"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Muzzle",
+   "oracleText": "Enchant creature\nPrevent all damage that would be dealt by enchanted creature.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Aura"
+  },
+  "tags": {
+   "_id": "6aa131c922a4c97a52ec3200",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "host": true,
+     "kind": "static",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "continuous"
+     },
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    },
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "enchant"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "aura"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "bdf497b5-166f-46a7-8e18-ae0b8f97768c",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "ba44e469e62e138c4a4ad7a2f083d7122f84a97dc1fb2692cc1846ef8d10b525"
+  }
+ },
  "Noble Heritage": {
   "card": {
    "colorIdentity": [
@@ -3207,6 +4774,152 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "eea950367937d72671139a0b032fe2dc3f6b3d77bb35e92eaeb96022f277b479"
+  }
+ },
+ "Old Fat Spider Can't See Me": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "saga",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Old Fat Spider Can't See Me",
+   "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after IV.)\nI — Target creature you control gains hexproof for as long as this Saga remains on the battlefield.\nII — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.\nIII, IV — Draw a card.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Saga"
+  },
+  "tags": {
+   "_id": "6aa131c922a4c97a52ec2f48",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "hexproof"
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "subtype": "saga",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "triggered",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "from": {
+       "control": "any",
+       "scope": "target",
+       "subtype": "saga",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "saga",
+    "power": null,
+    "subtypes": [
+     "saga"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "e4402d21-bb7f-4777-bc8d-b24bf2faccb0",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "93b09d957264cae91aa2d12979dd217ff582caeb59cc3dc2eee4efe5b7443d53",
+   "unknownTriggers": [
+    "chapter",
+    "chapter",
+    "chapter"
+   ]
   }
  },
  "Orim's Chant": {
@@ -4098,6 +5811,104 @@
    "segmentHash": "ad3ec27f5d03a4392a795614ddc587be4dc435b00f03e00a2cb9452c9e32abd7"
   }
  },
+ "Scarecrow": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{5}",
+   "manaValue": 5,
+   "name": "Scarecrow",
+   "oracleText": "{6}, {T}: Prevent all damage that would be dealt to you this turn by creatures with flying.",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Artifact Creature — Scarecrow"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec0bec",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{6}, {T}",
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "keyword": [
+        "flying"
+       ],
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "you",
+       "player": true,
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "keyword": [
+         "flying"
+        ],
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{6}",
+      "tap": true
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "scarecrow"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "58616e15-531f-4680-8294-35ab7e962c96",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "06f153793e0a25276a372984f8903f11ac7181b5718d52b7444c9e1041c99416"
+  }
+ },
  "Selfless Squire": {
   "card": {
    "colorIdentity": [
@@ -4605,6 +6416,193 @@
      "verb": "cant"
     }
    ]
+  }
+ },
+ "Songstitcher": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Songstitcher",
+   "oracleText": "{1}{W}: Prevent all combat damage that would be dealt this turn by target attacking creature with flying.",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Human Cleric"
+  },
+  "tags": {
+   "_id": "6aa131c922a4c97a52ec38d0",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{1}{W}",
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "combat": "attacking",
+        "control": "any",
+        "keyword": [
+         "flying"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}{W}"
+     },
+     "prevention": {
+      "amount": "all",
+      "damage": "combat",
+      "duration": "this-turn"
+     },
+     "repeats": "repeatable",
+     "targets": [
+      {
+       "type": "creature",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "human",
+     "cleric"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "eec72bcf-ccbc-43fc-8bdd-7bf4faa1fad7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "eeb2b2fa2db867cc8dae7fe4a915c25b3b6c658842eb8b3677cc66f6bb793ad3"
+  }
+ },
+ "Soul Parry": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Soul Parry",
+   "oracleText": "Prevent all damage one or two target creatures would deal this turn.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c222a4c97a52ebbda6",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "prevention",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "prevented"
+      }
+     ],
+     "kind": "on-cast",
+     "prevention": {
+      "amount": "all",
+      "damage": "any",
+      "duration": "this-turn"
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      },
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "8b36335b-119b-4f90-a5d7-b77d8f47f55f",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "fae79539024ae57e2838d1c343b16a93a2b33281ecdd164fea97fb70fa495e1d"
   }
  },
  "Spore Frog": {
