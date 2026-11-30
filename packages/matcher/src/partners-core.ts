@@ -8,7 +8,7 @@ import { isZonedCardGrant } from "./subject.js";
 // and does nothing but read strings.
 import { commanderLegalityOf } from "@edh-seer/data/docs";
 import { qualityTable } from "./quality-percentiles.js";
-import { roleFacts, type Role } from "./quality.js";
+import { ROLES, roleFacts, rolesOfCard, type Role } from "./quality.js";
 import type { RoleFactsWire } from "./role-facts.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Card } from "@edh-seer/engine";
@@ -1891,7 +1891,7 @@ export interface NameIndexEntry {
   /** SHOWN FACTS PER ROLE (#1866), aligned index-for-index with `r`: repeats class, cost as charged, timing,
    *  and for a yield role the raw rate span per family. See `role-facts.ts`. Optional: a cached index from
    *  before it existed simply has none, and a reader shows no facts rather than guessing. */
-  f?: RoleFactsWire[];
+  f?: (RoleFactsWire | null)[];
   /** STAPLE-GRADE RAMP, `rampGrade` (#534): how much a player would take this as ramp with nothing
    *  in the deck arguing for it, so a short ramp list can offer a Signet that joins no deck card.
    *  Absent when 0 -- about 1 card in 60 carries it. */
@@ -2513,6 +2513,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
         const tou = stat(chars?.toughness);
         const colourMask = identityMask(chars?.colors ?? []);
         const grade = rampGrade(d);
+        const cardRoles = rolesOfCard(d);
         index.push({
           slug, name: d.card.name, identity: d.card.colorIdentity ?? [], commander,
           partners: degree.get(d.card.name) ?? 0,
@@ -2521,7 +2522,8 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           ...(sIdx.length > 0 ? { s: sIdx } : {}),
           ...(kIdx.length > 0 ? { k: kIdx } : {}),
           ...(rolesOf.has(d.card.name) ? { r: rolesOf.get(d.card.name)! } : {}),
-          ...(rolesOf.has(d.card.name) ? { f: rolesOf.get(d.card.name)!.map((code) => roleFacts(d, BUILD_CATEGORIES[code] as Role)) } : {}),
+          // A SLOT FOR A CODE `rolesOfCard` does not give the card (`lands`, or an Attraction's role) is `null`: no facts are DEFINED there, which is not "not read".
+          ...(rolesOf.has(d.card.name) ? { f: rolesOf.get(d.card.name)!.map((code): RoleFactsWire | null => { const role = ROLES.find((r) => r === BUILD_CATEGORIES[code]); return role && cardRoles.includes(role) ? roleFacts(d, role) : null; }) } : {}),
           ...(rolesOf.has(d.card.name) ? { q: rolesOf.get(d.card.name)!.map((code) => quality.get(d.card.name)?.get(BUILD_CATEGORIES[code] as Role) ?? -1) } : {}),
           ...(answersOf.has(d.card.name) ? { a: answersOf.get(d.card.name)! } : {}),
           ...(narrowOf.has(d.card.name) ? { n: narrowOf.get(d.card.name)! } : {}),

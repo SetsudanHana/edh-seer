@@ -14,9 +14,9 @@ import { expect, test } from "vitest";
  *  flags any property read `.q` / `?.q` / `.quality` / `["q"]`, and destructuring of `q` / `quality`, in
  *  non-test source. A local variable named `q` is not flagged, only a property of one; a comment and a
  *  string literal are blanked first. CEILING: a read through a differently named alias of the whole row
- *  (`Object.values(row)`) is not seen; upgrade path: a type-aware check when a JS compiler API returns. */
+ *  (`Object.values(row)`) and a constant key (`const K = "q"; row[K]`) are not seen; upgrade path: a type-aware check when a JS compiler API returns. */
 const ROOT = join(import.meta.dirname, "../../../..");
-const SCANNED = ["packages/web/client/src", "packages/web/functions", "packages/matcher/src", "packages/cli/src", "packages/instruments/src", "packages/engine/src"];
+const SCANNED = ["packages/web/client/src", "packages/web/functions", "packages/matcher/src", "packages/cli/src", "packages/instruments/src", "packages/engine/src", "packages/web/scripts"];
 /** The only files that may read it: the current report's suggestions, and the two instruments that print the owner's sheet. */
 export const ALLOWED_READERS: readonly string[] = [
   "packages/matcher/src/suggest-static.ts",
@@ -25,13 +25,16 @@ export const ALLOWED_READERS: readonly string[] = [
   "packages/instruments/src/quality-sheet.ts",
 ];
 
+/** Files with an UNRELATED `.quality` (an image encoder's quality setting): not name-index readers, and not part of the allowlist above, so the "still reads" check does not apply to them. */
+const UNRELATED_QUALITY: readonly string[] = ["packages/web/scripts/docs-screenshots.mts"];
+
 function sources(dir: string): string[] {
   const out: string[] = [];
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     if (e.name === "node_modules" || e.name === "dist") continue;
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...sources(p));
-    else if (/\.tsx?$/.test(e.name) && !/\.test\.tsx?$/.test(e.name)) out.push(p);
+    else if (/\.(?:m?ts|tsx|mjs)$/.test(e.name) && !/\.test\.(?:m?ts|tsx)$/.test(e.name)) out.push(p);
   }
   return out;
 }
@@ -46,10 +49,11 @@ export function readsOfHiddenScore(source: string): string[] {
   const hits: string[] = [];
   const patterns: [RegExp, string][] = [
     [/(?<!\.)\??\.\s*(?:q|quality)\b/g, bare],
-    [/\[\s*["'](?:q|quality)["']\s*\]/g, code],
-    // DESTRUCTURING: `q` as a bare key (after `{` or `,`, before `,` `}` `=`), in an assignment, a `for..of` or a parameter list.
-    [/\{[^{}]*?(?<=[{,]\s*)(?:q|quality)\s*(?=[,}=])[^{}]*\}\s*(?:=[^=>]|of\b)/g, bare],
-    [/\{[^{}]*?(?<=[{,]\s*)(?:q|quality)\s*(?=[,}=])[^{}]*\}[^{}()]*\)\s*(?:=>|:|\{)/g, bare],
+    [/\[\s*["'`](?:q|quality)["'`]\s*\]/g, code],
+    // DESTRUCTURING: `q` as a bare or renamed key (after `{` or `,`, before `,` `}` `=` `:`), in an assignment, a `for..of` or a parameter list (a typed one may nest braces).
+    [/\{[^{}]*?(?<=[{,]\s*)(?:q|quality)\s*(?=[,}=:])[^{}]*\}\s*(?:=[^=>]|of\b)/g, bare],
+    [/\{[^{}]*?(?<=[{,]\s*)(?:q|quality)\s*(?=[,}=:])[^{}]*\}[^{}()]*\)\s*(?:=>|:|\{)/g, bare],
+    [/\{[^{}]*?(?<=[{,]\s*)(?:q|quality)\s*(?=[,}=:])[^{}]*\}\s*:\s*\{[^{}]*\}\s*\)\s*=>/g, bare],
   ];
   for (const [re, text] of patterns) for (const m of text.matchAll(re)) hits.push(m[0].trim().slice(0, 80));
   return hits;
@@ -60,7 +64,7 @@ test("no file outside the allowlist reads the name index's hidden q / quality", 
   for (const dir of SCANNED) {
     for (const file of sources(join(ROOT, dir))) {
       const rel = relative(ROOT, file);
-      if (ALLOWED_READERS.includes(rel)) continue;
+      if (ALLOWED_READERS.includes(rel) || UNRELATED_QUALITY.includes(rel)) continue;
       for (const hit of readsOfHiddenScore(readFileSync(file, "utf8"))) offenders.push(`${rel}: ${hit}`);
     }
   }
@@ -78,4 +82,14 @@ test("the scan itself sees the reads it must", () => {
   expect(readsOfHiddenScore("const { q } = row;").length).toBe(1);
   expect(readsOfHiddenScore("const f = ({ q, r }) => q;").length).toBe(1);
   expect(readsOfHiddenScore("const a = { ...q, b: 1 }; // row.q\nconst s = \"card.q\"; q.op; setParams({ q: next });").length).toBe(0);
+});
+
+test.each([
+  ["renamed destructure", "const { q: score } = row;"],
+  ["template-literal key", "const x = row[`q`];"],
+  ["typed inline param with nested braces", "const f = ({ q, r }: { q?: number[] }) => q;"],
+  ["renamed destructure in a parameter", "const f = ({ q: s }) => s;"],
+  ["for..of destructure", "for (const { quality } of rows) use(quality);"],
+])("the scan catches the evasion: %s", (_, source) => {
+  expect(readsOfHiddenScore(source).length).toBeGreaterThan(0);
 });

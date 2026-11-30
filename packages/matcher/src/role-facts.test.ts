@@ -57,3 +57,27 @@ test("defined but unread is 'not read'; a role the card does not fill has no fac
   for (const r of roles) if (ingredients(ballista, r).manaValue === undefined) expect(decoded.get(BUILD_CATEGORIES.indexOf(r))!.cost).toBe(NOT_READ);
   expect(decodeRoleFacts({ r: [0] })).toEqual(new Map()); // an old cached index: no facts, no guess
 });
+
+test("the row the index builder emits: a land's `lands` slot is skipped, not 'not read'; a dual-role land keeps its real role", async () => {
+  const { buildPartnerArtifact } = await import("./partners-core.js");
+  const { default: goldfish } = await import("./fixtures/goldfish-cards.json", { with: { type: "json" } });
+  const tower = (goldfish as unknown as DeckCard[]).find((c) => c.card.name === "Command Tower")!;
+  const cards = [tower, fixtures["Boseiju, Who Endures"], fixtures["Swords to Plowshares"], fixtures["Mind Stone"]] as unknown as DeckCard[];
+  const { index } = buildPartnerArtifact(cards, {});
+  const row = (n: string) => index.find((e) => e.name === n)!;
+  const landCode = BUILD_CATEGORIES.indexOf("lands");
+  for (const n of ["Command Tower", "Boseiju, Who Endures"]) {
+    const e = row(n);
+    expect(e.r, n).toContain(landCode);
+    expect(e.f![e.r!.indexOf(landCode)], `${n} lands slot`).toBeNull();
+    expect(decodeRoleFacts(e).has(landCode)).toBe(false);
+  }
+  const bos = row("Boseiju, Who Endures");
+  expect(bos.r!.length, "Boseiju is a dual-role land").toBeGreaterThan(1);
+  expect(bos.f!.filter((s) => s !== null).length).toBe(bos.r!.length - 1);
+  expect(row("Command Tower").f!.every((s) => s === null)).toBe(true);
+  // a role slot of a card that fills it is still written, and still equals roleFacts
+  const mind = row("Mind Stone");
+  const rampAt = mind.r!.indexOf(BUILD_CATEGORIES.indexOf("ramp"));
+  expect(mind.f![rampAt]).toEqual(JSON.parse(JSON.stringify(roleFacts(fixtures["Mind Stone"] as unknown as DeckCard, "ramp"))));
+});

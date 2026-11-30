@@ -12,7 +12,7 @@ export const RATE_FAMILY_CODES: readonly RateFamily[] = [
 ];
 
 /** One role's facts: `[repeats, cost, timing, rate?]`, aligned index-for-index with the entry's `r`.
- *  `null` = defined for the role but not read; a missing rate slot = the role defines no rate.
+ *  `null` = defined for the role but not read (a whole-slot `null` in `f` = the role defines no facts: `lands`); a missing rate slot = the role defines no rate.
  *  Rate rows are `[familyCode, ...RateSpan]`. Repeats class 0 once < 1 per cycle < 2 per turn < 3
  *  unbounded trigger < 4 at will; timing 0 sorcery < 1 trigger/static < 2 instant. */
 export type RoleFactsWire = [repeats: number | null, cost: number | null, timing: number | null, rate?: (number | null)[][] | null];
@@ -32,7 +32,7 @@ const read = (v: number | null | undefined): number | NotRead => (typeof v === "
 
 /** Decode a name-index entry's `f` against its `r`: role code -> facts. An entry with no `f` (a cached
  *  index from before it existed) decodes to an empty map: no facts, never a guess. */
-export function decodeRoleFacts(row: { r?: number[]; f?: RoleFactsWire[] }): Map<number, RoleFacts> {
+export function decodeRoleFacts(row: { r?: number[]; f?: (RoleFactsWire | null)[] }): Map<number, RoleFacts> {
   const out = new Map<number, RoleFacts>();
   if (!row.r || !row.f) return out;
   row.r.forEach((code, i) => {
