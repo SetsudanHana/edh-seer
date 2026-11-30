@@ -90,8 +90,24 @@ export function jobSentence(name: string, job: CardJob, facts: RoleFacts | null 
   return roleFactsSentence(name, job.noun, facts);
 }
 
-/** THE ONE INDEXING RULE, read by the build (sitemap and `thin`) and the edge (`noindex`), so the
- *  two cannot disagree: enough partners, or a job the page can explain. */
-export function isIndexableCard(partners: number, roles: readonly string[] | undefined): boolean {
-  return partners >= MIN_INDEXABLE_PARTNERS || jobOf(roles) !== null;
+/** WHAT THE ONE INDEXING RULE READS OFF A CARD'S PAGE RECORD, and nothing it would have to import to say it.
+ *  `similar` is the number of rows the page's "Similar cards" block lists (`sim.length`: the build writes only rows it can decode). */
+export interface IndexableInputs {
+  partners: number;
+  roles?: readonly string[] | undefined;
+  read?: { state: string } | undefined;
+  similar?: number | undefined;
+}
+
+/** THE ONE INDEXING RULE FOR A CARD PAGE (#1870), read by the build (`thin`, so the sitemap, IndexNow and the browse letters) and the edge
+ *  (`noindex`), so the two cannot disagree. The card must be READ (an unread card has no content to promise), AND have something to say:
+ *  enough partners, a job the page can explain, or at least one similar card. A banned card and a commander page are decided by their callers. */
+export function isIndexableCard({ partners, roles, read, similar }: IndexableInputs): boolean {
+  if (read?.state === "unread") return false;
+  return partners >= MIN_INDEXABLE_PARTNERS || jobOf(roles) !== null || (similar ?? 0) >= 1;
+}
+
+/** A COMMANDER PAGE keeps its own floor -- it is about its partners -- and, like a card page, is never promised unread. */
+export function isIndexableCommanderPage(partners: number, read?: { state: string }): boolean {
+  return read?.state !== "unread" && partners >= MIN_INDEXABLE_PARTNERS;
 }

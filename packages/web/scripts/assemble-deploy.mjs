@@ -18,6 +18,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { serviceWorkerSource } from "./sw-template.mjs";
+import { browseLetters, sitemapEntries, sitemapUrlLists } from "./sitemap-urls.mjs";
 import { staticDeriveProblem, staticSearchProblem } from "./check-static-derive.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
@@ -153,8 +154,7 @@ if (!Array.isArray(nameIndex)) {
   );
   process.exit(1);
 }
-const indexableCards = nameIndex.filter((e) => !e.thin);
-const indexableCommanders = nameIndex.filter((e) => e.commander && !e.thinCommander);
+const { indexableCards, indexableCommanders } = sitemapEntries(nameIndex);
 // THE BROWSE PAGES, WHICH ARE THE ONLY ROUTE FROM THIS SITE INTO THE CARD PAGES. `/cards` and
 // `/commanders` were not listed here at all until 2026-09-08 -- two real pages the sitemap never
 // mentioned -- and the letter pages under them did not exist. Read off the artifact rather than
@@ -167,8 +167,7 @@ const indexableCommanders = nameIndex.filter((e) => e.commander && !e.thinComman
 const browseRows = readdirSync(join(target, version, "browse"))
   .filter((f) => f.endsWith(".json")).sort()
   .map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(join(target, version, "browse", f), "utf8"))]);
-const browseCardLetters = browseRows.filter(([, r]) => r.length > 0).map(([l]) => l);
-const browseCommanderLetters = browseRows.filter(([, r]) => r.some((e) => e.commander)).map(([l]) => l);
+const { browseCardLetters, browseCommanderLetters } = browseLetters(browseRows);
 // ORDERED BY PARTNER COUNT, AND THAT IS THE WHOLE POINT OF THE SPLIT BELOW (AI5). Search Console
 // 2026-09-16: 23,754 URLs "Discovered, currently not indexed", 5 indexed, ~10 crawl requests a day
 // and falling. Nothing here raises that number -- it is demand, not a technical block -- but it
@@ -182,21 +181,7 @@ const browseCommanderLetters = browseRows.filter(([, r]) => r.some((e) => e.comm
 const preconIndexPath = manifest.precons ? join(target, version, "precons", manifest.precons, "index.json") : null;
 const precons = preconIndexPath && existsSync(preconIndexPath) ? JSON.parse(readFileSync(preconIndexPath, "utf8")) : [];
 if (precons.length === 0) console.warn("sitemap: no precon pages in the artifact (run packages/web/scripts/build-precons.mts after build-static)");
-const byPartners = (a, b) => (b.partners ?? 0) - (a.partners ?? 0) || a.slug.localeCompare(b.slug);
-const coreUrls = [
-  `${origin}/`,
-  `${origin}/how-it-works`,
-  `${origin}/cards`,
-  `${origin}/commanders`,
-  ...browseCardLetters.map((l) => `${origin}/browse/cards/${l}`),
-  ...browseCommanderLetters.map((l) => `${origin}/browse/commanders/${l}`),
-  ...(precons.length ? [`${origin}/precons`] : []),
-];
-// Newest first: a new set's precons are the pages people are looking for.
-const preconUrls = [...precons].sort((a, b) => (b.releaseDate ?? "").localeCompare(a.releaseDate ?? "") || a.slug.localeCompare(b.slug))
-  .map((e) => `${origin}/precons/${e.slug}`);
-const commanderUrls = [...indexableCommanders].sort(byPartners).map((e) => `${origin}/commanders/${e.slug}`);
-const cardUrls = [...indexableCards].sort(byPartners).map((e) => `${origin}/cards/${e.slug}`);
+const { coreUrls, preconUrls, commanderUrls, cardUrls } = sitemapUrlLists({ origin, indexableCards, indexableCommanders, browseCardLetters, browseCommanderLetters, precons });
 const sitemapUrls = [...coreUrls, ...preconUrls, ...commanderUrls, ...cardUrls];
 const expectedUrls = 4 + browseCardLetters.length + browseCommanderLetters.length
   + indexableCards.length + indexableCommanders.length + (precons.length ? precons.length + 1 : 0);

@@ -13,7 +13,7 @@ import type { RoleFactsWire } from "./role-facts.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Card } from "@edh-seer/engine";
 import { ARCHETYPE_LABELS, type Archetype } from "./archetypes.js";
-import { MIN_INDEXABLE_PARTNERS, PARTNER_SHARD_COUNT, isIndexableCard, partnerShardOf } from "./partner-shard.js";
+import { PARTNER_SHARD_COUNT, isIndexableCard, isIndexableCommanderPage, partnerShardOf } from "./partner-shard.js";
 import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
 import { FACT_KINDS, POLYMORPH_HIT_MV, isPolymorphSwap, conjunctionKey, countedClassesOf, tapCostClassesOf, eventTagKey, ROLE_NOT_SYNERGY, WHOLE_DECK_TYPES, abilityIsKind, directedReasons, eventReasonTag, givesAPermanentAway, isPolymorph, meldReason, producerEvents, themeSubjectKey } from "./edges.js";
 import { impliedCounterEvents, impliedGraveyardEvents, keywordAbilities, selfFillTypes, selfLeavesTypes } from "./implied.js";
@@ -1985,6 +1985,32 @@ export function browseSlices(index: NameIndexEntry[]): Map<string, BrowseEntry[]
   return out;
 }
 
+/** THE `thin` / `thinCommander` FLAGS OF ONE INDEX ENTRY, off its page record, by the same two functions the edge asks (#1870). A record
+ *  not yet carrying `read` or `sim` (the build attaches both after this table is made) is judged on what it has;
+ *  `settleThin` re-applies this once they are there. */
+export function thinFlagsOf(rec: Pick<CardPageRecord, "roles" | "read" | "sim"> & { partners: readonly unknown[]; commanderPartners?: readonly unknown[] }, commander: boolean): { thin?: true; thinCommander?: true } {
+  return {
+    ...(!isIndexableCard({ partners: rec.partners.length, roles: rec.roles, read: rec.read, similar: rec.sim?.length }) ? { thin: true as const } : {}),
+    ...(commander && !isIndexableCommanderPage((rec.commanderPartners ?? []).length, rec.read) ? { thinCommander: true as const } : {}),
+  };
+}
+
+/** RE-DECIDE EVERY ENTRY'S FLAGS ONCE THE RECORDS ARE COMPLETE (read state and similar rows are attached after the index is made), so the
+ *  sitemap, IndexNow and the browse letters read the rule the edge applies to the same record. Returns how many entries each way it moved. */
+export function settleThin(index: NameIndexEntry[], shardOf: (slug: string) => Record<string, CardPageRecord & { commanderPartners?: readonly unknown[] }> | undefined): { newlyThin: number; newlyIndexable: number } {
+  let newlyThin = 0, newlyIndexable = 0;
+  for (const e of index) {
+    const rec = shardOf(e.slug)?.[e.slug];
+    if (!rec) continue;
+    const next = thinFlagsOf(rec, e.commander);
+    if (next.thin && !e.thin) newlyThin++;
+    if (!next.thin && e.thin) newlyIndexable++;
+    if (next.thin) e.thin = true; else delete e.thin;
+    if (next.thinCommander) e.thinCommander = true; else delete e.thinCommander;
+  }
+  return { newlyThin, newlyIndexable };
+}
+
 export interface PartnerArtifact {
   shards: Map<string, Record<string, CardPageRecord>>;
   freq: EventFrequency;
@@ -2540,9 +2566,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           ...(pow !== undefined ? { pow } : {}),
           ...(tou !== undefined ? { tou } : {}),
           ...(colourMask > 0 ? { c: colourMask } : {}),
-          ...(!isIndexableCard(written.partners.length, written.roles) ? { thin: true as const } : {}),
-          ...(commander && (written.commanderPartners ?? []).length < MIN_INDEXABLE_PARTNERS
-            ? { thinCommander: true as const } : {}),
+          ...thinFlagsOf(written, commander),
         });
       }
 

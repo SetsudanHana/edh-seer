@@ -262,6 +262,8 @@ export interface InjectableCard {
   abilities?: { kind: string; cost?: string; effect: string; amount?: string; when: string[]; emits: string[]; applies?: string[]; clause?: number; self?: true; selfEmits?: string[] }[];
   /** HOW THE CARD WAS READ (#1862), the data behind block 1. Absent on an old record: no block. */
   read?: PageRead;
+  /** The raw similar-card rows (`CardPageRecord.sim`); the edge counts them for the indexing rule (#1870) and never prints them. */
+  sim?: readonly unknown[];
   /** A commander-banned card's page-only record (#1864): the page says so and lists no partners. */
   banned?: true;
   /** THE CARD'S BUILD ROLES, which name its jobs (`jobsOf`). */

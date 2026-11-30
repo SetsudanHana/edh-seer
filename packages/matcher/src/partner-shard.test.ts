@@ -1,12 +1,29 @@
 import { expect, test } from "vitest";
 import { ROLE_PARENTS } from "./role-parents.js";
-import { MIN_INDEXABLE_PARTNERS, isIndexableCard, jobOf, jobsOf } from "./partner-shard.js";
+import { MIN_INDEXABLE_PARTNERS, isIndexableCard, isIndexableCommanderPage, jobOf, jobsOf } from "./partner-shard.js";
 
 test("a card with a counted job is indexable without partners; a card with neither is not", () => {
-  expect(isIndexableCard(0, ["ramp"])).toBe(true);
-  expect(isIndexableCard(0, undefined)).toBe(false);
-  expect(isIndexableCard(0, ["stax"])).toBe(false);
-  expect(isIndexableCard(MIN_INDEXABLE_PARTNERS, undefined)).toBe(true);
+  expect(isIndexableCard({ partners: 0, roles: ["ramp"] })).toBe(true);
+  expect(isIndexableCard({ partners: 0, roles: undefined })).toBe(false);
+  expect(isIndexableCard({ partners: 0, roles: ["stax"] })).toBe(false);
+  expect(isIndexableCard({ partners: MIN_INDEXABLE_PARTNERS, roles: undefined })).toBe(true);
+});
+
+/** #1870: ONE RULE, with read state and similar cards in it. */
+test("an unread card is never indexable, whatever else it has", () => {
+  const unread = { state: "unread" };
+  expect(isIndexableCard({ partners: 10, roles: ["ramp"], read: unread, similar: 5 })).toBe(false);
+  expect(isIndexableCard({ partners: 10, roles: ["ramp"], read: { state: "grammar-read" }, similar: 5 })).toBe(true);
+  expect(isIndexableCommanderPage(10, unread)).toBe(false);
+  expect(isIndexableCommanderPage(MIN_INDEXABLE_PARTNERS, { state: "model-read" })).toBe(true);
+  expect(isIndexableCommanderPage(MIN_INDEXABLE_PARTNERS - 1)).toBe(false);
+});
+
+test("a read card with no partners and no job is indexable on one similar card, and not on none", () => {
+  const read = { state: "grammar-read" };
+  expect(isIndexableCard({ partners: 0, roles: [], read, similar: 1 })).toBe(true);
+  expect(isIndexableCard({ partners: 0, roles: [], read, similar: 0 })).toBe(false);
+  expect(isIndexableCard({ partners: 2, roles: undefined, read })).toBe(false);
 });
 
 test("a card with several roles is named by the first job in the report's order", () => {

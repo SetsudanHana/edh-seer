@@ -1,4 +1,4 @@
-import { MIN_INDEXABLE_PARTNERS, isIndexableCard, jobOf, partnerShardOf } from "@edh-seer/matcher/partner-shard";
+import { MIN_INDEXABLE_PARTNERS, isIndexableCard, isIndexableCommanderPage, jobOf, partnerShardOf } from "@edh-seer/matcher/partner-shard";
 import { cardImageUrl } from "../../client/src/components/card-node.js";
 import { cardPageHtml, htmlHeaders, injectPage, type InjectableCard } from "../../client/src/lib/inject.js";
 
@@ -122,8 +122,8 @@ export async function renderCardPage(
     // partner floor alone.
     // A BANNED CARD IS NOT IN THE SITEMAP (it is not in the name index the sitemap reads), and a card not read yet has no content: both `noindex` (#1864).
     const indexable = !banned && !unread && usable && (isCommanderPage
-      ? partners.length >= MIN_INDEXABLE_PARTNERS
-      : isIndexableCard(partners.length, record.roles));
+      ? isIndexableCommanderPage(partners.length, record.read)
+      : isIndexableCard({ partners: partners.length, roles: record.roles, read: record.read, similar: record.sim?.length }));
 
     return new Response(injectPage(shell, {
       title,
