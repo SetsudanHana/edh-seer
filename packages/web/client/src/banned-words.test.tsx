@@ -262,6 +262,13 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-theft-temporary": () => cardSurface("card", record({ theft: { what: "a creature an opponent controls", until: "end of turn" } })),
   "card-page-theft-exchange": () => cardSurface("card", record({ theft: { what: "a creature an opponent controls", swap: true, back: "an artifact or creature you control" } })),
   "card-page-theft-trade": () => cardSurface("card", record({ roles: [], theft: { what: "two creatures", swap: true } })),
+  // FOG (#1886): the sentence a fog's page says, in each of its wordings (symmetric, one-sided, repeatable with its cost, a one-shot, lasting, a grant, buyback).
+  "card-page-fog": () => cardSurface("card", record({ partners: [partner(1)], commanderPartners: [partner(1)], fog: { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, who: "all", scale: "combat" } })),
+  "card-page-fog-one-sided": () => cardSurface("card", record({ fog: { says: "prevents all combat damage that would be dealt to you and creatures you control", when: "this turn", who: "you+", scale: "combat" } })),
+  "card-page-fog-repeatable": () => cardSurface("card", record({ fog: { says: "prevents all combat damage that would be dealt to and by target attacking creature", when: "this turn", how: ", each time you activate it (cost: {T})", who: "creature", scale: "creature", often: "each" } })),
+  "card-page-fog-once": () => cardSurface("card", record({ roles: [], fog: { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, how: ", once, by sacrificing itself", who: "all", scale: "combat", often: "once" } })),
+  "card-page-fog-lasting": () => cardSurface("card", record({ fog: { says: "gives you protection from everything", when: "until your next turn", who: "you", scale: "everything" } })),
+  "card-page-fog-buyback": () => cardSurface("card", record({ fog: { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, buyback: "sacrifice a land", who: "all", scale: "combat" } })),
   "card-page-unread": () => cardSurface("card", record({ partners: [], commanderPartners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
   "card-page-read": () => cardSurface("card", withRead()),
   "card-page-unread-read": () => cardSurface("card", unreadCard()),

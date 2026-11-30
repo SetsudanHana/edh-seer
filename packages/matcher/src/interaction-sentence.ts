@@ -19,3 +19,23 @@ export function theftSentence(name: string, t: TheftWire): string {
   if (t.swap === true) return `${name} takes control of ${t.what}, and the opponent gets ${t.back}${until === "" ? "" : `,${until}`}.`;
   return `${name} takes control of ${t.what}${until}.`;
 }
+
+/** WHAT A CARD PAGE RECORD CARRIES for a FOG (`CardPageRecord.fog`, #1886, owner 2026-11-30): prevention of combat damage (or of all damage) at whole-combat or whole-source scale.
+ *  Compact, written only on a card that is one. The words are the printed ones: nothing here is a generalisation of the card.
+ *  - `says`: the predicate up to the time, quoted from the printed prevention sentence ("prevents all combat damage that would be dealt to you and creatures you control").
+ *  - `when`: how long, from THAT sentence ("this turn", "until your next turn"), or "for as long as it is on the battlefield" for a static ability that prints none.
+ *  - `sym`: the prevention names nobody, so it protects every player and creature alike (Fog, Holy Day): the sentence says so.
+ *  - `how`: the suffix that says when or how often, from the ability's cost or trigger: ", once, by sacrificing itself", ", each time you pay {T}", ", when it enters".
+ *  - `buyback`: the printed buyback cost of a spell that prevents (Constant Mists): it can be cast again.
+ *  - `who`, `scale`: WHO is protected and HOW MUCH, in a form a later ordering unit can read (one-sided beats symmetric; all combat damage beats one creature's). `often`: "once" for a use-once fog,
+ *    "each" for a repeatable one, absent for a spell or a trigger. NOT worded on the page beyond what `says` already says. */
+export type FogWho = "all" | "you" | "you+" | "players" | "opponents" | "creature";
+export type FogScale = "combat" | "damage" | "creature" | "everything";
+export interface FogWire { says: string; when?: string; sym?: true; how?: string; buyback?: string; who: FogWho; scale: FogScale; often?: "once" | "each" }
+
+/** "Fog prevents all combat damage that would be dealt this turn, whoever it would hit.", "Maze of Ith prevents all combat damage that would be dealt to and by an attacking creature this turn, each time you pay {T}.",
+ *  "Teferi's Protection gives you protection from everything until your next turn." */
+export function fogSentence(name: string, f: FogWire): string {
+  const tail = `${f.when === undefined ? "" : ` ${f.when}`}${f.sym === true ? ", whoever it would hit" : ""}${f.how ?? ""}.`;
+  return `${name} ${f.says}${tail}${f.buyback === undefined ? "" : ` It has buyback (${f.buyback}), so it can be cast again.`}`;
+}

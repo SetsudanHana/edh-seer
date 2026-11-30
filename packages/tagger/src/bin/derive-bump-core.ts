@@ -162,7 +162,7 @@ export const PREFLIGHT: PreflightItem[] = [
     why: "gen-quality-weights skips the hand-built guide pairs without it, so the weights fit on fewer pairs than the full checkout and quality-weights.json differs" },
   { path: `${M}/fixtures/goldfish-cards.json`, level: "required", step: "refresh-fixtures", why: "read and rewritten by refresh-fixtures.mts" },
   { path: `${M}/fixtures/mana-colour-sources.json`, level: "required", step: "refresh-fixtures", why: "read and rewritten by refresh-fixtures.mts" },
-  ...["ramp-colour.fixtures", "same-job.fixtures", "similar.fixtures", "quality.fixtures", "same-job.labels.cards", "redundancy.fixtures", "similar-jobs.fixtures", "interaction-kind.fixtures"]
+  ...["ramp-colour.fixtures", "same-job.fixtures", "similar.fixtures", "quality.fixtures", "same-job.labels.cards", "redundancy.fixtures", "similar-jobs.fixtures", "interaction-kind.fixtures", "interaction-fog.fixtures"]
     .map((n) => fixture(`${n}.json`)),
   { path: "packages/instruments/role-membership.json", level: "required", step: "role-ratchet", why: "the banked snapshot role-ratchet compares against" },
   { path: "packages/instruments/role-membership-untagged.json", level: "required", step: "role-ratchet", why: "the banked untagged list role-ratchet compares against" },
