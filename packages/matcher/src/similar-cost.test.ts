@@ -59,3 +59,16 @@ describe("who benefits, in the opponent's name (#1879)", () => {
     expect(labels("Path to Exile", "Swords to Plowshares")).toEqual(["opponent gains life", "opponent gets no land"]);
   });
 });
+
+describe("a hand ability and a cast with no printed cost (#1879 review)", () => {
+  // Pride of the Clouds: "Forecast -- {2}{W}{U}, Reveal this card from your hand: Create a 1/1 white and blue Bird creature token with flying."
+  // Battle Screech {2}{W}{W}: "Create two 1/1 white Bird creature tokens with flying."
+  test("forecast is activated from the hand: priced at its activation alone, 4 against Battle Screech's 4, so no chip", () => {
+    expect(cost("Battle Screech", "Pride of the Clouds")).toEqual([]);
+  });
+  // Living End has no mana cost ("Suspend 3--{2}{B}{B}"): rate.ts refuses a cast with no printed cost, so no chip either way.
+  test("a nonland with no printed cost is unpriced, not a 0", () => {
+    expect(cost("Living Death", "Living End")).toEqual([]);
+    expect(cost("Living End", "Living Death")).toEqual([]);
+  });
+});

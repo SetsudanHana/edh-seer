@@ -177,19 +177,23 @@ const isWeakKey = (key: string): boolean => metaOf(key).weak;
 
 /** THE CAST PRICE WHEN TAGS AND THE PRINTED COST SAY IT, else null (no cost chip: a silent wrong answer is worse than a missing one).
  *  Priced: the mana value, so an X cast is its fixed pips with X = 0, as `rate.ts` prices it. `activations` is false where a cast price cannot
- *  sit under an activation: an X cost, or a nonland with no printed cost (rate.ts refuses both).
+ *  sit under an activation: an X cost (rate.ts refuses it).
  *  Unpriced: a land; a multi-face card (split, adventure, MDFC: `manaCost` holds both faces and the tags carry one mana value for the card);
  *  an Equipment (its equip cost is charged on top, and the tags do not hold it); a Spree card (the price is a mode's); a caller that gave no
- *  `manaCost`; no mana value in the tags.
+ *  `manaCost`; an empty printed cost (suspend-only cards); no mana value in the tags.
  *  CEILING: an alternative or free cast that derive does not tag is priced at the printed cost: Fierce Guardianship and Deflecting Swat ("if you
  *  control a commander, you may cast this spell without paying its mana cost"), Force of Will (exile a card and pay 1 life). The chip says
  *  "N mana more" of a card that costs nothing to a commander player. Upgrade path: a derive field for alternative costs, read here. */
+/** A cost paid by revealing the card itself from hand: the ability is used without casting it (forecast). */
+const FROM_HAND_REVEAL = /^reveal this (?:card|creature) from your hand$/i;
+
 function priceOf(card: SimilarCard, ch: CardTags["characteristics"] | undefined): { cast: number; activations: boolean } | null {
   const mc = card.manaCost;
-  if (typeof ch?.cmc !== "number" || typeof mc !== "string" || mc.includes(" // ")) return null;
+  // An EMPTY printed cost on a nonland (Living End, Ancestral Vision, Lotus Bloom: suspend only) is no cast at all; rate.ts refuses it too.
+  if (typeof ch?.cmc !== "number" || typeof mc !== "string" || mc === "" || mc.includes(" // ")) return null;
   const lower = (v: string[] | undefined): string[] => (v ?? []).map((t) => t.toLowerCase());
   if (lower(ch.types).includes("land") || lower(ch.subtypes).includes("equipment") || lower(ch.keywords).includes("spree")) return null;
-  return { cast: ch.cmc, activations: mc !== "" && !/\{X\}/i.test(mc) };
+  return { cast: ch.cmc, activations: !/\{X\}/i.test(mc) };
 }
 
 function outputOf(e: GameEvent, key: string, cost = false): Output {
@@ -296,7 +300,9 @@ function sigOf(card: SimilarCard): CardSig {
       repeats: a.repeats,
       activation: a.kind === "activated" ? manaOf(a.cost) : null,
       activated: a.kind === "activated",
-      offCast: a.kind === "activated" && [...(a.payment?.discard ?? []), ...(a.payment?.exile ?? [])].some((o) => o.subject?.self === true && (o.subject.zone === "hand" || o.subject.zone === "graveyard")),
+      offCast: a.kind === "activated" && ([...(a.payment?.discard ?? []), ...(a.payment?.exile ?? [])].some((o) => o.subject?.self === true && (o.subject.zone === "hand" || o.subject.zone === "graveyard"))
+        // FORECAST ("Reveal this card from your hand"): derive keeps that payment as text in `other`.
+        || (a.payment?.other ?? []).some((t) => FROM_HAND_REVEAL.test(t))),
     });
   }
   const ch = card.tags?.characteristics;

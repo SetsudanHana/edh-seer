@@ -214,10 +214,10 @@ describe("cost chip (#1879): the candidate's cost against the page's card", () =
   test("a Spree card is unknown: the price is a mode's", () => {
     expect(cost(card("Blood Artist"), variant((c) => { c.keywords = ["Spree"]; }))).toEqual([]);
   });
-  test("a caller that gives no mana cost gets no chip, and an empty printed cost is a known 0", () => {
+  test("a caller that gives no mana cost gets no chip, and neither does an empty printed cost (rate.ts refuses it)", () => {
     expect(cost(card("Blood Artist"), variant(() => {}, "absent"))).toEqual([]);
     expect(cost(card("Blood Artist"), variant(() => {}, null))).toEqual([]);
-    expect(cost(card("Blood Artist"), variant((c) => { c.cmc = 0; }, ""))).toEqual(["2 mana cheaper"]);
+    expect(cost(card("Blood Artist"), variant((c) => { c.cmc = 0; }, ""))).toEqual([]);
   });
   test("a land is unknown", () => {
     expect(cost(card("Blood Artist"), variant((c) => { c.types = ["land"]; }))).toEqual([]);
