@@ -199,7 +199,8 @@ export function theftWire(t: TheftKind): TheftWire {
 // FOG (#1886). Read off the ability's OWN clause (`segment`), never the whole card: the emit carries neither the duration nor who is protected, and a card may print another prevention elsewhere.
 // CEILING: the shapes below are a CLOSED LIST of printed sentences, not a grammar (owner 2026-11-30: widen, then one ceiling). Still refused, with the census reason `shape`: damage by a SPELL (Hallow, Dromoka's Command),
 // a card's own name for itself (Cho-Manno, Sevinne, Istvan), several or X target creatures (Soul Parry, Serene Sunset, Redeem, Feint), and a source restricted by a quality ("creatures with flying", "without trample",
-// colours, "except ..."; Scarecrow, Al-abara's Carpet, Tanglesap, Inspire Awe, Luminesce). Their own reasons: conditional, chosen source, "non-X" sources, a creature of yours, an Aura's host. Upgrade by adding a shape and a fixture.
+// colours, "except ..."; Scarecrow, Al-abara's Carpet, Tanglesap, Inspire Awe, Luminesce). Also in `shape`, none of them a fog under the rulings: creatures of yours (Kry Shield,
+// Pack Leader), "damage this creature would deal" (Goblin Furrier, Indentured Oaf), a chosen name (Gideon's Intervention), an unless-payment (Heroism). Their own reasons: conditional, chosen source, "non-X" sources, a creature of yours, an Aura's host. Upgrade by adding a shape and a fixture.
 // A prevention sentence is worded only when it is one of the CLOSED SHAPES below; any other (a condition in front, a chosen source, "non-Spider creatures", a creature of yours) is refused with its reason.
 
 /** WHY A `prevented` CARRIER IS NOT A FOG, for the census. `shape` is a prevention sentence that fits no worded shape (listed by the census so none hides). */
@@ -323,8 +324,9 @@ function classifyFog(d: DeckCard, a: Ab, clause: string, keywordClauses: string[
         if (!/^target (?:attacking or blocking |attacking )?creature(?: with [a-z]+)?$/.test(noun)) return "wording";
       }
       const t = (time ?? timeA)?.toLowerCase();
-      const hold = /for as long as this \w+ remains on the battlefield/i.test(text);
-      when = hold ? "for as long as it remains on the battlefield" : t;
+      // The printed noun, not "it": after "up to one target creature", "it" would read as that creature (Old Fat Spider's hold ends with the Saga).
+      const hold = /for as long as this (\w+) remains on the battlefield/i.exec(text);
+      when = hold ? `for as long as the ${hold[1]} remains on the battlefield` : t;
       if (when === undefined) return "wording";
       combatSaid = combat !== undefined;
       const dmg = combat === undefined ? "all damage" : "all combat damage";

@@ -132,7 +132,7 @@ describe("fog: widened shapes (owner 2026-11-30), each sentence read against its
     expect(fogRead(card("Gideon of the Trials")).refused).toContain("self");
   });
   test("Old Fat Spider Can't See Me (II — Prevent all damage that would be dealt by up to one target creature for as long as this Saga remains on the battlefield.)", () => {
-    expect(said("Old Fat Spider Can't See Me")).toBe("Old Fat Spider Can't See Me prevents all damage that would be dealt by up to one target creature for as long as it remains on the battlefield.");
+    expect(said("Old Fat Spider Can't See Me")).toBe("Old Fat Spider Can't See Me prevents all damage that would be dealt by up to one target creature for as long as the Saga remains on the battlefield.");
   });
 });
 
