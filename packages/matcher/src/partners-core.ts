@@ -40,7 +40,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
 // pulling this whole module -- and, through `themesOf`, the archetype table -- into the entry chunk.
 import { slugOf } from "./slug.js";
 import type { SimilarRow } from "./similar-shard.js";
-import type { TheftWire } from "./interaction-sentence.js";
+import type { FogWire, TheftWire } from "./interaction-sentence.js";
 import { BUILD_CATEGORIES, detectAnswerClasses, detectBuildCategories, rampGrade, type BuildCategory } from "./build.js";
 import { POOL_CLASSES } from "./answer-pool.js";
 import { BASIC_LAND_TYPE_SET } from "./typeline.js";
@@ -1750,6 +1750,9 @@ export interface CardPageRecord {
   /** THE CARD TAKES CONTROL OF AN OPPONENT'S PERMANENT (#1884, owner 2026-11-30): the words of the one sentence the page says beside its jobs (`theftSentence`).
    *  Written by the build from `interactionKinds`, ABSENT on every card that does not steal. Not a build category and not read by the deck report. */
   theft?: TheftWire;
+  /** THE CARD PREVENTS COMBAT DAMAGE, OR ALL DAMAGE, AT WHOLE-COMBAT OR WHOLE-SOURCE SCALE (#1886, owner 2026-11-30): the words of the one sentence the page says (`fogSentence`): who is protected and how much, how long,
+   *  how often. Written by the build from `interactionKinds`, ABSENT on every card that is no fog, and on a pre-#1886 artifact. Not a build category and not read by the deck report. */
+  fog?: FogWire;
   /** A COMMANDER-BANNED CARD'S PAGE-ONLY RECORD (#1864, owner ruling on #1849): the page says the card is banned in Commander. Such a record has no partners, no
    *  similar list and no commander lists, and it is in no shared table (`addBannedPages`). ABSENT ON EVERY OTHER RECORD. */
   banned?: true;
