@@ -12,7 +12,7 @@
 import type { GameEvent } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
 import { countedNounPlural, emitSubjectNoun } from "./sentence.js";
-import type { BounceWire, BounceWho, BounceScale, FogWire, FogWho, FogScale, TheftWire } from "./interaction-sentence.js";
+import type { BounceWire, BounceWho, BounceScale, FogWire, FogWho, FogScale, PhasingScale, PhasingWho, PhasingWire, TheftWire } from "./interaction-sentence.js";
 import { detectBuildRules } from "./build.js";
 import type { DeckCard } from "./types.js";
 
@@ -37,7 +37,10 @@ export interface FogKind extends FogWire { kind: "fog"; lasting: boolean; repeat
  *  bounce), your own permanent returned (a flicker, a self-bounce, a bounce land), a spell on the stack (Remand), a card in a graveyard (Regrowth). The deck report is untouched: `targetedRemoval` and `boardWipe` still
  *  read the card as removal; this is the page's word for what KIND of removal. `repeatable`: it can be done again (an activated ability, a "whenever" trigger, buyback, flashback). */
 export interface BounceKind extends BounceWire { kind: "bounce"; repeatable: boolean }
-export type InteractionKind = TheftKind | FogKind | BounceKind;
+/** PHASING (#1891, owner 2026-12-01): the card phases out a permanent that is not only yours, and nothing else on it is removal -- Reality Ripple, Vodalian Illusionist, Sapphire Charm, Teferi, Master of Time's -3. NOT phasing: phasing out your own
+ *  permanents (protection), a card that phases itself out, a card that also destroys, exiles or bounces. Page-only; the deck report is untouched. `repeatable`: it can be done again (an activated ability, a "whenever" trigger). */
+export interface PhasingKind extends PhasingWire { kind: "phasing"; repeatable: boolean }
+export type InteractionKind = TheftKind | FogKind | BounceKind | PhasingKind;
 
 /** WHY A `gains-control` / `exchange` EMIT IS NOT THEFT, for the census. */
 export type NotTheft = "donation" | "spell" | "from-zone" | "player" | "unaimed" | "own" | "self" | "other-exchange"
@@ -188,12 +191,13 @@ export function theftRead(d: DeckCard): { theft: TheftKind | null; refused: NotT
   return { theft, refused };
 }
 
-/** The interaction kinds a card has: theft, then fog, then bounce. Empty for most cards. */
+/** The interaction kinds a card has: theft, then fog, then bounce, then phasing. Empty for most cards. */
 export function interactionKinds(d: DeckCard): InteractionKind[] {
   const { theft } = theftRead(d);
   const { fog } = fogRead(d);
   const { bounce } = bounceRead(d);
-  return [...(theft ? [theft] : []), ...(fog ? [fog] : []), ...(bounce ? [bounce] : [])];
+  const { phasing } = phasingRead(d);
+  return [...(theft ? [theft] : []), ...(fog ? [fog] : []), ...(bounce ? [bounce] : []), ...(phasing ? [phasing] : [])];
 }
 
 /** The page record's compact form of a theft. */
@@ -439,7 +443,7 @@ const OWN_WORDS = /\byou (?:control|own)\b/i;
 const THEIR_WORDS = /\byou don't (?:control|own)\b|\b(?:your )?opponents? (?:controls?|owns?)\b|\btarget player controls\b/i;
 const TRIGGER_SELF = /\bthis (?:creature|permanent|artifact|enchantment|land|planeswalker|vehicle|equipment|aura|saga|siege|class|battle|spell|token)\b/gi;
 /** A word that makes "target" part of a count ("up to one target creature", "one or two target ...", "another target ..."), so no article goes in. */
-const COUNT_BEFORE_TARGET: ReadonlySet<string> = new Set(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "other", "another", "of"]);
+const COUNT_BEFORE_TARGET: ReadonlySet<string> = new Set(["x", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "other", "another", "of"]);
 const COUNT_WORDS = /^(?:up to (?:two|three|four|five|six|seven|eight|nine|ten)|two|three|four|five|six|seven|eight|nine|ten|one or two|any number)\b/i;
 const article = (next: string): string => (/^[aeiou]/i.test(next) && !/^(?:uni|use|usu|one|eur)/i.test(next) ? "an" : "a");
 /** "target nonland permanent you don't control" -> "a nonland permanent you don't control"; "up to two target creatures" -> "up to two creatures"; "target player controls" stays as printed. Words, not a pattern.
@@ -462,6 +466,73 @@ const triggerPhrase = (t: string): string => (t.charAt(0).toLowerCase() + t.slic
 
 type Seg = { id: number; kind?: string; text: string; parentId?: number };
 
+/** WHY AN ABILITY'S OPENING CANNOT BE WORDED (shared by bounce and phasing). */
+type NotOpening = "head" | "points-back" | "conditional" | "wording";
+type SpeedCard = { typeLine?: string; oracleText?: string; keywords?: string[] };
+/** SPEED (#1891), read only by the order: can the ability be used at instant speed? A spell: an Instant face (the face the clause is printed on) or Flash. An activated ability: any time its controller has priority
+ *  (CR 117.1b), but a loyalty ability (CR 606.3: main phase, empty stack) only where the card says "any time you could cast an instant" (Teferi, Master of Time). A triggered ability follows its event: an entering permanent is cast at the speed the card is
+ *  (Flash), a step ("at the beginning of ...") and a phasing in (the untap step gives no priority, CR 502.4) are not instant speed, any other "whenever" can happen at any time. */
+function spellFast(card: SpeedCard, clause: string): boolean {
+  if ((card.keywords ?? []).some((k) => k.toLowerCase() === "flash")) return true;
+  const types = (card.typeLine ?? "").split(" // ");
+  const faces = (card.oracleText ?? "").split("\n//\n");
+  const probe = clause.slice(0, 40);
+  const at = faces.length === types.length ? faces.findIndex((f) => f.includes(probe)) : -1;
+  return (at >= 0 ? [types[at]!] : types).some((t) => /\bInstant\b/.test(t.split("—")[0]!));
+}
+function triggerFast(trigger: string, card: SpeedCard): boolean {
+  const flash = (card.keywords ?? []).some((k) => k.toLowerCase() === "flash");
+  return trigger.split(/ and (?=when\b|whenever\b|at the beginning\b)/i).some((part) => (/^at the beginning of\b/i.test(part) || /\bphases in\b/i.test(part) ? false : /\benters\b/i.test(part) && !/^whenever\b/i.test(part) ? flash : true));
+}
+
+/** THE OPENING OF ONE ABILITY'S SENTENCE (shared by bounce and phasing): the trigger (from the sentence or a modal parent), a condition between the trigger and the effect, or the cost; how often, and how fast.
+ *  The text is what is left after it. A reason when it cannot be worded truthfully. */
+function opening(d: DeckCard, a: Ab, sentence: string, clause: string, segs: Seg[]): { text: string; how?: string; often?: "once" | "each"; fast: boolean } | NotOpening {
+  const card = d.card as { name: string } & SpeedCard;
+  const ab = a as { kind?: string; cost?: string };
+  let text = sentence.trim().replace(LABEL_PREFIX, "");
+  // THE TRIGGER, from the sentence itself or (a mode of "When ..., choose one —") from the modal parent.
+  const trig = BOUNCE_TRIGGER.exec(text)?.[1];
+  if (trig !== undefined) text = text.slice(trig.length + 2);
+  let how: string | undefined, often: "once" | "each" | undefined, fast = false;
+  const me = segs.find((x) => x.id === (a as { clause?: number }).clause);
+  const parent = me?.parentId === undefined ? undefined : segs.find((x) => x.id === me.parentId);
+  if (ab.kind === "triggered") {
+    if (trig === undefined && parent !== undefined) {
+      const pm = /^((?:when|whenever|at the beginning of)\b[^,]{1,160}), choose (?:up to )?(?:one|two|three|four|five)(?: or (?:more|both))?(?: —|\.|$)/i.exec(parent.text);
+      if (pm === null) return "head";
+      if (TRIGGER_DANGLING.test(pm[1]!.replace(TRIGGER_SELF, ""))) return "points-back";
+      how = `, as one of the modes you can choose ${triggerPhrase(pm[1]!)}`;
+      often = /\bwhenever\b|^at the beginning of\b/i.test(pm[1]!) ? "each" : undefined;
+      fast = triggerFast(pm[1]!, card);
+    } else if (trig === undefined) return /^(?:if|then)\b/i.test(text) ? "conditional" : "head";
+    else {
+      if (TRIGGER_DANGLING.test(trig.replace(TRIGGER_SELF, ""))) return "points-back";
+      how = `, ${triggerPhrase(trig)}`;
+      // A CONDITION BETWEEN THE TRIGGER AND THE RETURN ("When this creature enters, if it was kicked, return ...") is carried as printed, bound to the trigger it follows. It may say "it" only when the trigger is the card's
+      // own entering ("it" is then the card); anything else it points at, and any mana symbol (a page draws none), refuses the card.
+      const cm = /^if ([^,{}]{1,100}), /i.exec(text);
+      if (cm !== null) {
+        const own = new RegExp(`^when (?:this \\w{1,12}|${card.name.split(",")[0]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}) enters$`, "i").test(trig);
+        if (/\b(?:that|those|them|its|their|they|this way|you do|chosen)\b/i.test(cm[1]!) || (!own && /\bit\b/i.test(cm[1]!))) return "conditional";
+        how += `, if ${cm[1]!}`;
+        text = text.slice(cm[0].length);
+      }
+      often = /\bwhenever\b|^at the beginning of\b/i.test(trig) ? "each" : undefined;
+      fast = triggerFast(trig, card);
+    }
+  } else if (trig !== undefined) return "head";
+  else if (ab.kind === "activated") {
+    if (ab.cost === undefined) return "wording";
+    ({ how, often } = costHow(ab.cost, card.name, ["sacrifice", "exile", "discard"]));
+    fast = /^[+−-]?\d+$/.test(ab.cost) ? /\bloyalty abilities of [^.]{1,60}any time you could cast an instant\b/i.test(card.oracleText ?? "") : true;
+  } else {
+    if (parent !== undefined) how = ", as one of its modes";
+    fast = spellFast(card, clause);
+  }
+  return { text, ...(how !== undefined ? { how } : {}), ...(often !== undefined ? { often } : {}), fast };
+}
+
 /** One bounce ability's words, or the reason it is not worded. `e` is its `leaves` emit from the battlefield. */
 function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: Seg[], keywordClauses: string[]): BounceWire & { repeatable: boolean } | NotBounce {
   const card = d.card as { name: string; keywords?: string[]; oracleText?: string };
@@ -482,40 +553,10 @@ function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: 
   if (ab.gate !== undefined) return "conditional";
   if (ab.kind === "static") return "static";
   if (ab.kind !== "on-cast" && ab.kind !== "activated" && ab.kind !== "triggered") return "kind";
-  let text = sentence.trim().replace(LABEL_PREFIX, "");
-  // THE TRIGGER, from the sentence itself or (a mode of "When ..., choose one —") from the modal parent.
-  let trig = BOUNCE_TRIGGER.exec(text)?.[1];
-  if (trig !== undefined) text = text.slice(trig.length + 2);
-  let how: string | undefined, often: "once" | "each" | undefined;
-  const me = segs.find((x) => x.id === ab.clause);
-  const parent = me?.parentId === undefined ? undefined : segs.find((x) => x.id === me.parentId);
-  if (ab.kind === "triggered") {
-    if (trig === undefined && parent !== undefined) {
-      const pm = /^((?:when|whenever|at the beginning of)\b[^,]{1,160}), choose (?:up to )?(?:one|two|three|four|five)(?: or (?:more|both))?(?: —|\.|$)/i.exec(parent.text);
-      if (pm === null) return "head";
-      if (TRIGGER_DANGLING.test(pm[1]!.replace(TRIGGER_SELF, ""))) return "points-back";
-      how = `, as one of the modes you can choose ${triggerPhrase(pm[1]!)}`;
-      often = /\bwhenever\b|^at the beginning of\b/i.test(pm[1]!) ? "each" : undefined;
-    } else if (trig === undefined) return /^(?:if|then)\b/i.test(text) ? "conditional" : "head";
-    else {
-      if (TRIGGER_DANGLING.test(trig.replace(TRIGGER_SELF, ""))) return "points-back";
-      how = `, ${triggerPhrase(trig)}`;
-      // A CONDITION BETWEEN THE TRIGGER AND THE RETURN ("When this creature enters, if it was kicked, return ...") is carried as printed, bound to the trigger it follows. It may say "it" only when the trigger is the card's
-      // own entering ("it" is then the card); anything else it points at, and any mana symbol (a page draws none), refuses the card.
-      const cm = /^if ([^,{}]{1,100}), /i.exec(text);
-      if (cm !== null) {
-        const own = new RegExp(`^when (?:this \\w{1,12}|${card.name.split(",")[0]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}) enters$`, "i").test(trig);
-        if (/\b(?:that|those|them|its|their|they|this way|you do|chosen)\b/i.test(cm[1]!) || (!own && /\bit\b/i.test(cm[1]!))) return "conditional";
-        how += `, if ${cm[1]!}`;
-        text = text.slice(cm[0].length);
-      }
-      often = /\bwhenever\b|^at the beginning of\b/i.test(trig) ? "each" : undefined;
-    }
-  } else if (trig !== undefined) return "head";
-  else if (ab.kind === "activated") {
-    if (ab.cost === undefined) return "wording";
-    ({ how, often } = costHow(ab.cost, card.name, ["sacrifice", "exile", "discard"]));
-  } else if (parent !== undefined) how = ", as one of its modes";
+  const op = opening(d, a, sentence, clause, segs);
+  if (typeof op === "string") return op;
+  let text = op.text;
+  const { how, often, fast } = op;
   let may = false;
   if (/^you may /i.test(text)) { may = true; text = text.slice(8); }
   if (!/^return /i.test(text)) return /\breturns\b/i.test(text) ? "chooser" : /\b(?:if|unless|pay|whenever|when)\b/i.test(text) ? "conditional" : "head";
@@ -560,7 +601,7 @@ function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: 
   const buyback = printedAgain(d, ab.kind, keywordClauses, "buyback"), flashback = printedAgain(d, ab.kind, keywordClauses, "flashback");
   if (buyback === "wording" || flashback === "wording") return "wording";
   const repeatable = often === "each" || buyback !== undefined || flashback !== undefined;
-  return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over, overCost: overCost! } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), repeatable };
+  return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over, overCost: overCost! } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), ...(fast ? { fast: true as const } : {}), repeatable };
 }
 
 // CEILING: the bounce wording is a grammar ("<trigger or cost> return <object> to <owner's hand>") that REFUSES what it cannot word truthfully, so real bounces are left without a sentence (owner 2026-12-01). Families: X-cost objects, "wording"
@@ -610,5 +651,192 @@ export function bounceRead(d: DeckCard): { bounce: BounceKind | null; refused: N
 
 /** The page record's compact form of a bounce. */
 export function bounceWire(b: BounceKind): BounceWire {
-  return { what: b.what, dest: b.dest, ...(b.may === true ? { may: true as const } : {}), ...(b.unless !== undefined ? { unless: b.unless } : {}), ...(b.over !== undefined ? { over: b.over, ...(b.overCost !== undefined ? { overCost: b.overCost } : {}) } : {}), ...(b.how !== undefined ? { how: b.how } : {}), ...(b.buyback !== undefined ? { buyback: b.buyback } : {}), ...(b.flashback !== undefined ? { flashback: b.flashback } : {}), who: b.who, scale: b.scale, ...(b.often !== undefined ? { often: b.often } : {}) };
+  return { what: b.what, dest: b.dest, ...(b.may === true ? { may: true as const } : {}), ...(b.unless !== undefined ? { unless: b.unless } : {}), ...(b.over !== undefined ? { over: b.over, ...(b.overCost !== undefined ? { overCost: b.overCost } : {}) } : {}), ...(b.how !== undefined ? { how: b.how } : {}), ...(b.buyback !== undefined ? { buyback: b.buyback } : {}), ...(b.flashback !== undefined ? { flashback: b.flashback } : {}), who: b.who, scale: b.scale, ...(b.often !== undefined ? { often: b.often } : {}), ...(b.fast === true ? { fast: true as const } : {}) };
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// PHASING (#1891, owner 2026-12-01). Start from the derived `phases-out` emits (the grammar census's CARRIER_VERBS); the WORDS are the printed sentence's, taken from the ability's own clause, and the duration is the
+// printed one: the sentence's own "until ..." or the reminder text that follows it (never a rule the card does not print). A card is phasing only when it phases out something that is not only yours (phasing out your
+// own permanents is protection, owner 2026-11-12) and NOTHING ELSE on it is removal: the partition bounce uses (`detectBuildRules` on the card with its phasing abilities taken out, plus the edict check).
+// Every refusal carries a census reason.
+// REFUSED REAL PHASING, OWNER DECISION PENDING (asked 2026-12-01; no CEILING marker is banked until the owner answers, the count is owner-controlled): six cards that phase out an opponent's permanents and that this reader cannot word truthfully
+// because the object points back at an earlier choice or a ban on phasing in carries the duration -- Disciple of Caelus Nin, Equipoise, Spectral Adversary, Teferi's Realm ("points-back"), The City on the Edge of Forever and The Pandorica ("lock").
+// Not refused for shape: Time and Tide (a reset that phases in as much as out), Divine Smite, Unite the Coalition, Teferi, Timeless Voyager and The Phasing of Zhalfir (removal as well, by the report's own rules), Ferris Wheel (an Attraction).
+
+/** WHY A PHASE-OUT CARRIER IS NOT PHASING, for the census. */
+export type NotPhasing = "self" | "own" | "attraction" | "other-removal" | "conditional" | "lock" | "instead" | "points-back" | "second-phase" | "phase-in" | "granted" | "static" | "kind"
+  | "no-clause" | "no-sentence" | "head" | "tail" | "wording";
+
+const PHASE_OUT = /\bphases? out\b/i;
+/** A sentence about phasing IN or about a ban on it (not "phased out this way", which is a count). */
+const LOCKISH = /\bphases? in\b|\bphased in\b|\b(?:can't|cannot|doesn't|don't)\b[^.]{0,40}\bphase\b/i;
+/** "If this spell was kicked, each creature target player controls phases out instead." (Galadriel's Dismissal). */
+const KICKED_INSTEAD = /^If this spell was kicked, ([^,.]{1,100}?) phases? out instead\.?$/;
+/** The printed duration of a phase-out, from the reminder text that follows the sentence: "... as though they don't exist until its controller's next turn." / "It phases in before its controller untaps during their next untap step." */
+const REMINDER_UNTIL = /as though (?:they|it) (?:don't|doesn't) exist (until [^.()]{1,60})\./i;
+/** "It phases in before its controller untaps during their next untap step." -> "before its controller untaps during their next untap step". Words, not a pattern: a class that contains a space, then a space, can backtrack on a run of them. */
+function phasesInBefore(rem: string): string | undefined {
+  const at = rem.search(/\bphases? in before\b/i);
+  if (at < 0) return undefined;
+  const from = rem.indexOf("before", at), end = rem.indexOf(".", from);
+  const words = rem.slice(from, end < 0 ? undefined : end).split(" ");
+  const u = words.findIndex((w) => w === "untaps" || w === "untap");
+  const ok = u >= 2 && u <= 8 && words.length === u + 6 && words[u + 1] === "during" && ["their", "your", "its"].includes(words[u + 2]!) && words[u + 3] === "next" && words[u + 4] === "untap" && words[u + 5] === "step";
+  return ok ? words.join(" ") : undefined;
+}
+const HOST_WORDS = /^(?:enchanted|equipped) \w{1,20}$/i;
+
+/** Where the sentence ends and its reminder begins: the first parenthesised text after the sentence, on the same printed line. Slices, no pattern over the pad. */
+function reminderAfter(oracle: string, sentence: string): string | undefined {
+  const at = oracle.indexOf(sentence);
+  if (at < 0) return undefined;
+  const from = at + sentence.length;
+  const eol = oracle.indexOf("\n", from);
+  const line = oracle.slice(from, eol < 0 ? oracle.length : eol);
+  const open = line.indexOf("(");
+  const close = open < 0 ? -1 : line.indexOf(")", open);
+  return open < 0 || close < 0 ? undefined : line.slice(open + 1, close);
+}
+
+/** One phasing ability's words, or the reason it is not worded. */
+function classifyPhasing(d: DeckCard, a: Ab, clause: string, segs: Seg[]): PhasingWire & { repeatable: boolean } | NotPhasing {
+  const card = d.card as { name: string; keywords?: string[]; oracleText?: string; manaCost?: string };
+  const ab = a as { kind?: string; gate?: unknown };
+  const name = card.name;
+  const oracle = (card.oracleText ?? "").replace(/’/g, "'");
+  // The clause without its reminder text: the sentences are the card's rules, not an explanation of them.
+  const sentences = SENTENCES(clause.replace(/’/g, "'").replace(/\([^()]{0,600}\)/g, " ").trim()).filter((x) => x.trim() !== "");
+  const outs = sentences.filter((x) => PHASE_OUT.test(x) && !/can't phase out/i.test(x));
+  if (outs.length === 0) return "no-sentence";
+  let kicked: RegExpExecArray | null = null;
+  if (outs.length === 2) kicked = KICKED_INSTEAD.exec(outs[1]!.trim());
+  if (outs.length > 2 || (outs.length === 2 && kicked === null)) return "second-phase";
+  const sentence = outs[0]!;
+  // WHOSE, from the printed subject of the sentence (the trigger and a leading condition off, then everything in front of "phases out"). Self and own are decided first: they are what the owner's rulings exclude.
+  let pre = sentence.trim().replace(LABEL_PREFIX, "");
+  const trig = BOUNCE_TRIGGER.exec(pre)?.[1];
+  if (trig !== undefined) pre = pre.slice(trig.length + 2);
+  const cond = /^if [^,{}]{1,100}, /i.exec(pre);
+  if (cond !== null) pre = pre.slice(cond[0].length);
+  let may = false;
+  if (/^you may /i.test(pre)) { may = true; pre = pre.slice(8); }
+  const m = PHASE_OUT.exec(pre);
+  if (m === null) return "head";
+  let subject = pre.slice(0, m.index).trim();
+  let tail = pre.slice(m.index + m[0].length).trim();
+  if (tail.endsWith(".")) tail = tail.slice(0, -1).trim();
+  if (subject === "") return "head";
+  const before = sentences.slice(0, sentences.indexOf(sentence));
+  // "Untap all creatures, then those creatures phase out" (Out of Time): the object is the one the sentence just printed.
+  const untapThen = /^untap ((?:all|each) [a-z ]{1,40}), then those [a-z ]{1,40}$/i.exec(subject);
+  if (untapThen !== null) subject = untapThen[1]!;
+  // "It phases out" after "Put a +1/+1 counter on target creature." (Slip Out the Back): the target the same clause printed, when it printed exactly one.
+  if (/^it$/i.test(subject)) {
+    const targets = before.map((x) => /\b(target [a-z']{1,20}(?: [a-z']{1,20}){0,3}?(?: (?:you don't control|an opponent controls))?)\.?$/i.exec(x.trim())).filter((x) => x !== null);
+    if (targets.length === 1 && !OWN_WORDS.test(targets[0]![1]!)) subject = targets[0]![1]!;
+  }
+  // "they control" after "Choose target opponent." (Teferi's Reproach): the player the card chose, as printed there.
+  const chose = /^Choose target (opponent|player)\.?$/i.exec((sentences[0] ?? "").trim());
+  if (chose !== null) subject = subject.replace(/\b(?:they|that player) controls?\b/i, `target ${chose[1]!.toLowerCase()} controls`);
+  // "this creature and that creature" (Dream Fighter): itself and the creature it blocks or is blocked by, said from the trigger printed in front.
+  let themselves = false;
+  if (/^this \w{1,20} and that \w{1,20}$/i.test(subject) && trig !== undefined && /blocks or becomes blocked by a creature$/i.test(trig)) { themselves = true; subject = "the creature it blocks or is blocked by"; }
+  if (subject.includes(name) || subject === name.split(",")[0] || /^(?:this \w{1,20}|~|he|she)$/i.test(subject)) return "self";
+  if (/^equipped \w{1,20}$/i.test(subject)) return "own";
+  const host = HOST_WORDS.test(subject);
+  const mine = OWN_WORDS.test(subject), theirs = THEIR_WORDS.test(subject);
+  if (mine && !theirs) return "own";
+  // A pronoun or "that/chosen" the sentence does not carry: yours when the earlier sentences or the trigger say "you control" and name no opponent, otherwise refused as pointing back.
+  const probe = (themselves ? "" : subject).replace(/\bX\b/g, "").replace(HOST_WORDS, "");
+  if (BOUNCE_DANGLING.test(probe)) return before.some((x) => OWN_WORDS.test(x)) && !before.some((x) => THEIR_WORDS.test(x)) || (trig !== undefined && OWN_WORDS.test(trig) && !THEIR_WORDS.test(trig)) ? "own" : "points-back";
+  const xOk = /\bX\b/.test(subject) && /\{X\}/.test(card.manaCost ?? "");
+  if (/[[\]]/.test(subject) || (/\bX\b/.test(subject) && !xOk) || /\bcards?\b|graveyard/i.test(subject)) return "wording";
+  // A phase-out that is mostly a phase-in (Time and Tide: "all phased-out creatures phase in and all creatures with phasing phase out") is a reset, not an aimed phase-out.
+  if (/\bphase in\b|\bphased-out\b/i.test(subject)) return "phase-in";
+  let what: string | undefined;
+  if (themselves) what = "itself and the creature it blocks or is blocked by";
+  else if (host) what = `the ${subject.toLowerCase()}`;
+  else what = plainObject(subject.charAt(0).toLowerCase() + subject.slice(1));
+  if (what === undefined) return "wording";
+  const who: PhasingWho = host ? "host" : mine ? "both" : theirs ? "theirs" : "anyone";
+  const scale: PhasingScale = /\b(?:all|each)\b/i.test(subject) ? "all" : COUNT_WORDS.test(subject) || (/^up to /i.test(subject) && !/^up to one\b/i.test(subject)) || / and target /i.test(subject) ? "several" : "one";
+  // THE REST OF THE CLAUSE: a restriction on when it can be used, a card that takes the phase-out back or adds a removal, a ban on phasing back in. Refused, or carried when it is one printed shape.
+  if (sentences.some((x) => /^Activate only\b/.test(x.trim()))) return "conditional";
+  const others = sentences.filter((x) => x !== sentence && x !== outs[1]);
+  const inst = others.find((x) => /\binstead\b/i.test(x));
+  if (inst !== undefined) return /\b(?:exile|destroy|sacrifice|damage|dies?)\b/i.test(inst) ? "other-removal" : "instead";
+  // A ban on phasing back in is a duration the plain sentence would drop (Teferi, Timeless Voyager's "they can't phase in", The City on the Edge of Forever's token): refused.
+  if (others.some((x) => LOCKISH.test(x))) return "lock";
+  // THE PRINTED DURATION, in the sentence: "until this enchantment leaves the battlefield". Anything else after the verb is not carried.
+  let dur: string | undefined;
+  if (tail !== "") {
+    if (/^until [^.;,]{1,80}$/i.test(tail) && !/\b(?:that|those|them|they|its|their|chosen|this way)\b/i.test(tail.replace(TRIGGER_SELF, "it"))) dur = tail.replace(TRIGGER_SELF, "it");
+    else return /^unless\b/i.test(tail) ? "conditional" : "tail";
+  }
+  const printedSentence = sentence.trim();
+  if (oracle.split('"').some((part, i) => i % 2 === 1 && part.includes(printedSentence))) return "granted";
+  if (ab.gate !== undefined) return "conditional";
+  if (ab.kind === "static") return "static";
+  if (ab.kind !== "on-cast" && ab.kind !== "activated" && ab.kind !== "triggered") return "kind";
+  const op = opening(d, a, sentence, clause, segs);
+  if (typeof op === "string") return op;
+  const { how, often, fast } = op;
+  // THE KICKED CAST: what it phases out instead, and the kicker's printed cost.
+  let kick: string | undefined, kickCost: string | undefined;
+  if (kicked !== null) {
+    kick = plainObject(kicked[1]!);
+    const line = /^Kicker ((?:\{[^{}]{1,8}\}){1,12})/m.exec(oracle);
+    if (kick === undefined || line === null || BOUNCE_DANGLING.test(kicked[1]!) || !(card.keywords ?? []).some((k) => k.toLowerCase() === "kicker")) return "wording";
+    kickCost = plainCost(line[1]!);
+  }
+  // THE PRINTED DURATION, in the reminder text after the sentence, when the sentence prints none. The sentence that ends the effect is the last phase-out sentence.
+  if (dur === undefined) {
+    const rem = reminderAfter(oracle, (kicked !== null ? outs[1]! : sentence).trim());
+    const until = rem === undefined ? null : REMINDER_UNTIL.exec(rem);
+    const back = rem === undefined || until !== null ? undefined : phasesInBefore(rem);
+    if (until !== null) dur = until[1]!;
+    else if (back !== undefined) dur = `phasing in ${back}`;
+  }
+  const keywordClauses = segs.filter((x) => x.kind === "keyword").map((x) => x.text.trim());
+  const buyback = printedAgain(d, ab.kind, keywordClauses, "buyback"), flashback = printedAgain(d, ab.kind, keywordClauses, "flashback");
+  if (buyback === "wording" || flashback === "wording") return "wording";
+  const repeatable = often === "each" || buyback !== undefined || flashback !== undefined;
+  return { what, ...(may ? { may: true as const } : {}), ...(dur !== undefined ? { dur } : {}), ...(kick !== undefined ? { kick, kickCost: kickCost! } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), ...(fast ? { fast: true as const } : {}), repeatable };
+}
+
+/** EVERY REASON A CARD'S PHASE-OUT CARRIERS WERE REFUSED, and the phasing they were not. The first worded phase-out is the card's line; a later repeatable one outranks a one-shot first (the page says the stronger). */
+export function phasingRead(d: DeckCard): { phasing: PhasingKind | null; refused: NotPhasing[] } {
+  const refused: NotPhasing[] = [];
+  const abilities = d.tags?.abilities ?? [];
+  const isCarrier = (a: Ab) => (a.emits ?? []).some((e) => e.verb === "phases-out");
+  const carriers = abilities.filter(isCarrier);
+  if (carriers.length === 0) return { phasing: null, refused };
+  // An Attraction is never in a Commander deck (owner ruling on Attractions).
+  if (/\bAttraction\b/.test((d.card as { typeLine?: string }).typeLine ?? "")) return { phasing: null, refused: ["attraction"] };
+  const c = d.card as { oracleText?: string; keywords?: string[]; typeLine?: string };
+  const segs = segment(c.oracleText ?? "", c.keywords ?? [], c.typeLine ?? "") as Seg[];
+  const byId = new Map(segs.map((x) => [x.id, x.text.trim()] as const));
+  let phasing: PhasingKind | null = null;
+  for (const a of carriers) {
+    const clause = clauseTextOf(a, byId);
+    if (clause === undefined) { refused.push("no-clause"); continue; }
+    const r = classifyPhasing(d, a, clause, segs);
+    if (typeof r === "string") { refused.push(r); continue; }
+    if (phasing === null || (!phasing.repeatable && r.repeatable)) phasing = { kind: "phasing", ...r };
+  }
+  // A card whose every carrier was refused as the card's own (self, own) has no opponent's permanent to partition.
+  const aimed = phasing !== null || refused.some((r) => r !== "self" && r !== "own" && r !== "no-clause");
+  if (!aimed) return { phasing, refused };
+  // THE CARD'S OTHER REMOVAL, by the report's own rules, on the card with every phasing ability taken out; a sacrifice by every player is still a sacrifice (Omen of Fire).
+  const edict = abilities.some((a) => !isCarrier(a) && ((a as { effect?: { kind?: string } }).effect?.kind === "forced-sacrifice" || (a.emits ?? []).some((e) => e.subject.self !== true && ((e.subject as { edict?: boolean; edictAll?: boolean }).edictAll === true || (e.subject as { edict?: boolean }).edict === true))));
+  if (edict) { refused.push("other-removal"); return { phasing: null, refused }; }
+  const rest = { ...d, tags: { ...d.tags!, abilities: abilities.filter((a) => !isCarrier(a)) } } as DeckCard;
+  for (const id of detectBuildRules([rest]).keys()) if (REMOVAL_RULES.has(id)) { if (!refused.includes("other-removal")) refused.push("other-removal"); return { phasing: null, refused }; }
+  return { phasing, refused };
+}
+
+/** The page record's compact form of a phasing. */
+export function phasingWire(p: PhasingKind): PhasingWire {
+  return { what: p.what, ...(p.may === true ? { may: true as const } : {}), ...(p.dur !== undefined ? { dur: p.dur } : {}), ...(p.kick !== undefined ? { kick: p.kick, ...(p.kickCost !== undefined ? { kickCost: p.kickCost } : {}) } : {}), ...(p.how !== undefined ? { how: p.how } : {}), ...(p.buyback !== undefined ? { buyback: p.buyback } : {}), ...(p.flashback !== undefined ? { flashback: p.flashback } : {}), who: p.who, scale: p.scale, ...(p.often !== undefined ? { often: p.often } : {}), ...(p.fast === true ? { fast: true as const } : {}) };
 }

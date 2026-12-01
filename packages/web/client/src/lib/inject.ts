@@ -23,7 +23,7 @@ import { cardImageUrl } from "../components/card-node.js";
 import { effectPhrase } from "@edh-seer/matcher/sentence";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
-import { bounceSentence, fogSentence, theftSentence, type BounceWire, type FogWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
+import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
@@ -277,6 +277,8 @@ export interface InjectableCard {
   fog?: FogWire;
   /** THE CARD'S ONLY REMOVAL IS A RETURN TO HAND (#1888): the words of the page's one bounce sentence. */
   bounce?: BounceWire;
+  /** THE CARD PHASES OUT A PERMANENT THAT IS NOT ONLY YOURS (#1891): the words of the page's one phasing sentence. */
+  phasing?: PhasingWire;
 }
 
 /** WHICH WAY A PARTNER GROUP RUNS. The three cases the copy already named -- "cause it", "feed it",
@@ -536,8 +538,10 @@ export function cardPageHtml(
   const fogLine = kind === "card" && card.fog ? `    <p>${esc(fogSentence(card.name, card.fog))}</p>\n` : "";
   // BOUNCE (#1888): one plain sentence after the fog line, from the record's `bounce`; not a job, so no link and no tally.
   const bounceLine = kind === "card" && card.bounce ? `    <p>${esc(bounceSentence(card.name, card.bounce))}</p>\n` : "";
-  const jobBlock = jobs.length > 0 || theftLine || fogLine || bounceLine
-    ? `    <h2>What it does in a deck</h2>\n${jobs.length > 0 ? `    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n` : ""}${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}${theftLine}${fogLine}${bounceLine}`
+  // PHASING (#1891): one plain sentence after the bounce line, from the record's `phasing`; not a job, so no link and no tally.
+  const phasingLine = kind === "card" && card.phasing ? `    <p>${esc(phasingSentence(card.name, card.phasing))}</p>\n` : "";
+  const jobBlock = jobs.length > 0 || theftLine || fogLine || bounceLine || phasingLine
+    ? `    <h2>What it does in a deck</h2>\n${jobs.length > 0 ? `    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n` : ""}${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}${theftLine}${fogLine}${bounceLine}${phasingLine}`
     : "";
   const partners = card.partners.length === 0
     ? jobBlock || "    <p>No connections specific enough to list.</p>"

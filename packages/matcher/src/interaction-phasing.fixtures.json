@@ -1,0 +1,8499 @@
+{
+ "Blink Dog": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Double strike"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Blink Dog",
+   "oracleText": "Double strike\nTeleport — {3}{W}: This creature phases out. (Treat it and anything attached to it as though they don't exist until your next turn.)",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Dog"
+  },
+  "tags": {
+   "_id": "6a897a1ef6eb344af187d9bd",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{3}{W}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}{W}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "double strike"
+    ],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "dog"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "02a7d95a-0a45-4aa3-b5b8-01c0b36462d8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "af76e366118bc420a980ba9170dba1843f6033ef2a2398adb538c9559f9db768"
+  }
+ },
+ "Brokers Confluence": {
+  "card": {
+   "colorIdentity": [
+    "G",
+    "U",
+    "W"
+   ],
+   "colors": [
+    "G",
+    "U",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{G}{W}{U}",
+   "manaValue": 5,
+   "name": "Brokers Confluence",
+   "oracleText": "Choose three. You may choose the same mode more than once.\n• Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)\n• Target creature phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\n• Counter target activated or triggered ability.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a51f6eb344af1938dd8",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "face-a-dilemma"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "verb": "proliferate"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "abilityKind": [
+         "activated",
+         "triggered"
+        ],
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "counter-spell"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "ability",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "G",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "U",
+     "W"
+    ],
+    "keywords": [
+     "proliferate"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "d9c6c9cc-2dbf-48ac-ad3a-c500e7074c62",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "faf9927d9909899fbd43df68a86fe5b120ec8a0d99f6ce0ac3b56ca1d95e80aa"
+  }
+ },
+ "Change of Plans": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Connive"
+   ],
+   "layout": "normal",
+   "manaCost": "{X}{1}{U}",
+   "manaValue": 2,
+   "name": "Change of Plans",
+   "oracleText": "Each of X target creatures you control connive. You may have any number of them phase out. (To have a creature connive, draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature. Treat phased-out permanents and anything attached to them as though they don't exist until their controller's next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193e4dc",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "draw"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "discard"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "connive"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "b2f43df5-ec64-4375-b67f-b198732ab0b1",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c283672596fc691579764642cf5d09a6df3ac51b4610c036b77eed8318535255"
+  }
+ },
+ "Clever Concealment": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Convoke"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{W}{W}",
+   "manaValue": 4,
+   "name": "Clever Concealment",
+   "oracleText": "Convoke (Your creatures can help cast this spell. Each creature you tap while casting this spell pays for {1} or one mana of that creature's color.)\nAny number of target nonland permanents you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f04a",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": "",
+      "scaling": "per-permanent",
+      "scalingSubject": {
+       "control": "you",
+       "notType": [
+        "land"
+       ],
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "convoke"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "42bb7ea9-f6e4-4551-8d93-3b1eae84b865",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "45b3eb6e6050b796eeb46c946a04acf85d109f2a4f2638b3f6815573395a7329"
+  }
+ },
+ "Crystal Golem": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}",
+   "manaValue": 4,
+   "name": "Crystal Golem",
+   "oracleText": "At the beginning of your end step, this creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Artifact Creature — Golem"
+  },
+  "tags": {
+   "_id": "6aa131c422a4c97a52ebda5a",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "golem"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "82246ef2-4267-4daf-9463-908c2e142e7d",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "daa013376ae1ddfd2fef7015d1a637acd97441a25f5e8b2cf9eede5a47cb1b16"
+  }
+ },
+ "Disciple of Caelus Nin": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}{W}",
+   "manaValue": 5,
+   "name": "Disciple of Caelus Nin",
+   "oracleText": "When this creature enters, starting with you, each player chooses up to five permanents they control. All permanents other than this creature that weren't chosen this way phase out.\nPermanents can't phase in.",
+   "power": "3",
+   "toughness": "4",
+   "typeLine": "Creature — Human Wizard"
+  },
+  "tags": {
+   "_id": "6aa1381c22a4c97a52eed234",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "selection": "all-but",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "selection": "all-but",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "human",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 20,
+   "oracleId": "2e5440ef-6887-4c79-98f5-49db82406d71",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "112629574f6dd1b6654cd982d8114e6196dc1dd37c7d89039b47d75554c9cd6c",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "phase in",
+     "verb": "cant"
+    }
+   ]
+  }
+ },
+ "Divine Smite": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Divine Smite",
+   "oracleText": "Target creature or planeswalker an opponent controls phases out. If that permanent is black, exile it instead. (If it phases out, treat it and anything attached to it as though they don't exist until its controller's next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec13c8",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": [
+        "creature",
+        "planeswalker"
+       ]
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": [
+        "creature",
+        "planeswalker"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "3b06b242-caed-4c8f-b5ab-30e86061286e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "9726a617e24f0c4c854217ed7f09e5e86e141e1da2702472d7e0e910d36d4c24"
+  }
+ },
+ "Dream Fighter": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Dream Fighter",
+   "oracleText": "Whenever this creature blocks or becomes blocked by a creature, this creature and that creature phase out. (While they're phased out, they're treated as though they don't exist. Each one phases in before its controller untaps during their next untap step.)",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Human Soldier"
+  },
+  "tags": {
+   "_id": "6aa131c222a4c97a52ebbaf6",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-turn",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "blocks"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "blocker": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      },
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "becomes-blocked"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-turn",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "blocks"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "blocker": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      },
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "becomes-blocked"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "human",
+     "soldier"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "ea8d1c55-e045-4a3f-92f0-4ecd86362b97",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1650ef0d174d5e4529523dcf93dc0ec2fbed49c93ad37e6a643c82eaeca42813"
+  }
+ },
+ "Equipoise": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Equipoise",
+   "oracleText": "At the beginning of your upkeep, for each land target player controls in excess of the number you control, choose a land that player controls, then the chosen permanents phase out. Repeat this process for artifacts and creatures. (While they're phased out, they're treated as though they don't exist. They phase in before that player untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment"
+  },
+  "tags": {
+   "_id": "6aa131c622a4c97a52ec00da",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "loop": "fixed",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "aab905ef-b945-4523-b26f-fb5e6932bb56",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1859fd76d422b2cb0287af99b7da46dafc385f0e2f5d4738d55e5bf7e64087d9"
+  }
+ },
+ "Ferris Wheel": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Ferris Wheel",
+   "oracleText": "Visit — Choose target creature that hasn't been phased out with this Attraction. That creature phases out until you roll a 3 or less while rolling to visit your Attractions.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Artifact — Attraction"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec0d1c",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "subtype": "attraction",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "static",
+     "repeats": "continuous",
+     "targets": [
+      {
+       "type": "creature",
+       "unread": true
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "attraction"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "9a41a4ad-944f-4326-b53b-1176f98bcce4",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "f976b914810657cb6bde0a43dbd568ea34bfab61ca2916e929956f01cf766d1f"
+  }
+ },
+ "Frenetic Efreet": {
+  "card": {
+   "colorIdentity": [
+    "R",
+    "U"
+   ],
+   "colors": [
+    "R",
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}{R}",
+   "manaValue": 3,
+   "name": "Frenetic Efreet",
+   "oracleText": "Flying\n{0}: Flip a coin. If you win the flip, this creature phases out. If you lose the flip, sacrifice this creature. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "2",
+   "toughness": "1",
+   "typeLine": "Creature — Efreet"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af193619c",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{0}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "flip-coin"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{0}"
+     },
+     "repeats": "repeatable"
+    },
+    {
+     "clause": 2,
+     "cost": "{0}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "you win the flip"
+     },
+     "kind": "activated",
+     "onFlip": "win",
+     "payment": {
+      "mana": "{0}"
+     },
+     "repeats": "repeatable"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{0}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "you lose the flip"
+     },
+     "kind": "activated",
+     "onFlip": "lose",
+     "payment": {
+      "mana": "{0}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "efreet"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "c21d3360-8be0-477e-a592-7e64a76570d3",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "6e6b4533b6d6d67fcfad657f00f68a744d8e5229d1bd3ffcc59f8171b9c7ac1a"
+  }
+ },
+ "Galadriel's Dismissal": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Kicker"
+   ],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Galadriel's Dismissal",
+   "oracleText": "Kicker {2}{W} (You may pay an additional {2}{W} as you cast this spell.)\nTarget creature phases out. If this spell was kicked, each creature target player controls phases out instead. (Treat phased-out creatures and anything attached to them as though they don't exist until their controller's next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af1943c5a",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "each",
+       "targetPlayer": true,
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "targetPlayer": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "kicker"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "e46d0b57-5eec-4ab6-b9a7-a5c5cc01cc34",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "6e0d9e29734826c9339603150a7ae596fe2acce0b91c94997417dd7a2d0d119d"
+  }
+ },
+ "Gallifrey Falls // No More": {
+  "card": {
+   "colorIdentity": [
+    "R",
+    "W"
+   ],
+   "colors": [
+    "R",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "colors": [],
+     "manaCost": "{4}{R}{R}",
+     "name": "Gallifrey Falls",
+     "oracleText": "Gallifrey Falls deals 4 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.\nFuse (You may cast one or both halves of this card from your hand.)",
+     "typeLine": "Instant"
+    },
+    {
+     "colors": [],
+     "manaCost": "{2}{W}",
+     "name": "No More",
+     "oracleText": "Any number of target creatures you control phase out.\nFuse (You may cast one or both halves of this card from your hand.)",
+     "typeLine": "Instant"
+    }
+   ],
+   "gameChanger": false,
+   "keywords": [
+    "Fuse"
+   ],
+   "layout": "split",
+   "manaCost": "{4}{R}{R} // {2}{W}",
+   "manaValue": 9,
+   "name": "Gallifrey Falls // No More",
+   "oracleText": "Gallifrey Falls deals 4 damage to each creature. If a creature dealt damage this way would die this turn, exile it instead.\nFuse (You may cast one or both halves of this card from your hand.)\n//\nAny number of target creatures you control phase out.\nFuse (You may cast one or both halves of this card from your hand.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant // Instant"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af19369b4",
+   "abilities": [
+    {
+     "amount": "4",
+     "clause": 1,
+     "count": {
+      "ceiling": 4,
+      "floor": 4
+     },
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "scope": "each",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "non-combat-damage"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "",
+      "scaling": "per-creature",
+      "scalingSubject": {
+       "control": "you",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "face": 1,
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 9,
+    "colors": [
+     "R",
+     "W"
+    ],
+    "faces": [
+     {
+      "subtypes": [],
+      "types": [
+       "instant"
+      ]
+     },
+     {
+      "subtypes": [],
+      "types": [
+       "instant"
+      ]
+     }
+    ],
+    "identity": [
+     "R",
+     "W"
+    ],
+    "keywords": [
+     "fuse"
+    ],
+    "layout": "split",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "d4424585-9564-4ec2-8267-3f5438e1f29e",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c7013a9576a633314bbe4e887f66af20d9b5933e0e6d65d88865ac8a2229b706"
+  }
+ },
+ "Guardian of Faith": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Vigilance",
+    "Flash"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{W}{W}",
+   "manaValue": 3,
+   "name": "Guardian of Faith",
+   "oracleText": "Flash\nVigilance\nWhen this creature enters, any number of other target creatures you control phase out. (Treat them and anything attached to them as though they don't exist until their controller's next turn.)",
+   "power": "3",
+   "toughness": "2",
+   "typeLine": "Creature — Spirit Knight"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1937650",
+   "abilities": [
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "",
+      "scaling": "per-creature",
+      "scalingSubject": {
+       "control": "you",
+       "other": true,
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "vigilance",
+     "flash"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "spirit",
+     "knight"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "8e04a5e0-e22c-430b-a39a-c9f38e16ea86",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "5304f2bb2b5d5fcd8e2f70a2e4346313c6ced96a4eca49a843ff941c6bf48bd8"
+  }
+ },
+ "Haystack": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Haystack",
+   "oracleText": "{2}, {T}: Target creature you control phases out. (Treat it and anything attached to it as though they don't exist until your next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a897a1ef6eb344af187d9c5",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{2}, {T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "d64d69bd-1815-4647-90bc-767fad5c7da7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "87f73b384c7eaa27f4c2c9147720234fc2b7213b676101c8aa7516cd61265b09"
+  }
+ },
+ "Hostile Hostel // Creeping Inn": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "artCrop": "https://cards.scryfall.io/art_crop/front/a/c/ac83c27f-55d6-4e5a-93a4-febb0c183289.jpg?1783925549",
+     "colors": [],
+     "manaCost": "",
+     "name": "Hostile Hostel",
+     "oracleText": "{T}: Add {C}.\n{1}, {T}, Sacrifice a creature: Put a soul counter on this land. Then if there are three or more soul counters on it, remove those counters, transform it, then untap it. Activate only as a sorcery.",
+     "typeLine": "Land"
+    },
+    {
+     "artCrop": "https://cards.scryfall.io/art_crop/back/a/c/ac83c27f-55d6-4e5a-93a4-febb0c183289.jpg?1783925549",
+     "colorIndicator": [
+      "B"
+     ],
+     "colors": [
+      "B"
+     ],
+     "manaCost": "",
+     "name": "Creeping Inn",
+     "oracleText": "Whenever this creature attacks, you may exile a creature card from your graveyard. If you do, each opponent loses X life and you gain X life, where X is the number of creature cards exiled with this creature.\n{4}: This creature phases out.",
+     "power": "3",
+     "toughness": "7",
+     "typeLine": "Artifact Creature — Horror Construct"
+    }
+   ],
+   "gameChanger": false,
+   "keywords": [
+    "Transform"
+   ],
+   "layout": "transform",
+   "manaValue": 0,
+   "name": "Hostile Hostel // Creeping Inn",
+   "oracleText": "{T}: Add {C}.\n{1}, {T}, Sacrifice a creature: Put a soul counter on this land. Then if there are three or more soul counters on it, remove those counters, transform it, then untap it. Activate only as a sorcery.\n//\nWhenever this creature attacks, you may exile a creature card from your graveyard. If you do, each opponent loses X life and you gain X life, where X is the number of creature cards exiled with this creature.\n{4}: This creature phases out.",
+   "power": null,
+   "producedMana": [
+    "C"
+   ],
+   "toughness": null,
+   "typeLine": "Land // Artifact Creature — Horror Construct"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f262",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{1}, {T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{1}, {T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "counter": "soul",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "soul",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "all",
+     "clause": 2,
+     "cost": "{1}, {T}, Sacrifice a creature",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "soul",
+        "token": null
+       },
+       "verb": "counter-removed"
+      }
+     ],
+     "gate": {
+      "counter": "soul",
+      "kind": "counter",
+      "need": 3,
+      "text": "there are three or more soul counters on it"
+     },
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 2,
+     "cost": "{1}, {T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "transform"
+      }
+     ],
+     "gate": {
+      "counter": "soul",
+      "kind": "counter",
+      "need": 3,
+      "text": "there are three or more soul counters on it"
+     },
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{1}, {T}, Sacrifice a creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "gate": {
+      "counter": "soul",
+      "kind": "counter",
+      "need": 3,
+      "text": "there are three or more soul counters on it"
+     },
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "graveyard",
+        "owner": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exiled"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "graveyard",
+        "token": null,
+        "type": "creature",
+        "zone": "graveyard"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "amount": "X",
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": "mana"
+     },
+     "effect": {
+      "kind": "player-life-loss",
+      "scaling": "per-creature",
+      "subject": {
+       "control": "opp",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "each",
+        "token": null
+       },
+       "verb": "lose-life"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "amount": "the number of creature cards exiled with this creature",
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "lifegain",
+      "scaling": "per-creature",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "gain-life"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "drain",
+      "subject": {
+       "control": "opp",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "cost": "{4}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "face": 1,
+     "kind": "activated",
+     "payment": {
+      "mana": "{4}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [
+     "B"
+    ],
+    "faces": [
+     {
+      "subtypes": [],
+      "types": [
+       "land"
+      ]
+     }
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [
+     "transform"
+    ],
+    "layout": "transform",
+    "power": null,
+    "subtypes": [
+     "horror",
+     "construct"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "land",
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 1,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "1b340f71-502f-48e9-85ed-9af62f356115",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "645e04190acbf802c7899fdc17d61dc955d9bc3d8b355ffd438e83ef9882a153"
+  }
+ },
+ "Kaito Shizuki": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Kaito Shizuki Emblem",
+     "printingId": "df296190-e51b-44a7-ae83-279fee3151a5",
+     "typeLine": "Emblem"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Kaito Shizuki",
+     "printingId": "b189f965-d66d-4b35-b42f-933bdea62562",
+     "typeLine": "Legendary Planeswalker — Kaito"
+    },
+    {
+     "component": "token",
+     "name": "Ninja",
+     "printingId": "14eb629e-f09f-4deb-b434-7615a3010a4d",
+     "typeLine": "Token Creature — Ninja"
+    }
+   ],
+   "colorIdentity": [
+    "B",
+    "U"
+   ],
+   "colors": [
+    "B",
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "3",
+   "manaCost": "{1}{U}{B}",
+   "manaValue": 3,
+   "name": "Kaito Shizuki",
+   "oracleText": "At the beginning of your end step, if Kaito entered this turn, he phases out.\n+1: Draw a card. Then discard a card unless you attacked this turn.\n−2: Create a 1/1 blue Ninja creature token with \"This token can't be blocked.\"\n−7: You get an emblem with \"Whenever a creature you control deals combat damage to a player, search your library for a blue or black creature card, put it onto the battlefield, then shuffle.\"",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Kaito"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af19421d6",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "+1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "+1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "discard"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "cost": "−2",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "colors": [
+        "U"
+       ],
+       "control": "you",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "subtype": "ninja",
+       "token": true,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "ninja",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "ninja",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-2"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 4,
+     "cost": "−7",
+     "effect": {
+      "kind": "emblem",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-7"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "B",
+     "U"
+    ],
+    "identity": [
+     "B",
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "kaito"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ba48e067-f4d9-45b2-ade1-71cf8cda418c",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "84e31c7cfffb9e51e3bfa27233059c5d5f2c751722640cd8425fab60f14cb023",
+   "unknownTriggers": [
+    "if:end-step"
+   ]
+  }
+ },
+ "King of the Oathbreakers": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "King of the Oathbreakers",
+     "printingId": "7bb35e78-97cc-4300-9da9-797eeef9491e",
+     "typeLine": "Legendary Creature — Spirit Noble"
+    },
+    {
+     "component": "token",
+     "name": "Spirit",
+     "printingId": "b53ee2f0-afbd-491f-b3b8-c9997f175199",
+     "typeLine": "Token Creature — Spirit"
+    }
+   ],
+   "colorIdentity": [
+    "B",
+    "W"
+   ],
+   "colors": [
+    "B",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{W}{B}",
+   "manaValue": 4,
+   "name": "King of the Oathbreakers",
+   "oracleText": "Flying\nWhenever King of the Oathbreakers or another Spirit you control becomes the target of a spell, it phases out. (Treat it and anything attached to it as though they don't exist until your next turn.)\nWhenever King of the Oathbreakers or another Spirit you control phases in, create a tapped 1/1 white Spirit creature token with flying.",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Legendary Creature — Spirit Noble"
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af19431b6",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "ref": "trigger",
+        "subtype": "spirit",
+        "token": null
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "colors": [
+        "W"
+       ],
+       "control": "you",
+       "keyword": [
+        "flying"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "subtype": "spirit",
+       "tapped": true,
+       "token": true,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "colors": [
+         "W"
+        ],
+        "control": "you",
+        "keyword": [
+         "flying"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "spirit",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "colors": [
+         "W"
+        ],
+        "control": "you",
+        "keyword": [
+         "flying"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "spirit",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "triggered"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "B",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "W"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "spirit",
+     "noble"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "legendary",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "3ee451e7-2b2f-4ce7-af96-540bba555c60",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "d47b8259f2168f6205735ee5c0947d323d2d30f3134a70cae98230854a7c5c7b",
+   "unknownTriggers": [
+    "becomes-target",
+    "phases-in"
+   ]
+  }
+ },
+ "March of Swirling Mist": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{X}{U}",
+   "manaValue": 1,
+   "name": "March of Swirling Mist",
+   "oracleText": "As an additional cost to cast this spell, you may exile any number of blue cards from your hand. This spell costs {2} less to cast for each card exiled this way.\nUp to X target creatures phase out. (While they're phased out, they're treated as though they don't exist. Each one phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222be3",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "fromZone": "hand",
+        "token": null
+       },
+       "verb": "exiled"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "-2 for each card exiled this way",
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": "cost-reduction",
+      "subject": {
+       "control": "any",
+       "self": true,
+       "token": null,
+       "type": "spell"
+      }
+     },
+     "kind": "on-cast",
+     "reduces": {
+      "mana": "{2}",
+      "self": true
+     },
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "debc69ea-372a-4720-838a-16856cd50b07",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "7573540b88a32b1c24f075b0770f9ed0cf2cc1213e6f4c8ef78436367aa75281"
+  }
+ },
+ "Mist Dragon": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}{U}{U}",
+   "manaValue": 6,
+   "name": "Mist Dragon",
+   "oracleText": "{0}: This creature gains flying. (This effect lasts indefinitely.)\n{0}: This creature loses flying. (This effect lasts indefinitely.)\n{3}{U}{U}: This creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "4",
+   "toughness": "4",
+   "typeLine": "Creature — Dragon"
+  },
+  "tags": {
+   "_id": "6aa131c722a4c97a52ec0726",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{0}",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "flying"
+     ],
+     "grantsSelf": true,
+     "kind": "activated",
+     "payment": {
+      "mana": "{0}"
+     },
+     "repeats": "repeatable"
+    },
+    {
+     "clause": 3,
+     "cost": "{3}{U}{U}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}{U}{U}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "4",
+    "subtypes": [
+     "dragon"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "448f5c55-7334-4fa4-9d90-0e57bae19444",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "2512b647802379127720c21a039df9b58c83eb5970f5ad1e9667b5b454ec130a",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "flying",
+     "verb": "cant"
+    }
+   ]
+  }
+ },
+ "Oubliette": {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{B}{B}",
+   "manaValue": 3,
+   "name": "Oubliette",
+   "oracleText": "When this enchantment enters, target creature phases out until this enchantment leaves the battlefield. Tap that creature as it phases in this way. (Auras and Equipment phase out with it. While permanents are phased out, they're treated as though they don't exist.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12225e7",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "taps"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "enchantment"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "c753e9e3-9374-4e3c-8622-94576a8c1da3",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c49672e39c93122b400c7681e37e5d637cddcfa20c552121b3bc4bda9bb56f71"
+  }
+ },
+ "Out of Time": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Vanishing"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{W}{W}",
+   "manaValue": 3,
+   "name": "Out of Time",
+   "oracleText": "When this enchantment enters, untap all creatures, then those creatures phase out until this enchantment leaves the battlefield. Put a time counter on this enchantment for each creature that phased out this way.\nVanishing (At the beginning of your upkeep, remove a time counter from this enchantment. When the last is removed, sacrifice it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment"
+  },
+  "tags": {
+   "_id": "6a932a50f6eb344af1937e70",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "enchantment"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "enchantment"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "1 for each creature that phased out this way",
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "scaling": "per-creature",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "time",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "enchantment"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "vanishing"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "8491de1e-dc37-4a89-b4f7-56a2c668f0fc",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "781a50093c28c6303cb0ba8a15c822cf13ec16b284de3d60c6550932ff2d281a"
+  }
+ },
+ "Perch Protection": {
+  "card": {
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Bird",
+     "printingId": "2a3d4bf9-2107-4686-8df5-cd7c934d0691",
+     "typeLine": "Token Creature — Bird"
+    }
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Gift"
+   ],
+   "layout": "normal",
+   "manaCost": "{4}{W}{W}",
+   "manaValue": 6,
+   "name": "Perch Protection",
+   "oracleText": "Gift an extra turn (You may promise an opponent a gift as you cast this spell. If you do, they take an extra turn after this one.)\nCreate four 2/2 blue Bird creature tokens with flying. If the gift was promised, all permanents you control phase out, and until your next turn, your life total can't change and you gain protection from everything.\nExile Perch Protection.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af12239fe",
+   "abilities": [
+    {
+     "amount": "4",
+     "clause": 2,
+     "count": {
+      "ceiling": 4,
+      "floor": 4
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "colors": [
+        "U"
+       ],
+       "control": "you",
+       "keyword": [
+        "flying"
+       ],
+       "scope": "all",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "subtype": "bird",
+       "token": true,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "keyword": [
+         "flying"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ],
+        "subtype": "bird",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "create-token"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "colors": [
+         "U"
+        ],
+        "control": "you",
+        "keyword": [
+         "flying"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ],
+        "subtype": "bird",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "permanent"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "the gift was promised"
+     },
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "gate": {
+      "kind": "unknown",
+      "text": "the gift was promised"
+     },
+     "grants": [
+      "protection"
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "stack",
+        "self": true,
+        "token": null
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "stack",
+        "self": true,
+        "token": null
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "gift"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "295fe873-ecb5-4d5e-a73c-3af6c478afc5",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "a2c188386921bd09856da0838edd922e7f530b7785c1b624a86a94ac0f45ac84",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "your life total can't change",
+     "verb": "cant"
+    }
+   ]
+  }
+ },
+ "Rainbow Efreet": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "manaValue": 4,
+   "name": "Rainbow Efreet",
+   "oracleText": "Flying\n{U}{U}: This creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "3",
+   "toughness": "1",
+   "typeLine": "Creature — Efreet"
+  },
+  "tags": {
+   "_id": "6aa131ca22a4c97a52ec4734",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{U}{U}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{U}{U}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "efreet"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "7c158405-d3ef-4c10-a504-7b061ef71a74",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "973cf5b17575be1a2130a08cee1fd7de83be85f3b241a991a40779ea3958d06e"
+  }
+ },
+ "Reality Ripple": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Reality Ripple",
+   "oracleText": "Target artifact, creature, or land phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935afc",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "land"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "creature",
+        "land"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "504d5c29-7c37-4c31-8549-2a49eeef74c8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c7e0583eb7926549e328220ada06bd70d6dc3c78aa6f68a9d0efedf5f92719d9"
+  }
+ },
+ "Renegade Silent": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Goad"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "manaValue": 4,
+   "name": "Renegade Silent",
+   "oracleText": "At the beginning of your end step, goad up to one target creature you don't control and put a +1/+1 counter on this creature. This creature phases out. (Treat it and anything attached to it as though they don't exist until your next turn.)",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Creature — Alien Horror"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af1939b68",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "goad"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "+1/+1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "goad"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "alien",
+     "horror"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "6b5565a2-be5c-46b1-99df-8094e77446cc",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "6329f90e16f75ac0391dbb21de2f88d2676db2b63822894eaa898a7c7c443843"
+  }
+ },
+ "Ripples of Potential": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Ripples of Potential",
+   "oracleText": "Proliferate, then choose any number of permanents you control that had a counter put on them this way. Those permanents phase out. (To proliferate, choose any number of permanents and/or players, then give each another counter of each kind already there. Treat phased-out permanents and anything attached to them as though they don't exist until their controller's next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12222fb",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "token": null
+       },
+       "verb": "proliferate"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "permanent"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "selection": "counted",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "proliferate"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "45bcebd0-5e93-4433-b92f-b4c161d04bd6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4b82bcf2e9aa5edcfde394319cf3e6a316436c57263b2c7d91936c7c86bb0e66"
+  }
+ },
+ "Robe of Stars": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Equip"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{W}",
+   "manaValue": 2,
+   "name": "Robe of Stars",
+   "oracleText": "Equipped creature gets +0/+3.\nAstral Projection — {1}{W}: Equipped creature phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\nEquip {1}",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Artifact — Equipment"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221cf2",
+   "abilities": [
+    {
+     "amount": "+0/+3",
+     "clause": 1,
+     "effect": {
+      "kind": "pump"
+     },
+     "host": true,
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "clause": 2,
+     "cost": "{1}{W}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}{W}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "equip"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "equipment"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "416f49e2-feb1-43e7-befc-b0e02181b202",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "3a1956148c779eaa3e9ce929b6f45f1cc510622d8a19fb243c9ec1e1ac77646b"
+  }
+ },
+ "Sapphire Charm": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Sapphire Charm",
+   "oracleText": "Choose one —\n• Target player draws a card at the beginning of the next turn's upkeep.\n• Target creature gains flying until end of turn.\n• Target creature an opponent controls phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193dba0",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "face-a-dilemma"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "flying"
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "2ea2bf6c-a427-4d0c-b447-159959327697",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "0b878e686226829cb6f1a97c97afdf82ea20e5bc0def3ef49df50ee217ea0e7c"
+  }
+ },
+ "Shimmering Efreet": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Phasing"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Shimmering Efreet",
+   "oracleText": "Flying\nPhasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)\nWhenever this creature phases in, target creature phases out. (It phases in before its controller untaps during their next untap step.)",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Efreet"
+  },
+  "tags": {
+   "_id": "6aa131ca22a4c97a52ec4c48",
+   "abilities": [
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying",
+     "phasing"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "efreet"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "34f52d00-301d-4065-a86b-8393b4c6e99d",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "c0aac7d990ace968e3ccfa205e6973a08e425047548c3e5ab9952d86279e8482",
+   "unknownTriggers": [
+    "phases-in"
+   ]
+  }
+ },
+ "Slip Out the Back": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Slip Out the Back",
+   "oracleText": "Put a +1/+1 counter on target creature. It phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223fee",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "counter": "+1/+1",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "82506e51-3fe1-446f-83c9-69e67583cefc",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4eab3512e909e7e93fd3284194a52786ceb07e8c501449a00d2126fb2b78ff2f"
+  }
+ },
+ "Spectral Adversary": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Flash"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Spectral Adversary",
+   "oracleText": "Flash\nFlying\nWhen this creature enters, you may pay {1}{U} any number of times. When you pay this cost one or more times, put that many +1/+1 counters on this creature, then up to that many other target artifacts, creatures, and/or enchantments phase out.",
+   "power": "2",
+   "toughness": "1",
+   "typeLine": "Creature — Spirit"
+  },
+  "tags": {
+   "_id": "6a932a54f6eb344af193d058",
+   "abilities": [
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "that many",
+     "clause": 4,
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "+1/+1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "creature",
+        "enchantment"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "creature",
+        "enchantment"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying",
+     "flash"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "spirit"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 15,
+   "oracleId": "0de4171e-5908-408e-9852-25f148d0fb47",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "b76172f2b9f23829bcb8b3ff08c8660a0535c3416fab0f2c4b74d0eda0915e54",
+   "unknownTriggers": [
+    "other"
+   ]
+  }
+ },
+ "Talon Gates of Madara": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Talon Gates of Madara",
+   "oracleText": "When this land enters, up to one target creature phases out.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.\n{4}: Put this card from your hand onto the battlefield.",
+   "power": null,
+   "producedMana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "toughness": null,
+   "typeLine": "Land — Gate"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122259b",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "land"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "cost": "{1}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "cost": "{4}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "fromZone": "hand",
+        "self": true,
+        "token": null
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{4}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "gate"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "land"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 1,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    },
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": "any",
+     "colourless": 0,
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 1,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 0,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "8c45bf9d-a017-43bf-9e32-67810a8a217b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4d6f6c4a5f2a10b4350b4dab503d4584228637d096a00925b7bad1d7a9818380"
+  }
+ },
+ "Taniwha": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Trample",
+    "Phasing"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}{U}",
+   "manaValue": 5,
+   "name": "Taniwha",
+   "oracleText": "Trample\nPhasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)\nAt the beginning of your upkeep, all lands you control phase out. (They phase in before you untap during your next untap step.)",
+   "power": "7",
+   "toughness": "7",
+   "typeLine": "Legendary Creature — Serpent"
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193d390",
+   "abilities": [
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "trample",
+     "phasing"
+    ],
+    "layout": "normal",
+    "power": "7",
+    "subtypes": [
+     "serpent"
+    ],
+    "token": false,
+    "toughness": "7",
+    "types": [
+     "legendary",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "371c993a-69b8-4a51-af89-982b79940b2d",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "85e4dde8b0f7bda5454e40bee1e0397b69b3045df9189856878ef3336bd06c1b"
+  }
+ },
+ "Teferi's Honor Guard": {
+  "card": {
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flanking"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Teferi's Honor Guard",
+   "oracleText": "Flanking (Whenever a creature without flanking blocks this creature, the blocking creature gets -1/-1 until end of turn.)\n{U}{U}: This creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Human Knight"
+  },
+  "tags": {
+   "_id": "6aa131c522a4c97a52ebe846",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{U}{U}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{U}{U}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "keywords": [
+     "flanking"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "human",
+     "knight"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "8a3a8a02-b7da-4648-a772-c9efb7c332da",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "6d36bef88a9fa9597993e0861ed180950013e522073031d1e4c7211fa7694ccb"
+  }
+ },
+ "Teferi's Protection": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": true,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Teferi's Protection",
+   "oracleText": "Until your next turn, your life total can't change and you gain protection from everything. All permanents you control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before you untap during your untap step.)\nExile Teferi's Protection.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af194429a",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "protection"
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "permanent"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "stack",
+        "self": true,
+        "token": null
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "stack",
+        "self": true,
+        "token": null
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "be94126d84496b032ac8d33d081a448c739c6ddb4b5a995f0b904bbc11522508",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "your life total can't change",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Teferi's Realm": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{U}{U}",
+   "manaValue": 3,
+   "name": "Teferi's Realm",
+   "oracleText": "At the beginning of each player's upkeep, that player chooses artifact, creature, land, or non-Aura enchantment. All nontoken permanents of that type phase out. (While they're phased out, they're treated as though they don't exist. Each one phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "World Enchantment"
+  },
+  "tags": {
+   "_id": "6aa131c522a4c97a52ebe6e2",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "chosenKind": "card-type",
+       "chosenType": true,
+       "control": "any",
+       "scope": "all",
+       "token": false,
+       "type": "permanent"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "chosenKind": "card-type",
+        "chosenType": true,
+        "control": "any",
+        "scope": "all",
+        "token": false,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-turn",
+     "trigger": {
+      "subject": {
+       "control": "any",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "world",
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "9851d934-2e07-49c8-b08b-15f96d0f3f0c",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "01b374e570969d2f2ee1de169ab4f6e708433ad678fff954def1f576d83d4481"
+  }
+ },
+ "Teferi's Reproach": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "Teferi's Reproach",
+   "oracleText": "Choose target opponent. Until that player's next turn, they gain protection from everything and their life total can't change. All nonland permanents they control phase out. (While they're phased out, they're treated as though they don't exist. They phase in before that player untaps during their next untap step.)\nExile Teferi's Reproach.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6ab95537b245637cc06f402b",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "opp",
+       "notType": [
+        "land"
+       ],
+       "scope": "all",
+       "targetPlayer": true,
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "notType": [
+         "land"
+        ],
+        "scope": "all",
+        "targetPlayer": true,
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "opp",
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "stack",
+        "self": true,
+        "token": null
+       },
+       "verb": "exiled"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 22,
+   "oracleId": "9381b4a5-a8e0-412d-bc7f-ae15afa0f135",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "39f1aa65196d024a7f15fcfd5dfd672456c26deebe9b2eca1b950e8b2d9ca419",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "target opponent gains protection from everything until that player's next turn",
+     "verb": "other"
+    },
+    {
+     "clause": 1,
+     "object": "target opponent's life total can't change until that player's next turn",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Teferi's Veil": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Teferi's Veil",
+   "oracleText": "Whenever a creature you control attacks, it phases out at end of combat. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment"
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af19430f6",
+   "abilities": [
+    {
+     "amount": "a",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "ref": "trigger",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "attacks"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "c6db2ea4-954c-443b-9603-c41596555c31",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "cdba4495f18f37a918cd6c7f6b4a62a53a9c4c1c2825edc7104b2bce43a553db"
+  }
+ },
+ "Teferi, Master of Time": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "3",
+   "manaCost": "{2}{U}{U}",
+   "manaValue": 4,
+   "name": "Teferi, Master of Time",
+   "oracleText": "You may activate loyalty abilities of Teferi on any player's turn any time you could cast an instant.\n+1: Draw a card, then discard a card.\n−3: Target creature you don't control phases out. (Treat it and anything attached to it as though they don't exist until its controller's next turn.)\n−10: Take two extra turns after this one.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Teferi"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223852",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "extra-loyalty",
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      }
+     },
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "+1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "+1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "discard"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 3,
+     "cost": "−3",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-3"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "2",
+     "clause": 4,
+     "cost": "−10",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "extra-turn",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-10"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "teferi"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 18,
+   "oracleId": "e802fb53-7cf5-46bc-8a0b-f99cf5c20f74",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "ba5d5d09f73a89c4dd12610b17459140fdccf50dff9d510b101a430af8bb9a0a",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Teferi, Timeless Voyager": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Teferi's Wavecaster",
+     "printingId": "d67e4c42-a44f-456b-87e7-21ca56dc4630",
+     "typeLine": "Creature — Merfolk Wizard"
+    }
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "4",
+   "manaCost": "{4}{U}{U}",
+   "manaValue": 6,
+   "name": "Teferi, Timeless Voyager",
+   "oracleText": "+1: Draw a card.\n−3: Put target creature on top of its owner's library.\n−8: Each creature target opponent controls phases out. Until the end of your next turn, they can't phase in. (Treat them and anything attached to them as though they don't exist.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Teferi"
+  },
+  "tags": {
+   "_id": "6aa131c422a4c97a52ebdc92",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "+1",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "−3",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "tuck": true,
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-3"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": "−8",
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "opp",
+       "scope": "each",
+       "targetPlayer": true,
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "each",
+        "targetPlayer": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-8"
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "teferi"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "7240037f-ddea-425e-9824-866e2bb0dc84",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "020c84e620535233b03785d43ce66398dee19b70c625375fd04862fc671261c2",
+   "unclaimed": [
+    {
+     "clause": 3,
+     "object": "phase in",
+     "verb": "cant"
+    }
+   ]
+  }
+ },
+ "Temporal Firestorm": {
+  "card": {
+   "colorIdentity": [
+    "R",
+    "U",
+    "W"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Kicker"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{R}{R}",
+   "manaValue": 5,
+   "name": "Temporal Firestorm",
+   "oracleText": "Kicker {1}{W} and/or {1}{U} (You may pay an additional {1}{W} and/or {1}{U} as you cast this spell.)\nChoose up to X creatures and/or planeswalkers you control, where X is the number of times this spell was kicked. Those permanents phase out.\nTemporal Firestorm deals 5 damage to each creature and each planeswalker.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": "6aa131c322a4c97a52ebd10a",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "you",
+       "scope": "all",
+       "selection": "counted",
+       "token": null,
+       "type": [
+        "creature",
+        "planeswalker"
+       ]
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "all",
+        "selection": "counted",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "5",
+     "clause": 3,
+     "count": {
+      "ceiling": 5,
+      "floor": 5
+     },
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "scope": "each",
+       "token": null,
+       "type": [
+        "creature",
+        "planeswalker"
+       ]
+      }
+     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null,
+        "type": [
+         "creature",
+         "planeswalker"
+        ]
+       },
+       "verb": "non-combat-damage"
+      },
+      {
+       "conditional": true,
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R",
+     "U",
+     "W"
+    ],
+    "keywords": [
+     "kicker"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "a0f25ffa-0e53-4e38-8001-d595fd2c2045",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "37602b84a63cc7c56252884805eec6de3c70d246e913bad44569b96bf7ab02e0"
+  }
+ },
+ "The City on the Edge of Forever": {
+  "card": {
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Human",
+     "printingId": "25b0644d-4934-4495-9b6e-c31d1d10c298",
+     "typeLine": "Token Creature — Human"
+    }
+   ],
+   "colorIdentity": [
+    "B",
+    "W"
+   ],
+   "colors": [
+    "B",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "saga",
+   "manaCost": "{3}{W}{B}",
+   "manaValue": 5,
+   "name": "The City on the Edge of Forever",
+   "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — All artifacts and creatures phase out. Create a 0/1 white Human creature token with \"Permanents can't phase in.\" (Treat phased-out permanents and anything attached to them as though they don't exist.)\nII — You draw two cards and each player loses 2 life.\nIII — Sacrifice a creature token. If you do, you gain 5 life.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Saga"
+  },
+  "tags": {
+   "_id": "6adf6eccb245637cc050b459",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "colors": [
+        "W"
+       ],
+       "control": "you",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 0
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ],
+       "subtype": "human",
+       "token": true,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "colors": [
+         "W"
+        ],
+        "control": "you",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 0
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "human",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "colors": [
+         "W"
+        ],
+        "control": "you",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 0
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ],
+        "subtype": "human",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "2",
+     "clause": 3,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "2",
+     "clause": 3,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null
+       },
+       "verb": "lose-life"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "5",
+     "clause": 4,
+     "count": {
+      "ceiling": 5,
+      "floor": 5
+     },
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "gain-life"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "B",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "W"
+    ],
+    "keywords": [],
+    "layout": "saga",
+    "power": null,
+    "subtypes": [
+     "saga"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 0,
+   "oracleId": "47c9ef8c-7ba7-4702-bd8c-5fedc59c8166",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1e2821353953fc45d909d01f111e91c6d5f85987c12a9c7ec8151eb20947143d",
+   "unknownTriggers": [
+    "chapter",
+    "chapter",
+    "chapter"
+   ]
+  }
+ },
+ "The Moment": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}",
+   "manaValue": 2,
+   "name": "The Moment",
+   "oracleText": "At the beginning of your upkeep, put a time counter on The Moment.\n{2}, {T}: Untap target creature you control. It phases out until The Moment leaves the battlefield.\n{3}, {T}: Destroy each nonland permanent with mana value less than or equal to the number of time counters on The Moment. Then sacrifice The Moment. Activate only as a sorcery.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Artifact"
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193e1b4",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "time",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{2}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "you",
+       "scope": "target",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": "{2}, {T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": "{3}, {T}",
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "scope": "each",
+       "stats": [
+        {
+         "metric": "mana-value",
+         "op": "lte",
+         "variable": true
+        }
+       ],
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "notType": [
+         "land"
+        ],
+        "scope": "each",
+        "stats": [
+         {
+          "metric": "mana-value",
+          "op": "lte",
+          "variable": true
+         }
+        ],
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 3,
+     "cost": "{3}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "artifact"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "8a5259cc-224d-4748-b764-63ad0e4e02f1",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "59b49109c3d67a8b7105d25306a3c1a2b59c8911dae44977b2ce365ff0937dc9"
+  }
+ },
+ "The Pandorica": {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "manaValue": 3,
+   "name": "The Pandorica",
+   "oracleText": "You may choose not to untap The Pandorica during your untap step.\n{1}{W}, {T}: Untap another target nonland permanent, then it phases out. It can't phase in for as long as The Pandorica remains tapped. When The Pandorica becomes untapped or leaves the battlefield, that permanent phases in. Activate only as a sorcery.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Artifact"
+  },
+  "tags": {
+   "_id": "6a9347fdf6eb344af1a4e8ae",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{1}{W}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "other": true,
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "notType": [
+         "land"
+        ],
+        "other": true,
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "untaps"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}{W}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": "{1}{W}, {T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "notType": [
+         "land"
+        ],
+        "other": true,
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}{W}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "untaps"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "leaves"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "artifact"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 15,
+   "oracleId": "94d5c904-6504-4df2-b242-daf88a988475",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "86e63f4def30d2ca092e7070dfc70855c9dee17bfb0b9c19b25ac753c88d2d8f",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "untap during your untap step",
+     "verb": "cant"
+    },
+    {
+     "clause": 2,
+     "object": "phase in for as long as ~ remains tapped",
+     "verb": "cant"
+    }
+   ]
+  }
+ },
+ "The Phasing of Zhalfir": {
+  "card": {
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Phyrexian",
+     "printingId": "ba2a7b17-a65a-4c37-bc2b-8be5ff8ce692",
+     "typeLine": "Token Creature — Phyrexian"
+    }
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Read Ahead"
+   ],
+   "layout": "saga",
+   "manaCost": "{2}{U}{U}",
+   "manaValue": 4,
+   "name": "The Phasing of Zhalfir",
+   "oracleText": "Read ahead (Choose a chapter and start with that many lore counters. Add one after your draw step. Skipped chapters don't trigger. Sacrifice after III.)\nI, II — Another target nonland permanent phases out. It can't phase in for as long as you control this Saga.\nIII — Destroy all creatures. For each creature destroyed this way, its controller creates a 2/2 black Phyrexian creature token.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Saga"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193a1e0",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "notType": [
+         "land"
+        ],
+        "other": true,
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "colors": [
+        "B"
+       ],
+       "control": "any",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "subtype": "phyrexian",
+       "token": true,
+       "type": "creature"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "colors": [
+         "B"
+        ],
+        "control": "any",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ],
+        "subtype": "phyrexian",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "colors": [
+         "B"
+        ],
+        "control": "any",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ],
+        "subtype": "phyrexian",
+        "token": true,
+        "type": "creature"
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "read ahead"
+    ],
+    "layout": "saga",
+    "power": null,
+    "subtypes": [
+     "saga"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "6b92a5f4-a241-48c8-9aec-c8e9d5b01fa5",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "dceff5db2c4d4ac33a909833c5172c8ddf01ebabf5617ecf4a1f2148a6395bf6",
+   "unclaimed": [
+    {
+     "clause": 2,
+     "object": "phase in for as long as you control this Saga",
+     "verb": "cant"
+    }
+   ],
+   "unknownTriggers": [
+    "chapter",
+    "chapter"
+   ]
+  }
+ },
+ "Time and Tide": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{U}{U}",
+   "manaValue": 2,
+   "name": "Time and Tide",
+   "oracleText": "Simultaneously, all phased-out creatures phase in and all creatures with phasing phase out.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6ad018c0b245637cc08c933b",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "keyword": [
+        "phasing"
+       ],
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "keyword": [
+         "phasing"
+        ],
+        "scope": "all",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 0,
+   "oracleId": "b6fee94a-30b8-415e-8567-ad03ccb1d658",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "b91ebad008e30ff99a8a1c5bd21cbeba799765930930877dbb16d788b4ef88a0",
+   "unclaimed": [
+    {
+     "clause": 1,
+     "object": "all phased-out creatures",
+     "verb": "phase-in"
+    }
+   ]
+  }
+ },
+ "U.S.S. Defiant, Mirror Migrant": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Station",
+    "Flash"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}",
+   "manaValue": 2,
+   "name": "U.S.S. Defiant, Mirror Migrant",
+   "oracleText": "Flash\nWhen U.S.S. Defiant enters, it and up to one target creature you control phase out. (Treat them and anything attached to them as though they don't exist until your next turn.)\nStation\n8+ | Flying",
+   "power": "5",
+   "toughness": "5",
+   "typeLine": "Legendary Artifact — Spacecraft"
+  },
+  "tags": {
+   "_id": "6afe079320c870eebf8bf41f",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "artifact"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "control": "you",
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "artifact"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": "keyword-grant"
+     },
+     "grants": [
+      "flying"
+     ],
+     "kind": "static",
+     "repeats": "continuous",
+     "threshold": {
+      "atLeast": 8
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [],
+    "identity": [],
+    "keywords": [
+     "station",
+     "flash"
+    ],
+    "layout": "normal",
+    "power": "5",
+    "subtypes": [
+     "spacecraft"
+    ],
+    "token": false,
+    "toughness": "5",
+    "types": [
+     "legendary",
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 0,
+   "oracleId": "c7c529c4-08eb-480b-a699-0d783215419b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "3ce296ab401cf4391c3a0d55f9694fe91921268f986710c11fdaad7b92085478"
+  }
+ },
+ "Unite the Coalition": {
+  "card": {
+   "colorIdentity": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "colors": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{W}{U}{B}{R}{G}",
+   "manaValue": 7,
+   "name": "Unite the Coalition",
+   "oracleText": "Choose five. You may choose the same mode more than once.\n• Target permanent phases out.\n• Target player draws a card.\n• Exile target player's graveyard.\n• Unite the Coalition deals 2 damage to any target.\n• Destroy target artifact or enchantment.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193ac74",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "face-a-dilemma"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "graveyard-hate",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "zone": "graveyard"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "graveyard",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "graveyard",
+        "scope": "target",
+        "token": null,
+        "zone": "graveyard"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "amount": "2",
+     "clause": 5,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "non-combat-damage"
+      },
+      {
+       "conditional": true,
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {}
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 6,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": [
+         "artifact",
+         "enchantment"
+        ]
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": [
+        "artifact",
+        "enchantment"
+       ]
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 7,
+    "colors": [
+     "B",
+     "G",
+     "R",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "G",
+     "R",
+     "U",
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "164651c5-b831-4070-8491-16d30ac8395b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "6ed43179eb38ad80b703d325830d63467d762fe6c48d51a9e6a6b72fd4df07d7"
+  }
+ },
+ "Vanishing": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Enchant"
+   ],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Vanishing",
+   "oracleText": "Enchant creature\n{U}{U}: Enchanted creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Aura"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f2aa",
+   "abilities": [
+    {
+     "clause": 2,
+     "cost": "{U}{U}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{U}{U}"
+     },
+     "repeats": "repeatable"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "enchants": {
+     "control": "any",
+     "token": null,
+     "type": "creature"
+    },
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "enchant"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "aura"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "cd2791e8-0b61-49b8-8b72-ff2737df1049",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "8680a4667dc42181f0b53c06ca6984ac86099db67c642903c587553046bce3fd"
+  }
+ },
+ "Vaporous Djinn": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{U}{U}",
+   "manaValue": 4,
+   "name": "Vaporous Djinn",
+   "oracleText": "Flying\nAt the beginning of your upkeep, this creature phases out unless you pay {U}{U}. (While it's phased out, it's treated as though it doesn't exist. It phases in before you untap during your next untap step.)",
+   "power": "3",
+   "toughness": "4",
+   "typeLine": "Creature — Djinn"
+  },
+  "tags": {
+   "_id": "6aa131c622a4c97a52ebfcfe",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     },
+     "unless": {
+      "cost": "{U}{U}",
+      "payer": "you"
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "djinn"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 21,
+   "oracleId": "66fc64db-7dc4-43fa-8087-281a72286c35",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "f3e32a32c9a0a702a0b76e1610defbad15d9a149531ccf7868533ddca8b6b2d4"
+  }
+ },
+ "Vision Charm": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Mill"
+   ],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Vision Charm",
+   "oracleText": "Choose one —\n• Target player mills four cards.\n• Choose a land type and a basic land type. Each land of the first chosen type becomes the second chosen type until end of turn.\n• Target artifact phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before its controller untaps during their next untap step.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c822a4c97a52ec1ed8",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "face-a-dilemma"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "4",
+     "clause": 2,
+     "count": {
+      "ceiling": 4,
+      "floor": 4
+     },
+     "effect": {
+      "kind": "mill",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "mill"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "player": true
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "artifact"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "mill"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "c56d2c5b-c3e3-4236-bc38-286e250aa4f7",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "0d0a5cf39eec6d5cd7afefcb956f26e08ae79f2152b65eebce64b152f70bf903",
+   "unclaimed": [
+    {
+     "clause": 3,
+     "object": "each land of the first chosen type becomes the second chosen type until end of turn",
+     "verb": "other"
+    }
+   ]
+  }
+ },
+ "Vision, Synthezoid Avenger": {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{4}",
+   "manaValue": 4,
+   "name": "Vision, Synthezoid Avenger",
+   "oracleText": "Flying\nWhenever a player casts a spell, if it isn't that player's turn, choose one —\n• Put a +1/+1 counter on Vision.\n• Vision phases out. (Treat him and anything attached to him as though they don't exist until your next turn.)",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Legendary Artifact Creature — Robot Hero"
+  },
+  "tags": {
+   "_id": "6a932a51f6eb344af19391fc",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "+1/+1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered"
+    },
+    {
+     "clause": 4,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [],
+    "identity": [],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "robot",
+     "hero"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "legendary",
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "2f4360f6-9ac7-499f-b0a5-769550ea15ba",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "ad48e5385c11dd8e8a143d3b929d1d1e5ff8aa1b0647d08698d72a5ddba28ac2",
+   "unknownTriggers": [
+    "if:cast",
+    "if:cast",
+    "if:cast"
+   ]
+  }
+ },
+ "Vodalian Illusionist": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Vodalian Illusionist",
+   "oracleText": "{U}{U}, {T}: Target creature phases out. (While it's phased out, it's treated as though it doesn't exist. It phases in before its controller untaps during their next untap step.)",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Merfolk Wizard"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af19447b6",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "{U}{U}, {T}",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{U}{U}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "merfolk",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ac935639-ba30-4b04-86f6-363527e85a8b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "3a140ff58e004c4acb380bf41d4ea50c79d55ee2ccb4f5fb2d0951d5d91ec39c"
+  }
+ },
+ "Vronos, Masked Inquisitor": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "loyalty": "5",
+   "manaCost": "{3}{U}{U}",
+   "manaValue": 5,
+   "name": "Vronos, Masked Inquisitor",
+   "oracleText": "+1: Up to two other target planeswalkers you control phase out at the beginning of the next end step. (Treat them and anything attached to them as though they don't exist until your next turn.)\n−2: For each opponent, return up to one target nonland permanent that player controls to its owner's hand.\n−7: Target artifact you control becomes a 9/9 Construct artifact creature and gains vigilance, indestructible, and \"This creature can't be blocked.\"",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Planeswalker — Vronos"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af122383a",
+   "abilities": [
+    {
+     "clause": 1,
+     "cost": "+1",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "other": true,
+        "scope": "target",
+        "token": null,
+        "type": "planeswalker"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "+1"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "planeswalker"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "−2",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-2"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "opp",
+       "unread": true
+      },
+      {
+       "control": "opp",
+       "unread": true
+      }
+     ]
+    },
+    {
+     "amount": "9/9",
+     "clause": 3,
+     "cost": "−7",
+     "effect": {
+      "becomes": {
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "control": "any",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 9
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 9
+        }
+       ],
+       "subtype": "construct",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      },
+      "becomesLasts": true,
+      "kind": "animate",
+      "subject": {
+       "control": "you",
+       "scope": "target",
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-7"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "artifact"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": "−7",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "control": "you",
+       "scope": "target",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 9
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 9
+        }
+       ],
+       "subtype": "construct",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "grants": [
+      "indestructible",
+      "vigilance"
+     ],
+     "kind": "activated",
+     "payment": {
+      "loyalty": "-7"
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "control": "you",
+       "type": "artifact"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "vronos"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "planeswalker"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "86851bdb-9b2f-4407-97a1-a6a9f2e0ef66",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "61bd52dbb7bc0ad878f5e2127e18df02d9a8a8627e00e898a1764d12944e0b1b"
+  }
+ },
+ "Warping Wurm": {
+  "card": {
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Phasing"
+   ],
+   "layout": "normal",
+   "manaCost": "{2}{G}{U}",
+   "manaValue": 4,
+   "name": "Warping Wurm",
+   "oracleText": "Phasing (This phases in or out before you untap during each of your untap steps. While it's phased out, it's treated as though it doesn't exist.)\nAt the beginning of your upkeep, this creature phases out unless you pay {2}{G}{U}.\nWhenever this creature phases in, put a +1/+1 counter on it.",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Wurm"
+  },
+  "tags": {
+   "_id": "6aa131c422a4c97a52ebe01a",
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "phases-out"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     },
+     "unless": {
+      "cost": "{2}{G}{U}",
+      "payer": "you"
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "counter": "+1/+1",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "+1/+1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "triggered"
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "keywords": [
+     "phasing"
+    ],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "wurm"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 21,
+   "oracleId": "c54c1517-cf7c-4afb-92f8-70c9d1591b45",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "36f938d5b57d2d015f4eb2b4855a1481064eab1602e81d5aab39d0c12f95d79a",
+   "unknownTriggers": [
+    "phases-in"
+   ]
+  }
+ }
+}

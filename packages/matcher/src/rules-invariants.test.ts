@@ -13,6 +13,8 @@ import type { DeckCard, Hierarchy } from "./types.js";
 
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
+  "117.1b": "interaction-order.test.ts — an activated ability can be used any time its controller has priority, so it is instant speed for the order of bounce and phasing (Karakas, Vodalian Illusionist; #1891)",
+  "502.4": "interaction-order.test.ts — nobody has priority in the untap step, so a trigger that fires when a permanent phases in is not instant speed (Shimmering Efreet; #1891)",
   "111.6": "opp-token-qualifiers-1831.test.ts — a token isn't a card, so a static over the spells or cards an opponent owns in exile applies to no token node (Draugr Necromancer; #1831)",
   "303.7": "waterbend-count.test.ts — a Role is an Aura, not a creature, so a Role token maker feeds no creature-token count (Unassuming Sage, Cut In; #1815)",
   "701.67a": "waterbend-count.test.ts — waterbend is paid by tapping artifacts AND creatures: an artifact demand, and a creature demand fed by tokens and their makers (#1815)",

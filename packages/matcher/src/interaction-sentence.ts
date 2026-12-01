@@ -48,11 +48,12 @@ export function fogSentence(name: string, f: FogWire): string {
  *  - `over`: what an overloaded cast returns instead ("each nonland permanent you don't control", Cyclonic Rift), the printed reminder's "change target to each".
  *  - `how`: the suffix that says when or how often, from the ability's cost or trigger: ", when it enters", ", each time you activate it by tapping it", ", as one of its modes".
  *  - `buyback`, `flashback`: the printed cost of a spell that can be cast again, as plain words.
+ *  - `fast` (#1891): it can be done at instant speed (an instant, a flash permanent's trigger, an activated ability, a loyalty ability the card lets you use at instant speed). Absent: sorcery speed. Read only by the order (`interaction-order.ts`).
  *  - `who`: whose permanents the printed object names: `theirs` (you don't control / an opponent controls), `both` (yours and theirs named), `anyone` (no restriction). `scale`: `one`, `several` (two, up to N, any number) or `all` (all, each).
  *    `often`: "once" for a use-once ability, "each" for one that can be used again. NOT worded beyond what the other fields already say. */
 export type BounceWho = "theirs" | "both" | "anyone";
 export type BounceScale = "one" | "several" | "all";
-export interface BounceWire { what: string; dest: string; may?: true; unless?: string; over?: string; overCost?: string; how?: string; buyback?: string; flashback?: string; who: BounceWho; scale: BounceScale; often?: "once" | "each" }
+export interface BounceWire { what: string; dest: string; may?: true; unless?: string; over?: string; overCost?: string; how?: string; buyback?: string; flashback?: string; who: BounceWho; scale: BounceScale; often?: "once" | "each"; fast?: true }
 
 /** "Into the Roil returns a nonland permanent to its owner's hand.", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; cast with overload (6U), it returns each nonland permanent you don't control.",
  *  "Evacuation returns all creatures to their owners' hands.", "Man-o'-War returns a creature to its owner's hand, when it enters." */
@@ -60,4 +61,25 @@ export function bounceSentence(name: string, b: BounceWire): string {
   const base = `${name} ${b.may === true ? "may return" : "returns"} ${b.what} to ${b.dest}${b.unless === undefined ? "" : ` unless ${b.unless}`}`;
   const over = b.over === undefined ? "" : `; cast with overload (${b.overCost ?? ""}), it returns ${b.over}`;
   return `${base}${over}${b.how ?? ""}.${b.buyback === undefined ? "" : ` It has buyback (${b.buyback}), so it can be cast again.`}${b.flashback === undefined ? "" : ` It has flashback (${b.flashback}), so it can be cast a second time from the graveyard.`}`;
+}
+
+/** WHAT A CARD PAGE RECORD CARRIES for PHASING (`CardPageRecord.phasing`, #1891, owner 2026-12-01): a card that phases out a permanent that is not only yours -- Reality Ripple, Vodalian Illusionist, Sapphire Charm, Teferi, Master of Time's -3.
+ *  NOT phasing: phasing out your own permanents (protection), a card that phases itself out, a card whose removal is also something else (it destroys, exiles, bounces). Page-only: not a build category, and the deck report never reads it.
+ *  The words are the printed ones; nothing here generalises the card.
+ *  - `what`: what phases out, as printed ("a creature you don't control", "each creature target opponent controls", "the enchanted creature").
+ *  - `dur`: how long, as the card prints it: in the sentence ("until it leaves the battlefield") or in the reminder text after it ("until its controller's next turn", "phasing in before its controller untaps during their next untap step"). Absent when the card prints none.
+ *  - `kick`, `kickCost`: what a kicked cast phases out instead, and the kicker's cost (Galadriel's Dismissal).
+ *  - `may`, `how`, `buyback`, `flashback`, `often`, `fast`: as for a bounce.
+ *  - `who`: `theirs` (an opponent controls / you don't control), `both` (yours and theirs named), `anyone` (no restriction), `host` (the enchanted creature). `scale`: `one`, `several` (up to N, any number) or `all`. */
+export type PhasingWho = "theirs" | "both" | "anyone" | "host";
+export type PhasingScale = "one" | "several" | "all";
+export interface PhasingWire { what: string; may?: true; dur?: string; kick?: string; kickCost?: string; how?: string; buyback?: string; flashback?: string; who: PhasingWho; scale: PhasingScale; often?: "once" | "each"; fast?: true }
+
+/** "Reality Ripple phases out an artifact, creature, or land, phasing in before its controller untaps during their next untap step.", "Teferi, Master of Time phases out a creature you don't control until its controller's next turn,
+ *  each time you activate its -3 loyalty ability." */
+export function phasingSentence(name: string, p: PhasingWire): string {
+  const base = `${name} ${p.may === true ? "may phase out" : "phases out"} ${p.what}`;
+  // A kicked cast names what it phases out INSTEAD; the printed duration covers both ("... or, cast with kicker (2W), each creature target player controls instead, until their controller's next turn").
+  const kick = p.kick === undefined ? "" : ` or, cast with kicker (${p.kickCost ?? ""}), ${p.kick} instead`;
+  return `${base}${kick}${p.dur === undefined ? "" : `, ${p.dur}`}${p.how ?? ""}.${p.buyback === undefined ? "" : ` It has buyback (${p.buyback}), so it can be cast again.`}${p.flashback === undefined ? "" : ` It has flashback (${p.flashback}), so it can be cast a second time from the graveyard.`}`;
 }

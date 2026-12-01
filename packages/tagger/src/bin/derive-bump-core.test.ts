@@ -151,7 +151,7 @@ describe("preflight (#1484)", () => {
     CACHE,
     `${M}/fixtures/goldfish-cards.json`,
     `${M}/fixtures/mana-colour-sources.json`,
-    ...["ramp-colour.fixtures", "same-job.fixtures", "similar.fixtures", "quality.fixtures", "same-job.labels.cards", "redundancy.fixtures", "similar-jobs.fixtures", "interaction-kind.fixtures", "interaction-fog.fixtures", "interaction-bounce.fixtures"].map((n) => `${M}/${n}.json`),
+    ...["ramp-colour.fixtures", "same-job.fixtures", "similar.fixtures", "quality.fixtures", "same-job.labels.cards", "redundancy.fixtures", "similar-jobs.fixtures", "interaction-kind.fixtures", "interaction-fog.fixtures", "interaction-bounce.fixtures", "interaction-phasing.fixtures"].map((n) => `${M}/${n}.json`),
     "packages/instruments/role-membership.json",
     "packages/instruments/role-membership-untagged.json",
     "packages/instruments/dropped-clauses.json",

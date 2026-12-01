@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
-import { bounceSentence, fogSentence, theftSentence } from "@edh-seer/matcher/interaction-sentence";
+import { bounceSentence, fogSentence, phasingSentence, theftSentence } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
 import { CardShell } from "./CardShell.js";
@@ -88,7 +88,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         </div>
       </details>
 
-      {(job || page.theft || page.fog || page.bounce) && (
+      {(job || page.theft || page.fog || page.bounce || page.phasing) && (
         <section className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">What it does in a deck</h2>
           {job && <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>}
@@ -107,11 +107,13 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           {page.fog && <p className="max-w-[65ch]">{fogSentence(page.name, page.fog)}</p>}
           {/* BOUNCE (#1888): the third kind; what returns to its owner's hand, how many, whose, how often. The card keeps its removal job above. */}
           {page.bounce && <p className="max-w-[65ch]">{bounceSentence(page.name, page.bounce)}</p>}
+          {/* PHASING (#1891): the fourth kind; what phases out, whose, how long as the card prints it, how often. Not removal, so it is never a job. */}
+          {page.phasing && <p className="max-w-[65ch]">{phasingSentence(page.name, page.phasing)}</p>}
           <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}
 
-      {!banned && !((job || page.theft || page.fog || page.bounce) && page.partners.length === 0) && <section className="flex flex-col gap-5">
+      {!banned && !((job || page.theft || page.fog || page.bounce || page.phasing) && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
           <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>
