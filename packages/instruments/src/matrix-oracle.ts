@@ -22,7 +22,7 @@ import { loadHierarchy } from "@edh-seer/matcher";
 import { matrixCommanders, matrixFile } from "@edh-seer/matcher/matrix-oracle";
 import { isSubstantive, partnerBuilder } from "@edh-seer/matcher/partners-core";
 import { DERIVE_VERSION } from "@edh-seer/tagger";
-import { buildSample, formatTotals, proposedCounts, stratumTotals, type FrozenSample } from "./matrix-oracle-core.js";
+import { buildSample, proposedCounts, sampleLines, stratumTotals, formatTotals, type FrozenSample } from "./matrix-oracle-core.js";
 import { loadPartnerCards } from "./matrix-oracle-load.js";
 import type { MatrixJob, MatrixResult } from "./matrix-oracle-worker.js";
 
@@ -47,8 +47,10 @@ if (values.freeze) {
 }
 
 const needCards = values.all || values["compare-candidates"];
+if (!needCards) await loadPartnerCards(); // the workers load their own; this refuses a stale corpus before they start
 const all = needCards ? await loadPartnerCards() : [];
-const names = values.all ? matrixCommanders(all).map((d) => d.card.name) : (JSON.parse(readFileSync(SAMPLE, "utf8")) as FrozenSample).commanders;
+const sample = values.all ? undefined : JSON.parse(readFileSync(SAMPLE, "utf8")) as FrozenSample;
+const names = sample ? sample.commanders : matrixCommanders(all).map((d) => d.card.name);
 const label = values.all ? "all" : "sample";
 
 const pool = createPool<MatrixJob, MatrixResult>(new URL("./matrix-oracle-worker.ts", import.meta.url), { workers, heapMb: 6144 });
@@ -69,8 +71,8 @@ mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, text);
 const stats = results.map((r) => r.stat);
 const totals = stratumTotals(stats).total;
-console.log(`${label}: ${names.length} commanders, ${workers} workers`);
-console.log(formatTotals(stats));
+console.log(`${label}: ${names.length} commanders, ${workers} workers, DERIVE_VERSION ${DERIVE_VERSION}`);
+console.log(sample ? sampleLines(stats, sample.strata) : formatTotals(stats));
 console.log(`wall ${((performance.now() - wall0) / 1000).toFixed(1)} s (matrix ${runWall.toFixed(1)} s after the workers loaded), thread ${(totals.ms / 1000).toFixed(1)} s`);
 console.log(`output ${Buffer.byteLength(text)} bytes -> ${out}, sha256 ${createHash("sha256").update(text).digest("hex")}`);
 

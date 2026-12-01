@@ -28,30 +28,26 @@ export const reasonTag = (r: { tag: string; scaling?: string }): string =>
 
 const tagsOf = (rs: readonly { tag: string; scaling?: string }[]): string[] => [...new Set(rs.map(reasonTag))].sort(byCodeUnit);
 
-const idOf = (d: DeckCard): string => String((d.card as { _id?: unknown })._id ?? "");
-
-/** THE COLUMNS: one card per name that a commander deck can play, in code-unit name order whatever
- *  order the input came in. A name held by two documents keeps the one with the lower `_id`, so the
- *  choice does not hang on input order. */
+/** THE COLUMNS: one card per name that a commander deck can play, in code-unit name order whatever order the input came in.
+ *  A NAME HELD BY TWO DOCUMENTS THROWS. The partner build keeps the first `isSubstantive` document in input order, which a matrix
+ *  that must not depend on that order cannot copy; the build filters such a card out before it gets here (hasPage), and no name is
+ *  duplicated in the corpus today. A silent pick would be a wrong answer. */
 export function matrixColumns(cards: readonly DeckCard[]): DeckCard[] {
-  const byName = new Map<string, DeckCard>();
-  for (const d of cards) {
-    if (!isSubstantive(d) || !commanderPlayable(d)) continue;
-    const held = byName.get(d.card.name);
-    if (!held || idOf(d) < idOf(held)) byName.set(d.card.name, d);
-  }
-  return [...byName.values()].sort((a, b) => byCodeUnit(a.card.name, b.card.name));
+  return uniqueByName(cards.filter(isSubstantive), "card").filter(commanderPlayable).sort((a, b) => byCodeUnit(a.card.name, b.card.name));
 }
 
-/** THE ROWS: every commander, once per name, in code-unit name order. */
+/** THE ROWS: every commander, once per name, in code-unit name order. A duplicate name throws, as in `matrixColumns`. */
 export function matrixCommanders(cards: readonly DeckCard[]): DeckCard[] {
-  const byName = new Map<string, DeckCard>();
+  return uniqueByName(cards.filter((d) => isSubstantive(d) && isCommander(d)), "commander").sort((a, b) => byCodeUnit(a.card.name, b.card.name));
+}
+
+function uniqueByName(cards: readonly DeckCard[], what: string): DeckCard[] {
+  const seen = new Set<string>();
   for (const d of cards) {
-    if (!isSubstantive(d) || !isCommander(d)) continue;
-    const held = byName.get(d.card.name);
-    if (!held || idOf(d) < idOf(held)) byName.set(d.card.name, d);
+    if (seen.has(d.card.name)) throw new Error(`matrix oracle: two ${what} documents are named "${d.card.name}"; the partner build keeps the first by input order, so the matrix will not pick one`);
+    seen.add(d.card.name);
   }
-  return [...byName.values()].sort((a, b) => byCodeUnit(a.card.name, b.card.name));
+  return [...cards];
 }
 
 const inside = (id: readonly string[], within: ReadonlySet<string>): boolean => id.every((x) => within.has(x));

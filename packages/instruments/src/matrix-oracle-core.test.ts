@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { NAMED, buildSample, evenlySpaced, formatTotals, proposedCounts, stratumTotals } from "./matrix-oracle-core.js";
+import { NAMED, buildSample, evenlySpaced, formatTotals, proposedCounts, sampleLines, staleMessage, stratumTotals } from "./matrix-oracle-core.js";
 import frozen from "./matrix-oracle.sample.json" with { type: "json" };
 
 describe("evenlySpaced", () => {
@@ -59,5 +59,26 @@ describe("the frozen sample file", () => {
   test("every stratum has 20 names, or all of them when it has fewer (four-colour: 18)", () => {
     const sizes = Object.values(frozen.strata).map((s) => s.length);
     expect(sizes).toEqual([20, 20, 20, 20, 18, 20]);
+  });
+});
+
+describe("staleMessage", () => {
+  test("silent on a current corpus, a refusal naming the counts on a stale one", () => {
+    expect(staleMessage(0, 100, 611)).toBeUndefined();
+    expect(staleMessage(3, 100, 611)).toMatch(/3 of 100 .* below 611/);
+  });
+});
+
+describe("sampleLines", () => {
+  test("a named addition counts on the named line, not in its colour's stratum", () => {
+    const rows = [
+      { c: "a", colours: 1, legal: 10, nonEmpty: 2, ms: 1000 }, { c: "n", colours: 1, legal: 7, nonEmpty: 5, ms: 500 },
+    ];
+    const lines = sampleLines(rows, { "0": [], "1": ["a"] }).split("\n");
+    const words = (l: string) => l.split(" ").filter((w) => w !== "");
+    expect(words(lines[1]!).slice(0, 6)).toEqual(["1", "colours", "1", "commanders", "10", "legal"]);
+    expect(words(lines[2]!).slice(0, 5)).toEqual(["named", "1", "commanders", "7", "legal"]);
+    expect(words(lines[3]!).slice(0, 5)).toEqual(["total", "2", "commanders", "17", "legal"]);
+    expect(words(lines[2]!)[6]).toBe("5");
   });
 });

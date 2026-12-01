@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { matrixFile, matrixLine, matrixOracle, reasonTag } from "./matrix-oracle.js";
+import { matrixCommanders, matrixFile, matrixLine, matrixOracle, reasonTag } from "./matrix-oracle.js";
 import type { DeckCard, Hierarchy } from "./types.js";
 import fixtures from "./fixtures/matrix-oracle-1901.json" with { type: "json" };
 
@@ -45,6 +45,13 @@ describe("matrixOracle", () => {
     const names = row.cells.map((c) => c[0]);
     expect(names).toEqual([...names].sort());
     for (const [, f, r] of row.cells) { expect(f).toEqual([...new Set(f)].sort()); expect(r).toEqual([...new Set(r)].sort()); }
+  });
+
+  test("a name held by two documents throws, for a column and for a row", () => {
+    const twin = { ...get("A.I.M. Synthoids"), card: { ...get("A.I.M. Synthoids").card, _id: "other" } } as DeckCard;
+    expect(() => matrixOracle([samut], [...all, twin], H)).toThrow(/two card documents are named "A\.I\.M\. Synthoids"/);
+    const mishra2 = { ...get("Mishra, Claimed by Gix"), card: { ...get("Mishra, Claimed by Gix").card, _id: "other" } } as DeckCard;
+    expect(() => matrixCommanders([...all, mishra2])).toThrow(/two commander documents are named "Mishra, Claimed by Gix"/);
   });
 
   test("two runs and a shuffled card order give byte-identical output", () => {

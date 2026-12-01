@@ -113,3 +113,24 @@ export function proposedCounts(
   }
   return out;
 }
+
+/** The refusal for a corpus derived under an older DERIVE_VERSION (build-static's gate): a stale row would print a matrix that is not the engine's. */
+export function staleMessage(stale: number, total: number, version: number): string | undefined {
+  return stale === 0 ? undefined
+    : `matrix-oracle refused: ${stale} of ${total} cardTagsDerived rows have deriveVersion below ${version}. Run derive-corpus.ts --force first.`;
+}
+
+/** Per-stratum totals for a sample: each row labelled by the stratum key it was taken for, and every other commander (the named
+ *  additions) on a line of its own, so a stratum's numbers count only its evenly spaced picks. */
+export function sampleLines(rows: readonly RowStat[], strata: Readonly<Record<string, readonly string[]>>): string {
+  const stratumOf = new Map<string, string>();
+  for (const [k, names] of Object.entries(strata)) for (const n of names) stratumOf.set(n, k);
+  const part = (keep: (r: RowStat) => boolean): StratumTotals => stratumTotals(rows.filter(keep)).total;
+  const line = (label: string, t: StratumTotals) =>
+    `${label.padEnd(9)} ${String(t.commanders).padStart(5)} commanders  ${String(t.legal).padStart(11)} legal cells  ${String(t.nonEmpty).padStart(9)} non-empty  ${(t.ms / 1000).toFixed(1).padStart(8)} thread-s`;
+  return [
+    ...Object.keys(strata).map((k) => line(`${k} colours`, part((r) => stratumOf.get(r.c) === k))),
+    line("named", part((r) => !stratumOf.has(r.c))),
+    line("total", part(() => true)),
+  ].join("\n");
+}

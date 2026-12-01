@@ -46,6 +46,7 @@
     "./brackets": "./src/brackets.ts",
     "./edges": "./src/edges.ts",
     "./matrix-oracle": "./src/matrix-oracle.ts",
+    "./build-static-core": "./src/bin/build-static-core.ts",
     "./goldfish": "./src/goldfish.ts",
     "./effect-gate-weight": "./src/effect-gate-weight.ts",
     "./land-count": "./src/land-count.ts",
