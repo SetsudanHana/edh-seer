@@ -40,7 +40,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
 // pulling this whole module into the entry chunk.
 import { slugOf } from "./slug.js";
 import type { SimilarRow } from "./similar-shard.js";
-import type { BounceWire, FogWire, TheftWire } from "./interaction-sentence.js";
+import type { BounceWire, FogWire, PhasingWire, TheftWire } from "./interaction-sentence.js";
 import { BUILD_CATEGORIES, detectAnswerClasses, detectBuildCategories, rampGrade, type BuildCategory } from "./build.js";
 import { POOL_CLASSES } from "./answer-pool.js";
 import { BASIC_LAND_TYPE_SET } from "./typeline.js";
@@ -1708,6 +1708,11 @@ export interface CardPageRecord {
   /** THE CARD'S ONLY REMOVAL IS RETURNING A PERMANENT THAT IS NOT ONLY YOURS TO ITS OWNER'S HAND (#1888, owner 2026-11-30): the words of the one sentence the page says (`bounceSentence`): what returns, how many, whose, how often.
    *  Written by the build from `interactionKinds`, ABSENT on every card that is no bounce, and on a pre-#1888 artifact. Not a build category and not read by the deck report: the card keeps its removal role. */
   bounce?: BounceWire;
+  /** THE CARD PHASES OUT A PERMANENT THAT IS NOT ONLY YOURS (#1891, owner 2026-12-01): the words of the one sentence the page says (`phasingSentence`): what phases out, whose, how long as printed, how often. Written by the build
+   *  from `interactionKinds`, ABSENT on every card that is no phasing, and on a pre-#1891 artifact. Not a build category and not read by the deck report: phasing out is not removal (owner 2026-11-12). */
+  phasing?: PhasingWire;
+  /** THE CARD'S MANA VALUE, written only on a record that carries an interaction kind (`theft`, `fog`, `bounce` or `phasing`), for the order inside a kind (`interaction-order.ts`, #1891). Nothing visible reads it yet. ABSENT elsewhere, and on a pre-#1891 artifact. */
+  mv?: number;
   /** A COMMANDER-BANNED CARD'S PAGE-ONLY RECORD (#1864, owner ruling on #1849): the page says the card is banned in Commander. Such a record has no partners, no
    *  similar list and no commander lists, and it is in no shared table (`addBannedPages`). ABSENT ON EVERY OTHER RECORD. */
   banned?: true;

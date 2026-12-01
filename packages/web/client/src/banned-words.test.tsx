@@ -281,6 +281,13 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-bounce-trigger": () => cardSurface("card", record({ bounce: { what: "a tapped creature", dest: "its owner's hand", may: true, how: ", when it enters", who: "anyone", scale: "one" } })),
   "card-page-bounce-tax": () => cardSurface("card", record({ bounce: { what: "a creature", dest: "its owner's hand", unless: "its controller pays 1", how: ", each time you activate it (cost: 1, tap)", who: "anyone", scale: "one", often: "each" } })),
   "card-page-bounce-buyback": () => cardSurface("card", record({ bounce: { what: "a permanent", dest: "its owner's hand", buyback: "3", who: "anyone", scale: "one" } })),
+  // PHASING (#1891): the sentence a phasing's page says, in each of its wordings (printed reminder duration, a printed "until", a kicked cast, a mode, an activated ability with its cost, an Aura's host).
+  "card-page-phasing": () => cardSurface("card", record({ partners: [partner(1)], commanderPartners: [partner(1)], phasing: { what: "an artifact, creature, or land", dur: "until its controller's next untap step", who: "anyone", scale: "one" } })),
+  "card-page-phasing-until": () => cardSurface("card", record({ phasing: { what: "a creature you don't control", dur: "until its controller's next turn", how: ", each time you activate its −3 loyalty ability", who: "theirs", scale: "one", often: "each" } })),
+  "card-page-phasing-kicked": () => cardSurface("card", record({ phasing: { what: "a creature", dur: "until their controller's next turn", kick: "each creature target player controls", kickCost: "2W", who: "anyone", scale: "one" } })),
+  "card-page-phasing-mode": () => cardSurface("card", record({ roles: [], phasing: { what: "a permanent", how: ", as one of its modes", who: "anyone", scale: "one" } })),
+  "card-page-phasing-host": () => cardSurface("card", record({ phasing: { what: "the enchanted creature", how: ", each time you activate it (cost: UU)", who: "host", scale: "one", often: "each" } })),
+  "card-page-phasing-all": () => cardSurface("card", record({ phasing: { what: "all creatures", dur: "until it leaves the battlefield", how: ", when it enters", who: "anyone", scale: "all" } })),
   "card-page-unread": () => cardSurface("card", record({ partners: [], commanderPartners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
   "card-page-read": () => cardSurface("card", withRead()),
   "card-page-unread-read": () => cardSurface("card", unreadCard()),

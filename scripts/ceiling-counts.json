@@ -39,7 +39,7 @@
   "packages/matcher/src/graph-html.ts": 1,
   "packages/matcher/src/graph.ts": 1,
   "packages/matcher/src/implied.ts": 5,
-  "packages/matcher/src/interaction-kind.ts": 2,
+  "packages/matcher/src/interaction-kind.ts": 3,
   "packages/matcher/src/land-conditions.ts": 1,
   "packages/matcher/src/land-count.ts": 2,
   "packages/matcher/src/land-score.ts": 1,

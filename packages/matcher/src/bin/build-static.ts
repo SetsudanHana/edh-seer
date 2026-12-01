@@ -26,7 +26,7 @@ import { loadThemeStats } from "../theme-stats.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { withJobChips } from "../similar-jobs.js";
-import { bounceWire, fogWire, interactionKinds, theftWire } from "../interaction-kind.js";
+import { bounceWire, fogWire, interactionKinds, phasingWire, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
@@ -266,6 +266,11 @@ partners.index.forEach((e, id) => {
   // BOUNCE (#1888): a third kind; a card is only one of them when its removal is only the return to hand, so it never shares a record with the removal kinds the deck report reads.
   const bounce = seedDeck ? interactionKinds(seedDeck).find((k) => k.kind === "bounce") : undefined;
   if (bounce) rec.bounce = bounceWire(bounce);
+  // PHASING (#1891): a fourth kind, page-only; phasing out is not removal, and a card whose removal is also something else is not phasing, so it never shares a record with the removal kinds the deck report reads.
+  const phasing = seedDeck ? interactionKinds(seedDeck).find((k) => k.kind === "phasing") : undefined;
+  if (phasing) rec.phasing = phasingWire(phasing);
+  // THE ORDER INSIDE A KIND (#1891) needs the mana value; carried once on the record, not once per kind.
+  if (seedDeck && (rec.theft || rec.fog || rec.bounce || rec.phasing)) rec.mv = (seedDeck.card as { manaValue?: number }).manaValue ?? 0;
   const own = withJobChips(similar.similarTo(id, { perTier: PER_TIER }), seedDeck, deckOfName);
   if (own.length > 0) { rec.sim = encodeSimilar(own, chipTable); similarRows += own.length; }
   if (e.commander) {
