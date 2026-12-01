@@ -134,3 +134,22 @@ export function sampleLines(rows: readonly RowStat[], strata: Readonly<Record<st
     line("total", part(() => true)),
   ].join("\n");
 }
+
+/** A cell as the matrix holds it. */
+export type Cell = readonly [card: string, forward: string[], reverse: string[]];
+
+/** THE DIFFERING CELLS between the oracle's row for `commander` and what a build stored (`--compare-build`, #1903), as lines: a cell only one side holds,
+ *  or one both hold with another F or R. Both sides in card-name order; at most `limit` lines per call. */
+export function diffCells(commander: string, side: string, oracle: readonly Cell[], stored: readonly Cell[], limit = 20): { count: number; lines: string[] } {
+  const a = new Map(oracle.map((c) => [c[0], c] as const));
+  const b = new Map(stored.map((c) => [c[0], c] as const));
+  const lines: string[] = [];
+  let count = 0;
+  for (const name of [...new Set([...a.keys(), ...b.keys()])].sort(byCodeUnit)) {
+    const x = a.get(name), y = b.get(name);
+    if (x && y && JSON.stringify(x) === JSON.stringify(y)) continue;
+    count++;
+    if (lines.length < limit) lines.push(`${commander} / ${name} [${side}]: oracle ${x ? JSON.stringify([x[1], x[2]]) : "(no cell)"}, build ${y ? JSON.stringify([y[1], y[2]]) : "(no cell)"}`);
+  }
+  return { count, lines };
+}

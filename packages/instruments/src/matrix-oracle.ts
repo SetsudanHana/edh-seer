@@ -5,12 +5,16 @@
  *
  *  Usage: npx tsx packages/instruments/src/matrix-oracle.ts [--all] [--workers N] [--out FILE] [--compare-candidates]
  *         npx tsx packages/instruments/src/matrix-oracle.ts --freeze
+ *         npx tsx packages/instruments/src/matrix-oracle.ts --compare-build <static dir> [--workers N]
  *    default                the frozen sample (matrix-oracle.sample.json): its matrix to --out, the per-colour-count counts, thread-seconds
  *    --all                  every commander (long: read the sample's thread-seconds first)
  *    --workers N            worker threads (default: cores - 1); each loads its own copy of the corpus
  *    --out FILE             default static-out/matrix-oracle/<sample|all>.ndjson (gitignored)
  *    --compare-candidates   also build the partner build's context and count how many non-empty cells today's `candidatesAt` sets propose
  *                           (the commander's sets naming the card, the card's naming the commander, either, both)
+ *    --compare-build DIR    (#1903) decode the real build in DIR (manifest.json, <version>/name-index.json, partners/*.json): each commander's `mx`, and its
+ *                           cells re-assembled from every shard's `mxc`, against the oracle for the same commanders. Exits 1 on any difference and prints
+ *                           the first 20 differing cells. Takes the frozen sample unless --all.
  *    --freeze               write matrix-oracle.sample.json from the corpus; REFUSES if it exists (the sample is never regenerated) */
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,15 +26,16 @@ import { loadHierarchy } from "@edh-seer/matcher";
 import { matrixCommanders, matrixFile } from "@edh-seer/matcher/matrix-oracle";
 import { isSubstantive, partnerBuilder } from "@edh-seer/matcher/partners-core";
 import { DERIVE_VERSION } from "@edh-seer/tagger";
-import { buildSample, proposedCounts, sampleLines, stratumTotals, formatTotals, type FrozenSample } from "./matrix-oracle-core.js";
+import { buildSample, diffCells, proposedCounts, sampleLines, stratumTotals, formatTotals, type FrozenSample } from "./matrix-oracle-core.js";
 import { loadPartnerCards } from "./matrix-oracle-load.js";
+import { readBuildCells } from "./matrix-oracle-build.js";
 import type { MatrixJob, MatrixResult } from "./matrix-oracle-worker.js";
 
 const SAMPLE = "packages/instruments/src/matrix-oracle.sample.json";
 const { values } = parseArgs({
   options: {
     all: { type: "boolean", default: false }, workers: { type: "string" }, out: { type: "string" },
-    "compare-candidates": { type: "boolean", default: false }, freeze: { type: "boolean", default: false },
+    "compare-candidates": { type: "boolean", default: false }, "compare-build": { type: "string" }, freeze: { type: "boolean", default: false },
   },
   strict: true,
 });
@@ -102,4 +107,21 @@ if (values["compare-candidates"]) {
   const pct = (n: number) => `${n} (${((100 * n) / p.nonEmpty).toFixed(1)}%)`;
   console.log(`candidatesAt (triggers + candidates + feeders + meld), ${p.nonEmpty} non-empty cells: commander's sets name the card ${pct(p.fromCommander)}, card's sets name the commander ${pct(p.fromCard)}, either ${pct(p.either)}, both ${pct(p.both)}, never proposed ${pct(p.neither)}`);
   console.log(`compare step ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+}
+
+if (values["compare-build"]) {
+  const built = readBuildCells(values["compare-build"], results.map((r) => r.stat.c));
+  let differing = 0;
+  const shown: string[] = [];
+  for (const r of results) {
+    for (const [side, stored] of [["mx", built.mx.get(r.stat.c)!], ["mxc", built.mxc.get(r.stat.c)!]] as const) {
+      const d = diffCells(r.stat.c, side, r.cells, stored, 20 - shown.length);
+      differing += d.count;
+      shown.push(...d.lines);
+    }
+  }
+  console.log(`compare-build ${values["compare-build"]}: ${results.length} commanders, ${built.files} partner shards read, ${built.pairTags} pairTags, pairTagCells ${built.hasCells ? "present" : "ABSENT"}`);
+  for (const l of shown) console.log(l);
+  console.log(differing === 0 ? "compare-build: every cell of every commander equals the oracle, on both mx and mxc" : `compare-build: ${differing} differing cells (first ${shown.length} above)`);
+  if (differing > 0 || !built.hasCells) process.exit(1);
 }

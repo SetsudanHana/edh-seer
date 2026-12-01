@@ -58,12 +58,17 @@ export async function renderCardPage(
     // version directory, so a miss here means the artifact is mid-upload, never that the slug is
     // unknown. Only the shard's own CONTENTS can say that.
     if (!shard.ok) return degraded();
-    const record = (await shard.json() as Record<string, InjectableCard & {
+    const found = (await shard.json() as Record<string, InjectableCard & {
       commanderPartners?: InjectableCard["partners"];
       commanderRarity?: InjectableCard["rarity"];
       commanderPool?: InjectableCard["pool"];
+      mx?: unknown;
+      mxc?: unknown;
     }>)[slug];
-    if (!record) return notFound();
+    if (!found) return notFound();
+    // THE MATRIX (#1903) IS NEVER PRINTED: `mx` / `mxc` are the bulk of a commander's shard, nothing on the page reads them, and the whole record is serialised
+    // into the HTML below (`data`), so they are cut here, before either the prose block or the data block sees the record.
+    const { mx: _mx, mxc: _mxc, ...record } = found;
 
     // A COMMANDER URL FOR A CARD THAT CANNOT LEAD A DECK IS NOT A PAGE. It still renders -- the
     // React route explains why the question is wrong -- but it makes no promise a crawler should

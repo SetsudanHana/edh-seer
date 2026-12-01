@@ -1,4 +1,5 @@
 import type { CardTags, GameEvent, SubjectFilter } from "@edh-seer/tagger";
+import type { MatrixGroup } from "./matrix-store.js";
 import { CONDITIONAL_FILL_STRENGTH } from "./conditional-fill.js";
 import { isZonedCardGrant } from "./subject.js";
 // THE SUBPATH, NOT THE PACKAGE ROOT. `static-lookup.ts` pulls this module into the BROWSER, and
@@ -1716,6 +1717,11 @@ export interface CardPageRecord {
   /** A COMMANDER-BANNED CARD'S PAGE-ONLY RECORD (#1864, owner ruling on #1849): the page says the card is banned in Commander. Such a record has no partners, no
    *  similar list and no commander lists, and it is in no shared table (`addBannedPages`). ABSENT ON EVERY OTHER RECORD. */
   banned?: true;
+  /** THE COMMANDER x CARD MATRIX, THE COMMANDER'S ROW (#1903): `matrixRow`'s non-empty cells as groups of one (F, R), positions in the name index. Written by `build-static` after the
+   *  partner build, ABSENT on a card that is no commander or has no non-empty cell, on a commander-banned page-only record, and on a pre-#1903 artifact. Nothing reads it yet, and the edge renderer strips it. */
+  mx?: MatrixGroup[];
+  /** THE TRANSPOSE (#1903): every commander whose identity holds this card and whose cell with it is non-empty, F and R as the commander has them. Same absences as `mx`. */
+  mxc?: MatrixGroup[];
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
    *  half of it that was missing while the record carried only the UNION of a card's events. */
   abilities: AbilityRow[];

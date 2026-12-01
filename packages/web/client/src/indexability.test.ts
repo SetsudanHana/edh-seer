@@ -115,3 +115,23 @@ test("a sticker, an Attraction and a token are in neither the sitemap, the brows
   expect(browse).toContain("staple");
   expect(cardUrls).toContain(`${ORIGIN}/cards/staple`);
 });
+
+test("the matrix fields of a shard record (#1903) are cut before the edge prints the page or serialises the record into it", async () => {
+  const sentinel = [[[987654], [987655], 987656]];
+  const withMatrix = rec("Matrix Cmdr", { partners: partner(3) as never, commanderPartners: partner(3), commander: true, mx: sentinel as never, mxc: sentinel as never });
+  const res = await renderCardPage(new Request(`${ORIGIN}/commanders/mx-cmdr`), {
+    fetch: async (input: Request | string): Promise<Response> => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.pathname === "/index.html") return new Response("<html><head><title>t</title></head><body><div id=\"root\"></div></body></html>");
+      if (url.pathname === "/static/manifest.json") return Response.json({ version: VERSION });
+      if (url.pathname === `/static/${VERSION}/partners/${partnerShardOf("mx-cmdr")}.json`) return Response.json({ "mx-cmdr": withMatrix });
+      return new Response("", { status: 404 });
+    },
+  }, "mx-cmdr", "commander");
+  const html = await res.text();
+  expect(res.status).toBe(200);
+  expect(html).toContain("Matrix Cmdr");
+  expect(html).not.toContain("987654");
+  expect(html).not.toContain("\"mx\"");
+  expect(html).not.toContain("\"mxc\"");
+});
