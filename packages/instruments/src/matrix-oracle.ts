@@ -3,11 +3,13 @@
  *  (`matrixOracle`, @edh-seer/matcher/matrix-oracle); nothing is a budget and no index decides who is asked. Changes no page and no
  *  shipped artifact.
  *
- *  Usage: npx tsx packages/instruments/src/matrix-oracle.ts [--all] [--workers N] [--out FILE] [--compare-candidates]
+ *  Usage: npx tsx packages/instruments/src/matrix-oracle.ts [--all] [--own] [--workers N] [--out FILE] [--compare-candidates]
  *         npx tsx packages/instruments/src/matrix-oracle.ts --freeze
  *         npx tsx packages/instruments/src/matrix-oracle.ts --compare-build <static dir> [--workers N]
  *    default                the frozen sample (matrix-oracle.sample.json): its matrix to --out, the per-colour-count counts, thread-seconds
  *    --all                  every commander (long: read the sample's thread-seconds first)
+ *    --own                  (#1906) rows are UNION rows now; keep only the cards inside each commander's own identity, the bytes #1901's rows had. Its sha256 is
+ *                           the own-identity-unchanged check against a run from before #1906
  *    --workers N            worker threads (default: cores - 1); each loads its own copy of the corpus
  *    --out FILE             default static-out/matrix-oracle/<sample|all>.ndjson (gitignored)
  *    --compare-candidates   also build the partner build's context and count how many non-empty cells today's `candidatesAt` sets propose
@@ -35,12 +37,13 @@ const SAMPLE = "packages/instruments/src/matrix-oracle.sample.json";
 const { values } = parseArgs({
   options: {
     all: { type: "boolean", default: false }, workers: { type: "string" }, out: { type: "string" },
-    "compare-candidates": { type: "boolean", default: false }, "compare-build": { type: "string" }, freeze: { type: "boolean", default: false },
+    own: { type: "boolean", default: false }, "compare-candidates": { type: "boolean", default: false }, "compare-build": { type: "string" }, freeze: { type: "boolean", default: false },
   },
   strict: true,
 });
 const workers = values.workers !== undefined && Number.isFinite(Number(values.workers)) ? Math.max(1, Math.floor(Number(values.workers))) : defaultWorkers();
 const wall0 = performance.now();
+if (values.own && values["compare-build"]) { console.error("--own and --compare-build cannot be combined: the build stores union rows"); process.exit(2); }
 
 if (values.freeze) {
   const cmd = matrixCommanders(await loadPartnerCards());
@@ -65,7 +68,7 @@ let loadedAt: number;
 try {
   await pool.broadcast({ type: "init" });
   loadedAt = performance.now();
-  results = await pool.map(names.map((name) => ({ name })));
+  results = await pool.map(names.map((name) => ({ name, own: values.own })));
 } finally {
   await pool.close();
 }

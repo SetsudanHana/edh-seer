@@ -5,6 +5,7 @@ import type { CardTagsLookup } from "./deck-cards.js";
 import type { AnalysisSources } from "./orchestrate.js";
 import { shardOf } from "./bin/build-static-core.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
+import { readCardCells, readRows, type CellParts, type MatrixGroup, type RowCell } from "./matrix-store.js";
 import { partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
 import { eventShardOf } from "./bin/events-index-core.js";
 
@@ -303,6 +304,31 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     if (!res.ok) return null;
     const shard = await res.json() as Record<string, CardPageRecord>;
     return shard[slug] ?? null;
+  }
+
+  /** THE MATRIX CELLS OF ONE COMMANDER OR A PAIR (#1906), kept to the deck's ACTUAL identity: the commanders' own, plus a partner's, plus the `&color=` choice
+   *  (`actualIdentity`). Loads each commander's shard, the name index and the tag table, and calls `readRows`; nothing is stored per pair. One part per slug asked,
+   *  in order, never merged. `null` when a slug is not in the name index or its record has no matrix (a page-only record), because an answer of "no cells" would be a claim. */
+  async matrixRows(slugs: readonly string[], identity: readonly string[]): Promise<RowCell[] | null> {
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    const sides: { pos: number; mx: MatrixGroup[] | undefined }[] = [];
+    for (const slug of slugs) {
+      const pos = index.findIndex((e) => e.slug === slug);
+      const rec = pos < 0 ? null : await this.cardPage(slug);
+      if (!rec || !index[pos]!.commander) return null;
+      sides.push({ pos, mx: rec.mx });
+    }
+    return readRows(sides, vocab.pairTags, index, identity);
+  }
+
+  /** A CARD'S CELLS WITH EACH COMMANDER ASKED, from its own `mxc` (#1906): one part per commander slug, in order, `null` where there is no cell or the card is outside `identity`. */
+  async cardMatrix(cardSlug: string, commanderSlugs: readonly string[], identity: readonly string[]): Promise<(CellParts | null)[] | null> {
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    const pos = index.findIndex((e) => e.slug === cardSlug);
+    const at = commanderSlugs.map((s) => index.findIndex((e) => e.slug === s));
+    const rec = pos < 0 ? null : await this.cardPage(cardSlug);
+    if (!rec || at.some((p) => p < 0)) return null;
+    return readCardCells(rec.mxc, index[pos]!.identity, identity, at, vocab.pairTags);
   }
 
   /** Every substantive card's slug, name, colour identity and commander flag: what the search and

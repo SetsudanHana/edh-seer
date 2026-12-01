@@ -15,7 +15,7 @@ function fakeBuild(swapTranspose = false): string {
   const dir = mkdtempSync(join(tmpdir(), "cmp-build-"));
   dirs.push(dir);
   const names = ["A", "B", "C"];
-  const rows: RowGroups[] = [{ c: 0, legal: 2, cells: 2, groups: [{ f: ["t1"], r: ["t2"], at: [1] }, { f: [], r: ["t1"], at: [2] }] }];
+  const rows: RowGroups[] = [{ c: 0, legal: 2, cells: 2, ownCells: 2, groups: [{ f: ["t1"], r: ["t2"], at: [1], own: 1 }, { f: [], r: ["t1"], at: [2], own: 1 }] }];
   const m = assembleMatrix(rows, ["old"]);
   const root = join(dir, "v-x");
   mkdirSync(join(root, "partners"), { recursive: true });
