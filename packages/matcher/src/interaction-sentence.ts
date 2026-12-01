@@ -52,12 +52,12 @@ export function fogSentence(name: string, f: FogWire): string {
  *    `often`: "once" for a use-once ability, "each" for one that can be used again. NOT worded beyond what the other fields already say. */
 export type BounceWho = "theirs" | "both" | "anyone";
 export type BounceScale = "one" | "several" | "all";
-export interface BounceWire { what: string; dest: string; may?: true; unless?: string; over?: string; how?: string; buyback?: string; flashback?: string; who: BounceWho; scale: BounceScale; often?: "once" | "each" }
+export interface BounceWire { what: string; dest: string; may?: true; unless?: string; over?: string; overCost?: string; how?: string; buyback?: string; flashback?: string; who: BounceWho; scale: BounceScale; often?: "once" | "each" }
 
-/** "Into the Roil returns a nonland permanent to its owner's hand.", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; overloaded, each nonland permanent you don't control.",
+/** "Into the Roil returns a nonland permanent to its owner's hand.", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; cast with overload (6U), it returns each nonland permanent you don't control.",
  *  "Evacuation returns all creatures to their owners' hands.", "Man-o'-War returns a creature to its owner's hand, when it enters." */
 export function bounceSentence(name: string, b: BounceWire): string {
   const base = `${name} ${b.may === true ? "may return" : "returns"} ${b.what} to ${b.dest}${b.unless === undefined ? "" : ` unless ${b.unless}`}`;
-  const over = b.over === undefined ? "" : `; overloaded, ${b.over}`;
+  const over = b.over === undefined ? "" : `; cast with overload (${b.overCost ?? ""}), it returns ${b.over}`;
   return `${base}${over}${b.how ?? ""}.${b.buyback === undefined ? "" : ` It has buyback (${b.buyback}), so it can be cast again.`}${b.flashback === undefined ? "" : ` It has flashback (${b.flashback}), so it can be cast a second time from the graveyard.`}`;
 }

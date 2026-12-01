@@ -464,7 +464,7 @@ type Seg = { id: number; kind?: string; text: string; parentId?: number };
 
 /** One bounce ability's words, or the reason it is not worded. `e` is its `leaves` emit from the battlefield. */
 function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: Seg[], keywordClauses: string[]): BounceWire & { repeatable: boolean } | NotBounce {
-  const card = d.card as { name: string; keywords?: string[] };
+  const card = d.card as { name: string; keywords?: string[]; oracleText?: string };
   const ab = a as { kind?: string; cost?: string; gate?: unknown; clause?: number };
   const sentences = SENTENCES(clause.replace(/’/g, "'"));
   const dests = sentences.filter((x) => BOUNCE_DEST.test(x) && /\breturns?\b/i.test(x));
@@ -546,17 +546,21 @@ function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: 
   if (what === undefined) return "wording";
   const who: BounceWho = mine ? "both" : theirs ? "theirs" : "anyone";
   const scale: BounceScale = /\b(?:all|each|every)\b/i.test(raw) ? "all" : COUNT_WORDS.test(raw) || / and target /i.test(raw) || / and\/or /i.test(raw) ? "several" : "one";
-  let over: string | undefined;
+  let over: string | undefined, overCost: string | undefined;
   if (ab.kind === "on-cast" && (card.keywords ?? []).some((k) => k.toLowerCase() === "overload")) {
     if (!/^target /i.test(raw)) return "wording";
     const rest = plainObject(raw.slice(7));
     if (rest === undefined) return "wording";
     over = `each ${rest}`;
+    // The overload cost, as printed on its keyword line ("Overload {6}{U}"): without it the page cannot say what the bigger cast costs.
+    const line = /^Overload ((?:\{[^{}]{1,8}\}){1,12})/m.exec(card.oracleText ?? "");
+    if (line === null) return "wording";
+    overCost = plainCost(line[1]!);
   }
   const buyback = printedAgain(d, ab.kind, keywordClauses, "buyback"), flashback = printedAgain(d, ab.kind, keywordClauses, "flashback");
   if (buyback === "wording" || flashback === "wording") return "wording";
   const repeatable = often === "each" || buyback !== undefined || flashback !== undefined;
-  return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), repeatable };
+  return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over, overCost: overCost! } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), repeatable };
 }
 
 // CEILING: the bounce wording is a grammar ("<trigger or cost> return <object> to <owner's hand>") that REFUSES what it cannot word truthfully, so real bounces are left without a sentence (owner 2026-12-01). Families: X-cost objects, "wording"
@@ -606,5 +610,5 @@ export function bounceRead(d: DeckCard): { bounce: BounceKind | null; refused: N
 
 /** The page record's compact form of a bounce. */
 export function bounceWire(b: BounceKind): BounceWire {
-  return { what: b.what, dest: b.dest, ...(b.may === true ? { may: true as const } : {}), ...(b.unless !== undefined ? { unless: b.unless } : {}), ...(b.over !== undefined ? { over: b.over } : {}), ...(b.how !== undefined ? { how: b.how } : {}), ...(b.buyback !== undefined ? { buyback: b.buyback } : {}), ...(b.flashback !== undefined ? { flashback: b.flashback } : {}), who: b.who, scale: b.scale, ...(b.often !== undefined ? { often: b.often } : {}) };
+  return { what: b.what, dest: b.dest, ...(b.may === true ? { may: true as const } : {}), ...(b.unless !== undefined ? { unless: b.unless } : {}), ...(b.over !== undefined ? { over: b.over, ...(b.overCost !== undefined ? { overCost: b.overCost } : {}) } : {}), ...(b.how !== undefined ? { how: b.how } : {}), ...(b.buyback !== undefined ? { buyback: b.buyback } : {}), ...(b.flashback !== undefined ? { flashback: b.flashback } : {}), who: b.who, scale: b.scale, ...(b.often !== undefined ? { often: b.often } : {}) };
 }

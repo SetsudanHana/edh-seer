@@ -24,7 +24,7 @@ const paragraphs = (root: ParentNode) => [...root.querySelectorAll("p")].map((p)
 
 const CASES: [string, string, BounceWire][] = [
   ["Into the Roil", "Into the Roil returns a nonland permanent to its owner's hand.", { what: "a nonland permanent", dest: "its owner's hand", who: "anyone", scale: "one" }],
-  ["Cyclonic Rift", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; overloaded, each nonland permanent you don't control.", { what: "a nonland permanent you don't control", dest: "its owner's hand", over: "each nonland permanent you don't control", who: "theirs", scale: "one" }],
+  ["Cyclonic Rift", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; cast with overload (6U), it returns each nonland permanent you don't control.", { what: "a nonland permanent you don't control", dest: "its owner's hand", over: "each nonland permanent you don't control", overCost: "6U", who: "theirs", scale: "one" }],
   ["Evacuation", "Evacuation returns all creatures to their owners' hands.", { what: "all creatures", dest: "their owners' hands", who: "anyone", scale: "all" }],
   ["Karakas", "Karakas returns a legendary creature to its owner's hand, each time you activate it by tapping it.", { what: "a legendary creature", dest: "its owner's hand", how: ", each time you activate it by tapping it", who: "anyone", scale: "one", often: "each" }],
   ["Spellweaver Duo", "Spellweaver Duo may return a tapped creature to its owner's hand, when it enters.", { what: "a tapped creature", dest: "its owner's hand", may: true, how: ", when it enters", who: "anyone", scale: "one" }],

@@ -29,7 +29,7 @@ describe("bounce: one permanent, as printed", () => {
   });
   test("Cyclonic Rift (Return target nonland permanent you don't control ... Overload {6}{U}) is theirs, and says what an overloaded cast returns as the reminder prints it: each", () => {
     expect(bounce("Cyclonic Rift")).toMatchObject({ who: "theirs", scale: "one" });
-    expect(said("Cyclonic Rift")).toBe("Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; overloaded, each nonland permanent you don't control.");
+    expect(said("Cyclonic Rift")).toBe("Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; cast with overload (6U), it returns each nonland permanent you don't control.");
   });
   test("an article is chosen by the next word and 'target' is dropped after a count: Hoodwink (target artifact, enchantment, or land), Roiling Waters (up to two target creatures your opponents control)", () => {
     expect(said("Hoodwink")).toBe("Hoodwink returns an artifact, enchantment, or land to its owner's hand.");
