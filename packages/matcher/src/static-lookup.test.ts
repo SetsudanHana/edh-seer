@@ -363,3 +363,9 @@ test("cardPage returns a shard record with its `read`, and an old shard record w
   expect(b?.name).toBe("B");
   expect(b?.read).toBeUndefined();
 });
+
+test("bannedNames reads the pairs from the version directory, and a build without the file answers empty", async () => {
+  const files = { "/static/manifest.json": { version: VERSION }, [`/static/${VERSION}/banned-names.json`]: [["Dockside Extortionist", "dockside-extortionist"]] };
+  expect(await new StaticLookup("/static", fetchOf(files)).bannedNames()).toEqual([{ name: "Dockside Extortionist", slug: "dockside-extortionist" }]);
+  expect(await new StaticLookup("/static", fetchOf({ "/static/manifest.json": { version: VERSION } })).bannedNames()).toEqual([]);
+});

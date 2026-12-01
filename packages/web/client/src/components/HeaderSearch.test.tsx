@@ -23,10 +23,11 @@ beforeEach(() => {
 });
 afterEach(() => { header.remove(); });
 
-const mount = (load = vi.fn(async () => INDEX)) => {
+const BANNED = [{ name: "Dockside Extortionist", slug: "dockside-extortionist" }, { name: "Mana Crypt", slug: "mana-crypt" }];
+const mount = (load = vi.fn(async () => INDEX), loadBanned = async () => BANNED) => {
   render(
     <MemoryRouter initialEntries={["/cards/skullclamp"]}>
-      <HeaderSearch load={load} />
+      <HeaderSearch load={load} loadBanned={loadBanned} />
       <Routes><Route path="*" element={<Where />} /></Routes>
     </MemoryRouter>,
   );
@@ -142,4 +143,33 @@ test("the phone toggle opens the field and moves focus into it", () => {
   expect(toggle).toHaveAttribute("aria-expanded", "true");
   expect(screen.getByRole("search").hasAttribute("data-open")).toBe(true);
   return waitFor(() => expect(document.activeElement).toBe(field()));
+});
+
+test("a commander-banned card is found by name, labelled, and links to its page", async () => {
+  mount();
+  fireEvent.focus(field());
+  fireEvent.change(field(), { target: { value: "dockside" } });
+  const options = await screen.findAllByRole("option");
+  expect(options).toHaveLength(1);
+  expect(options[0]!.textContent).toContain("Dockside Extortionist");
+  expect(options[0]!.textContent).toContain("Banned in Commander");
+  fireEvent.click(options[0]!);
+  expect(screen.getByTestId("where").textContent).toBe("/cards/dockside-extortionist");
+});
+
+test("a legal match is listed before a banned one, and a legal-only query shows no label", async () => {
+  mount(vi.fn(async () => [...INDEX, { slug: "mana-vault", name: "Mana Vault", identity: [], commander: false }]));
+  fireEvent.focus(field());
+  fireEvent.change(field(), { target: { value: "mana" } });
+  const rows = await screen.findAllByRole("option");
+  expect(rows.map((o) => o.textContent)).toEqual([expect.stringContaining("Mana Vault"), expect.stringContaining("Mana Crypt")]);
+  fireEvent.change(field(), { target: { value: "krenko" } });
+  expect((await screen.findAllByRole("option")).some((o) => /banned/i.test(o.textContent ?? ""))).toBe(false);
+});
+
+test("a failed read of the banned names costs the legal results nothing", async () => {
+  mount(vi.fn(async () => INDEX), async () => { throw new Error("offline"); });
+  fireEvent.focus(field());
+  fireEvent.change(field(), { target: { value: "skull" } });
+  expect((await screen.findAllByRole("option"))[0]!.textContent).toContain("Skullclamp");
 });
