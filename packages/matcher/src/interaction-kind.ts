@@ -660,7 +660,7 @@ export function bounceWire(b: BounceKind): BounceWire {
 // printed one: the sentence's own "until ..." or the reminder text that follows it (never a rule the card does not print). A card is phasing only when it phases out something that is not only yours (phasing out your
 // own permanents is protection, owner 2026-11-12) and NOTHING ELSE on it is removal: the partition bounce uses (`detectBuildRules` on the card with its phasing abilities taken out, plus the edict check).
 // Every refusal carries a census reason.
-// REFUSED REAL PHASING, OWNER DECISION PENDING (asked 2026-12-01; no CEILING marker is banked until the owner answers, the count is owner-controlled): six cards that phase out an opponent's permanents and that this reader cannot word truthfully
+// CEILING: refused real phasing (owner 2026-12-01: one ceiling, 875 -> 876; recall 15 of 21, about 71%): six cards that phase out an opponent's permanents and that this reader cannot word truthfully
 // because the object points back at an earlier choice or a ban on phasing in carries the duration -- Disciple of Caelus Nin, Equipoise, Spectral Adversary, Teferi's Realm ("points-back"), The City on the Edge of Forever and The Pandorica ("lock").
 // Not refused for shape: Time and Tide (a reset that phases in as much as out), Divine Smite, Unite the Coalition, Teferi, Timeless Voyager and The Phasing of Zhalfir (removal as well, by the report's own rules), Ferris Wheel (an Attraction).
 
