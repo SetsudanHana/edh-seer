@@ -23,13 +23,13 @@ async function react(c: CardPageData): Promise<HTMLElement> {
 const paragraphs = (root: ParentNode) => [...root.querySelectorAll("p")].map((p) => p.textContent!);
 
 const CASES: [string, string, PhasingWire][] = [
-  ["Reality Ripple", "Reality Ripple phases out an artifact, creature, or land, phasing in before its controller untaps during their next untap step.", { what: "an artifact, creature, or land", dur: "phasing in before its controller untaps during their next untap step", who: "anyone", scale: "one", fast: true }],
-  ["Teferi, Master of Time", "Teferi, Master of Time phases out a creature you don't control, until its controller's next turn, each time you activate its −3 loyalty ability.", { what: "a creature you don't control", dur: "until its controller's next turn", how: ", each time you activate its −3 loyalty ability", who: "theirs", scale: "one", often: "each", fast: true }],
-  ["Vanishing", "Vanishing phases out the enchanted creature, phasing in before its controller untaps during their next untap step, each time you activate it (cost: UU).", { what: "the enchanted creature", dur: "phasing in before its controller untaps during their next untap step", how: ", each time you activate it (cost: UU)", who: "host", scale: "one", often: "each", fast: true }],
-  ["Brokers Confluence", "Brokers Confluence phases out a creature, until its controller's next turn, as one of its modes.", { what: "a creature", dur: "until its controller's next turn", how: ", as one of its modes", who: "anyone", scale: "one", fast: true }],
-  ["Talon Gates of Madara", "Talon Gates of Madara phases out up to one creature, when it enters.", { what: "up to one creature", how: ", when it enters", who: "anyone", scale: "one" }],
-  ["Galadriel's Dismissal", "Galadriel's Dismissal phases out a creature or, cast with kicker (2W), each creature target player controls instead, until their controller's next turn.", { what: "a creature", dur: "until their controller's next turn", kick: "each creature target player controls", kickCost: "2W", who: "anyone", scale: "one", fast: true }],
-  ["Out of Time", "Out of Time phases out all creatures, until it leaves the battlefield, when it enters.", { what: "all creatures", dur: "until it leaves the battlefield", how: ", when it enters", who: "anyone", scale: "all" }],
+  ["Reality Ripple", "Reality Ripple phases out any artifact, creature, or land, yours or an opponent's, until its controller's next untap step. Phased out, it is treated as though it doesn't exist.", { what: "an artifact, creature, or land", dur: "until its controller's next untap step", who: "anyone", scale: "one", fast: true }],
+  ["Teferi, Master of Time", "Teferi, Master of Time phases out a creature you don't control, until its controller's next turn, each time you activate its −3 loyalty ability. Phased out, it is treated as though it doesn't exist.", { what: "a creature you don't control", dur: "until its controller's next turn", how: ", each time you activate its −3 loyalty ability", who: "theirs", scale: "one", often: "each", fast: true }],
+  ["Vanishing", "Vanishing phases out the enchanted creature, until its controller's next untap step, each time you activate it (cost: UU). Phased out, it is treated as though it doesn't exist.", { what: "the enchanted creature", dur: "until its controller's next untap step", how: ", each time you activate it (cost: UU)", who: "host", scale: "one", often: "each", fast: true }],
+  ["Brokers Confluence", "Brokers Confluence phases out any creature, yours or an opponent's, until its controller's next turn, as one of its modes. Phased out, it is treated as though it doesn't exist.", { what: "a creature", dur: "until its controller's next turn", how: ", as one of its modes", who: "anyone", scale: "one", fast: true }],
+  ["Talon Gates of Madara", "Talon Gates of Madara phases out up to one creature, yours or an opponent's, when it enters. Phased out, it is treated as though it doesn't exist.", { what: "up to one creature", how: ", when it enters", who: "anyone", scale: "one", fast: true }],
+  ["Galadriel's Dismissal", "Galadriel's Dismissal phases out any creature, yours or an opponent's; or, cast with kicker (2W), each creature target player controls instead, until their controller's next turn. Phased out, they are treated as though they don't exist.", { what: "a creature", dur: "until their controller's next turn", kick: "each creature target player controls", kickCost: "2W", who: "anyone", scale: "one", fast: true }],
+  ["Out of Time", "Out of Time phases out all creatures, yours included, until it leaves the battlefield, when it enters. Phased out, they are treated as though they don't exist.", { what: "all creatures", dur: "until it leaves the battlefield", how: ", when it enters", who: "anyone", scale: "all" }],
 ];
 
 test.each(CASES)("%s: the page says one sentence, served and rendered alike, under What it does in a deck", async (name, sentence, phasing) => {
@@ -61,13 +61,13 @@ test("beside a job line it follows it, and beside theft, fog and bounce it comes
   const phasing = CASES[0]![2];
   const html = cardPageHtml(card("Mind Stone", { roles: ["ramp"], f: [null], phasing, bounce: { what: "a creature", dest: "its owner's hand", who: "anyone", scale: "one" }, fog: { says: "prevents all combat damage that would be dealt", when: "this turn", sym: true, who: "all", scale: "combat" }, theft: { what: "a creature" } }), "x", "card");
   const at = (t: string) => html.indexOf(t);
-  expect(at("Mind Stone phases out an artifact")).toBeGreaterThan(at("Mind Stone returns a creature"));
+  expect(at("Mind Stone phases out any artifact")).toBeGreaterThan(at("Mind Stone returns a creature"));
   expect(at("Mind Stone returns a creature")).toBeGreaterThan(at("Mind Stone prevents all combat damage"));
   expect(at("Mind Stone prevents all combat damage")).toBeGreaterThan(at("Mind Stone takes control of a creature."));
   expect(at("Mind Stone takes control of a creature.")).toBeGreaterThan(at("Mind Stone is ramp"));
   const c = await react(card("Mind Stone", { roles: ["ramp"], f: [null], phasing, bounce: { what: "a creature", dest: "its owner's hand", who: "anyone", scale: "one" } }) as CardPageData);
   const ps = paragraphs(c);
-  expect(ps.findIndex((t) => t.startsWith("Mind Stone phases out an artifact"))).toBeGreaterThan(ps.findIndex((t) => t.startsWith("Mind Stone returns a creature")));
+  expect(ps.findIndex((t) => t.startsWith("Mind Stone phases out any artifact"))).toBeGreaterThan(ps.findIndex((t) => t.startsWith("Mind Stone returns a creature")));
   expect(ps.findIndex((t) => t.startsWith("Mind Stone returns a creature"))).toBeGreaterThan(ps.findIndex((t) => t.startsWith("Mind Stone is ramp")));
 });
 
@@ -80,5 +80,5 @@ test("a card that is no phasing says nothing of it, served or rendered (Counters
 
 test("a commander page says nothing of phasing (commander pages need nothing in this unit)", () => {
   const html = cardPageHtml(card("Teferi, Master of Time", { commander: true, phasing: CASES[1]![2] }), "x", "commander");
-  expect(html).not.toMatch(/phases out a creature/);
+  expect(html).not.toMatch(/phases out (?:a|any) creature/);
 });

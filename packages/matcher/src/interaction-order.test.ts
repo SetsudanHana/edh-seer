@@ -46,7 +46,7 @@ const BOUNCE_ORDER = [
   "Brinelin, the Moon Kraken", // mv 8
 ];
 const PHASING_ORDER = [
-  "Talon Gates of Madara",    // mv 0, sorcery speed: cheaper beats faster
+  "Talon Gates of Madara",    // mv 0, instant speed (its {4}: put this card from your hand onto the battlefield enters it at any time, CR 117.1b): cheaper first
   "Vanishing",                // mv 1, instant speed, repeatable
   "Galadriel's Dismissal",    // mv 1, instant, one-shot: by name
   "March of Swirling Mist",
@@ -123,6 +123,24 @@ describe("order: what each key means, on real cards", () => {
   test("phasing: Teferi, Master of Time's -3 is instant speed because the card says 'any time you could cast an instant'; Shimmering Efreet's trigger fires in the untap step and is not", () => {
     expect(phasing(["Teferi, Master of Time"])[0]!.phasing.fast).toBe(true);
     expect(phasing(["Shimmering Efreet"])[0]!.phasing.fast).toBeUndefined();
+  });
+  test("speed is positive knowledge: a non-flash creature's 'When you cast this spell' (CR 117.1a), a level (CR 716.2a), an unlock (CR 709.5e) and an exploit are sorcery speed, never guessed fast", () => {
+    for (const n of ["Depth Defiler", "Monk Class", "Bottomless Pool // Locker Room", "Sidisi's Faithful"]) expect(b(n).bounce.fast, n).toBeUndefined();
+  });
+  test("speed: an enters that the card can make at instant speed is fast: Moonsnare Specialist (Ninjutsu, CR 702.49a), Talon Gates of Madara ({4}: Put this card from your hand onto the battlefield, CR 117.1b); Man-o'-War still is not", () => {
+    expect(b("Moonsnare Specialist").bounce.fast).toBe(true);
+    expect(phasing(["Talon Gates of Madara"])[0]!.phasing.fast).toBe(true);
+    expect(b("Man-o'-War").bounce.fast).toBeUndefined();
+  });
+  test("speed: turning a face-down creature face up is a special action at any time (CR 116.2b), so Echo Tracer and Exit Specialist (disguise) are fast; a mutate cast is the card's own speed (Pouncing Shoreshark has flash); 'When Kairi dies' and a transform are not shown fast", () => {
+    for (const n of ["Echo Tracer", "Exit Specialist", "Pouncing Shoreshark"]) expect(b(n).bounce.fast, n).toBe(true);
+    for (const n of ["Kairi, the Swirling Sky", "Thing in the Ice // Awoken Horror"]) expect(b(n).bounce.fast, n).toBeUndefined();
+  });
+  test("speed: a cast trigger is fast when the spell is (Depth Defiler with flash), and a 'whenever' block or attack stays fast (Dream Fighter)", () => {
+    const dd = bounceFx["Depth Defiler"] as unknown as { card: { keywords: string[] } };
+    const flashed = { ...dd, card: { ...dd.card, keywords: [...dd.card.keywords, "Flash"] } } as unknown as DeckCard;
+    expect((interactionKinds(flashed).find((k) => k.kind === "bounce") as { fast?: boolean }).fast).toBe(true);
+    expect(phasing(["Dream Fighter"])[0]!.phasing.fast).toBe(true);
   });
   test("a record with no mana value (an old artifact) sorts after every record that has one", () => {
     const old = { ...b("Karakas"), mv: undefined };

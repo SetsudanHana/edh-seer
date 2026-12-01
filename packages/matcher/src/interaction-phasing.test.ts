@@ -22,55 +22,68 @@ const not = (name: Name, why: string) => {
 const withText = (name: Name, oracleText: string): DeckCard => ({ ...card(name), card: { ...(card(name) as unknown as { card: object }).card, oracleText } }) as unknown as DeckCard;
 
 describe("phasing: an opponent's permanent, as printed", () => {
-  test("Reality Ripple (Target artifact, creature, or land phases out. (... It phases in before its controller untaps during their next untap step.)) says what, and how long as the reminder prints it", () => {
+  test("Reality Ripple (Target artifact, creature, or land phases out. (... It phases in before its controller untaps during their next untap step.)) says what, whose, and how long as the reminder prints it", () => {
     expect(phasing("Reality Ripple")).toMatchObject({ kind: "phasing", who: "anyone", scale: "one", repeatable: false, fast: true });
-    expect(said("Reality Ripple")).toBe("Reality Ripple phases out an artifact, creature, or land, phasing in before its controller untaps during their next untap step.");
+    expect(said("Reality Ripple")).toBe("Reality Ripple phases out any artifact, creature, or land, yours or an opponent's, until its controller's next untap step. Phased out, it is treated as though it doesn't exist.");
   });
   test("Teferi, Master of Time (-3: Target creature you don't control phases out. (... until its controller's next turn.)) names whose and says which loyalty ability", () => {
     expect(phasing("Teferi, Master of Time")).toMatchObject({ who: "theirs", repeatable: true, often: "each", fast: true });
-    expect(said("Teferi, Master of Time")).toBe("Teferi, Master of Time phases out a creature you don't control, until its controller's next turn, each time you activate its −3 loyalty ability.");
+    expect(said("Teferi, Master of Time")).toBe("Teferi, Master of Time phases out a creature you don't control, until its controller's next turn, each time you activate its −3 loyalty ability. Phased out, it is treated as though it doesn't exist.");
   });
   test("Sapphire Charm (• Target creature an opponent controls phases out.) is one of its modes", () => {
-    expect(said("Sapphire Charm")).toBe("Sapphire Charm phases out a creature an opponent controls, phasing in before its controller untaps during their next untap step, as one of its modes.");
+    expect(said("Sapphire Charm")).toBe("Sapphire Charm phases out a creature an opponent controls, until its controller's next untap step, as one of its modes. Phased out, it is treated as though it doesn't exist.");
   });
   test("Brokers Confluence (Choose three. • Target creature phases out. (... until its controller's next turn.)) says its mode", () => {
-    expect(said("Brokers Confluence")).toBe("Brokers Confluence phases out a creature, until its controller's next turn, as one of its modes.");
-    expect(said("Vision Charm")).toBe("Vision Charm phases out an artifact, phasing in before its controller untaps during their next untap step, as one of its modes.");
+    expect(said("Brokers Confluence")).toBe("Brokers Confluence phases out any creature, yours or an opponent's, until its controller's next turn, as one of its modes. Phased out, it is treated as though it doesn't exist.");
+    expect(said("Vision Charm")).toBe("Vision Charm phases out any artifact, yours or an opponent's, until its controller's next untap step, as one of its modes. Phased out, it is treated as though it doesn't exist.");
   });
   test("Vodalian Illusionist ({U}{U}, {T}: Target creature phases out.) is repeatable and quotes its cost", () => {
     expect(phasing("Vodalian Illusionist")).toMatchObject({ repeatable: true, often: "each" });
-    expect(said("Vodalian Illusionist")).toBe("Vodalian Illusionist phases out a creature, phasing in before its controller untaps during their next untap step, each time you activate it (cost: UU, tap).");
+    expect(said("Vodalian Illusionist")).toBe("Vodalian Illusionist phases out any creature, yours or an opponent's, until its controller's next untap step, each time you activate it (cost: UU, tap). Phased out, it is treated as though it doesn't exist.");
   });
   test("Vanishing (Enchant creature. {U}{U}: Enchanted creature phases out.) phases out its host, whoever's it is", () => {
     expect(phasing("Vanishing")).toMatchObject({ who: "host", repeatable: true });
-    expect(said("Vanishing")).toBe("Vanishing phases out the enchanted creature, phasing in before its controller untaps during their next untap step, each time you activate it (cost: UU).");
+    expect(said("Vanishing")).toBe("Vanishing phases out the enchanted creature, until its controller's next untap step, each time you activate it (cost: UU). Phased out, it is treated as though it doesn't exist.");
   });
   test("Talon Gates of Madara (When this land enters, up to one target creature phases out.) keeps its 'up to one' and its trigger", () => {
-    expect(said("Talon Gates of Madara")).toBe("Talon Gates of Madara phases out up to one creature, when it enters.");
+    expect(said("Talon Gates of Madara")).toBe("Talon Gates of Madara phases out up to one creature, yours or an opponent's, when it enters. Phased out, it is treated as though it doesn't exist.");
   });
   test("Shimmering Efreet (Whenever this creature phases in, target creature phases out.) is repeatable by its 'whenever'", () => {
     expect(phasing("Shimmering Efreet")).toMatchObject({ repeatable: true, often: "each" });
-    expect(said("Shimmering Efreet")).toBe("Shimmering Efreet phases out a creature, phasing in before its controller untaps during their next untap step, whenever it phases in.");
+    expect(said("Shimmering Efreet")).toBe("Shimmering Efreet phases out any creature, yours or an opponent's, until its controller's next untap step, whenever it phases in. Phased out, it is treated as though it doesn't exist.");
   });
   test("March of Swirling Mist (Up to X target creatures phase out.) with {X} in its cost says 'up to X'", () => {
     expect(phasing("March of Swirling Mist")).toMatchObject({ scale: "several" });
-    expect(said("March of Swirling Mist")).toBe("March of Swirling Mist phases out up to X creatures, phasing in before its controller untaps during their next untap step.");
+    expect(said("March of Swirling Mist")).toBe("March of Swirling Mist phases out up to X creatures, yours or your opponents', until its controller's next untap step. Phased out, they are treated as though they don't exist.");
   });
   test("Slip Out the Back (Put a +1/+1 counter on target creature. It phases out. (... until its controller's next turn.)) words the 'It' from the target the same clause names", () => {
-    expect(said("Slip Out the Back")).toBe("Slip Out the Back phases out a creature, until its controller's next turn.");
+    expect(said("Slip Out the Back")).toBe("Slip Out the Back phases out any creature, yours or an opponent's, until its controller's next turn. Phased out, it is treated as though it doesn't exist.");
   });
 });
 
 describe("phasing: many, and a kicked cast", () => {
   test("Teferi's Reproach (Choose target opponent. ... All nonland permanents they control phase out.) names the opponent the card chose, and says nothing of the protection it also gives", () => {
     expect(phasing("Teferi's Reproach")).toMatchObject({ who: "theirs", scale: "all" });
-    expect(said("Teferi's Reproach")).toBe("Teferi's Reproach phases out all nonland permanents target opponent controls, phasing in before that player untaps during their next untap step.");
+    expect(said("Teferi's Reproach")).toBe("Teferi's Reproach phases out all nonland permanents target opponent controls, until that player's next untap step. Phased out, they are treated as though they don't exist.");
   });
   test("Out of Time (untap all creatures, then those creatures phase out until this enchantment leaves the battlefield) says its printed duration, not the reminder's", () => {
-    expect(said("Out of Time")).toBe("Out of Time phases out all creatures, until it leaves the battlefield, when it enters.");
+    expect(said("Out of Time")).toBe("Out of Time phases out all creatures, yours included, until it leaves the battlefield, when it enters. Phased out, they are treated as though they don't exist.");
   });
   test("Galadriel's Dismissal (Kicker {2}{W}. Target creature phases out. If this spell was kicked, each creature target player controls phases out instead. (... until their controller's next turn.)) carries the kicked cast with its cost", () => {
-    expect(said("Galadriel's Dismissal")).toBe("Galadriel's Dismissal phases out a creature or, cast with kicker (2W), each creature target player controls instead, until their controller's next turn.");
+    expect(said("Galadriel's Dismissal")).toBe("Galadriel's Dismissal phases out any creature, yours or an opponent's; or, cast with kicker (2W), each creature target player controls instead, until their controller's next turn. Phased out, they are treated as though they don't exist.");
+  });
+  test("Dream Fighter (Whenever this creature blocks or becomes blocked by a creature, it and that creature phase out.) names both, and its gloss is plural", () => {
+    expect(said("Dream Fighter")).toBe("Dream Fighter phases out itself and the creature it blocks or is blocked by, until its controller's next untap step, whenever it blocks or becomes blocked by a creature. Phased out, they are treated as though they don't exist.");
+  });
+  test("every sentence says whose when the card prints no restriction, and glosses 'phased out' once; none says the old 'phasing in before'", () => {
+    for (const n of Object.keys(fixtures) as Name[]) {
+      const s = said(n);
+      if (!s) continue;
+      expect(s, n).toMatch(/ Phased out, (?:it is|they are) treated as though (?:it doesn't|they don't) exist\.$/);
+      expect((s.match(/Phased out,/g) ?? []).length, n).toBe(1);
+      expect(s, n).not.toMatch(/phasing in before|during their next untap step/);
+      if (phasing(n)!.who === "anyone" && !/^Dream Fighter/.test(s)) expect(s, n).toMatch(/yours or (?:an opponent's|your opponents')|yours included/);
+    }
   });
   test("never 'every': the words are the printed all/each", () => {
     for (const n of Object.keys(fixtures) as Name[]) expect(said(n) ?? "", n).not.toMatch(/\bevery\b/i);
@@ -138,7 +151,9 @@ describe("not phasing", () => {
   });
   test("a card that phases things IN as much as out is not an opponent-aimed phase-out: Time and Tide", () => not("Time and Tide", "phase-in"));
   test("an Attraction is no Commander card: Ferris Wheel", () => not("Ferris Wheel", "attraction"));
-  test("a phase-out the card does not carry reads nothing: Oubliette (derives no phases-out emit; its removal-like 'until this leaves' is another story) and Sol Ring-free cards", () => {
+  // A DERIVE MISS, counted against recall (owner 2026-12-01): Oubliette ("When this enchantment enters, target creature phases out until this enchantment leaves the battlefield.") is Commander-legal and a real phase-out, but derive gives it only a `taps` emit,
+  // so this reader cannot see it. Pinned as a miss on purpose: recall over the oracle-text population is 15 of 22 (six refused for a reason, Oubliette unread). If derive learns it, this test fails and the figure moves.
+  test("a derive miss, counted against recall (15 of 22): Oubliette derives no phases-out emit, so it reads nothing", () => {
     expect(phasingRead(card("Oubliette"))).toEqual({ phasing: null, refused: [] });
   });
   test("an object that names only yours is refused even when the emit says otherwise: Vodalian Illusionist printed 'Target creature you control phases out.'", () => {
@@ -170,7 +185,7 @@ describe("the words", () => {
     for (const n of all) { const s = said(n); if (s) { expect(s.startsWith(`${n} `), n).toBe(true); expect(s, n).toMatch(/ (?:may phase|phases) out /); expect(/\.$/.test(s), n).toBe(true); } }
   });
   test("a sentence says 'opponent' or 'you don't control' only when the card prints it", () => {
-    for (const n of all) { const s = said(n); if (s && /opponent|you don't control/.test(s)) expect((card(n) as unknown as { card: { oracleText: string } }).card.oracleText, n).toMatch(/opponent|you don't control|target player/); }
+    for (const n of all) { const s = said(n); if (s && /opponent|you don't control/.test(s.replace(/, yours or (?:an opponent's|your opponents')/, ""))) expect((card(n) as unknown as { card: { oracleText: string } }).card.oracleText, n).toMatch(/opponent|you don't control|target player/); }
   });
 });
 

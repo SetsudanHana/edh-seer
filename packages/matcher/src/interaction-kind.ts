@@ -469,9 +469,12 @@ type Seg = { id: number; kind?: string; text: string; parentId?: number };
 /** WHY AN ABILITY'S OPENING CANNOT BE WORDED (shared by bounce and phasing). */
 type NotOpening = "head" | "points-back" | "conditional" | "wording";
 type SpeedCard = { typeLine?: string; oracleText?: string; keywords?: string[] };
-/** SPEED (#1891), read only by the order: can the ability be used at instant speed? A spell: an Instant face (the face the clause is printed on) or Flash. An activated ability: any time its controller has priority
- *  (CR 117.1b), but a loyalty ability (CR 606.3: main phase, empty stack) only where the card says "any time you could cast an instant" (Teferi, Master of Time). A triggered ability follows its event: an entering permanent is cast at the speed the card is
- *  (Flash), a step ("at the beginning of ...") and a phasing in (the untap step gives no priority, CR 502.4) are not instant speed, any other "whenever" can happen at any time. */
+/** SPEED (#1891), read only by the order, POSITIVE KNOWLEDGE ONLY: `fast` is set when the page can show the ability is usable at instant speed, and an ability nobody can show is slow. A spell: an Instant face (the face the clause is
+ *  printed on) or Flash (CR 117.1a). An activated ability: any time its controller has priority (CR 117.1b), but a loyalty ability (CR 606.3: main phase, empty stack) only where the card says "any time you could cast an instant"
+ *  (Teferi, Master of Time). A triggered ability follows its event: "When you cast this spell" is the spell's own speed; an entering permanent is as fast as the card can be put onto the battlefield (Flash, a printed
+ *  "{4}: Put this card from your hand onto the battlefield" activation, Ninjutsu: CR 702.49a, an activated ability); a "whenever" is fast only for an event of combat or of casting (INSTANT_EVENT), a mutate (the spell's speed) and a turning face up (CR 116.2b). Everything else is slow:
+ *  a step ("at the beginning of ...", and a phasing in: the untap step gives no priority, CR 502.4), a level (CR 716.2a, sorcery speed), an unlock (CR 709.5e, a sorcery-speed special action), an exploit (it happens on the entering, CR 702.110a),
+ *  and any trigger this list does not name. */
 function spellFast(card: SpeedCard, clause: string): boolean {
   if ((card.keywords ?? []).some((k) => k.toLowerCase() === "flash")) return true;
   const types = (card.typeLine ?? "").split(" // ");
@@ -480,9 +483,23 @@ function spellFast(card: SpeedCard, clause: string): boolean {
   const at = faces.length === types.length ? faces.findIndex((f) => f.includes(probe)) : -1;
   return (at >= 0 ? [types[at]!] : types).some((t) => /\bInstant\b/.test(t.split("—")[0]!));
 }
-function triggerFast(trigger: string, card: SpeedCard): boolean {
-  const flash = (card.keywords ?? []).some((k) => k.toLowerCase() === "flash");
-  return trigger.split(/ and (?=when\b|whenever\b|at the beginning\b)/i).some((part) => (/^at the beginning of\b/i.test(part) || /\bphases in\b/i.test(part) ? false : /\benters\b/i.test(part) && !/^whenever\b/i.test(part) ? flash : true));
+/** The events a "whenever" can wait on at any time a player has priority: combat steps give priority, and a spell is cast with it. */
+const INSTANT_EVENT = /\b(?:blocks|becomes blocked|attacks|is dealt (?:combat )?damage|casts? (?:a|an|another|one or more|your|their)\b)/i;
+/** Can the card put ITSELF onto the battlefield at instant speed: Ninjutsu, or a printed "{cost}: Put this card from your hand onto the battlefield" activation (Talon Gates of Madara). */
+function entersAtInstantSpeed(card: SpeedCard): boolean {
+  if ((card.keywords ?? []).some((k) => k.toLowerCase() === "flash" || /ninjutsu/i.test(k))) return true;
+  return (card.oracleText ?? "").split("\n").some((line) => { const i = line.indexOf(": "); return i > 0 && line.slice(i + 2).startsWith("Put this card from your hand onto the battlefield"); });
+}
+function triggerFast(trigger: string, card: SpeedCard, clause: string): boolean {
+  return trigger.split(/ and (?=when\b|whenever\b|at the beginning\b)/i).some((part) => {
+    if (/^at the beginning of\b/i.test(part) || /\bphases in\b/i.test(part)) return false;
+    if (/^when you cast (?:this spell|it)$/i.test(part.trim())) return spellFast(card, clause);
+    // "Whenever this creature mutates" happens as the mutating creature spell resolves (CR 702.140d): the card's own casting speed. "When this creature is turned face up": a special action any time its controller has priority (CR 116.2b).
+    if (/\bmutates\b/i.test(part)) return spellFast(card, clause);
+    if (/\bis turned face up$/i.test(part.trim())) return true;
+    if (/\benters\b/i.test(part) && !/^whenever\b/i.test(part)) return entersAtInstantSpeed(card);
+    return INSTANT_EVENT.test(part);
+  });
 }
 
 /** THE OPENING OF ONE ABILITY'S SENTENCE (shared by bounce and phasing): the trigger (from the sentence or a modal parent), a condition between the trigger and the effect, or the cost; how often, and how fast.
@@ -504,7 +521,7 @@ function opening(d: DeckCard, a: Ab, sentence: string, clause: string, segs: Seg
       if (TRIGGER_DANGLING.test(pm[1]!.replace(TRIGGER_SELF, ""))) return "points-back";
       how = `, as one of the modes you can choose ${triggerPhrase(pm[1]!)}`;
       often = /\bwhenever\b|^at the beginning of\b/i.test(pm[1]!) ? "each" : undefined;
-      fast = triggerFast(pm[1]!, card);
+      fast = triggerFast(pm[1]!, card, clause);
     } else if (trig === undefined) return /^(?:if|then)\b/i.test(text) ? "conditional" : "head";
     else {
       if (TRIGGER_DANGLING.test(trig.replace(TRIGGER_SELF, ""))) return "points-back";
@@ -519,7 +536,7 @@ function opening(d: DeckCard, a: Ab, sentence: string, clause: string, segs: Seg
         text = text.slice(cm[0].length);
       }
       often = /\bwhenever\b|^at the beginning of\b/i.test(trig) ? "each" : undefined;
-      fast = triggerFast(trig, card);
+      fast = triggerFast(trig, card, clause);
     }
   } else if (trig !== undefined) return "head";
   else if (ab.kind === "activated") {
@@ -660,7 +677,7 @@ export function bounceWire(b: BounceKind): BounceWire {
 // printed one: the sentence's own "until ..." or the reminder text that follows it (never a rule the card does not print). A card is phasing only when it phases out something that is not only yours (phasing out your
 // own permanents is protection, owner 2026-11-12) and NOTHING ELSE on it is removal: the partition bounce uses (`detectBuildRules` on the card with its phasing abilities taken out, plus the edict check).
 // Every refusal carries a census reason.
-// CEILING: refused real phasing (owner 2026-12-01: one ceiling, 875 -> 876; recall 15 of 21, about 71%): six cards that phase out an opponent's permanents and that this reader cannot word truthfully
+// CEILING: refused real phasing (owner 2026-12-01: one ceiling, 875 -> 876; recall 15 of 22, about 68%, Oubliette being a derive miss, #1894): six cards that phase out an opponent's permanents and that this reader cannot word truthfully
 // because the object points back at an earlier choice or a ban on phasing in carries the duration -- Disciple of Caelus Nin, Equipoise, Spectral Adversary, Teferi's Realm ("points-back"), The City on the Edge of Forever and The Pandorica ("lock").
 // Not refused for shape: Time and Tide (a reset that phases in as much as out), Divine Smite, Unite the Coalition, Teferi, Timeless Voyager and The Phasing of Zhalfir (removal as well, by the report's own rules), Ferris Wheel (an Attraction).
 
@@ -675,7 +692,7 @@ const LOCKISH = /\bphases? in\b|\bphased in\b|\b(?:can't|cannot|doesn't|don't)\b
 const KICKED_INSTEAD = /^If this spell was kicked, ([^,.]{1,100}?) phases? out instead\.?$/;
 /** The printed duration of a phase-out, from the reminder text that follows the sentence: "... as though they don't exist until its controller's next turn." / "It phases in before its controller untaps during their next untap step." */
 const REMINDER_UNTIL = /as though (?:they|it) (?:don't|doesn't) exist (until [^.()]{1,60})\./i;
-/** "It phases in before its controller untaps during their next untap step." -> "before its controller untaps during their next untap step". Words, not a pattern: a class that contains a space, then a space, can backtrack on a run of them. */
+/** "It phases in before its controller untaps during their next untap step." -> "until its controller's next untap step". Words, not a pattern: a class that contains a space, then a space, can backtrack on a run of them. */
 function phasesInBefore(rem: string): string | undefined {
   const at = rem.search(/\bphases? in before\b/i);
   if (at < 0) return undefined;
@@ -683,7 +700,10 @@ function phasesInBefore(rem: string): string | undefined {
   const words = rem.slice(from, end < 0 ? undefined : end).split(" ");
   const u = words.findIndex((w) => w === "untaps" || w === "untap");
   const ok = u >= 2 && u <= 8 && words.length === u + 6 && words[u + 1] === "during" && ["their", "your", "its"].includes(words[u + 2]!) && words[u + 3] === "next" && words[u + 4] === "untap" && words[u + 5] === "step";
-  return ok ? words.join(" ") : undefined;
+  if (!ok) return undefined;
+  // "before its controller untaps during their next untap step" -> "until its controller's next untap step"; "before you untap during your next untap step" -> "until your next untap step".
+  const who = words.slice(1, u).join(" ");
+  return `until ${who === "you" ? "your" : `${who}'s`} next untap step`;
 }
 const HOST_WORDS = /^(?:enchanted|equipped) \w{1,20}$/i;
 
@@ -796,7 +816,7 @@ function classifyPhasing(d: DeckCard, a: Ab, clause: string, segs: Seg[]): Phasi
     const until = rem === undefined ? null : REMINDER_UNTIL.exec(rem);
     const back = rem === undefined || until !== null ? undefined : phasesInBefore(rem);
     if (until !== null) dur = until[1]!;
-    else if (back !== undefined) dur = `phasing in ${back}`;
+    else if (back !== undefined) dur = back;
   }
   const keywordClauses = segs.filter((x) => x.kind === "keyword").map((x) => x.text.trim());
   const buyback = printedAgain(d, ab.kind, keywordClauses, "buyback"), flashback = printedAgain(d, ab.kind, keywordClauses, "flashback");
