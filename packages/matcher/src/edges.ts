@@ -428,7 +428,8 @@ function themeTags(tags: CardTags, keepRockEntry: boolean, authoredOnly = false)
       // WHAT THE CARD DOES TO ITSELF IS NO THEME OF A ONE-CARD PAGE (#1896, owner 2026-12-01): its own sacrifice as a cost, a counter on itself, a
       // cast from its own graveyard. Themes come from what it does to OTHER cards. Under a self trigger, "it" (`ref: "trigger"`) is the card.
       // A CAST IT CAUSES IS NOT "Cast triggers" either: Data's discover has no cast trigger, and the tag's name says it does.
-      if (authoredOnly && (e.subject.self === true || (e.subject.ref === "trigger" && isSelfSubject(a.trigger?.subject)) || e.verb === "cast")) continue;
+      // Nor is a modal header's supplied dilemma (#1349) "Facing a dilemma": Kairi's "choose one" does not trigger on one.
+      if (authoredOnly && (e.subject.self === true || (e.subject.ref === "trigger" && isSelfSubject(a.trigger?.subject)) || e.verb === "cast" || e.verb === "face-a-dilemma")) continue;
       const t = normalizeZoneEvent(e);
       for (const k of supplyTagKeys(t, tags.characteristics?.types)) out.add(k);
     }

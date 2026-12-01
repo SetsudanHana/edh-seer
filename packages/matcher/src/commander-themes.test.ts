@@ -38,6 +38,8 @@ test("a commander's own trigger is no theme of its own class", () => {
   const kairi = names("Kairi, the Swirling Sky");
   expect(kairi).not.toContain("Aristocrats");
   expect(kairi).toContain("Mill");
+  // Its modal "choose one" is a supplied Star Trek dilemma (#1349), not a theme Kairi has: only a trigger on facing one is.
+  expect(kairi).not.toContain("Facing a dilemma");
   // "When Ozox dies, create Jumblebones, a ... Skeleton creature token": the Skeleton is the theme, the death is not.
   const ozox = names("Ozox, the Clattering King");
   expect(ozox).not.toContain("Aristocrats");
