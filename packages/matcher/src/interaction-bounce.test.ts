@@ -241,6 +241,6 @@ describe("outside the deck report (owner 2026-11-30)", () => {
     const here = dirname(fileURLToPath(import.meta.url));
     const importers = readdirSync(here).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && !f.startsWith("zz-"))
       .filter((f) => /interaction-(kind|sentence)/.test(readFileSync(join(here, f), "utf8").split("\n").filter((l) => /^\s*(import|export)\b.*from\b/.test(l)).join("\n")));
-    expect(importers.sort()).toEqual(["interaction-kind.ts", "partners-core.ts"]);
+    expect(importers.sort()).toEqual(["interaction-kind.ts", "interaction-order.ts", "partners-core.ts"]);
   });
 });

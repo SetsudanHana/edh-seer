@@ -13,6 +13,15 @@ import type { DeckCard, Hierarchy } from "./types.js";
 
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
+  "117.1b": "interaction-order.test.ts — an activated ability can be used any time its controller has priority, so it is instant speed for the order of bounce and phasing (Karakas, Vodalian Illusionist; #1891)",
+  "116.2b": "interaction-order.test.ts — turning a face-down creature face up is a special action at any time its controller has priority, so a 'when turned face up' bounce is instant speed (Echo Tracer, Exit Specialist; #1891)",
+  "117.1a": "interaction-order.test.ts — a non-instant spell is cast at sorcery speed, so a non-flash creature's 'When you cast this spell' is not instant speed (Depth Defiler; #1891)",
+  "702.110a": "interaction-order.test.ts — exploit triggers on the entering, so a non-flash creature's exploit bounce is not instant speed (Sidisi's Faithful; #1891)",
+  "702.140d": "interaction-order.test.ts — a mutate trigger fires as the mutating creature spell resolves, so it has the card's casting speed (Pouncing Shoreshark, flash; #1891)",
+  "702.49a": "interaction-order.test.ts — ninjutsu is an activated ability, so a ninja's enters trigger is instant speed (Moonsnare Specialist; #1891)",
+  "709.5e": "interaction-order.test.ts — unlocking a Room half is a sorcery-speed special action, so an unlock trigger is not instant speed (Bottomless Pool; #1891)",
+  "716.2a": "interaction-order.test.ts — a Class level is gained as a sorcery, so a level trigger is not instant speed (Monk Class; #1891)",
+  "502.4": "interaction-order.test.ts — nobody has priority in the untap step, so a trigger that fires when a permanent phases in is not instant speed (Shimmering Efreet; #1891)",
   "111.6": "opp-token-qualifiers-1831.test.ts — a token isn't a card, so a static over the spells or cards an opponent owns in exile applies to no token node (Draugr Necromancer; #1831)",
   "303.7": "waterbend-count.test.ts — a Role is an Aura, not a creature, so a Role token maker feeds no creature-token count (Unassuming Sage, Cut In; #1815)",
   "701.67a": "waterbend-count.test.ts — waterbend is paid by tapping artifacts AND creatures: an artifact demand, and a creature demand fed by tokens and their makers (#1815)",

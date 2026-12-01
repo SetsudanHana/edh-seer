@@ -1037,6 +1037,179 @@
    "segmentHash": "50d273cbe45d7e47461b473d84e91f671fa7ea28df582f35e71c643fff923702"
   }
  },
+ "Bottomless Pool // Locker Room": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "colors": [],
+     "manaCost": "{U}",
+     "name": "Bottomless Pool",
+     "oracleText": "When you unlock this door, return up to one target creature to its owner's hand.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "typeLine": "Enchantment — Room"
+    },
+    {
+     "colors": [],
+     "manaCost": "{4}{U}",
+     "name": "Locker Room",
+     "oracleText": "Whenever one or more creatures you control deal combat damage to a player, draw a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+     "typeLine": "Enchantment — Room"
+    }
+   ],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "split",
+   "manaCost": "{U} // {4}{U}",
+   "manaValue": 6,
+   "name": "Bottomless Pool // Locker Room",
+   "oracleText": "When you unlock this door, return up to one target creature to its owner's hand.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)\n//\nWhenever one or more creatures you control deal combat damage to a player, draw a card.\n(You may cast either half. That door unlocks on the battlefield. As a sorcery, you may pay the mana cost of a locked door to unlock it.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Room // Enchantment — Room"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af19455c2",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "unlock"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "trigger": {
+      "batched": true,
+      "subject": {
+       "control": "you",
+       "scope": "all",
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "combat-damage"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [
+     "U"
+    ],
+    "faces": [
+     {
+      "subtypes": [
+       "room"
+      ],
+      "types": [
+       "enchantment"
+      ]
+     },
+     {
+      "subtypes": [
+       "room"
+      ],
+      "types": [
+       "enchantment"
+      ]
+     }
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "split",
+    "power": null,
+    "subtypes": [
+     "room"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "b9ac4856-5cdb-479f-b0f5-7fa0b232a5ff",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "875db104b6b928986189ccb17ea74c1f8f4c1c5e615bc217d2abe0256c26be7e"
+  }
+ },
  "Brackish Blunder": {
   "card": {
    "allParts": [
@@ -3395,6 +3568,131 @@
    "segmentHash": "c9a6cf5a7a141dd6011624fda876d683bd5e1fb8c8373e87f0ea59e9e22b2e4e"
   }
  },
+ "Exit Specialist": {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "A Mysterious Creature",
+     "printingId": "241b3b6d-a25f-4a43-b5d6-1d1079e7e498",
+     "typeLine": "Creature"
+    }
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Disguise"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Exit Specialist",
+   "oracleText": "This creature can't be blocked by creatures with power 3 or greater.\nDisguise {1}{U} (You may cast this card face down for {3} as a 2/2 creature with ward {2}. Turn it face up any time for its disguise cost.)\nWhen this creature is turned face up, return another target creature to its owner's hand.",
+   "power": "2",
+   "toughness": "1",
+   "typeLine": "Creature — Human Detective"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193fa8e",
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "evasion"
+     },
+     "kind": "static",
+     "repeats": "continuous"
+    },
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "other": true,
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "other": true,
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "repeatable",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "turned-face-up"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "disguise"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "human",
+     "detective"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "79d2efb2-145d-4377-a4e2-832ff2cb5677",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "7fa52c381c5f82805585c18db6dae5ab019041c307b369e23074f24bff31a3bf"
+  }
+ },
  "Flooded Shoreline": {
   "card": {
    "colorIdentity": [
@@ -5354,6 +5652,255 @@
    ]
   }
  },
+ "Kairi, the Swirling Sky": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Ward",
+    "Mill"
+   ],
+   "layout": "normal",
+   "manaCost": "{4}{U}{U}",
+   "manaValue": 6,
+   "name": "Kairi, the Swirling Sky",
+   "oracleText": "Flying, ward {3}\nWhen Kairi dies, choose one —\n• Return any number of target nonland permanents with total mana value 6 or less to their owners' hands.\n• Mill six cards, then return up to two instant and/or sorcery cards from your graveyard to your hand.",
+   "power": "6",
+   "toughness": "6",
+   "typeLine": "Legendary Creature — Dragon Spirit"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12224cf",
+   "abilities": [
+    {
+     "clause": 2,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "face-a-dilemma"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "scope": "target",
+       "stats": [
+        {
+         "metric": "mana-value",
+         "op": "lte",
+         "value": 6
+        }
+       ],
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "stats": [
+         {
+          "metric": "mana-value",
+          "op": "lte",
+          "value": 6
+         }
+        ],
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "unread": true
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    },
+    {
+     "amount": "6",
+     "clause": 4,
+     "count": {
+      "ceiling": 6,
+      "floor": 6
+     },
+     "effect": {
+      "kind": "mill",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "mill"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    },
+    {
+     "amount": "2",
+     "clause": 4,
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "graveyard-recursion",
+      "subject": {
+       "control": "you",
+       "fromZone": "graveyard",
+       "token": null,
+       "type": [
+        "instant",
+        "sorcery"
+       ],
+       "zone": "graveyard"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "graveyard",
+        "token": null,
+        "type": [
+         "instant",
+         "sorcery"
+        ],
+        "zone": "graveyard"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying",
+     "ward",
+     "mill"
+    ],
+    "layout": "normal",
+    "power": "6",
+    "subtypes": [
+     "dragon",
+     "spirit"
+    ],
+    "token": false,
+    "toughness": "6",
+    "types": [
+     "legendary",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "85aa53e8-f062-4d02-bc69-1413f7f0dcf1",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "9bdf65cf367af9364e7f5e610912f2115c26cf106ba47683cd6204b5cd9ec699"
+  }
+ },
  "Karakas": {
   "card": {
    "colorIdentity": [
@@ -6814,6 +7361,303 @@
    "segmentHash": "381fe4fecb4af6b12f63cd3d7f6133247c8aef4fe203e1b64e008206297eb737"
   }
  },
+ "Monk Class": {
+  "card": {
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "class",
+   "manaCost": "{W}{U}",
+   "manaValue": 2,
+   "name": "Monk Class",
+   "oracleText": "(Gain the next level as a sorcery to add its ability.)\nThe second spell you cast each turn costs {1} less to cast.\n{W}{U}: Level 2\nWhen this Class becomes level 2, return up to one target nonland permanent to its owner's hand.\n{1}{W}{U}: Level 3\nAt the beginning of your upkeep, exile the top card of your library. For as long as it remains exiled, it has \"You may cast this card from exile as long as you've cast another spell this turn.\"",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Enchantment — Class"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af193f8c6",
+   "abilities": [
+    {
+     "amount": "-1",
+     "clause": 2,
+     "effect": {
+      "kind": "cost-reduction",
+      "subject": {
+       "control": "any",
+       "scope": "each",
+       "token": null,
+       "type": "spell"
+      }
+     },
+     "kind": "static",
+     "reduces": {
+      "mana": "{1}"
+     },
+     "repeats": "continuous"
+    },
+    {
+     "amount": "1",
+     "clause": 4,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 6,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "exiled"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 6,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "upkeep"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U",
+     "W"
+    ],
+    "identity": [
+     "U",
+     "W"
+    ],
+    "keywords": [],
+    "layout": "class",
+    "power": null,
+    "subtypes": [
+     "class"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "enchantment"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "65b28ec7-1099-4f9d-8d57-2ffd8a5b0e91",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "3ef930279a89e9a17ee5d573389ba95706583067ec85d020f31914666e2071c4",
+   "unknownTriggers": [
+    "level-up"
+   ]
+  }
+ },
+ "Moonsnare Specialist": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Ninjutsu"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "manaValue": 4,
+   "name": "Moonsnare Specialist",
+   "oracleText": "Ninjutsu {2}{U} ({2}{U}, Return an unblocked attacker you control to hand: Put this card onto the battlefield from your hand tapped and attacking.)\nWhen this creature enters, return up to one target creature to its owner's hand.",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Human Ninja"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af1944ec6",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "ninjutsu"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "human",
+     "ninja"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "ba858b68-ae93-4e1c-8a3a-3e4ac97282e8",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "0344c0ec6b5ddfccee172e39fc751a806e3daa1f209243982b13c6d892d7e3c0"
+  }
+ },
  "Ogre Savant": {
   "card": {
    "colorIdentity": [
@@ -7568,6 +8412,107 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "64812d389c8efa85b8394480b095e980aff767d7f82472fdf5c8e2a0bbef96fc"
+  }
+ },
+ "Pouncing Shoreshark": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Mutate",
+    "Flash"
+   ],
+   "layout": "mutate",
+   "manaCost": "{4}{U}",
+   "manaValue": 5,
+   "name": "Pouncing Shoreshark",
+   "oracleText": "Mutate {3}{U} (If you cast this spell for its mutate cost, put it over or under target non-Human creature you own. They mutate into the creature on top plus all abilities from under it.)\nFlash\nWhenever this creature mutates, you may return target creature an opponent controls to its owner's hand.",
+   "power": "4",
+   "toughness": "3",
+   "typeLine": "Creature — Shark Beast"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935884",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 3,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "opp",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "control": "opp",
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "mutate",
+     "flash"
+    ],
+    "layout": "mutate",
+    "power": "4",
+    "subtypes": [
+     "shark",
+     "beast"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "38630f89-bc22-49b2-b97e-d31a5169decc",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1de6ae96ccf0610b0ab31521edd6f5d158886ba5f90965a50887855acae124b5",
+   "unknownTriggers": [
+    "mutates"
+   ]
   }
  },
  "Regrowth": {
@@ -8727,6 +9672,104 @@
      "object": "This land",
      "verb": "tap"
     }
+   ]
+  }
+ },
+ "Sidisi's Faithful": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Exploit"
+   ],
+   "layout": "normal",
+   "manaCost": "{U}",
+   "manaValue": 1,
+   "name": "Sidisi's Faithful",
+   "oracleText": "Exploit (When this creature enters, you may sacrifice a creature.)\nWhen this creature exploits a creature, return target creature to its owner's hand.",
+   "power": "0",
+   "toughness": "4",
+   "typeLine": "Creature — Snake Wizard"
+  },
+  "tags": {
+   "_id": "6a933342f6eb344af19a51f5",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "exploit"
+    ],
+    "layout": "normal",
+    "power": "0",
+    "subtypes": [
+     "snake",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 15,
+   "oracleId": "45de1caf-46c2-4acc-8be2-08e1840a3b98",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "5187ef191691dfce644fa861b6611d57cc826613a2fcd99d99d91b7e5cfaf4e0",
+   "unknownTriggers": [
+    "exploit"
    ]
   }
  },
