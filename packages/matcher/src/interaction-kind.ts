@@ -727,7 +727,7 @@ function classifyPhasing(d: DeckCard, a: Ab, clause: string, segs: Seg[]): Phasi
   const oracle = (card.oracleText ?? "").replace(/’/g, "'");
   // The clause without its reminder text: the sentences are the card's rules, not an explanation of them.
   const sentences = SENTENCES(clause.replace(/’/g, "'").replace(/\([^()]{0,600}\)/g, " ").trim()).filter((x) => x.trim() !== "");
-  const outs = sentences.filter((x) => PHASE_OUT.test(x) && !/can't phase out/i.test(x));
+  const outs = sentences.filter((x) => PHASE_OUT.test(x) && !/\bcan't phase out\b/i.test(x));
   if (outs.length === 0) return "no-sentence";
   let kicked: RegExpExecArray | null = null;
   if (outs.length === 2) kicked = KICKED_INSTEAD.exec(outs[1]!.trim());
