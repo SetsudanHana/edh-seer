@@ -40,3 +40,24 @@ export function fogSentence(name: string, f: FogWire): string {
   const tail = `${f.when === undefined ? "" : ` ${f.when}`}${f.sym === true ? ", for every player and creature, opponents included" : ""}${f.note ?? ""}${f.how ?? ""}.`;
   return `${name} ${f.says}${tail}${f.buyback === undefined ? "" : ` It has buyback (${f.buyback}), so it can be cast again.`}${f.flashback === undefined ? "" : ` It has flashback (${f.flashback}), so it can be cast a second time from the graveyard.`}`;
 }
+
+/** WHAT A CARD PAGE RECORD CARRIES for a BOUNCE (`CardPageRecord.bounce`, #1888, owner 2026-11-30): a card whose only removal is returning a permanent to its owner's HAND. Compact, written only on a card that is one.
+ *  The words are the printed ones, not a generalisation: the object is the card's own ("a nonland permanent you don't control", "all creatures") with its "target" read as an article.
+ *  - `what`: the returned thing as printed. `dest`: where, as printed ("its owner's hand", "their owners' hands").
+ *  - `may`: the card says "you may return". `unless`: a printed tax on the return ("its controller pays 1", Erratic Portal).
+ *  - `over`: what an overloaded cast returns instead ("each nonland permanent you don't control", Cyclonic Rift), the printed reminder's "change target to each".
+ *  - `how`: the suffix that says when or how often, from the ability's cost or trigger: ", when it enters", ", each time you activate it by tapping it", ", as one of its modes".
+ *  - `buyback`, `flashback`: the printed cost of a spell that can be cast again, as plain words.
+ *  - `who`: whose permanents the printed object names: `theirs` (you don't control / an opponent controls), `both` (yours and theirs named), `anyone` (no restriction). `scale`: `one`, `several` (two, up to N, any number) or `all` (all, each).
+ *    `often`: "once" for a use-once ability, "each" for one that can be used again. NOT worded beyond what the other fields already say. */
+export type BounceWho = "theirs" | "both" | "anyone";
+export type BounceScale = "one" | "several" | "all";
+export interface BounceWire { what: string; dest: string; may?: true; unless?: string; over?: string; how?: string; buyback?: string; flashback?: string; who: BounceWho; scale: BounceScale; often?: "once" | "each" }
+
+/** "Into the Roil returns a nonland permanent to its owner's hand.", "Cyclonic Rift returns a nonland permanent you don't control to its owner's hand; overloaded, each nonland permanent you don't control.",
+ *  "Evacuation returns all creatures to their owners' hands.", "Man-o'-War returns a creature to its owner's hand, when it enters." */
+export function bounceSentence(name: string, b: BounceWire): string {
+  const base = `${name} ${b.may === true ? "may return" : "returns"} ${b.what} to ${b.dest}${b.unless === undefined ? "" : ` unless ${b.unless}`}`;
+  const over = b.over === undefined ? "" : `; overloaded, ${b.over}`;
+  return `${base}${over}${b.how ?? ""}.${b.buyback === undefined ? "" : ` It has buyback (${b.buyback}), so it can be cast again.`}${b.flashback === undefined ? "" : ` It has flashback (${b.flashback}), so it can be cast a second time from the graveyard.`}`;
+}

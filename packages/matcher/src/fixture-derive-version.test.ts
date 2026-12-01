@@ -15,6 +15,7 @@ const FIXTURES = [
   "similar-jobs.fixtures.json",
   "interaction-kind.fixtures.json",
   "interaction-fog.fixtures.json",
+  "interaction-bounce.fixtures.json",
   "similar.fixtures.json",
   "quality.fixtures.json",
   "same-job.labels.cards.json",

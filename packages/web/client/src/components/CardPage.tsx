@@ -2,7 +2,7 @@ import { Fragment, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
-import { fogSentence, theftSentence } from "@edh-seer/matcher/interaction-sentence";
+import { bounceSentence, fogSentence, theftSentence } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
 import { loadCardPage, type CardPageData } from "../lib/partners.js";
 import { CardShell } from "./CardShell.js";
@@ -88,7 +88,7 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         </div>
       </details>
 
-      {(job || page.theft || page.fog) && (
+      {(job || page.theft || page.fog || page.bounce) && (
         <section className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">What it does in a deck</h2>
           {job && <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.whatItDoes}</p>}
@@ -105,11 +105,13 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           {page.theft && <p className="max-w-[65ch]">{theftSentence(page.name, page.theft)}</p>}
           {/* FOG (#1886): the same, a second kind; one sentence saying who is protected, how much, how long and how often. */}
           {page.fog && <p className="max-w-[65ch]">{fogSentence(page.name, page.fog)}</p>}
+          {/* BOUNCE (#1888): the third kind; what returns to its owner's hand, how many, whose, how often. The card keeps its removal job above. */}
+          {page.bounce && <p className="max-w-[65ch]">{bounceSentence(page.name, page.bounce)}</p>}
           <p><Link to="/" className="text-(--accent) hover:underline">Analyze a deck</Link></p>
         </section>
       )}
 
-      {!banned && !((job || page.theft || page.fog) && page.partners.length === 0) && <section className="flex flex-col gap-5">
+      {!banned && !((job || page.theft || page.fog || page.bounce) && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
           <h2 className="t-section">Works well with</h2>
           <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>

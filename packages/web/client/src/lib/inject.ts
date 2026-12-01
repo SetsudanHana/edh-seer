@@ -23,7 +23,7 @@ import { cardImageUrl } from "../components/card-node.js";
 import { effectPhrase } from "@edh-seer/matcher/sentence";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
-import { fogSentence, theftSentence, type FogWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
+import { bounceSentence, fogSentence, theftSentence, type BounceWire, type FogWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
@@ -275,6 +275,8 @@ export interface InjectableCard {
   theft?: TheftWire;
   /** THE CARD PREVENTS COMBAT DAMAGE (#1886): the words of the page's one fog sentence. */
   fog?: FogWire;
+  /** THE CARD'S ONLY REMOVAL IS A RETURN TO HAND (#1888): the words of the page's one bounce sentence. */
+  bounce?: BounceWire;
 }
 
 /** WHICH WAY A PARTNER GROUP RUNS. The three cases the copy already named -- "cause it", "feed it",
@@ -532,8 +534,10 @@ export function cardPageHtml(
   const theftLine = kind === "card" && card.theft ? `    <p>${esc(theftSentence(card.name, card.theft))}</p>\n` : "";
   // FOG (#1886): one plain sentence after the theft line, from the record's `fog`; not a job, so no link and no tally.
   const fogLine = kind === "card" && card.fog ? `    <p>${esc(fogSentence(card.name, card.fog))}</p>\n` : "";
-  const jobBlock = jobs.length > 0 || theftLine || fogLine
-    ? `    <h2>What it does in a deck</h2>\n${jobs.length > 0 ? `    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n` : ""}${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}${theftLine}${fogLine}`
+  // BOUNCE (#1888): one plain sentence after the fog line, from the record's `bounce`; not a job, so no link and no tally.
+  const bounceLine = kind === "card" && card.bounce ? `    <p>${esc(bounceSentence(card.name, card.bounce))}</p>\n` : "";
+  const jobBlock = jobs.length > 0 || theftLine || fogLine || bounceLine
+    ? `    <h2>What it does in a deck</h2>\n${jobs.length > 0 ? `    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n` : ""}${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}${theftLine}${fogLine}${bounceLine}`
     : "";
   const partners = card.partners.length === 0
     ? jobBlock || "    <p>No connections specific enough to list.</p>"

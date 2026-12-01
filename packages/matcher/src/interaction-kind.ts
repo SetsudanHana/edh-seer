@@ -12,7 +12,8 @@
 import type { GameEvent } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
 import { countedNounPlural, emitSubjectNoun } from "./sentence.js";
-import type { FogWire, FogWho, FogScale, TheftWire } from "./interaction-sentence.js";
+import type { BounceWire, BounceWho, BounceScale, FogWire, FogWho, FogScale, TheftWire } from "./interaction-sentence.js";
+import { detectBuildRules } from "./build.js";
 import type { DeckCard } from "./types.js";
 
 export interface TheftKind {
@@ -31,7 +32,12 @@ export interface TheftKind {
  *  buyback), use-once (Spore Frog), a lasting lock-out (Solitary Confinement, Teferi's Protection). NOT fog: "prevent the next N damage" (a shield), a shield on a creature of yours (protection), tapping attackers,
  *  "can't attack" effects. The words are the printed ones (`FogWire`); `lasting` is a duration past this turn. */
 export interface FogKind extends FogWire { kind: "fog"; lasting: boolean; repeatable: boolean }
-export type InteractionKind = TheftKind | FogKind;
+/** A BOUNCE (#1888, owner 2026-11-30): the card's ONLY removal is returning a permanent that is not only yours to its owner's HAND -- Into the Roil, Cyclonic Rift, Snap, Evacuation, Aetherize, a repeatable
+ *  Karakas, an Aethersnipe on enter. NOT bounce: a tuck into the library (Chaos Warp, Spin into Myth), a card that also destroys, exiles, kills, sacrifices, shrinks or damages a permanent (its removal is not only
+ *  bounce), your own permanent returned (a flicker, a self-bounce, a bounce land), a spell on the stack (Remand), a card in a graveyard (Regrowth). The deck report is untouched: `targetedRemoval` and `boardWipe` still
+ *  read the card as removal; this is the page's word for what KIND of removal. `repeatable`: it can be done again (an activated ability, a "whenever" trigger, buyback, flashback). */
+export interface BounceKind extends BounceWire { kind: "bounce"; repeatable: boolean }
+export type InteractionKind = TheftKind | FogKind | BounceKind;
 
 /** WHY A `gains-control` / `exchange` EMIT IS NOT THEFT, for the census. */
 export type NotTheft = "donation" | "spell" | "from-zone" | "player" | "unaimed" | "own" | "self" | "other-exchange"
@@ -182,11 +188,12 @@ export function theftRead(d: DeckCard): { theft: TheftKind | null; refused: NotT
   return { theft, refused };
 }
 
-/** The interaction kinds a card has: theft, then fog. Empty for most cards. */
+/** The interaction kinds a card has: theft, then fog, then bounce. Empty for most cards. */
 export function interactionKinds(d: DeckCard): InteractionKind[] {
   const { theft } = theftRead(d);
   const { fog } = fogRead(d);
-  return [...(theft ? [theft] : []), ...(fog ? [fog] : [])];
+  const { bounce } = bounceRead(d);
+  return [...(theft ? [theft] : []), ...(fog ? [fog] : []), ...(bounce ? [bounce] : [])];
 }
 
 /** The page record's compact form of a theft. */
@@ -228,6 +235,27 @@ const LABEL_PREFIX = /^[A-Z][^—.]{0,40} — /;
 
 /** A printed cost in plain words: "{1}{W}, {T}" -> "1W, tap". Braces come off (`[^{}]{1,8}` is bounded and cannot overlap itself), {T} reads "tap". */
 const plainCost = (cost: string): string => cost.replace(/\{T\}/g, "tap").replace(/\{([^{}]{1,8})\}/g, "$1");
+
+/** HOW OFTEN AN ACTIVATED ABILITY CAN BE USED, from its cost (shared by fog and bounce): a cost that spends the card itself is a one-shot ("once, by sacrificing itself"), a bare {T} is "by tapping it",
+ *  a loyalty cost is "its +1 loyalty ability", anything else is quoted in plain words. `selfVerbs` are the costs that use the card up. */
+function costHow(cost: string, name: string, selfVerbs: readonly ("sacrifice" | "exile" | "discard")[]): { how: string; often: "once" | "each" } {
+  const selfName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const self = new RegExp(`(?:^|, )(${selfVerbs.join("|")}) (?:this \\w+|~|${selfName})(?:,|$)`, "i").exec(cost);
+  if (self) { const v = self[1]!.toLowerCase(); return { how: `, once, by ${v === "sacrifice" ? "sacrificing" : v === "exile" ? "exiling" : "discarding"} itself`, often: "once" }; }
+  // The cost in plain words: no braces on a page that does not draw mana symbols ("{1}{W}, {T}" -> "1W, tap"); a bare {T} is "by tapping it", a loyalty cost is "its +1 loyalty ability".
+  return { how: cost === "{T}" ? ", each time you activate it by tapping it" : /^[+−-]?\d+$/.test(cost) ? `, each time you activate its ${cost} loyalty ability` : `, each time you activate it (cost: ${plainCost(cost)})`, often: "each" };
+}
+
+/** A spell that can be cast again (shared by fog and bounce): buyback (Constant Mists) or flashback (Moment's Peace), the printed cost from the card's own keyword clause. Undefined when the card has none, "wording" when it has one with no cost to quote. */
+function printedAgain(d: DeckCard, kind: string | undefined, keywordClauses: string[], word: string): string | undefined | "wording" {
+  if (kind !== "on-cast" || !((d.card as { keywords?: string[] }).keywords ?? []).some((k) => k.toLowerCase() === word)) return undefined;
+  const kc = keywordClauses.find((x) => x.toLowerCase().startsWith(word));
+  // Slices, not a pattern: "Buyback—Sacrifice a land." / "Flashback {2}{G}" (nothing here for a regex to backtrack on).
+  const rest = kc === undefined ? "" : kc.slice(word.length).replace(/^[\s—-]{1,3}/, "");
+  const b = rest.endsWith(".") ? rest.slice(0, -1) : rest;
+  if (b === "") return "wording";
+  return b.includes("{") ? plainCost(b) : b.charAt(0).toLowerCase() + b.slice(1);
+}
 
 /** The sentence's refusal reason, when it is a prevention that is not a fog. Heuristic and only for the census: a sentence that matched a shape never comes here. */
 function whyNot(s: string, a: Ab, name: string): NotFog {
@@ -342,27 +370,12 @@ function classifyFog(d: DeckCard, a: Ab, clause: string, keywordClauses: string[
   const cost = ab.cost;
   let how: string | undefined, often: "once" | "each" | undefined;
   const kind = ab.kind;
-  const selfName = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (kind === "activated" && cost !== undefined) {
-    const self = new RegExp(`(?:^|, )(sacrifice|exile) (?:this \\w+|~|${selfName})(?:,|$)`, "i").exec(cost);
-    if (self) { how = `, once, by ${self[1]!.toLowerCase() === "sacrifice" ? "sacrificing" : "exiling"} itself`; often = "once"; }
-    else {
-      // The cost in plain words: no braces on a page that does not draw mana symbols ("{1}{W}, {T}" -> "1W, tap"); a bare {T} is "by tapping it", a loyalty cost is "its +1 loyalty ability".
-      how = cost === "{T}" ? ", each time you activate it by tapping it" : /^[+−-]?\d+$/.test(cost) ? `, each time you activate its ${cost} loyalty ability` : `, each time you activate it (cost: ${plainCost(cost)})`;
-      often = "each";
-    }
+    ({ how, often } = costHow(cost, name, ["sacrifice", "exile"]));
   } else if (kind === "activated") return "wording";
   else if (trig) how = trig[1]!.toLowerCase() === "enters" ? ", when it enters" : `, whenever it ${trig[1]!.toLowerCase()}`;
   // A spell that can be cast again: buyback (Constant Mists) or flashback (Moment's Peace), the printed cost from the card's own keyword clause.
-  const again = (word: string): string | undefined | "wording" => {
-    if (kind !== "on-cast" || !((d.card as { keywords?: string[] }).keywords ?? []).some((k) => k.toLowerCase() === word)) return undefined;
-    const kc = keywordClauses.find((x) => x.toLowerCase().startsWith(word));
-    // Slices, not a pattern: "Buyback—Sacrifice a land." / "Flashback {2}{G}" (nothing here for a regex to backtrack on).
-    const rest = kc === undefined ? "" : kc.slice(word.length).replace(/^[\s—-]{1,3}/, "");
-    const b = rest.endsWith(".") ? rest.slice(0, -1) : rest;
-    if (b === "") return "wording";
-    return b.includes("{") ? plainCost(b) : b.charAt(0).toLowerCase() + b.slice(1);
-  };
+  const again = (word: string) => printedAgain(d, kind, keywordClauses, word);
   const buyback = again("buyback"), flashback = again("flashback");
   if (buyback === "wording" || flashback === "wording") return "wording";
   const repeatable = often === "each" || buyback !== undefined || flashback !== undefined;
@@ -402,4 +415,187 @@ export function fogRead(d: DeckCard): { fog: FogKind | null; refused: NotFog[] }
 /** The page record's compact form of a fog. */
 export function fogWire(f: FogKind): FogWire {
   return { says: f.says, ...(f.when !== undefined ? { when: f.when } : {}), ...(f.sym === true ? { sym: true as const } : {}), ...(f.note !== undefined ? { note: f.note } : {}), ...(f.how !== undefined ? { how: f.how } : {}), ...(f.buyback !== undefined ? { buyback: f.buyback } : {}), ...(f.flashback !== undefined ? { flashback: f.flashback } : {}), who: f.who, scale: f.scale, ...(f.often !== undefined ? { often: f.often } : {}) };
+}
+
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------------
+// BOUNCE (#1888). The ability is found by the engine's own read (`effect.kind: "bounce"` with a `leaves` emit from the battlefield); the WORDS are the printed sentence's, taken from the ability's own clause.
+// A card is bounce only when NOTHING ELSE on it is removal: the same removal rules the deck report runs (`removal.*`, `boardWipe.text`) are asked of the card with its bounce abilities taken out, so "destroy or bounce"
+// (Silumgar's Command) and "bounce and damage" (Jeskai Revelation) are decided by the report's own definition, and nothing here is a second one. Every refusal carries a census reason.
+
+/** WHY A BOUNCE CARRIER IS NOT A BOUNCE, for the census. */
+export type NotBounce = "tuck" | "own" | "self" | "spell" | "other-removal" | "conditional" | "chooser" | "points-back" | "graveyard" | "instead" | "granted" | "static" | "kind" | "no-clause" | "no-sentence" | "head" | "tail" | "second-return" | "wording";
+
+/** The rules that make a card removal in the deck report (rules.json): the card is a bounce only when none of them holds for what is left of it. */
+const REMOVAL_RULES: ReadonlySet<string> = new Set(["removal.land", "removal.targeted", "removal.neutralise", "boardWipe.text"]);
+/** Where the card is returned to, as printed: "its owner's hand", "their owner's hand" (Aetherize), "their owners' hands" (Evacuation). */
+const BOUNCE_DEST = / to ((?:its|their) owner(?:'s|s') hands?)(?=[ ,.;:]|$)/i;
+/** The trigger in front of a bounce, up to its comma (bounded, so a run of spaces cannot make it backtrack). */
+const BOUNCE_TRIGGER = /^((?:when|whenever|at the beginning of)\b[^,]{1,160}), /i;
+/** A phrase that points back at something the sentence does not carry. "on it" is the creature's own counter ("without a +1/+1 counter on it"). */
+const BOUNCE_DANGLING = /\b(?:that|those|them|it|its|their|they|chosen|this|these|enchanted|equipped|attached|crewed)\b/i;
+const TRIGGER_DANGLING = /\b(?:that|those|them|it|its|their|they|this way|you do|chosen)\b/i;
+const OWN_WORDS = /\byou (?:control|own)\b/i;
+const THEIR_WORDS = /\byou don't (?:control|own)\b|\b(?:your )?opponents? (?:controls?|owns?)\b|\btarget player controls\b/i;
+const TRIGGER_SELF = /\bthis (?:creature|permanent|artifact|enchantment|land|planeswalker|vehicle|equipment|aura|saga|siege|class|battle|spell|token)\b/gi;
+/** A word that makes "target" part of a count ("up to one target creature", "one or two target ...", "another target ..."), so no article goes in. */
+const COUNT_BEFORE_TARGET: ReadonlySet<string> = new Set(["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "other", "another", "of"]);
+const COUNT_WORDS = /^(?:up to (?:two|three|four|five|six|seven|eight|nine|ten)|two|three|four|five|six|seven|eight|nine|ten|one or two|any number)\b/i;
+const article = (next: string): string => (/^[aeiou]/i.test(next) && !/^(?:uni|use|usu|one|eur)/i.test(next) ? "an" : "a");
+/** "target nonland permanent you don't control" -> "a nonland permanent you don't control"; "up to two target creatures" -> "up to two creatures"; "target player controls" stays as printed. Words, not a pattern.
+ *  A "target" anywhere else ("blocked by target creature") is not turned into an article, which would lose that one chosen creature: undefined, and the caller refuses. */
+function plainObject(raw: string): string | undefined {
+  const words = raw.split(" "), out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    if (w.toLowerCase() !== "target") { out.push(w); continue; }
+    const prev = out[out.length - 1]?.toLowerCase(), next = (words[i + 1] ?? "").toLowerCase();
+    if (next === "player" || next === "opponent") { out.push(w); continue; }
+    if (prev !== undefined && COUNT_BEFORE_TARGET.has(prev)) continue;
+    if (prev !== undefined && prev !== "and" && prev !== "or" && prev !== "and/or") return undefined;
+    out.push(article(next));
+  }
+  return out.join(" ");
+}
+/** A trigger phrase as the page says it: "When this creature enters" -> "when it enters". Only its first word is lowered, a printed name stays. */
+const triggerPhrase = (t: string): string => (t.charAt(0).toLowerCase() + t.slice(1)).replace(TRIGGER_SELF, "it");
+
+type Seg = { id: number; kind?: string; text: string; parentId?: number };
+
+/** One bounce ability's words, or the reason it is not worded. `e` is its `leaves` emit from the battlefield. */
+function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: Seg[], keywordClauses: string[]): BounceWire & { repeatable: boolean } | NotBounce {
+  const card = d.card as { name: string; keywords?: string[] };
+  const ab = a as { kind?: string; cost?: string; gate?: unknown; clause?: number };
+  const sentences = SENTENCES(clause.replace(/’/g, "'"));
+  const dests = sentences.filter((x) => BOUNCE_DEST.test(x) && /\breturns?\b/i.test(x));
+  if (dests.length === 0) return "no-sentence";
+  if (dests.length > 1) return "second-return";
+  const sentence = dests[0]!;
+  // Another sentence of the clause takes the return back or swaps it ("... put it on top of its owner's library instead"): the plain sentence is half the card.
+  if (sentences.some((x) => /\binstead\b/i.test(x))) return "instead";
+  // An ability the card GRANTS (Banishing Knack: target creature gains "{T}: Return ..."): the card does not do the return itself.
+  // The segmenter lifts a granted ability into a clause of its own, quotes off, so the card's printed text is asked: is the sentence inside a pair of quotes there?
+  const printedSentence = sentence.trim();
+  if (((d.card as { oracleText?: string }).oracleText ?? "").replace(/’/g, "'").split('"').some((part, i) => i % 2 === 1 && part.includes(printedSentence))) return "granted";
+  if (ab.gate !== undefined) return "conditional";
+  if (ab.kind === "static") return "static";
+  if (ab.kind !== "on-cast" && ab.kind !== "activated" && ab.kind !== "triggered") return "kind";
+  let text = sentence.trim().replace(LABEL_PREFIX, "");
+  // THE TRIGGER, from the sentence itself or (a mode of "When ..., choose one —") from the modal parent.
+  let trig = BOUNCE_TRIGGER.exec(text)?.[1];
+  if (trig !== undefined) text = text.slice(trig.length + 2);
+  let how: string | undefined, often: "once" | "each" | undefined;
+  const me = segs.find((x) => x.id === ab.clause);
+  const parent = me?.parentId === undefined ? undefined : segs.find((x) => x.id === me.parentId);
+  if (ab.kind === "triggered") {
+    if (trig === undefined && parent !== undefined) {
+      const pm = /^((?:when|whenever|at the beginning of)\b[^,]{1,160}), choose (?:up to )?(?:one|two|three|four|five)(?: or (?:more|both))?(?: —|\.|$)/i.exec(parent.text);
+      if (pm === null) return "head";
+      if (TRIGGER_DANGLING.test(pm[1]!.replace(TRIGGER_SELF, ""))) return "points-back";
+      how = `, as one of the modes you can choose ${triggerPhrase(pm[1]!)}`;
+      often = /\bwhenever\b|^at the beginning of\b/i.test(pm[1]!) ? "each" : undefined;
+    } else if (trig === undefined) return /^(?:if|then)\b/i.test(text) ? "conditional" : "head";
+    else {
+      if (TRIGGER_DANGLING.test(trig.replace(TRIGGER_SELF, ""))) return "points-back";
+      how = `, ${triggerPhrase(trig)}`;
+      // A CONDITION BETWEEN THE TRIGGER AND THE RETURN ("When this creature enters, if it was kicked, return ...") is carried as printed, bound to the trigger it follows. It may say "it" only when the trigger is the card's
+      // own entering ("it" is then the card); anything else it points at, and any mana symbol (a page draws none), refuses the card.
+      const cm = /^if ([^,{}]{1,100}), /i.exec(text);
+      if (cm !== null) {
+        const own = new RegExp(`^when (?:this \\w{1,12}|${card.name.split(",")[0]!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}) enters$`, "i").test(trig);
+        if (/\b(?:that|those|them|its|their|they|this way|you do|chosen)\b/i.test(cm[1]!) || (!own && /\bit\b/i.test(cm[1]!))) return "conditional";
+        how += `, if ${cm[1]!}`;
+        text = text.slice(cm[0].length);
+      }
+      often = /\bwhenever\b|^at the beginning of\b/i.test(trig) ? "each" : undefined;
+    }
+  } else if (trig !== undefined) return "head";
+  else if (ab.kind === "activated") {
+    if (ab.cost === undefined) return "wording";
+    ({ how, often } = costHow(ab.cost, card.name, ["sacrifice", "exile", "discard"]));
+  } else if (parent !== undefined) how = ", as one of its modes";
+  let may = false;
+  if (/^you may /i.test(text)) { may = true; text = text.slice(8); }
+  if (!/^return /i.test(text)) return /\breturns\b/i.test(text) ? "chooser" : /\b(?:if|unless|pay|whenever|when)\b/i.test(text) ? "conditional" : "head";
+  text = text.slice(7);
+  const dm = BOUNCE_DEST.exec(" " + text)!;
+  const at = dm.index - 1;
+  if (at < 1) return "head";
+  const raw = text.slice(0, at);
+  const dest = dm[1]!.toLowerCase();
+  let tail = text.slice(at + dm[0].length);
+  if (tail.endsWith(".")) tail = tail.slice(0, -1);
+  let unless: string | undefined;
+  if (tail === "") { /* the whole sentence */ }
+  else if (/^ unless [^.;]{1,80}$/i.test(tail)) {
+    unless = plainCost(tail.slice(8).trim());
+    if (BOUNCE_DANGLING.test(unless.replace(/\b(?:its|their) controller\b/gi, ""))) return "points-back";
+  }
+  else if (/^, then /i.test(tail)) { /* a further effect, not a condition on the return */ }
+  else return /^ (?:if|as long)\b/i.test(tail) ? "conditional" : "tail";
+  // THE OBJECT, as printed. Anything it points back at, or that is not on the battlefield, is refused.
+  if (/\bX\b|[[\]]/.test(raw)) return "wording";
+  if (raw.includes(card.name)) return "self";
+  if (/\bcards?\b|graveyard/i.test(raw)) return "graveyard";
+  if (BOUNCE_DANGLING.test(raw.replace(/\bon it\b/gi, ""))) return "points-back";
+  const mine = OWN_WORDS.test(raw), theirs = THEIR_WORDS.test(raw);
+  if (mine && !theirs) return "own";
+  const what = plainObject(raw);
+  if (what === undefined) return "wording";
+  const who: BounceWho = mine ? "both" : theirs ? "theirs" : "anyone";
+  const scale: BounceScale = /\b(?:all|each|every)\b/i.test(raw) ? "all" : COUNT_WORDS.test(raw) || / and target /i.test(raw) || / and\/or /i.test(raw) ? "several" : "one";
+  let over: string | undefined;
+  if (ab.kind === "on-cast" && (card.keywords ?? []).some((k) => k.toLowerCase() === "overload")) {
+    if (!/^target /i.test(raw)) return "wording";
+    const rest = plainObject(raw.slice(7));
+    if (rest === undefined) return "wording";
+    over = `each ${rest}`;
+  }
+  const buyback = printedAgain(d, ab.kind, keywordClauses, "buyback"), flashback = printedAgain(d, ab.kind, keywordClauses, "flashback");
+  if (buyback === "wording" || flashback === "wording") return "wording";
+  const repeatable = often === "each" || buyback !== undefined || flashback !== undefined;
+  return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), repeatable };
+}
+
+/** EVERY REASON A CARD'S BOUNCE ABILITIES WERE REFUSED, and the bounce they were not. The first worded bounce is the card's line; a later repeatable one outranks a one-shot first (the page says the stronger). */
+export function bounceRead(d: DeckCard): { bounce: BounceKind | null; refused: NotBounce[] } {
+  const refused: NotBounce[] = [];
+  const abilities = d.tags?.abilities ?? [];
+  const isBounce = (a: Ab) => (a as { effect?: { kind?: string } }).effect?.kind === "bounce";
+  const fromBattlefield = (a: Ab) => (a.emits ?? []).find((e) => e.verb === "leaves" && e.subject.fromZone === "battlefield");
+  const carriers = abilities.filter((a) => isBounce(a));
+  if (carriers.length === 0) return { bounce: null, refused };
+  // A bounce of a spell alone (Remand, Hullbreaker's first mode) is stack interaction, not removal of a permanent.
+  for (const a of carriers) if (fromBattlefield(a) === undefined && (a.emits ?? []).some((e) => e.verb === "leaves" && e.subject.fromZone === "stack")) refused.push("spell");
+  const aimed = carriers.filter((a) => {
+    const e = fromBattlefield(a);
+    if (e === undefined) return false;
+    if (e.subject.self === true) { refused.push("self"); return false; }
+    if (e.subject.control === "you") { refused.push("own"); return false; }
+    return true;
+  });
+  if (aimed.length === 0) return { bounce: null, refused };
+  // A tuck is removal that is not a bounce (Chaos Warp's "shuffle" reads as removal on its own and needs no carrier).
+  if (aimed.some((a) => (fromBattlefield(a) as { tuck?: boolean }).tuck === true)) { refused.push("tuck"); return { bounce: null, refused }; }
+  // THE CARD'S OTHER REMOVAL, by the report's own rules, on the card with every bounce ability taken out.
+  const rest = { ...d, tags: { ...d.tags!, abilities: abilities.filter((a) => !isBounce(a)) } } as DeckCard;
+  for (const id of detectBuildRules([rest]).keys()) if (REMOVAL_RULES.has(id)) { refused.push("other-removal"); return { bounce: null, refused }; }
+  const c = d.card as { oracleText?: string; keywords?: string[]; typeLine?: string };
+  const segs = segment(c.oracleText ?? "", c.keywords ?? [], c.typeLine ?? "") as Seg[];
+  const byId = new Map(segs.map((x) => [x.id, x.text.trim()] as const));
+  const keywordClauses = segs.filter((x) => x.kind === "keyword").map((x) => x.text.trim());
+  let bounce: BounceKind | null = null;
+  for (const a of aimed) {
+    const clause = clauseTextOf(a, byId);
+    if (clause === undefined) { refused.push("no-clause"); continue; }
+    const r = classifyBounce(d, a, fromBattlefield(a)!, clause, segs, keywordClauses);
+    if (typeof r === "string") { refused.push(r); continue; }
+    if (bounce === null || (!bounce.repeatable && r.repeatable)) bounce = { kind: "bounce", ...r };
+  }
+  return { bounce, refused };
+}
+
+/** The page record's compact form of a bounce. */
+export function bounceWire(b: BounceKind): BounceWire {
+  return { what: b.what, dest: b.dest, ...(b.may === true ? { may: true as const } : {}), ...(b.unless !== undefined ? { unless: b.unless } : {}), ...(b.over !== undefined ? { over: b.over } : {}), ...(b.how !== undefined ? { how: b.how } : {}), ...(b.buyback !== undefined ? { buyback: b.buyback } : {}), ...(b.flashback !== undefined ? { flashback: b.flashback } : {}), who: b.who, scale: b.scale, ...(b.often !== undefined ? { often: b.often } : {}) };
 }
