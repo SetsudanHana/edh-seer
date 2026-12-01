@@ -1,0 +1,84 @@
+import { directedReasons, meldReason } from "./edges.js";
+import { commanderPlayable, isCommander, isSubstantive } from "./partners-core.js";
+import type { DeckCard, Hierarchy } from "./types.js";
+
+/** THE BRUTE-FORCE REFERENCE MATRIX (#1901): for a commander c and every card x its deck could hold, the
+ *  verified reasons both ways. No budget and no index decides who is asked: every identity-legal pair
+ *  is put to `directedReasons` twice, so a later build can be held to this byte for byte.
+ *
+ *  A VERIFIED REASON is one `Reason` from `directedReasons(a, b, h, { tokensMediate: false })` -- the
+ *  options the partner build calls it with -- or from `meldReason`. A key match, a candidate set or a
+ *  static class is not a reason. */
+
+/** One cell: F = what the commander does for the card (plus the meld), R = what the card does for the commander. */
+export type MatrixCell = readonly [card: string, forward: string[], reverse: string[]];
+export interface MatrixRow {
+  c: string;
+  cells: MatrixCell[];
+  /** Cards asked about (identity-legal columns), empty cells included. */
+  legal: number;
+}
+
+/** UTF-16 code unit order, which is what `Array.prototype.sort` with no comparator and `<` both give. */
+export const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** A reason's tag as the matrix writes it: a graveyard-scaling `scales:` reason is told from the board-scaling one. */
+export const reasonTag = (r: { tag: string; scaling?: string }): string =>
+  r.scaling === "per-graveyard" && r.tag.startsWith("scales:") ? `${r.tag}~gy` : r.tag;
+
+const tagsOf = (rs: readonly { tag: string; scaling?: string }[]): string[] => [...new Set(rs.map(reasonTag))].sort(byCodeUnit);
+
+const idOf = (d: DeckCard): string => String((d.card as { _id?: unknown })._id ?? "");
+
+/** THE COLUMNS: one card per name that a commander deck can play, in code-unit name order whatever
+ *  order the input came in. A name held by two documents keeps the one with the lower `_id`, so the
+ *  choice does not hang on input order. */
+export function matrixColumns(cards: readonly DeckCard[]): DeckCard[] {
+  const byName = new Map<string, DeckCard>();
+  for (const d of cards) {
+    if (!isSubstantive(d) || !commanderPlayable(d)) continue;
+    const held = byName.get(d.card.name);
+    if (!held || idOf(d) < idOf(held)) byName.set(d.card.name, d);
+  }
+  return [...byName.values()].sort((a, b) => byCodeUnit(a.card.name, b.card.name));
+}
+
+/** THE ROWS: every commander, once per name, in code-unit name order. */
+export function matrixCommanders(cards: readonly DeckCard[]): DeckCard[] {
+  const byName = new Map<string, DeckCard>();
+  for (const d of cards) {
+    if (!isSubstantive(d) || !isCommander(d)) continue;
+    const held = byName.get(d.card.name);
+    if (!held || idOf(d) < idOf(held)) byName.set(d.card.name, d);
+  }
+  return [...byName.values()].sort((a, b) => byCodeUnit(a.card.name, b.card.name));
+}
+
+const inside = (id: readonly string[], within: ReadonlySet<string>): boolean => id.every((x) => within.has(x));
+
+/** One commander's row against prepared `columns` (see `matrixColumns`). */
+export function matrixRow(commander: DeckCard, columns: readonly DeckCard[], h: Hierarchy): MatrixRow {
+  const own = new Set(commander.card.colorIdentity ?? []);
+  const cells: MatrixCell[] = [];
+  let legal = 0;
+  for (const x of columns) {
+    if (x.card.name === commander.card.name || !inside(x.card.colorIdentity ?? [], own)) continue;
+    legal++;
+    const f = tagsOf([...directedReasons(commander, x, h, { tokensMediate: false }), ...meldReason(commander, x)]);
+    const r = tagsOf(directedReasons(x, commander, h, { tokensMediate: false }));
+    if (f.length > 0 || r.length > 0) cells.push([x.card.name, f, r]);
+  }
+  return { c: commander.card.name, cells, legal };
+}
+
+/** The matrix of `commanders` (in the order given) over `cards`. Independent of the order of `cards`. */
+export function matrixOracle(commanders: readonly DeckCard[], cards: readonly DeckCard[], h: Hierarchy): MatrixRow[] {
+  const columns = matrixColumns(cards);
+  return commanders.map((c) => matrixRow(c, columns, h));
+}
+
+/** A row's line, with no newline: `{"c":...,"cells":[[card,[F],[R]],...]}`. Cells are already in card-name order. */
+export const matrixLine = (row: Pick<MatrixRow, "c" | "cells">): string => JSON.stringify({ c: row.c, cells: row.cells });
+
+/** The file: lines joined by `\n`, no BOM, no trailing newline. */
+export const matrixFile = (rows: readonly Pick<MatrixRow, "c" | "cells">[]): string => rows.map(matrixLine).join("\n");
