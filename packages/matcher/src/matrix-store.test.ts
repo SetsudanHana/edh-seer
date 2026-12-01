@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { loadHierarchy } from "./hierarchy.js";
 import { matrixFile, matrixOracle, matrixCommanders, matrixColumns } from "./matrix-oracle.js";
-import { buildPartnerArtifact, partnerShardOf, type CardPageRecord } from "./partners-core.js";
+import { addBannedPages, buildPartnerArtifact, partnerShardOf, type CardPageRecord } from "./partners-core.js";
 import { assembleMatrix, attachMatrix, decodeMx, decodeMxcFor, encodeGroups, positionsOf, rowsInThread, matrixScope, type MatrixGroup, type RowGroups } from "./matrix-store.js";
 import { MAX_ADDED_GZIP_BYTES, checkAddedBytes, checkBuildTime, checkParse, measureShards, parseMedianMs } from "./matrix-ceilings.js";
 import fixture from "./fixtures/matrix-equality.fixture.json" with { type: "json" };
@@ -58,7 +58,22 @@ describe("the matrix the build stores equals the oracle (CI tier)", { timeout: 1
     expect(sha).toBe(BANKED_SHA256);
   });
 
-  test("a commander-banned page-only record is never in the index, so it gets no mx and no mxc; no non-commander has mx", () => {
+  test("a commander-banned page-only record gets no mx and no mxc, even when it would pair; no non-commander has mx", () => {
+    // Production order (build-static): addBannedPages, then attachMatrix. A banned copy of a fixture commander has tags and partners.
+    const art = buildPartnerArtifact(POOL, H);
+    const scope = matrixScope(POOL);
+    const at = new Map(art.index.map((e, i) => [e.name, i] as const));
+    const store = assembleMatrix(rowsInThread(scope.commanders, scope.columns, H, (n) => at.get(n)!), art.pairTagNames);
+    const source = POOL.find((d) => d.card.name === CHOSEN[0])!;
+    const banned = { ...source, card: { ...source.card, name: "Banned Matrix Probe" } } as DeckCard;
+    const pages = addBannedPages(art, [banned]);
+    expect(pages.map((p) => p.name)).toEqual(["Banned Matrix Probe"]);
+    attachMatrix(store, art.index, (e) => art.shards.get(partnerShardOf(e.slug))?.[e.slug]);
+    for (const p of pages) {
+      const r = art.shards.get(p.shardName)![p.slug]!;
+      expect(r.mx).toBeUndefined();
+      expect(r.mxc).toBeUndefined();
+    }
     for (let i = 0; i < built.index.length; i++) {
       const r = rec(built, i);
       expect(r.banned).toBeUndefined();

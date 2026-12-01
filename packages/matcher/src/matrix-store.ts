@@ -85,7 +85,12 @@ export interface MatrixStore {
 }
 
 /** THE ENCODING OF EVERY ROW. Independent of the order of `rows`: the tags the matrix adds are appended in code-unit order, and every
- *  list is sorted. `existing` is the table `pi` interned; it is never reordered. */
+ *  list is sorted. `existing` is the table `pi` interned; it is never reordered.
+ *
+ *  CEILING: independent of worker count and of row order, but NOT of corpus order. `existing` is `pi`'s table, interned first-seen in the
+ *  build's card order (`store.cards.find({})`, unsorted), so a corpus restored in another natural order can give the same content under
+ *  different codes and a new version hash. Decoded content is order-independent (tested); the code numbers are not. Pre-existing in `pi`;
+ *  sorting the `pi` table would renumber every shipped code, so it is left for its own change. */
 export function assembleMatrix(rows: readonly RowGroups[], existing: readonly string[]): MatrixStore {
   const tags = [...existing];
   const code = new Map(tags.map((t, i) => [t, i] as const));
