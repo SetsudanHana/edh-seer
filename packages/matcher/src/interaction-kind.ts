@@ -33,7 +33,7 @@ export interface TheftKind {
  *  "can't attack" effects. The words are the printed ones (`FogWire`); `lasting` is a duration past this turn. */
 export interface FogKind extends FogWire { kind: "fog"; lasting: boolean; repeatable: boolean }
 /** A BOUNCE (#1888, owner 2026-11-30): the card's ONLY removal is returning a permanent that is not only yours to its owner's HAND -- Into the Roil, Cyclonic Rift, Snap, Evacuation, Aetherize, a repeatable
- *  Karakas, an Aethersnipe on enter. NOT bounce: a tuck into the library (Chaos Warp, Spin into Myth), a card that also destroys, exiles, kills, sacrifices, shrinks or damages a permanent (its removal is not only
+ *  Karakas, an Aethersnipe on enter. NOT bounce: a tuck into the library (Chaos Warp, Spin into Myth), a card that also destroys, exiles, kills, shrinks or damages a permanent by the report's removal rules, or makes players sacrifice (an edict or each-player sacrifice, Omen of Fire) (its removal is not only
  *  bounce), your own permanent returned (a flicker, a self-bounce, a bounce land), a spell on the stack (Remand), a card in a graveyard (Regrowth). The deck report is untouched: `targetedRemoval` and `boardWipe` still
  *  read the card as removal; this is the page's word for what KIND of removal. `repeatable`: it can be done again (an activated ability, a "whenever" trigger, buyback, flashback). */
 export interface BounceKind extends BounceWire { kind: "bounce"; repeatable: boolean }
@@ -473,6 +473,8 @@ function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: 
   const sentence = dests[0]!;
   // Another sentence of the clause takes the return back or swaps it ("... put it on top of its owner's library instead"): the plain sentence is half the card.
   if (sentences.some((x) => /\binstead\b/i.test(x))) return "instead";
+  // A restriction on WHEN the ability can be used ("Activate only if you control four or more snow permanents", "Activate only as a sorcery") is a condition the plain sentence would drop: refused, as a trigger's "if" is carried or refused.
+  if (sentences.some((x) => /^Activate only\b/.test(x.trim()))) return "conditional";
   // An ability the card GRANTS (Banishing Knack: target creature gains "{T}: Return ..."): the card does not do the return itself.
   // The segmenter lifts a granted ability into a clause of its own, quotes off, so the card's printed text is asked: is the sentence inside a pair of quotes there?
   const printedSentence = sentence.trim();
@@ -557,6 +559,10 @@ function classifyBounce(d: DeckCard, a: Ab, e: GameEvent, clause: string, segs: 
   return { what, dest, ...(may ? { may: true as const } : {}), ...(unless !== undefined ? { unless } : {}), ...(over !== undefined ? { over } : {}), ...(how !== undefined ? { how } : {}), ...(buyback !== undefined ? { buyback } : {}), ...(flashback !== undefined ? { flashback } : {}), who, scale, ...(often !== undefined ? { often } : {}), repeatable };
 }
 
+// CEILING: the bounce wording is a grammar ("<trigger or cost> return <object> to <owner's hand>") that REFUSES what it cannot word truthfully, so real bounces are left without a sentence (owner 2026-12-01). Families: X-cost objects, "wording"
+// (Distorting Wake, Repeal, Aether Tide, Displacement Wave, Stolen by the Fae); an object that points back at a chosen type or a same name, "points-back" (Raise the Palisade, Echoing Truth, Hammerhead Tyrant, Mists of Lorien); Saga chapters and
+// "for each opponent" loyalty abilities, "head" (The Theorist, Jace Beleren, Vronos); an ability the segmenter reads as static, "static" (Aethersquall Ancient, Crystal Shard); a destination "to their hand" that BOUNCE_DEST does not match
+// (Hurkyl's Recall). Measured recall: labels 9/10 (Raise the Palisade); 7 real bounces missed in a seeded sample of 40 of the 623 undetected to-hand carriers (draws on earlier code: 6/40 and 2/40), so about 78-90%. Upgrade by adding a shape and a fixture.
 /** EVERY REASON A CARD'S BOUNCE ABILITIES WERE REFUSED, and the bounce they were not. The first worded bounce is the card's line; a later repeatable one outranks a one-shot first (the page says the stronger). */
 export function bounceRead(d: DeckCard): { bounce: BounceKind | null; refused: NotBounce[] } {
   const refused: NotBounce[] = [];
@@ -578,6 +584,9 @@ export function bounceRead(d: DeckCard): { bounce: BounceKind | null; refused: N
   // A tuck is removal that is not a bounce (Chaos Warp's "shuffle" reads as removal on its own and needs no carrier).
   if (aimed.some((a) => (fromBattlefield(a) as { tuck?: boolean }).tuck === true)) { refused.push("tuck"); return { bounce: null, refused }; }
   // THE CARD'S OTHER REMOVAL, by the report's own rules, on the card with every bounce ability taken out.
+  // A sacrifice the report's rules do not count as removal (every player sacrifices: Omen of Fire) is still a sacrifice: the card's removal is not only the return.
+  const edict = abilities.some((a) => !isBounce(a) && ((a as { effect?: { kind?: string } }).effect?.kind === "forced-sacrifice" || (a.emits ?? []).some((e) => e.subject.self !== true && ((e.subject as { edict?: boolean; edictAll?: boolean }).edictAll === true || (e.subject as { edict?: boolean }).edict === true))));
+  if (edict) { refused.push("other-removal"); return { bounce: null, refused }; }
   const rest = { ...d, tags: { ...d.tags!, abilities: abilities.filter((a) => !isBounce(a)) } } as DeckCard;
   for (const id of detectBuildRules([rest]).keys()) if (REMOVAL_RULES.has(id)) { refused.push("other-removal"); return { bounce: null, refused }; }
   const c = d.card as { oracleText?: string; keywords?: string[]; typeLine?: string };

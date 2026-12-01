@@ -704,6 +704,165 @@
    "segmentHash": "e499a681a441b0d8e9ac4ee7379007d87f5527eb3df428a0b4db5390fd326ed9"
   }
  },
+ "Aven Augur": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "manaValue": 4,
+   "name": "Aven Augur",
+   "oracleText": "Flying\nSacrifice this creature: Return up to two target creatures to their owners' hands. Activate only during your upkeep.",
+   "power": "2",
+   "toughness": "2",
+   "typeLine": "Creature — Bird Wizard"
+  },
+  "tags": {
+   "_id": "6aa131c622a4c97a52ebff86",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "Sacrifice this creature",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "2",
+     "clause": 2,
+     "cost": "Sacrifice this creature",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "flying"
+    ],
+    "layout": "normal",
+    "power": "2",
+    "subtypes": [
+     "bird",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "2",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "e68d1b86-3996-4bbf-9086-a76a7f9ce2a4",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "cb1eab2a2eabb0de2fac7263cc00a956440309a4843d6cfcf87e3383d245f527"
+  }
+ },
  "Aven Surveyor": {
   "card": {
    "colorIdentity": [
@@ -876,6 +1035,157 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "50d273cbe45d7e47461b473d84e91f671fa7ea28df582f35e71c643fff923702"
+  }
+ },
+ "Brackish Blunder": {
+  "card": {
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Map",
+     "printingId": "64839118-09d2-4645-9d3c-f80755ac781f",
+     "typeLine": "Token Artifact — Map"
+    }
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Explore"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "manaValue": 2,
+   "name": "Brackish Blunder",
+   "oracleText": "Return target creature to its owner's hand. If it was tapped, create a Map token. (It's an artifact with \"{1}, {T}, Sacrifice this token: Target creature you control explores. Activate only as a sorcery.\")",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b26c",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "any",
+       "subtype": "map",
+       "token": true
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "subtype": "map",
+        "token": true,
+        "type": "artifact"
+       },
+       "verb": "create-token"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "subtype": "map",
+        "token": true,
+        "type": "artifact"
+       },
+       "verb": "enters"
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "it was tapped"
+     },
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "explore"
+    ],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "4ad34f85-a185-458a-a7a1-eb60f7efce5b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "5e9dfb5ddd1e00b92d07f4b7c59f27207efa651b82c0ac906aeaa4ce2ce05892"
   }
  },
  "Brinelin, the Moon Kraken": {
@@ -3473,6 +3783,115 @@
    "segmentHash": "53f77f92b31da3d4913f01a8fcf6430582c3ade06c60462bb0eabf4e527f299b"
   }
  },
+ "Heidar, Rimewind Master": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{4}{U}",
+   "manaValue": 5,
+   "name": "Heidar, Rimewind Master",
+   "oracleText": "{2}, {T}: Return target permanent to its owner's hand. Activate only if you control four or more snow permanents.",
+   "power": "3",
+   "toughness": "3",
+   "typeLine": "Legendary Creature — Human Wizard"
+  },
+  "tags": {
+   "_id": "6a932a5bf6eb344af19443ee",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{2}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "permanent",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "permanent"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "repeats": "per-cycle",
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "threshold": {
+      "atLeast": 4
+     },
+     "thresholdSubject": {
+      "control": "you",
+      "scope": "all",
+      "snow": true,
+      "token": null,
+      "type": "permanent"
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "3",
+    "subtypes": [
+     "human",
+     "wizard"
+    ],
+    "token": false,
+    "toughness": "3",
+    "types": [
+     "legendary",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "58ac4cce-506e-4d6e-a19c-0e875fbfcd81",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1964e306906e369bece851a830424bd945c98b6f4ae0b8af378e59150f8b59f7"
+  }
+ },
  "Hoodwink": {
   "card": {
    "colorIdentity": [
@@ -4568,6 +4987,371 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "d48b6c62e855186c177c2e46c8830d489095b2f13f5b24a9d0df0a18135b7156"
+  }
+ },
+ "Jill, Shiva's Dominant // Shiva, Warden of Ice": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "artCrop": "https://cards.scryfall.io/art_crop/front/1/f/1f163763-4802-4a96-a5bc-f3c381db7b5c.jpg?1783906640",
+     "colors": [
+      "U"
+     ],
+     "manaCost": "{2}{U}",
+     "name": "Jill, Shiva's Dominant",
+     "oracleText": "When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.",
+     "power": "2",
+     "toughness": "2",
+     "typeLine": "Legendary Creature — Human Noble Warrior"
+    },
+    {
+     "artCrop": "https://cards.scryfall.io/art_crop/back/1/f/1f163763-4802-4a96-a5bc-f3c381db7b5c.jpg?1783906640",
+     "colorIndicator": [
+      "U"
+     ],
+     "colors": [
+      "U"
+     ],
+     "manaCost": "",
+     "name": "Shiva, Warden of Ice",
+     "oracleText": "(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Mesmerize — Target creature can't be blocked this turn.\nIII — Cold Snap — Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).",
+     "power": "4",
+     "toughness": "5",
+     "typeLine": "Legendary Enchantment Creature — Saga Elemental"
+    }
+   ],
+   "gameChanger": false,
+   "keywords": [
+    "Transform"
+   ],
+   "layout": "transform",
+   "manaCost": "{2}{U}",
+   "manaValue": 3,
+   "name": "Jill, Shiva's Dominant // Shiva, Warden of Ice",
+   "oracleText": "When Jill enters, return up to one other target nonland permanent to its owner's hand.\n{3}{U}{U}, {T}: Exile Jill, then return it to the battlefield transformed under its owner's control. Activate only as a sorcery.\n//\n(As this Saga enters and after your draw step, add a lore counter.)\nI, II — Mesmerize — Target creature can't be blocked this turn.\nIII — Cold Snap — Tap all lands your opponents control. Exile Shiva, then return it to the battlefield (front face up).",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Legendary Creature — Human Noble Warrior // Legendary Enchantment Creature — Saga Elemental"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223646",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "notType": [
+        "land"
+       ],
+       "other": true,
+       "scope": "target",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "notType": [
+         "land"
+        ],
+        "scope": "target",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ]
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "notType": [
+        "land"
+       ],
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ]
+      }
+     ],
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "cost": "{3}{U}{U}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "exiled"
+      },
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}{U}{U}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{3}{U}{U}, {T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "flicker",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "exile",
+        "self": true,
+        "token": null,
+        "transformed": true
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{3}{U}{U}",
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    },
+    {
+     "clause": 4,
+     "effect": {
+      "kind": "evasion",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "clause": 5,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "opp",
+       "scope": "all",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "scope": "all",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "taps"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "clause": 5,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "exiled"
+      },
+      {
+       "subject": {
+        "control": "any",
+        "self": true,
+        "token": null
+       },
+       "verb": "leaves"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 5,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "flicker",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "exile",
+        "self": true,
+        "token": null
+       },
+       "verb": "enters"
+      }
+     ],
+     "face": 1,
+     "kind": "triggered",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 3,
+    "colors": [
+     "U"
+    ],
+    "faces": [
+     {
+      "subtypes": [
+       "human",
+       "noble",
+       "warrior"
+      ],
+      "types": [
+       "legendary",
+       "creature"
+      ]
+     }
+    ],
+    "identity": [
+     "U"
+    ],
+    "keywords": [
+     "transform"
+    ],
+    "layout": "transform",
+    "power": null,
+    "subtypes": [
+     "human",
+     "noble",
+     "warrior",
+     "saga",
+     "elemental"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "legendary",
+     "creature",
+     "enchantment"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 13,
+   "oracleId": "c6655e05-9e31-4a74-a97d-1eeb473fe900",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "799b6686666495367d735e34a1317f9026cf1d7fbcdc2f079c901e45157c34ba",
+   "unknownTriggers": [
+    "chapter",
+    "chapter"
+   ]
   }
  },
  "Karakas": {
@@ -6124,6 +6908,155 @@
    "unknownTriggers": [
     "if:enters"
    ]
+  }
+ },
+ "Omen of Fire": {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{3}{R}{R}",
+   "manaValue": 5,
+   "name": "Omen of Fire",
+   "oracleText": "Return all Islands to their owners' hands. Each player sacrifices a Plains or a white permanent of their choice for each white permanent they control.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6aa131c822a4c97a52ec18c4",
+   "abilities": [
+    {
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "fromZone": "battlefield",
+       "scope": "all",
+       "subtype": "island",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "all",
+       "subtype": "island",
+       "token": null,
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "fromZone": "battlefield",
+        "scope": "all",
+        "subtype": "island",
+        "token": null,
+        "type": "land"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "",
+      "scaling": "per-opponent"
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "anyOf": [
+         {
+          "subtype": "plains"
+         },
+         {
+          "type": "permanent"
+         }
+        ],
+        "colors": [
+         "W"
+        ],
+        "control": "any",
+        "edictAll": true,
+        "token": null
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "anyOf": [
+         {
+          "subtype": "plains"
+         },
+         {
+          "type": "permanent"
+         }
+        ],
+        "colors": [
+         "W"
+        ],
+        "control": "any",
+        "edictAll": true,
+        "token": null
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 19,
+   "oracleId": "5935e9b3-b9b9-413c-ba17-103f5792131a",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "cf88017be6d6d6d265d0ff0b3c9c6f1b7d887389815630218c0eedb74cbe297d"
   }
  },
  "Otawara, Soaring City": {
@@ -9142,6 +10075,282 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "7967d2677c4dbced3ef44512706b69b49ff287467e867412975b2a4de665897e"
+  }
+ },
+ "Surgical Skullbomb": {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}",
+   "manaValue": 1,
+   "name": "Surgical Skullbomb",
+   "oracleText": "{1}, Sacrifice this artifact: Draw a card.\n{2}{U}, Sacrifice this artifact: Return target creature to its owner's hand. Draw a card. Activate only as a sorcery.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221f66",
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{1}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{1}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{2}{U}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "sacrifice"
+      },
+      {
+       "subject": {
+        "control": "you",
+        "self": true,
+        "token": null,
+        "type": "artifact"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}{U}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{2}{U}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null,
+       "type": "creature",
+       "zone": "battlefield"
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}{U}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "cost": "{2}{U}, Sacrifice this artifact",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "draw"
+      }
+     ],
+     "kind": "activated",
+     "payment": {
+      "mana": "{2}{U}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "6d364283-617a-4661-865d-abd9c304b2f9",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "9a66b576eeea39a639460c653ff602ba8ac6c29b5c52b8f526de922aa304eb9b"
   }
  },
  "Sweep Away": {

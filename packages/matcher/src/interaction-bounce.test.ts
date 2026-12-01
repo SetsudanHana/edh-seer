@@ -161,6 +161,14 @@ describe("not bounce", () => {
     const other = { ...card("Cunning Geysermage"), card: { ...duo.card, oracleText: duo.card.oracleText.replace("When this creature enters, if it was kicked", "Whenever you cast a spell, if it was kicked") } } as unknown as DeckCard;
     expect(bounceRead(other).refused).toContain("conditional");
   });
+  test("a restriction on when the ability can be used is refused, never dropped: Heidar (Activate only if you control four or more snow permanents), Aven Augur (Activate only during your upkeep), Surgical Skullbomb (Activate only as a sorcery)", () => {
+    for (const n of ["Heidar, Rimewind Master", "Aven Augur", "Surgical Skullbomb"] as const) not(n, "conditional");
+  });
+  test("'Activate only' in ANOTHER ability or in reminder text is not this one's: Jill (the transform ability), Brackish Blunder (the Map token's reminder text) still read", () => {
+    expect(bounce("Jill, Shiva's Dominant // Shiva, Warden of Ice")).not.toBeNull();
+    expect(bounce("Brackish Blunder")).not.toBeNull();
+  });
+  test("a sacrifice by every player is a sacrifice, though the report's rules do not count it as removal: Omen of Fire (Each player sacrifices a Plains or a white permanent ...)", () => not("Omen of Fire", "other-removal"));
   test("a second return in the clause is not worded around: Withdraw (Then return another target creature ... unless its controller pays {1})", () => not("Withdraw", "second-return"));
   test("'instead' takes the return back: Sweep Away (If that creature is attacking, you may put it on top of its owner's library instead.)", () => not("Sweep Away", "instead"));
   test("a player who returns their OWN permanent is not aimed at yours: Mana Breach (that player returns a land they control)", () => not("Mana Breach", "chooser"));
@@ -209,11 +217,14 @@ describe("a run of whitespace cannot stall the reader (CodeQL: every new pattern
   test("Into the Roil with 100,000 spaces inside its sentence, in its trigger and in a quoted part reads in well under a second", () => {
     const roil = card("Into the Roil") as unknown as { card: { oracleText: string } };
     const pad = " ".repeat(100_000);
-    for (const text of [`Return target nonland permanent${pad}to its owner's hand.`, `Return target nonland permanent to its owner's hand${pad}.`, `When this creature enters,${pad}return target creature to its owner's hand.`, `${pad}Return target creature to its owner's hand.`]) {
-      const c = { ...card("Into the Roil"), card: { ...roil.card, oracleText: text } } as unknown as DeckCard;
+    // The Kicker paragraph stays in front so the bounce keeps its clause id (2): without it every variant returns "no-clause" before a pattern runs.
+    const kicker = "Kicker {1}{U} (You may pay an additional {1}{U} as you cast this spell.)\n";
+    for (const body of [`Return target nonland permanent${pad}to its owner's hand.`, `Return target nonland permanent to its owner's hand${pad}.`, `When this creature enters,${pad}return target creature to its owner's hand.`, `Return target creature to its owner's hand.${pad}If this spell was kicked, draw a card.`]) {
+      const c = { ...card("Into the Roil"), card: { ...roil.card, oracleText: kicker + body } } as unknown as DeckCard;
       const t = Date.now();
-      bounceRead(c);
-      expect(Date.now() - t, text.slice(0, 40)).toBeLessThan(1000);
+      const r = bounceRead(c);
+      expect(Date.now() - t, body.slice(0, 40)).toBeLessThan(1000);
+      expect(r.refused, `${body.slice(0, 40)} reached the patterns`).not.toEqual(["no-clause"]);
     }
   });
 });
