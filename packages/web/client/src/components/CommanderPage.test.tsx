@@ -64,12 +64,46 @@ test("the commander page links to the card page", async () => {
     .toHaveAttribute("href", "/cards/krenko-mob-boss");
 });
 
-/** THE LABELS COME FROM THE CARD'S OWN EVENTS, and `themesOf` returns every one that fits rather
- *  than picking. Krenko makes tokens and watches creatures die. */
-test("the page names the archetypes this commander's own events point at", async () => {
-  at("krenko-mob-boss", async () => KRENKO);
-  expect(await screen.findByText(/Tokens/)).toBeInTheDocument();
-  expect(screen.getByText(/Aristocrats/)).toBeInTheDocument();
+/** ITS OWN THEMES, RAREST FIRST (#1896). The record carries how many cards carry each theme, written at build from `theme-stats.json`; the page loads no
+ *  statistics. One theme per line, and the commoner ones under a disclosure. A tag the statistics do not hold says "unranked", never a number. */
+const THEMED = (): CardPageData => ({
+  ...KRENKO, themeCards: 33079,
+  themes: [
+    { name: "Goblin tokens", n: 86 }, { name: "Goblin ETBs", n: 566 }, { name: "Blink", n: null },
+    { name: "Counters matter", n: 496 }, { name: "Mill", n: 700 }, { name: "Scry", n: 800 },
+    { name: "Card draw", n: 3639 }, { name: "Lifegain", n: 4000 },
+  ],
+} as CardPageData);
+
+test("the page lists the rarest themes one per line, each with how common it is, and unranked without a number", async () => {
+  at("krenko-mob-boss", async () => THEMED());
+  const eyebrow = await screen.findByText(/its themes, rarest first/i);
+  const lists = eyebrow.parentElement!.querySelectorAll("ul");
+  const shown = [...lists[0]!.querySelectorAll("li")].map((li) => li.textContent);
+  expect(shown).toEqual(["Goblin tokens1 in 380", "Goblin ETBs1 in 58", "Blinkunranked", "Counters matter1 in 67", "Mill1 in 47", "Scry1 in 41"]);
+  expect(screen.queryByText(/suggested theme/i)).toBeNull();
+  // ONE FORM: no percent beside "1 in N".
+  expect(eyebrow.parentElement!.textContent).not.toMatch(/%/);
+  expect(screen.getByText(/1 in N means one card in every N shares it/i)).toBeInTheDocument();
+});
+
+test("the commoner themes sit under a disclosure that says how many", async () => {
+  at("krenko-mob-boss", async () => THEMED());
+  const summary = await screen.findByText("2 more common themes");
+  expect(summary.tagName).toBe("SUMMARY");
+  const details = summary.closest("details")!;
+  expect([...details.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Card draw1 in 9.1", "Lifegain1 in 8.3"]);
+});
+
+test("six themes or fewer need no disclosure", async () => {
+  at("krenko-mob-boss", async () => ({ ...THEMED(), themes: THEMED().themes!.slice(0, 6) }));
+  const eyebrow = await screen.findByText(/its themes, rarest first/i);
+  expect(eyebrow.parentElement!.querySelector("details")).toBeNull();
+});
+
+test("a commander with no theme says so", async () => {
+  at("krenko-mob-boss", async () => ({ ...KRENKO, themes: [] }));
+  expect(await screen.findByText(/none we can name from its text/i)).toBeInTheDocument();
 });
 
 /** WHAT THE DECK HAS TO BRING. Krenko wants creatures dying and kills none himself. */

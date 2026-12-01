@@ -12,7 +12,7 @@ import { ROLES, roleFacts, rolesOfCard, type Role } from "./quality.js";
 import type { RoleFactsWire } from "./role-facts.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Card } from "@edh-seer/engine";
-import { ARCHETYPE_LABELS, type Archetype } from "./archetypes.js";
+import type { CommanderThemeWire } from "./commander-themes.js";
 import { PARTNER_SHARD_COUNT, isIndexableCard, isIndexableCommanderPage, isNeverInADeck, partnerShardOf } from "./partner-shard.js";
 import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
 import { FACT_KINDS, POLYMORPH_HIT_MV, isPolymorphSwap, conjunctionKey, countedClassesOf, tapCostClassesOf, eventTagKey, ROLE_NOT_SYNERGY, WHOLE_DECK_TYPES, abilityIsKind, directedReasons, eventReasonTag, givesAPermanentAway, isPolymorph, meldReason, producerEvents, themeSubjectKey } from "./edges.js";
@@ -37,7 +37,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
  *  Mongo, no top-level side effects in this file. */
 
 // THE SLUG RULE LIVES IN A LEAF (`../slug.ts`) so the browser's search field can import it without
-// pulling this whole module -- and, through `themesOf`, the archetype table -- into the entry chunk.
+// pulling this whole module into the entry chunk.
 import { slugOf } from "./slug.js";
 import type { SimilarRow } from "./similar-shard.js";
 import type { BounceWire, FogWire, PhasingWire, TheftWire } from "./interaction-sentence.js";
@@ -465,54 +465,6 @@ export function inIdentityOf(slots: readonly number[], mask: number): number {
   let n = 0;
   for (let v = 0; v < IDENTITIES; v++) if ((v & ~mask) === 0) n += slots[v] ?? 0;
   return n;
-}
-
-/** ONE CARD'S OWN EVENTS, ONTO THE DECK-LEVEL ARCHETYPE NAMES.
- *
- *  `detectArchetypes` cannot answer this. It is deck-level and density-based -- `ARCHETYPE_FLOOR` is
- *  0.08 of the nonlands -- and a single card has no density to measure. This is the same taxonomy
- *  read at the only resolution a card page has.
- *
- *  KEYED ON THE VERB, AND ON THE TYPE ONLY WHERE THE SIGNATURE ALREADY DOES. `ARCHETYPE_SIGNATURE`
- *  spells its tags as `verb:subject` while an event key is `verb|type|subtype`, and the two subject
- *  halves are not the same string -- `create-token:any` against `create-token|creature|goblin`. The
- *  verb is what actually carries the archetype in every row but two, and Landfall and Spellslinger
- *  are the two, so they keep their type.
- *
- *  ARISTOCRATS IS DEMAND-DEFINED, honoured here rather than re-decided: an aristocrats deck is its
- *  PAYOFFS, not the removal spell that emits `sacrifice:creature`. Measured over the 71 decks, 815
- *  of 974 matches were supply-only and Aristocrats topped four decks the owner calls Control.
- *
- *  RETURNS EVERY LABEL THAT FITS, which is a deliberate deviation from the plan's `string | null`.
- *  A commander that makes tokens AND puts counters on things is both; picking one would need a
- *  priority order nothing here has measured, and inventing one is the guess this layer exists to
- *  refuse. An empty array is "no signature", which is a real answer and the common one. */
-const SUPPLY_THEMES: [prefix: string, archetype: Archetype][] = [
-  ["create-token|", "tokens"],
-  ["gain-life|", "lifegain"],
-  ["enters|land|", "landfall"],
-  ["cast|instant", "spellslinger"],
-  ["cast|sorcery", "spellslinger"],
-  ["counter-added|", "counters"],
-  ["proliferate|", "counters"],
-];
-const DEMAND_THEMES: [prefix: string, archetype: Archetype][] = [
-  ["dies|", "aristocrats"],
-  ["sacrifice|", "aristocrats"],
-];
-
-export function themesOf(emits: string[], demands: string[]): string[] {
-  const hit = new Set<Archetype>();
-  for (const [prefix, archetype] of SUPPLY_THEMES) {
-    if (emits.some((e) => e.startsWith(prefix))) hit.add(archetype);
-  }
-  for (const [prefix, archetype] of DEMAND_THEMES) {
-    if (demands.some((d) => d.startsWith(prefix))) hit.add(archetype);
-  }
-  // Signature order, not insertion order: two cards with the same pair of labels must print them
-  // the same way round.
-  const order = [...SUPPLY_THEMES, ...DEMAND_THEMES].map(([, a]) => a);
-  return [...hit].sort((a, b) => order.indexOf(a) - order.indexOf(b)).map((a) => ARCHETYPE_LABELS[a]);
 }
 
 /** THE DEMANDS THE CARD DOES NOT ANSWER ITSELF -- what a deck built around it has to bring.
@@ -1808,6 +1760,10 @@ export interface CardPageRecord {
   commanderPartnersBy?: Record<string, { partners: PartnerRow[]; pool: Record<string, number>; rarity: Record<string, number> }>;
   emits: string[];
   demands: string[];
+  /** THE COMMANDER'S OWN THEMES, RAREST FIRST (#1896), each with how many of the corpus's cards carry it (`themeCards` of them) or `null` for "unranked". Commander records only; set after the partner build (`build-static.ts`), where the corpus statistics are read, so the client never loads them. */
+  themes?: CommanderThemeWire[];
+  /** The corpus size `themes[].n` is out of. */
+  themeCards?: number;
   partners: PartnerRow[];
   /** Per event key, how many cards demand something this card supplies -- what the page says in
    *  place of the rows `PER_EVENT_CAP` withheld. */

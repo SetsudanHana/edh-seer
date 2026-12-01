@@ -335,6 +335,14 @@ export function cardThemeTags(tags: CardTags): Set<string> {
   return themeTags(tags, false);
 }
 
+/** WHAT THE CARD'S OWN TEXT IS ABOUT (#1896), for a page that says it of ONE card: `cardThemeTags` without the two tags the deck
+ *  count adds for a card merely EXISTING. A permanent's implied entry (`impliedEntryThemeTags`: an Angel is "Angel ETBs", every
+ *  legendary is "Legends matter") counts the card as one of the many that enter, and a self entry trigger counts as `ETB_REFIRE`; both
+ *  are right for a deck's census and false of a card read alone. Every authored trigger, emit and static is kept. */
+export function authoredThemeTags(tags: CardTags): Set<string> {
+  return themeTags(tags, false, true);
+}
+
 /** WHAT A CARD SUPPLIES, as opposed to what it THEMES (#966). Identical to `cardThemeTags` except a
  *  mana rock keeps its own implied entry: a Signet really IS an artifact entering, so it satisfies
  *  Akal Pakal's "if an artifact entered the battlefield under your control this turn" even though
@@ -375,13 +383,18 @@ export function supplyTagKeys(e: GameEvent, ownTypes: readonly string[] | undefi
   return eventTagKeys(e, ownTypes);
 }
 
-function themeTags(tags: CardTags, keepRockEntry: boolean): Set<string> {
+/** The card itself: `self`, or the `trigger` ref a self trigger's own "it" resolves to (see `eventTagKeys`). */
+function isSelfSubject(s: SubjectFilter | undefined): boolean {
+  return s?.self === true || s?.ref === "trigger";
+}
+
+function themeTags(tags: CardTags, keepRockEntry: boolean, authoredOnly = false): Set<string> {
   const out = new Set<string>();
-  for (const t of impliedEntryThemeTags(tags, keepRockEntry)) out.add(t);
+  if (!authoredOnly) for (const t of impliedEntryThemeTags(tags, keepRockEntry)) out.add(t);
   // BOTH SIDES carry the tag, because `rankFreq` is only computed for tags present in `deckFreq`,
   // which this function feeds. The demand half is added to `cardCaresTags` as well; the supply half
   // is not, so it rides at `PRODUCER_SHARE` like any other supply.
-  if (refiresEntries(tags) || hasSelfEntryTrigger(tags)) out.add(ETB_REFIRE);
+  if (refiresEntries(tags) || (!authoredOnly && hasSelfEntryTrigger(tags))) out.add(ETB_REFIRE);
   for (const a of tags.abilities) {
     // KEYED THE WAY A REASON TAG IS (zones.ts), so the theme axis and the edge agree on the string.
     // Byte-identical for every verb but one: `enters` was already `enters:`, `enters-graveyard` and
@@ -400,6 +413,9 @@ function themeTags(tags: CardTags, keepRockEntry: boolean): Set<string> {
       // FRONT type: that one stays. A land skip therefore needs a subject that is untyped or "land".
       if (!keepRockEntry && v === "enters" && a.trigger.subject?.self === true && ownEntryExcluded(tags, false)
         && (isManaRock(tags) || selfSubjectIsLand(a.trigger.subject))) continue;
+      // THE CARD'S OWN TRIGGER IS NOT A THEME OF ITS OWN CLASS (G1, owner 2026-08-21; `cardCaresTags`): "When Kairi dies" is not
+      // Aristocrats, "Whenever Korvold attacks" is not Attack triggers. Only the one-card page asks (#1896); the deck count keeps it.
+      if (authoredOnly && isSelfSubject(a.trigger.subject)) continue;
       const t = normalizeZoneEvent({ verb: v, subject: a.trigger.subject });
       for (const k of eventTagKeys(t, tags.characteristics?.types)) out.add(k);
     }
@@ -409,6 +425,11 @@ function themeTags(tags: CardTags, keepRockEntry: boolean): Set<string> {
       if (e.conditional === true) continue;
       // AN ORIGIN-ONLY CAST CREDITS NO THEME (#1665 review): its key `cast:spell` is the plain cast triggers' key, and they do not hear it, so counting it moved 25 decks' `cast:spell` theme count.
       if (e.originOnly === true) continue;
+      // WHAT THE CARD DOES TO ITSELF IS NO THEME OF A ONE-CARD PAGE (#1896, owner 2026-12-01): its own sacrifice as a cost, a counter on itself, a
+      // cast from its own graveyard. Themes come from what it does to OTHER cards. Under a self trigger, "it" (`ref: "trigger"`) is the card.
+      // A CAST IT CAUSES IS NOT "Cast triggers" either: Data's discover has no cast trigger, and the tag's name says it does.
+      // Nor is a modal header's supplied dilemma (#1349) "Facing a dilemma": Kairi's "choose one" does not trigger on one.
+      if (authoredOnly && (e.subject.self === true || (e.subject.ref === "trigger" && isSelfSubject(a.trigger?.subject)) || e.verb === "cast" || e.verb === "face-a-dilemma")) continue;
       const t = normalizeZoneEvent(e);
       for (const k of supplyTagKeys(t, tags.characteristics?.types)) out.add(k);
     }

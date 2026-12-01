@@ -32,6 +32,7 @@
     "./deck-sentence": "./src/deck-sentence.ts",
     "./format-count": "./src/format-count.ts",
     "./slug": "./src/slug.ts",
+    "./theme-share": "./src/theme-share.ts",
     "./face-key": "./src/face-key.ts",
     "./rate": "./src/rate.ts",
     "./quality": "./src/quality.ts",

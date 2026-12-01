@@ -21,6 +21,7 @@ import { cardImageUrl } from "../components/card-node.js";
 // it; `tsc -p client` did not, because the client config is the one that HAS those types.
 // `sentence.ts` imports nothing at all.
 import { effectPhrase } from "@edh-seer/matcher/sentence";
+import { THEMES_SHOWN, themeShareLabel } from "@edh-seer/matcher/theme-share";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
@@ -237,6 +238,10 @@ export interface InjectableCard {
   commander: boolean;
   emits: string[];
   demands: string[];
+  /** A commander's own themes, rarest first, each with how many of the corpus's `themeCards` cards carry it (`null`: unranked) (#1896). */
+  themes?: { name: string; n: number | null }[];
+  /** The corpus size `themes[].n` is out of. */
+  themeCards?: number;
   partners: { name: string; slug: string; event: string; reason: string; producer?: true; unread?: true }[];
   /** How many cards can cause each event, keyed the way `partners[].event` is. Optional because
    *  the field is younger than the shard format; an absent map prints no count. */
@@ -606,10 +611,14 @@ export function cardPageHtml(
     <h1>${esc(card.name)}</h1>
 ${art}    <p>${esc(card.typeLine)}</p>
 ${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""}${card.manaCost ? `    <p>Mana cost: ${esc(card.manaCost)}</p>\n` : ""}${readBlockHtml(card, kind)}`;
+  // A COMMANDER'S THEMES, RAREST FIRST (#1896): the page's structure, in its words, so a crawler reads what a reader reads. One theme per item; the commoner rest under a disclosure.
+  const themeItems = (ts: { name: string; n: number | null }[]) => `      <ul>\n${ts.map((t) => `        <li>${esc(t.name)} ${esc(themeShareLabel(t.n, card.themeCards ?? 0))}</li>\n`).join("")}      </ul>\n`;
+  const themesLine = kind === "commander" && card.themes && card.themes.length > 0
+    ? `    <p>Its themes, rarest first. 1 in N means one card in every N shares it.</p>\n${themeItems(card.themes.slice(0, THEMES_SHOWN))}${card.themes.length > THEMES_SHOWN ? `      <details><summary>${card.themes.length - THEMES_SHOWN} more common ${card.themes.length - THEMES_SHOWN === 1 ? "theme" : "themes"}</summary>\n${themeItems(card.themes.slice(THEMES_SHOWN))}      </details>\n` : ""}` : "";
   // A CARD THE ENGINE HAS NOT READ IS BLOCK 1 ALONE. A BANNED CARD KEEPS ITS READING OF THE TEXT and nothing about partners: it has none, by construction (#1864).
   if (kind === "card" && card.read?.state === "unread") return `${head}    </section>`;
   if (kind === "card" && card.banned) return `${head}${read}    </section>`;
-  return `${head}${read}${crossLink}    <p>Causes: ${card.emits.map((e) => esc(eventKeyAction(e) ?? eventKeyClause(e))).join(", ") || "nothing"}.</p>
+  return `${head}${read}${crossLink}${themesLine}    <p>Causes: ${card.emits.map((e) => esc(eventKeyAction(e) ?? eventKeyClause(e))).join(", ") || "nothing"}.</p>
     <p>Cares about: ${card.demands.map((d) => esc(eventKeyClause(d))).join(", ") || "nothing"}.</p>
 ${partners}
     </section>`;
