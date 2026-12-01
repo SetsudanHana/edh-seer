@@ -121,20 +121,21 @@ describe("the matrix the build stores equals the oracle (CI tier)", { timeout: 1
     // every pi code is a code into the unchanged prefix
     for (const list of built.pi.values()) for (const e of list as unknown as number[][]) for (const c of e.slice(2)) expect(c).toBeLessThan(built.pairTagNames.length);
     // and directly: a row with new tags (one a ~gy variant) leaves 'a', 'b', 'c' where they were
-    const row: RowGroups = { c: 0, legal: 3, cells: 2, groups: [{ f: ["z-new", "a"], r: ["scales:x~gy"], at: [1, 2] }] };
+    const row: RowGroups = { c: 0, legal: 3, cells: 2, ownCells: 2, groups: [{ f: ["z-new", "a"], r: ["scales:x~gy"], at: [1, 2], own: 2 }] };
     const s = assembleMatrix([row], ["a", "b", "c"]);
     expect(s.tags).toEqual(["a", "b", "c", "scales:x~gy", "z-new"]);
     expect(s.mx.get(0)).toEqual([[[0, 4], [3], 1, 1]]);
   });
 
-  test("pairTagCells counts own-identity cells per tag code, a cell once", () => {
+  test("pairTagCells counts own-identity cells per tag code, a cell once; a union-only cell (#1906) counts for cells but not for a tag", () => {
     const s = assembleMatrix([
-      { c: 0, legal: 5, cells: 3, groups: [{ f: ["a"], r: ["a", "b"], at: [1, 2] }, { f: [], r: ["b"], at: [3] }] },
-      { c: 1, legal: 5, cells: 1, groups: [{ f: ["b"], r: [], at: [0] }] },
+      { c: 0, legal: 5, cells: 3, ownCells: 3, groups: [{ f: ["a"], r: ["a", "b"], at: [1, 2], own: 2 }, { f: [], r: ["b"], at: [3], own: 1 }] },
+      { c: 1, legal: 5, cells: 3, ownCells: 1, groups: [{ f: ["b"], r: [], at: [0, 4, 5], own: 1 }] },
     ], []);
     expect(s.tags).toEqual(["a", "b"]);
     expect(s.tagCells).toEqual([2, 4]);
-    expect(s.cells).toBe(4);
+    expect(s.cells).toBe(6);
+    expect(s.ownCells).toBe(4);
   });
 });
 

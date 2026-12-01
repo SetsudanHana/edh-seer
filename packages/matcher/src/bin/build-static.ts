@@ -341,7 +341,7 @@ if (matrixRows.length !== matrixScoped.commanders.length) throw new Error(`matri
 const matrix = assembleMatrix(matrixRows, partners.pairTagNames);
 const attached = attachMatrix(matrix, partners.index, (e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]);
 const B = (performance.now() - matrixStart) / 1000;
-console.log(`matrix: ${matrixScoped.commanders.length} commanders, ${matrixScoped.columns.length} columns, ${matrix.cells} non-empty cells, mx on ${attached.mx} records, mxc on ${attached.mxc}, `
+console.log(`matrix: ${matrixScoped.commanders.length} commanders, ${matrixScoped.columns.length} columns, ${matrix.cells} non-empty cells (${matrix.ownCells} own identity), mx on ${attached.mx} records, mxc on ${attached.mxc}, `
   + `${matrix.tags.length - partners.pairTagNames.length} tags appended to ${partners.pairTagNames.length}, B = ${B.toFixed(1)} s`);
 console.log(`build time: T = ${T.toFixed(1)} s, B = ${B.toFixed(1)} s, (T + B) / T = ${buildRatio(T, B).toFixed(2)} (ceiling 2.5, enforced only with --enforce-build-time)`);
 // THE REPORT'S CANDIDATE POOL RIDES IN THE CARD SHARDS (spec 2026-09-24 deck suggestions, §1): the
@@ -400,7 +400,7 @@ writeFileSync(join(stagingDir, "event-frequency.json"), JSON.stringify({
 const nameIndex = {
   types: partners.typeNames, subtypes: partners.subtypeNames, keywords: partners.keywordNames,
   pairTags: matrix.tags,
-  // PER TAG CODE, the own-identity matrix cells carrying it (#1903); the specificity tie-break of a later issue reads it.
+  // PER TAG CODE, the OWN-identity matrix cells carrying it (#1903); the union rows (#1906) do not move it. The specificity tie-break of a later issue reads it.
   pairTagCells: matrix.tagCells,
   similarChips: chipTable.chips,
   cards: partners.index,
@@ -424,7 +424,7 @@ writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
   console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
   console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
   console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);
-  console.log(`non-empty matrix cells: ${matrix.cells}`);
+  console.log(`non-empty matrix cells: ${matrix.cells} (own identity ${matrix.ownCells}, added by the union rows ${matrix.cells - matrix.ownCells})`);
   const failures = [checkAddedBytes(added), checkParse(parse), checkBuildTime(T, B, process.argv.includes("--enforce-build-time"))].filter((m): m is string => m !== undefined);
   if (failures.length > 0) {
     for (const m of failures) console.error(`build-static refused: ${m}`);

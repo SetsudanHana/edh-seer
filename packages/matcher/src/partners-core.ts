@@ -1512,6 +1512,39 @@ export function identityKeyOf(colors: readonly string[]): string {
   return WUBRG.filter((c) => set.has(c)).join("") || "C";
 }
 
+/** THE COMMANDERS `d` MAY LEAD A DECK WITH, each with the printed licence (`pairingLicense`). `commanders` is every commander once; `d` itself is skipped by name.
+ *  One copy: the partner build's `pairsWith` and the matrix's reach row (#1906) read the same list. */
+export function pairingPartners(d: DeckCard, commanders: readonly DeckCard[]): { o: DeckCard; licence: string }[] {
+  return commanders
+    .filter((o) => o.card.name !== d.card.name)
+    .map((o) => ({ o, licence: pairingLicense(d.card as Card, o.card as Card) }))
+    .filter((x): x is { o: DeckCard; licence: string } => x.licence !== undefined);
+}
+
+/** EVERY IDENTITY A PAIRING CAN REACH, as `identityKeyOf` keys, minus the commander's own. `self`: the commander chooses a colour (CR 903.4b);
+ *  `partners`: each commander it may pair with, by identity and whether THAT one chooses. Either half may choose: the colour joins the pair's
+ *  identity from whichever side. `commanderPartnersBy` is keyed by this set, and the matrix row (#1906) covers each of these identities (`reachIdentitiesOf`), so the two cannot disagree. */
+export function reachKeysOf(own: readonly string[], self: boolean, partners: readonly { identity: readonly string[]; choosesColour?: boolean }[]): Set<string> {
+  const reach = new Set<string>();
+  if (self) for (const c of WUBRG) reach.add(identityKeyOf([...own, c]));
+  for (const p of partners) {
+    if (self || p.choosesColour) for (const c of WUBRG) reach.add(identityKeyOf([...own, c, ...p.identity]));
+    else reach.add(identityKeyOf([...own, ...p.identity]));
+  }
+  reach.delete(identityKeyOf(own));
+  return reach;
+}
+
+/** THE IDENTITIES A COMMANDER'S ONE MATRIX ROW COVERS (#1906): its own, then each reach key's, as colour lists. A column belongs to the row iff its identity is
+ *  inside ONE of them -- not inside their colour union: The Tenth Doctor (R,U) reaches RU plus the one colour Clara chooses, never a 4- or 5-colour card.
+ *  A commander that cannot pair and does not choose gets just its own. `commanders` is every commander once (`matrixCommanders`). */
+export function reachIdentitiesOf(d: DeckCard, commanders: readonly DeckCard[]): string[][] {
+  const own = d.card.colorIdentity ?? [];
+  const partners = pairingPartners(d, commanders).map(({ o }) => ({ identity: o.card.colorIdentity ?? [], choosesColour: choosesColour(o.card as Card) }));
+  const keys = reachKeysOf(own, choosesColour(d.card as Card), partners);
+  return [[...own], ...[...keys].map((k) => (k === "C" ? [] : k.split("")))];
+}
+
 /** WHAT A STATIC REACHES, as a demand key: `applies:<kind>|<types>|<subtypes>|-`.
  *
  *  A STATIC IS THE THIRD KIND OF RELATION THIS FILE KNOWS. The forward phase ranks on what a card
@@ -2351,10 +2384,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
         // rule `legality.ts` reports a violation against. An empty identity is inside every one,
         // which is why a colourless card belongs in every deck and `every` over `[]` says so.
         ...(commander ? (() => {
-          const pairsWith = commanders
-            .filter((o) => o.card.name !== d.card.name)
-            .map((o) => ({ o, licence: pairingLicense(d.card as Card, o.card as Card) }))
-            .filter((x): x is { o: DeckCard; licence: string } => x.licence !== undefined)
+          const pairsWith = pairingPartners(d, commanders)
             .map(({ o, licence }) => ({
               slug: slugs.get(o.card.name)!, name: o.card.name,
               identity: o.card.colorIdentity ?? [], licence,
@@ -2382,15 +2412,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           // EVERY IDENTITY A PAIRING CAN REACH, minus the own one. Sizing measured 2026-09-05: bare
           // Partner 495 variant lists over 55 cards, Backgrounds 129 over 32, Doctors 76 over 24,
           // labels 56 over 18 -- about 900 extra rankings on a 66 s build.
-          const reach = new Set<string>();
-          const self = choosesColour(d.card as Card);
-          if (self) for (const c of WUBRG) reach.add(identityKeyOf([...own, c]));
-          for (const p of pairsWith) {
-            // Either half may choose; the colour joins the pair's identity from whichever side.
-            if (self || p.choosesColour) for (const c of WUBRG) reach.add(identityKeyOf([...own, c, ...p.identity]));
-            else reach.add(identityKeyOf([...own, ...p.identity]));
-          }
-          reach.delete(identityKeyOf(own));
+          const reach = reachKeysOf(own, choosesColour(d.card as Card), pairsWith);
           const commanderPartnersBy = Object.fromEntries(
             [...reach].map((key) => [key, rankedFor(new Set(key === "C" ? [] : key.split("")))]),
           );

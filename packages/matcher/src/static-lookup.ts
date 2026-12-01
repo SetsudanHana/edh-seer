@@ -5,6 +5,7 @@ import type { CardTagsLookup } from "./deck-cards.js";
 import type { AnalysisSources } from "./orchestrate.js";
 import { shardOf } from "./bin/build-static-core.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
+import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
 import { partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
 import { eventShardOf } from "./bin/events-index-core.js";
 
@@ -303,6 +304,58 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     if (!res.ok) return null;
     const shard = await res.json() as Record<string, CardPageRecord>;
     return shard[slug] ?? null;
+  }
+
+  /** THE COMMANDERS ASKED, AS `actualIdentity` WANTS THEM, and the deck's identity they play in (`colour`: the `&color=` choice). `null` when a slug is not in the name
+   *  index, is no commander, has no record, or the ask is not one the page makes (`actualIdentity`): a rejected ask never widens into a wider answer. */
+  private async deckOf(slugs: readonly string[], colour: string | undefined): Promise<{ positions: number[]; identity: string[]; mx: (MatrixGroup[] | undefined)[] } | null> {
+    const index = await this.nameIndex();
+    const sides: CommanderSide[] = [];
+    const positions: number[] = [];
+    const mx: (MatrixGroup[] | undefined)[] = [];
+    for (const slug of slugs) {
+      const pos = index.findIndex((e) => e.slug === slug);
+      const rec = pos < 0 ? null : await this.cardPage(slug);
+      if (!rec || !index[pos]!.commander) return null;
+      positions.push(pos);
+      mx.push(rec.mx);
+      sides.push({ slug, identity: index[pos]!.identity, commander: true, choosesColour: rec.choosesColour === true, pairsWith: rec.pairsWith });
+    }
+    const identity = actualIdentity(sides, colour);
+    return identity ? { positions, identity, mx } : null;
+  }
+
+  /** AN ARTIFACT BUILT BEFORE THE MATRIX (#1903) HAS NO `mx`/`mxc` ANYWHERE, and an absent field there means "not built", not "no cell". The build writes
+   *  `pairTagCells` beside the matrix tags in the same body, so its absence marks the artifact as unmatrixed and both readers answer `null`. */
+  private async hasMatrix(): Promise<boolean> {
+    const body = await this.nameIndexBody();
+    return !!body && !Array.isArray(body) && Array.isArray((body as { pairTagCells?: unknown }).pairTagCells);
+  }
+
+  /** THE MATRIX CELLS OF ONE COMMANDER OR A PAIR (#1906), kept to the deck's ACTUAL identity: the commanders' own, plus a licensed partner's, plus the `colour` choice
+   *  (`actualIdentity`). Loads each commander's shard, the name index and the tag table, and calls `readRows`; nothing is stored per pair. One part per slug asked, in
+   *  order, never merged. `null` when the ask is not one the page makes: a slug that is no commander, a pair that is not licensed, a colour nobody chooses or that is
+   *  not WUBRG. An answer of "no cells" would be a claim. */
+  async matrixRows(slugs: readonly string[], colour?: string): Promise<RowCell[] | null> {
+    if (!(await this.hasMatrix())) return null;
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    const deck = await this.deckOf(slugs, colour);
+    if (!deck) return null;
+    return readRows(deck.positions.map((pos, i) => ({ pos, mx: deck.mx[i] })), vocab.pairTags, index, deck.identity);
+  }
+
+  /** A CARD'S CELLS WITH EACH COMMANDER ASKED, from its own `mxc` (#1906): one part per commander slug, in order, `null` where there is no cell, the card is outside
+   *  the deck's identity, or the card is itself one of the commanders. `null` for the whole answer on the rejected asks of `matrixRows`, and for a card with no `mxc`
+   *  column (not in the name index, or a commander-banned page-only record), where "no cell" would be a claim. */
+  async cardMatrix(cardSlug: string, commanderSlugs: readonly string[], colour?: string): Promise<(CellParts | null)[] | null> {
+    if (!(await this.hasMatrix())) return null;
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    const deck = await this.deckOf(commanderSlugs, colour);
+    if (!deck) return null;
+    const pos = index.findIndex((e) => e.slug === cardSlug);
+    const rec = pos < 0 ? null : await this.cardPage(cardSlug);
+    if (!rec || rec.banned) return null;
+    return readCardCells(rec.mxc, pos, index[pos]!.identity, deck.identity, deck.positions, vocab.pairTags);
   }
 
   /** Every substantive card's slug, name, colour identity and commander flag: what the search and

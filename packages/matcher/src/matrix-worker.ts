@@ -25,7 +25,7 @@ serveWorker<MatrixJob, RowGroups[]>(
   (job) => {
     if (commanders.length === 0) throw new Error("matrix worker used before init");
     const out: RowGroups[] = [];
-    for (let i = job.from; i < job.to; i++) out.push(rowGroups(commanders[i]!, columns, h, posOf));
+    for (let i = job.from; i < job.to; i++) out.push(rowGroups(commanders[i]!, columns, h, posOf, commanders));
     return out;
   },
   async (msg: MatrixBroadcast) => {
