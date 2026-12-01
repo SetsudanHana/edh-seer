@@ -1,5 +1,5 @@
 import { byCodeUnit, matrixColumns, matrixCommanders, matrixRow } from "./matrix-oracle.js";
-import { unionIdentityOf } from "./partners-core.js";
+import { reachIdentitiesOf } from "./partners-core.js";
 import type { MatrixCell } from "./matrix-oracle.js";
 import type { DeckCard, Hierarchy } from "./types.js";
 
@@ -31,7 +31,7 @@ export interface RowGroups {
 /** A row, grouped: cells with the same (F, R) share a group. `posOf` throws on a name the index does not hold (a silent skip would be a wrong answer).
  *  The row is the commander's UNION row (#1906): `commanders` is every commander once (`matrixScope`), the pool its partners are found in. */
 export function rowGroups(commander: DeckCard, columns: readonly DeckCard[], h: Hierarchy, posOf: (name: string) => number, commanders: readonly DeckCard[]): RowGroups {
-  const row = matrixRow(commander, columns, h, unionIdentityOf(commander, commanders));
+  const row = matrixRow(commander, columns, h, reachIdentitiesOf(commander, commanders));
   const by = new Map<string, StrGroup>();
   row.cells.forEach(([card, f, r], i) => {
     const key = JSON.stringify([f, r]);
@@ -213,10 +213,11 @@ export function readRows(sides: readonly { pos: number; mx: readonly MatrixGroup
 }
 
 /** ONE CARD'S VIEW, from its own `mxc`: per commander asked (in the order given) the cell, or `null`. A card outside `identity` has no cell for anyone, the
- *  same filter `readRows` applies from the other side. `cardIdentity` is the card's own identity (its name-index entry's). */
-export function readCardCells(groups: readonly MatrixGroup[] | undefined, cardIdentity: readonly string[], identity: readonly string[], commanders: readonly number[], tags: readonly string[]): (CellParts | null)[] {
+ *  same filter `readRows` applies from the other side, and so has a card that IS one of the asked commanders (`card` is its position): a commander is never a
+ *  card of its own deck, and `readRows` drops it the same way. `cardIdentity` is the card's own identity (its name-index entry's). */
+export function readCardCells(groups: readonly MatrixGroup[] | undefined, card: number, cardIdentity: readonly string[], identity: readonly string[], commanders: readonly number[], tags: readonly string[]): (CellParts | null)[] {
   const out: (CellParts | null)[] = commanders.map(() => null);
-  if (!within(cardIdentity, new Set(identity))) return out;
+  if (commanders.includes(card) || !within(cardIdentity, new Set(identity))) return out;
   for (const g of groups ?? []) {
     const at = positionsOf(g);
     commanders.forEach((c, i) => { if (at.includes(c)) out[i] = { f: tagList(g[0], tags), r: tagList(g[1], tags) }; });
@@ -228,16 +229,37 @@ export function readCardCells(groups: readonly MatrixGroup[] | undefined, cardId
 export function readMxcFor(commander: number, mxc: ReadonlyMap<number, readonly MatrixGroup[]>, tags: readonly string[], index: readonly IndexedCard[], identity: readonly string[]): MatrixCell[] {
   const cells: MatrixCell[] = [];
   for (const [card, groups] of mxc) {
-    const [part] = readCardCells(groups, index[card]!.identity, identity, [commander], tags);
+    const [part] = readCardCells(groups, card, index[card]!.identity, identity, [commander], tags);
     if (part) cells.push([index[card]!.name, part.f, part.r]);
   }
   return cells.sort((a, b) => byCodeUnit(a[0], b[0]));
 }
 
-/** THE IDENTITY A DECK PLAYS IN: the commanders' own, plus the colour `&color=` chose. Sorted WUBRG. */
-export function actualIdentity(commanderIdentities: readonly (readonly string[])[], chosen?: string): string[] {
-  const all = new Set([...commanderIdentities.flat(), ...(chosen ? [chosen] : [])]);
-  return ["W", "U", "B", "R", "G"].filter((c) => all.has(c));
+/** What `actualIdentity` needs to know of one commander: the name-index entry's `identity` and `commander`, and the record's `choosesColour` and `pairsWith`. */
+export interface CommanderSide {
+  slug: string;
+  identity: readonly string[];
+  commander: boolean;
+  choosesColour?: boolean;
+  pairsWith?: readonly { slug: string; choosesColour?: boolean }[];
+}
+
+const WUBRG = ["W", "U", "B", "R", "G"];
+
+/** THE IDENTITY A DECK PLAYS IN: the commanders' own, plus the colour `&color=` chose. Sorted WUBRG. REJECTS WITH `null` RATHER THAN WIDENS: a slug that is no commander,
+ *  a pair the first commander's `pairsWith` does not license (the check `CommanderPage` makes), more than two commanders, a colour that is not one of WUBRG, and a
+ *  colour when neither commander (nor the pairing entry) chooses one. */
+export function actualIdentity(sides: readonly CommanderSide[], chosen?: string): string[] | null {
+  if (sides.length < 1 || sides.length > 2 || sides.some((s) => !s.commander)) return null;
+  const [a, b] = sides as [CommanderSide, CommanderSide | undefined];
+  const entry = b ? a.pairsWith?.find((p) => p.slug === b.slug) : undefined;
+  if (b && !entry) return null;
+  if (chosen !== undefined) {
+    if (!WUBRG.includes(chosen)) return null;
+    if (!(a.choosesColour === true || entry?.choosesColour === true || b?.choosesColour === true)) return null;
+  }
+  const all = new Set([...sides.flatMap((s) => s.identity), ...(chosen ? [chosen] : [])]);
+  return WUBRG.filter((c) => all.has(c));
 }
 
 /** The columns and rows the build asks about, from the build's own cards. */

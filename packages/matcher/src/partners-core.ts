@@ -1535,15 +1535,14 @@ export function reachKeysOf(own: readonly string[], self: boolean, partners: rea
   return reach;
 }
 
-/** THE COLOURS A COMMANDER'S ONE MATRIX ROW COVERS (#1906): its own identity and every reach key's, in WUBRG order. A commander that cannot pair
- *  and does not choose gets its own identity back. `commanders` is every commander once (`matrixCommanders`). */
-export function unionIdentityOf(d: DeckCard, commanders: readonly DeckCard[]): string[] {
+/** THE IDENTITIES A COMMANDER'S ONE MATRIX ROW COVERS (#1906): its own, then each reach key's, as colour lists. A column belongs to the row iff its identity is
+ *  inside ONE of them -- not inside their colour union: The Tenth Doctor (R,U) reaches RU plus the one colour Clara chooses, never a 4- or 5-colour card.
+ *  A commander that cannot pair and does not choose gets just its own. `commanders` is every commander once (`matrixCommanders`). */
+export function reachIdentitiesOf(d: DeckCard, commanders: readonly DeckCard[]): string[][] {
   const own = d.card.colorIdentity ?? [];
   const partners = pairingPartners(d, commanders).map(({ o }) => ({ identity: o.card.colorIdentity ?? [], choosesColour: choosesColour(o.card as Card) }));
   const keys = reachKeysOf(own, choosesColour(d.card as Card), partners);
-  const colours = new Set(own);
-  for (const k of keys) if (k !== "C") for (const c of k) colours.add(c);
-  return WUBRG.filter((c) => colours.has(c));
+  return [[...own], ...[...keys].map((k) => (k === "C" ? [] : k.split("")))];
 }
 
 /** WHAT A STATIC REACHES, as a demand key: `applies:<kind>|<types>|<subtypes>|-`.

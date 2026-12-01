@@ -1,5 +1,5 @@
 import { directedReasons, meldReason } from "./edges.js";
-import { commanderPlayable, isCommander, isSubstantive, unionIdentityOf } from "./partners-core.js";
+import { commanderPlayable, isCommander, isSubstantive, reachIdentitiesOf } from "./partners-core.js";
 import type { DeckCard, Hierarchy } from "./types.js";
 
 /** THE BRUTE-FORCE REFERENCE MATRIX (#1901): for a commander c and every card x its deck could hold, the
@@ -54,17 +54,17 @@ function uniqueByName(cards: readonly DeckCard[], what: string): DeckCard[] {
 
 const inside = (id: readonly string[], within: ReadonlySet<string>): boolean => id.every((x) => within.has(x));
 
-/** One commander's row against prepared `columns` (see `matrixColumns`). `identity` is the colours the row covers: the commander's UNION
- *  (#1906, `unionIdentityOf`: its own and every identity a partner or a chosen colour can reach). A cell is a pair's cell whatever the identity:
+/** One commander's row against prepared `columns` (see `matrixColumns`). `identities` are the identities the row covers (#1906, `reachIdentitiesOf`: the
+ *  commander's own and each one a partner or a chosen colour can reach): a column is in the row iff its identity is inside AT LEAST ONE of them. A cell is a pair's cell whatever the identity:
  *  the same (commander, card) gives the same reasons in the own-identity row and in the union row, so a reader may filter the union down. */
-export function matrixRow(commander: DeckCard, columns: readonly DeckCard[], h: Hierarchy, identity: readonly string[]): MatrixRow {
-  const covered = new Set(identity);
+export function matrixRow(commander: DeckCard, columns: readonly DeckCard[], h: Hierarchy, identities: readonly (readonly string[])[]): MatrixRow {
+  const covered = identities.map((i) => new Set(i));
   const own = new Set(commander.card.colorIdentity ?? []);
   const cells: MatrixCell[] = [];
   const inOwn: boolean[] = [];
   let legal = 0;
   for (const x of columns) {
-    if (x.card.name === commander.card.name || !inside(x.card.colorIdentity ?? [], covered)) continue;
+    if (x.card.name === commander.card.name || !covered.some((c) => inside(x.card.colorIdentity ?? [], c))) continue;
     legal++;
     const f = tagsOf([...directedReasons(commander, x, h, { tokensMediate: false }), ...meldReason(commander, x)]);
     const r = tagsOf(directedReasons(x, commander, h, { tokensMediate: false }));
@@ -78,7 +78,7 @@ export function matrixRow(commander: DeckCard, columns: readonly DeckCard[], h: 
 export function matrixOracle(commanders: readonly DeckCard[], cards: readonly DeckCard[], h: Hierarchy): MatrixRow[] {
   const columns = matrixColumns(cards);
   const pool = matrixCommanders(cards);
-  return commanders.map((c) => matrixRow(c, columns, h, unionIdentityOf(c, pool)));
+  return commanders.map((c) => matrixRow(c, columns, h, reachIdentitiesOf(c, pool)));
 }
 
 /** A row's line, with no newline: `{"c":...,"cells":[[card,[F],[R]],...]}`. Cells are already in card-name order. */

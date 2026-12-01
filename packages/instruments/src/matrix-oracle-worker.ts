@@ -3,7 +3,7 @@
 import { serveWorker } from "@edh-seer/data/parallel";
 import { loadHierarchy } from "@edh-seer/matcher";
 import { matrixColumns, matrixCommanders, matrixRow } from "@edh-seer/matcher/matrix-oracle";
-import { unionIdentityOf } from "@edh-seer/matcher/partners-core";
+import { reachIdentitiesOf } from "@edh-seer/matcher/partners-core";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { loadPartnerCards } from "./matrix-oracle-load.js";
 import type { RowStat } from "./matrix-oracle-core.js";
@@ -22,7 +22,7 @@ serveWorker<MatrixJob, MatrixResult>(
     const t0 = performance.now();
     const c = byName.get(job.name);
     if (!c) throw new Error(`matrix worker: no commander called ${job.name}`);
-    const row = matrixRow(c, columns, h, unionIdentityOf(c, pool));
+    const row = matrixRow(c, columns, h, reachIdentitiesOf(c, pool));
     // The union row filtered to own identity: the bytes the row had before #1906.
     const keep = row.cells.filter((_, i) => !job.own || row.inOwn[i]);
     const ownLegal = job.own ? columns.filter((x) => x.card.name !== c.card.name && (x.card.colorIdentity ?? []).every((id) => (c.card.colorIdentity ?? []).includes(id))).length : row.legal;
