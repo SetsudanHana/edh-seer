@@ -325,11 +325,19 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     return identity ? { positions, identity, mx } : null;
   }
 
+  /** AN ARTIFACT BUILT BEFORE THE MATRIX (#1903) HAS NO `mx`/`mxc` ANYWHERE, and an absent field there means "not built", not "no cell". The build writes
+   *  `pairTagCells` beside the matrix tags in the same body, so its absence marks the artifact as unmatrixed and both readers answer `null`. */
+  private async hasMatrix(): Promise<boolean> {
+    const body = await this.nameIndexBody();
+    return !!body && !Array.isArray(body) && Array.isArray((body as { pairTagCells?: unknown }).pairTagCells);
+  }
+
   /** THE MATRIX CELLS OF ONE COMMANDER OR A PAIR (#1906), kept to the deck's ACTUAL identity: the commanders' own, plus a licensed partner's, plus the `colour` choice
    *  (`actualIdentity`). Loads each commander's shard, the name index and the tag table, and calls `readRows`; nothing is stored per pair. One part per slug asked, in
    *  order, never merged. `null` when the ask is not one the page makes: a slug that is no commander, a pair that is not licensed, a colour nobody chooses or that is
    *  not WUBRG. An answer of "no cells" would be a claim. */
   async matrixRows(slugs: readonly string[], colour?: string): Promise<RowCell[] | null> {
+    if (!(await this.hasMatrix())) return null;
     const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
     const deck = await this.deckOf(slugs, colour);
     if (!deck) return null;
@@ -340,6 +348,7 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
    *  the deck's identity, or the card is itself one of the commanders. `null` for the whole answer on the rejected asks of `matrixRows`, and for a card with no `mxc`
    *  column (not in the name index, or a commander-banned page-only record), where "no cell" would be a claim. */
   async cardMatrix(cardSlug: string, commanderSlugs: readonly string[], colour?: string): Promise<(CellParts | null)[] | null> {
+    if (!(await this.hasMatrix())) return null;
     const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
     const deck = await this.deckOf(commanderSlugs, colour);
     if (!deck) return null;

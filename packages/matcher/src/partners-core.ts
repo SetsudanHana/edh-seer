@@ -1513,7 +1513,7 @@ export function identityKeyOf(colors: readonly string[]): string {
 }
 
 /** THE COMMANDERS `d` MAY LEAD A DECK WITH, each with the printed licence (`pairingLicense`). `commanders` is every commander once; `d` itself is skipped by name.
- *  One copy: the partner build's `pairsWith` and the matrix's union row (#1906) read the same list. */
+ *  One copy: the partner build's `pairsWith` and the matrix's reach row (#1906) read the same list. */
 export function pairingPartners(d: DeckCard, commanders: readonly DeckCard[]): { o: DeckCard; licence: string }[] {
   return commanders
     .filter((o) => o.card.name !== d.card.name)
@@ -1523,7 +1523,7 @@ export function pairingPartners(d: DeckCard, commanders: readonly DeckCard[]): {
 
 /** EVERY IDENTITY A PAIRING CAN REACH, as `identityKeyOf` keys, minus the commander's own. `self`: the commander chooses a colour (CR 903.4b);
  *  `partners`: each commander it may pair with, by identity and whether THAT one chooses. Either half may choose: the colour joins the pair's
- *  identity from whichever side. `commanderPartnersBy` is keyed by this set, and the matrix row (#1906) covers its union, so the two cannot disagree. */
+ *  identity from whichever side. `commanderPartnersBy` is keyed by this set, and the matrix row (#1906) covers each of these identities (`reachIdentitiesOf`), so the two cannot disagree. */
 export function reachKeysOf(own: readonly string[], self: boolean, partners: readonly { identity: readonly string[]; choosesColour?: boolean }[]): Set<string> {
   const reach = new Set<string>();
   if (self) for (const c of WUBRG) reach.add(identityKeyOf([...own, c]));

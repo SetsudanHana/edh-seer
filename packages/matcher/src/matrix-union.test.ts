@@ -179,7 +179,7 @@ describe("the reach is a list of IDENTITIES, with literal expectations", () => {
 
 describe("StaticLookup loads the shards and calls the readers", () => {
   const files = new Map<string, unknown>();
-  files.set("/name-index.json", { types: [], subtypes: [], keywords: [], pairTags: store.tags, similarChips: [], cards: art.index });
+  files.set("/name-index.json", { types: [], subtypes: [], keywords: [], pairTags: store.tags, pairTagCells: store.tagCells, similarChips: [], cards: art.index });
   for (const [name, shard] of art.shards) files.set(`/partners/${name}.json`, shard);
   // a commander-banned PAGE-ONLY record: in a shard, never in the name index
   const bannedSlug = "banned-page-only";
@@ -209,6 +209,28 @@ describe("StaticLookup loads the shards and calls the readers", () => {
     const doctor = await lookup.matrixRows([slugOf(TENTH), slugOf(CLARA)], "G");
     expect(doctor!.some((r) => idOf(r.card).includes("G"))).toBe(true);
     for (const r of doctor!) expect(idOf(r.card).every((c) => ["R", "U", "G"].includes(c))).toBe(true);
+    // EITHER ORDER: the chooser may be asked first or second, and the colour still lands.
+    const reversed = await lookup.matrixRows([slugOf(CLARA), slugOf(TENTH)], "G");
+    expect(reversed!.map((r) => [r.card, r.parts[1], r.parts[0]])).toEqual(doctor!.map((r) => [r.card, r.parts[0], r.parts[1]]));
+    const green = doctor!.find((r) => idOf(r.card).includes("G") && r.parts[0])!.card;
+    const a = await lookup.cardMatrix(slugOf(green), [slugOf(TENTH), slugOf(CLARA)], "G");
+    const b = await lookup.cardMatrix(slugOf(green), [slugOf(CLARA), slugOf(TENTH)], "G");
+    expect(a![0]).not.toBeNull();
+    expect(b).toEqual([a![1], a![0]]);
+  });
+
+  test("an artifact built before the matrix answers null, not \"no cell\"", async () => {
+    const old = new Map(files);
+    const body = old.get("/name-index.json") as Record<string, unknown>;
+    old.set("/name-index.json", { ...body, pairTagCells: undefined });
+    const f = (async (url: string) => {
+      const path = url.replace("https://x.test", "");
+      return old.has(path) ? { ok: true, json: async () => old.get(path) } : { ok: false, json: async () => null };
+    }) as unknown as typeof fetch;
+    const pre = new StaticLookup("https://x.test", f);
+    expect(await pre.matrixRows([slugOf(ALISAIE)])).toBeNull();
+    const blue = withColour("U").find((n) => n !== ALPHINAUD && cellsOf(ALISAIE).includes(n))!;
+    expect(await pre.cardMatrix(slugOf(blue), [slugOf(ALISAIE), slugOf(ALPHINAUD)])).toBeNull();
   });
 
   test("matrixRows REJECTS rather than widens", async () => {
@@ -256,6 +278,7 @@ describe("StaticLookup loads the shards and calls the readers", () => {
     expect(actualIdentity([side(ALISAIE), side(ALPHINAUD)])).toEqual(["W", "U"]);
     expect(actualIdentity([side(CLARA)], "G")).toEqual(["G"]);
     expect(actualIdentity([side(TENTH), side(CLARA)], "B")).toEqual(["U", "B", "R"]);
+    expect(actualIdentity([side(CLARA), side(TENTH)], "B")?.slice().sort()).toEqual(["B", "R", "U"]);
     expect(actualIdentity([side(TENTH)], "B")).toBeNull();
     expect(actualIdentity([side(ALISAIE), side(TENTH)])).toBeNull();
     expect(actualIdentity([{ ...side(ALISAIE), commander: false }])).toBeNull();
