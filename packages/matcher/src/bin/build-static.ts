@@ -20,7 +20,7 @@ import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } fr
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
-import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
+import { addBannedPages, bannedNamesOf, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
 import { commanderThemeFields } from "../commander-themes.js";
 import { loadThemeStats } from "../theme-stats.js";
 import { similarIndex } from "../similar.js";
@@ -287,6 +287,8 @@ console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct ch
 const bannedDecks = pageCards.filter((c) => bannedIds.has(c._id)).map((card) => ({ card: { ...card, ...docToCard(card) }, tags: tagsByOracle.get(card._id) ?? null }));
 const bannedPages = addBannedPages(partners, bannedDecks as never);
 console.log(`banned pages: ${bannedPages.length} of ${bannedDecks.length} commander-banned page cards (page-only records, in no shared index)`);
+// THE SEARCH BOX FINDS THEM BY NAME (#1849): a file of its own, `[name, slug]` and nothing else, hashed into the version below. Not a row in the name index.
+writeFileSync(join(stagingDir, "banned-names.json"), JSON.stringify(bannedNamesOf(bannedPages)));
 // HOW WELL THE CARD IS READ (#1862): every page record carries `read`, from the grammar census's own per-card function (`readOfCard`), so the page and
 // the census cannot disagree. One extra Mongo read: the bought answers (`cardClauses`, tokens left out), by oracle id; the derived rows are already loaded.
 {
@@ -422,7 +424,7 @@ for (const f of readdirSync(cardsDir).sort()) {
   hash.update(f);
   hash.update(readFileSync(join(cardsDir, f)));
 }
-for (const f of ["token-tags.json", "token-art.json", "token-text.json", "event-frequency.json", "name-index.json", "lands.json"]) {
+for (const f of ["token-tags.json", "token-art.json", "token-text.json", "event-frequency.json", "name-index.json", "lands.json", "banned-names.json"]) {
   hash.update(f);
   hash.update(readFileSync(join(stagingDir, f)));
 }

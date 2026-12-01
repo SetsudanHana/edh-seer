@@ -2651,6 +2651,12 @@ export function buildPartnerArtifact(all: DeckCard[], h: Hierarchy): PartnerArti
   return p.assemble(Array.from({ length: b.size }, (_, i) => p.cardOutputAt(i)));
 }
 
+/** THE BANNED CARDS' NAMES, FOR THE SEARCH BOX ALONE (#1849): `[name, slug]` pairs sorted by name, and nothing else. It ships as its own small file
+ *  (`banned-names.json`), read only by the name lookup; the name index, the partner and similar lists and the browse slices never see it. */
+export function bannedNamesOf(pages: readonly { slug: string; name: string }[]): [string, string][] {
+  return pages.map((p) => [p.name, p.slug] as [string, string]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+}
+
 /** A COMMANDER-BANNED CARD'S PAGE, AND NOTHING ELSE (#1864, owner ruling on #1849).
  *
  *  Feeding a banned card's tags into the partner build moves every legal card's entries (Sol Ring `q` 75 -> 83, measured on #1851): it would enter the quality

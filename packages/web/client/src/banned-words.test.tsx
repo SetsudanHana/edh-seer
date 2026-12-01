@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { countBannedWords } from "@edh-seer/data/banned-words";
@@ -219,6 +219,7 @@ const { CardPage } = await import("./components/CardPage.js");
 const { CommanderPage } = await import("./components/CommanderPage.js");
 const { PreconPage: PreconPageView } = await import("./components/PreconPage.js");
 const { CardSearch } = await import("./components/CardSearch.js");
+const { HeaderSearch } = await import("./components/HeaderSearch.js");
 const { default: App } = await import("./App.js");
 
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 30)); });
@@ -315,6 +316,17 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "commander-page-ui": () => commanderUi(RICH()),
   "commander-page-ui-cannot-lead": () => commanderUi(record({ commander: false, name: "Sol Ring", typeLine: "Artifact", partners: [] })),
   "commander-page-ui-404": () => mounted(<CommanderPage load={async () => null} />, "/commanders/no-such-card", "/commanders/:slug"),
+  "header-search-banned": async () => {
+    const header = document.createElement("header"); header.className = "site-header"; document.body.appendChild(header);
+    render(<MemoryRouter><HeaderSearch load={async () => SEARCH_INDEX} loadBanned={async () => [{ name: "Dockside Extortionist", slug: "dockside-extortionist" }]} /></MemoryRouter>);
+    const box = screen.getByRole("combobox", { name: "Find a card" });
+    fireEvent.focus(box); fireEvent.change(box, { target: { value: "dockside" } });
+    const rows = await screen.findAllByRole("option");
+    const text = rows.map((r) => r.textContent ?? "").join(" ") + " " + wordsOf(document.body);
+    cleanup(); header.remove();
+    expect(text).toContain("Banned in Commander");
+    return { text, names: ["Dockside Extortionist"] };
+  },
   "card-search": () => mounted(<CardSearch load={async () => SEARCH_INDEX} vocabulary={NO_VOCABULARY} />).then((r) => withNames(r, SEARCH_INDEX.map((e) => e.name))),
   "commander-search": () => mounted(<CardSearch mode="commanders" load={async () => SEARCH_INDEX} vocabulary={NO_VOCABULARY} />).then((r) => withNames(r, SEARCH_INDEX.map((e) => e.name))),
   "precon-page-ui": () => preconUi(PAGE),

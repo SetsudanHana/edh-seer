@@ -336,6 +336,12 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     return res.ok ? (await res.json() as { name: string; identity: string[] }[]) : [];
   }
 
+  /** THE COMMANDER-BANNED CARDS' NAMES (#1849), for the search box's name match only: they have page records but no index facts. Empty on a build from before the file existed. */
+  async bannedNames(): Promise<{ name: string; slug: string }[]> {
+    const res = await this.fetchCached("/banned-names.json");
+    return res.ok ? (await res.json() as [string, string][]).map(([name, slug]) => ({ name, slug })) : [];
+  }
+
   async nameIndex(): Promise<NameIndexEntry[]> {
     const body = await this.nameIndexBody();
     if (!body) return [];

@@ -150,12 +150,24 @@ export function sharedNameIndex(baseUrl: string, fetchImpl: typeof fetch = fetch
   return p;
 }
 
+/** THE BANNED CARDS' NAMES (#1849), one read per session; a failed or absent file is an empty list and is read again next time. Name search only. */
+const sharedBanned = new Map<string, Promise<{ name: string; slug: string }[]>>();
+export function sharedBannedNames(baseUrl: string, fetchImpl: typeof fetch = fetch): Promise<{ name: string; slug: string }[]> {
+  const hit = sharedBanned.get(baseUrl);
+  if (hit) return hit;
+  const p = sharedLookup(baseUrl, fetchImpl).bannedNames();
+  sharedBanned.set(baseUrl, p);
+  p.then((r) => { if (r.length === 0 && sharedBanned.get(baseUrl) === p) sharedBanned.delete(baseUrl); }).catch(() => { if (sharedBanned.get(baseUrl) === p) sharedBanned.delete(baseUrl); });
+  return p;
+}
+
 /** Tests only: forget every cached load. */
 /** EVERY MAP THAT REMEMBERS A BASE URL, and the two added on 2026-09-21 belong here. Clearing the
  *  promise maps while leaving `sharedLookups` holding an instance that has already memoised a body
  *  makes the reset look like it worked and answer from the old fetch -- which is what the suite
  *  said when they were first left out. */
 export function resetSharedNameIndex(): void {
+  sharedBanned.clear();
   shared.clear();
   sharedVocabulary.clear();
   sharedLookups.clear();

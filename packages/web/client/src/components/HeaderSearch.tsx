@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEven
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useListboxKeys } from "../lib/listbox-keys.js";
-import { matchNames } from "../lib/name-match.js";
+import { matchNames, needleOf } from "../lib/name-match.js";
 import type { NameIndexEntry } from "../lib/partners.js";
 
 /** SEARCH IN THE HEADER, ON EVERY APP PAGE (spec 2026-09-08 part 1).
@@ -25,6 +25,11 @@ const LIMIT = 8;
 const LIST_ID = "site-search-list";
 const optId = (i: number): string => `site-search-opt-${i}`;
 // Module-level, so the default is one stable function and the mount effect runs once, not per render.
+const BANNED_LIMIT = 3;
+/** The words on a commander-banned card's row: the same words its page opens with (`BANNED_LINE`). */
+const BANNED_LABEL = "Banned in Commander";
+type BannedName = { name: string; slug: string };
+type Row = { slug: string; name: string; entry?: NameIndexEntry };
 const defaultHost = (): Element | null => document.querySelector(".site-header");
 
 /* NOTHING HERE IS NEEDED UNTIL THE FIELD IS FOCUSED, and it all sat in the entry chunk: `partners.js`
@@ -40,16 +45,23 @@ const defaultLoad = (baseUrl: string): Promise<NameIndexEntry[]> => {
   return import("../lib/partners.js").then((m) => m.sharedNameIndex(baseUrl));
 };
 
+const defaultLoadBanned = (baseUrl: string): Promise<BannedName[]> => import("../lib/partners.js").then((m) => m.sharedBannedNames(baseUrl));
+
+/** BANNED CARDS ARE FOUND BY NAME ONLY (#1849). They have page records and no index facts, so they live in a file of their own and join the
+ *  list after the legal matches, never before them; a failed read of that file leaves the legal results as they were. */
 export function HeaderSearch({
   load = defaultLoad,
+  loadBanned = defaultLoadBanned,
   host = defaultHost,
 }: {
   load?: (baseUrl: string) => Promise<NameIndexEntry[]>;
+  loadBanned?: (baseUrl: string) => Promise<BannedName[]>;
   host?: () => Element | null;
 }) {
   const navigate = useNavigate();
   const [mount, setMount] = useState<Element | null>(null);
   const [index, setIndex] = useState<NameIndexEntry[] | null>(null);
+  const [banned, setBanned] = useState<BannedName[]>([]);
   const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -71,15 +83,19 @@ export function HeaderSearch({
       .then(setIndex)
       .catch(() => { asked.current = false; })
       .finally(() => setLoading(false));
+    loadBanned("/static").then(setBanned).catch(() => { /* the names are a bonus: the legal results do not wait for them */ });
   };
 
-  const matches = useMemo(
-    () => (index === null ? [] : matchNames(index, { query }, LIMIT)),
-    [index, query],
-  );
+  const matches: Row[] = useMemo(() => {
+    if (index === null) return [];
+    const legal: Row[] = matchNames(index, { query }, LIMIT).map((e) => ({ slug: e.slug, name: e.name, entry: e }));
+    const needle = needleOf(query);
+    const hidden: Row[] = needle.length === 0 ? [] : banned.filter((b) => b.slug.includes(needle)).slice(0, BANNED_LIMIT).map((b) => ({ slug: b.slug, name: b.name }));
+    return [...legal, ...hidden];
+  }, [index, banned, query]);
   const listed = open && query.trim().length > 0;
 
-  const go = (e: NameIndexEntry | undefined) => {
+  const go = (e: Row | undefined) => {
     if (!e) return;
     setQuery(""); setOpen(false); reset();
     void navigate(`/cards/${e.slug}`);
@@ -164,11 +180,13 @@ export function HeaderSearch({
                 <span className="site-search-name">{e.name}</span>
                 {/* The pips repeat the identity a sighted reader gets from colour; the name and the
                   *  commander MARK are the accessible content of the row. */}
-                <span className="site-search-id" aria-hidden="true">
-                  <Suspense fallback={null}>
-                    <ManaSymbols cost={e.identity.length > 0 ? e.identity.map((c) => `{${c}}`).join("") : "{C}"} />
-                  </Suspense>
-                </span>
+                {e.entry ? (
+                  <span className="site-search-id" aria-hidden="true">
+                    <Suspense fallback={null}>
+                      <ManaSymbols cost={e.entry.identity.length > 0 ? e.entry.identity.map((c) => `{${c}}`).join("") : "{C}"} />
+                    </Suspense>
+                  </span>
+                ) : <span className="site-search-banned">{BANNED_LABEL}</span>}
                 {/* THE MARK IS CHROME, NOT PROSE, AND THIS IS THE CASE THE RULE NAMED (owner,
                   *  2026-09-20: "if it is part of the whole sentence then do not replace it, but if
                   *  we have the top search, then I would replace that"). `CardShell`'s commander tab
@@ -179,7 +197,7 @@ export function HeaderSearch({
                   *  nothing but the card's name and a screen-reader user unable to tell a commander
                   *  from a card. `label` is what turns `CardSymbol` from `aria-hidden` into
                   *  `role="img"`. */}
-                {e.commander && <Suspense fallback={null}><CardSymbol name="commander" label="Commander" className="site-search-mark" /></Suspense>}
+                {e.entry?.commander && <Suspense fallback={null}><CardSymbol name="commander" label="Commander" className="site-search-mark" /></Suspense>}
               </li>
             ))}
           </ul>

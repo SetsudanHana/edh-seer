@@ -1273,6 +1273,8 @@ a.brand:hover .brand-edh { color: var(--foreground); }
 .site-search-row[aria-selected="true"] { background: var(--surface-secondary); color: var(--accent); }
 .site-search-name { flex: 1 1 auto; min-inline-size: 0; overflow-wrap: anywhere; }
 .site-search-id { flex-shrink: 0; font-size: 0.8125rem; }
+/* A commander-banned card's row: a short plain label in the place of the pips, muted like the commander mark (#1849). */
+.site-search-banned { flex-shrink: 0; font-size: 0.8125rem; font-weight: 600; } /* full text colour, not --muted: the ban is what the row is for (phone seat, #1849) */
 /* A GLYPH SINCE 2026-09-20, NOT THE WORD "commander". The mono/uppercase/letter-spacing rules that
    shaped the word are gone -- they styled text this element no longer contains -- and the size steps
    up from the word's 0.625rem because a 10px glyph beside a mana pip is a smudge. Muted, so it reads

@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard, Hierarchy } from "./types.js";
-import { addBannedPages, buildPartnerArtifact, commanderPlayable, partnerShardOf, type PartnerArtifact } from "./partners-core.js";
+import { addBannedPages, bannedNamesOf, buildPartnerArtifact, commanderPlayable, partnerShardOf, type PartnerArtifact } from "./partners-core.js";
 import { similarIndex } from "./similar.js";
 
 /** PAGE-ONLY RECORDS FOR COMMANDER-BANNED CARDS (#1864, owner ruling on #1849). Feeding a banned card's tags into the partner build
@@ -129,4 +129,18 @@ test("the similar index is identical with and without the banned card", () => {
   const b = similarOf(withBanned, [...legal, dockside(true)]);
   expect(a.flat().length).toBeGreaterThan(0);
   expect(JSON.stringify(b)).toBe(JSON.stringify(a));
+});
+
+/** THE BANNED CARD IS FOUND BY NAME (#1849): a tiny file of its own, `[name, slug]` pairs and nothing else, beside the name index and never inside it. */
+test("bannedNamesOf lists each page's name and slug, sorted by name, and the name index bytes are the same with and without it", () => {
+  const a = buildPartnerArtifact([...LEGAL, dockside(false)], H);
+  const before = JSON.stringify({ types: a.typeNames, cards: a.index });
+  const pages = addBannedPages(a, [dockside(true), { ...dockside(true), card: { ...dockside(true).card, name: "Ancestral Recall" } }]);
+  const names = bannedNamesOf(pages);
+  expect(names).toEqual([["Ancestral Recall", "ancestral-recall"], ["Dockside Extortionist", "dockside-extortionist"]]);
+  // nothing but the pair: no tags, no read state, no identity
+  expect(JSON.stringify(names)).toBe('[["Ancestral Recall","ancestral-recall"],["Dockside Extortionist","dockside-extortionist"]]');
+  // the name index as build-static writes it is byte-identical whether or not the names file was derived
+  expect(JSON.stringify({ types: a.typeNames, cards: a.index })).toBe(before);
+  expect(before).not.toContain("Dockside");
 });
