@@ -711,10 +711,10 @@ test("a commander's themes are listed one per item, rarest first, the commoner r
   const six = ["A", "B", "C", "D", "E", "F"].map((name, i) => ({ name, n: i + 10 }));
   const card = { ...KRENKO, themeCards: 33079, themes: [{ name: "Goblin tokens", n: 86 }, { name: "Blink", n: null }, ...six.slice(0, 4), { name: "Card draw", n: 3639 }, { name: "Mill", n: 4000 }] };
   const html = cardPageHtml(card, "krenko-mob-boss", "commander");
-  expect(html).toContain("Its themes, rarest first. Each number is how many of all cards share it.");
+  expect(html).toContain("Its themes, rarest first. 1 in N means one card in every N shares it.");
   expect(html).toContain("<li>Goblin tokens 1 in 380</li>");
   expect(html).toContain("<li>Blink unranked</li>");
-  expect(html).toContain("<details><summary>2 more, commoner</summary>");
+  expect(html).toContain("<details><summary>2 more common themes</summary>");
   expect(html.split("<details>")[1]).toContain("<li>Mill 1 in 8.3</li>");
   expect(html.split("<details>")[0]).not.toContain("Mill");
   expect(cardPageHtml(card, "krenko-mob-boss", "card")).not.toContain("rarest first");

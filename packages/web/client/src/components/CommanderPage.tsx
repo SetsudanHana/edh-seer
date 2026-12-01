@@ -218,11 +218,11 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
           {themes.length === 0
             ? <span className="text-(--muted)">none we can name from its text</span>
             : (<>
-              <p className="text-(--muted) text-sm">Each number is how many of all cards share it.</p>
+              <p className="text-(--muted) text-sm">1 in N means one card in every N shares it.</p>
               <ThemeList themes={themes.slice(0, THEMES_SHOWN)} corpus={corpus} />
               {themes.length > THEMES_SHOWN ? (
                 <details>
-                  <summary className="cursor-pointer text-(--accent) py-2 w-fit">{themes.length - THEMES_SHOWN} more, commoner</summary>
+                  <summary className="cursor-pointer text-(--accent) py-3 w-fit">{themes.length - THEMES_SHOWN} more common {themes.length - THEMES_SHOWN === 1 ? "theme" : "themes"}</summary>
                   <ThemeList themes={themes.slice(THEMES_SHOWN)} corpus={corpus} />
                 </details>
               ) : null}

@@ -84,12 +84,12 @@ test("the page lists the rarest themes one per line, each with how common it is,
   expect(screen.queryByText(/suggested theme/i)).toBeNull();
   // ONE FORM: no percent beside "1 in N".
   expect(eyebrow.parentElement!.textContent).not.toMatch(/%/);
-  expect(screen.getByText(/each number is how many of all cards share it/i)).toBeInTheDocument();
+  expect(screen.getByText(/1 in N means one card in every N shares it/i)).toBeInTheDocument();
 });
 
 test("the commoner themes sit under a disclosure that says how many", async () => {
   at("krenko-mob-boss", async () => THEMED());
-  const summary = await screen.findByText("2 more, commoner");
+  const summary = await screen.findByText("2 more common themes");
   expect(summary.tagName).toBe("SUMMARY");
   const details = summary.closest("details")!;
   expect([...details.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Card draw1 in 9.1", "Lifegain1 in 8.3"]);

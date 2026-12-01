@@ -614,7 +614,7 @@ ${card.upcoming ? `    <p>${esc(upcomingLine(card.upcoming, today))}</p>\n` : ""
   // A COMMANDER'S THEMES, RAREST FIRST (#1896): the page's structure, in its words, so a crawler reads what a reader reads. One theme per item; the commoner rest under a disclosure.
   const themeItems = (ts: { name: string; n: number | null }[]) => `      <ul>\n${ts.map((t) => `        <li>${esc(t.name)} ${esc(themeShareLabel(t.n, card.themeCards ?? 0))}</li>\n`).join("")}      </ul>\n`;
   const themesLine = kind === "commander" && card.themes && card.themes.length > 0
-    ? `    <p>Its themes, rarest first. Each number is how many of all cards share it.</p>\n${themeItems(card.themes.slice(0, THEMES_SHOWN))}${card.themes.length > THEMES_SHOWN ? `      <details><summary>${card.themes.length - THEMES_SHOWN} more, commoner</summary>\n${themeItems(card.themes.slice(THEMES_SHOWN))}      </details>\n` : ""}` : "";
+    ? `    <p>Its themes, rarest first. 1 in N means one card in every N shares it.</p>\n${themeItems(card.themes.slice(0, THEMES_SHOWN))}${card.themes.length > THEMES_SHOWN ? `      <details><summary>${card.themes.length - THEMES_SHOWN} more common ${card.themes.length - THEMES_SHOWN === 1 ? "theme" : "themes"}</summary>\n${themeItems(card.themes.slice(THEMES_SHOWN))}      </details>\n` : ""}` : "";
   // A CARD THE ENGINE HAS NOT READ IS BLOCK 1 ALONE. A BANNED CARD KEEPS ITS READING OF THE TEXT and nothing about partners: it has none, by construction (#1864).
   if (kind === "card" && card.read?.state === "unread") return `${head}    </section>`;
   if (kind === "card" && card.banned) return `${head}${read}    </section>`;
