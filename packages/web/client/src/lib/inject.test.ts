@@ -705,3 +705,12 @@ test("the static block says Released, not yet legal, once the date has passed (t
   expect(after).toContain("Released 13 Nov 2026 \u2014 not yet legal in our card data");
   expect(after).not.toContain("Not yet released");
 });
+
+/** THE THEMES LINE IS IN THE CRAWLABLE BLOCK TOO (#1896), in the app's words: a ranked share, an unranked tag, the count left out. A card page has none. */
+test("a commander's themes are written rarest first, an absent tag as unranked", () => {
+  const card = { ...KRENKO, themes: [{ name: "Goblin tokens", share: 0.0026 }, { name: "Card draw", share: 0.11 }, { name: "Blink", share: null }], moreThemes: 1 };
+  expect(cardPageHtml(card, "krenko-mob-boss", "commander"))
+    .toContain("Its themes, rarest first: Goblin tokens on 1 in 380 cards, Card draw on 11% of cards, Blink unranked, and 1 more, commoner.");
+  expect(cardPageHtml(card, "krenko-mob-boss", "card")).not.toContain("rarest first");
+  expect(cardPageHtml({ ...KRENKO, themes: [] }, "krenko-mob-boss", "commander")).not.toContain("rarest first");
+});

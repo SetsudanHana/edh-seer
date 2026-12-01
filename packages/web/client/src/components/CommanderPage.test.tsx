@@ -64,12 +64,23 @@ test("the commander page links to the card page", async () => {
     .toHaveAttribute("href", "/cards/krenko-mob-boss");
 });
 
-/** THE LABELS COME FROM THE CARD'S OWN EVENTS, and `themesOf` returns every one that fits rather
- *  than picking. Krenko makes tokens and watches creatures die. */
-test("the page names the archetypes this commander's own events point at", async () => {
-  at("krenko-mob-boss", async () => KRENKO);
-  expect(await screen.findByText(/Tokens/)).toBeInTheDocument();
-  expect(screen.getByText(/Aristocrats/)).toBeInTheDocument();
+/** ITS OWN THEMES, RAREST FIRST (#1896). The record carries each theme's share, written at build from `theme-stats.json`; the page loads no
+ *  statistics. A tag the statistics do not hold says "unranked", never a number, and the record has already put it last. */
+test("the page lists the commander's themes with how common each is, and unranked without a number", async () => {
+  at("krenko-mob-boss", async () => ({
+    ...KRENKO, moreThemes: 2,
+    themes: [{ name: "Goblin tokens", share: 0.0026 }, { name: "Goblin ETBs", share: 0.0171 }, { name: "Card draw", share: 0.11 }, { name: "Blink", share: null }],
+  }));
+  const eyebrow = await screen.findByText(/its themes, rarest first/i);
+  const line = eyebrow.parentElement!;
+  expect(line.textContent).toBe(
+    "its themes, rarest first Goblin tokens on 1 in 380 cards · Goblin ETBs on 2% of cards · Card draw on 11% of cards · Blink unranked · and 2 more, commoner");
+  expect(screen.queryByText(/suggested theme/i)).toBeNull();
+});
+
+test("a commander with no theme says so", async () => {
+  at("krenko-mob-boss", async () => ({ ...KRENKO, themes: [] }));
+  expect(await screen.findByText(/none we can name from its text/i)).toBeInTheDocument();
 });
 
 /** WHAT THE DECK HAS TO BRING. Krenko wants creatures dying and kills none himself. */

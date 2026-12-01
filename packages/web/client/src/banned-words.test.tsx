@@ -128,6 +128,8 @@ const RICH = (extra = ""): CardPageData => record({
   manaCost: "{2}{R}{R}", artCrop: "https://cards.scryfall.io/art_crop/front/8/2/824b2d73.jpg", backArtCrop: null,
   upcoming: "2099-01-01",
   abilities: [{ kind: "activated", cost: "{T}", when: [], effect: "token-generation", scaling: "per-permanent", counts: "goblin", emits: ["create-token|creature|goblin|t"], clause: 0 }],
+  // THE THEMES LINE (#1896): a ranked share, a rare one, a percent, an unranked tag and the count left out, so every branch of its wording is counted.
+  themes: [{ name: "Goblin tokens", share: 0.0026 }, { name: "Attack triggers", share: 0.0438 }, { name: "Blink", share: null }], moreThemes: 2,
   rarity: { [EV]: 2879 }, pool: { [EV]: 1909 }, commanderRarity: { [EV]: 2879 }, commanderPool: { [EV]: 800 },
 } as Partial<CardPageData>, extra);
 /** BLOCK 1, "OUR READ OF THE CARD" (#1864): a card read with a model and blocked, a card not read yet, and a commander-banned card's page-only record. */

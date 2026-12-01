@@ -9,7 +9,7 @@ import { isUnjudgedFact, memberPasses, memberUndecided, unpackFact } from "./mem
 import {
   KEEP, PARTNER_SHARD_COUNT, PER_EVENT_CAP, PI_KEEP, buildPartnerArtifact, printingIdOf, demandForms, eventKey, isSubstantive, impliedKeysOf, VERIFY_LIMIT,
   partnerShardOf, partnersFor, resolveSlugs, slugOf, specificity, supplyBuckets, totalOf, browseLetterOf, browseSlices,
-  supplyForms, supplyKeysOf, boardCountsOf, themesOf, inIdentityOf, identityMask, splitKey, fillDemandsOf, unmetDemands, boardCountKeysOf, feederKeysOf, emitKeysOf, abilityRowsOf, staticKeysOf, meldKeysOf, identityKeyOf, demandKeysOf, effectOrder,
+  supplyForms, supplyKeysOf, boardCountsOf, inIdentityOf, identityMask, splitKey, fillDemandsOf, unmetDemands, boardCountKeysOf, feederKeysOf, emitKeysOf, abilityRowsOf, staticKeysOf, meldKeysOf, identityKeyOf, demandKeysOf, effectOrder,
 } from "./partners-core.js";
 
 /** THE CORPUS COUNT ALONE. `supplyBuckets` splits every key by colour identity (AJ5); the rules
@@ -617,41 +617,6 @@ test("the engine is asked with token mediation off", async () => {
     partnersFor(krenko, [impactTremors], [], FREQ, SLUGS, H);
     expect(spy).toHaveBeenCalledWith(krenko, impactTremors, H, { tokensMediate: false });
   } finally { spy.mockRestore(); }
-});
-
-/** THE ARCHETYPE LABELS, FROM ONE CARD'S OWN EVENTS. `detectArchetypes` cannot answer this: it is
- *  deck-level and density-based (`ARCHETYPE_FLOOR` is 0.08 of the nonlands), so a single card has no
- *  density to measure. */
-test("a card's own events map onto the existing archetype labels", () => {
-  expect(themesOf(["create-token|creature|-|-"], [])).toEqual(["Tokens"]);
-  expect(themesOf(["counter-added|-|-|-"], [])).toEqual(["+1/+1 Counters"]);
-  expect(themesOf(["enters|land|-|-"], [])).toEqual(["Landfall"]);
-});
-
-/** ARISTOCRATS IS DEMAND-DEFINED, and that is a measured owner ruling, not a preference: an
- *  aristocrats deck is its PAYOFFS -- Zulaport Cutthroat, Blood Artist -- not the removal spell that
- *  happens to emit `sacrifice:creature`. Over the 71 decks, 815 of 974 matches were supply-only, and
- *  Aristocrats topped four decks the owner calls Control. `ARCHETYPE_SIGNATURE` carries the flag;
- *  this honours it rather than re-deciding it. */
-test("a card that only makes things die is not an aristocrats card; one that watches them is", () => {
-  expect(themesOf(["dies|creature|-|-"], [])).toEqual([]);
-  expect(themesOf([], ["dies|creature|-|-"])).toEqual(["Aristocrats"]);
-});
-
-/** NO SIGNATURE MEANS NO LABEL. The naming layers are the only code in this repo that cannot say
- *  "I don't know"; this one can, and does. */
-test("no signature means no label, never a guessed one", () => {
-  expect(themesOf(["draw|-|-|-"], [])).toEqual([]);
-  expect(themesOf([], [])).toEqual([]);
-});
-
-/** A CARD THAT FITS TWO ARCHETYPES GETS BOTH, and this is a deliberate deviation from the plan's
- *  `string | null`. Picking one would need a priority order nothing in this repo has measured, and
- *  inventing one is exactly the guess the layer above refuses to make. Two true labels beat one
- *  arbitrary label. */
-test("a card with two signatures is labelled with both, in signature order", () => {
-  expect(themesOf(["create-token|creature|-|-", "counter-added|-|-|-"], []))
-    .toEqual(["Tokens", "+1/+1 Counters"]);
 });
 
 /** WHAT THE DECK HAS TO BRING. A commander that wants creatures dying and makes none die on its own

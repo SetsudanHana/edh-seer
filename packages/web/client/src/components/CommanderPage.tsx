@@ -1,7 +1,8 @@
 import { COMMANDER_GLOSSARY } from "../lib/commander-glossary.js";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
-import { identityKeyOf, themesOf, unmetDemands } from "@edh-seer/matcher/partners-core";
+import { identityKeyOf, unmetDemands } from "@edh-seer/matcher/partners-core";
+import { themeShareLabel } from "@edh-seer/matcher/theme-share";
 import { identityLabel } from "../lib/color-identity.js";
 import { eventKeyClause } from "../lib/demand-sentence.js";
 import { loadCardPage, type CardPageData, type PartnerRow } from "../lib/partners.js";
@@ -124,7 +125,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
     );
   }
 
-  const themes = themesOf(page.emits, page.demands);
+  const themes = page.themes ?? [];
   const gaps = unmetDemands(page.emits, page.demands);
 
   // THE ENGINE READ NOTHING ON THIS CARD. Every legal commander has a page; 509 of them carry no
@@ -194,11 +195,20 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
             like flying, or its text is one we cannot read yet. The card page shows which.
           </p>
         ) : (<>
+        {/* ITS OWN THEMES, RAREST FIRST (#1896): the build ranks them by the share of the corpus's cards that carry each tag and writes the share on the
+          * record, so this page loads no statistics. A tag the statistics do not hold says "unranked" and sorts last; it borrows no number. */}
         <p>
-          <span className="eyebrow text-(--muted)">suggested theme </span>
+          <span className="eyebrow text-(--muted)">its themes, rarest first </span>
           {themes.length === 0
-            ? <span className="text-(--muted)">none: what it does, every deck does anyway</span>
-            : themes.join(" · ")}
+            ? <span className="text-(--muted)">none we can name from its text</span>
+            : (<>
+              {themes.map((t, i) => (
+                <span key={t.name}>
+                  {i > 0 ? " · " : ""}{t.name} <span className="text-(--muted)">{themeShareLabel(t.share)}</span>
+                </span>
+              ))}
+              {page.moreThemes ? <span className="text-(--muted)"> · and {page.moreThemes} more, commoner</span> : null}
+            </>)}
         </p>
         <p>
           <span className="eyebrow text-(--muted)">it cares about </span>

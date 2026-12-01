@@ -21,6 +21,8 @@ import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-to
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
 import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
+import { commanderThemeFields } from "../commander-themes.js";
+import { loadThemeStats } from "../theme-stats.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { withJobChips } from "../similar-jobs.js";
@@ -240,6 +242,7 @@ const partners = workers <= 1
 // PER TIER, so Blood Artist-style `output` rows show beside a full `close` tier. `outcome` (#1876): damage <-> life loss, the drain counterpart.
 const PER_TIER = { same: 12, close: 12, output: 8, outcome: 8 };
 const similarStart = Date.now();
+const themeStats = loadThemeStats();
 const deckByName = new Map<string, (typeof partnerDeckCards)[number]>();
 for (const d of partnerDeckCards) if (!deckByName.has(d.card.name)) deckByName.set(d.card.name, d);
 const similar = similarIndex(partners.index.flatMap((e, id) => {
@@ -266,6 +269,8 @@ partners.index.forEach((e, id) => {
   const own = withJobChips(similar.similarTo(id, { perTier: PER_TIER }), seedDeck, deckOfName);
   if (own.length > 0) { rec.sim = encodeSimilar(own, chipTable); similarRows += own.length; }
   if (e.commander) {
+    // THE COMMANDER'S OWN THEMES, RARITY-RANKED (#1896): the corpus statistics are read here, so the client never loads them. A card with no derived tags has none.
+    if (seedDeck?.tags) Object.assign(rec, commanderThemeFields(seedDeck.tags, themeStats));
     // CEILING: `identityWithin` is the commander's own identity, so a partner's wider identity (Partner, Background) is ignored here.
     const within = withJobChips(similar.similarTo(id, { perTier: PER_TIER, identityWithin: e.identity }), seedDeck, deckOfName);
     if (within.length > 0) { rec.commanderSim = encodeSimilar(within, chipTable); similarRows += within.length; }
