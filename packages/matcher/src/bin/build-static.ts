@@ -34,6 +34,9 @@ import { eventPatterns, patternFrequency } from "../event-pattern.js";
 import { loadHierarchy } from "../hierarchy.js";
 import { buildPartnerArtifactInWorkers } from "../partners-parallel.js";
 import { defaultWorkers } from "@edh-seer/data/parallel";
+import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matrix-store.js";
+import { matrixRowsInWorkers } from "../matrix-parallel.js";
+import { MAX_ADDED_GZIP_BYTES, buildRatio, checkAddedBytes, checkBuildTime, checkParse, gzip6, measureShards, parseMedianMs } from "../matrix-ceilings.js";
 
 // A PARALLEL BUILD NEEDS A BIGGER MAIN HEAP: this thread holds its own partner context and every
 // card's result, and at V8's default limit assembly spent ~60 s collecting (2026-09-29). A heap limit
@@ -231,9 +234,13 @@ const partnerDeckCards = pageCards.map((card) => ({
 }));
 // EVERY CORE (owner 2026-09-29): `--workers N` (default: cores - 1); `--workers 1` builds in this
 // thread. Same steps either way, so the same bytes -- the manifest version below is the check.
+const partnerStart = performance.now();
 const partners = workers <= 1
   ? buildPartnerArtifact(partnerDeckCards as never, loadHierarchy())
   : await buildPartnerArtifactInWorkers(partnerDeckCards as never, pageCards.map((c) => c._id), loadHierarchy(), { workers });
+// T (#1903): the wall seconds of today's partner step, the figure the matrix step's B is held against.
+const T = (performance.now() - partnerStart) / 1000;
+console.log(`partner step: T = ${T.toFixed(1)} s`);
 // CARDS THAT DO THE SAME OR A SIMILAR JOB (#1341): one list per page card, and a second inside the
 // colour identity for a commander. CANDIDATES ARE PAGE CARDS THAT CAN BE IN A COMMANDER DECK, because
 // the UI links each one: the index is built over exactly `partners.index`, so a candidate's id IS its
@@ -316,6 +323,27 @@ writeFileSync(join(stagingDir, "banned-names.json"), JSON.stringify(bannedNamesO
   const moved = settleThin(partners.index, (slug) => partners.shards.get(partnerShardOf(slug)));
   console.log(`indexability: ${moved.newlyThin} more page cards noindex, ${moved.newlyIndexable} fewer (read state and similar rows applied)`);
 }
+// THE COMMANDER x CARD MATRIX (#1903): `matrixRow` (@edh-seer/matcher/matrix-oracle) for every commander in the partner build against every commander-playable
+// card in it, brute force: no candidate set and no index decides who is asked. Stored as `mx` (the commander's row) and `mxc` (the transpose) on the page records, as
+// codes into `pairTags` (matrix tags appended AFTER every tag `pi` interned) and positions in the name index. B is this step's wall time, workers loading included.
+const matrixStart = performance.now();
+const matrixScoped = matrixScope(partnerDeckCards as never);
+const positionOfName = new Map(partners.index.map((e, i) => [e.name, i] as const));
+{
+  const inIndex = new Set(partners.index.flatMap((e) => (e.commander ? [e.name] : [])));
+  const want = matrixScoped.commanders.map((d) => d.card.name);
+  if (inIndex.size !== want.length || want.some((n) => !inIndex.has(n))) throw new Error(`matrix: the name index holds ${inIndex.size} commanders, the matrix rows ${want.length}`);
+}
+const matrixRows = workers <= 1
+  ? rowsInThread(matrixScoped.commanders, matrixScoped.columns, loadHierarchy(), (n) => { const p = positionOfName.get(n); if (p === undefined) throw new Error(`matrix: "${n}" is not in the name index`); return p; })
+  : await matrixRowsInWorkers(matrixScoped.commanders.length, pageCards.map((c) => c._id), [...positionOfName], { workers });
+if (matrixRows.length !== matrixScoped.commanders.length) throw new Error(`matrix: ${matrixRows.length} rows for ${matrixScoped.commanders.length} commanders`);
+const matrix = assembleMatrix(matrixRows, partners.pairTagNames);
+const attached = attachMatrix(matrix, partners.index, (e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]);
+const B = (performance.now() - matrixStart) / 1000;
+console.log(`matrix: ${matrixScoped.commanders.length} commanders, ${matrixScoped.columns.length} columns, ${matrix.cells} non-empty cells, mx on ${attached.mx} records, mxc on ${attached.mxc}, `
+  + `${matrix.tags.length - partners.pairTagNames.length} tags appended to ${partners.pairTagNames.length}, B = ${B.toFixed(1)} s`);
+console.log(`build time: T = ${T.toFixed(1)} s, B = ${B.toFixed(1)} s, (T + B) / T = ${buildRatio(T, B).toFixed(2)} (ceiling 2.5, enforced only with --enforce-build-time)`);
 // THE REPORT'S CANDIDATE POOL RIDES IN THE CARD SHARDS (spec 2026-09-24 deck suggestions, §1): the
 // report already prefetches these, so `pi` costs it no request, where reading `partners/` would
 // have cost about 9 MB a report. One entry object serves every alias of a card, so setting it once
@@ -348,9 +376,8 @@ for (const [name, winner] of winners) {
 }
 const partnersDir = join(stagingDir, "partners");
 mkdirSync(partnersDir, { recursive: true });
-for (const [name, shard] of partners.shards) {
-  writeFileSync(join(partnersDir, `${name}.json`), JSON.stringify(shard));
-}
+// THE MATRIX'S BYTE CEILING (#1903) is measured on the shards as they are written: gzip level 6 with and without `mx` and `mxc`.
+const shardBytes = measureShards(partners.shards, (name, text) => writeFileSync(join(partnersDir, `${name}.json`), text));
 // THE COUNTS EVERY EVENT PICKER PRINTS (roadmap AJ3): how many cards can cause each event, how
 // many ask for it, and the corpus count split into the 32 colour identities so a row's figure
 // narrows with the colour chips instead of repeating AJ5's defect one surface along.
@@ -370,12 +397,41 @@ writeFileSync(join(stagingDir, "event-frequency.json"), JSON.stringify({
 // they point into have to ship with them. `loadNameIndex` reads either shape, so an artifact built
 // before today still loads -- a reader given the new object where it expected an array would
 // otherwise report a corpus of zero cards rather than a changed format.
-writeFileSync(join(stagingDir, "name-index.json"), JSON.stringify({
+const nameIndex = {
   types: partners.typeNames, subtypes: partners.subtypeNames, keywords: partners.keywordNames,
-  pairTags: partners.pairTagNames,
+  pairTags: matrix.tags,
+  // PER TAG CODE, the own-identity matrix cells carrying it (#1903); the specificity tie-break of a later issue reads it.
+  pairTagCells: matrix.tagCells,
   similarChips: chipTable.chips,
   cards: partners.index,
-}));
+};
+const nameIndexText = JSON.stringify(nameIndex);
+writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
+{
+  // THE CEILINGS (#1903). The name index's share: its own gzip with and without the new table and the appended tags.
+  const { pairTagCells: _cells, ...rest } = nameIndex;
+  const nameIndexBefore = gzip6(JSON.stringify({ ...rest, pairTags: partners.pairTagNames }));
+  const nameIndexOnly = gzip6(JSON.stringify({ ...rest, pairTags: matrix.tags }));
+  const cellsGz = gzip6(nameIndexText) - nameIndexOnly;
+  const tagsGz = nameIndexOnly - nameIndexBefore;
+  const mxGz = shardBytes.withMx.gzip - shardBytes.without.gzip;
+  const mxcGz = shardBytes.withMxc.gzip - shardBytes.without.gzip;
+  const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore);
+  const parse = parseMedianMs(shardBytes.largest.text);
+  const pad = (n: number): string => n.toLocaleString("en-US");
+  console.log(`matrix bytes, partner shards, gzip-6: ${pad(shardBytes.without.gzip)} without -> ${pad(shardBytes.all.gzip)} with (mx alone +${pad(mxGz)}, mxc alone +${pad(mxcGz)}); raw ${pad(shardBytes.without.raw)} -> ${pad(shardBytes.all.raw)}`
+    + ` (mx alone +${pad(shardBytes.withMx.raw - shardBytes.without.raw)}, mxc alone +${pad(shardBytes.withMxc.raw - shardBytes.without.raw)})`);
+  console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
+  console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
+  console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);
+  console.log(`non-empty matrix cells: ${matrix.cells}`);
+  const failures = [checkAddedBytes(added), checkParse(parse), checkBuildTime(T, B, process.argv.includes("--enforce-build-time"))].filter((m): m is string => m !== undefined);
+  if (failures.length > 0) {
+    for (const m of failures) console.error(`build-static refused: ${m}`);
+    await store.close();
+    process.exit(1);
+  }
+}
 // EVERY LAND A COMMANDER DECK CAN PLAY (#767), by name and colour identity. The name index holds only
 // substantive cards, and a plain dual -- Godless Shrine, an untapped check land -- has no emit and no
 // trigger, so it is not there; the precon upgrade package reads this to find a better land. Front

@@ -1,0 +1,82 @@
+import { gzipSync } from "node:zlib";
+import { performance } from "node:perf_hooks";
+
+/** THE THREE CEILINGS THE STATIC BUILD PRINTS AND CHECKS FOR THE MATRIX (#1903). Pure and Node-only (zlib): never imported by the web client. */
+
+/** Gzip level 6 bytes the matrix may add over every partner shard (and the name index's new table). */
+export const MAX_ADDED_GZIP_BYTES = 60_000_000;
+/** The parse of the largest partner shard: the edge renderer parses a whole shard per request, so 3 x the median must stay at or under this. */
+export const MAX_PARSE_MS = 50;
+export const PARSE_FACTOR = 3;
+/** (T + B) / T, enforced only under `--enforce-build-time`: the ceiling is defined on the owner's machine. */
+export const MAX_BUILD_RATIO = 2.5;
+export const PARSE_RUNS = 30;
+
+export const gzip6 = (text: string): number => gzipSync(text, { level: 6 }).length;
+
+type Shard = Record<string, Record<string, unknown>>;
+const FIELDS = ["mx", "mxc"] as const;
+
+/** A shard with only the listed matrix fields on its records. */
+export function withFields(shard: Shard, keep: readonly (typeof FIELDS[number])[]): Shard {
+  const out: Shard = {};
+  for (const [slug, rec] of Object.entries(shard)) {
+    const copy: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(rec)) if (!(FIELDS as readonly string[]).includes(k) || (keep as readonly string[]).includes(k)) copy[k] = v;
+    out[slug] = copy;
+  }
+  return out;
+}
+
+export interface Bytes { raw: number; gzip: number }
+export interface ShardBytes {
+  /** Every partner shard as written. */
+  all: Bytes;
+  /** The same shards with no `mx` and no `mxc`. */
+  without: Bytes;
+  /** `without` plus `mx` alone, and plus `mxc` alone. */
+  withMx: Bytes;
+  withMxc: Bytes;
+  /** The largest shard as written, by raw bytes. */
+  largest: { name: string; bytes: number; text: string };
+}
+
+/** Sum over shards of raw and gzip-6 size, with and without the matrix fields. `onText` sees each shard's bytes as written. */
+export function measureShards(shards: Iterable<readonly [string, object]>, onText?: (name: string, text: string) => void): ShardBytes {
+  const z = (): Bytes => ({ raw: 0, gzip: 0 });
+  const out: ShardBytes = { all: z(), without: z(), withMx: z(), withMxc: z(), largest: { name: "", bytes: -1, text: "" } };
+  const add = (b: Bytes, text: string): void => { b.raw += Buffer.byteLength(text); b.gzip += gzip6(text); };
+  for (const [name, body] of shards) {
+    const shard = body as Shard;
+    const text = JSON.stringify(shard);
+    onText?.(name, text);
+    add(out.all, text);
+    add(out.without, JSON.stringify(withFields(shard, [])));
+    add(out.withMx, JSON.stringify(withFields(shard, ["mx"])));
+    add(out.withMxc, JSON.stringify(withFields(shard, ["mxc"])));
+    const bytes = Buffer.byteLength(text);
+    if (bytes > out.largest.bytes) out.largest = { name, bytes, text };
+  }
+  return out;
+}
+
+/** Median of `runs` `JSON.parse` of `text`, in ms. */
+export function parseMedianMs(text: string, runs = PARSE_RUNS): number {
+  const ms: number[] = [];
+  for (let i = 0; i < runs; i++) {
+    const t0 = performance.now();
+    JSON.parse(text);
+    ms.push(performance.now() - t0);
+  }
+  ms.sort((a, b) => a - b);
+  return ms.length % 2 === 1 ? ms[(ms.length - 1) / 2]! : (ms[ms.length / 2 - 1]! + ms[ms.length / 2]!) / 2;
+}
+
+/** Each returns the failure message, or undefined when the ceiling holds. */
+export const checkAddedBytes = (added: number, cap = MAX_ADDED_GZIP_BYTES): string | undefined =>
+  added > cap ? `the matrix adds ${added} gzip-6 bytes, over the ${cap} ceiling` : undefined;
+export const checkParse = (medianMs: number, cap = MAX_PARSE_MS): string | undefined =>
+  PARSE_FACTOR * medianMs > cap ? `3 x the median parse of the largest partner shard is ${(PARSE_FACTOR * medianMs).toFixed(1)} ms, over the ${cap} ms ceiling` : undefined;
+export const buildRatio = (T: number, B: number): number => (T + B) / T;
+export const checkBuildTime = (T: number, B: number, enforce: boolean, cap = MAX_BUILD_RATIO): string | undefined =>
+  enforce && buildRatio(T, B) > cap ? `(T + B) / T is ${buildRatio(T, B).toFixed(2)}, over ${cap}` : undefined;
