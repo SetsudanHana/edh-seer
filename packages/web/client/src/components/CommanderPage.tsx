@@ -2,7 +2,7 @@ import { COMMANDER_GLOSSARY } from "../lib/commander-glossary.js";
 import { useEffect, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router";
 import { identityKeyOf, unmetDemands } from "@edh-seer/matcher/partners-core";
-import { themeShareLabel } from "@edh-seer/matcher/theme-share";
+import { THEMES_SHOWN, themeShareLabel } from "@edh-seer/matcher/theme-share";
 import { identityLabel } from "../lib/color-identity.js";
 import { eventKeyClause } from "../lib/demand-sentence.js";
 import { loadCardPage, type CardPageData, type PartnerRow } from "../lib/partners.js";
@@ -56,6 +56,20 @@ const COLOURS: { letter: string; word: string }[] = [
   { letter: "W", word: "white" }, { letter: "U", word: "blue" }, { letter: "B", word: "black" },
   { letter: "R", word: "red" }, { letter: "G", word: "green" },
 ];
+
+/** One theme per line: its name, then how common it is, muted. */
+function ThemeList({ themes, corpus }: { themes: { name: string; n: number | null }[]; corpus: number }) {
+  return (
+    <ul className="flex flex-col gap-1">
+      {themes.map((t) => (
+        <li key={t.name} className="flex flex-wrap items-baseline gap-x-2">
+          <span>{t.name}</span>
+          <span className="text-(--muted)">{themeShareLabel(t.n, corpus)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** WHAT A DECK LED BY THIS CARD WANTS.
  *
@@ -126,6 +140,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
   }
 
   const themes = page.themes ?? [];
+  const corpus = page.themeCards ?? 0;
   const gaps = unmetDemands(page.emits, page.demands);
 
   // THE ENGINE READ NOTHING ON THIS CARD. Every legal commander has a page; 509 of them carry no
@@ -195,21 +210,24 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
             like flying, or its text is one we cannot read yet. The card page shows which.
           </p>
         ) : (<>
-        {/* ITS OWN THEMES, RAREST FIRST (#1896): the build ranks them by the share of the corpus's cards that carry each tag and writes the share on the
-          * record, so this page loads no statistics. A tag the statistics do not hold says "unranked" and sorts last; it borrows no number. */}
-        <p>
-          <span className="eyebrow text-(--muted)">its themes, rarest first </span>
+        {/* ITS OWN THEMES, RAREST FIRST (#1896): the build writes how many of the corpus's cards carry each tag on the record, so this page loads no
+          * statistics. One theme per line (a run-on wrapped to six lines at 390px), the rarest `THEMES_SHOWN` in view and the commoner rest under a
+          * disclosure a thumb can open. A tag the statistics do not hold says "unranked" and sorts last; it borrows no number. */}
+        <div className="flex flex-col gap-1">
+          <span className="eyebrow text-(--muted)">its themes, rarest first</span>
           {themes.length === 0
             ? <span className="text-(--muted)">none we can name from its text</span>
             : (<>
-              {themes.map((t, i) => (
-                <span key={t.name}>
-                  {i > 0 ? " · " : ""}{t.name} <span className="text-(--muted)">{themeShareLabel(t.share)}</span>
-                </span>
-              ))}
-              {page.moreThemes ? <span className="text-(--muted)"> · and {page.moreThemes} more, commoner</span> : null}
+              <p className="text-(--muted) text-sm">Each number is how many of all cards share it.</p>
+              <ThemeList themes={themes.slice(0, THEMES_SHOWN)} corpus={corpus} />
+              {themes.length > THEMES_SHOWN ? (
+                <details>
+                  <summary className="cursor-pointer text-(--accent) py-2 w-fit">{themes.length - THEMES_SHOWN} more, commoner</summary>
+                  <ThemeList themes={themes.slice(THEMES_SHOWN)} corpus={corpus} />
+                </details>
+              ) : null}
             </>)}
-        </p>
+        </div>
         <p>
           <span className="eyebrow text-(--muted)">it cares about </span>
           {gaps.length === 0

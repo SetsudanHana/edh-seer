@@ -1760,10 +1760,10 @@ export interface CardPageRecord {
   commanderPartnersBy?: Record<string, { partners: PartnerRow[]; pool: Record<string, number>; rarity: Record<string, number> }>;
   emits: string[];
   demands: string[];
-  /** THE COMMANDER'S OWN THEMES, RAREST FIRST (#1896), at most `THEMES_SHOWN`, each with its share of the corpus's cards or `null` for "unranked". Commander records only; set after the partner build (`build-static.ts`), where the corpus statistics are read, so the client never loads them. */
+  /** THE COMMANDER'S OWN THEMES, RAREST FIRST (#1896), each with how many of the corpus's cards carry it (`themeCards` of them) or `null` for "unranked". Commander records only; set after the partner build (`build-static.ts`), where the corpus statistics are read, so the client never loads them. */
   themes?: CommanderThemeWire[];
-  /** How many more themes the commander has than `themes` lists. Absent when none are left out. */
-  moreThemes?: number;
+  /** The corpus size `themes[].n` is out of. */
+  themeCards?: number;
   partners: PartnerRow[];
   /** Per event key, how many cards demand something this card supplies -- what the page says in
    *  place of the rows `PER_EVENT_CAP` withheld. */

@@ -64,18 +64,41 @@ test("the commander page links to the card page", async () => {
     .toHaveAttribute("href", "/cards/krenko-mob-boss");
 });
 
-/** ITS OWN THEMES, RAREST FIRST (#1896). The record carries each theme's share, written at build from `theme-stats.json`; the page loads no
- *  statistics. A tag the statistics do not hold says "unranked", never a number, and the record has already put it last. */
-test("the page lists the commander's themes with how common each is, and unranked without a number", async () => {
-  at("krenko-mob-boss", async () => ({
-    ...KRENKO, moreThemes: 2,
-    themes: [{ name: "Goblin tokens", share: 0.0026 }, { name: "Goblin ETBs", share: 0.0171 }, { name: "Card draw", share: 0.11 }, { name: "Blink", share: null }],
-  }));
+/** ITS OWN THEMES, RAREST FIRST (#1896). The record carries how many cards carry each theme, written at build from `theme-stats.json`; the page loads no
+ *  statistics. One theme per line, and the commoner ones under a disclosure. A tag the statistics do not hold says "unranked", never a number. */
+const THEMED = (): CardPageData => ({
+  ...KRENKO, themeCards: 33079,
+  themes: [
+    { name: "Goblin tokens", n: 86 }, { name: "Goblin ETBs", n: 566 }, { name: "Blink", n: null },
+    { name: "Counters matter", n: 496 }, { name: "Mill", n: 700 }, { name: "Scry", n: 800 },
+    { name: "Card draw", n: 3639 }, { name: "Lifegain", n: 4000 },
+  ],
+} as CardPageData);
+
+test("the page lists the rarest themes one per line, each with how common it is, and unranked without a number", async () => {
+  at("krenko-mob-boss", async () => THEMED());
   const eyebrow = await screen.findByText(/its themes, rarest first/i);
-  const line = eyebrow.parentElement!;
-  expect(line.textContent).toBe(
-    "its themes, rarest first Goblin tokens on 1 in 380 cards · Goblin ETBs on 2% of cards · Card draw on 11% of cards · Blink unranked · and 2 more, commoner");
+  const lists = eyebrow.parentElement!.querySelectorAll("ul");
+  const shown = [...lists[0]!.querySelectorAll("li")].map((li) => li.textContent);
+  expect(shown).toEqual(["Goblin tokens1 in 380", "Goblin ETBs1 in 58", "Blinkunranked", "Counters matter1 in 67", "Mill1 in 47", "Scry1 in 41"]);
   expect(screen.queryByText(/suggested theme/i)).toBeNull();
+  // ONE FORM: no percent beside "1 in N".
+  expect(eyebrow.parentElement!.textContent).not.toMatch(/%/);
+  expect(screen.getByText(/each number is how many of all cards share it/i)).toBeInTheDocument();
+});
+
+test("the commoner themes sit under a disclosure that says how many", async () => {
+  at("krenko-mob-boss", async () => THEMED());
+  const summary = await screen.findByText("2 more, commoner");
+  expect(summary.tagName).toBe("SUMMARY");
+  const details = summary.closest("details")!;
+  expect([...details.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["Card draw1 in 9.1", "Lifegain1 in 8.3"]);
+});
+
+test("six themes or fewer need no disclosure", async () => {
+  at("krenko-mob-boss", async () => ({ ...THEMED(), themes: THEMED().themes!.slice(0, 6) }));
+  const eyebrow = await screen.findByText(/its themes, rarest first/i);
+  expect(eyebrow.parentElement!.querySelector("details")).toBeNull();
 });
 
 test("a commander with no theme says so", async () => {

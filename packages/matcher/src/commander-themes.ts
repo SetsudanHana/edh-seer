@@ -3,12 +3,17 @@ import type { CardTags } from "@edh-seer/tagger";
 import { authoredThemeTags, isFactStaticTag } from "./edges.js";
 import { themeCandidates } from "./themes.js";
 
-/** ONE OF A COMMANDER'S OWN THEMES, as its page record carries it: the words, and the share of the corpus's cards that
- *  carry the tag (a fraction of `N`), or `null` for a tag `theme-stats.json` does not hold. */
+/** ONE OF A COMMANDER'S OWN THEMES, as its page record carries it: the words, and HOW MANY of the corpus's cards carry the tag (out of the
+ *  record's `themeCards`), or `null` for a tag `theme-stats.json` does not hold. A COUNT, NOT A SHARE: a share stored at three figures and rounded
+ *  again by the label put 496 of 33,079 (1.4994%) at "2%". The label divides the two exact integers. */
 export interface CommanderThemeWire {
   name: string;
-  share: number | null;
+  n: number | null;
 }
+
+/** `tagName` names `land-play:land` "Land land drops" (the verb row's `{S} land drops` fills `{S}` with "Land"). The deck report prints that
+ *  name too and is frozen, so the one-card page renames it here. */
+const PAGE_NAMES: Readonly<Record<string, string>> = { "land-play:land": "Lands played" };
 
 /** THE COMMANDER'S OWN THEME TAGS, RAREST FIRST (#1896), by the statistic the deck report ranks themes with.
  *
@@ -23,22 +28,17 @@ export interface CommanderThemeWire {
 export function commanderThemes(tags: CardTags, stats: TagStats): CommanderThemeWire[] {
   const rows = themeCandidates([...authoredThemeTags(tags)].filter((t) => !isFactStaticTag(t))).map((tag) => {
     const n = stats.counts[tag];
-    return { tag, name: tagName(tag), n };
+    return { tag, name: PAGE_NAMES[tag] ?? tagName(tag), n };
   });
   rows.sort((a, b) => {
     if ((a.n === undefined) !== (b.n === undefined)) return a.n === undefined ? 1 : -1;
     return (a.n ?? 0) - (b.n ?? 0) || a.tag.localeCompare(b.tag, "en");
   });
-  // Three significant figures: the page prints two at most, and a share of 3 in 33,079 must not round to 1 in 10,000.
-  return rows.map((r) => ({ name: r.name, share: r.n === undefined ? null : Number((r.n / stats.N).toPrecision(3)) }));
+  return rows.map((r) => ({ name: r.name, n: r.n ?? null }));
 }
 
-/** HOW MANY THEMES A PAGE LISTS. Measured over the 3,791 commanders: a commander has 0 to 16 (a median of 3), so 6 shows every theme of 95.3% of
- *  them; the rest keep their rarest six and say how many more. The record carries only these, not the whole list. */
-export const THEMES_SHOWN = 6;
-
-/** The two record fields: the rarest `THEMES_SHOWN` themes and the count left out. */
-export function commanderThemeFields(tags: CardTags, stats: TagStats): { themes: CommanderThemeWire[]; moreThemes?: number } {
-  const all = commanderThemes(tags, stats);
-  return { themes: all.slice(0, THEMES_SHOWN), ...(all.length > THEMES_SHOWN ? { moreThemes: all.length - THEMES_SHOWN } : {}) };
+/** The record fields: every theme, rarest first, and the corpus size the counts are out of. The page shows the rarest `THEMES_SHOWN` and
+ *  folds the rest under a disclosure. */
+export function commanderThemeFields(tags: CardTags, stats: TagStats): { themes: CommanderThemeWire[]; themeCards: number } {
+  return { themes: commanderThemes(tags, stats), themeCards: stats.N };
 }

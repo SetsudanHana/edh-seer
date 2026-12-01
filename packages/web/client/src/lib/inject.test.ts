@@ -706,11 +706,18 @@ test("the static block says Released, not yet legal, once the date has passed (t
   expect(after).not.toContain("Not yet released");
 });
 
-/** THE THEMES LINE IS IN THE CRAWLABLE BLOCK TOO (#1896), in the app's words: a ranked share, an unranked tag, the count left out. A card page has none. */
-test("a commander's themes are written rarest first, an absent tag as unranked", () => {
-  const card = { ...KRENKO, themes: [{ name: "Goblin tokens", share: 0.0026 }, { name: "Card draw", share: 0.11 }, { name: "Blink", share: null }], moreThemes: 1 };
-  expect(cardPageHtml(card, "krenko-mob-boss", "commander"))
-    .toContain("Its themes, rarest first: Goblin tokens on 1 in 380 cards, Card draw on 11% of cards, Blink unranked, and 1 more, commoner.");
+/** THE THEMES ARE IN THE CRAWLABLE BLOCK TOO (#1896), in the page's structure and words: one item per theme, the rarest six in view, the commoner rest under a disclosure. A card page has none. */
+test("a commander's themes are listed one per item, rarest first, the commoner rest under a disclosure", () => {
+  const six = ["A", "B", "C", "D", "E", "F"].map((name, i) => ({ name, n: i + 10 }));
+  const card = { ...KRENKO, themeCards: 33079, themes: [{ name: "Goblin tokens", n: 86 }, { name: "Blink", n: null }, ...six.slice(0, 4), { name: "Card draw", n: 3639 }, { name: "Mill", n: 4000 }] };
+  const html = cardPageHtml(card, "krenko-mob-boss", "commander");
+  expect(html).toContain("Its themes, rarest first. Each number is how many of all cards share it.");
+  expect(html).toContain("<li>Goblin tokens 1 in 380</li>");
+  expect(html).toContain("<li>Blink unranked</li>");
+  expect(html).toContain("<details><summary>2 more, commoner</summary>");
+  expect(html.split("<details>")[1]).toContain("<li>Mill 1 in 8.3</li>");
+  expect(html.split("<details>")[0]).not.toContain("Mill");
   expect(cardPageHtml(card, "krenko-mob-boss", "card")).not.toContain("rarest first");
   expect(cardPageHtml({ ...KRENKO, themes: [] }, "krenko-mob-boss", "commander")).not.toContain("rarest first");
+  expect(cardPageHtml({ ...KRENKO, themeCards: 33079, themes: [{ name: "Blink", n: 5 }] }, "krenko-mob-boss", "commander")).not.toContain("<details>");
 });
