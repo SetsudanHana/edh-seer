@@ -24,7 +24,7 @@ import { addBannedPages, browseSlices, buildPartnerArtifact, commanderPlayable, 
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
 import { withJobChips } from "../similar-jobs.js";
-import { fogWire, interactionKinds, theftWire } from "../interaction-kind.js";
+import { bounceWire, fogWire, interactionKinds, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
 import { StaleReadRowsError, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
@@ -260,6 +260,9 @@ partners.index.forEach((e, id) => {
   // FOG (#1886): the same, a second kind beside theft (a card can be both).
   const fog = seedDeck ? interactionKinds(seedDeck).find((k) => k.kind === "fog") : undefined;
   if (fog) rec.fog = fogWire(fog);
+  // BOUNCE (#1888): a third kind; a card is only one of them when its removal is only the return to hand, so it never shares a record with the removal kinds the deck report reads.
+  const bounce = seedDeck ? interactionKinds(seedDeck).find((k) => k.kind === "bounce") : undefined;
+  if (bounce) rec.bounce = bounceWire(bounce);
   const own = withJobChips(similar.similarTo(id, { perTier: PER_TIER }), seedDeck, deckOfName);
   if (own.length > 0) { rec.sim = encodeSimilar(own, chipTable); similarRows += own.length; }
   if (e.commander) {
