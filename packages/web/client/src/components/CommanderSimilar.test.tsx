@@ -35,7 +35,7 @@ test("a pair asks for the pair's list, shows it instead of the lone list, and sa
   at("/commanders/wilson-refined-grizzly?with=haunted-one", ask);
   expect(await screen.findByRole("link", { name: "Pair Only Card" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Lone Card" })).toBeNull();
-  expect(document.body).toHaveTextContent("Only cards within these commanders' colors are listed.");
+  expect(document.body).toHaveTextContent("Only cards within these commanders' colors (black and green) are listed.");
   expect(ask).toHaveBeenCalledWith(["wilson-refined-grizzly", "haunted-one"], undefined);
 });
 
@@ -44,7 +44,7 @@ test("a chosen colour asks with the colour and names it in the note", async () =
   at("/commanders/clara-oswald?color=U", ask);
   expect(await screen.findByRole("link", { name: "Chosen Card" })).toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Clara Own" })).toBeNull();
-  expect(document.body).toHaveTextContent("Only cards within this commander's colors and the one chosen are listed.");
+  expect(document.body).toHaveTextContent("Only cards within this commander's colors and the one chosen (blue) are listed.");
   expect(ask).toHaveBeenCalledWith(["clara-oswald"], "U");
 });
 

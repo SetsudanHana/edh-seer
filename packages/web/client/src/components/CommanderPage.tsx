@@ -70,8 +70,8 @@ function RolesSection({ rg, slugs, colour, identity, waiting, ask }: {
 /** THE SIMILAR PANEL FOR THE DECK ON SCREEN (#1917). The bare commander prints its record's `commanderSimilar` (the edge's own list). A pair or a chosen colour is asked of the lookup,
  *  which answers the first commander's list at the deck's actual identity, or null for an ask the page does not offer: no panel then, never an empty one. While the answer loads nothing is
  *  shown rather than the lone commander's list, which is narrower than the deck's identity. The note says which colours the list is within. */
-function SimilarSection({ items, slugs, colour, seed, waiting, ask }: {
-  items: SimilarItem[]; slugs: string[]; colour: string | undefined; seed: string; waiting: boolean;
+function SimilarSection({ items, slugs, colour, identity, seed, waiting, ask }: {
+  items: SimilarItem[]; slugs: string[]; colour: string | undefined; identity: readonly string[]; seed: string; waiting: boolean;
   ask: (slugs: string[], colour?: string) => Promise<SimilarItem[] | null>;
 }) {
   const dynamic = slugs.length > 1 || colour !== undefined;
@@ -84,8 +84,10 @@ function SimilarSection({ items, slugs, colour, seed, waiting, ask }: {
     return () => { live = false; };
   }, [key, dynamic, waiting]);
   const list = waiting ? null : dynamic ? (got?.key === key ? got.list : null) : items;
-  const note = slugs.length > 1 ? "Only cards within these commanders' colors are listed."
-    : colour !== undefined ? "Only cards within this commander's colors and the one chosen are listed."
+  // A pair or a chosen colour names the colours, so a player can check a card against them at the table.
+  const named = identityWords(identity);
+  const note = slugs.length > 1 ? `Only cards within these commanders' colors (${named}) are listed.`
+    : colour !== undefined ? `Only cards within this commander's colors and the one chosen (${named}) are listed.`
     : "Only cards within this commander's color identity are listed.";
   return list ? <SimilarCards items={list} seed={seed} note={note} /> : null;
 }
@@ -102,6 +104,14 @@ const COLOURS: { letter: string; word: string }[] = [
   { letter: "W", word: "white" }, { letter: "U", word: "blue" }, { letter: "B", word: "black" },
   { letter: "R", word: "red" }, { letter: "G", word: "green" },
 ];
+
+/** The identity in words, WUBRG order: "white, blue and black"; "colorless" when empty. */
+function identityWords(identity: readonly string[]): string {
+  const held = new Set(identity.map((c) => c.toUpperCase()));
+  const words = COLOURS.filter((c) => held.has(c.letter)).map((c) => c.word);
+  if (words.length === 0) return "colorless";
+  return words.length === 1 ? words[0]! : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
 
 /** One theme per line: its name, then how common it is, muted. */
 function ThemeList({ themes, corpus }: { themes: { name: string; n: number | null }[]; corpus: number }) {
@@ -392,7 +402,7 @@ export function CommanderPage({ load, loadRoles, loadSimilar }: { load?: (slug: 
           rg={page.rg} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} ask={askRoles}
           waiting={licensed && !!withSlug && pair === null}
         />}
-        <SimilarSection items={page.commanderSimilar ?? []} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} seed={page.name} ask={askSimilar}
+        <SimilarSection items={page.commanderSimilar ?? []} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} seed={page.name} ask={askSimilar}
           waiting={licensed && !!withSlug && pair === null} />
 
     </CardShell>
