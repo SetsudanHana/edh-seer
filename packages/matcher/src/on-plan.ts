@@ -55,7 +55,8 @@ export function reportPlan(axis: readonly { tag: string; weight: number }[], pin
 /** A COMMANDER PAGE'S PLAN: the commander's own theme tags (`planTags` on its record), at 1 each; `?with=` is the union of both commanders' lists.
  *
  *  CEILING: the own-theme families a deck weighs by its own statistic (`OWN_THEME_FAMILIES`: tutor, copies, doubles ...) have no weight without a deck. On a
- *  commander page such a reason is on-plan only when its tag is one of the commander's theme tags. */
+ *  commander or card page a reason from one of them is never on-plan: no commander's theme tags include one (`axisThemeTags` yields no relation tags;
+ *  0 of 3,791 commanders carry one in `commanderPlanTags`, measured 2026-12-02). */
 export const commanderPlan = (themeTagLists: readonly (readonly string[])[]): Plan => planFromTags(themeTagLists.flat());
 
 /** A CARD PAGE'S PLAN: the named commander's (and `with`'s), as on its own page; `undefined` with no `?commander=`, and then the column is absent, not zero. */

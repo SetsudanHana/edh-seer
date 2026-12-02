@@ -12,6 +12,13 @@ interface ReportLike {
   edges: { a: string; b: string; reasons: Reason[] }[];
 }
 
+/** A reason touching a token node. `analyze` keeps token edges in `report.edges` (for the graph) and drops them from `cardEdges`, the array every
+ *  card-level figure reads (archetypes, the census, `allReasons`); a token named like a real card is another node. So E and P read the edges `cardEdges`
+ *  holds: a reason either of whose sides is a token is not the card's, and a token PARTNER is not a partner (`cardEdges` is neither-side-a-token).
+ *  Note: the score also credits a card through a token (the two-hop census, re-stamped onto the real cards at its ends); that
+ *  credit is not in `report.edges`, so E and P do not see it. */
+const touchesToken = (r: Reason): boolean => r.producerIsToken === true || r.consumerIsToken === true;
+
 /** E, P, score and strength of every non-commander card with an edge, and the pairs whose `onPlan` came out over their `edges` (a bug, never data). */
 export function cardRows(deck: string, report: ReportLike, plan: Plan, weights: ImpactWeights): { rows: CardRow[]; pairViolations: string[] } {
   const seen = new Map<string, { all: Set<string>; on: Set<string> }>();
@@ -19,7 +26,11 @@ export function cardRows(deck: string, report: ReportLike, plan: Plan, weights: 
   const commanders = new Set(report.cards.filter((c) => c.isCommander).map((c) => c.name));
   const pairViolations: string[] = [];
   const at = (name: string) => seen.get(name) ?? seen.set(name, { all: new Set(), on: new Set() }).get(name)!;
-  for (const e of report.edges) {
+  // Reasons name the PHYSICAL card ("A // B"); an edge and a row name the face.
+  const physical = new Map(report.cards.map((c) => [c.name, c.cardName ?? c.name] as const));
+  for (const edge of report.edges) {
+    const e = { ...edge, reasons: edge.reasons.filter((r) => !touchesToken(r)) };
+    if (e.reasons.length === 0) continue;
     const s = pairSummary(e.reasons, plan);
     if (s.onPlan > s.edges) pairViolations.push(`${deck}: ${e.a} / ${e.b}: onPlan ${s.onPlan} > edges ${s.edges}`);
     for (const [me, other] of [[e.a, e.b], [e.b, e.a]] as const) {
@@ -32,10 +43,11 @@ export function cardRows(deck: string, report: ReportLike, plan: Plan, weights: 
       const l = links.get(me) ?? links.set(me, new Map()).get(me)!;
       const link = l.get(other) ?? l.set(other, { feeds: [], fedBy: [], commander: commanders.has(other) }).get(other)!;
       // A link that exists only because a card enters or is cast is true of every creature in every deck: a swap's strength counts only what a card's text does (suggest-static.ts).
+      const mine = physical.get(me) ?? me;
       for (const r of e.reasons) {
         if (r.impliedProducer) continue;
-        if (r.producer === me) link.feeds.push(r);
-        if (r.consumer === me) link.fedBy.push(r);
+        if (r.producer === mine || r.producer === me) link.feeds.push(r);
+        if (r.consumer === mine || r.consumer === me) link.fedBy.push(r);
       }
     }
   }
@@ -103,13 +115,13 @@ export function deckRow(deck: string, rows: readonly CardRow[]): DeckRow {
 
 export const RHO_MIN = 0.3;
 export const SHARE_MIN = 0.1;
-export type DeckClass = "pass" | "narrow plan" | "undefined" | "fail";
+export type DeckClass = "pass" | "narrow plan" | "below 0.3, share >= 10%" | "undefined";
 
-/** F-b (owner ruling): rho(P, score) < 0.3 AND share >= 10% fails; below 0.3 with share < 10% is a narrow plan; an undefined rho never fails. */
+/** F-b is a LISTING, never a failure (owner 2026-12-02: rho < 0.3 is listed for one look, never fails; Strategy B is meant to differ from the score). Below 0.3 with share < 10% is a "narrow plan"; with share >= 10% it is listed as such; an undefined rho is "undefined". */
 export function classifyDeck(d: DeckRow): DeckClass {
   if (d.rhoP === null) return "undefined";
   if (d.rhoP >= RHO_MIN) return "pass";
-  return d.share >= SHARE_MIN ? "fail" : "narrow plan";
+  return d.share >= SHARE_MIN ? "below 0.3, share >= 10%" : "narrow plan";
 }
 
 /** F-a over a deck's cards and pairs: P > E for any card, or `onPlan > edges` for any pair. */

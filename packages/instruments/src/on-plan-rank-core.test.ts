@@ -5,7 +5,7 @@ import {
 } from "./on-plan-rank-core.js";
 
 const reason = (tag: string, producer: string, consumer: string) => ({ tag, text: "", producer, consumer }) as never;
-const report = (edges: { a: string; b: string; reasons: unknown[] }[], cards: { name: string; score: number; isCommander?: boolean }[]) =>
+const report = (edges: { a: string; b: string; reasons: unknown[] }[], cards: { name: string; cardName?: string; score: number; isCommander?: boolean }[]) =>
   ({ cards: cards.map((c) => ({ isCommander: false, authority: 0, feederLift: 0, partnerCount: 0, topPartners: [], ...c })), edges: edges.map((e) => ({ score: 0, ...e })) }) as never;
 const plan = new Map([["dies:creature", 1]]);
 
@@ -46,6 +46,38 @@ describe("E and P per card", () => {
   });
 });
 
+describe("a token is not the card", () => {
+  const tok = (tag: string, producer: string, consumer: string, side: "producerIsToken" | "consumerIsToken") => ({ tag, text: "", producer, consumer, [side]: true }) as never;
+  test("a token named like a real card adds nothing to the card's E or P; token partners do not count either", () => {
+    const rep = report(
+      [
+        { a: "Champion", b: "Y", reasons: [reason("dies:creature", "Champion", "Y")] },
+        // the TOKEN named Champion, beside the real one: its edges are not the card's
+        { a: "Champion", b: "Z", reasons: [tok("dies:creature", "Champion", "Z", "producerIsToken"), tok("enters:creature", "Champion", "Z", "producerIsToken")] },
+        { a: "Y", b: "Champion", reasons: [tok("enters:creature", "Y", "Champion", "consumerIsToken")] },
+        // a real card's edge to a token node
+        { a: "Y", b: "Tok", reasons: [tok("dies:creature", "Y", "Tok", "consumerIsToken")] },
+      ],
+      [{ name: "Champion", score: 3 }, { name: "Y", score: 2 }, { name: "Z", score: 1 }],
+    );
+    const by = Object.fromEntries(cardRows("d", rep, plan, loadImpactWeights()).rows.map((r) => [r.card, r]));
+    expect(by.Champion).toMatchObject({ E: 1, P: 1 });
+    expect(by.Y).toMatchObject({ E: 1, P: 1 });
+    expect(by.Z).toBeUndefined();
+  });
+});
+
+describe("a double-faced card's strength", () => {
+  test("reasons name the physical card; the row is the face, and still gets a strength", () => {
+    const rep = report(
+      [{ a: "Front", b: "Y", reasons: [{ tag: "dies:creature", text: "", producer: "Front // Back", consumer: "Y" }] }],
+      [{ name: "Front", cardName: "Front // Back", score: 2 }, { name: "Y", score: 1 }],
+    );
+    const by = Object.fromEntries(cardRows("d", rep, plan, loadImpactWeights()).rows.map((r) => [r.card, r]));
+    expect(by.Front!.strength).toBeGreaterThan(0);
+  });
+});
+
 const row = (deck: string, card: string, E: number, P: number, score: number): CardRow => ({ deck, card, E, P, score, strength: score });
 
 describe("F-a", () => {
@@ -65,13 +97,15 @@ describe("F-a", () => {
 describe("F-b and the classes", () => {
   // P runs against score: ascending score, descending P
   const reversed = [1, 2, 3, 4, 5, 6].map((i) => row("d", `c${i}`, 10, 7 - i, i));
-  test("rho(P, score) < 0.3 with share >= 10% fails", () => {
+  test("a reverse-order deck with share >= 10% is LISTED (never fails: owner 2026-12-02)", () => {
     const d = deckRow("d", reversed);
     expect(d.rhoP).toBeCloseTo(-1, 12);
     expect(d.share).toBeGreaterThanOrEqual(0.1);
-    expect(classifyDeck(d)).toBe("fail");
+    expect(classifyDeck(d)).toBe("below 0.3, share >= 10%");
+    // the exit code follows F-a alone: a listed deck has no F-a violation
+    expect(checkFa(reversed, [])).toEqual([]);
   });
-  test("the same deck with share < 10% is a narrow plan and passes", () => {
+  test("the same deck with share < 10% is a narrow plan", () => {
     // 3 of 600 (card, tag) pairs on plan, and they sit on the LOWEST scores
     const d = deckRow("d", [1, 2, 3, 4, 5, 6].map((i) => row("d", `c${i}`, 100, i <= 3 ? 1 : 0, i)));
     expect(d.rhoP!).toBeLessThan(0.3);

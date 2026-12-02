@@ -74,9 +74,9 @@ describe("the plan, by context", () => {
     expect(cardPagePlan([["a"], ["z"]])).toEqual(plan({ a: 1, z: 1 }));
     expect(cardPagePlan(undefined)).toBeNull();
   });
-  test("an own-theme family has no weight on a commander page unless its tag is one of the commander's", () => {
-    expect(isOnPlan(r("tutor:creature"), commanderPlan([["dies:creature"]]))).toBe(false);
-    expect(isOnPlan(r("tutor:creature"), commanderPlan([["tutor:creature"]]))).toBe(true);
+  test("an own-theme family is never on-plan on a commander page (fixture: a commander's real shape, theme tags with no relation tag; 0 of 3,791 carry one)", () => {
+    const p = commanderPlan([["dies:creature", "enters:creature"]]);
+    for (const tag of ["tutor:creature", "copies:creature", "doubles:tokens", "meld"]) expect(isOnPlan(r(tag), p)).toBe(false);
   });
 });
 

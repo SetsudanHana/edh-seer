@@ -4,14 +4,14 @@
  *  E = distinct (partner, tag) pairs over its edges; P = the same, restricted to `isOnPlan(r, report.axis)`. rho = Spearman (Pearson on average ranks) against
  *  `CardSynergy.score`; the swap strength (`cardStrength`) is a second column. Changes no report and no score.
  *
- *  FAIL, and only these: F-a (P > E for a card; onPlan > edges for a pair, or for a matrix cell under its commander's plan) and F-b (rho(P, score) < 0.3 with an
- *  on-plan share >= 10%; owner ruling). Below 0.3 with share < 10% is a "narrow plan", an undefined rho is "undefined": neither fails.
+ *  FAIL, and only this: F-a (P > E for a card; onPlan > edges for a pair, or for a matrix cell under its commander's plan). A deck under rho 0.3 is LISTED
+ *  (narrow plan: share < 10%; or below 0.3 with share >= 10%), an undefined rho is "undefined": none of them fails.
  *
  *  Usage: npx tsx packages/instruments/src/on-plan-rank.ts [--only <deck id substring>] [--artifact <static dir>] [--decks-only | --matrix-only] [--workers N]
  *    default           the 277 decks, then F-a over the 131-commander sample of matrix-oracle.sample.json (recomputed by the matrix oracle, workers)
  *    --artifact DIR    F-a over EVERY `mx` cell of the built artifact in DIR instead of the sample; its `planTags` are the plans
  *    --only S          only the decks whose id contains S (a quick look)
- *    (exit 1 on any F-a or F-b failure) */
+ *    (exit 1 on any F-a failure) */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
@@ -74,14 +74,14 @@ if (!values["matrix-only"]) {
     const c = classifyDeck(d);
     (classes.get(c) ?? classes.set(c, []).get(c)!).push(d);
     console.log(`${d.deck.padEnd(44)} ${String(d.n).padStart(4)}  ${fmt(d.rhoP).padStart(11)} ${fmt(d.rhoE).padStart(12)} ${fmt(d.rhoStrength).padStart(15)}  ${(d.share * 100).toFixed(1).padStart(5)}%  ${String(d.zeroP).padStart(3)}  ${c}`);
-    if (c === "fail") fails.push(`F-b ${d.deck}: rho(P, score) ${fmt(d.rhoP)} < 0.3 with on-plan share ${(d.share * 100).toFixed(1)}% >= 10%`);
+    // owner 2026-12-02: rho < 0.3 is listed for one look, never fails; Strategy B is meant to differ from the score
   }
   const s = summarise(deckRows);
   console.log(`\nrho(P, score) over ${s.defined} decks (${s.undefined} undefined): median ${fmt(s.median)}, 10th percentile ${fmt(s.p10)}, min ${fmt(s.min)}`);
   console.log(`rho(E, score): median ${fmt(s.medianE)}; on-plan share (sum P / sum E): median ${(s.medianShare * 100).toFixed(1)}%`);
   const under = deckRows.filter((d) => d.rhoP !== null && d.rhoP < 0.3);
-  console.log(`decks under 0.3: ${under.length}; narrow plan ${classes.get("narrow plan")?.length ?? 0}; fail ${classes.get("fail")?.length ?? 0}; undefined ${classes.get("undefined")?.length ?? 0}`);
-  for (const d of under) console.log(`  ${classifyDeck(d).padEnd(11)} ${d.deck}: rho ${fmt(d.rhoP)}, share ${(d.share * 100).toFixed(1)}%, n ${d.n}`);
+  console.log(`decks under 0.3: ${under.length}; narrow plan ${classes.get("narrow plan")?.length ?? 0}; below 0.3 with share >= 10% ${classes.get("below 0.3, share >= 10%")?.length ?? 0}; undefined ${classes.get("undefined")?.length ?? 0}`);
+  for (const d of under) console.log(`  ${classifyDeck(d).padEnd(24)} ${d.deck}: rho ${fmt(d.rhoP)}, share ${(d.share * 100).toFixed(1)}%, n ${d.n}`);
   for (const d of classes.get("undefined") ?? []) console.log(`  undefined   ${d.deck}: n ${d.n}, sum P ${d.sumP}`);
   console.log(`\nthe 20 largest movers, |rank(P) - rank(score)| within the deck (ranks ascending, ties averaged):`);
   for (const m of movers(allRows, 20)) console.log(`  ${m.gap.toFixed(1).padStart(6)}  ${m.deck} / ${m.card}: P ${m.P} (rank ${m.rankP}), score ${m.score.toFixed(3)} (rank ${m.rankScore})`);
@@ -122,5 +122,5 @@ if (!values["decks-only"]) {
 }
 
 for (const f of fails.slice(0, 40)) console.error(f);
-console.log(fails.length === 0 ? "on-plan rank: no F-a, no F-b" : `on-plan rank: ${fails.length} failure(s)`);
+console.log(fails.length === 0 ? "on-plan rank: no F-a" : `on-plan rank: ${fails.length} failure(s)`);
 process.exit(fails.length === 0 ? 0 : 1);
