@@ -107,6 +107,22 @@ export const parentsOfCard = (card: Pick<RoleCard, "r">): RoleParentKey[] => {
   return ROLE_PARENTS.filter((p) => held.has(p.key)).map((p) => p.key);
 };
 
+/** THE JOBS A CARD IS LISTED UNDER: one id per role parent it fills, with the interaction parent split by kind (a card with a kind is under each kind and NOT under plain `interaction`; a card with
+ *  a kind and no interaction role is under no kind). Burn, stax and lands fill no parent, so they have no job. `kinds` is the card's own kinds (`undefined` or empty: none). The ONE definition
+ *  of a group's membership: the commander page's groups (`commanderRoles`) and the deck suggestions (`suggestions.ts`) both read it, so a page and a suggestion cannot disagree about a job. */
+export function jobsOfCard(card: Pick<RoleCard, "r">, kinds?: readonly KindKey[]): GroupId[] {
+  const out: GroupId[] = [];
+  for (const p of parentsOfCard(card)) {
+    if (p !== "interaction") { out.push(p); continue; }
+    if (!kinds || kinds.length === 0) { out.push(p); continue; }
+    for (const k of KIND_KEYS) if (kinds.includes(k)) out.push(k);
+  }
+  return out;
+}
+
+/** The job ids in the order the groups are listed: each role parent, the interaction kinds straight after `interaction`. */
+export const JOB_ORDER: readonly GroupId[] = ROLE_PARENTS.flatMap((p) => (p.key === "interaction" ? [p.key, ...KIND_KEYS] : [p.key]));
+
 const within = (card: readonly string[], identity: ReadonlySet<string>): boolean => card.every((c) => identity.has(c));
 
 const totalsCache = new WeakMap<readonly RoleCard[], Map<string, Record<RoleParentKey, number>>>();
@@ -159,15 +175,11 @@ export function commanderRoles(
 
   const totals = totalsOf(index, identity);
   const g: RoleGroupWire[] = [];
-  for (const p of ROLE_PARENTS) {
-    const mine = all.filter((r) => parentsOfCard(index[r.pos]!).includes(p.key));
-    if (p.key !== "interaction") { g.push(group(p.key, totals[p.key], mine)); continue; }
-    g.push(group(p.key, totals[p.key], mine.filter((r) => !kinds.has(r.pos))));
-    // THE KINDS SPLIT ONLY THE INTERACTION PARENT'S OWN EDGED ROWS: a card with a kind and no interaction role is in no kind group.
-    for (const k of KIND_KEYS) {
-      const ofKind = mine.filter((r) => kinds.get(r.pos)?.includes(k));
-      if (ofKind.length > 0) g.push(group(k, null, ofKind));
-    }
+  for (const id of JOB_ORDER) {
+    const mine = all.filter((r) => jobsOfCard(index[r.pos]!, kinds.get(r.pos)).includes(id));
+    // A kind group exists only where it holds a card, and has no `total` (the search has no kind filter to link to).
+    if ((KIND_KEYS as readonly string[]).includes(id)) { if (mine.length > 0) g.push(group(id, null, mine)); continue; }
+    g.push(group(id, totals[id as RoleParentKey], mine));
   }
   const onPlanRows = all.filter((r) => r.onPlan > 0);
   return { g, s: { n: onPlanRows.length, r: onPlanRows.slice(0, ROLE_GROUP_CAP).map((r): PlanRow => { const c = index[r.pos]!; return [c.name, c.slug, r.edges, r.onPlan]; }) }, plan: [...plan] };
