@@ -1755,6 +1755,8 @@ export interface CardPageRecord {
   mx?: MatrixGroup[];
   /** THE TRANSPOSE (#1903): every commander whose identity holds this card and whose cell with it is non-empty, F and R as the commander has them. Same absences as `mx`. */
   mxc?: MatrixGroup[];
+  /** THE COMMANDER'S PLAN (#1908): its theme tags, `axisThemeTags(commander.tags)`, sorted by code unit; the commander page's plan for the on-plan attribute (`on-plan.ts`, each tag weighs 1). Written by `build-static` on COMMANDER records only ([] for one with no derived tags), ABSENT elsewhere and on a pre-#1908 artifact. */
+  planTags?: string[];
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
    *  half of it that was missing while the record carried only the UNION of a card's events. */
   abilities: AbilityRow[];

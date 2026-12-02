@@ -21,7 +21,7 @@ import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-to
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
 import { addBannedPages, bannedNamesOf, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
-import { commanderThemeFields } from "../commander-themes.js";
+import { commanderPlanTags, commanderThemeFields } from "../commander-themes.js";
 import { loadThemeStats } from "../theme-stats.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
@@ -283,6 +283,8 @@ partners.index.forEach((e, id) => {
   if (e.commander) {
     // THE COMMANDER'S OWN THEMES, RARITY-RANKED (#1896): the corpus statistics are read here, so the client never loads them. A card with no derived tags has none.
     if (seedDeck?.tags) Object.assign(rec, commanderThemeFields(seedDeck.tags, themeStats));
+    // THE COMMANDER'S PLAN (#1908): the theme tags the on-plan attribute weighs 1 each (`on-plan.ts`), the ones the deck report builds its axis anchor from.
+    rec.planTags = commanderPlanTags(seedDeck?.tags);
     // CEILING: `identityWithin` is the commander's own identity, so a partner's wider identity (Partner, Background) is ignored here.
     const within = withJobChips(similar.similarTo(id, { perTier: PER_TIER, identityWithin: e.identity }), seedDeck, deckOfName);
     if (within.length > 0) { rec.commanderSim = encodeSimilar(within, chipTable); similarRows += within.length; }
@@ -416,11 +418,13 @@ writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
   const tagsGz = nameIndexOnly - nameIndexBefore;
   const mxGz = shardBytes.withMx.gzip - shardBytes.without.gzip;
   const mxcGz = shardBytes.withMxc.gzip - shardBytes.without.gzip;
+  const planGz = shardBytes.withPlanTags.gzip - shardBytes.without.gzip;
   const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore);
   const parse = parseMedianMs(shardBytes.largest.text);
   const pad = (n: number): string => n.toLocaleString("en-US");
   console.log(`matrix bytes, partner shards, gzip-6: ${pad(shardBytes.without.gzip)} without -> ${pad(shardBytes.all.gzip)} with (mx alone +${pad(mxGz)}, mxc alone +${pad(mxcGz)}); raw ${pad(shardBytes.without.raw)} -> ${pad(shardBytes.all.raw)}`
     + ` (mx alone +${pad(shardBytes.withMx.raw - shardBytes.without.raw)}, mxc alone +${pad(shardBytes.withMxc.raw - shardBytes.without.raw)})`);
+  console.log(`planTags bytes, partner shards: gzip-6 +${pad(planGz)}, raw +${pad(shardBytes.withPlanTags.raw - shardBytes.without.raw)} (inside the ADDED figure below)`);
   console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
   console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
   console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);

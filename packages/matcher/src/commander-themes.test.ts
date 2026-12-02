@@ -103,3 +103,14 @@ test("'land-play:land' is named for what it is, not 'Land land drops'", () => {
   const t = commanderThemes(c, { N: 100, counts: { "land-play:land": 5 } });
   expect(t.map((x) => x.name)).toEqual(["Lands played"]);
 });
+
+test("commanderPlanTags (#1908): axisThemeTags, sorted by code unit, [] without derived tags", async () => {
+  const { commanderPlanTags } = await import("./commander-themes.js");
+  const { axisThemeTags } = await import("./edges.js");
+  const tags = (fx.cards as Record<string, unknown>)["Edgar Markov"] as CardTags;
+  const out = commanderPlanTags(tags);
+  expect(out.length).toBeGreaterThan(0);
+  expect(new Set(out)).toEqual(axisThemeTags(tags));
+  expect(out).toEqual([...out].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
+  expect(commanderPlanTags(undefined)).toEqual([]);
+});

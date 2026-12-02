@@ -169,6 +169,14 @@ describe("the ceilings each have a failing case", () => {
     expect(checkAddedBytes(60_000_000)).toBeUndefined();
   });
 
+  test("planTags (#1908) are counted in the added bytes and reported alone", () => {
+    const shard = { a: { planTags: ["dies:creature", "enters:creature", "cast:-creature"], mx: [[[1], [], 1]] } };
+    const m = measureShards([["0000", shard as never]]);
+    expect(m.without.raw).toBeLessThan(m.all.raw);
+    expect(m.withPlanTags.raw - m.without.raw).toBe(Buffer.byteLength(JSON.stringify({ a: { planTags: shard.a.planTags } })) - Buffer.byteLength("{\"a\":{}}"));
+    expect(m.withMx.raw - m.without.raw).toBeGreaterThan(0);
+  });
+
   test("a padded shard trips the parse check: 3 x the median over 50 ms", () => {
     const padded = JSON.stringify({ a: { mx: Array.from({ length: 6_000_000 }, (_, i) => i) } });
     const median = parseMedianMs(padded, 3);
