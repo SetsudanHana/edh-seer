@@ -1,6 +1,6 @@
 import { tagName, type TagStats } from "@edh-seer/engine";
 import type { CardTags } from "@edh-seer/tagger";
-import { authoredThemeTags, isFactStaticTag } from "./edges.js";
+import { authoredThemeTags, axisThemeTags, isFactStaticTag } from "./edges.js";
 import { themeCandidates } from "./themes.js";
 
 /** ONE OF A COMMANDER'S OWN THEMES, as its page record carries it: the words, and HOW MANY of the corpus's cards carry the tag (out of the
@@ -41,4 +41,10 @@ export function commanderThemes(tags: CardTags, stats: TagStats): CommanderTheme
  *  folds the rest under a disclosure. */
 export function commanderThemeFields(tags: CardTags, stats: TagStats): { themes: CommanderThemeWire[]; themeCards: number } {
   return { themes: commanderThemes(tags, stats), themeCards: stats.N };
+}
+
+/** A COMMANDER'S PLAN FOR THE ON-PLAN ATTRIBUTE (#1908): its theme tags as the deck report anchors its axis with them (`axisThemeTags`), sorted by UTF-16 code unit.
+ *  Not `commanderThemes`' list: that one is the page's words, authored tags only. `[]` for a card with no derived tags. */
+export function commanderPlanTags(tags: CardTags | null | undefined): string[] {
+  return tags ? [...axisThemeTags(tags)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)) : [];
 }

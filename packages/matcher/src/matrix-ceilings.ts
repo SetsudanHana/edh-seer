@@ -15,7 +15,8 @@ export const PARSE_RUNS = 30;
 export const gzip6 = (text: string): number => gzipSync(text, { level: 6 }).length;
 
 type Shard = Record<string, Record<string, unknown>>;
-const FIELDS = ["mx", "mxc"] as const;
+/** `planTags` (#1908) is counted with the matrix: the ceiling holds over everything the matrix work adds to a shard. */
+const FIELDS = ["mx", "mxc", "planTags"] as const;
 
 /** A shard with only the listed matrix fields on its records. */
 export function withFields(shard: Shard, keep: readonly (typeof FIELDS[number])[]): Shard {
@@ -32,11 +33,13 @@ export interface Bytes { raw: number; gzip: number }
 export interface ShardBytes {
   /** Every partner shard as written. */
   all: Bytes;
-  /** The same shards with no `mx` and no `mxc`. */
+  /** The same shards with no `mx`, no `mxc` and no `planTags`. */
   without: Bytes;
   /** `without` plus `mx` alone, and plus `mxc` alone. */
   withMx: Bytes;
   withMxc: Bytes;
+  /** `without` plus `planTags` alone. */
+  withPlanTags: Bytes;
   /** The largest shard as written, by raw bytes. */
   largest: { name: string; bytes: number; text: string };
 }
@@ -44,7 +47,7 @@ export interface ShardBytes {
 /** Sum over shards of raw and gzip-6 size, with and without the matrix fields. `onText` sees each shard's bytes as written. */
 export function measureShards(shards: Iterable<readonly [string, object]>, onText?: (name: string, text: string) => void): ShardBytes {
   const z = (): Bytes => ({ raw: 0, gzip: 0 });
-  const out: ShardBytes = { all: z(), without: z(), withMx: z(), withMxc: z(), largest: { name: "", bytes: -1, text: "" } };
+  const out: ShardBytes = { all: z(), without: z(), withMx: z(), withMxc: z(), withPlanTags: z(), largest: { name: "", bytes: -1, text: "" } };
   const add = (b: Bytes, text: string): void => { b.raw += Buffer.byteLength(text); b.gzip += gzip6(text); };
   for (const [name, body] of shards) {
     const shard = body as Shard;
@@ -54,6 +57,7 @@ export function measureShards(shards: Iterable<readonly [string, object]>, onTex
     add(out.without, JSON.stringify(withFields(shard, [])));
     add(out.withMx, JSON.stringify(withFields(shard, ["mx"])));
     add(out.withMxc, JSON.stringify(withFields(shard, ["mxc"])));
+    add(out.withPlanTags, JSON.stringify(withFields(shard, ["planTags"])));
     const bytes = Buffer.byteLength(text);
     if (bytes > out.largest.bytes) out.largest = { name, bytes, text };
   }

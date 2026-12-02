@@ -52,6 +52,7 @@
   "packages/matcher/src/mesh.ts": 1,
   "packages/matcher/src/mill-scope.ts": 1,
   "packages/matcher/src/mulligan.ts": 1,
+  "packages/matcher/src/on-plan.ts": 1,
   "packages/matcher/src/orchestrate.ts": 1,
   "packages/matcher/src/own-sacrifice.ts": 2,
   "packages/matcher/src/partners-core.ts": 5,
