@@ -6,7 +6,8 @@ import { THEMES_SHOWN, themeShareLabel } from "@edh-seer/matcher/theme-share";
 import { identityLabel } from "../lib/color-identity.js";
 import { eventKeyClause } from "../lib/demand-sentence.js";
 import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
-import { loadCardPage, loadCommanderRoles, type CardPageData, type PartnerRow } from "../lib/partners.js";
+import type { SimilarItem } from "@edh-seer/matcher/similar-shard";
+import { loadCardPage, loadCommanderRoles, loadCommanderSimilar, type CardPageData, type PartnerRow } from "../lib/partners.js";
 import { CardArt } from "./CardArt.js";
 import { CardShell } from "./CardShell.js";
 import { ManaSymbols } from "./ManaSymbols.js";
@@ -66,6 +67,29 @@ function RolesSection({ rg, slugs, colour, identity, waiting, ask }: {
   return wire ? <CommanderRoles rg={wire} identity={identity} commanders={slugs.length} /> : null;
 }
 
+/** THE SIMILAR PANEL FOR THE DECK ON SCREEN (#1917). The bare commander prints its record's `commanderSimilar` (the edge's own list). A pair or a chosen colour is asked of the lookup,
+ *  which answers the first commander's list at the deck's actual identity, or null for an ask the page does not offer: no panel then, never an empty one. While the answer loads nothing is
+ *  shown rather than the lone commander's list, which is narrower than the deck's identity. The note says which colours the list is within. */
+function SimilarSection({ items, slugs, colour, seed, waiting, ask }: {
+  items: SimilarItem[]; slugs: string[]; colour: string | undefined; seed: string; waiting: boolean;
+  ask: (slugs: string[], colour?: string) => Promise<SimilarItem[] | null>;
+}) {
+  const dynamic = slugs.length > 1 || colour !== undefined;
+  const key = `${slugs.join("|")}#${colour ?? ""}`;
+  const [got, setGot] = useState<{ key: string; list: SimilarItem[] | null } | undefined>(undefined);
+  useEffect(() => {
+    if (!dynamic || waiting) return;
+    let live = true;
+    void ask(slugs, colour).catch(() => null).then((list) => { if (live) setGot({ key, list }); });
+    return () => { live = false; };
+  }, [key, dynamic, waiting]);
+  const list = waiting ? null : dynamic ? (got?.key === key ? got.list : null) : items;
+  const note = slugs.length > 1 ? "Only cards within these commanders' colors are listed."
+    : colour !== undefined ? "Only cards within this commander's colors and the one chosen are listed."
+    : "Only cards within this commander's color identity are listed.";
+  return list ? <SimilarCards items={list} seed={seed} note={note} /> : null;
+}
+
 /** The identity as a mana-cost string, WUBRG, deduplicated. Empty for colourless, which has no pip
  *  of its own to draw -- the word "Colourless" is the whole answer there. */
 const WUBRG = ["W", "U", "B", "R", "G"] as const;
@@ -112,7 +136,8 @@ function ThemeList({ themes, corpus }: { themes: { name: string; n: number | nul
  *  shared and the back button undoes a pick. The owner's Ninth Doctor deck kept Clara Oswald as the
  *  companion and three thirty-card colour packs beside a sixty-eight card Izzet core; that deck is
  *  `?with=clara-oswald&color=U`. */
-export function CommanderPage({ load, loadRoles }: { load?: (slug: string) => Promise<CardPageData | null>; loadRoles?: (slugs: string[], colour?: string) => Promise<CommanderRolesWire | null> }) {
+export function CommanderPage({ load, loadRoles, loadSimilar }: { load?: (slug: string) => Promise<CardPageData | null>; loadRoles?: (slugs: string[], colour?: string) => Promise<CommanderRolesWire | null>;
+  loadSimilar?: (slugs: string[], colour?: string) => Promise<SimilarItem[] | null> }) {
   // THE PAGE AND ITS SLUG CHANGE TOGETHER (owner report 2026-10-03). The route's slug moved a render
   // before the card it names had loaded, so the map drew the new slug with the old card's name and
   // art -- Sol Ring's middle node read "Pollywog Prodigy", beside the real Pollywog Prodigy on the
@@ -124,6 +149,7 @@ export function CommanderPage({ load, loadRoles }: { load?: (slug: string) => Pr
   const colorParam = params.get("color") ?? undefined;
   const loader = load ?? ((s: string) => loadCardPage(s, "/static"));
   const askRoles = loadRoles ?? ((slugs: string[], colour?: string) => loadCommanderRoles(slugs, colour, "/static"));
+  const askSimilar = loadSimilar ?? ((slugs: string[], colour?: string) => loadCommanderSimilar(slugs, colour, "/static"));
   const [got, setGot] = useState<{ slug: string; page: CardPageData | null } | undefined>(undefined);
   const page = got?.page;
   const slug = got?.slug ?? route;
@@ -366,7 +392,8 @@ export function CommanderPage({ load, loadRoles }: { load?: (slug: string) => Pr
           rg={page.rg} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} ask={askRoles}
           waiting={licensed && !!withSlug && pair === null}
         />}
-        <SimilarCards items={page.commanderSimilar ?? []} seed={page.name} note="Only cards within this commander's color identity are listed." />
+        <SimilarSection items={page.commanderSimilar ?? []} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} seed={page.name} ask={askSimilar}
+          waiting={licensed && !!withSlug && pair === null} />
 
     </CardShell>
   );

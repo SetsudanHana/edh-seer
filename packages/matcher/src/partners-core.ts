@@ -1886,6 +1886,9 @@ export interface CardPageRecord {
   sim?: SimilarRow[];
   /** The same list restricted to the commander's colour identity. Commander records only. */
   commanderSim?: SimilarRow[];
+  /** THE SAME LIST AT EVERY OTHER IDENTITY THE COMMANDER CAN REACH (#1917: a licensed partner's colours, a chosen colour), keyed by `identityKeyOf` (`commander-similar.ts`).
+   *  A key that is absent reads as `commanderSim`: a list equal to the own one is not repeated. Commander records only; the edge prints `commanderSim` and cuts this. */
+  commanderSimBy?: Record<string, SimilarRow[]>;
 }
 
 export interface NameIndexEntry {
