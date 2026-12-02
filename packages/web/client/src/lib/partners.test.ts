@@ -227,3 +227,16 @@ test("an inline record's own block 2 is kept, and nothing is fetched for it", as
   expect((await loadCardPage("krenko-mob-boss", "/static", f as unknown as typeof fetch))?.cmd).toEqual(cmd);
   expect(f).not.toHaveBeenCalled();
 });
+
+/** A COPIED INLINE RECORD IS NOT A SHARD (#1910 review). When the version stamps differ and the shard cannot be read, the page keeps the inline record with its `sim` cleared. That copy
+ *  holds no `mxc` (the edge cut it), so deriving block 2 from it would print "No commander has an edge with this card." about a card nobody checked. */
+test("an inline record kept after its shard failed to load gets no block 2, though the name index reads", async () => {
+  document.querySelectorAll(`#${CARD_PAGE_DATA_ID}`).forEach((el) => el.remove()); // earlier tests leave their inline tags in the document
+  inlineWith({ ...KRENKO, sim: [[0, 0]] }, "v-old");
+  const files = { "/static/manifest.json": { version: "v-new" }, ...MATRIX_FILES("v-new") } as Record<string, unknown>;
+  delete files[`/static/v-new/partners/${partnerShardOf("krenko-mob-boss")}.json`];
+  const f = fetchOf(files);
+  const page = await loadCardPage("krenko-mob-boss", "/static", f as unknown as typeof fetch);
+  expect(page?.name).toBe("Krenko, Mob Boss");
+  expect(page?.cmd).toBeUndefined();
+});

@@ -404,7 +404,9 @@ export async function suggestForDeck(input: {
   // engine wrote for it, so its on-plan weight is the same sum `verified` measures, over the deck
   // cards whose lists hold it -- no card fetched, no engine run.
   const { pairTags } = await lookup.nameIndexVocabulary();
-  const tagWeight = pairTags.map((t) => axisWeightOf(t, axis));
+  // A TAG IN `pairTags` MAY CARRY THE MATRIX'S `~gy` (a graveyard-scaling `scales:` reason, #1910). This hint reads the tag alone, as it always did (the #1095 ceiling in `axis.ts`), so the suffix
+  // is dropped and a graveyard count weighs here exactly as it did before `pi` spelled it: the report does not move.
+  const tagWeight = pairTags.map((t) => axisWeightOf(t.endsWith("~gy") ? t.slice(0, -3) : t, axis));
   for (const c of pool.values()) {
     c.hint = c.connections.reduce((sum, x) => sum + Math.max(0, ...(x.tags ?? []).map((t) => tagWeight[t] ?? 0)), 0);
   }

@@ -27,7 +27,7 @@ import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import { COMMANDERS_EMPTY, COMMANDERS_GLOSSARY, COMMANDERS_HEADING, PARTNERS_GLOSSARY, PARTNERS_HEADING, commanderEdges, commandersCountLine, moreVerifiedLine, verifiedEdges } from "./card-edges.js";
-import type { CommandersWire } from "@edh-seer/matcher/card-commanders";
+import { byTieBreak, type CommandersWire } from "@edh-seer/matcher/card-commanders";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
 import { upcomingLine } from "./release-date.js";
@@ -244,7 +244,7 @@ export interface InjectableCard {
   themes?: { name: string; n: number | null }[];
   /** The corpus size `themes[].n` is out of. */
   themeCards?: number;
-  partners: { name: string; slug: string; event: string; reason: string; score?: number; edges?: number; producer?: true; unread?: true }[];
+  partners: { name: string; slug: string; event: string; reason: string; score?: number; edges?: number; pos?: number; producer?: true; unread?: true }[];
   /** BLOCK 2's data (#1910): the commanders whose own colours hold this card, the first 20 with their edge counts, and the true total. Absent on an artifact built before the matrix. */
   cmd?: CommandersWire;
   /** BLOCK 3's cap line (#1910): how many verified pairs the page does not list. Absent on an older artifact. */
@@ -305,17 +305,19 @@ export type GroupDirection = "causes" | "feeds" | "asks";
  *  the commander page ranked "what it does isn't read yet" suggestions above ones it did read). An
  *  unread row carries no payoff to show, only the limit; the order among the read rows, and among the
  *  unread ones, is the artifact's own. The one grouping for the app and the crawler block. */
-export function groupPartnerRows<R extends { event: string; unread?: true; edges?: number; score?: number }>(rows: readonly R[]): { event: string; rows: R[] }[] {
+export function groupPartnerRows<R extends { event: string; unread?: true; edges?: number; score?: number; pos?: number }>(rows: readonly R[]): { event: string; rows: R[] }[] {
   const groups: { event: string; rows: R[] }[] = [];
   for (const row of rows) {
     const g = groups.find((x) => x.event === row.event);
     if (g) g.rows.push(row);
     else groups.push({ event: row.event, rows: [row] });
   }
-  // THE TIE-BREAK (#1910): edge count first, then specificity (`score`, the event key's `1 / ln(freq + 1)`; one value inside a group but for a conditional row), and then
-  // the artifact's own order, which is name-index position (degree, then name) since the build breaks every tie that way. `Array.sort` is stable, so that last step is the
-  // order the rows arrived in, never an accident of it: the build wrote them in position order. A row with no `edges` (an older artifact) counts 0 and keeps its order.
-  const tied = <T extends { edges?: number; score?: number }>(rs: T[]): T[] => [...rs].sort((a, b) => (b.edges ?? 0) - (a.edges ?? 0) || (b.score ?? 0) - (a.score ?? 0));
+  // THE TIE-BREAK (#1910), EXPLICIT AND THE SAME ON THE EDGE AND IN THE APP (`byTieBreak`, card-commanders.ts): edge count descending, then specificity descending (a card-to-card row's
+  // event-key specificity, its `score`), then name-index position ascending (`pos`, written by the build from the index itself). Nothing here leans on the order the artifact stored the
+  // rows in: that order is the build's selection order (score, width, degree, name), which can put a card at a HIGHER position first. A row with no `edges` or `pos` (an older
+  // artifact) counts 0 and last, and the stable sort leaves such rows in the order they arrived.
+  const tied = <T extends { edges?: number; score?: number; pos?: number }>(rs: T[]): T[] => [...rs].sort((a, b) =>
+    byTieBreak({ edges: a.edges ?? 0, spec: a.score ?? 0, pos: a.pos ?? Number.MAX_SAFE_INTEGER }, { edges: b.edges ?? 0, spec: b.score ?? 0, pos: b.pos ?? Number.MAX_SAFE_INTEGER }));
   for (const g of groups) g.rows = [...tied(g.rows.filter((r) => !r.unread)), ...tied(g.rows.filter((r) => r.unread))];
   return groups;
 }

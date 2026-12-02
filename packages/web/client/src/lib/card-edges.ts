@@ -18,9 +18,11 @@ export const COMMANDERS_EMPTY = "No commander has an edge with this card.";
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
 const num = (n: number): string => n.toLocaleString("en-US");
 
-/** "20 of 143 commanders" when the list is cut, "7 commanders" when it is whole. */
+/** "20 of 143 commanders, most edges first" when the list is cut, "7 commanders, most edges first" when it is whole: the count, and how the list under it is ranked (edge count, then the rarer
+ *  links, then name-index position: the tie-break of `card-commanders.ts`). */
+export const COMMANDERS_ORDER = "most edges first";
 export const commandersCountLine = (n: number, shown: number): string =>
-  shown < n ? `${num(shown)} of ${num(n)} commanders` : `${num(n)} ${plural(n, "commander", "commanders")}`;
+  `${shown < n ? `${num(shown)} of ${num(n)} commanders` : `${num(n)} ${plural(n, "commander", "commanders")}`}, ${COMMANDERS_ORDER}`;
 
 /** One commander's count, as it sits beside the name. */
 export const commanderEdges = (n: number): string => `${num(n)} ${plural(n, "edge", "edges")}`;

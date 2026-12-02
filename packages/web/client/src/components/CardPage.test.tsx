@@ -407,7 +407,7 @@ const WITH_BLOCKS: CardPageData = {
 test("block 2 lists the commanders with their counts, says 20 of N style totals, and links to the commander page", async () => {
   at("krenko-mob-boss", async () => WITH_BLOCKS);
   expect(await screen.findByRole("heading", { level: 2, name: "Commanders it has an edge with" })).toBeInTheDocument();
-  expect(screen.getByText("2 of 143 commanders")).toBeInTheDocument();
+  expect(screen.getByText("2 of 143 commanders, most edges first")).toBeInTheDocument();
   expect(screen.getByRole("link", { name: "Cmdr One" })).toHaveAttribute("href", "/commanders/cmdr-one");
   expect(screen.getByText("5 edges")).toBeInTheDocument();
   const heads = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);

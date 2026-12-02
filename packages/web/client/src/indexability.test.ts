@@ -160,7 +160,7 @@ const MXC = [[[0, 1], [], 1, 1]]; // commanders at positions 1 and 2, tags 0 and
 test("the edge derives block 2 from `mxc` before the strip, and serves block 3's edges and `more`", async () => {
   const html = await blocksPage("v-blocks-a", { mxc: MXC });
   expect(html).toContain("Commanders it has an edge with");
-  expect(html).toContain("2 commanders");
+  expect(html).toContain("2 commanders, most edges first");
   expect(html).toContain('href="/commanders/cmdr-one"');
   expect(html).toContain("2 edges");
   expect(html).not.toContain("Cmdr Blue"); // position 3 holds no cell

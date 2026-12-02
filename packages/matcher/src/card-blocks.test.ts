@@ -102,6 +102,12 @@ describe("block 3: each listed row's verified edges, and the verified rows the p
     expect(seen).toBeGreaterThan(0);
   });
 
+  test("a row's `pos` is its card's name-index position, the tie-break's last step", () => {
+    let seen = 0;
+    for (const e of art.index) for (const row of get(e)!.partners) { expect(row.pos, `${e.name} -> ${row.name}`).toBe(art.index.findIndex((x) => x.slug === row.slug)); seen++; }
+    expect(seen).toBeGreaterThan(0);
+  });
+
   test("`more` is the verified pairs `pi` holds beyond the listed rows, and absent at zero", () => {
     for (const e of art.index) {
       const r = get(e)!;
@@ -196,5 +202,54 @@ describe("on-plan, from the card's own `pi` and the commander's plan", () => {
     const lookup = new StaticLookup("https://x.test", fake);
     expect(await lookup.onPlanOf(slugOf("Alisaie Leveilleur"), ["no-such-commander"])).toBeNull();
     expect(await lookup.onPlanOf(slugOf("Alisaie Leveilleur"), [slugOf("Alisaie Leveilleur")], "G")).toBeNull();
+  });
+});
+
+describe("a graveyard-scaling reason keeps its ~gy in `pi`, so on-plan weighs it as a graveyard count (#1910 review)", () => {
+  const tags = (types: string[], abilities: unknown[], extra: Record<string, unknown> = {}) => ({
+    oracleId: "x", schemaVersion: 1, promptVersion: 0, model: "t",
+    characteristics: { types, subtypes: [], colors: [], identity: [], cmc: 2, power: null, toughness: null, token: false, keywords: [], ...extra },
+    abilities,
+  });
+  const mk = (name: string, typeLine: string, t: ReturnType<typeof tags>): DeckCard => ({
+    card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 2, legalities: { commander: "legal" } } as unknown as DeckCard["card"],
+    tags: t as never,
+  });
+  // Filler mills creature cards into the graveyard; Payoff grows with the creature cards in it (the edges.test.ts fixtures, one per channel).
+  const filler = mk("Gy Filler", "Sorcery", tags(["sorcery"], [{ kind: "on-cast", effect: { kind: "mill" }, emits: [{ verb: "dies", subject: { control: "you", token: null, type: "creature" } }] }]));
+  const payoff = mk("Gy Payoff", "Artifact", tags(["artifact"], [{ kind: "static", effect: { kind: "pump", scaling: "per-graveyard", scalingSubject: { control: "you", token: null, type: "creature", zone: "graveyard" } } }]));
+  const cmdr = mk("Gy Commander", "Legendary Creature — Human", tags(["legendary", "creature"], []));
+  const b = build([filler, payoff, cmdr]);
+  const files = new Map<string, unknown>();
+  files.set("/name-index.json", { types: [], subtypes: [], keywords: [], pairTags: b.store.tags, pairTagCells: b.store.tagCells, similarChips: [], cards: b.art.index });
+  for (const [name, shard] of b.art.shards) files.set(`/partners/${name}.json`, shard);
+  const norm = (n: string): string => n.toLowerCase().replace(/[^a-z0-9 ]+/g, "");
+  const fake = (async (url: string) => {
+    const path = url.replace("https://x.test", "");
+    if (path.startsWith("/cards/")) {
+      const body: Record<string, unknown> = {};
+      for (const e of b.art.index) body[norm(e.name)] = { card: { name: e.name, _id: e.slug }, tags: null, combos: [], pi: b.art.partnerIds.get(e.name) };
+      return { ok: true, json: async () => body };
+    }
+    return files.has(path) ? { ok: true, json: async () => files.get(path) } : { ok: false, json: async () => null };
+  }) as unknown as typeof fetch;
+  const slug = (n: string): string => b.art.index[b.at.get(n)!]!.slug;
+  const planned = async (planTags: string[]) => {
+    const rec = b.get(b.art.index[b.at.get("Gy Commander")!]!)!;
+    rec.planTags = planTags;
+    return new StaticLookup("https://x.test", fake).onPlanOf(slug("Gy Filler"), [slug("Gy Commander")]);
+  };
+
+  test("the table spells the reason as the matrix does, and never the bare tag", () => {
+    expect(b.art.pairTagNames).toContain("scales:creature~gy");
+    expect(b.art.pairTagNames).not.toContain("scales:creature");
+    const row = b.get(b.art.index[b.at.get("Gy Filler")!]!)!.partners.find((p) => p.name === "Gy Payoff")!;
+    expect(row.edges).toBeGreaterThan(0);
+  });
+
+  test("a graveyard plan counts the edge on-plan; a board (token) plan does not", async () => {
+    expect((await planned(["enters-graveyard:creature"]))!.get(slug("Gy Payoff"))).toBe(1);
+    expect((await planned(["enters:creature", "create-token:creature"]))!.get(slug("Gy Payoff"))).toBe(0);
+    expect((await planned(["dies:creature"]))!.get(slug("Gy Payoff"))).toBe(1);
   });
 });

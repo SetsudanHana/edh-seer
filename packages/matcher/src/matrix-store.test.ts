@@ -178,7 +178,7 @@ describe("the ceilings each have a failing case", () => {
   });
 
   test("the card page's `more` and each row's `edges` (#1910) are counted in the added bytes, and reported alone", () => {
-    const shard = { a: { more: 12, partners: [{ name: "X", slug: "x", edges: 3 }, { name: "Y", slug: "y" }] } };
+    const shard = { a: { more: 12, partners: [{ name: "X", slug: "x", edges: 3, pos: 12 }, { name: "Y", slug: "y" }] } };
     const m = measureShards([["0000", shard as never]]);
     expect(m.without.raw).toBe(Buffer.byteLength(JSON.stringify({ a: { partners: [{ name: "X", slug: "x" }, { name: "Y", slug: "y" }] } })));
     expect(m.withBlocks.raw).toBe(Buffer.byteLength(JSON.stringify(shard)));

@@ -18,7 +18,7 @@ describe("block 2, in the served HTML", () => {
   test("lists the commanders in the artifact's order, each with its edge count, and says 20 of N", () => {
     const html = cardPageHtml(card({ cmd: { n: 143, r: cmdRows(20) } }), "sol-ring", "card");
     expect(html).toContain(`<h2>${COMMANDERS_HEADING}</h2>`);
-    expect(html).toContain("<p>20 of 143 commanders</p>");
+    expect(html).toContain("<p>20 of 143 commanders, most edges first</p>");
     const at = (s: string) => html.indexOf(s);
     expect(at(">Cmdr 0<")).toBeGreaterThan(-1);
     expect(at(">Cmdr 0<")).toBeLessThan(at(">Cmdr 1<"));
@@ -27,9 +27,9 @@ describe("block 2, in the served HTML", () => {
   });
 
   test("a whole list says its count without 'of'", () => {
-    expect(commandersCountLine(7, 7)).toBe("7 commanders");
-    expect(commandersCountLine(1, 1)).toBe("1 commander");
-    expect(commandersCountLine(143, 20)).toBe("20 of 143 commanders");
+    expect(commandersCountLine(7, 7)).toBe("7 commanders, most edges first");
+    expect(commandersCountLine(1, 1)).toBe("1 commander, most edges first");
+    expect(commandersCountLine(143, 20)).toBe("20 of 143 commanders, most edges first");
   });
 
   test("a card with no cell says so in one line, and the block is not hidden", () => {
@@ -86,17 +86,27 @@ describe("block 3, in the served HTML", () => {
 });
 
 describe("the tie-break in a group", () => {
-  test("edge count first, then score, then the artifact's own order (position)", () => {
-    const rows = [row(1, { edges: 1, score: 0.9 }), row(2, { edges: 3, score: 0.1 }), row(3, { edges: 3, score: 0.5 }), row(4, { edges: 3, score: 0.5 }), row(5, { edges: 1, score: 0.9 })];
-    expect(groupPartnerRows(rows)[0]!.rows.map((r) => r.slug)).toEqual(["partner-3", "partner-4", "partner-2", "partner-1", "partner-5"]);
+  test("edge count first, then specificity, then name-index position", () => {
+    const rows = [row(1, { edges: 1, score: 0.9, pos: 40 }), row(2, { edges: 3, score: 0.1, pos: 5 }), row(3, { edges: 3, score: 0.5, pos: 30 }), row(4, { edges: 3, score: 0.5, pos: 20 }), row(5, { edges: 1, score: 0.9, pos: 10 })];
+    expect(groupPartnerRows(rows)[0]!.rows.map((r) => r.slug)).toEqual(["partner-4", "partner-3", "partner-2", "partner-5", "partner-1"]);
+  });
+
+  /** THE REVIEWER'S CASE. The build chooses rows by score, then width (a payoff for exactly this card's kind before one for any of six kinds), then degree. The artifact therefore stores the
+   *  width-1 card ahead of the width-2 card even where the width-2 card sits at the LOWER name-index position. With equal edges and equal specificity the page must list the lower position
+   *  first, whatever order the shard holds them in. */
+  test("two payoffs with equal edges and score list by position, not by the width that ordered the artifact", () => {
+    const narrow = row(1, { edges: 2, score: 0.2, pos: 90 }); // width 1: first in the artifact
+    const wide = row(2, { edges: 2, score: 0.2, pos: 7 }); // width 2, lower position
+    expect(groupPartnerRows([narrow, wide])[0]!.rows.map((r) => r.slug)).toEqual(["partner-2", "partner-1"]);
+    expect(groupPartnerRows([wide, narrow])[0]!.rows.map((r) => r.slug)).toEqual(["partner-2", "partner-1"]);
   });
 
   test("an unread row stays after the read ones, ordered the same way", () => {
-    const rows = [row(1, { edges: 9, unread: true }), row(2, { edges: 1 }), row(3, { edges: 2 }), row(4, { edges: 5, unread: true })];
+    const rows = [row(1, { edges: 9, unread: true, pos: 1 }), row(2, { edges: 1, pos: 2 }), row(3, { edges: 2, pos: 3 }), row(4, { edges: 5, unread: true, pos: 4 })];
     expect(groupPartnerRows(rows)[0]!.rows.map((r) => r.slug)).toEqual(["partner-3", "partner-2", "partner-1", "partner-4"]);
   });
 
-  test("rows with no count (an older artifact) keep their order", () => {
+  test("rows with no count or position (an older artifact) keep their order", () => {
     const rows = [row(3), row(1), row(2)];
     expect(groupPartnerRows(rows)[0]!.rows.map((r) => r.slug)).toEqual(["partner-3", "partner-1", "partner-2"]);
   });

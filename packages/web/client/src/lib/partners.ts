@@ -65,6 +65,9 @@ export async function loadCardPage(
   // is the same version the fresh read resolved.
   const lookup = new StaticLookup(baseUrl, fetchImpl);
   let rec: CardPageRecord | null;
+  // WHETHER `rec` WAS READ FROM THE SHARD, which is the only record that still holds `mxc` (#1910 review). The inline copy kept when the shard cannot be read has none, so block 2 from it
+  // would be "no commander" about a card nobody checked.
+  let fromShard = false;
   if (inline && !inline.sim?.length && !inline.commanderSim?.length) rec = inline; // nothing to decode: no network at all
   else if (inline) {
     // `sim` holds name-index POSITIONS of the build that served this document. After a deploy the lookup may resolve a newer
@@ -73,14 +76,18 @@ export async function loadCardPage(
     // record without its list.
     const stamp = inlineCardVersion(slug);
     if (stamp && stamp === await lookup.staticVersion()) rec = inline;
-    else rec = (await lookup.cardPage(slug)) ?? { ...inline, sim: undefined, commanderSim: undefined };
-  } else rec = await lookup.cardPage(slug);
+    else {
+      const read = await lookup.cardPage(slug);
+      fromShard = read !== null;
+      rec = read ?? { ...inline, sim: undefined, commanderSim: undefined };
+    }
+  } else { rec = await lookup.cardPage(slug); fromShard = rec !== null; }
   if (!rec) return null;
   // A decode that cannot read the index is an absent section, not a card page that will not load.
   // BLOCK 2 (#1910) IS READ FROM THE RECORD'S `mxc` WHEN THE RECORD STILL HAS IT: the edge computed `cmd` into its inline copy before stripping the matrix, so only a record read from
   // the shard (a navigation between card pages, a dev server, the edge unreachable) needs the browser to do the same, through the same `commandersOf`. An inline record's `cmd`
   // is kept as it is; a failed read is an absent block, never a page that will not load.
-  const needsCmd = rec.cmd === undefined && rec !== inline;
+  const needsCmd = rec.cmd === undefined && fromShard;
   const wantsLists = !!(rec.sim?.length || rec.commanderSim?.length);
   if (!wantsLists && !needsCmd) return { ...rec, similar: [], commanderSimilar: [] };
   const shared = sharedLookup(baseUrl, fetchImpl);

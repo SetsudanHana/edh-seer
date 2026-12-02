@@ -17,6 +17,7 @@ import type { CommanderThemeWire } from "./commander-themes.js";
 import { PARTNER_SHARD_COUNT, isIndexableCard, isIndexableCommanderPage, isNeverInADeck, partnerShardOf } from "./partner-shard.js";
 import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
 import type { CommandersWire } from "./card-commanders.js";
+import { planKey } from "./on-plan.js";
 import { FACT_KINDS, POLYMORPH_HIT_MV, isPolymorphSwap, conjunctionKey, countedClassesOf, tapCostClassesOf, eventTagKey, ROLE_NOT_SYNERGY, WHOLE_DECK_TYPES, abilityIsKind, directedReasons, eventReasonTag, givesAPermanentAway, isPolymorph, meldReason, producerEvents, themeSubjectKey } from "./edges.js";
 import { impliedCounterEvents, impliedGraveyardEvents, keywordAbilities, selfFillTypes, selfLeavesTypes } from "./implied.js";
 import { isReflexiveTrigger, isRefusedTrigger, isSelfLoss } from "./claims.js";
@@ -489,6 +490,9 @@ export interface PartnerRow {
   /** HOW MANY VERIFIED EDGES JOIN THIS CARD TO THE PAGE'S (#1910): the distinct reason tags of the pair's `pi` entry. Written on a CARD page's `partners` rows only, and ABSENT
    *  on a row with no tags, on every commander list and on an artifact built before it. A count of the engine's own reasons, never a candidate count. */
   edges?: number;
+  /** THIS CARD'S NAME-INDEX POSITION (#1910), the tie-break's last step: degree, then name, as two integers a page compares without collation. Written beside `edges` on a card page's
+   *  rows only. */
+  pos?: number;
   /** The event key that earned the score -- what the page prints beside the row. */
   event: string;
   /** The ENGINE'S sentence, naming both cards. Not composed here. */
@@ -598,7 +602,7 @@ export interface PoolRow { name: string; score: number; event: string; tags?: re
  *  THE ENGINE STILL DECIDES: a pair is kept only when `directedReasons` draws it. */
 export function poolPartnersFor(
   subject: DeckCard, ranked: ReadonlyMap<string, readonly DeckCard[]>, freq: EventFrequency, h: Hierarchy,
-  skip: ReadonlySet<string>, code: (tags: readonly { tag: string }[]) => number[] = () => [],
+  skip: ReadonlySet<string>, code: (tags: readonly { tag: string; scaling?: string | undefined }[]) => number[] = () => [],
 ): PoolRow[] {
   const keys = [...new Set(supplyKeysOf(subject).flatMap(supplyForms))];
   const seen = new Set<string>([subject.card.name, ...skip]);
@@ -627,24 +631,29 @@ export function poolPartnersFor(
  *  page was decided by corpus iteration order -- Impact Tremors lost a slot to Diregraf Horde for no
  *  reason a reader could name.
  *
- *  THE ORDER IS TOTAL AND STATED (#1910), wherever a rebuilt page lists pairs:
+ *  THE ORDER IS TOTAL AND STATED (#1910), wherever a rebuilt page LISTS pairs (`byTieBreak`, card-commanders.ts):
  *   1. edge count, descending (a listed card's distinct reason tags, `pi`'s own);
  *   2. specificity, descending (`specificity` of the row's event key; a matrix cell takes the
- *      maximum over its tags, `card-commanders.ts`);
+ *      maximum over its tags);
  *   3. name-index position, ascending. The index is sorted by degree (`degreeOf`), then name, so
- *      this is degree then name; every sort here that ranks candidates stops at the NAME, never at
- *      the order they arrived in (`nameOrder`);
+ *      this is degree then name, two integers compared without collation (`PartnerRow.pos`);
  *   4. never iteration order.
  *  This replaces the earlier note that there was "no honest tie-break available". There is one:
  *  the engine's own degree, then the name, neither of which is quality or popularity (the owner
  *  refused the popularity field, 2026-09-17).
  *
- *  THE CAP DECIDES HOW MANY, THE ORDER DECIDES WHICH. Twenty rows that all say "triggers when a
+ *  THE CAP IS NOT THAT ORDER, AND IT RUNS FIRST. The rows a page may list are CHOSEN here, before an
+ *  edge count exists to rank on: by score, then how narrow the event is (`width`, #1014), then
+ *  degree, then name (each phase's own sort in `partnersFor`; the name step ends them, so no choice
+ *  depends on the order candidates arrived in). The page then LISTS the chosen rows in the
+ *  order above, so the printed order can differ from the selection order.
+ *
+ *  THE CAP DECIDES HOW MANY. Twenty rows that all say "triggers when a
  *  creature enters" are ONE fact printed twenty times; a few of them plus a count says the same
  *  thing and leaves room for the card's other interactions. `pool` carries the count. Three until
  *  2026-09-16, eight until 2026-09-30, ten since (owner, #770: at 3840 a lone group of eight filled
  *  8 of 14 tile columns, "10 should be sufficient, and then you get pointed to the search"): the
- *  ten are the ten best connected, name settling a tie, so a page that shows them reads as the
+ *  ten are chosen by that selection order, best connected first among equals and name settling a tie, so a page that shows them reads as the
  *  corpus's own top cards rather than a random sample. */
 export const PER_EVENT_CAP = 10;
 
@@ -719,8 +728,10 @@ export function partnersFor(
 ): PartnerResult {
   const deg = (d: DeckCard): number => degreeOf(degree, d);
   const tags = new Map<string, string[]>();
-  const note = (name: string, rs: readonly { tag: string }[]): void => {
-    tags.set(name, [...new Set([...(tags.get(name) ?? []), ...rs.map((x) => x.tag)])]);
+  // THE TAG AS THE MATRIX SPELLS IT (`planKey`, #1910): a graveyard-scaling `scales:` reason keeps its `~gy`, so `pi` and the matrix share one table and one meaning, and a reader
+  // that rebuilds the reason from the key (`on-plan.ts`) weighs it as the graveyard count it is, not as the board's.
+  const note = (name: string, rs: readonly { tag: string; scaling?: string | undefined }[]): void => {
+    tags.set(name, [...new Set([...(tags.get(name) ?? []), ...rs.map((x) => planKey(x))])]);
   };
   // EVERY DEMAND SHAPE THIS CARD'S EMITS CAN SATISFY. `supplyForms` splits type lists and adds the
   // coarser shapes, so a goblin-token emit is found by a demand for a creature entering.
@@ -2408,7 +2419,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           side.verified = verified;
           side.rowTags = [...rows, ...verified].map((r) => { const t = tags.get(r.name); return t ? listOf(t) : -1; });
           side.pool = poolPartnersFor(d, rankedByDemand, freq, h, new Set(verified.map((v) => v.name)),
-            (rs) => { side.poolTags.push(listOf(rs.map((r) => r.tag))); return []; });
+            (rs) => { side.poolTags.push(listOf(rs.map((r) => planKey(r)))); return []; });
           return { partners: rows, pool, rarity };
         })(),
         // A CARD IS LEGAL IN A DECK WHEN ITS WHOLE IDENTITY SITS INSIDE THE COMMANDER'S -- the same
@@ -2651,7 +2662,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           if (pos !== undefined) ids.push([pos, Math.round(p.score * 1000) / 1000, ...codes]);
           // A LISTED ROW'S EDGE COUNT (#1910) IS ITS `pi` TAG LIST: the distinct reason tags the engine wrote for the pair, the number the page prints as "N verified edges".
           // Written from the same `codes` the entry holds, so the two cannot disagree; a row with no tags says nothing rather than "0". The row is COPIED: an attached producer row is one object in the card's, the commander's and every colour's list, and only the card page counts edges.
-          if (pos !== undefined && codes.length > 0 && at < rows.length) rows[at] = { ...rows[at]!, edges: codes.length };
+          if (pos !== undefined && codes.length > 0 && at < rows.length) rows[at] = { ...rows[at]!, edges: codes.length, pos };
         }
         // THE VERIFIED PAIRS THE PAGE DOES NOT LIST (#1910): every pair `pi` holds beyond the rows, counted before `PI_KEEP` cuts the list. Absent at zero.
         if (extra.length > 0) { const slug = slugs.get(name)!; shards.get(partnerShardOf(slug))![slug]!.more = extra.length; }

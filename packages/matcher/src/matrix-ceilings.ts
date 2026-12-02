@@ -19,14 +19,14 @@ type Shard = Record<string, Record<string, unknown>>;
  *  blocks 2 and 3 add them over pre-matrix main. (Block 2 itself adds nothing to a shard: it is read from `mxc`, and its small table is counted by the build beside the name index.) */
 const FIELDS = ["mx", "mxc", "planTags", "more", "edges"] as const;
 
-/** A shard with only the listed matrix fields on its records. `edges` lives on each row of a record's `partners`, the others on the record. */
+/** A shard with only the listed matrix fields on its records. `edges` (and the row's `pos`, #1910) live on each row of a record's `partners`, the others on the record. */
 export function withFields(shard: Shard, keep: readonly (typeof FIELDS[number])[]): Shard {
   const out: Shard = {};
   const keepEdges = (keep as readonly string[]).includes("edges");
   for (const [slug, rec] of Object.entries(shard)) {
     const copy: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rec)) if (!(FIELDS as readonly string[]).includes(k) || (keep as readonly string[]).includes(k)) copy[k] = v;
-    if (!keepEdges && Array.isArray(copy.partners)) copy.partners = (copy.partners as Record<string, unknown>[]).map(({ edges: _edges, ...row }) => row);
+    if (!keepEdges && Array.isArray(copy.partners)) copy.partners = (copy.partners as Record<string, unknown>[]).map(({ edges: _edges, pos: _pos, ...row }) => row);
     out[slug] = copy;
   }
   return out;
