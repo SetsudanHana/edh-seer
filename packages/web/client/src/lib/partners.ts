@@ -1,5 +1,6 @@
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 import type { CardPageRecord, EventFrequencyFile, EventMembers, NameIndexEntry, PartnerRow } from "@edh-seer/matcher/partners-core";
+import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
 import type { SimilarItem } from "@edh-seer/matcher/similar-shard";
 import { CARD_PAGE_DATA_ID } from "./inject.js";
 
@@ -103,6 +104,13 @@ export async function loadOnPlan(
   cardSlug: string, commanderSlugs: readonly string[], colour: string | undefined, baseUrl: string, fetchImpl: typeof fetch = fetch,
 ): Promise<ReadonlyMap<string, number> | null> {
   return sharedLookup(baseUrl, fetchImpl).onPlanOf(cardSlug, commanderSlugs, colour);
+}
+
+/** THE COMMANDER PAGE'S ROLE GROUPS FOR A PAIR OR A CHOSEN COLOUR (#1913): `StaticLookup.commanderRoles`, or `null` where the artifact does not answer (no block then). */
+export async function loadCommanderRoles(
+  commanderSlugs: readonly string[], colour: string | undefined, baseUrl: string, fetchImpl: typeof fetch = fetch,
+): Promise<CommanderRolesWire | null> {
+  return sharedLookup(baseUrl, fetchImpl).commanderRoles(commanderSlugs, colour);
 }
 
 /** THE TYPE AND SUBTYPE TABLES the index's `t`/`s` codes point into (2026-09-21). Its own loader

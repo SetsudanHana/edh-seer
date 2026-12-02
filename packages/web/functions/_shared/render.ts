@@ -80,11 +80,14 @@ export async function renderCardPage(
       commanderPool?: InjectableCard["pool"];
       mx?: unknown;
       mxc?: unknown;
+      rg?: InjectableCard["rg"];
     }>)[slug];
     if (!found) return notFound();
     // THE MATRIX (#1903) IS NEVER PRINTED: `mx` / `mxc` are the bulk of a commander's shard, the page prints neither, and the whole record is serialised
     // into the HTML below (`data`), so they are cut here, before either the prose block or the data block sees the record. `mxc` is READ first, for block 2 (just below), and only its result survives.
-    const { mx: _mx, mxc, ...rest } = found;
+    // A COMMANDER'S ROLE GROUPS (`rg`, #1913) ARE PRINTED BY ITS COMMANDER PAGE ONLY: the card page of the same card does not read them, so its inline copy is cut of them too.
+    const { mx: _mx, mxc, rg: _rg, ...bare } = found;
+    const rest = kind === "commander" && found.rg !== undefined ? { ...bare, rg: found.rg } : bare;
     // BLOCK 2 (#1910), DERIVED HERE FROM `mxc` BEFORE IT IS CUT, so the shard holds no block-2 bytes and the strip stays where it was. A card page only, never a banned or unread card's.
     // The record then carries `cmd` into the HTML and into the inline copy the app boots from. No table (an artifact without the matrix) is no block.
     const table = kind === "card" && rest.banned !== true && rest.read?.state !== "unread" ? await commanderTable(assets, origin, version) : null;
