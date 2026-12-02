@@ -113,6 +113,13 @@ export async function loadCommanderRoles(
   return sharedLookup(baseUrl, fetchImpl).commanderRoles(commanderSlugs, colour);
 }
 
+/** THE COMMANDER PAGE'S SIMILAR CARDS FOR A PAIR OR A CHOSEN COLOUR (#1917): `StaticLookup.commanderSimilarFor`, or `null` where the ask is not one the page makes (no panel then). */
+export async function loadCommanderSimilar(
+  commanderSlugs: readonly string[], colour: string | undefined, baseUrl: string, fetchImpl: typeof fetch = fetch,
+): Promise<SimilarItem[] | null> {
+  return sharedLookup(baseUrl, fetchImpl).commanderSimilarFor(commanderSlugs, colour);
+}
+
 /** THE TYPE AND SUBTYPE TABLES the index's `t`/`s` codes point into (2026-09-21). Its own loader
  *  rather than a second field on `sharedNameIndex`, because the two are wanted at different times:
  *  the header field needs the ROWS on first keystroke and never needs the tables, while the facet

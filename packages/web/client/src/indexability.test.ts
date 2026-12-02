@@ -136,6 +136,23 @@ test("the matrix fields of a shard record (#1903) are cut before the edge prints
   expect(html).not.toContain("\"mxc\"");
 });
 
+test("the edge prints the bare commander's own similar list and cuts the keyed lists (#1917): they are read from the shard by the app, for a pair", async () => {
+  const withKeyed = rec("Keyed Cmdr", { partners: partner(3) as never, commanderPartners: partner(3), commander: true, commanderSim: [[111111, 0]], commanderSimBy: { WU: [[222222, 0]] } } as never);
+  const res = await renderCardPage(new Request(`${ORIGIN}/commanders/keyed-cmdr`), {
+    fetch: async (input: Request | string): Promise<Response> => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.pathname === "/index.html") return new Response("<html><head><title>t</title></head><body><div id=\"root\"></div></body></html>");
+      if (url.pathname === "/static/manifest.json") return Response.json({ version: VERSION });
+      if (url.pathname === `/static/${VERSION}/partners/${partnerShardOf("keyed-cmdr")}.json`) return Response.json({ "keyed-cmdr": withKeyed });
+      return new Response("", { status: 404 });
+    },
+  }, "keyed-cmdr", "commander");
+  const html = await res.text();
+  expect(html).toContain("111111");
+  expect(html).not.toContain("222222");
+  expect(html).not.toContain("commanderSimBy");
+});
+
 /** BLOCK 2 (#1910) IS DERIVED AT THE EDGE FROM THE SHARD'S OWN `mxc`, BEFORE THE STRIP, AND BLOCK 3's `edges` / `more` RIDE THE RECORD. The shard holds no block-2 bytes; the table
  *  (`commanders.json`) is fetched beside it. A card page only; no table means no block. */
 const TABLE = { tagCells: [10, 3], commanders: [[1, "Cmdr One", "cmdr-one", "R"], [2, "Cmdr Two", "cmdr-two", "RG"], [3, "Cmdr Blue", "cmdr-blue", "U"]] };

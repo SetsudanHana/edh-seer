@@ -20,11 +20,12 @@ import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } fr
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
-import { addBannedPages, bannedNamesOf, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, settleThin, type PartnerId } from "../partners-core.js";
+import { addBannedPages, bannedNamesOf, browseSlices, buildPartnerArtifact, commanderPlayable, hasPage, isLandPoolMember, partnerShardOf, reachIdentitiesOf, settleThin, type PartnerId } from "../partners-core.js";
 import { commanderPlanTags, commanderThemeFields } from "../commander-themes.js";
 import { loadThemeStats } from "../theme-stats.js";
 import { similarIndex } from "../similar.js";
 import { ChipTable, encodeSimilar } from "../similar-shard.js";
+import { commanderSimilarBy } from "../commander-similar.js";
 import { withJobChips } from "../similar-jobs.js";
 import { bounceWire, fogWire, interactionKinds, phasingWire, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
@@ -262,6 +263,10 @@ const similar = similarIndex(partners.index.flatMap((e, id) => {
 }));
 const chipTable = new ChipTable();
 let similarRows = 0;
+// THE MATRIX'S SCOPE IS NEEDED HERE (#1917): a commander's reach is read against every commander once, as the matrix row reads it.
+const matrixScoped = matrixScope(partnerDeckCards as never);
+let keyedCommanders = 0;
+const keyedLists: number[] = [];
 // JOB CHIPS (#1882) ARE A POST-PASS over the rows `similar.ts` produced: it reads tags only, `sameJob` needs the whole DeckCard, which `deckByName` holds. Rows keep their order and tier.
 const deckOfName = (n: string): DeckCard | undefined => deckByName.get(n) as unknown as DeckCard | undefined;
 partners.index.forEach((e, id) => {
@@ -289,11 +294,22 @@ partners.index.forEach((e, id) => {
     if (seedDeck?.tags) Object.assign(rec, commanderThemeFields(seedDeck.tags, themeStats));
     // THE COMMANDER'S PLAN (#1908): the theme tags the on-plan attribute weighs 1 each (`on-plan.ts`), the ones the deck report builds its axis anchor from.
     rec.planTags = commanderPlanTags(seedDeck?.tags);
-    // CEILING: `identityWithin` is the commander's own identity, so a partner's wider identity (Partner, Background) is ignored here.
-    const within = withJobChips(similar.similarTo(id, { perTier: PER_TIER, identityWithin: e.identity }), seedDeck, deckOfName);
+    // ONE LIST PER IDENTITY THE COMMANDER CAN REACH (#1917): the own identity's is `commanderSim`; each wider identity (a licensed partner's, a chosen colour: `reachIdentitiesOf`, the matrix's own reach)
+    // is `commanderSimBy[identityKeyOf]`, and a list equal to the own one is not stored.
+    const listAt = (identity: readonly string[]) => withJobChips(similar.similarTo(id, { perTier: PER_TIER, identityWithin: identity }), seedDeck, deckOfName);
+    const within = listAt(e.identity);
     if (within.length > 0) { rec.commanderSim = encodeSimilar(within, chipTable); similarRows += within.length; }
+    if (seedDeck) {
+      const by = commanderSimilarBy(e.identity, reachIdentitiesOf(seedDeck, matrixScoped.commanders), listAt, (hits) => encodeSimilar(hits, chipTable));
+      if (by) { rec.commanderSimBy = by; keyedCommanders++; keyedLists.push(Object.keys(by).length); for (const l of Object.values(by)) similarRows += l.length; }
+    }
   }
 });
+{
+  const dist: Record<number, number> = {};
+  for (const n of keyedLists) dist[n] = (dist[n] ?? 0) + 1;
+  console.log(`commander similar lists (#1917): ${keyedCommanders} commanders gain keyed lists (${keyedLists.reduce((a, b) => a + b, 0)} lists); lists per commander: ${JSON.stringify(dist)}`);
+}
 console.log(`similar: ${similarRows} rows, ${chipTable.chips.length} distinct chips, ${((Date.now() - similarStart) / 1000).toFixed(1)} s`);
 // A COMMANDER-BANNED CARD'S PAGE (#1864): a record of its own in its shard, written after every shared table above is final and read by none of them.
 // It is in no name index, event list, frequency, partner or similar list, and not in the sitemap (which is built from the name index): reached by its URL.
@@ -333,7 +349,6 @@ writeFileSync(join(stagingDir, "banned-names.json"), JSON.stringify(bannedNamesO
 // card in it, brute force: no candidate set and no index decides who is asked. Stored as `mx` (the commander's row) and `mxc` (the transpose) on the page records, as
 // codes into `pairTags` (matrix tags appended AFTER every tag `pi` interned) and positions in the name index. B is this step's wall time, workers loading included.
 const matrixStart = performance.now();
-const matrixScoped = matrixScope(partnerDeckCards as never);
 const positionOfName = new Map(partners.index.map((e, i) => [e.name, i] as const));
 {
   const inIndex = new Set(partners.index.flatMap((e) => (e.commander ? [e.name] : [])));

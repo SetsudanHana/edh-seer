@@ -11,7 +11,7 @@ import { commanderRoles, kindsOfFile, planWords, type CommanderRolesWire, type K
 import { commandersOf, tableOf, type CommanderTable, type CommandersWire } from "./card-commanders.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
 import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
-import { partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
+import { identityKeyOf, partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
 import { eventShardOf } from "./bin/events-index-core.js";
 
 /** Re-exported so a consumer of this module can address a shard the way it does -- the client's
@@ -313,12 +313,13 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
 
   /** THE COMMANDERS ASKED, AS `actualIdentity` WANTS THEM, and the deck's identity they play in (`colour`: the `&color=` choice). `null` when a slug is not in the name
    *  index, is no commander, has no record, or the ask is not one the page makes (`actualIdentity`): a rejected ask never widens into a wider answer. */
-  private async deckOf(slugs: readonly string[], colour: string | undefined): Promise<{ positions: number[]; identity: string[]; mx: (MatrixGroup[] | undefined)[]; plans: (string[] | undefined)[] } | null> {
+  private async deckOf(slugs: readonly string[], colour: string | undefined): Promise<{ positions: number[]; identity: string[]; mx: (MatrixGroup[] | undefined)[]; plans: (string[] | undefined)[]; recs: CardPageRecord[] } | null> {
     const index = await this.nameIndex();
     const sides: CommanderSide[] = [];
     const positions: number[] = [];
     const mx: (MatrixGroup[] | undefined)[] = [];
     const plans: (string[] | undefined)[] = [];
+    const recs: CardPageRecord[] = [];
     for (const slug of slugs) {
       const pos = index.findIndex((e) => e.slug === slug);
       const rec = pos < 0 ? null : await this.cardPage(slug);
@@ -326,10 +327,11 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
       positions.push(pos);
       mx.push(rec.mx);
       plans.push(rec.planTags);
+      recs.push(rec);
       sides.push({ slug, identity: index[pos]!.identity, commander: true, choosesColour: rec.choosesColour === true, pairsWith: rec.pairsWith });
     }
     const identity = actualIdentity(sides, colour);
-    return identity ? { positions, identity, mx, plans } : null;
+    return identity ? { positions, identity, mx, plans, recs } : null;
   }
 
   /** AN ARTIFACT BUILT BEFORE THE MATRIX (#1903) HAS NO `mx`/`mxc` ANYWHERE, and an absent field there means "not built", not "no cell". The build writes
@@ -378,6 +380,19 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     const tagCells = (body as { pairTagCells?: number[] }).pairTagCells ?? [];
     return commanderRoles(deck.positions.map((pos, i) => ({ pos, mx: deck.mx[i] })), deck.identity, { index, kinds, tags: vocab.pairTags, tagCells },
       (codes) => tagSummary(codes.map((c) => vocab.pairTags[c]!), plan).onPlan, planWords(deck.plans as string[][], (t) => tagName(t as never)));
+  }
+
+  /** THE COMMANDER PAGE'S SIMILAR CARDS FOR THE DECK ASKED, a pair (`?with=`) or a chosen colour (#1917): the FIRST commander's list at the deck's actual identity (`actualIdentity`),
+   *  decoded. The build stores one list per identity the commander can reach under `commanderSimBy`; a key that is absent is the own list (`commanderSim`), which is how a list equal
+   *  to it is stored. `null` for every ask `deckOf` refuses: no panel then, never an own-list answer to a pair the page does not offer. An empty array is a real commander with no rows. */
+  async commanderSimilarFor(commanderSlugs: readonly string[], colour?: string): Promise<SimilarItem[] | null> {
+    const deck = await this.deckOf(commanderSlugs, colour);
+    if (!deck) return null;
+    const rec = deck.recs[0]!;
+    const rows = rec.commanderSimBy?.[identityKeyOf(deck.identity)] ?? rec.commanderSim;
+    if (!rows?.length) return [];
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    return decodeSimilar(rows, index, vocab.similarChips);
   }
 
   /** The cards that carry an interaction kind (`interaction-kinds.json`), by position; `null` where the artifact has no such file. */

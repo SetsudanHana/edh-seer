@@ -14,7 +14,6 @@
   "packages/matcher/src/axis.ts": 2,
   "packages/matcher/src/base-pt-set.ts": 5,
   "packages/matcher/src/becomes-kindred.ts": 1,
-  "packages/matcher/src/bin/build-static.ts": 1,
   "packages/matcher/src/bin/gen-answer-pool.ts": 1,
   "packages/matcher/src/brackets.ts": 2,
   "packages/matcher/src/build.ts": 6,
