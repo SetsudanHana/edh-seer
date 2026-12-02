@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { countBannedWords } from "@edh-seer/data/banned-words";
 import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
 import { cardPageHtml, type InjectableCard } from "./inject.js";
-import { roleGroupViews, ROLES_HEADING, STRATEGY_HEADING } from "./commander-role-groups.js";
+import { roleGroupViews, rolesGlossary, strategyGlossary as STRATEGY_GLOSSARY_FOR, ROLES_HEADING, STRATEGY_HEADING } from "./commander-role-groups.js";
 
 /** THE COMMANDER PAGE'S ROLE GROUPS (#1913), as the edge serves them: one view-model, printed by `rolesHtml` here and by `CommanderRoles.tsx` in the app. */
 const rows = (k: number, edges = 5): [string, string, number][] => Array.from({ length: k }, (_, i) => [`Card ${i}`, `card-${i}`, edges - (i % 3)]);
@@ -16,6 +16,8 @@ const RG: CommanderRolesWire = {
     { id: "boardWipes", total: 60, n: 0, rows: [] },
   ],
   s: { n: 12, r: [["Sol Ring", "sol-ring", 4, 3], ["Arcane Signet", "arcane-signet", 1, 1]] },
+  // A plan tag its themes list lacks: Alisaie's plan is [enters:elf, enters:legendary, enters:wizard, static:cost-reduction] and she lists no themes.
+  plan: ["Cost reducers", "Elf ETBs", "Legends matter", "Wizard ETBs"],
 };
 const commander = (rg: CommanderRolesWire | undefined, identity = ["R", "G"]): InjectableCard => ({
   name: "Krenko", typeLine: "Legendary Creature", commander: true, emits: [], demands: [], partners: [], identity, ...(rg ? { rg } : {}),
@@ -104,6 +106,10 @@ describe("the served block", () => {
     expect(h).not.toContain('href="#roles-plan"');
   });
 
+  test("an unread commander (no abilities) prints no block even if its record carries `rg`", () => {
+    expect(cardPageHtml({ ...commander(RG), abilities: [] } as InjectableCard, "krenko", "commander")).not.toContain(ROLES_HEADING);
+  });
+
   test("no `rg` (an artifact before #1913), or a card page, prints no block", () => {
     expect(html(undefined)).not.toContain(ROLES_HEADING);
     expect(html(RG, "card")).not.toContain(ROLES_HEADING);
@@ -113,6 +119,42 @@ describe("the served block", () => {
     const text = new DOMParser().parseFromString(html(RG), "text/html").body.textContent ?? "";
     expect(countBannedWords(text)).toEqual({});
     expect(text).not.toMatch(/\b(best|must-have|top|great|perfect)\b/i);
+  });
+});
+
+describe("the strategy group names its plan itself (the plan is `planTags`, not the themes list)", () => {
+  test("the plan's words are printed, and the sentence no longer points at the themes list", () => {
+    const h = html(RG);
+    expect(h).toContain("Its plan: Cost reducers, Elf ETBs, Legends matter, Wizard ETBs.");
+    expect(h).not.toContain("themes listed above");
+    expect(STRATEGY_GLOSSARY_FOR(["A"], 1)).not.toMatch(/themes listed/);
+  });
+
+  test("under two commanders it is the union of both plans, and says so", () => {
+    expect(STRATEGY_GLOSSARY_FOR(["Cost reducers", "Elf ETBs"], 2)).toContain("Their plan, both commanders' plans together: Cost reducers, Elf ETBs.");
+  });
+});
+
+describe("two commanders (`?with=`): the wording says whose edges, and that the count adds them", () => {
+  const v = roleGroupViews(RG, ["R", "G"], 2);
+  test("the glossary says 'these commanders' and that a kind of edge both share counts twice", () => {
+    expect(rolesGlossary(2)).toContain("with these commanders");
+    expect(rolesGlossary(2)).toMatch(/adds the edges it has with each commander, so a kind of edge both share counts twice/);
+    expect(rolesGlossary(1)).not.toContain("these commanders");
+  });
+  test("each group's list line says 'with an edge to these commanders'; one commander keeps 'with an edge'", () => {
+    expect(v.groups.find((g) => g.id === "ramp")!.listLine).toBe("10 of 143 cards with an edge to these commanders, most edges first");
+    expect(roleGroupViews(RG, ["R", "G"], 1).groups.find((g) => g.id === "ramp")!.listLine).toBe("10 of 143 cards with an edge, most edges first");
+    expect(v.strategy!.listLine).toContain("these commanders");
+  });
+});
+
+describe("a kind group says what it is a part of", () => {
+  test("a short note, no search link, and the words carry no verdict", () => {
+    const theft = sectionOf(html(RG), "theft");
+    expect(theft).toContain("Interaction cards of this kind, not repeated in Interaction above.");
+    expect(theft).not.toContain('href="/cards?');
+    expect(countBannedWords(theft)).toEqual({});
   });
 });
 

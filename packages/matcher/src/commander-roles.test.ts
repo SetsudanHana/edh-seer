@@ -6,7 +6,7 @@ import { assembleMatrix, attachMatrix, matrixScope, readRows, rowsInThread } fro
 import { commanderPlan, planFromTags, tagSummary } from "./on-plan.js";
 import { ROLE_PARENTS } from "./role-parents.js";
 import { ROLE_CODES } from "./role-facts.js";
-import { KIND_KEYS, ROLE_GROUP_CAP, commanderRoles, kindsOfRecords, type CommanderRolesWire, type KindKey, type RoleInputs } from "./commander-roles.js";
+import { KIND_KEYS, ROLE_GROUP_CAP, commanderRoles, hasRoleGroups, planWords, kindsOfRecords, type CommanderRolesWire, type KindKey, type RoleInputs } from "./commander-roles.js";
 import { commandersOf, tableOf } from "./card-commanders.js";
 import fixture from "./fixtures/matrix-union.fixture.json" with { type: "json" };
 import type { DeckCard } from "./types.js";
@@ -197,18 +197,42 @@ describe("interaction groups by kind (page facts: theft, fog, bounce, phasing)",
     for (const k of KIND_KEYS) expect(wire.g.some((g) => g.id === k)).toBe(false);
   });
 
-  test("a card with a kind and no interaction role is still listed under its kind (a theft card is not removal)", () => {
+  test("a card with a kind but no interaction role is NOT listed under a kind: kinds split only the interaction parent's own edged rows", () => {
     const c = commanders.find((x) => wireOf([x], ownIdentity(x)).wire.g.some((g) => g.id === "ramp" && g.n > 0))!;
     const ramp = wireOf([c], ownIdentity(c)).wire.g.find((g) => g.id === "ramp")!;
     const pos = at.get(ramp.rows[0]![0])!;
     expect(parentsOf(pos)).not.toContain("interaction");
     const { wire } = wireOf([c], ownIdentity(c), new Map([[pos, ["fog"]]]));
-    expect(wire.g.find((g) => g.id === "fog")!.rows.map((r) => r[0])).toEqual([ramp.rows[0]![0]]);
+    expect(wire.g.some((g) => g.id === "fog")).toBe(false);
+    expect(wire.g.find((g) => g.id === "ramp")!.rows.map((r) => r[0])).toContain(ramp.rows[0]![0]);
   });
 
   test("`kindsOfRecords` reads the four page fields the build writes, in a fixed order", () => {
     const m = kindsOfRecords([{ theft: {} }, {}, { fog: {}, bounce: {} }, { phasing: {}, theft: {} }] as never);
     expect([...m]).toEqual([[0, ["theft"]], [2, ["fog", "bounce"]], [3, ["theft", "phasing"]]]);
+  });
+});
+
+describe("the plan, in words, and which commanders get role groups", () => {
+  test("`planWords` names the union of the commanders' plan tags through the given namer, deduplicated, in code-unit order", () => {
+    const nameOf = (t: string): string => ({ "enters:elf": "Elf ETBs", "static:cost-reduction": "Cost reducers", "enters:wizard": "Wizard ETBs" }[t] ?? t);
+    expect(planWords([["static:cost-reduction", "enters:elf"], ["enters:elf", "enters:wizard"]], nameOf)).toEqual(["Cost reducers", "Elf ETBs", "Wizard ETBs"]);
+    expect(planWords([[]], nameOf)).toEqual([]);
+  });
+
+  test("the wire carries the plan's words, so the edge can say what the plan is", () => {
+    const c = commanders[0]!;
+    const wire = commanderRoles([{ pos: c, mx: get(art.index[c]!)!.mx }], ownIdentity(c), inputsOf(), () => 0, ["Cost reducers", "Elf ETBs"]);
+    expect(wire.plan).toEqual(["Cost reducers", "Elf ETBs"]);
+    expect(commanderRoles([{ pos: c, mx: get(art.index[c]!)!.mx }], ownIdentity(c), inputsOf(), () => 0).plan).toEqual([]);
+  });
+
+  test("a commander gets role groups only when it has a matrix row, a plan list and read abilities", () => {
+    const mx = [[[0], [], 1]] as never;
+    expect(hasRoleGroups({ mx, planTags: [], abilities: [{}] as never })).toBe(true);
+    expect(hasRoleGroups({ mx, planTags: [], abilities: [] })).toBe(false); // unread
+    expect(hasRoleGroups({ planTags: [], abilities: [{}] as never })).toBe(false); // no matrix row
+    expect(hasRoleGroups({ mx, abilities: [{}] as never })).toBe(false); // a pre-#1908 artifact
   });
 });
 

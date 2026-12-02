@@ -20,8 +20,9 @@ const RG: CommanderRolesWire = {
     { id: "boardWipes", total: 60, n: 0, rows: [] },
   ],
   s: { n: 12, r: [["Sol Ring", "sol-ring", 4, 3], ["Arcane Signet", "arcane-signet", 1, 1]] },
+  plan: ["Cost reducers", "Elf ETBs"],
 };
-const mount = (rg: CommanderRolesWire, identity = ["R", "G"]) => render(<MemoryRouter><CommanderRoles rg={rg} identity={identity} /></MemoryRouter>);
+const mount = (rg: CommanderRolesWire, identity = ["R", "G"], commanders = 1) => render(<MemoryRouter><CommanderRoles rg={rg} identity={identity} commanders={commanders} /></MemoryRouter>);
 
 test("one group per wire group, in the wire's order, the strategy last", () => {
   mount(RG);
@@ -85,6 +86,9 @@ test("PHONE: a row of chips jumps to each group, every one a 44px target, wrappi
 test("the app and the served HTML agree, group by group, on every word", () => {
   const words = (s: string) => s.replace(/\s+/g, " ").trim();
   const card = { name: "Krenko", typeLine: "Legendary Creature", commander: true, emits: [], demands: [], partners: [], identity: ["R", "G"], rg: RG } as InjectableCard;
+  const KINDS = "Interaction cards of this kind, not repeated in Interaction above.";
+  expect(mount(RG).container.textContent).toContain(KINDS);
+  cleanup();
   const served = new DOMParser().parseFromString(cardPageHtml(card, "krenko", "commander"), "text/html");
   const all = [...served.body.querySelectorAll("h2, h3, p, li")];
   const start = all.findIndex((e) => e.tagName === "H2" && e.textContent === "Cards with an edge, by role");
@@ -99,7 +103,7 @@ test("the app and the served HTML agree, group by group, on every word", () => {
 /** THE PAGE: the bare commander prints the build's `rg` as it is; a pair or a chosen colour is asked of the lookup, and an answer of null is no block. */
 const row = (name: string, slug: string) => ({ name, slug, score: 0.1, event: "enters|creature|-|-", reason: `When a goblin enters thanks to Wilson, ${name} triggers` });
 const WILSON: CardPageData = {
-  name: "Wilson", typeLine: "Legendary Creature", manaCost: "{G}", artCrop: null, backArtCrop: null, abilities: [], identity: ["G"], commander: true,
+  name: "Wilson", typeLine: "Legendary Creature", manaCost: "{G}", artCrop: null, backArtCrop: null, abilities: [{ kind: "activated", cost: "{T}", when: [], effect: "token-generation", emits: [] }], identity: ["G"], commander: true,
   emits: ["create-token|creature|goblin|t"], demands: ["dies|creature|-|-"], partners: [], pool: {}, rarity: {}, commanderPartners: [row("Green Payoff", "green-payoff")], commanderPool: {},
   pairsWith: [{ slug: "haunted-one", name: "Haunted One", identity: ["B"], licence: "choose a background" }], rg: RG,
 } as unknown as CardPageData;
@@ -117,13 +121,14 @@ test("the bare commander prints its record's `rg` and asks nothing", async () =>
 });
 
 test("a pair asks the lookup for the pair's groups at the union identity, and prints them", async () => {
-  const pair: CommanderRolesWire = { g: [{ id: "ramp", total: 77, n: 1, rows: [["Pair Rock", "pair-rock", 2]] }], s: { n: 0, r: [] } };
+  const pair: CommanderRolesWire = { g: [{ id: "ramp", total: 77, n: 1, rows: [["Pair Rock", "pair-rock", 2]] }], s: { n: 0, r: [] }, plan: [] };
   const ask = vi.fn(async () => pair);
   at("/commanders/wilson?with=haunted-one", ask);
   expect(await screen.findByRole("link", { name: "Pair Rock" })).toBeInTheDocument();
   expect(ask).toHaveBeenCalledWith(["wilson", "haunted-one"], undefined);
   expect(screen.getByRole("link", { name: "Search 77 ramp cards in these colours" })).toHaveAttribute("href", "/cards?f=r%3Aramp&colors=BG");
   expect(screen.queryByRole("link", { name: "Card 0" })).toBeNull(); // not the bare commander's rows
+  expect(screen.getByText(/with these commanders/)).toBeInTheDocument();
 });
 
 test("an answer of null prints no block, never an empty one", async () => {
@@ -137,4 +142,22 @@ test("a commander record without `rg` prints no block", async () => {
   at("/commanders/old", async () => null);
   await screen.findByRole("link", { name: /Green Payoff/ });
   expect(screen.queryByRole("heading", { name: "Cards with an edge, by role" })).toBeNull();
+});
+
+test("an unread commander (no abilities) shows no roles block, even with an `rg` on its record, and asks nothing", async () => {
+  BY["unread"] = { ...WILSON, abilities: [] } as CardPageData;
+  const ask = vi.fn(async () => RG);
+  at("/commanders/unread", ask);
+  await screen.findAllByText(/could not read anything on this card/);
+  expect(screen.queryByRole("heading", { name: "Cards with an edge, by role" })).toBeNull();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+/** THE "AS A COMMANDER" TAB: a client navigation from /cards/<slug> reuses the card-kind inline record, which has no `rg`. A read commander then asks the lookup for its own groups. */
+test("a read commander whose record has no `rg` asks the lookup for it, and prints the answer; null is no block", async () => {
+  BY["navigated"] = { ...WILSON, abilities: [{ kind: "activated", cost: "{T}", when: [], effect: "token-generation", emits: [] }], rg: undefined } as unknown as CardPageData;
+  const ask = vi.fn(async () => RG);
+  at("/commanders/navigated", ask);
+  expect(await screen.findByRole("heading", { name: "Cards with an edge, by role" })).toBeInTheDocument();
+  expect(ask).toHaveBeenCalledWith(["navigated"], undefined);
 });

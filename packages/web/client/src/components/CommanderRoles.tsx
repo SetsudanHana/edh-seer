@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
-import { ROLES_GLOSSARY, ROLES_HEADING, ROLES_NAV_LABEL, STRATEGY_GLOSSARY, roleGroupViews, type RoleGroupView } from "../lib/commander-role-groups.js";
+import { ROLES_HEADING, ROLES_NAV_LABEL, roleGroupViews, rolesGlossary, type RoleGroupView } from "../lib/commander-role-groups.js";
 
 /** THE COMMANDER PAGE'S ROLE GROUPS AND STRATEGY GROUP (#1913): which ramp, draw, removal ... cards this commander has an edge with.
  *
@@ -8,11 +8,11 @@ import { ROLES_GLOSSARY, ROLES_HEADING, ROLES_NAV_LABEL, STRATEGY_GLOSSARY, role
  *  hides once React boots). A group with no edged card shows its count and its link, never an empty list or a sentence about there being none.
  *
  *  PHONE: a row of chips jumps to each group. They wrap instead of scrolling sideways, and each is a 44px target. */
-function Group({ g, glossary }: { g: RoleGroupView; glossary?: string }): React.JSX.Element {
+function Group({ g }: { g: RoleGroupView }): React.JSX.Element {
   return (
     <section aria-labelledby={g.anchor} className="flex flex-col gap-2 min-w-0">
       <h3 id={g.anchor} className="t-section scroll-mt-24">{g.label}</h3>
-      {glossary ? <p className="text-(--muted) max-w-[68ch]">{glossary}</p> : null}
+      {g.note ? <p className="text-(--muted) max-w-[68ch]">{g.note}</p> : null}
       {g.totalLine ? <p className="text-sm text-(--muted) tabular-nums">{g.totalLine}</p> : null}
       {g.listLine ? <p className="text-sm text-(--muted) tabular-nums">{g.listLine}</p> : null}
       {g.rows.length > 0 ? (
@@ -30,13 +30,13 @@ function Group({ g, glossary }: { g: RoleGroupView; glossary?: string }): React.
   );
 }
 
-export function CommanderRoles({ rg, identity }: { rg: CommanderRolesWire; identity: readonly string[] }): React.JSX.Element {
-  const v = roleGroupViews(rg, identity);
+export function CommanderRoles({ rg, identity, commanders = 1 }: { rg: CommanderRolesWire; identity: readonly string[]; commanders?: number }): React.JSX.Element {
+  const v = roleGroupViews(rg, identity, commanders);
   return (
     <section aria-labelledby="roles-heading" className="flex flex-col gap-4 min-w-0">
       <div className="flex flex-col gap-2 max-w-[68ch]">
         <h2 id="roles-heading" className="t-section">{ROLES_HEADING}</h2>
-        <p className="text-(--muted)">{ROLES_GLOSSARY}</p>
+        <p className="text-(--muted)">{rolesGlossary(commanders)}</p>
       </div>
       <nav aria-label={ROLES_NAV_LABEL}>
         <ul className="list-none p-0 m-0 flex flex-wrap gap-2">
@@ -48,7 +48,7 @@ export function CommanderRoles({ rg, identity }: { rg: CommanderRolesWire; ident
         </ul>
       </nav>
       {v.groups.map((g) => <Group key={g.id} g={g} />)}
-      {v.strategy ? <Group g={v.strategy} glossary={STRATEGY_GLOSSARY} /> : null}
+      {v.strategy ? <Group g={v.strategy} /> : null}
     </section>
   );
 }

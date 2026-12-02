@@ -27,7 +27,7 @@ import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
 import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
-import { ROLES_GLOSSARY, ROLES_HEADING, ROLES_NAV_LABEL, STRATEGY_GLOSSARY, roleGroupViews, type RoleGroupView } from "./commander-role-groups.js";
+import { ROLES_HEADING, ROLES_NAV_LABEL, roleGroupViews, rolesGlossary, type RoleGroupView } from "./commander-role-groups.js";
 import { COMMANDERS_EMPTY, COMMANDERS_GLOSSARY, COMMANDERS_HEADING, PARTNERS_GLOSSARY, PARTNERS_HEADING, commanderEdges, commandersCountLine, moreVerifiedLine, verifiedEdges } from "./card-edges.js";
 import { byTieBreak, type CommandersWire } from "@edh-seer/matcher/card-commanders";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
@@ -499,16 +499,16 @@ export function commandersHtml(cmd: CommandersWire): string {
  *  A group with no edged card prints its count and its link, never a list or a sentence about there being none. */
 export function rolesHtml(rg: CommanderRolesWire, identity: readonly string[]): string {
   const v = roleGroupViews(rg, identity);
-  const group = (g: RoleGroupView, glossary?: string): string => `    <h3 id="${esc(g.anchor)}">${esc(g.label)}</h3>\n`
-    + (glossary ? `    <p>${esc(glossary)}</p>\n` : "")
+  const group = (g: RoleGroupView): string => `    <h3 id="${esc(g.anchor)}">${esc(g.label)}</h3>\n`
+    + (g.note ? `    <p>${esc(g.note)}</p>\n` : "")
     + (g.totalLine ? `    <p>${esc(g.totalLine)}</p>\n` : "")
     + (g.listLine ? `    <p>${esc(g.listLine)}</p>\n` : "")
     + (g.rows.length > 0 ? `    <ol>\n${g.rows.map((r) => `      <li><a href="/cards/${esc(r.slug)}">${esc(r.name)}</a> — ${esc(r.text)}</li>`).join("\n")}\n    </ol>\n` : "")
     + (g.link ? `    <p><a href="${esc(g.link.href)}">${esc(g.link.text)}</a></p>\n` : "");
-  return `    <h2>${esc(ROLES_HEADING)}</h2>\n    <p>${esc(ROLES_GLOSSARY)}</p>\n`
+  return `    <h2>${esc(ROLES_HEADING)}</h2>\n    <p>${esc(rolesGlossary(1))}</p>\n`
     + `    <nav aria-label="${esc(ROLES_NAV_LABEL)}">\n      <ul>\n${v.chips.map((c) => `        <li><a href="#${esc(c.anchor)}">${esc(c.label)}</a></li>`).join("\n")}\n      </ul>\n    </nav>\n`
     + v.groups.map((g) => group(g)).join("")
-    + (v.strategy ? group(v.strategy, STRATEGY_GLOSSARY) : "");
+    + (v.strategy ? group(v.strategy) : "");
 }
 
 /** THE STATIC BLOCK A CRAWLER READS, and the one place this feature's claim is testable without a
@@ -595,7 +595,7 @@ export function cardPageHtml(
   const partnersLine = kind === "card" ? PARTNERS_GLOSSARY : glossary.worksWith;
   const moreLine = kind === "card" && card.more !== undefined && card.more > 0 ? `\n    <p>${esc(moreVerifiedLine(card.more))}</p>` : "";
   // THE COMMANDER PAGE'S ROLE GROUPS (#1913), after its partner list; a commander page only, and absent (not "none") on an artifact built before them.
-  const rolesBlock = kind === "commander" && card.rg ? `\n${rolesHtml(card.rg, card.identity ?? [])}` : "";
+  const rolesBlock = kind === "commander" && card.rg && card.abilities?.length !== 0 ? `\n${rolesHtml(card.rg, card.identity ?? [])}` : "";
   const partners = card.partners.length === 0
     ? `${jobBlock}${commandersBlock}${rolesBlock}` || "    <p>No connections specific enough to list.</p>"
     : `${jobBlock}${commandersBlock}    <h2>${esc(partnersHeading)}</h2>\n    <p>${esc(partnersLine)}</p>\n${rows}${moreLine}${rolesBlock}`;

@@ -36,7 +36,8 @@ import { buildPartnerArtifactInWorkers } from "../partners-parallel.js";
 import { defaultWorkers } from "@edh-seer/data/parallel";
 import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matrix-store.js";
 import { commandersOf, tableOf } from "../card-commanders.js";
-import { commanderRoles, kindsFile, kindsOfRecords } from "../commander-roles.js";
+import { tagName } from "@edh-seer/engine/theme-names";
+import { commanderRoles, hasRoleGroups, kindsFile, kindsOfRecords, planWords } from "../commander-roles.js";
 import { commanderPlan, tagSummary } from "../on-plan.js";
 import { matrixRowsInWorkers } from "../matrix-parallel.js";
 import { MAX_ADDED_GZIP_BYTES, buildRatio, checkAddedBytes, checkBuildTime, checkParse, gzip6, measureShards, parseMedianMs } from "../matrix-ceilings.js";
@@ -351,17 +352,24 @@ const kindsByPos = kindsOfRecords(partners.index.map((e) => partners.shards.get(
 const kindsFileText = JSON.stringify(kindsFile(kindsByPos));
 let rgRecords = 0;
 const groupCoverage: Record<string, number> = {};
+const rgDropped: Record<string, number> = {};
 partners.index.forEach((e, pos) => {
   const rec = e.commander ? partners.shards.get(partnerShardOf(e.slug))?.[e.slug] : undefined;
-  if (!rec || !rec.planTags) return;
-  const plan = commanderPlan([rec.planTags]);
+  if (!rec) return;
+  // A COMMANDER WITH NO MATRIX ROW, NO PLAN LIST OR NO READ ABILITIES GETS NO `rg` (an unread commander's groups would be a block of empty claims): counted, and the page shows no block.
+  if (!hasRoleGroups(rec)) {
+    const why = rec.mx === undefined ? "no matrix row" : (rec.abilities?.length ?? 0) === 0 ? "unread" : "no plan list";
+    rgDropped[why] = (rgDropped[why] ?? 0) + 1;
+    return;
+  }
+  const plan = commanderPlan([rec.planTags!]);
   rec.rg = commanderRoles([{ pos, mx: rec.mx }], e.identity, { index: partners.index, kinds: kindsByPos, tags: matrix.tags, tagCells: matrix.tagCells },
-    (codes) => tagSummary(codes.map((c) => matrix.tags[c]!), plan).onPlan);
+    (codes) => tagSummary(codes.map((c) => matrix.tags[c]!), plan).onPlan, planWords([rec.planTags!], (t) => tagName(t as never)));
   rgRecords++;
   for (const g of rec.rg.g) if (g.n > 0) groupCoverage[g.id] = (groupCoverage[g.id] ?? 0) + 1;
   if (rec.rg.s.n > 0) groupCoverage.strategy = (groupCoverage.strategy ?? 0) + 1;
 });
-console.log(`role groups (#1913): rg on ${rgRecords} commander records; commanders with at least one edged row per group: ${JSON.stringify(groupCoverage)}; cards with a kind: ${kindsByPos.size}`);
+console.log(`role groups (#1913): rg on ${rgRecords} commander records; commanders with at least one edged row per group: ${JSON.stringify(groupCoverage)}; cards with a kind: ${kindsByPos.size}; commanders dropped (no rg): ${JSON.stringify(rgDropped)}`);
 // BLOCKS 2 AND 3 (#1910), MEASURED ON THIS BUILD: block 2's coverage (cards with at least one commander row) and the distribution of N, read the way the edge and the browser read it.
 const commanderTable = tableOf(partners.index, matrix.tagCells);
 {

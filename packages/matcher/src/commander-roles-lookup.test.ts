@@ -3,7 +3,8 @@ import { loadHierarchy } from "./hierarchy.js";
 import { buildPartnerArtifact, partnerShardOf, type CardPageRecord } from "./partners-core.js";
 import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "./matrix-store.js";
 import { commanderPlan, tagSummary } from "./on-plan.js";
-import { commanderRoles, kindsFile, kindsOfFile, type KindKey } from "./commander-roles.js";
+import { tagName } from "@edh-seer/engine/theme-names";
+import { commanderRoles, kindsFile, kindsOfFile, planWords, type KindKey } from "./commander-roles.js";
 import { StaticLookup } from "./static-lookup.js";
 import fixture from "./fixtures/matrix-union.fixture.json" with { type: "json" };
 import type { DeckCard } from "./types.js";
@@ -40,7 +41,8 @@ const lookup = () => new StaticLookup("https://x.test", fakeOver(files));
 const direct = (names: string[], identity: string[]) => {
   const plan = commanderPlan(names.map((n) => get(art.index[at.get(n)!]!)!.planTags!));
   return commanderRoles(names.map((n) => ({ pos: at.get(n)!, mx: get(art.index[at.get(n)!]!)!.mx })), identity,
-    { index: art.index, kinds, tags: store.tags, tagCells: store.tagCells }, (codes) => tagSummary(codes.map((c) => store.tags[c]!), plan).onPlan);
+    { index: art.index, kinds, tags: store.tags, tagCells: store.tagCells }, (codes) => tagSummary(codes.map((c) => store.tags[c]!), plan).onPlan,
+    planWords(names.map((n) => get(art.index[at.get(n)!]!)!.planTags!), (t) => tagName(t as never)));
 };
 
 describe("the kinds file", () => {

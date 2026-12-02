@@ -10,9 +10,8 @@
  *  group with no edged card still says how many there are and where to look.
  *
  *  THE INTERACTION KINDS (theft, fog, bounce, phasing) are page facts the build wrote on card records (`interaction-kind.ts`); they never reach the deck report. Edged cards
- *  with a kind are listed under each kind they have and are NOT also under the parent's own group: the kinds split the parent. A kind group exists only where it holds a card,
- *  and has no `total` (the search has no kind filter to link to). A kind is a fact about the card, so a card with a kind is listed under it whether or not it fills an
- *  interaction role (a steal is not removal).
+ *  with a kind are listed under each kind they have and are NOT also under the parent's own group: the kinds split the parent's own edged rows, so a card with a kind and no
+ *  interaction role is in no kind group. A kind group exists only where it holds a card, and has no `total` (the search has no kind filter to link to).
  *
  *  THE ORDER is `byTieBreak` (card-commanders.ts): edges, specificity, name-index position; never arrival order.
  *
@@ -44,7 +43,24 @@ export interface RoleGroupWire {
   rows: RoleRow[];
 }
 /** THE RECORD'S FIELD (`CardPageRecord.rg`, commander records only) and what the browser computes for a pair. `s` is the strategy group. */
-export interface CommanderRolesWire { g: RoleGroupWire[]; s: { n: number; r: PlanRow[] } }
+export interface CommanderRolesWire {
+  g: RoleGroupWire[];
+  s: { n: number; r: PlanRow[] };
+  /** THE PLAN IN PLAYER WORDS (`planWords`): the commanders' `planTags`, named, so the strategy group can say what the plan is. Under a pair, the union of both. */
+  plan: string[];
+}
+
+/** THE PLAN'S WORDS: the union of the commanders' plan tags, each named by `nameOf` (the engine's `tagName`, the one name a player reads for a theme), deduplicated, in code-unit order. */
+export function planWords(tagLists: readonly (readonly string[])[], nameOf: (tag: string) => string): string[] {
+  const names = new Set<string>();
+  for (const l of tagLists) for (const t of l) names.add(nameOf(t));
+  return [...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+}
+
+/** WHICH COMMANDER RECORDS GET `rg`: one with a matrix row, a plan list (an artifact from #1908 on) and READ abilities. A commander the engine read nothing on (the page's `unread`) has no groups to
+ *  show: its row would be a block of empty claims. */
+export const hasRoleGroups = (rec: { mx?: readonly unknown[] | undefined; planTags?: readonly string[] | undefined; abilities?: readonly unknown[] | undefined }): boolean =>
+  rec.mx !== undefined && rec.planTags !== undefined && (rec.abilities?.length ?? 0) > 0;
 
 /** What the groups read of a name-index entry; `NameIndexEntry` fits. `r` is the entry's role codes (`ROLE_CODES`). */
 export interface RoleCard { name: string; slug: string; identity: readonly string[]; r?: readonly number[] | undefined }
@@ -115,6 +131,7 @@ interface Row { pos: number; edges: number; onPlan: number; spec: number }
  *  that is not one the page makes), and `onPlan`, the on-plan count of one cell's tag codes under the deck's plan. */
 export function commanderRoles(
   sides: readonly { pos: number; mx: readonly CellGroup[] | undefined }[], identity: readonly string[], inputs: RoleInputs, onPlan: (codes: readonly number[]) => number,
+  plan: readonly string[] = [],
 ): CommanderRolesWire {
   const { index, kinds, tagCells } = inputs;
   const inside = new Set(identity);
@@ -146,11 +163,12 @@ export function commanderRoles(
     const mine = all.filter((r) => parentsOfCard(index[r.pos]!).includes(p.key));
     if (p.key !== "interaction") { g.push(group(p.key, totals[p.key], mine)); continue; }
     g.push(group(p.key, totals[p.key], mine.filter((r) => !kinds.has(r.pos))));
+    // THE KINDS SPLIT ONLY THE INTERACTION PARENT'S OWN EDGED ROWS: a card with a kind and no interaction role is in no kind group.
     for (const k of KIND_KEYS) {
-      const ofKind = all.filter((r) => kinds.get(r.pos)?.includes(k));
+      const ofKind = mine.filter((r) => kinds.get(r.pos)?.includes(k));
       if (ofKind.length > 0) g.push(group(k, null, ofKind));
     }
   }
   const onPlanRows = all.filter((r) => r.onPlan > 0);
-  return { g, s: { n: onPlanRows.length, r: onPlanRows.slice(0, ROLE_GROUP_CAP).map((r): PlanRow => { const c = index[r.pos]!; return [c.name, c.slug, r.edges, r.onPlan]; }) } };
+  return { g, s: { n: onPlanRows.length, r: onPlanRows.slice(0, ROLE_GROUP_CAP).map((r): PlanRow => { const c = index[r.pos]!; return [c.name, c.slug, r.edges, r.onPlan]; }) }, plan: [...plan] };
 }

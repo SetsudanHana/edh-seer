@@ -11,12 +11,20 @@ import { commanderEdges } from "./card-edges.js";
  *  A group's total is a count of CARDS that fill a role, never of edges. No verdict word, and no claim larger than the edges: a card is listed because it has an edge. */
 
 export const ROLES_HEADING = "Cards with an edge, by role";
-export const ROLES_GLOSSARY =
-  "An edge is a link our rules read in two cards' text: one makes something happen that the other cares about. Each group lists the cards in this deck's colours that fill the role "
-  + "and have at least one edge with this commander, most edges first. The count beside a card is how many different kinds of edge join the two.";
+const EDGE_IS = "An edge is a link our rules read in two cards' text: one makes something happen that the other cares about.";
+/** The glossary under the block's heading. For two commanders (`?with=`) it says whose edges, and that the count ADDS the two commanders' counts (#1907's contract), so a kind of edge both share counts twice. */
+export const rolesGlossary = (commanders: number): string => commanders > 1
+  ? `${EDGE_IS} Each group lists the cards in this deck's colours that fill the role and have at least one edge with these commanders, most edges first. `
+    + "The count beside a card adds the edges it has with each commander, so a kind of edge both share counts twice."
+  : `${EDGE_IS} Each group lists the cards in this deck's colours that fill the role and have at least one edge with this commander, most edges first. `
+    + "The count beside a card is how many different kinds of edge join the two.";
 export const STRATEGY_HEADING = "Edges on its plan";
-export const STRATEGY_GLOSSARY =
-  "Its plan is the themes listed above. An edge is on plan when its kind serves one of those themes. The on-plan count is part of the edge count, never added to it.";
+/** THE STRATEGY GROUP NAMES ITS PLAN ITSELF: the commander's `planTags`, in player words (`rg.plan`, from the engine's `tagName`), never "the themes listed above" (the plan is not the authored themes list). Under a pair, the union of both. */
+export const strategyGlossary = (plan: readonly string[], commanders: number): string =>
+  `${plan.length === 0 ? "" : commanders > 1 ? `Their plan, both commanders' plans together: ${plan.join(", ")}. ` : `Its plan: ${plan.join(", ")}. `}`
+  + "An edge is on plan when its kind serves one of these themes. The on-plan count is part of the edge count, never added to it.";
+/** Under a kind group: what it is a part of, and why it has no search link of its own. */
+export const KIND_NOTE = "Interaction cards of this kind, not repeated in Interaction above.";
 export const ROLES_NAV_LABEL = "Jump to a group";
 
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
@@ -35,6 +43,8 @@ export interface RoleGroupView {
   label: string;
   /** "204 cards fill this role in these colours"; `null` on a kind group, which has no total. */
   totalLine: string | null;
+  /** A sentence under the label: the strategy group's plan, or a kind group's note. */
+  note: string | null;
   /** "10 of 143 cards with an edge, most edges first"; `null` where no card has an edge. */
   listLine: string | null;
   /** The search for the whole role in these colours; `null` on a kind group, and where the role has no card. */
@@ -60,20 +70,22 @@ export function roleSearchHref(key: string, identity: readonly string[]): string
 }
 
 /** THE VIEW-MODEL. `identity` is the deck's actual identity (the commander's own, plus a partner's or a chosen colour). */
-export function roleGroupViews(rg: CommanderRolesWire, identity: readonly string[]): RoleGroupViews {
+export function roleGroupViews(rg: CommanderRolesWire, identity: readonly string[], commanders = 1): RoleGroupViews {
+  const pair = commanders > 1;
   const groups = rg.g.map((g): RoleGroupView => {
     const isKind = g.total === null;
     const label = isKind ? `${PARENT_NAME.get("interaction")}: ${KIND_LABEL[g.id as KindKey]}` : PARENT_NAME.get(g.id as GroupId) ?? g.id;
     return {
-      id: g.id, anchor: `roles-${g.id}`, label,
+      id: g.id, anchor: `roles-${g.id}`, label, note: isKind ? KIND_NOTE : null,
       totalLine: isKind ? null : totalLine(g.total!),
-      listLine: g.n > 0 ? listLine(g.n, g.rows.length) : null,
+      listLine: g.n > 0 ? listLine(g.n, g.rows.length, pair ? "with an edge to these commanders" : "with an edge") : null,
       link: !isKind && g.total! > 0 ? { href: roleSearchHref(g.id, identity), text: `Search ${num(g.total!)} ${NOUN[g.id] ?? g.id} ${plural(g.total!, "card", "cards")} in these colours` } : null,
       rows: g.rows.map(([name, slug, edges]) => ({ name, slug, text: commanderEdges(edges) })),
     };
   });
   const strategy: RoleGroupView | null = rg.s.n > 0 ? {
-    id: "plan", anchor: "roles-plan", label: STRATEGY_HEADING, totalLine: null, listLine: listLine(rg.s.n, rg.s.r.length, "with an edge on its plan"), link: null,
+    id: "plan", anchor: "roles-plan", label: STRATEGY_HEADING, note: strategyGlossary(rg.plan ?? [], commanders), totalLine: null, link: null,
+    listLine: listLine(rg.s.n, rg.s.r.length, pair ? "with an edge to these commanders on their plan" : "with an edge on its plan"),
     rows: rg.s.r.map(([name, slug, edges, onPlan]) => ({ name, slug, text: planRowText(edges, onPlan) })),
   } : null;
   return { groups, strategy, chips: [...groups, ...(strategy ? [strategy] : [])].map((g) => ({ anchor: g.anchor, label: g.label })) };

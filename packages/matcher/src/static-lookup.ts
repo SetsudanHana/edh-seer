@@ -6,7 +6,8 @@ import type { AnalysisSources } from "./orchestrate.js";
 import { normalizeName } from "@edh-seer/data/names";
 import { shardOf } from "./bin/build-static-core.js";
 import { cardPagePlan, commanderPlan, tagSummary } from "./on-plan.js";
-import { commanderRoles, kindsOfFile, type CommanderRolesWire, type KindKey, type KindsFile } from "./commander-roles.js";
+import { tagName } from "@edh-seer/engine/theme-names";
+import { commanderRoles, kindsOfFile, planWords, type CommanderRolesWire, type KindKey, type KindsFile } from "./commander-roles.js";
 import { commandersOf, tableOf, type CommanderTable, type CommandersWire } from "./card-commanders.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
 import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
@@ -376,7 +377,7 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     const plan = commanderPlan(deck.plans as string[][]);
     const tagCells = (body as { pairTagCells?: number[] }).pairTagCells ?? [];
     return commanderRoles(deck.positions.map((pos, i) => ({ pos, mx: deck.mx[i] })), deck.identity, { index, kinds, tags: vocab.pairTags, tagCells },
-      (codes) => tagSummary(codes.map((c) => vocab.pairTags[c]!), plan).onPlan);
+      (codes) => tagSummary(codes.map((c) => vocab.pairTags[c]!), plan).onPlan, planWords(deck.plans as string[][], (t) => tagName(t as never)));
   }
 
   /** The cards that carry an interaction kind (`interaction-kinds.json`), by position; `null` where the artifact has no such file. */

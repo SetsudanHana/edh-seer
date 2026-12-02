@@ -52,7 +52,8 @@ function RolesSection({ rg, slugs, colour, identity, waiting, ask }: {
   rg: CommanderRolesWire | undefined; slugs: string[]; colour: string | undefined; identity: readonly string[]; waiting: boolean;
   ask: (slugs: string[], colour?: string) => Promise<CommanderRolesWire | null>;
 }) {
-  const dynamic = slugs.length > 1 || colour !== undefined;
+  // A pair or a chosen colour is the browser's; so is a commander whose record has no `rg` (a client navigation from the card page reuses its record, which has none): its own groups are asked of the lookup.
+  const dynamic = slugs.length > 1 || colour !== undefined || rg === undefined;
   const key = `${slugs.join("|")}#${colour ?? ""}`;
   const [got, setGot] = useState<{ key: string; wire: CommanderRolesWire | null } | undefined>(undefined);
   useEffect(() => {
@@ -62,7 +63,7 @@ function RolesSection({ rg, slugs, colour, identity, waiting, ask }: {
     return () => { live = false; };
   }, [key, dynamic, waiting]);
   const wire = waiting ? undefined : dynamic ? (got?.key === key ? got.wire : undefined) : rg;
-  return wire ? <CommanderRoles rg={wire} identity={identity} /> : null;
+  return wire ? <CommanderRoles rg={wire} identity={identity} commanders={slugs.length} /> : null;
 }
 
 /** The identity as a mana-cost string, WUBRG, deduplicated. Empty for colourless, which has no pip
@@ -361,10 +362,10 @@ export function CommanderPage({ load, loadRoles }: { load?: (slug: string) => Pr
             ? "No pairings yet: we couldn't read this card's text, so there is nothing to rank them by."
             : "No standout pairings in these colours. Whatever this commander helps, hundreds of other cards help just as well, or none of the possible pairings held up."}
         />
-        <RolesSection
+        {!unread && <RolesSection
           rg={page.rg} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} ask={askRoles}
           waiting={licensed && !!withSlug && pair === null}
-        />
+        />}
         <SimilarCards items={page.commanderSimilar ?? []} seed={page.name} note="Only cards within this commander's color identity are listed." />
 
     </CardShell>

@@ -140,7 +140,7 @@ const RICH = (extra = ""): CardPageData => record({
     { id: "interaction", total: 1500, n: 1, rows: [["Role Card Three", "role-card-three", 3]] },
     { id: "theft", total: null, n: 1, rows: [["Role Card Four", "role-card-four", 2]] },
     { id: "boardWipes", total: 60, n: 0, rows: [] },
-  ], s: { n: 12, r: [["Role Card One", "role-card-one", 5, 3]] } },
+  ], s: { n: 12, r: [["Role Card One", "role-card-one", 5, 3]] }, plan: ["Cost reducers", "Goblin ETBs"] },
 } as Partial<CardPageData>, extra);
 /** BLOCK 1, "OUR READ OF THE CARD" (#1864): a card read with a model and blocked, a card not read yet, and a commander-banned card's page-only record. */
 const MODEL_READ = { state: "model-read", clausesRead: 4, clausesTotal: 5, blocker: { kind: "action", phrase: "put a loyalty counter on ~" } } as const;

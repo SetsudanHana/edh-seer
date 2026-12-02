@@ -188,16 +188,21 @@ test("a commander outside the card's own identity is absent from the served bloc
 
 /** THE COMMANDER PAGE'S ROLE GROUPS (#1913) ARE THE BUILD'S, PRINTED BY THE EDGE FROM THE RECORD'S `rg`: no table is fetched and nothing is computed. A card page of the same commander
  *  does not carry them (its inline record is cut to what the card page reads); an artifact without `rg` prints no block. */
-const RG = { g: [{ id: "ramp", total: 40, n: 1, rows: [["Sol Ring", "sol-ring", 3]] }, { id: "boardWipes", total: 9, n: 0, rows: [] }], s: { n: 1, r: [["Sol Ring", "sol-ring", 3, 2]] } };
+const RG = { g: [{ id: "ramp", total: 40, n: 1, rows: [["Sol Ring", "sol-ring", 3]] }, { id: "boardWipes", total: 9, n: 0, rows: [] }], s: { n: 1, r: [["Sol Ring", "sol-ring", 3, 2]] }, plan: ["Cost reducers"] };
 test("the edge prints a commander's role groups from `rg`, and only on its commander page", async () => {
-  const asCommander = await blocksPage("v-roles-a", { rg: RG, commander: true, partners: [] as never, commanderPartners: [] as never }, null, "commander");
+  const asCommander = await blocksPage("v-roles-a", { rg: RG, commander: true, abilities: [{ kind: "static", effect: "anthem", when: [], emits: [] }] as never, partners: [] as never, commanderPartners: [] as never }, null, "commander");
   expect(asCommander).toContain("Cards with an edge, by role");
   expect(asCommander).toContain('<a href="/cards/sol-ring">Sol Ring</a> — 3 edges');
   expect(asCommander).toContain("Edges on its plan");
   expect(asCommander).toContain("— 3 edges, 2 on plan</li>");
   expect(asCommander).toMatch(/"rg":\{"g":/);
-  const asCard = await blocksPage("v-roles-b", { rg: RG, commander: true }, TABLE, "card");
+  const asCard = await blocksPage("v-roles-b", { rg: RG, commander: true, abilities: [{ kind: "static", effect: "anthem", when: [], emits: [] }] as never }, TABLE, "card");
   expect(asCard).not.toContain("Cards with an edge, by role");
   expect(asCard).not.toContain("\"rg\"");
-  expect(await blocksPage("v-roles-c", { commander: true }, null, "commander")).not.toContain("Cards with an edge, by role");
+  expect(await blocksPage("v-roles-c", { commander: true, abilities: [{ kind: "static", effect: "anthem", when: [], emits: [] }] as never }, null, "commander")).not.toContain("Cards with an edge, by role");
+});
+
+test("an unread commander (no abilities) prints no role groups at the edge, even if its record carries `rg`", async () => {
+  const html = await blocksPage("v-roles-d", { rg: RG, commander: true, abilities: [], partners: [] as never, commanderPartners: [] as never }, null, "commander");
+  expect(html).not.toContain("Cards with an edge, by role");
 });
