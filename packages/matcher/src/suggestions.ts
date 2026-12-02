@@ -1,21 +1,18 @@
-/** DECK SUGGESTIONS, THE CORE (#1919): "cards that fit this deck's commander better than a card you play for the same job", a pure function over the commander x card matrix.
+/** DECK SUGGESTIONS, THE CORE (#1919): "cards with an edge to your commander" for each job the deck holds, a pure function over the commander x card matrix. It makes no comparison between cards: the
+ *  owner ruled the dominance claim out (2026-12-02), because it failed the plant-recovery check on the calibration decks.
  *
  *  A LEAF, like `commander-roles.ts` and `card-commanders.ts`: it imports only those two (and a type from `matrix-store.ts`), so the build, the browser and the instruments take it as a
  *  value. No Mongo, no engine call. Its input is source-agnostic: the commander row's cells as `readRows` returns them (per asked commander, the cell's F and R tags, or `null`), keyed by
- *  name-index position, with the plan, the specificity and the same-job key handed in as functions.
+ *  name-index position, with the plan, the specificity and the same-job keys handed in as functions.
  *
  *  THE RULE (owner rulings, #1919).
  *   - SAME JOB: the job groups of the commander page (`jobsOfCard` in commander-roles.ts: role parents, interaction split by kind, burn and stax out). A multi-role card is in each.
  *   - e(X): the distinct reason tags of X's cell, F and R together, summed over the commanders asked (a pair: both halves). p(X): how many of those tags `onPlan` accepts. p <= e.
- *   - X FITS BETTER THAN DECK CARD Y when they share a job, e(X) >= e(Y), p(X) >= p(Y), and one is strictly greater. One count higher and one lower claims nothing.
- *   - A DECK CARD WITH 0 EDGES IS NEVER COMPARED (owner 2026-12-02: Sol Ring, Cultivate, signets). It is listed as a deck row, but no candidate beats it and it is not in "more than N of
- *     your M <job> cards": M (`SuggestGroup.m`) is the job's deck cards with e >= 1. A job whose deck cards ALL have 0 edges makes no "better" claim (`claim: "fits"`): it lists the
- *     eligible candidates (e >= 1, same filters, same order, same cap and total) as "cards with an edge to your commander", with no `beats`.
- *   - A CANDIDATE is not in the deck (nor a commander), is inside the identity, is read, is commander-legal (a Game Changer is kept and flagged, never filtered) and has e >= 1.
- *     In a `better` group it is LISTED only against an edged deck card it beats: a candidate that beats none has no claim to make, so it is not in the list and not in the total.
- *   - ONE GROUP PER JOB THE DECK HOLDS: the deck's cards for it (position, e, p, and nothing else) and the candidates, each with the deck cards it beats.
- *   - THE ORDER, candidates and deck rows alike: p descending, e descending, shares a full same-job key with a deck card it beats (yes first; deck rows have none), then `byTieBreak`
- *     (specificity, then name-index position). Total over distinct positions, so the output never depends on input order. The deck rows are never sorted lowest-first.
+ *   - ONE GROUP PER JOB THE DECK HOLDS: the deck's own cards for it (position, e, p, and nothing else, 0-edge cards included) and the candidates.
+ *   - A CANDIDATE is a card with an edge to the commander in that job: not in the deck (nor a commander), inside the identity, read, commander-legal (a Game Changer is kept and flagged, never
+ *     filtered) and e >= 1. It is not compared with anything.
+ *   - THE ORDER of the candidates: p descending, e descending, shares a full same-job key with ANY deck card of the job (yes first), then `byTieBreak` (specificity, then name-index position).
+ *     The deck rows: p descending, e descending, then `byTieBreak`; never lowest-first. Total over distinct positions, so the output never depends on input order.
  *   - THE CAP: the first `SUGGEST_CAP` candidates plus the uncapped total (`suggestAll` is the uncapped list, for the instruments). */
 import { byTieBreak } from "./card-commanders.js";
 import { JOB_ORDER, jobsOfCard, type GroupId, type KindKey, type RoleCard } from "./commander-roles.js";
@@ -57,16 +54,13 @@ export interface SuggestInputs {
 
 /** `[position, e, p]`. */
 export type SuggestRow = [pos: number, e: number, p: number];
-/** `[position, e, p, deck cards beaten (positions, in deck-row order), shares a key with one of them, Game Changer]`. */
-export type SuggestCandidate = [pos: number, e: number, p: number, beats: number[], sharesKey: boolean, gameChanger: boolean];
+/** `[position, e, p, shares a full same-job key with a deck card of the job, Game Changer]`. */
+export type SuggestCandidate = [pos: number, e: number, p: number, sharesKey: boolean, gameChanger: boolean];
 export interface SuggestGroup {
   job: GroupId;
-  /** `better`: candidates beat at least one edged deck card. `fits`: every deck card of the job has 0 edges, so nothing is compared; candidates are the job's edged cards. */
-  claim: "better" | "fits";
-  /** M: the job's deck cards with e >= 1, the denominator of "more than N of your M". */
-  m: number;
+  /** The deck's cards of the job, every one, 0-edge cards included. */
   deck: SuggestRow[];
-  /** Every candidate that beats a deck card; `candidates` is the first `SUGGEST_CAP` of them (`suggestAll`: all of them). */
+  /** Every candidate of the job; `candidates` is the first `SUGGEST_CAP` of them (`suggestAll`: all of them). */
   total: number;
   candidates: SuggestCandidate[];
 }
@@ -92,7 +86,7 @@ const byCounts = (a: Counts, b: Counts): number => b.p - a.p || b.e - a.e;
 
 const within = (card: readonly string[], identity: ReadonlySet<string>): boolean => card.every((c) => identity.has(c));
 
-/** THE SUGGESTIONS, UNCAPPED: every job group of the deck with every candidate that beats a deck card. */
+/** THE SUGGESTIONS, UNCAPPED: every job group of the deck with every candidate (a card with an edge, in the job, not in the deck). */
 export function suggestAll(inp: SuggestInputs): SuggestGroup[] {
   const inside = new Set(inp.identity);
   const deck = new Set(inp.deck);
@@ -122,23 +116,14 @@ export function suggestAll(inp: SuggestInputs): SuggestGroup[] {
     const mine = deckBy.get(job);
     if (!mine) continue;
     const deckRows = [...mine].sort((a, b) => byCounts(a, b) || byTieBreak(a, b));
-    const rank = new Map(deckRows.map((r, i) => [r.pos, i] as const));
-    const edged = deckRows.filter((y) => y.e >= 1);
-    const claim = edged.length > 0 ? "better" : "fits";
-    const listed: { c: Counts; beats: Counts[]; shares: boolean }[] = [];
-    for (const c of candBy.get(job) ?? []) {
-      if (claim === "fits") { listed.push({ c, beats: [], shares: false }); continue; }
-      const beats = edged.filter((y) => c.e >= y.e && c.p >= y.p && (c.e > y.e || c.p > y.p));
-      if (beats.length === 0) continue;
-      const keys = inp.sameKey?.(c.pos, job) ?? [];
-      listed.push({ c, beats, shares: keys.length > 0 && beats.some((y) => inp.sameKey!(y.pos, job).some((k) => keys.includes(k))) });
-    }
+    const deckKeys = new Set(inp.sameKey ? deckRows.flatMap((y) => inp.sameKey!(y.pos, job)) : []);
+    const listed = (candBy.get(job) ?? []).map((c) => ({ c, shares: (inp.sameKey?.(c.pos, job) ?? []).some((k) => deckKeys.has(k)) }));
     listed.sort((a, b) => byCounts(a.c, b.c) || Number(b.shares) - Number(a.shares) || byTieBreak(a.c, b.c));
     out.push({
-      job, claim, m: edged.length,
+      job,
       deck: deckRows.map((r): SuggestRow => [r.pos, r.e, r.p]),
       total: listed.length,
-      candidates: listed.map(({ c, beats, shares }): SuggestCandidate => [c.pos, c.e, c.p, beats.map((y) => y.pos).sort((x, y) => rank.get(x)! - rank.get(y)!), shares, inp.index[c.pos]!.gameChanger === true]),
+      candidates: listed.map(({ c, shares }): SuggestCandidate => [c.pos, c.e, c.p, shares, inp.index[c.pos]!.gameChanger === true]),
     });
   }
   return out;

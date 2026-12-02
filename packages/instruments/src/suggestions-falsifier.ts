@@ -1,9 +1,11 @@
 /** FREE (Mongo read-only; slow the first time). THE DECK-SUGGESTIONS FALSIFIER (#1919): F1, F2 and F3 over the 206 precons and the 71 calibration decks, each set reported on its own.
  *
- *  The rule is `suggestions.ts`'s ("cards that fit better": same job, e and p, never one up and one down). What is checked:
+ *  The rule is `suggestions.ts`'s: per job the deck holds, the deck's own cards with their counts and the "cards with an edge to your commander" (same job, eligible, e >= 1, not in the
+ *  deck), ordered p, e, shared key with any deck card of the job, then the tie-break. No comparison between cards, no claim. What is checked:
  *   F1 EXACTNESS     every shown row (deck rows and the first 5 candidates of every job group, every deck) is recomputed by BRUTE-FORCE `directedReasons` (+ `meldReason`), not from the matrix,
- *                    and the rule is re-checked on the recomputed counts. Fails on 1 or more violations. On a fixed seeded sample of 20 decks per set, every card that satisfies the rule per
- *                    brute force (all identity-legal role cards, every one asked) must be in the UNCAPPED list. Fails on 1 or more missing.
+ *                    and the rule is re-checked on the recomputed counts: deck rows exactly the deck's cards of the job, candidates eligible, of the job, e >= 1, `sharesKey` right, order
+ *                    non-increasing. Fails on 1 or more violations. On a fixed seeded sample of 20 decks per set, the UNCAPPED list must equal exactly every eligible edged same-job card
+ *                    outside the deck, per brute force over all identity-legal role cards. Fails on 1 or more missing or extra.
  *   F2 INFORMATION   share of in-deck role cards with p >= 1 / the same share among identity-legal, read, commander-legal role cards outside the deck. Fails below 1.3 on either set.
  *   F3 PLANT RECOVERY for every in-deck role card Y with e >= 1: remove Y, add the lowest-position eligible 0-edge card that shares Y's first job, run the suggestions and read Y's rank in
  *                    that job's UNCAPPED candidate list (`suggestAll`; the page shows only the first SUGGEST_CAP = 5, so the share at rank <= 5 is printed too, but the gate is rank <= 10).
@@ -12,7 +14,7 @@
  *                    (`relationThemeFreq` over every pair's reasons), so it cannot be fed to `buildAxis` from a card list: it takes a `readDecklist` (the report without the mana simulation,
  *                    ~2.3 s a deck). Re-inferring all ~3,800 plants would take ~2.5 h on one thread, so the GATE reads a fixed seeded sample of 300 plants per set (`PLANT_SAMPLE`) with the
  *                    re-inferred plan; the leaky share is printed for ALL plants and for the same 300, beside it.
- *  If F2 or F3 fails the block does not ship with the word "better"; the numbers go to the owner. THE INSTRUMENT NEVER TUNES THE RULE OR THE ORDER.
+ *  If F2 or F3 fails the block does not ship; the numbers go to the owner. THE INSTRUMENT NEVER TUNES THE RULE OR THE ORDER.
  *
  *  e comes from the cells the static build writes: `suggestions-world.ts` runs the build's own `buildPartnerArtifactInWorkers`, `matrixRowsInWorkers`, `assembleMatrix` and reads them back with
  *  `readRows`. The plan is `reportPlan(axis, null)` of the deck analysed as the frozen snapshot analyses it. Same-job keys are `groupKey` (same-job.ts), per the job's leaf roles.
@@ -141,7 +143,7 @@ function rowCounts(run: DeckRun, pos: number): { e: number; p: number } {
 }
 
 interface SetResult {
-  set: string; decks: number; skipped: string[]; shownRows: number; violations: string[]; claims: { better: number; fits: number }; sampleDecks: number; expectedN: number; missing: string[]; extra: string[];
+  set: string; decks: number; skipped: string[]; shownRows: number; violations: string[]; sampleDecks: number; expectedN: number; missing: string[]; extra: string[];
   f2: { inDeck: { hit: number; n: number }; outside: { hit: number; n: number }; lift: number | null; unreadDropped: number };
   f3: ReturnType<typeof plantResult>; f3Leaky: ReturnType<typeof plantResult>; f3LeakySample: ReturnType<typeof plantResult>; unlisted: number; noPlant: number; replanSkipped: number; baseline: string;
 }
@@ -163,7 +165,7 @@ async function axisOf(run: DeckRun, y: number | null, plant: number | null): Pro
 }
 
 async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
-  const res: SetResult = { set, decks: 0, skipped: [], shownRows: 0, violations: [], claims: { better: 0, fits: 0 }, sampleDecks: 0, expectedN: 0, missing: [], extra: [], f2: { inDeck: { hit: 0, n: 0 }, outside: { hit: 0, n: 0 }, lift: null, unreadDropped: 0 }, f3: plantResult([]), f3Leaky: plantResult([]), f3LeakySample: plantResult([]), unlisted: 0, noPlant: 0, replanSkipped: 0, baseline: "" };
+  const res: SetResult = { set, decks: 0, skipped: [], shownRows: 0, violations: [], sampleDecks: 0, expectedN: 0, missing: [], extra: [], f2: { inDeck: { hit: 0, n: 0 }, outside: { hit: 0, n: 0 }, lift: null, unreadDropped: 0 }, f3: plantResult([]), f3Leaky: plantResult([]), f3LeakySample: plantResult([]), unlisted: 0, noPlant: 0, replanSkipped: 0, baseline: "" };
   const runs: DeckRun[] = [];
   for (const d of decks) { const r = prepare(d); if (typeof r === "string") res.skipped.push(`${d.id}: ${r}`); else runs.push(r); }
   res.decks = runs.length;
@@ -176,11 +178,10 @@ async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
     const truth = bruteTruth(run);
     const eligible = eligibleOf(run);
     const ctx = { truth, deck: new Set(run.deckPos), commanders: new Set(run.commanderPos), eligible, jobsOf, specificity };
-    for (const g of shown) res.claims[g.claim]++;
     res.shownRows += shown.reduce((n, g) => n + g.deck.length + g.candidates.length, 0);
-    const keyOk = (job: GroupId, pos: number, beats: readonly number[], shares: boolean): boolean => {
+    const keyOk = (job: GroupId, pos: number, deckOfJob: readonly number[], shares: boolean): boolean => {
       const k = sameKey(pos, job);
-      return shares === (k.length > 0 && beats.some((y) => sameKey(y, job).some((x) => k.includes(x))));
+      return shares === (k.length > 0 && deckOfJob.some((y) => sameKey(y, job).some((x) => k.includes(x))));
     };
     for (const v of exactnessViolations(shown, ctx, keyOk)) res.violations.push(`${run.deck.id}: ${v}`);
 
@@ -197,12 +198,7 @@ async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
         if (js.length === 0) continue;
         const t = truth(pos);
         if (t.e < 1) continue;
-        for (const j of js) {
-          // The ruling (2026-12-02): only edged deck cards are compared; a job with none makes no claim and every edged candidate is listed.
-          const edgedY = groups.get(j)!.filter((y) => truth(y).e >= 1);
-          if (edgedY.length === 0) { expected.get(j)!.add(pos); continue; }
-          if (edgedY.some((y) => { const ty = truth(y); return t.e >= ty.e && t.p >= ty.p && (t.e > ty.e || t.p > ty.p); })) expected.get(j)!.add(pos);
-        }
+        for (const j of js) expected.get(j)!.add(pos);
       }
       for (const set of expected.values()) expectedN += set.size;
       const c = completeness(expected, all);
@@ -281,9 +277,9 @@ if (values.show) {
   const nm = (p: number): string => index[p]!.name;
   console.log(`${run.deck.id}: commanders ${run.deck.commanders.join(" + ")}, identity ${run.deck.identity.join("") || "C"}`);
   for (const g of suggest(run.inputs).slice(0, 3)) {
-    console.log(`\n[${g.job}] (${g.claim}, M ${g.m}) deck rows (name e/p): ${g.deck.map((r) => `${nm(r[0])} ${r[1]}/${r[2]}`).join("; ")}`);
-    console.log(`  ${g.total} candidates beat a deck card; first ${g.candidates.length}:`);
-    for (const c of g.candidates) console.log(`   ${nm(c[0])}  e${c[1]} p${c[2]}  beats ${c[3].length} of ${g.m}${c[4] ? "  shares key" : ""}${c[5] ? "  GAME CHANGER" : ""}`);
+    console.log(`\n[${g.job}] deck rows (name e/p): ${g.deck.map((r) => `${nm(r[0])} ${r[1]}/${r[2]}`).join("; ")}`);
+    console.log(`  ${g.total} cards with an edge to the commander; first ${g.candidates.length}:`);
+    for (const c of g.candidates) console.log(`   ${nm(c[0])}  e${c[1]} p${c[2]}${c[3] ? "  shares key" : ""}${c[4] ? "  GAME CHANGER" : ""}`);
   }
   process.exit(0);
 }
@@ -298,7 +294,7 @@ for (const [name, decks] of sets) {
   const r = await runSet(name, [...decks]);
   const f1 = r.violations.length === 0 && r.missing.length === 0;
   const f2 = r.f2.lift !== null && r.f2.lift >= F2_BAR;
-  console.log(`\n== ${name}: ${r.decks} decks run, ${r.skipped.length} skipped, ${r.shownRows} shown rows; job groups: ${r.claims.better} better, ${r.claims.fits} fits`);
+  console.log(`\n== ${name}: ${r.decks} decks run, ${r.skipped.length} skipped, ${r.shownRows} shown rows`);
   for (const s of r.skipped) console.log(`   skipped ${s}`);
   console.log(`F1 exactness      violations ${r.violations.length} (bar 0), missing ${r.missing.length} of ${r.expectedN} brute-force candidates over the ${r.sampleDecks}-deck sample (bar 0), extra ${r.extra.length}   ${f1 && r.extra.length === 0 ? "PASS" : "FAIL"}`);
   for (const v of [...r.violations, ...r.missing.map((m) => `missing ${m}`), ...r.extra.map((m) => `extra ${m}`)].slice(0, 20)) console.log(`   ${v}`);

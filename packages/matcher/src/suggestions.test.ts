@@ -25,88 +25,41 @@ function inputs(w: World): SuggestInputs {
 const names = (w: World, ps: readonly number[]): string[] => ps.map((p) => w.cards[p]!.name);
 const base = (extra: SuggestCard[]): SuggestCard[] => [card("Cmdr", []), ...extra];
 
-describe("fits better", () => {
-  test("more edges and fewer on-plan edges than a deck card is not listed against it", () => {
+describe("cards with an edge to the commander", () => {
+  test("an edged candidate is listed whatever the deck's counts (no dominance, no claim)", () => {
     const w: World = {
       cards: base([card("Deck Rock", ["ramp"]), card("Cand Rock", ["ramp"])]),
       cells: { "Deck Rock": [["a", "b"]], "Cand Rock": [["c", "d", "e"]] },
       deck: ["Deck Rock"], plan: ["a", "b"],
     };
-    // Cand: e 3, p 0. Deck: e 2, p 2. One count higher and one lower: nothing is claimed.
+    // Cand: e 3, p 0; Deck: e 2, p 2. Under the old dominance rule this was "nothing claimed"; now it is simply a card with an edge.
     const [g] = suggest(inputs(w));
     expect(g!.deck).toEqual([[1, 2, 2]]);
-    expect(g!.total).toBe(0);
-    expect(g!.candidates).toEqual([]);
-  });
-
-  test("a card equal on both counts is not listed (one must be strictly greater)", () => {
-    const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Cand Rock", ["ramp"])]), cells: { "Deck Rock": [["a", "b"]], "Cand Rock": [["c", "d"]] }, deck: ["Deck Rock"] };
-    expect(suggest(inputs(w))[0]!.total).toBe(0);
-  });
-
-  test("one count strictly greater and the other equal is listed, with the deck card it beats", () => {
-    const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Cand Rock", ["ramp"])]), cells: { "Deck Rock": [["a", "b"]], "Cand Rock": [["c", "d", "e"]] }, deck: ["Deck Rock"] };
-    const [g] = suggest(inputs(w));
     expect(g!.total).toBe(1);
-    expect(g!.candidates[0]).toEqual([2, 3, 0, [1], false, false]);
+    expect(g!.candidates).toEqual([[2, 3, 0, false, false]]);
+    expect(g).not.toHaveProperty("claim");
+    expect(g).not.toHaveProperty("m");
   });
 
-  test("a candidate with 0 edges is never listed, even against a deck card with 0 edges", () => {
+  test("a candidate with 0 edges is never listed", () => {
     const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Blank Rock", ["ramp"])]), cells: {}, deck: ["Deck Rock"] };
     const [g] = suggest(inputs(w));
     expect(g!.deck).toEqual([[1, 0, 0]]);
     expect(g!.total).toBe(0);
+    expect(g!.candidates).toEqual([]);
   });
 
-  test("a 0-edge deck card is never beaten: it is in no `beats`", () => {
+  test("a candidate is listed against a deck of 0-edge cards, and against a deck of stronger cards", () => {
     const w: World = {
-      cards: base([card("Sol Ring", ["ramp"]), card("Edged Deck", ["ramp"]), card("Cand", ["ramp"])]),
-      cells: { "Edged Deck": [["a"]], Cand: [["a", "b"]] }, deck: ["Sol Ring", "Edged Deck"],
+      cards: base([card("Sol Ring", ["ramp"]), card("Strong", ["ramp"]), card("Weak Cand", ["ramp"])]),
+      cells: { Strong: [["a", "b", "c", "d"]], "Weak Cand": [["a"]] }, deck: ["Sol Ring", "Strong"],
     };
-    const [g] = suggest(inputs(w));
-    expect(g!.claim).toBe("better");
-    expect(g!.deck.map((r) => r[0]).sort()).toEqual([1, 2]);
-    expect(g!.candidates[0]![3]).toEqual([2]);
+    expect(suggest(inputs(w))[0]!.candidates.map((c) => c[0])).toEqual([3]);
   });
 
-  test("a job whose deck cards all have 0 edges makes no claim: edged candidates are listed as `fits`, with no beats", () => {
-    const w: World = {
-      cards: base([card("Sol Ring", ["ramp"]), card("Signet", ["ramp"]), card("Weak", ["ramp"]), card("Strong", ["ramp"]), card("Blank", ["ramp"])]),
-      cells: { Weak: [["a"]], Strong: [["a", "b"]] }, deck: ["Sol Ring", "Signet"],
-    };
-    const [g] = suggest(inputs(w));
-    expect(g!.claim).toBe("fits");
-    expect(g!.deck).toEqual([[1, 0, 0], [2, 0, 0]]);
-    expect(g!.total).toBe(2);
-    expect(g!.candidates.map((c) => [c[0], c[3], c[4]])).toEqual([[4, [], false], [3, [], false]]);
-  });
-
-  test("a mixed job counts M as the edged deck cards only, and lists every deck row", () => {
-    const w: World = {
-      cards: base([card("Sol Ring", ["ramp"]), card("Edged", ["ramp"]), card("Cand", ["ramp"])]),
-      cells: { Edged: [["a"]], Cand: [["a", "b"]] }, deck: ["Sol Ring", "Edged"],
-    };
-    const [g] = suggest(inputs(w));
-    expect(g!.deck).toHaveLength(2);
-    expect(g!.m).toBe(1);
-    expect(g!.candidates[0]![3]).toHaveLength(1);
-  });
-
-  test("a `fits` candidate obeys the same filters and cap", () => {
-    const w: World = {
-      cards: base([card("Sol Ring", ["ramp"]), card("Unread", ["ramp"], { read: false }), card("Illegal", ["ramp"], { legal: false }), card("Ok", ["ramp"])]),
-      cells: { Unread: [["a"]], Illegal: [["a"]], Ok: [["a"]] }, deck: ["Sol Ring"],
-    };
-    expect(suggest(inputs(w))[0]!.candidates.map((c) => c[0])).toEqual([4]);
-  });
-
-  test("a candidate lists every deck card it beats, and only those", () => {
-    const w: World = {
-      cards: base([card("Weak", ["ramp"]), card("Strong", ["ramp"]), card("Cand", ["ramp"])]),
-      cells: { Weak: [["a"]], Strong: [["a", "b", "c", "d"]], Cand: [["a", "b"]] }, deck: ["Weak", "Strong"],
-    };
-    const c = suggest(inputs(w))[0]!.candidates[0]!;
-    expect(names(w, c[3])).toEqual(["Weak"]);
+  test("no candidate carries a `beats` list", () => {
+    const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Cand", ["ramp"])]), cells: { Cand: [["c"]] }, deck: ["Deck Rock"] };
+    expect(suggest(inputs(w))[0]!.candidates[0]).toHaveLength(5);
   });
 });
 
@@ -122,7 +75,7 @@ describe("who can be a candidate", () => {
   test("a card inside the identity is", () => expect(eligible({ identity: ["G"] }, ["G", "U"])).toBe(1));
   test("a Game Changer is kept and flagged", () => {
     const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Cand", ["ramp"], { gameChanger: true })]), cells: { Cand: [["x"]] }, deck: ["Deck Rock"] };
-    expect(suggest(inputs(w))[0]!.candidates[0]![5]).toBe(true);
+    expect(suggest(inputs(w))[0]!.candidates[0]![4]).toBe(true);
   });
   test("a card already in the deck, or a commander, is not", () => {
     const w: World = { cards: base([card("A", ["ramp"]), card("B", ["ramp"]), card("Cmdr2", ["ramp"])]), cells: { A: [["x"]], B: [["x", "y"]], Cmdr2: [["x", "y", "z"]] }, deck: ["A", "B"], commanders: ["Cmdr", "Cmdr2"] };
@@ -161,7 +114,7 @@ describe("jobs", () => {
     expect(groups[0]!.deck.map((r) => r[0])).toEqual([1]);
     expect(groups[0]!.candidates.map((c) => c[0])).toEqual([5]);
     expect(groups[1]!.deck.map((r) => r[0])).toEqual([2]);
-    expect(groups[1]!.candidates.map((c) => c[0])).toEqual([4]);
+    expect(groups[1]!.candidates.map((c) => c[0])).toEqual([4, 3]);
   });
 
   test("the grouping is commander-roles' own (jobsOfCard)", () => {
@@ -205,6 +158,18 @@ describe("order", () => {
   test("a key shared on ANY leaf counts, not only the first", () => {
     const w = mk([["d"]], { Plain: ["xx", "yy"], Multi: ["xxxxxxxx", "yyyyyyyy"] }, [], { Deck: ["consistency:cardSelection:k"], Multi: ["consistency:draw:z", "consistency:cardSelection:k"], Plain: ["consistency:draw:z"] });
     expect(listed(w)).toEqual(["Multi", "Plain"]);
+  });
+
+  test("shares a key with ANY deck card of the job, not only one it beats", () => {
+    const w: World = {
+      cards: base([card("Deck A", ["ramp"]), card("Deck B", ["ramp"]), card("Plain", ["ramp"]), card("Keyed", ["ramp"])]),
+      cells: { "Deck A": [["a"]], "Deck B": [["a", "b", "c", "d", "e"]], Plain: [["xx", "yy"]], Keyed: [["xxxxxxxx", "yyyyyyyy"]] }, deck: ["Deck A", "Deck B"],
+      keys: { "Deck B": "k9", Keyed: "k9", Plain: "k2" },
+    };
+    // Keyed (2 edges) cannot beat Deck B (5 edges), but shares its key: it still comes first.
+    const g = suggestAll(inputs(w))[0]!;
+    expect(names(w, g.candidates.map((c) => c[0]))).toEqual(["Keyed", "Plain"]);
+    expect(g.candidates.map((c) => c[3])).toEqual([true, false]);
   });
 
   test("with no key the tie-break decides: specificity, then name-index position", () => {

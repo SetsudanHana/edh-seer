@@ -2,45 +2,40 @@ import { describe, expect, test } from "vitest";
 import type { SuggestGroup } from "@edh-seer/matcher/suggestions";
 import { completeness, exactnessViolations, lift, plantResult, seededSample, type F1Context, type Truth } from "./suggestions-falsifier-core.js";
 
-const truths: Record<number, Truth> = { 1: { e: 2, p: 1, tags: ["a", "b"] }, 2: { e: 3, p: 1, tags: ["a", "b", "c"] }, 3: { e: 1, p: 0, tags: ["z"] } };
+const truths: Record<number, Truth> = { 1: { e: 2, p: 1, tags: ["a", "b"] }, 2: { e: 3, p: 1, tags: ["a", "b", "c"] }, 3: { e: 1, p: 0, tags: ["z"] }, 4: { e: 5, p: 0, tags: ["q"] } };
 const ctx = (over: Partial<F1Context> = {}): F1Context => ({
   truth: (p) => truths[p]!, deck: new Set([1]), commanders: new Set(), eligible: () => true, jobsOf: () => ["ramp"], specificity: () => 0.5, ...over,
 });
-const good: SuggestGroup = { job: "ramp", claim: "better", m: 1, deck: [[1, 2, 1]], total: 1, candidates: [[2, 3, 1, [1], false, false]] };
+const good: SuggestGroup = { job: "ramp", deck: [[1, 2, 1]], total: 1, candidates: [[2, 3, 1, false, false]] };
 
 describe("F1", () => {
   test("a correct group has no violation", () => expect(exactnessViolations([good], ctx())).toEqual([]));
-  test("a wrong shown count is caught", () => expect(exactnessViolations([{ ...good, candidates: [[2, 4, 1, [1], false, false]] }], ctx()).length).toBeGreaterThan(0));
-  test("a candidate that does not beat what it lists is caught", () => {
-    const g: SuggestGroup = { job: "ramp", claim: "better", m: 1, deck: [[1, 2, 1]], total: 1, candidates: [[3, 1, 0, [1], false, false]] };
-    expect(exactnessViolations([g], ctx()).join("\n")).toContain("does not beat");
+  test("a candidate with fewer edges than a deck card is still fine (no comparison)", () => {
+    const g: SuggestGroup = { job: "ramp", deck: [[1, 2, 1]], total: 1, candidates: [[3, 1, 0, false, false]] };
+    expect(exactnessViolations([g], ctx())).toEqual([]);
+  });
+  test("a wrong shown count is caught", () => expect(exactnessViolations([{ ...good, candidates: [[2, 4, 1, false, false]] }], ctx()).length).toBeGreaterThan(0));
+  test("a candidate with no edge is caught", () => {
+    const t: Record<number, Truth> = { ...truths, 6: { e: 0, p: 0, tags: [] } };
+    const g: SuggestGroup = { ...good, candidates: [[6, 0, 0, false, false]] };
+    expect(exactnessViolations([g], ctx({ truth: (p) => t[p]! })).join()).toContain("has no edge");
   });
   test("an ineligible candidate is caught", () => expect(exactnessViolations([good], ctx({ eligible: () => false })).join()).toContain("not identity-legal"));
+  test("a candidate of another job is caught", () => expect(exactnessViolations([good], ctx({ jobsOf: (p) => (p === 2 ? ["interaction" as const] : ["ramp" as const]) })).join()).toContain("has not this job"));
   test("a candidate order that breaks p is caught", () => {
-    const t: Record<number, Truth> = { ...truths, 4: { e: 5, p: 0, tags: ["q"] } };
-    const g: SuggestGroup = { job: "ramp", claim: "better", m: 1, deck: [[1, 2, 1]], total: 2, candidates: [[4, 5, 0, [1], false, false], [2, 3, 1, [1], false, false]] };
-    expect(exactnessViolations([g], ctx({ truth: (p) => t[p]! })).join()).toContain("breaks the order at p");
-  });
-  test("a 0-edge deck card in `beats` is caught", () => {
-    const t: Record<number, Truth> = { ...truths, 5: { e: 0, p: 0, tags: [] } };
-    const g: SuggestGroup = { job: "ramp", claim: "better", m: 1, deck: [[1, 2, 1], [5, 0, 0]], total: 1, candidates: [[2, 3, 1, [1, 5], false, false]] };
-    expect(exactnessViolations([g], ctx({ truth: (p) => t[p]!, deck: new Set([1, 5]) })).join()).toContain("0 edges");
-  });
-  test("a fits group of edged candidates with no beats is clean; a wrong claim is caught", () => {
-    const t: Record<number, Truth> = { ...truths, 5: { e: 0, p: 0, tags: [] } };
-    const c = ctx({ truth: (p) => t[p]!, deck: new Set([5]) });
-    const fits: SuggestGroup = { job: "ramp", claim: "fits", m: 0, deck: [[5, 0, 0]], total: 1, candidates: [[2, 3, 1, [], false, false]] };
-    expect(exactnessViolations([fits], c)).toEqual([]);
-    expect(exactnessViolations([{ ...fits, claim: "better" }], c).join()).toContain("claim better");
+    const g: SuggestGroup = { job: "ramp", deck: [[1, 2, 1]], total: 2, candidates: [[4, 5, 0, false, false], [2, 3, 1, false, false]] };
+    expect(exactnessViolations([g], ctx()).join()).toContain("breaks the order at p");
   });
   test("a dropped deck row is caught", () => {
-    const g: SuggestGroup = { job: "ramp", claim: "better", m: 1, deck: [[1, 2, 1]], total: 1, candidates: [[2, 3, 1, [1], false, false]] };
-    expect(exactnessViolations([g], ctx({ deck: new Set([1, 3]), jobsOf: () => ["ramp"] })).join()).toContain("deck card 3 of this job is not a deck row");
+    expect(exactnessViolations([good], ctx({ deck: new Set([1, 3]) })).join()).toContain("deck card 3 of this job is not a deck row");
   });
-  test("a short beats list is caught", () => {
-    const t: Record<number, Truth> = { ...truths, 4: { e: 1, p: 0, tags: ["w"] } };
-    const g: SuggestGroup = { job: "ramp", claim: "better", m: 2, deck: [[1, 2, 1], [4, 1, 0]], total: 1, candidates: [[2, 3, 1, [1], false, false]] };
-    expect(exactnessViolations([g], ctx({ truth: (p) => t[p]!, deck: new Set([1, 4]) })).join()).toContain("beats 4 but does not list it");
+  test("an extra deck row is caught", () => {
+    const g: SuggestGroup = { ...good, deck: [[1, 2, 1], [3, 1, 0]] };
+    expect(exactnessViolations([g], ctx()).join()).toContain("deck row 3 is not a deck card of this job");
+  });
+  test("a wrong sharesKey against the deck's cards is caught", () => {
+    expect(exactnessViolations([good], ctx(), () => true).join()).toBe("");
+    expect(exactnessViolations([good], ctx(), () => false).join()).toContain("sharesKey false is wrong");
   });
   test("completeness names the missing and the extra", () => {
     const r = completeness(new Map([["ramp" as const, new Set([2, 9])]]), [good]);

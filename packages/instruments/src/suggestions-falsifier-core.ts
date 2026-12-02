@@ -47,28 +47,25 @@ export interface F1Context {
 }
 
 const tied = (pos: number, t: Truth, ctx: F1Context) => ({ pos, edges: t.e, spec: t.tags.reduce((m, x) => Math.max(m, ctx.specificity(x)), 0) });
-/** F1, EXACTNESS: every violation of the rule among the SHOWN rows (deck rows and the first-5 candidates of every group). Empty is a pass. `sharesKeyOk` says whether a listed
- *  `sharesKey` is right (the caller owns the keys); `null` skips that check. */
-export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Context, sharesKeyOk: ((job: GroupId, pos: number, beats: readonly number[], shown: boolean) => boolean) | null = null): string[] {
+/** F1, EXACTNESS: every violation of the rule among the SHOWN rows (deck rows and the first-5 candidates of every group). Empty is a pass.
+ *  The rule is "cards with an edge to the commander": a deck row set exactly equal to the deck's cards of the job; candidates that are eligible, of the job, not in the deck and have e >= 1
+ *  by brute force; the shown counts equal to the recomputed ones; the order non-increasing in (p, e), then the key, then the tie-break. `sharesKeyOk` says whether a listed `sharesKey` is
+ *  right given the deck's cards of the job (the caller owns the keys); `null` skips that check. */
+export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Context, sharesKeyOk: ((job: GroupId, pos: number, deckOfJob: readonly number[], shown: boolean) => boolean) | null = null): string[] {
   const out: string[] = [];
   for (const g of groups) {
     const at = `${g.job}`;
-    for (const [pos, e, p] of g.deck) {
-      const t = ctx.truth(pos);
-      if (e !== t.e || p !== t.p) out.push(`${at}: deck row ${pos} shows e/p ${e}/${p}, recomputed ${t.e}/${t.p}`);
-      if (p > e) out.push(`${at}: deck row ${pos} has p ${p} > e ${e}`);
-      if (!ctx.deck.has(pos)) out.push(`${at}: deck row ${pos} is not in the deck`);
-      if (!ctx.jobsOf(pos).includes(g.job)) out.push(`${at}: deck row ${pos} has not this job`);
-    }
     // THE DECK ROWS ARE EXACTLY THE DECK'S CARDS OF THE JOB: a dropped or an extra row is a violation.
     const wantDeck = [...ctx.deck].filter((pos) => ctx.jobsOf(pos).includes(g.job));
     const haveDeck = new Set(g.deck.map((r) => r[0]));
     for (const pos of wantDeck) if (!haveDeck.has(pos)) out.push(`${at}: deck card ${pos} of this job is not a deck row`);
     for (const pos of haveDeck) if (!wantDeck.includes(pos)) out.push(`${at}: deck row ${pos} is not a deck card of this job`);
     if (g.deck.length !== haveDeck.size) out.push(`${at}: a deck row is listed twice`);
-    const edgedDeck = g.deck.filter(([pos]) => ctx.truth(pos).e >= 1).length;
-    if (g.m !== edgedDeck) out.push(`${at}: M ${g.m}, recomputed ${edgedDeck} deck cards with an edge`);
-    if (g.claim !== (edgedDeck > 0 ? "better" : "fits")) out.push(`${at}: claim ${g.claim} with ${edgedDeck} edged deck cards`);
+    for (const [pos, e, p] of g.deck) {
+      const t = ctx.truth(pos);
+      if (e !== t.e || p !== t.p) out.push(`${at}: deck row ${pos} shows e/p ${e}/${p}, recomputed ${t.e}/${t.p}`);
+      if (p > e) out.push(`${at}: deck row ${pos} has p ${p} > e ${e}`);
+    }
     if (g.candidates.length > SUGGEST_CAP) out.push(`${at}: ${g.candidates.length} candidates shown, cap ${SUGGEST_CAP}`);
     if (g.total < g.candidates.length) out.push(`${at}: total ${g.total} below the ${g.candidates.length} shown`);
     const orderOf = (rows: readonly { 0: number }[], what: string, sharesAt?: (i: number) => boolean): void => {
@@ -82,37 +79,25 @@ export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Cont
       }
     };
     orderOf(g.deck, "deck row");
-    orderOf(g.candidates, "candidate", (i) => g.candidates[i]![4]);
-    for (const [pos, e, p, beats, shares] of g.candidates) {
+    orderOf(g.candidates, "candidate", (i) => g.candidates[i]![3]);
+    const seen = new Set<number>();
+    for (const [pos, e, p, shares] of g.candidates) {
       const t = ctx.truth(pos);
+      if (seen.has(pos)) out.push(`${at}: candidate ${pos} is listed twice`);
+      seen.add(pos);
       if (e !== t.e || p !== t.p) out.push(`${at}: candidate ${pos} shows e/p ${e}/${p}, recomputed ${t.e}/${t.p}`);
       if (p > e) out.push(`${at}: candidate ${pos} has p ${p} > e ${e}`);
       if (t.e < 1) out.push(`${at}: candidate ${pos} has no edge`);
       if (ctx.deck.has(pos) || ctx.commanders.has(pos)) out.push(`${at}: candidate ${pos} is in the deck`);
       if (!ctx.eligible(pos)) out.push(`${at}: candidate ${pos} is not identity-legal, read and commander-legal`);
       if (!ctx.jobsOf(pos).includes(g.job)) out.push(`${at}: candidate ${pos} has not this job`);
-      if (g.claim === "better" && beats.length === 0) out.push(`${at}: candidate ${pos} beats nothing`);
-      if (g.claim === "fits" && (beats.length > 0 || shares)) out.push(`${at}: candidate ${pos} in a fits group carries beats or a key`);
-      // BEATS ARE EXACTLY THE EDGED DECK CARDS OF THE JOB THIS CANDIDATE BEATS, by brute-force e/p: a short list is as wrong as a long one.
-      const wantBeats = g.claim === "fits" ? [] : wantDeck.filter((y) => { const ty = ctx.truth(y); return ty.e >= 1 && t.e >= ty.e && t.p >= ty.p && (t.e > ty.e || t.p > ty.p); });
-      const haveBeats = new Set(beats);
-      for (const y of wantBeats) if (!haveBeats.has(y)) out.push(`${at}: candidate ${pos} beats ${y} but does not list it`);
-      for (const y of haveBeats) if (!wantBeats.includes(y)) out.push(`${at}: candidate ${pos} lists ${y}, which it does not beat`);
-      if (beats.length !== haveBeats.size) out.push(`${at}: candidate ${pos} lists a beaten card twice`);
-      for (const y of beats) {
-        const ty = ctx.truth(y);
-        if (ty.e < 1) out.push(`${at}: candidate ${pos} beats ${y}, which has 0 edges`);
-        if (!ctx.deck.has(y)) out.push(`${at}: candidate ${pos} beats ${y}, not in the deck`);
-        else if (!ctx.jobsOf(y).includes(g.job)) out.push(`${at}: candidate ${pos} beats ${y}, which has not this job`);
-        else if (!(t.e >= ty.e && t.p >= ty.p && (t.e > ty.e || t.p > ty.p))) out.push(`${at}: candidate ${pos} (${t.e}/${t.p}) does not beat ${y} (${ty.e}/${ty.p})`);
-      }
-      if (sharesKeyOk && !sharesKeyOk(g.job, pos, beats, shares)) out.push(`${at}: candidate ${pos} sharesKey ${shares} is wrong`);
+      if (sharesKeyOk && !sharesKeyOk(g.job, pos, wantDeck, shares)) out.push(`${at}: candidate ${pos} sharesKey ${shares} is wrong`);
     }
   }
   return out;
 }
 
-/** F1, COMPLETENESS: the cards that satisfy the rule per brute force (`expected`, by job) against the uncapped list. Returns the missing and the extra, as strings. */
+/** F1, COMPLETENESS: the cards that satisfy the rule per brute force (every eligible edged same-job card outside the deck) (`expected`, by job) against the uncapped list. Returns the missing and the extra, as strings. */
 export function completeness(expected: ReadonlyMap<GroupId, ReadonlySet<number>>, all: readonly SuggestGroup[]): { missing: string[]; extra: string[] } {
   const missing: string[] = [], extra: string[] = [];
   const listed = new Map(all.map((g) => [g.job, new Set(g.candidates.map((c) => c[0]))] as const));
