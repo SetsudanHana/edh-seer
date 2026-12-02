@@ -5,7 +5,9 @@ import type { CardTagsLookup } from "./deck-cards.js";
 import type { AnalysisSources } from "./orchestrate.js";
 import { normalizeName } from "@edh-seer/data/names";
 import { shardOf } from "./bin/build-static-core.js";
-import { cardPagePlan, tagSummary } from "./on-plan.js";
+import { cardPagePlan, commanderPlan, tagSummary } from "./on-plan.js";
+import { tagName } from "@edh-seer/engine/theme-names";
+import { commanderRoles, kindsOfFile, planWords, type CommanderRolesWire, type KindKey, type KindsFile } from "./commander-roles.js";
 import { commandersOf, tableOf, type CommanderTable, type CommandersWire } from "./card-commanders.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
 import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
@@ -362,6 +364,33 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     if (!rec || rec.banned) return null;
     return readCardCells(rec.mxc, pos, index[pos]!.identity, deck.identity, deck.positions, vocab.pairTags);
   }
+
+  /** THE COMMANDER PAGE'S ROLE GROUPS AND STRATEGY GROUP (#1913) FOR THE DECK ASKED, a pair (`?with=`) or a chosen colour: `commanderRoles` over the deck's union identity, the
+   *  commanders' `mx`, the name index's roles, the interaction kinds file and the commanders' `planTags` (the union plan). The bare commander is the build's `rg` on its record
+   *  and is computed by the same function. `null` for every ask `deckOf` refuses, for an artifact without the matrix or the kinds file, and for a commander with no `planTags`:
+   *  no block then, never an empty one. */
+  async commanderRoles(commanderSlugs: readonly string[], colour?: string): Promise<CommanderRolesWire | null> {
+    if (!(await this.hasMatrix())) return null;
+    const [index, vocab, body, kinds] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary(), this.nameIndexBody(), this.interactionKinds()]);
+    const deck = await this.deckOf(commanderSlugs, colour);
+    if (!deck || !kinds || deck.plans.some((p) => p === undefined)) return null;
+    const plan = commanderPlan(deck.plans as string[][]);
+    const tagCells = (body as { pairTagCells?: number[] }).pairTagCells ?? [];
+    return commanderRoles(deck.positions.map((pos, i) => ({ pos, mx: deck.mx[i] })), deck.identity, { index, kinds, tags: vocab.pairTags, tagCells },
+      (codes) => tagSummary(codes.map((c) => vocab.pairTags[c]!), plan).onPlan, planWords(deck.plans as string[][], (t) => tagName(t as never)));
+  }
+
+  /** The cards that carry an interaction kind (`interaction-kinds.json`), by position; `null` where the artifact has no such file. */
+  private async interactionKinds(): Promise<Map<number, KindKey[]> | null> {
+    const p = (this.kindsPromise ??= (async () => {
+      const res = await this.fetchCached("/interaction-kinds.json");
+      return res.ok ? kindsOfFile(await res.json() as KindsFile) : null;
+    })());
+    // A MISS IS NOT REMEMBERED: a transient failure must not pin "no block" for the session.
+    void p.then((k) => { if (k === null && this.kindsPromise === p) this.kindsPromise = undefined; }, () => { if (this.kindsPromise === p) this.kindsPromise = undefined; });
+    return p;
+  }
+  private kindsPromise: Promise<Map<number, KindKey[]> | null> | undefined;
 
   /** ON-PLAN EDGES FOR A CARD PAGE IN A COMMANDER CONTEXT (#1910): for each card the page lists, how many of the tags joining it to this card are on the commander's plan
    *  (`on-plan.ts`; the plan is the commander's `planTags`, and `?with=` adds the partner's). Read from this card's own `pi`, so the count is of the same tags the page's

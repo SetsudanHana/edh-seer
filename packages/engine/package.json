@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./hypergeometric": "./src/hypergeometric.ts",
     "./is-land": "./src/is-land.ts",
-    "./percent": "./src/percent.ts"
+    "./percent": "./src/percent.ts",
+    "./theme-names": "./src/theme-names.ts"
   },
   "scripts": {
     "test": "vitest run",

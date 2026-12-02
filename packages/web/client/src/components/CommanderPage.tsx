@@ -5,7 +5,8 @@ import { identityKeyOf, unmetDemands } from "@edh-seer/matcher/partners-core";
 import { THEMES_SHOWN, themeShareLabel } from "@edh-seer/matcher/theme-share";
 import { identityLabel } from "../lib/color-identity.js";
 import { eventKeyClause } from "../lib/demand-sentence.js";
-import { loadCardPage, type CardPageData, type PartnerRow } from "../lib/partners.js";
+import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
+import { loadCardPage, loadCommanderRoles, type CardPageData, type PartnerRow } from "../lib/partners.js";
 import { CardArt } from "./CardArt.js";
 import { CardShell } from "./CardShell.js";
 import { ManaSymbols } from "./ManaSymbols.js";
@@ -13,6 +14,7 @@ import { EngineReading } from "./EngineReading.js";
 import { NotFound } from "./NotFound.js";
 import { PageMap } from "./PageMap.js";
 import { PartnerList } from "./PartnerList.js";
+import { CommanderRoles } from "./CommanderRoles.js";
 import { SimilarCards } from "./SimilarCards.js";
 
 type Ranked = { partners: PartnerRow[]; pool: Record<string, number>; rarity: Record<string, number> };
@@ -43,6 +45,26 @@ const merge = (halves: Ranked[]): Ranked => {
   }
   return { partners: [...bySlug.values()].sort((a, b) => b.score - a.score), pool, rarity };
 };
+
+/** THE ROLE GROUPS FOR THE DECK ON SCREEN (#1913). The bare commander prints its record's `rg` (the build's, the same function the browser calls). A pair or a chosen colour is asked of
+ *  the lookup, which refuses what the page does not offer with null: no block then, never an empty one. While a pair's record loads, nothing is shown rather than the lone commander's. */
+function RolesSection({ rg, slugs, colour, identity, waiting, ask }: {
+  rg: CommanderRolesWire | undefined; slugs: string[]; colour: string | undefined; identity: readonly string[]; waiting: boolean;
+  ask: (slugs: string[], colour?: string) => Promise<CommanderRolesWire | null>;
+}) {
+  // A pair or a chosen colour is the browser's; so is a commander whose record has no `rg` (a client navigation from the card page reuses its record, which has none): its own groups are asked of the lookup.
+  const dynamic = slugs.length > 1 || colour !== undefined || rg === undefined;
+  const key = `${slugs.join("|")}#${colour ?? ""}`;
+  const [got, setGot] = useState<{ key: string; wire: CommanderRolesWire | null } | undefined>(undefined);
+  useEffect(() => {
+    if (!dynamic || waiting) return;
+    let live = true;
+    void ask(slugs, colour).catch(() => null).then((wire) => { if (live) setGot({ key, wire }); });
+    return () => { live = false; };
+  }, [key, dynamic, waiting]);
+  const wire = waiting ? undefined : dynamic ? (got?.key === key ? got.wire : undefined) : rg;
+  return wire ? <CommanderRoles rg={wire} identity={identity} commanders={slugs.length} /> : null;
+}
 
 /** The identity as a mana-cost string, WUBRG, deduplicated. Empty for colourless, which has no pip
  *  of its own to draw -- the word "Colourless" is the whole answer there. */
@@ -90,7 +112,7 @@ function ThemeList({ themes, corpus }: { themes: { name: string; n: number | nul
  *  shared and the back button undoes a pick. The owner's Ninth Doctor deck kept Clara Oswald as the
  *  companion and three thirty-card colour packs beside a sixty-eight card Izzet core; that deck is
  *  `?with=clara-oswald&color=U`. */
-export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardPageData | null> }) {
+export function CommanderPage({ load, loadRoles }: { load?: (slug: string) => Promise<CardPageData | null>; loadRoles?: (slugs: string[], colour?: string) => Promise<CommanderRolesWire | null> }) {
   // THE PAGE AND ITS SLUG CHANGE TOGETHER (owner report 2026-10-03). The route's slug moved a render
   // before the card it names had loaded, so the map drew the new slug with the old card's name and
   // art -- Sol Ring's middle node read "Pollywog Prodigy", beside the real Pollywog Prodigy on the
@@ -101,6 +123,7 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
   const withSlug = params.get("with") ?? undefined;
   const colorParam = params.get("color") ?? undefined;
   const loader = load ?? ((s: string) => loadCardPage(s, "/static"));
+  const askRoles = loadRoles ?? ((slugs: string[], colour?: string) => loadCommanderRoles(slugs, colour, "/static"));
   const [got, setGot] = useState<{ slug: string; page: CardPageData | null } | undefined>(undefined);
   const page = got?.page;
   const slug = got?.slug ?? route;
@@ -339,6 +362,10 @@ export function CommanderPage({ load }: { load?: (slug: string) => Promise<CardP
             ? "No pairings yet: we couldn't read this card's text, so there is nothing to rank them by."
             : "No standout pairings in these colours. Whatever this commander helps, hundreds of other cards help just as well, or none of the possible pairings held up."}
         />
+        {!unread && <RolesSection
+          rg={page.rg} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} ask={askRoles}
+          waiting={licensed && !!withSlug && pair === null}
+        />}
         <SimilarCards items={page.commanderSimilar ?? []} seed={page.name} note="Only cards within this commander's color identity are listed." />
 
     </CardShell>

@@ -186,6 +186,15 @@ describe("the ceilings each have a failing case", () => {
     expect(m.withMx.raw).toBe(m.without.raw);
   });
 
+  test("a commander's role groups `rg` (#1913) are counted in the added bytes, and reported alone", () => {
+    const shard = { a: { rg: { g: [{ id: "ramp", total: 40, n: 1, rows: [["Sol Ring", "sol-ring", 3]] }], s: { n: 0, r: [] } } } };
+    const m = measureShards([["0000", shard as never]]);
+    expect(m.without.raw).toBe(Buffer.byteLength("{\"a\":{}}"));
+    expect(m.withRoles.raw).toBe(Buffer.byteLength(JSON.stringify(shard)));
+    expect(m.all.raw).toBe(m.withRoles.raw);
+    expect(m.withBlocks.raw).toBe(m.without.raw);
+  });
+
   test("a padded shard trips the parse check: 3 x the median over 50 ms", () => {
     const padded = JSON.stringify({ a: { mx: Array.from({ length: 6_000_000 }, (_, i) => i) } });
     const median = parseMedianMs(padded, 3);

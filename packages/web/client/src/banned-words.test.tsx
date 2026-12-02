@@ -133,6 +133,14 @@ const RICH = (extra = ""): CardPageData => record({
   rarity: { [EV]: 2879 }, pool: { [EV]: 1909 }, commanderRarity: { [EV]: 2879 }, commanderPool: { [EV]: 800 },
   // BLOCKS 2 AND 3 (#1910): a commander list cut at 20 of 143 and rows with edge counts, so every sentence of both blocks is counted.
   cmd: { n: 143, r: [["Cmdr One", "cmdr-one", 5], ["Cmdr Two", "cmdr-two", 4]] }, more: 7,
+  // THE COMMANDER PAGE'S ROLE GROUPS (#1913): a cut group, a group with no edged card, a kind group and the strategy group, so every sentence of the block is counted.
+  rg: { g: [
+    { id: "consistency", total: 812, n: 0, rows: [] },
+    { id: "ramp", total: 204, n: 143, rows: [["Role Card One", "role-card-one", 5], ["Role Card Two", "role-card-two", 1]] },
+    { id: "interaction", total: 1500, n: 1, rows: [["Role Card Three", "role-card-three", 3]] },
+    { id: "theft", total: null, n: 1, rows: [["Role Card Four", "role-card-four", 2]] },
+    { id: "boardWipes", total: 60, n: 0, rows: [] },
+  ], s: { n: 12, r: [["Role Card One", "role-card-one", 5, 3]] }, plan: ["Cost reducers", "Goblin ETBs"] },
 } as Partial<CardPageData>, extra);
 /** BLOCK 1, "OUR READ OF THE CARD" (#1864): a card read with a model and blocked, a card not read yet, and a commander-banned card's page-only record. */
 const MODEL_READ = { state: "model-read", clausesRead: 4, clausesTotal: 5, blocker: { kind: "action", phrase: "put a loyalty counter on ~" } } as const;
@@ -509,7 +517,7 @@ export function edgeClaims(text: string): string[] {
 }
 /** The numbers a page's own data holds as edges: a matrix cell's count and a `pi` tag list's. Anything else before "edges" is a candidate count. */
 const edgeNumbers = (c: CardPageData): Set<string> => new Set([
-  ...(c.cmd?.r ?? []).map((r) => String(r[2])), ...c.partners.flatMap((p) => (p.edges === undefined ? [] : [String(p.edges)])),
+  ...(c.cmd?.r ?? []).map((r) => String(r[2])), ...(c.rg?.g ?? []).flatMap((g) => g.rows.map((r) => String(r[2]))), ...(c.rg?.s.r ?? []).map((r) => String(r[2])), ...c.partners.flatMap((p) => (p.edges === undefined ? [] : [String(p.edges)])),
 ]);
 const CANDIDATE_COUNTS = (c: CardPageData): string[] => [
   ...Object.values(c.pool ?? {}), ...Object.values(c.rarity ?? {}), ...Object.values(c.commanderPool ?? {}), ...Object.values(c.commanderRarity ?? {}),
@@ -522,9 +530,10 @@ export function edgeProblems(text: string, card: CardPageData): string[] {
 }
 
 test("every card surface prints 'edges' only after a number the page's own cells or tag lists hold", async () => {
-  for (const s of ["card-page-rich", "card-page-ui"]) {
+  for (const s of ["card-page-rich", "card-page-ui", "commander-page-rich", "commander-page-ui"]) {
     const r = await SURFACES[s]!();
     expect(edgeClaims(r.text).length, `${s} prints counts`).toBeGreaterThan(0);
+    if (s.startsWith("commander")) expect(r.text, `${s} prints the role groups (#1913)`).toContain("Role Card One");
     expect(edgeProblems(r.text, RICH()), s).toEqual([]);
   }
 });

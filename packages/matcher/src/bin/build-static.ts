@@ -36,6 +36,9 @@ import { buildPartnerArtifactInWorkers } from "../partners-parallel.js";
 import { defaultWorkers } from "@edh-seer/data/parallel";
 import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matrix-store.js";
 import { commandersOf, tableOf } from "../card-commanders.js";
+import { tagName } from "@edh-seer/engine/theme-names";
+import { commanderRoles, hasRoleGroups, kindsFile, kindsOfRecords, planWords } from "../commander-roles.js";
+import { commanderPlan, tagSummary } from "../on-plan.js";
 import { matrixRowsInWorkers } from "../matrix-parallel.js";
 import { MAX_ADDED_GZIP_BYTES, buildRatio, checkAddedBytes, checkBuildTime, checkParse, gzip6, measureShards, parseMedianMs } from "../matrix-ceilings.js";
 
@@ -343,6 +346,30 @@ const matrixRows = workers <= 1
 if (matrixRows.length !== matrixScoped.commanders.length) throw new Error(`matrix: ${matrixRows.length} rows for ${matrixScoped.commanders.length} commanders`);
 const matrix = assembleMatrix(matrixRows, partners.pairTagNames);
 const attached = attachMatrix(matrix, partners.index, (e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]);
+// THE COMMANDER PAGE'S ROLE GROUPS (#1913): per commander, `commanderRoles` over its own `mx` at its own identity, with the cards' roles from the name index (`r`), the interaction kinds from the
+// records the similar pass wrote them on, and the commander's `planTags`. A pair or a chosen colour is computed by the browser from the same function and `interaction-kinds.json`.
+const kindsByPos = kindsOfRecords(partners.index.map((e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]));
+const kindsFileText = JSON.stringify(kindsFile(kindsByPos));
+let rgRecords = 0;
+const groupCoverage: Record<string, number> = {};
+const rgDropped: Record<string, number> = {};
+partners.index.forEach((e, pos) => {
+  const rec = e.commander ? partners.shards.get(partnerShardOf(e.slug))?.[e.slug] : undefined;
+  if (!rec) return;
+  // A COMMANDER WITH NO MATRIX ROW, NO PLAN LIST OR NO READ ABILITIES GETS NO `rg` (an unread commander's groups would be a block of empty claims): counted, and the page shows no block.
+  if (!hasRoleGroups(rec)) {
+    const why = rec.mx === undefined ? "no matrix row" : (rec.abilities?.length ?? 0) === 0 ? "unread" : "no plan list";
+    rgDropped[why] = (rgDropped[why] ?? 0) + 1;
+    return;
+  }
+  const plan = commanderPlan([rec.planTags!]);
+  rec.rg = commanderRoles([{ pos, mx: rec.mx }], e.identity, { index: partners.index, kinds: kindsByPos, tags: matrix.tags, tagCells: matrix.tagCells },
+    (codes) => tagSummary(codes.map((c) => matrix.tags[c]!), plan).onPlan, planWords([rec.planTags!], (t) => tagName(t as never)));
+  rgRecords++;
+  for (const g of rec.rg.g) if (g.n > 0) groupCoverage[g.id] = (groupCoverage[g.id] ?? 0) + 1;
+  if (rec.rg.s.n > 0) groupCoverage.strategy = (groupCoverage.strategy ?? 0) + 1;
+});
+console.log(`role groups (#1913): rg on ${rgRecords} commander records; commanders with at least one edged row per group: ${JSON.stringify(groupCoverage)}; cards with a kind: ${kindsByPos.size}; commanders dropped (no rg): ${JSON.stringify(rgDropped)}`);
 // BLOCKS 2 AND 3 (#1910), MEASURED ON THIS BUILD: block 2's coverage (cards with at least one commander row) and the distribution of N, read the way the edge and the browser read it.
 const commanderTable = tableOf(partners.index, matrix.tagCells);
 {
@@ -438,6 +465,8 @@ writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
 // with" from the shard's own `mxc` before it strips it, so no shard carries block-2 bytes. The same rows the name index holds; written once, 3,791 commanders.
 const commanderTableText = JSON.stringify(commanderTable);
 writeFileSync(join(stagingDir, "commanders.json"), commanderTableText);
+// THE INTERACTION KINDS BY POSITION (#1913): sparse, read by the browser for a pair's role groups. Derived from the page records, which are hashed, so it is not hashed on its own.
+writeFileSync(join(stagingDir, "interaction-kinds.json"), kindsFileText);
 {
   // THE CEILINGS (#1903). The name index's share: its own gzip with and without the new table and the appended tags.
   const { pairTagCells: _cells, ...rest } = nameIndex;
@@ -450,13 +479,16 @@ writeFileSync(join(stagingDir, "commanders.json"), commanderTableText);
   const planGz = shardBytes.withPlanTags.gzip - shardBytes.without.gzip;
   const blocksGz = shardBytes.withBlocks.gzip - shardBytes.without.gzip;
   const tableGz = gzip6(commanderTableText);
-  const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore) + tableGz;
+  const rolesGz = shardBytes.withRoles.gzip - shardBytes.without.gzip;
+  const kindsGz = gzip6(kindsFileText);
+  const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore) + tableGz + kindsGz;
   const parse = parseMedianMs(shardBytes.largest.text);
   const pad = (n: number): string => n.toLocaleString("en-US");
   console.log(`matrix bytes, partner shards, gzip-6: ${pad(shardBytes.without.gzip)} without -> ${pad(shardBytes.all.gzip)} with (mx alone +${pad(mxGz)}, mxc alone +${pad(mxcGz)}); raw ${pad(shardBytes.without.raw)} -> ${pad(shardBytes.all.raw)}`
     + ` (mx alone +${pad(shardBytes.withMx.raw - shardBytes.without.raw)}, mxc alone +${pad(shardBytes.withMxc.raw - shardBytes.without.raw)})`);
   console.log(`planTags bytes, partner shards: gzip-6 +${pad(planGz)}, raw +${pad(shardBytes.withPlanTags.raw - shardBytes.without.raw)} (inside the ADDED figure below)`);
   console.log(`blocks 2 and 3 bytes (#1910), gzip-6: rows' edges + more in the partner shards +${pad(blocksGz)}, raw +${pad(shardBytes.withBlocks.raw - shardBytes.without.raw)}; commanders.json +${pad(tableGz)}, raw ${pad(Buffer.byteLength(commanderTableText))} (both inside the ADDED figure below)`);
+  console.log(`role groups bytes (#1913), gzip-6: rg in the partner shards +${pad(rolesGz)}, raw +${pad(shardBytes.withRoles.raw - shardBytes.without.raw)}; interaction-kinds.json +${pad(kindsGz)}, raw ${pad(Buffer.byteLength(kindsFileText))} (both inside the ADDED figure below)`);
   console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
   console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
   console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);

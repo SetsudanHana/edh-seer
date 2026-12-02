@@ -26,6 +26,8 @@ import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-s
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
+import type { CommanderRolesWire } from "@edh-seer/matcher/commander-roles";
+import { ROLES_HEADING, ROLES_NAV_LABEL, roleGroupViews, rolesGlossary, type RoleGroupView } from "./commander-role-groups.js";
 import { COMMANDERS_EMPTY, COMMANDERS_GLOSSARY, COMMANDERS_HEADING, PARTNERS_GLOSSARY, PARTNERS_HEADING, commanderEdges, commandersCountLine, moreVerifiedLine, verifiedEdges } from "./card-edges.js";
 import { byTieBreak, type CommandersWire } from "@edh-seer/matcher/card-commanders";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
@@ -247,6 +249,8 @@ export interface InjectableCard {
   partners: { name: string; slug: string; event: string; reason: string; score?: number; edges?: number; pos?: number; producer?: true; unread?: true }[];
   /** BLOCK 2's data (#1910): the commanders whose own colours hold this card, the first 20 with their edge counts, and the true total. Absent on an artifact built before the matrix. */
   cmd?: CommandersWire;
+  /** THE COMMANDER PAGE'S ROLE GROUPS AND STRATEGY GROUP (#1913), as the build wrote them on a commander record. Absent on an artifact built before them: no block. */
+  rg?: CommanderRolesWire;
   /** BLOCK 3's cap line (#1910): how many verified pairs the page does not list. Absent on an older artifact. */
   more?: number;
   /** How many cards can cause each event, keyed the way `partners[].event` is. Optional because
@@ -491,6 +495,22 @@ export function commandersHtml(cmd: CommandersWire): string {
   return `${head}    <p>${esc(commandersCountLine(cmd.n, cmd.r.length))}</p>\n    <ol>\n${items}\n    </ol>\n`;
 }
 
+/** THE COMMANDER PAGE'S ROLE GROUPS (#1913), the served twin of `CommanderRoles.tsx`: both print `roleGroupViews`, so the groups, their counts and their order are one thing.
+ *  A group with no edged card prints its count and its link, never a list or a sentence about there being none. */
+export function rolesHtml(rg: CommanderRolesWire, identity: readonly string[]): string {
+  const v = roleGroupViews(rg, identity);
+  const group = (g: RoleGroupView): string => `    <h3 id="${esc(g.anchor)}">${esc(g.label)}</h3>\n`
+    + (g.note ? `    <p>${esc(g.note)}</p>\n` : "")
+    + (g.totalLine ? `    <p>${esc(g.totalLine)}</p>\n` : "")
+    + (g.listLine ? `    <p>${esc(g.listLine)}</p>\n` : "")
+    + (g.rows.length > 0 ? `    <ol>\n${g.rows.map((r) => `      <li><a href="/cards/${esc(r.slug)}">${esc(r.name)}</a> — ${esc(r.text)}</li>`).join("\n")}\n    </ol>\n` : "")
+    + (g.link ? `    <p><a href="${esc(g.link.href)}">${esc(g.link.text)}</a></p>\n` : "");
+  return `    <h2>${esc(ROLES_HEADING)}</h2>\n    <p>${esc(rolesGlossary(1))}</p>\n`
+    + `    <nav aria-label="${esc(ROLES_NAV_LABEL)}">\n      <ul>\n${v.chips.map((c) => `        <li><a href="#${esc(c.anchor)}">${esc(c.label)}</a></li>`).join("\n")}\n      </ul>\n    </nav>\n`
+    + v.groups.map((g) => group(g)).join("")
+    + (v.strategy ? group(v.strategy) : "");
+}
+
 /** THE STATIC BLOCK A CRAWLER READS, and the one place this feature's claim is testable without a
  *  browser: if the partner sentences are not in this string, the 17,775 URLs in the sitemap are
  *  17,775 empty divs.
@@ -574,9 +594,11 @@ export function cardPageHtml(
   const partnersHeading = kind === "card" ? PARTNERS_HEADING : "Works well with";
   const partnersLine = kind === "card" ? PARTNERS_GLOSSARY : glossary.worksWith;
   const moreLine = kind === "card" && card.more !== undefined && card.more > 0 ? `\n    <p>${esc(moreVerifiedLine(card.more))}</p>` : "";
+  // THE COMMANDER PAGE'S ROLE GROUPS (#1913), after its partner list; a commander page only, and absent (not "none") on an artifact built before them.
+  const rolesBlock = kind === "commander" && card.rg && card.abilities?.length !== 0 ? `\n${rolesHtml(card.rg, card.identity ?? [])}` : "";
   const partners = card.partners.length === 0
-    ? `${jobBlock}${commandersBlock}` || "    <p>No connections specific enough to list.</p>"
-    : `${jobBlock}${commandersBlock}    <h2>${esc(partnersHeading)}</h2>\n    <p>${esc(partnersLine)}</p>\n${rows}${moreLine}`;
+    ? `${jobBlock}${commandersBlock}${rolesBlock}` || "    <p>No connections specific enough to list.</p>"
+    : `${jobBlock}${commandersBlock}    <h2>${esc(partnersHeading)}</h2>\n    <p>${esc(partnersLine)}</p>\n${rows}${moreLine}${rolesBlock}`;
   // WHAT THE ENGINE READ, so a reader can check a claim without leaving for Scryfall. Option 2 of
   // spec D2a, taken 2026-09-18: option 1 shipped with our derivation and nothing to check it
   // against, and "Produces: a card being drawn" is unfalsifiable on a page that never shows the

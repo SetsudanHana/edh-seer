@@ -44,6 +44,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
 import { slugOf } from "./slug.js";
 import type { SimilarRow } from "./similar-shard.js";
 import type { BounceWire, FogWire, PhasingWire, TheftWire } from "./interaction-sentence.js";
+import type { CommanderRolesWire } from "./commander-roles.js";
 import { BUILD_CATEGORIES, detectAnswerClasses, detectBuildCategories, rampGrade, type BuildCategory } from "./build.js";
 import { POOL_CLASSES } from "./answer-pool.js";
 import { BASIC_LAND_TYPE_SET } from "./typeline.js";
@@ -1797,6 +1798,10 @@ export interface CardPageRecord {
   more?: number;
   /** THE COMMANDER'S PLAN (#1908): its theme tags, `axisThemeTags(commander.tags)`, sorted by code unit; the commander page's plan for the on-plan attribute (`on-plan.ts`, each tag weighs 1). Written by `build-static` on COMMANDER records only ([] for one with no derived tags), ABSENT elsewhere and on a pre-#1908 artifact. */
   planTags?: string[];
+  /** THE COMMANDER PAGE'S ROLE GROUPS AND STRATEGY GROUP (#1913), read from the commander's own `mx` by `commanderRoles` (`commander-roles.ts`) at its own identity, with the cards' roles from
+   *  the name index and the interaction kinds from these records. Written by `build-static` on COMMANDER records of a matrix build only, ABSENT elsewhere and on a pre-#1913 artifact, where the
+   *  page shows no block. A pair (`?with=`) or a chosen colour is computed by the browser from the same function (`StaticLookup.commanderRoles`). */
+  rg?: CommanderRolesWire;
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
    *  half of it that was missing while the record carried only the UNION of a card's events. */
   abilities: AbilityRow[];
