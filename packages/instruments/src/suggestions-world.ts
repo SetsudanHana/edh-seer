@@ -52,14 +52,25 @@ export interface World {
 
 const log = (s: string): void => console.error(`[world ${new Date().toISOString().slice(11, 19)}] ${s}`);
 
-async function analyseDecks(store: Awaited<ReturnType<typeof connect>>): Promise<WorldDeck[]> {
-  const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8"));
+/** THE ANALYSIS SOURCES `frozen-snapshot.ts` runs a deck against (Mongo, as the browser's static sources would answer). */
+export async function liveSources(store: Awaited<ReturnType<typeof connect>>) {
   const lookup = mongoLookup(store), tagsLookup = createTagsLookup(store.db), tokenTags = await loadTokenTags(store.db);
   const textById = new Map((await store.db.collection<{ _id: string; oracleText?: string }>("tokens").find({}, { projection: { oracleText: 1 } }).toArray()).flatMap((t) => (t.oracleText ? [[t._id, t.oracleText] as const] : [])));
-  const live = async () => ({
+  return async () => ({
     lookup, tagsLookup, tokenTags, tokenArt: async () => new Map<string, string>(),
     tokenText: async (ids: string[]) => new Map(ids.flatMap((id) => (textById.has(id) ? [[id, textById.get(id)!] as const] : []))),
   });
+}
+
+/** Every deck input of both sets, by the id the world uses. */
+export function deckInputs(): Map<string, DeckInput> {
+  const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8"));
+  return new Map([...calibrationDecks(), ...preconDecks(precons)].map((d) => [d.id, d] as const));
+}
+
+async function analyseDecks(store: Awaited<ReturnType<typeof connect>>): Promise<WorldDeck[]> {
+  const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8"));
+  const live = await liveSources(store);
   const all: [DeckInput, WorldDeck["set"]][] = [...calibrationDecks().map((d) => [d, "calibration"] as [DeckInput, WorldDeck["set"]]), ...preconDecks(precons).map((d) => [d, "precons"] as [DeckInput, WorldDeck["set"]])];
   const out: WorldDeck[] = [];
   for (const [i, [deck, set]] of all.entries()) {

@@ -10,6 +10,8 @@ export const F3_RANK = 10;
 export const F3_FACTOR = 2;
 export const SAMPLE_DECKS = 20;
 export const SAMPLE_SEED = 1919;
+/** F3 re-infers the plan per plant, ~2.3 s each: the gate reads this many plants per set, seeded. */
+export const PLANT_SAMPLE = 300;
 
 /** mulberry32: a seeded generator, so a sample is the same on every machine. */
 export function mulberry32(seed: number): () => number {
@@ -58,6 +60,15 @@ export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Cont
       if (!ctx.deck.has(pos)) out.push(`${at}: deck row ${pos} is not in the deck`);
       if (!ctx.jobsOf(pos).includes(g.job)) out.push(`${at}: deck row ${pos} has not this job`);
     }
+    // THE DECK ROWS ARE EXACTLY THE DECK'S CARDS OF THE JOB: a dropped or an extra row is a violation.
+    const wantDeck = [...ctx.deck].filter((pos) => ctx.jobsOf(pos).includes(g.job));
+    const haveDeck = new Set(g.deck.map((r) => r[0]));
+    for (const pos of wantDeck) if (!haveDeck.has(pos)) out.push(`${at}: deck card ${pos} of this job is not a deck row`);
+    for (const pos of haveDeck) if (!wantDeck.includes(pos)) out.push(`${at}: deck row ${pos} is not a deck card of this job`);
+    if (g.deck.length !== haveDeck.size) out.push(`${at}: a deck row is listed twice`);
+    const edgedDeck = g.deck.filter(([pos]) => ctx.truth(pos).e >= 1).length;
+    if (g.m !== edgedDeck) out.push(`${at}: M ${g.m}, recomputed ${edgedDeck} deck cards with an edge`);
+    if (g.claim !== (edgedDeck > 0 ? "better" : "fits")) out.push(`${at}: claim ${g.claim} with ${edgedDeck} edged deck cards`);
     if (g.candidates.length > SUGGEST_CAP) out.push(`${at}: ${g.candidates.length} candidates shown, cap ${SUGGEST_CAP}`);
     if (g.total < g.candidates.length) out.push(`${at}: total ${g.total} below the ${g.candidates.length} shown`);
     const orderOf = (rows: readonly { 0: number }[], what: string, sharesAt?: (i: number) => boolean): void => {
@@ -80,9 +91,17 @@ export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Cont
       if (ctx.deck.has(pos) || ctx.commanders.has(pos)) out.push(`${at}: candidate ${pos} is in the deck`);
       if (!ctx.eligible(pos)) out.push(`${at}: candidate ${pos} is not identity-legal, read and commander-legal`);
       if (!ctx.jobsOf(pos).includes(g.job)) out.push(`${at}: candidate ${pos} has not this job`);
-      if (beats.length === 0) out.push(`${at}: candidate ${pos} beats nothing`);
+      if (g.claim === "better" && beats.length === 0) out.push(`${at}: candidate ${pos} beats nothing`);
+      if (g.claim === "fits" && (beats.length > 0 || shares)) out.push(`${at}: candidate ${pos} in a fits group carries beats or a key`);
+      // BEATS ARE EXACTLY THE EDGED DECK CARDS OF THE JOB THIS CANDIDATE BEATS, by brute-force e/p: a short list is as wrong as a long one.
+      const wantBeats = g.claim === "fits" ? [] : wantDeck.filter((y) => { const ty = ctx.truth(y); return ty.e >= 1 && t.e >= ty.e && t.p >= ty.p && (t.e > ty.e || t.p > ty.p); });
+      const haveBeats = new Set(beats);
+      for (const y of wantBeats) if (!haveBeats.has(y)) out.push(`${at}: candidate ${pos} beats ${y} but does not list it`);
+      for (const y of haveBeats) if (!wantBeats.includes(y)) out.push(`${at}: candidate ${pos} lists ${y}, which it does not beat`);
+      if (beats.length !== haveBeats.size) out.push(`${at}: candidate ${pos} lists a beaten card twice`);
       for (const y of beats) {
         const ty = ctx.truth(y);
+        if (ty.e < 1) out.push(`${at}: candidate ${pos} beats ${y}, which has 0 edges`);
         if (!ctx.deck.has(y)) out.push(`${at}: candidate ${pos} beats ${y}, not in the deck`);
         else if (!ctx.jobsOf(y).includes(g.job)) out.push(`${at}: candidate ${pos} beats ${y}, which has not this job`);
         else if (!(t.e >= ty.e && t.p >= ty.p && (t.e > ty.e || t.p > ty.p))) out.push(`${at}: candidate ${pos} (${t.e}/${t.p}) does not beat ${y} (${ty.e}/${ty.p})`);
@@ -112,11 +131,12 @@ export const lift = (inDeck: { hit: number; n: number }, outside: { hit: number;
 
 /** F3, PLANT RECOVERY. One plant: Y's displayed rank in its group (1-based, `null` if Y is not listed) and the group's uncapped candidate count. */
 export interface Plant { rank: number | null; pool: number }
-export interface PlantResult { plants: number; found: number; share: number; noSignal: number; bar: number; pass: boolean }
+export interface PlantResult { plants: number; found: number; found5: number; share5: number; share: number; noSignal: number; bar: number; pass: boolean }
 export function plantResult(plants: readonly Plant[]): PlantResult {
   const found = plants.filter((p) => p.rank !== null && p.rank <= F3_RANK).length;
+  const found5 = plants.filter((p) => p.rank !== null && p.rank <= SUGGEST_CAP).length;
   const noSignal = plants.length === 0 ? 0 : plants.reduce((s, p) => s + Math.min(1, F3_RANK / Math.max(1, p.pool)), 0) / plants.length;
   const share = plants.length === 0 ? 0 : found / plants.length;
   const bar = F3_FACTOR * noSignal;
-  return { plants: plants.length, found, share, noSignal, bar, pass: plants.length > 0 && share >= bar };
+  return { plants: plants.length, found, found5, share5: plants.length === 0 ? 0 : found5 / plants.length, share, noSignal, bar, pass: plants.length > 0 && share >= bar };
 }

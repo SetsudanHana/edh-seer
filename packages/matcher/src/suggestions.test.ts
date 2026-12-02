@@ -8,7 +8,7 @@ const code = (role: string): number => ROLE_CODES.indexOf(role);
 const card = (name: string, roles: string[], extra: Partial<SuggestCard> = {}): SuggestCard =>
   ({ name, slug: name.toLowerCase(), identity: [], r: roles.map(code), read: true, legal: true, ...extra });
 
-interface World { cards: SuggestCard[]; cells: Record<string, string[][]>; deck: string[]; commanders?: string[]; plan?: string[]; kinds?: Record<string, KindKey[]>; keys?: Record<string, string>; identity?: string[] }
+interface World { cards: SuggestCard[]; cells: Record<string, string[][]>; deck: string[]; commanders?: string[]; plan?: string[]; kinds?: Record<string, KindKey[]>; keys?: Record<string, string | string[]>; identity?: string[] }
 /** `cells[name]` is one tag list per asked commander (F and R together); an empty list is "no cell for that commander". */
 function inputs(w: World): SuggestInputs {
   const at = new Map(w.cards.map((c, i) => [c.name, i] as const));
@@ -19,7 +19,7 @@ function inputs(w: World): SuggestInputs {
     index: w.cards, rows, deck: w.deck.map((n) => at.get(n)!), commanders: (w.commanders ?? ["Cmdr"]).map((n) => at.get(n)!), identity: w.identity ?? [],
     kinds: new Map(Object.entries(w.kinds ?? {}).map(([n, k]) => [at.get(n)!, k] as const)),
     onPlan: (t) => plan.has(t), specificity: (t) => 1 / (1 + t.length),
-    ...(w.keys ? { sameKey: (pos: number) => w.keys![w.cards[pos]!.name] ?? null } : {}),
+    ...(w.keys ? { sameKey: (pos: number) => [w.keys![w.cards[pos]!.name] ?? []].flat() } : {}),
   };
 }
 const names = (w: World, ps: readonly number[]): string[] => ps.map((p) => w.cards[p]!.name);
@@ -58,9 +58,46 @@ describe("fits better", () => {
     expect(g!.total).toBe(0);
   });
 
-  test("a deck card with no edges is beaten by any edged card of the job", () => {
-    const w: World = { cards: base([card("Deck Rock", ["ramp"]), card("Cand Rock", ["ramp"])]), cells: { "Cand Rock": [["c"]] }, deck: ["Deck Rock"] };
-    expect(suggest(inputs(w))[0]!.candidates.map((c) => c[0])).toEqual([2]);
+  test("a 0-edge deck card is never beaten: it is in no `beats`", () => {
+    const w: World = {
+      cards: base([card("Sol Ring", ["ramp"]), card("Edged Deck", ["ramp"]), card("Cand", ["ramp"])]),
+      cells: { "Edged Deck": [["a"]], Cand: [["a", "b"]] }, deck: ["Sol Ring", "Edged Deck"],
+    };
+    const [g] = suggest(inputs(w));
+    expect(g!.claim).toBe("better");
+    expect(g!.deck.map((r) => r[0]).sort()).toEqual([1, 2]);
+    expect(g!.candidates[0]![3]).toEqual([2]);
+  });
+
+  test("a job whose deck cards all have 0 edges makes no claim: edged candidates are listed as `fits`, with no beats", () => {
+    const w: World = {
+      cards: base([card("Sol Ring", ["ramp"]), card("Signet", ["ramp"]), card("Weak", ["ramp"]), card("Strong", ["ramp"]), card("Blank", ["ramp"])]),
+      cells: { Weak: [["a"]], Strong: [["a", "b"]] }, deck: ["Sol Ring", "Signet"],
+    };
+    const [g] = suggest(inputs(w));
+    expect(g!.claim).toBe("fits");
+    expect(g!.deck).toEqual([[1, 0, 0], [2, 0, 0]]);
+    expect(g!.total).toBe(2);
+    expect(g!.candidates.map((c) => [c[0], c[3], c[4]])).toEqual([[4, [], false], [3, [], false]]);
+  });
+
+  test("a mixed job counts M as the edged deck cards only, and lists every deck row", () => {
+    const w: World = {
+      cards: base([card("Sol Ring", ["ramp"]), card("Edged", ["ramp"]), card("Cand", ["ramp"])]),
+      cells: { Edged: [["a"]], Cand: [["a", "b"]] }, deck: ["Sol Ring", "Edged"],
+    };
+    const [g] = suggest(inputs(w));
+    expect(g!.deck).toHaveLength(2);
+    expect(g!.m).toBe(1);
+    expect(g!.candidates[0]![3]).toHaveLength(1);
+  });
+
+  test("a `fits` candidate obeys the same filters and cap", () => {
+    const w: World = {
+      cards: base([card("Sol Ring", ["ramp"]), card("Unread", ["ramp"], { read: false }), card("Illegal", ["ramp"], { legal: false }), card("Ok", ["ramp"])]),
+      cells: { Unread: [["a"]], Illegal: [["a"]], Ok: [["a"]] }, deck: ["Sol Ring"],
+    };
+    expect(suggest(inputs(w))[0]!.candidates.map((c) => c[0])).toEqual([4]);
   });
 
   test("a candidate lists every deck card it beats, and only those", () => {
@@ -148,25 +185,30 @@ describe("a pair", () => {
 });
 
 describe("order", () => {
-  const mk = (deckCells: string[][], cand: Record<string, string[]>, plan: string[] = [], keys?: Record<string, string>): World => ({
+  const mk = (deckCells: string[][], cand: Record<string, string[]>, plan: string[] = [], keys?: Record<string, string | string[]>): World => ({
     cards: base([card("Deck", ["ramp"]), ...Object.keys(cand).map((n) => card(n, ["ramp"]))]),
     cells: { Deck: [deckCells[0]!], ...Object.fromEntries(Object.entries(cand).map(([n, t]) => [n, [t]])) }, deck: ["Deck"], plan, ...(keys ? { keys } : {}),
   });
   const listed = (w: World): string[] => names(w, suggestAll(inputs(w))[0]!.candidates.map((c) => c[0]));
 
   test("p descending first, then e descending", () => {
-    const w = mk([[]], { Many: ["x", "y", "z"], OnPlan: ["a", "b"], Mid: ["x", "y"] }, ["a", "b"]);
+    const w = mk([["d"]], { Many: ["x", "y", "z"], OnPlan: ["a", "b"], Mid: ["x", "y"] }, ["a", "b"]);
     expect(listed(w)).toEqual(["OnPlan", "Many", "Mid"]);
   });
 
   test("a shared full key with a beaten deck card comes before the tie-break", () => {
     // Equal p and e; "Plain" would win on specificity (shorter tag = more specific here) and position.
-    const w = mk([[]], { Plain: ["xx", "yy"], Keyed: ["xxxxxxxx", "yyyyyyyy"] }, [], { Deck: "k1", Keyed: "k1", Plain: "k2" });
+    const w = mk([["d"]], { Plain: ["xx", "yy"], Keyed: ["xxxxxxxx", "yyyyyyyy"] }, [], { Deck: "k1", Keyed: "k1", Plain: "k2" });
     expect(listed(w)).toEqual(["Keyed", "Plain"]);
   });
 
+  test("a key shared on ANY leaf counts, not only the first", () => {
+    const w = mk([["d"]], { Plain: ["xx", "yy"], Multi: ["xxxxxxxx", "yyyyyyyy"] }, [], { Deck: ["consistency:cardSelection:k"], Multi: ["consistency:draw:z", "consistency:cardSelection:k"], Plain: ["consistency:draw:z"] });
+    expect(listed(w)).toEqual(["Multi", "Plain"]);
+  });
+
   test("with no key the tie-break decides: specificity, then name-index position", () => {
-    const w = mk([[]], { Late: ["xxxx", "yyyy"], Sharp: ["x", "y"], Early: ["xxxx", "yyyy"] }, []);
+    const w = mk([["d"]], { Late: ["xxxx", "yyyy"], Sharp: ["x", "y"], Early: ["xxxx", "yyyy"] }, []);
     // Late and Early tie on both counts and specificity: the lower position (Late, listed first in the index) comes first.
     expect(listed(w)).toEqual(["Sharp", "Late", "Early"]);
   });
@@ -177,7 +219,7 @@ describe("order", () => {
   });
 
   test("shuffling the inputs changes nothing", () => {
-    const w = mk([[]], { A: ["a", "b"], B: ["x", "y", "z"], C: ["x", "y"], D: ["q", "r"], E: ["a"], F: ["x", "y", "z", "w"], G: ["m", "n"] }, ["a", "b", "q"]);
+    const w = mk([["d"]], { A: ["a", "b"], B: ["x", "y", "z"], C: ["x", "y"], D: ["q", "r"], E: ["a"], F: ["x", "y", "z", "w"], G: ["m", "n"] }, ["a", "b", "q"]);
     const base1 = JSON.stringify(suggestAll(inputs(w)));
     const i = inputs(w);
     const rev: SuggestInputs = { ...i, deck: [...i.deck].reverse(), commanders: [...i.commanders].reverse(), rows: new Map([...i.rows].reverse()), kinds: new Map([...i.kinds].reverse()) };
