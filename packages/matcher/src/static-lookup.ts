@@ -3,7 +3,10 @@ import type { CardDoc, ComboDoc } from "@edh-seer/data/docs";
 import type { CardLookup } from "@edh-seer/data/resolve";
 import type { CardTagsLookup } from "./deck-cards.js";
 import type { AnalysisSources } from "./orchestrate.js";
+import { normalizeName } from "@edh-seer/data/names";
 import { shardOf } from "./bin/build-static-core.js";
+import { cardPagePlan, tagSummary } from "./on-plan.js";
+import { commandersOf, tableOf, type CommanderTable, type CommandersWire } from "./card-commanders.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
 import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
 import { partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
@@ -308,21 +311,23 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
 
   /** THE COMMANDERS ASKED, AS `actualIdentity` WANTS THEM, and the deck's identity they play in (`colour`: the `&color=` choice). `null` when a slug is not in the name
    *  index, is no commander, has no record, or the ask is not one the page makes (`actualIdentity`): a rejected ask never widens into a wider answer. */
-  private async deckOf(slugs: readonly string[], colour: string | undefined): Promise<{ positions: number[]; identity: string[]; mx: (MatrixGroup[] | undefined)[] } | null> {
+  private async deckOf(slugs: readonly string[], colour: string | undefined): Promise<{ positions: number[]; identity: string[]; mx: (MatrixGroup[] | undefined)[]; plans: (string[] | undefined)[] } | null> {
     const index = await this.nameIndex();
     const sides: CommanderSide[] = [];
     const positions: number[] = [];
     const mx: (MatrixGroup[] | undefined)[] = [];
+    const plans: (string[] | undefined)[] = [];
     for (const slug of slugs) {
       const pos = index.findIndex((e) => e.slug === slug);
       const rec = pos < 0 ? null : await this.cardPage(slug);
       if (!rec || !index[pos]!.commander) return null;
       positions.push(pos);
       mx.push(rec.mx);
+      plans.push(rec.planTags);
       sides.push({ slug, identity: index[pos]!.identity, commander: true, choosesColour: rec.choosesColour === true, pairsWith: rec.pairsWith });
     }
     const identity = actualIdentity(sides, colour);
-    return identity ? { positions, identity, mx } : null;
+    return identity ? { positions, identity, mx, plans } : null;
   }
 
   /** AN ARTIFACT BUILT BEFORE THE MATRIX (#1903) HAS NO `mx`/`mxc` ANYWHERE, and an absent field there means "not built", not "no cell". The build writes
@@ -357,6 +362,43 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     if (!rec || rec.banned) return null;
     return readCardCells(rec.mxc, pos, index[pos]!.identity, deck.identity, deck.positions, vocab.pairTags);
   }
+
+  /** ON-PLAN EDGES FOR A CARD PAGE IN A COMMANDER CONTEXT (#1910): for each card the page lists, how many of the tags joining it to this card are on the commander's plan
+   *  (`on-plan.ts`; the plan is the commander's `planTags`, and `?with=` adds the partner's). Read from this card's own `pi`, so the count is of the same tags the page's
+   *  "verified edges" count, and `onPlan <= edges` by construction. By the listed card's SLUG. `null` when the ask is not one the page makes (`deckOf`: no commander, an unlicensed
+   *  pair, a colour nobody chooses), when a commander has no `planTags` (an artifact older than #1908), or when the card has no `pi`: no column then, never a zero. */
+  async onPlanOf(cardSlug: string, commanderSlugs: readonly string[], colour?: string): Promise<Map<string, number> | null> {
+    if (!(await this.hasMatrix())) return null;
+    const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
+    const deck = await this.deckOf(commanderSlugs, colour);
+    if (!deck || deck.plans.some((p) => p === undefined)) return null;
+    const pos = index.findIndex((e) => e.slug === cardSlug);
+    if (pos < 0) return null;
+    const name = normalizeName(index[pos]!.name);
+    await this.prefetch([name]);
+    const pi = this.partnerIds(name);
+    if (!pi) return null;
+    const plan = cardPagePlan(deck.plans as string[][])!;
+    const out = new Map<string, number>();
+    for (const [at, , ...codes] of pi) {
+      const partner = index[at];
+      if (partner) out.set(partner.slug, tagSummary(codes.map((c) => vocab.pairTags[c]!), plan).onPlan);
+    }
+    return out;
+  }
+
+  /** BLOCK 2 OF A CARD PAGE (#1910), from the card's own record: `commandersOf` over its `mxc`, the commander rows from the name index and `pairTagCells`. The browser's twin of
+   *  what the edge computes before it strips the matrix (the same function, the same inputs), for a page reached without the edge's inline record. `null` where the artifact has no
+   *  matrix, or the record has none to read (a commander-banned page-only record, or a card not in the name index): "no commander" would be a claim there. */
+  async commandersFor(rec: Pick<CardPageRecord, "mxc" | "banned">, slug: string): Promise<CommandersWire | null> {
+    if (rec.banned || !(await this.hasMatrix())) return null;
+    const [index, body] = await Promise.all([this.nameIndex(), this.nameIndexBody()]);
+    const at = index.findIndex((e) => e.slug === slug);
+    if (at < 0 || !body || Array.isArray(body)) return null;
+    const table: CommanderTable = (this.commanderTable ??= tableOf(index, (body as { pairTagCells?: number[] }).pairTagCells ?? []));
+    return commandersOf(rec.mxc, index[at]!, table);
+  }
+  private commanderTable: CommanderTable | undefined;
 
   /** Every substantive card's slug, name, colour identity and commander flag: what the search and
    *  commander listing pages filter over. One file, fetched once, memoized like the token maps --

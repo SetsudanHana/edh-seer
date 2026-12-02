@@ -81,7 +81,7 @@ test("served: an unread card is block 1 alone, and noindex in the tag and the he
   expect(r.body).toContain("Not fully read yet");
   expect(r.body).toContain("Our rules read 1 of its 3 lines of rules text");
   expect(r.body).toContain("The line our rules could not read yet: “whenever ~ attacks, N”");
-  expect(r.body).not.toMatch(/Works well with|How we read this card|Causes:|Cares about/);
+  expect(r.body).not.toMatch(/Cards it shares an edge with|How we read this card|Causes:|Cares about/);
   expect(r.html).not.toContain("Partner 1");
 });
 
@@ -89,16 +89,16 @@ test("mounted: an unread card is block 1 alone: no partner list, no reading", as
   const t = await mounted(UNREAD);
   expect(t).toContain("Not fully read yet");
   expect(t).toContain("Our rules read 1 of its 3 lines of rules text");
-  expect(t).not.toMatch(/Works well with|how we read this card|How we read this card/i);
+  expect(t).not.toMatch(/Cards it shares an edge with|how we read this card|How we read this card/i);
   expect(screen.queryByRole("link", { name: /Partner 1/ })).toBeNull();
 });
 
 test("served and mounted: a read card is indexable and keeps its partners under block 1", async () => {
   const r = await served(GRAMMAR);
   expect(r.noindex).toBe(false);
-  expect(r.body.indexOf(HEADING)).toBeLessThan(r.body.indexOf("Works well with"));
+  expect(r.body.indexOf(HEADING)).toBeLessThan(r.body.indexOf("Cards it shares an edge with"));
   const t = await mounted(GRAMMAR);
-  expect(t.indexOf(HEADING)).toBeLessThan(t.indexOf("Works well with"));
+  expect(t.indexOf(HEADING)).toBeLessThan(t.indexOf("Cards it shares an edge with"));
 });
 
 test("a record with no `read` (an old artifact) renders as it did: no block, still indexable", async () => {
@@ -113,7 +113,7 @@ test.each([["served", async (c: CardPageData) => (await served(c, "dockside-exto
   expect(t).toContain("Banned in Commander.");
   expect(t).toContain(HEADING);
   expect(t).toContain("Read from the card's text");
-  expect(t).not.toContain("Works well with");
+  expect(t).not.toContain("Cards it shares an edge with");
   expect(t).not.toContain("Partner 1");
 });
 

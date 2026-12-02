@@ -191,3 +191,39 @@ test("the name index is fetched once across page loads", async () => {
   expect(f.mock.calls.filter((c) => String(c[0]).endsWith("name-index.json"))).toHaveLength(1);
   resetSharedNameIndex();
 });
+
+/** BLOCK 2 (#1910) ON A PAGE READ FROM THE SHARD: the browser derives it from the record's `mxc` and the name index, as the edge does for the document. An inline record keeps the
+ *  edge's own `cmd`; an artifact without the matrix gets no block at all. */
+const MATRIX_FILES = (version: string, extra: Record<string, unknown> = {}) => ({
+  [`/static/${version}/name-index.json`]: {
+    pairTags: ["a", "b"], pairTagCells: [10, 3], similarChips: [],
+    cards: [
+      { slug: "krenko-mob-boss", name: "Krenko, Mob Boss", identity: ["R"], commander: true },
+      { slug: "cmdr-one", name: "Cmdr One", identity: ["R"], commander: true },
+      { slug: "cmdr-blue", name: "Cmdr Blue", identity: ["U"], commander: true },
+    ],
+  },
+  [`/static/${version}/partners/${partnerShardOf("krenko-mob-boss")}.json`]: { "krenko-mob-boss": { ...KRENKO, mxc: [[[0, 1], [], 1, 1]], ...extra } },
+});
+
+test("a page read from the shard gets block 2 from its mxc, never the commander outside its identity, and never itself", async () => {
+  const f = fetchOf({ "/static/manifest.json": { version: "v-m" }, ...MATRIX_FILES("v-m") });
+  const page = await loadCardPage("krenko-mob-boss", "/static", f as unknown as typeof fetch);
+  expect(page?.cmd).toEqual({ n: 1, r: [["Cmdr One", "cmdr-one", 2]] });
+});
+
+test("an artifact without the matrix has no block 2 (not an empty one)", async () => {
+  const files = MATRIX_FILES("v-old") as Record<string, Record<string, unknown>>;
+  const idx = files["/static/v-old/name-index.json"]!;
+  delete idx.pairTagCells;
+  const f = fetchOf({ "/static/manifest.json": { version: "v-old" }, ...files });
+  expect((await loadCardPage("krenko-mob-boss", "/static", f as unknown as typeof fetch))?.cmd).toBeUndefined();
+});
+
+test("an inline record's own block 2 is kept, and nothing is fetched for it", async () => {
+  const cmd = { n: 9, r: [["Edge Choice", "edge-choice", 3]] };
+  inlineWith({ ...KRENKO, cmd }, "v-x");
+  const f = fetchOf({});
+  expect((await loadCardPage("krenko-mob-boss", "/static", f as unknown as typeof fetch))?.cmd).toEqual(cmd);
+  expect(f).not.toHaveBeenCalled();
+});

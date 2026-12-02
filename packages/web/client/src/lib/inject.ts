@@ -26,6 +26,8 @@ import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-s
 import { factsOfJob, type RoleFactsWire } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence, type BounceWire, type FogWire, type PhasingWire, type TheftWire } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "./card-glossary.js";
+import { COMMANDERS_EMPTY, COMMANDERS_GLOSSARY, COMMANDERS_HEADING, PARTNERS_GLOSSARY, PARTNERS_HEADING, commanderEdges, commandersCountLine, moreVerifiedLine, verifiedEdges } from "./card-edges.js";
+import type { CommandersWire } from "@edh-seer/matcher/card-commanders";
 import { COMMANDER_GLOSSARY } from "./commander-glossary.js";
 import { eventKeyAction, eventKeyClause, eventKeySentence } from "./demand-sentence.js";
 import { upcomingLine } from "./release-date.js";
@@ -242,7 +244,11 @@ export interface InjectableCard {
   themes?: { name: string; n: number | null }[];
   /** The corpus size `themes[].n` is out of. */
   themeCards?: number;
-  partners: { name: string; slug: string; event: string; reason: string; producer?: true; unread?: true }[];
+  partners: { name: string; slug: string; event: string; reason: string; score?: number; edges?: number; producer?: true; unread?: true }[];
+  /** BLOCK 2's data (#1910): the commanders whose own colours hold this card, the first 20 with their edge counts, and the true total. Absent on an artifact built before the matrix. */
+  cmd?: CommandersWire;
+  /** BLOCK 3's cap line (#1910): how many verified pairs the page does not list. Absent on an older artifact. */
+  more?: number;
   /** How many cards can cause each event, keyed the way `partners[].event` is. Optional because
    *  the field is younger than the shard format; an absent map prints no count. */
   rarity?: Record<string, number>;
@@ -299,14 +305,18 @@ export type GroupDirection = "causes" | "feeds" | "asks";
  *  the commander page ranked "what it does isn't read yet" suggestions above ones it did read). An
  *  unread row carries no payoff to show, only the limit; the order among the read rows, and among the
  *  unread ones, is the artifact's own. The one grouping for the app and the crawler block. */
-export function groupPartnerRows<R extends { event: string; unread?: true }>(rows: readonly R[]): { event: string; rows: R[] }[] {
+export function groupPartnerRows<R extends { event: string; unread?: true; edges?: number; score?: number }>(rows: readonly R[]): { event: string; rows: R[] }[] {
   const groups: { event: string; rows: R[] }[] = [];
   for (const row of rows) {
     const g = groups.find((x) => x.event === row.event);
     if (g) g.rows.push(row);
     else groups.push({ event: row.event, rows: [row] });
   }
-  for (const g of groups) g.rows = [...g.rows.filter((r) => !r.unread), ...g.rows.filter((r) => r.unread)];
+  // THE TIE-BREAK (#1910): edge count first, then specificity (`score`, the event key's `1 / ln(freq + 1)`; one value inside a group but for a conditional row), and then
+  // the artifact's own order, which is name-index position (degree, then name) since the build breaks every tie that way. `Array.sort` is stable, so that last step is the
+  // order the rows arrived in, never an accident of it: the build wrote them in position order. A row with no `edges` (an older artifact) counts 0 and keeps its order.
+  const tied = <T extends { edges?: number; score?: number }>(rs: T[]): T[] => [...rs].sort((a, b) => (b.edges ?? 0) - (a.edges ?? 0) || (b.score ?? 0) - (a.score ?? 0));
+  for (const g of groups) g.rows = [...tied(g.rows.filter((r) => !r.unread)), ...tied(g.rows.filter((r) => r.unread))];
   return groups;
 }
 
@@ -434,8 +444,8 @@ function trimTrail(s: string): string {
  *  two-line clamp; this is per group and for a reader who sees the whole list at once. The count
  *  sentences above each group are still word-for-word the app's. */
 function factorLead(rows: InjectableCard["partners"]):
-  { head: string; rows: { name: string; slug: string; text: string }[] } {
-  const whole = () => ({ head: "", rows: rows.map((r) => ({ name: r.name, slug: r.slug, text: r.reason })) });
+  { head: string; rows: { name: string; slug: string; text: string; edges?: number }[] } {
+  const whole = () => ({ head: "", rows: rows.map((r) => ({ name: r.name, slug: r.slug, text: r.reason, ...(r.edges !== undefined ? { edges: r.edges } : {}) })) });
   if (rows.length < 2) return whole();
   let shared = rows[0].reason;
   for (const r of rows) {
@@ -452,7 +462,7 @@ function factorLead(rows: InjectableCard["partners"]):
     let text = trimLead(r.reason.slice(head.length));
     // The remainder opens on the row's own name, which is already the link beside it.
     if (text.startsWith(r.name)) text = trimLead(text.slice(r.name.length));
-    return { name: r.name, slug: r.slug, text };
+    return { name: r.name, slug: r.slug, text, ...(r.edges !== undefined ? { edges: r.edges } : {}) };
   });
   return out.some((r) => r.text.length === 0) ? whole() : { head, rows: out };
 }
@@ -469,6 +479,14 @@ export function readBlockHtml(card: Pick<InjectableCard, "read" | "banned">, kin
     + (read ? `    <p>${esc(READ_LABEL[read.state])}</p>\n    <p>${esc(clausesLine(read))}</p>\n` : "")
     + (blocker ? `    <p>${esc(blocker)}</p>\n` : "")
     + (read ? `    <p>${esc(READ_GLOSSARY)}</p>\n` : "");
+}
+
+/** BLOCK 2 OF A CARD PAGE (#1910), the served twin of `CommandersBlock.tsx`: heading, the glossary line, then the count and the rows or the one-line empty state. */
+export function commandersHtml(cmd: CommandersWire): string {
+  const head = `    <h2>${esc(COMMANDERS_HEADING)}</h2>\n    <p>${esc(COMMANDERS_GLOSSARY)}</p>\n`;
+  if (cmd.n === 0) return `${head}    <p>${esc(COMMANDERS_EMPTY)}</p>\n`;
+  const items = cmd.r.map(([name, slug, edges]) => `      <li><a href="/commanders/${esc(slug)}">${esc(name)}</a> — ${esc(commanderEdges(edges))}</li>`).join("\n");
+  return `${head}    <p>${esc(commandersCountLine(cmd.n, cmd.r.length))}</p>\n    <ol>\n${items}\n    </ol>\n`;
 }
 
 /** THE STATIC BLOCK A CRAWLER READS, and the one place this feature's claim is testable without a
@@ -524,7 +542,7 @@ export function cardPageHtml(
     const { head, rows: cells } = factorLead(g.rows);
     const lead = head === "" ? "" : `    <p>${esc(head)}:</p>\n`;
     const items = cells.map((c) =>
-      `      <li><a href="/cards/${esc(c.slug)}">${esc(c.name)}</a> — ${esc(c.text)}</li>`).join("\n");
+      `      <li><a href="/cards/${esc(c.slug)}">${esc(c.name)}</a>${c.edges !== undefined && kind === "card" ? ` — ${esc(verifiedEdges(c.edges))}` : ""} — ${esc(c.text)}</li>`).join("\n");
     // THE ANCHOR THE CLAUSE'S EVENT ROW JUMPS TO (spec C5), the same id the app writes.
     return `    <div id="${esc(groupAnchor(g.event))}">\n${count}${lead}    <ol>\n${items}\n    </ol>${more}\n    </div>`;
   }).join("\n");
@@ -548,9 +566,15 @@ export function cardPageHtml(
   const jobBlock = jobs.length > 0 || theftLine || fogLine || bounceLine || phasingLine
     ? `    <h2>What it does in a deck</h2>\n${jobs.length > 0 ? `    <p>${esc(CARD_GLOSSARY.whatItDoes)}</p>\n` : ""}${jobs.map((job) => `    <p>${esc(jobSentence(card.name, job, factsOfJob(card.roles, card.f, job.role)))}</p>\n    <p><a href="${esc(roleSearchLink(job).href)}">${esc(roleSearchLink(job).text)}</a></p>\n`).join("")}${theftLine}${fogLine}${bounceLine}${phasingLine}`
     : "";
+  // BLOCK 2 (#1910), the commanders whose own colours hold this card; a card page only, and absent (not "none") on an artifact built before the matrix.
+  const commandersBlock = kind === "card" && card.cmd ? commandersHtml(card.cmd) : "";
+  // BLOCK 3's heading and line are the card page's own (#1910); the commander page keeps "Works well with".
+  const partnersHeading = kind === "card" ? PARTNERS_HEADING : "Works well with";
+  const partnersLine = kind === "card" ? PARTNERS_GLOSSARY : glossary.worksWith;
+  const moreLine = kind === "card" && card.more !== undefined && card.more > 0 ? `\n    <p>${esc(moreVerifiedLine(card.more))}</p>` : "";
   const partners = card.partners.length === 0
-    ? jobBlock || "    <p>No connections specific enough to list.</p>"
-    : `${jobBlock}    <h2>Works well with</h2>\n    <p>${esc(glossary.worksWith)}</p>\n${rows}`;
+    ? `${jobBlock}${commandersBlock}` || "    <p>No connections specific enough to list.</p>"
+    : `${jobBlock}${commandersBlock}    <h2>${esc(partnersHeading)}</h2>\n    <p>${esc(partnersLine)}</p>\n${rows}${moreLine}`;
   // WHAT THE ENGINE READ, so a reader can check a claim without leaving for Scryfall. Option 2 of
   // spec D2a, taken 2026-09-18: option 1 shipped with our derivation and nothing to check it
   // against, and "Produces: a card being drawn" is unfalsifiable on a page that never shows the

@@ -35,6 +35,7 @@ import { loadHierarchy } from "../hierarchy.js";
 import { buildPartnerArtifactInWorkers } from "../partners-parallel.js";
 import { defaultWorkers } from "@edh-seer/data/parallel";
 import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matrix-store.js";
+import { commandersOf, tableOf } from "../card-commanders.js";
 import { matrixRowsInWorkers } from "../matrix-parallel.js";
 import { MAX_ADDED_GZIP_BYTES, buildRatio, checkAddedBytes, checkBuildTime, checkParse, gzip6, measureShards, parseMedianMs } from "../matrix-ceilings.js";
 
@@ -342,6 +343,30 @@ const matrixRows = workers <= 1
 if (matrixRows.length !== matrixScoped.commanders.length) throw new Error(`matrix: ${matrixRows.length} rows for ${matrixScoped.commanders.length} commanders`);
 const matrix = assembleMatrix(matrixRows, partners.pairTagNames);
 const attached = attachMatrix(matrix, partners.index, (e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]);
+// BLOCKS 2 AND 3 (#1910), MEASURED ON THIS BUILD: block 2's coverage (cards with at least one commander row) and the distribution of N, read the way the edge and the browser read it.
+const commanderTable = tableOf(partners.index, matrix.tagCells);
+{
+  const bucket = (n: number): string => (n === 0 ? "0" : n <= 5 ? "1-5" : n <= 20 ? "6-20" : n <= 100 ? "21-100" : n <= 500 ? "101-500" : n <= 1500 ? "501-1500" : ">1500");
+  const dist: Record<string, number> = {};
+  const ns: number[] = [];
+  let withRows = 0;
+  for (const e of partners.index) {
+    const rec = partners.shards.get(partnerShardOf(e.slug))?.[e.slug];
+    if (!rec) continue;
+    const n = commandersOf(rec.mxc, e, commanderTable).n;
+    ns.push(n);
+    if (n > 0) withRows++;
+    dist[bucket(n)] = (dist[bucket(n)] ?? 0) + 1;
+  }
+  ns.sort((a, b) => a - b);
+  console.log(`block 2: ${withRows} of ${ns.length} page cards have at least one commander row; N: median ${ns[Math.floor(ns.length / 2)]}, p90 ${ns[Math.floor(ns.length * 0.9)]}, max ${ns[ns.length - 1]}; distribution ${JSON.stringify(dist)}`);
+  let rows = 0, withEdges = 0, withMore = 0;
+  for (const sh of partners.shards.values()) for (const r of Object.values(sh)) {
+    for (const p of r.partners) { rows++; if (p.edges !== undefined) withEdges++; }
+    if (r.more !== undefined) withMore++;
+  }
+  console.log(`block 3: ${withEdges} of ${rows} partner rows carry an edge count; ${withMore} records carry "N more verified"`);
+}
 const B = (performance.now() - matrixStart) / 1000;
 console.log(`matrix: ${matrixScoped.commanders.length} commanders, ${matrixScoped.columns.length} columns, ${matrix.cells} non-empty cells (${matrix.ownCells} own identity), mx on ${attached.mx} records, mxc on ${attached.mxc}, `
   + `${matrix.tags.length - partners.pairTagNames.length} tags appended to ${partners.pairTagNames.length}, B = ${B.toFixed(1)} s`);
@@ -409,6 +434,10 @@ const nameIndex = {
 };
 const nameIndexText = JSON.stringify(nameIndex);
 writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
+// BLOCK 2's TABLE (#1910): every commander's position, name, slug and colours, and `pairTagCells`. The edge reads it beside a card's shard and derives "Commanders it has an edge
+// with" from the shard's own `mxc` before it strips it, so no shard carries block-2 bytes. The same rows the name index holds; written once, 3,791 commanders.
+const commanderTableText = JSON.stringify(commanderTable);
+writeFileSync(join(stagingDir, "commanders.json"), commanderTableText);
 {
   // THE CEILINGS (#1903). The name index's share: its own gzip with and without the new table and the appended tags.
   const { pairTagCells: _cells, ...rest } = nameIndex;
@@ -419,12 +448,15 @@ writeFileSync(join(stagingDir, "name-index.json"), nameIndexText);
   const mxGz = shardBytes.withMx.gzip - shardBytes.without.gzip;
   const mxcGz = shardBytes.withMxc.gzip - shardBytes.without.gzip;
   const planGz = shardBytes.withPlanTags.gzip - shardBytes.without.gzip;
-  const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore);
+  const blocksGz = shardBytes.withBlocks.gzip - shardBytes.without.gzip;
+  const tableGz = gzip6(commanderTableText);
+  const added = shardBytes.all.gzip - shardBytes.without.gzip + (gzip6(nameIndexText) - nameIndexBefore) + tableGz;
   const parse = parseMedianMs(shardBytes.largest.text);
   const pad = (n: number): string => n.toLocaleString("en-US");
   console.log(`matrix bytes, partner shards, gzip-6: ${pad(shardBytes.without.gzip)} without -> ${pad(shardBytes.all.gzip)} with (mx alone +${pad(mxGz)}, mxc alone +${pad(mxcGz)}); raw ${pad(shardBytes.without.raw)} -> ${pad(shardBytes.all.raw)}`
     + ` (mx alone +${pad(shardBytes.withMx.raw - shardBytes.without.raw)}, mxc alone +${pad(shardBytes.withMxc.raw - shardBytes.without.raw)})`);
   console.log(`planTags bytes, partner shards: gzip-6 +${pad(planGz)}, raw +${pad(shardBytes.withPlanTags.raw - shardBytes.without.raw)} (inside the ADDED figure below)`);
+  console.log(`blocks 2 and 3 bytes (#1910), gzip-6: rows' edges + more in the partner shards +${pad(blocksGz)}, raw +${pad(shardBytes.withBlocks.raw - shardBytes.without.raw)}; commanders.json +${pad(tableGz)}, raw ${pad(Buffer.byteLength(commanderTableText))} (both inside the ADDED figure below)`);
   console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
   console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
   console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);

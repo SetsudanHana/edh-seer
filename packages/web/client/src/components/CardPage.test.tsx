@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import { expect, test, vi } from "vitest";
 import { CardPage } from "./CardPage.js";
@@ -28,10 +28,10 @@ const KRENKO: CardPageData = {
 };
 
 /** The loader is injected so the test needs no fetch and no artifact on disk. */
-const at = (slug: string, load: () => Promise<CardPageData | null>) =>
+const at = (slug: string, load: () => Promise<CardPageData | null>, query = "", loadPlan?: React.ComponentProps<typeof CardPage>["loadPlan"]) =>
   render(
-    <MemoryRouter initialEntries={[`/cards/${slug}`]}>
-      <Routes><Route path="/cards/:slug" element={<CardPage load={load} />} /></Routes>
+    <MemoryRouter initialEntries={[`/cards/${slug}${query}`]}>
+      <Routes><Route path="/cards/:slug" element={<CardPage load={load} loadPlan={loadPlan} />} /></Routes>
     </MemoryRouter>,
   );
 
@@ -62,7 +62,7 @@ test("the card name is the page's one h1, and the sections step down from it", a
   at("krenko-mob-boss", async () => KRENKO);
   await screen.findByRole("heading", { level: 1, name: /Krenko, Mob Boss/ });
   expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-  expect(screen.getByRole("heading", { level: 2, name: "Works well with" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { level: 2, name: "Cards it shares an edge with" })).toBeInTheDocument();
 });
 
 /** 38% OF THE CORPUS IS UNREAD, so this is the ordinary case and not the error case. A missing
@@ -394,4 +394,57 @@ test("an upcoming card's page says when it is released, and a released card's do
     await screen.findByRole("heading", { level: 1 });
     expect(screen.queryByText(/Not yet released/)).toBeNull();
   } finally { vi.useRealTimers(); }
+});
+
+/** BLOCKS 2 AND 3 (#1910). Block 2 is the card's own `cmd`; block 3 is the partner list with each row's edge count, the withheld verified rows and, only with a commander, the on-plan count. */
+const WITH_BLOCKS: CardPageData = {
+  ...KRENKO,
+  partners: [{ ...KRENKO.partners[0]!, edges: 3 }, { name: "Second Card", slug: "second-card", score: 0.1, event: "enters|creature|-|-", reason: "When a goblin enters thanks to Krenko, Mob Boss, Second Card pings", edges: 1 }],
+  cmd: { n: 143, r: [["Cmdr One", "cmdr-one", 5], ["Cmdr Two", "cmdr-two", 4]] },
+  more: 12,
+};
+
+test("block 2 lists the commanders with their counts, says 20 of N style totals, and links to the commander page", async () => {
+  at("krenko-mob-boss", async () => WITH_BLOCKS);
+  expect(await screen.findByRole("heading", { level: 2, name: "Commanders it has an edge with" })).toBeInTheDocument();
+  expect(screen.getByText("2 of 143 commanders")).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Cmdr One" })).toHaveAttribute("href", "/commanders/cmdr-one");
+  expect(screen.getByText("5 edges")).toBeInTheDocument();
+  const heads = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+  expect(heads.indexOf("Commanders it has an edge with")).toBeLessThan(heads.indexOf("Cards it shares an edge with"));
+});
+
+test("a card with no cell shows the one-line empty state; one from an artifact without the matrix shows no block", async () => {
+  at("krenko-mob-boss", async () => ({ ...WITH_BLOCKS, cmd: { n: 0, r: [] } }));
+  expect(await screen.findByText("No commander has an edge with this card.")).toBeInTheDocument();
+  cleanup();
+  at("krenko-mob-boss", async () => ({ ...WITH_BLOCKS, cmd: undefined }));
+  await screen.findByRole("heading", { level: 1, name: /Krenko, Mob Boss/ });
+  expect(screen.queryByRole("heading", { name: "Commanders it has an edge with" })).toBeNull();
+});
+
+test("block 3 counts verified edges per row and the withheld verified rows, and shows no on-plan without a commander", async () => {
+  const plan = vi.fn(async () => new Map([["impact-tremors", 2]]));
+  at("krenko-mob-boss", async () => WITH_BLOCKS, "", plan);
+  expect(await screen.findByText("3 verified edges")).toBeInTheDocument();
+  expect(screen.getByText("1 verified edge")).toBeInTheDocument();
+  expect(screen.getByText("12 more verified cards not listed here.")).toBeInTheDocument();
+  expect(screen.queryByText(/on-plan/)).toBeNull();
+  expect(plan).not.toHaveBeenCalled();
+});
+
+test("with ?commander= each row shows its on-plan count beside the edge count, never merged into it", async () => {
+  const plan = vi.fn(async () => new Map([["impact-tremors", 2]]));
+  at("krenko-mob-boss", async () => WITH_BLOCKS, "?commander=cmdr-one&with=cmdr-two&color=G", plan);
+  expect(await screen.findByText("2 on-plan edges")).toBeInTheDocument();
+  expect(screen.getByText("3 verified edges")).toBeInTheDocument();
+  expect(plan).toHaveBeenCalledWith("krenko-mob-boss", ["cmdr-one", "cmdr-two"], "G", "/static");
+  // The second row has no on-plan entry: nothing is printed for it, not a zero.
+  expect(screen.getAllByText(/on-plan/)).toHaveLength(1);
+});
+
+test("a commander context the artifact refuses is no context: no column", async () => {
+  at("krenko-mob-boss", async () => WITH_BLOCKS, "?commander=not-a-commander", async () => null);
+  await screen.findByText("3 verified edges");
+  expect(screen.queryByText(/on-plan/)).toBeNull();
 });

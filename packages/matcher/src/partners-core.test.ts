@@ -2264,3 +2264,62 @@ test("a claimsNothing ability yields no emit, demand or supply key, and still of
   // The card page still SHOWS the line it prints.
   expect(abilityRowsOf(refused)).toHaveLength(1);
 });
+
+/** THE TIE-BREAK STOPS AT NAME, NEVER AT ITERATION ORDER (#1910). The sorts in `partnersFor` stopped at partner count, so two cards equal in score and count were
+ *  ordered by the order they arrived in: a rebuild from a corpus restored in another natural order listed other cards. Each phase is run with its candidates in
+ *  three orders, and the rows must be byte-equal and in name order among equals. */
+const NAMES = ["Zeta Payoff", "Alpha Payoff", "Mu Payoff", "Beta Payoff", "Omega Payoff", "Delta Payoff", "Kappa Payoff", "Gamma Payoff", "Sigma Payoff", "Eta Payoff", "Pi Payoff", "Rho Payoff", "Tau Payoff", "Chi Payoff"];
+const orders = <T,>(xs: T[]): T[][] => [xs, [...xs].reverse(), [...xs.slice(5), ...xs.slice(0, 5)]];
+const byName = (a: string, b: string): number => a.localeCompare(b, "en");
+
+test("the forward phase lists equal cards by name, whichever order they arrive in", () => {
+  const payoffs = NAMES.map((n) => base(n, [{
+    kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "creature", control: "you", token: null } }, effect: { kind: "draw-card" },
+  }] as unknown as CardTags["abilities"]));
+  const slugs = resolveSlugs([...NAMES, "Krenko, Mob Boss"]);
+  const runs = orders(payoffs).map((cands) => partnersFor(krenko, cands, [], FREQ, slugs, H, undefined, new Map(NAMES.map((n) => [n, 5] as const))).rows.map((r) => r.name));
+  expect(runs[1]).toEqual(runs[0]);
+  expect(runs[2]).toEqual(runs[0]);
+  expect(runs[0]).toEqual([...NAMES].sort(byName).slice(0, PER_EVENT_CAP));
+});
+
+test("a better-connected card still leads, and name breaks the tie after it", () => {
+  const payoffs = NAMES.map((n) => base(n, [{
+    kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "creature", control: "you", token: null } }, effect: { kind: "draw-card" },
+  }] as unknown as CardTags["abilities"]));
+  const slugs = resolveSlugs([...NAMES, "Krenko, Mob Boss"]);
+  const degree = new Map(NAMES.map((n) => [n, n === "Zeta Payoff" ? 9 : 5] as const));
+  const rows = partnersFor(krenko, [...payoffs].reverse(), [], FREQ, slugs, H, undefined, degree).rows.map((r) => r.name);
+  expect(rows[0]).toBe("Zeta Payoff");
+  expect(rows.slice(1)).toEqual(NAMES.filter((n) => n !== "Zeta Payoff").sort(byName).slice(0, PER_EVENT_CAP - 1));
+});
+
+test("the feeder phase lists equal feeders by name, whichever order they arrive in", () => {
+  const feeders = NAMES.map((n) => ({ ...goblinBody(), card: { ...goblinBody().card, name: n } }) as ReturnType<typeof goblinBody>);
+  const slugs = resolveSlugs([...NAMES, "Krenko, Mob Boss"]);
+  const runs = orders(feeders).map((f) => partnersFor(krenkoCounting(), [], f, { "counts|-|goblin|-": 388 }, slugs, H, undefined, new Map(NAMES.map((n) => [n, 5] as const))).rows.map((r) => r.name));
+  expect(runs[0]!.length).toBe(PER_EVENT_CAP);
+  expect(runs[1]).toEqual(runs[0]);
+  expect(runs[2]).toEqual(runs[0]);
+  expect(runs[0]).toEqual([...NAMES].sort(byName).slice(0, PER_EVENT_CAP));
+});
+
+test("the static phase lists equal cards by name, whichever order they arrive in", () => {
+  const sorceries = NAMES.map(plainSorcery);
+  const slugs = resolveSlugs([...NAMES, "Samut, the Driving Force"]);
+  const runs = orders(sorceries).map((c) => partnersFor(samut(), c, [], {}, slugs, H, undefined, new Map(NAMES.map((n) => [n, 5] as const))).rows.map((r) => r.name));
+  expect(runs[0]!.length).toBeGreaterThan(0);
+  expect(runs[1]).toEqual(runs[0]);
+  expect(runs[2]).toEqual(runs[0]);
+  expect(runs[0]).toEqual([...runs[0]!].sort(byName));
+});
+
+test("the final sort on score also breaks on connection, then name", () => {
+  const payoffs = ["Zed", "Abe"].map((n) => base(`${n} Payoff`, [{
+    kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "creature", control: "you", token: null } }, effect: { kind: "draw-card" },
+  }] as unknown as CardTags["abilities"]));
+  const slugs = resolveSlugs(["Zed Payoff", "Abe Payoff", "Krenko, Mob Boss"]);
+  for (const cands of orders(payoffs)) {
+    expect(partnersFor(krenko, cands, [], FREQ, slugs, H).rows.map((r) => r.name)).toEqual(["Abe Payoff", "Zed Payoff"]);
+  }
+});

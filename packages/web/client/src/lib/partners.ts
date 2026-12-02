@@ -77,11 +77,25 @@ export async function loadCardPage(
   } else rec = await lookup.cardPage(slug);
   if (!rec) return null;
   // A decode that cannot read the index is an absent section, not a card page that will not load.
-  if (!rec.sim?.length && !rec.commanderSim?.length) return { ...rec, similar: [], commanderSimilar: [] };
+  // BLOCK 2 (#1910) IS READ FROM THE RECORD'S `mxc` WHEN THE RECORD STILL HAS IT: the edge computed `cmd` into its inline copy before stripping the matrix, so only a record read from
+  // the shard (a navigation between card pages, a dev server, the edge unreachable) needs the browser to do the same, through the same `commandersOf`. An inline record's `cmd`
+  // is kept as it is; a failed read is an absent block, never a page that will not load.
+  const needsCmd = rec.cmd === undefined && rec !== inline;
+  const wantsLists = !!(rec.sim?.length || rec.commanderSim?.length);
+  if (!wantsLists && !needsCmd) return { ...rec, similar: [], commanderSimilar: [] };
   const shared = sharedLookup(baseUrl, fetchImpl);
   const decoder = (await shared.staticVersion()) === (await lookup.staticVersion()) ? shared : lookup;
-  const lists = await decoder.similarOf(rec).catch(() => ({ similar: [], commanderSimilar: [] }));
-  return { ...rec, ...lists };
+  const cmd = needsCmd ? await decoder.commandersFor(rec, slug).catch(() => null) : null;
+  const lists = wantsLists ? await decoder.similarOf(rec).catch(() => ({ similar: [], commanderSimilar: [] })) : { similar: [], commanderSimilar: [] };
+  return { ...rec, ...lists, ...(cmd ? { cmd } : {}) };
+}
+
+/** ON-PLAN EDGES PER LISTED CARD (#1910), for a card page in a commander context: the commander's (and `with`'s) `planTags`, the card's own `pi` and the tag table.
+ *  A map from the listed card's slug to its on-plan count, or `null` when the context is not one the artifact answers (`StaticLookup.onPlanOf`): no column then, never a zero. */
+export async function loadOnPlan(
+  cardSlug: string, commanderSlugs: readonly string[], colour: string | undefined, baseUrl: string, fetchImpl: typeof fetch = fetch,
+): Promise<ReadonlyMap<string, number> | null> {
+  return sharedLookup(baseUrl, fetchImpl).onPlanOf(cardSlug, commanderSlugs, colour);
 }
 
 /** THE TYPE AND SUBTYPE TABLES the index's `t`/`s` codes point into (2026-09-21). Its own loader
