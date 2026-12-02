@@ -48,6 +48,7 @@
     "./matrix-oracle": "./src/matrix-oracle.ts",
     "./matrix-store": "./src/matrix-store.ts",
     "./on-plan": "./src/on-plan.ts",
+    "./card-commanders": "./src/card-commanders.ts",
     "./commander-themes": "./src/commander-themes.ts",
     "./card-strength": "./src/card-strength.ts",
     "./build-static-core": "./src/bin/build-static-core.ts",

@@ -110,7 +110,7 @@ function assets(files: Record<string, unknown>) {
 
 const EV = "enters|creature|-|-";
 const partner = (n: number, extra = "") => ({
-  name: `Partner ${n}`, slug: `partner-${n}`, score: 0.1, event: EV,
+  name: `Partner ${n}`, slug: `partner-${n}`, score: 0.1, event: EV, edges: n,
   reason: `When a goblin enters thanks to this card, Partner ${n} deals 1 damage${extra}`,
 });
 const six = (extra = "") => [1, 2, 3, 4, 5, 6].map((n) => partner(n, extra));
@@ -131,6 +131,8 @@ const RICH = (extra = ""): CardPageData => record({
   // THE THEMES LINE (#1896): a rare one, a common one, an unranked tag and the disclosure, so every branch of its wording is counted, so every branch of its wording is counted.
   themeCards: 33079, themes: [{ name: "Goblin tokens", n: 86 }, { name: "Blink", n: null }, ...["Attack triggers", "Card draw", "Mill", "Scry", "Surveil", "Lifegain", "Discard"].map((name, i) => ({ name, n: 1000 + i }))],
   rarity: { [EV]: 2879 }, pool: { [EV]: 1909 }, commanderRarity: { [EV]: 2879 }, commanderPool: { [EV]: 800 },
+  // BLOCKS 2 AND 3 (#1910): a commander list cut at 20 of 143 and rows with edge counts, so every sentence of both blocks is counted.
+  cmd: { n: 143, r: [["Cmdr One", "cmdr-one", 5], ["Cmdr Two", "cmdr-two", 4]] }, more: 7,
 } as Partial<CardPageData>, extra);
 /** BLOCK 1, "OUR READ OF THE CARD" (#1864): a card read with a model and blocked, a card not read yet, and a commander-banned card's page-only record. */
 const MODEL_READ = { state: "model-read", clausesRead: 4, clausesTotal: 5, blocker: { kind: "action", phrase: "put a loyalty counter on ~" } } as const;
@@ -289,6 +291,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-phasing-mode": () => cardSurface("card", record({ roles: [], phasing: { what: "a permanent", how: ", as one of its modes", who: "anyone", scale: "one" } })),
   "card-page-phasing-host": () => cardSurface("card", record({ phasing: { what: "the enchanted creature", how: ", each time you activate it (cost: UU)", who: "host", scale: "one", often: "each" } })),
   "card-page-phasing-all": () => cardSurface("card", record({ phasing: { what: "all creatures", dur: "until it leaves the battlefield", how: ", when it enters", who: "anyone", scale: "all" } })),
+  // BLOCK 2's empty state (#1910): the one line, with the block present.
+  "card-page-no-commander": () => cardSurface("card", record({ cmd: { n: 0, r: [] } })),
   "card-page-unread": () => cardSurface("card", record({ partners: [], commanderPartners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
   "card-page-read": () => cardSurface("card", withRead()),
   "card-page-unread-read": () => cardSurface("card", unreadCard()),
@@ -307,6 +311,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "precons-index": async () => ({ text: servedText(await (await renderPreconIndex(new Request(`${ORIGIN}/precons`), PRECONS)).text()), names: preconNames(PAGE) }),
   // Mounted React: what a reader sees after boot.
   "card-page-ui": () => cardUi(RICH()),
+  "card-page-ui-no-commander": () => cardUi(record({ cmd: { n: 0, r: [] }, rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-job": () => cardUi(record({ partners: [partner(1)], rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-unread": () => cardUi(record({ partners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
   "card-page-ui-read": () => cardUi(withRead()),
@@ -375,7 +380,7 @@ const FUNCTIONS: Record<string, Cover> = {
   "[[path]].ts": { out: "hands the unchanged shell to an app route; no copy of its own (the shell is landing-shell)" },
   "browse/cards/[letter].ts": ["browse-letter", "browse-letter-404"],
   "browse/commanders/[letter].ts": ["browse-letter-commanders"],
-  "cards/[slug].ts": ["card-page", "card-page-rich", "card-page-job", "card-page-unread", "card-page-read", "card-page-unread-read", "card-page-banned", "card-page-404"],
+  "cards/[slug].ts": ["card-page", "card-page-rich", "card-page-no-commander", "card-page-job", "card-page-unread", "card-page-read", "card-page-unread-read", "card-page-banned", "card-page-404"],
   "cards/index.ts": ["browse-index"],
   "commanders/[slug].ts": ["commander-page", "commander-page-rich", "commander-page-cannot-lead"],
   "commanders/index.ts": ["browse-index-commanders"],
@@ -390,7 +395,7 @@ const PUBLIC_FILES: Record<string, Cover> = {
 };
 const ROUTES: Record<string, Cover> = {
   "/graph": REPORT, "/combos": REPORT,
-  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
+  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-no-commander", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
@@ -481,4 +486,61 @@ test("a declared card name is not a verdict, and a verdict word beside it still 
 test("a precon description promises a commander map only when the commander has links", () => {
   expect(preconDescription(PAGE)).toContain("a map of the cards that work with its commander");
   expect(preconDescription(PAGE_B)).not.toMatch(/map/);
+});
+
+// ---------------------------------------------------------------------------------------------
+// The wording rule for "edges" (#1910)
+// ---------------------------------------------------------------------------------------------
+
+/** "edges" MAY FOLLOW A NUMBER ONLY WHEN THE NUMBER COMES FROM A MATRIX CELL, A `pi` TAG LIST OR THE DECK GRAPH. A candidate count -- `pool`, `rarity`, `freq`, the name index's `partners` --
+ *  is worded "N candidates" or "N cards can cause this", never "N edges". The check reads tokens, not a pattern: "1,974 edges" is a number token, then optionally "verified" or
+ *  "on-plan", then "edge" or "edges". */
+const NUMBER = /^\d{1,3}(?:,\d{3})*$/;
+export function edgeClaims(text: string): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  words.forEach((w, i) => {
+    if (!NUMBER.test(w)) return;
+    let j = i + 1;
+    while (words[j] === "verified" || words[j] === "on-plan") j++;
+    if (/^edges?\b/.test(words[j] ?? "")) out.push(w);
+  });
+  return out;
+}
+/** The numbers a page's own data holds as edges: a matrix cell's count and a `pi` tag list's. Anything else before "edges" is a candidate count. */
+const edgeNumbers = (c: CardPageData): Set<string> => new Set([
+  ...(c.cmd?.r ?? []).map((r) => String(r[2])), ...c.partners.flatMap((p) => (p.edges === undefined ? [] : [String(p.edges)])),
+]);
+const CANDIDATE_COUNTS = (c: CardPageData): string[] => [
+  ...Object.values(c.pool ?? {}), ...Object.values(c.rarity ?? {}), ...Object.values(c.commanderPool ?? {}), ...Object.values(c.commanderRarity ?? {}),
+].map((n) => n.toLocaleString("en-US"));
+/** What a surface breaks: an "N edges" whose N is not one of the card's own edge counts, or is a candidate count. */
+export function edgeProblems(text: string, card: CardPageData): string[] {
+  const own = edgeNumbers(card);
+  const candidates = new Set(CANDIDATE_COUNTS(card));
+  return edgeClaims(text).filter((n) => !own.has(n) || candidates.has(n)).map((n) => `"${n} edges": not a matrix cell, a pi tag list or the deck graph`);
+}
+
+test("every card surface prints 'edges' only after a number the page's own cells or tag lists hold", async () => {
+  for (const s of ["card-page-rich", "card-page-ui"]) {
+    const r = await SURFACES[s]!();
+    expect(edgeClaims(r.text).length, `${s} prints counts`).toBeGreaterThan(0);
+    expect(edgeProblems(r.text, RICH()), s).toEqual([]);
+  }
+});
+
+test("a page that prints `pool` as '1,974 edges' fails", () => {
+  const bad = RICH();
+  const text = `Cmdr One 5 edges. 1,974 edges can cause this. ${bad.partners[0]!.name} 1 verified edge`;
+  bad.pool = { [EV]: 1974 };
+  expect(edgeProblems(text, bad)).toEqual([expect.stringContaining('"1,974 edges"')]);
+  // The same number worded as a candidate count is fine.
+  expect(edgeProblems("1,974 candidates, and 1,974 cards can cause this", bad)).toEqual([]);
+  // A coincidence is still caught: a candidate count that equals an edge count is not an edge count.
+  bad.pool = { [EV]: 5 };
+  expect(edgeProblems("5 edges", bad)).toEqual([expect.stringContaining('"5 edges"')]);
+});
+
+test("'verified' and 'on-plan' between the number and the word do not hide it", () => {
+  expect(edgeClaims("12 verified edges, 3 on-plan edge and 4 edges. 5 more verified cards")).toEqual(["12", "3", "4"]);
 });

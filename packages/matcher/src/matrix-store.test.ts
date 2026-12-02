@@ -177,6 +177,15 @@ describe("the ceilings each have a failing case", () => {
     expect(m.withMx.raw - m.without.raw).toBeGreaterThan(0);
   });
 
+  test("the card page's `more` and each row's `edges` (#1910) are counted in the added bytes, and reported alone", () => {
+    const shard = { a: { more: 12, partners: [{ name: "X", slug: "x", edges: 3, pos: 12 }, { name: "Y", slug: "y" }] } };
+    const m = measureShards([["0000", shard as never]]);
+    expect(m.without.raw).toBe(Buffer.byteLength(JSON.stringify({ a: { partners: [{ name: "X", slug: "x" }, { name: "Y", slug: "y" }] } })));
+    expect(m.withBlocks.raw).toBe(Buffer.byteLength(JSON.stringify(shard)));
+    expect(m.all.raw).toBe(m.withBlocks.raw);
+    expect(m.withMx.raw).toBe(m.without.raw);
+  });
+
   test("a padded shard trips the parse check: 3 x the median over 50 ms", () => {
     const padded = JSON.stringify({ a: { mx: Array.from({ length: 6_000_000 }, (_, i) => i) } });
     const median = parseMedianMs(padded, 3);

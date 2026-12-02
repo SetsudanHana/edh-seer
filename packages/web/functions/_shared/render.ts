@@ -1,4 +1,5 @@
 import { MIN_INDEXABLE_PARTNERS, isIndexableCard, isIndexableCommanderPage, jobOf, partnerShardOf } from "@edh-seer/matcher/partner-shard";
+import { commandersOf, type CellGroup, type CommanderTable } from "@edh-seer/matcher/card-commanders";
 import { cardImageUrl } from "../../client/src/components/card-node.js";
 import { cardPageHtml, htmlHeaders, injectPage, type InjectableCard } from "../../client/src/lib/inject.js";
 
@@ -14,6 +15,21 @@ import { cardPageHtml, htmlHeaders, injectPage, type InjectableCard } from "../.
  *  page then renders the same "not in the corpus" answer it renders on a direct visit. A bug in
  *  this layer costs indexing; it must never cost the page. */
 interface Assets { fetch: (input: Request | string) => Promise<Response> }
+
+/** BLOCK 2's TABLE (#1910), once per version per isolate: 3,791 commanders and `pairTagCells`, ~97 kB gzip-6 and ~1 ms to parse. A miss is not remembered, so a deploy caught mid-upload
+ *  costs one page its block 2 and not the isolate's life. `null` is "no table", which is an artifact without the matrix: the block is then absent, never an empty claim. */
+const commanderTables = new Map<string, Promise<CommanderTable | null>>();
+function commanderTable(assets: Assets, origin: string, version: string): Promise<CommanderTable | null> {
+  const hit = commanderTables.get(version);
+  if (hit) return hit;
+  const p = (async () => {
+    const res = await assets.fetch(`${origin}/static/${version}/commanders.json`);
+    return res.ok ? await res.json() as CommanderTable : null;
+  })().catch(() => null);
+  commanderTables.set(version, p);
+  void p.then((t) => { if (t === null && commanderTables.get(version) === p) commanderTables.delete(version); });
+  return p;
+}
 
 export async function renderCardPage(
   request: Request, assets: Assets, slug: string, kind: "card" | "commander",
@@ -66,9 +82,13 @@ export async function renderCardPage(
       mxc?: unknown;
     }>)[slug];
     if (!found) return notFound();
-    // THE MATRIX (#1903) IS NEVER PRINTED: `mx` / `mxc` are the bulk of a commander's shard, nothing on the page reads them, and the whole record is serialised
-    // into the HTML below (`data`), so they are cut here, before either the prose block or the data block sees the record.
-    const { mx: _mx, mxc: _mxc, ...record } = found;
+    // THE MATRIX (#1903) IS NEVER PRINTED: `mx` / `mxc` are the bulk of a commander's shard, the page prints neither, and the whole record is serialised
+    // into the HTML below (`data`), so they are cut here, before either the prose block or the data block sees the record. `mxc` is READ first, for block 2 (just below), and only its result survives.
+    const { mx: _mx, mxc, ...rest } = found;
+    // BLOCK 2 (#1910), DERIVED HERE FROM `mxc` BEFORE IT IS CUT, so the shard holds no block-2 bytes and the strip stays where it was. A card page only, never a banned or unread card's.
+    // The record then carries `cmd` into the HTML and into the inline copy the app boots from. No table (an artifact without the matrix) is no block.
+    const table = kind === "card" && rest.banned !== true && rest.read?.state !== "unread" ? await commanderTable(assets, origin, version) : null;
+    const record = table ? { ...rest, cmd: commandersOf(mxc as readonly CellGroup[] | undefined, { slug, identity: rest.identity ?? [] }, table) } : rest;
 
     // A COMMANDER URL FOR A CARD THAT CANNOT LEAD A DECK IS NOT A PAGE. It still renders -- the
     // React route explains why the question is wrong -- but it makes no promise a crawler should

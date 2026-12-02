@@ -135,3 +135,53 @@ test("the matrix fields of a shard record (#1903) are cut before the edge prints
   expect(html).not.toContain("\"mx\"");
   expect(html).not.toContain("\"mxc\"");
 });
+
+/** BLOCK 2 (#1910) IS DERIVED AT THE EDGE FROM THE SHARD'S OWN `mxc`, BEFORE THE STRIP, AND BLOCK 3's `edges` / `more` RIDE THE RECORD. The shard holds no block-2 bytes; the table
+ *  (`commanders.json`) is fetched beside it. A card page only; no table means no block. */
+const TABLE = { tagCells: [10, 3], commanders: [[1, "Cmdr One", "cmdr-one", "R"], [2, "Cmdr Two", "cmdr-two", "RG"], [3, "Cmdr Blue", "cmdr-blue", "U"]] };
+async function blocksPage(version: string, over: Record<string, unknown>, table: unknown = TABLE, kind: "card" | "commander" = "card") {
+  const card = rec("Blocks Card", {
+    partners: partner(3).map((p, i) => ({ ...p, edges: 3 - i })) as never, commander: false, identity: ["R"], more: 12, ...over,
+  } as never);
+  const res = await renderCardPage(new Request(`${ORIGIN}/${kind === "card" ? "cards" : "commanders"}/blocks-card`), {
+    fetch: async (input: Request | string): Promise<Response> => {
+      const url = new URL(typeof input === "string" ? input : input.url);
+      if (url.pathname === "/index.html") return new Response("<html><head><title>t</title></head><body><div id=\"root\"></div></body></html>");
+      if (url.pathname === "/static/manifest.json") return Response.json({ version });
+      if (url.pathname === `/static/${version}/partners/${partnerShardOf("blocks-card")}.json`) return Response.json({ "blocks-card": card });
+      if (url.pathname === `/static/${version}/commanders.json`) return table ? Response.json(table) : new Response("", { status: 404 });
+      return new Response("", { status: 404 });
+    },
+  }, "blocks-card", kind);
+  return res.text();
+}
+const MXC = [[[0, 1], [], 1, 1]]; // commanders at positions 1 and 2, tags 0 and 1: two edges each
+
+test("the edge derives block 2 from `mxc` before the strip, and serves block 3's edges and `more`", async () => {
+  const html = await blocksPage("v-blocks-a", { mxc: MXC });
+  expect(html).toContain("Commanders it has an edge with");
+  expect(html).toContain("2 commanders, most edges first");
+  expect(html).toContain('href="/commanders/cmdr-one"');
+  expect(html).toContain("2 edges");
+  expect(html).not.toContain("Cmdr Blue"); // position 3 holds no cell
+  expect(html).toContain("3 verified edges");
+  expect(html).toContain("12 more verified cards not listed here.");
+  expect(html).not.toContain("\"mxc\"");
+  // The inline copy the app boots from carries the derived block, not the matrix.
+  expect(html).toMatch(/"cmd":\{"n":2/);
+});
+
+test("a card with no `mxc` says so in one line; no table means no block at all; a commander page prints neither", async () => {
+  expect(await blocksPage("v-blocks-b", {})).toContain("No commander has an edge with this card.");
+  const none = await blocksPage("v-blocks-c", { mxc: MXC }, null);
+  expect(none).not.toContain("Commanders it has an edge with");
+  expect(none).toContain("3 verified edges");
+  expect(await blocksPage("v-blocks-d", { mxc: MXC, commander: true }, TABLE, "commander")).not.toContain("Commanders it has an edge with");
+  expect(await blocksPage("v-blocks-e", { mxc: MXC, banned: true } as never)).not.toContain("Commanders it has an edge with");
+});
+
+test("a commander outside the card's own identity is absent from the served block", async () => {
+  const html = await blocksPage("v-blocks-f", { mxc: [[[0], [], 1, 1, 1]] }); // positions 1, 2, 3: the blue commander cannot hold a red card
+  expect(html).toContain("2 commanders");
+  expect(html).not.toContain("cmdr-blue");
+});

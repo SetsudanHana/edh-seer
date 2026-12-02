@@ -16,6 +16,8 @@ import type { Card } from "@edh-seer/engine";
 import type { CommanderThemeWire } from "./commander-themes.js";
 import { PARTNER_SHARD_COUNT, isIndexableCard, isIndexableCommanderPage, isNeverInADeck, partnerShardOf } from "./partner-shard.js";
 import { ownSacrificeCost, sacrificesOnlyItsOwnTokens } from "./own-sacrifice.js";
+import type { CommandersWire } from "./card-commanders.js";
+import { planKey } from "./on-plan.js";
 import { FACT_KINDS, POLYMORPH_HIT_MV, isPolymorphSwap, conjunctionKey, countedClassesOf, tapCostClassesOf, eventTagKey, ROLE_NOT_SYNERGY, WHOLE_DECK_TYPES, abilityIsKind, directedReasons, eventReasonTag, givesAPermanentAway, isPolymorph, meldReason, producerEvents, themeSubjectKey } from "./edges.js";
 import { impliedCounterEvents, impliedGraveyardEvents, keywordAbilities, selfFillTypes, selfLeavesTypes } from "./implied.js";
 import { isReflexiveTrigger, isRefusedTrigger, isSelfLoss } from "./claims.js";
@@ -485,6 +487,12 @@ export interface PartnerRow {
   name: string;
   slug: string;
   score: number;
+  /** HOW MANY VERIFIED EDGES JOIN THIS CARD TO THE PAGE'S (#1910): the distinct reason tags of the pair's `pi` entry. Written on a CARD page's `partners` rows only, and ABSENT
+   *  on a row with no tags, on every commander list and on an artifact built before it. A count of the engine's own reasons, never a candidate count. */
+  edges?: number;
+  /** THIS CARD'S NAME-INDEX POSITION (#1910), the tie-break's last step: degree, then name, as two integers a page compares without collation. Written beside `edges` on a card page's
+   *  rows only. */
+  pos?: number;
   /** The event key that earned the score -- what the page prints beside the row. */
   event: string;
   /** The ENGINE'S sentence, naming both cards. Not composed here. */
@@ -594,7 +602,7 @@ export interface PoolRow { name: string; score: number; event: string; tags?: re
  *  THE ENGINE STILL DECIDES: a pair is kept only when `directedReasons` draws it. */
 export function poolPartnersFor(
   subject: DeckCard, ranked: ReadonlyMap<string, readonly DeckCard[]>, freq: EventFrequency, h: Hierarchy,
-  skip: ReadonlySet<string>, code: (tags: readonly { tag: string }[]) => number[] = () => [],
+  skip: ReadonlySet<string>, code: (tags: readonly { tag: string; scaling?: string | undefined }[]) => number[] = () => [],
 ): PoolRow[] {
   const keys = [...new Set(supplyKeysOf(subject).flatMap(supplyForms))];
   const seen = new Set<string>([subject.card.name, ...skip]);
@@ -616,20 +624,36 @@ export function poolPartnersFor(
   return out;
 }
 
-/** HOW MANY ROWS ONE EVENT MAY OCCUPY.
+/** HOW MANY ROWS ONE EVENT MAY OCCUPY: a reading choice, and NOT the tie-break.
  *
  *  MEASURED, 2026-09-04: ~2,000 cards demand `enters|creature|-`. They score IDENTICALLY, because
- *  they are identically specific, so which of them reached a page was decided by corpus iteration
- *  order -- Impact Tremors lost a slot to Diregraf Horde for no reason a reader could name.
+ *  they are identically specific, and before there was an order among them which of them reached a
+ *  page was decided by corpus iteration order -- Impact Tremors lost a slot to Diregraf Horde for no
+ *  reason a reader could name.
  *
- *  Capping is the fix rather than a tie-break, because there is no honest tie-break available: the
- *  cards really are equally specific, and the only orderings that would separate them are quality
- *  or popularity. Twenty rows that all say "triggers when a creature enters" are ONE fact printed
- *  twenty times; a few of them plus a count says the same thing and leaves room for the card's
- *  other interactions. `pool` carries the count. Three until 2026-09-16, eight until 2026-09-30, ten
- *  since (owner, #770: at 3840 a lone group of eight filled 8 of 14 tile columns, "10 should be
- *  sufficient, and then you get pointed to the search"): the tie is broken by partner count
- *  (`degreeOf`), so the ten are the ten best connected, and a page that shows them reads as the
+ *  THE ORDER IS TOTAL AND STATED (#1910), wherever a rebuilt page LISTS pairs (`byTieBreak`, card-commanders.ts):
+ *   1. edge count, descending (a listed card's distinct reason tags, `pi`'s own);
+ *   2. specificity, descending (`specificity` of the row's event key; a matrix cell takes the
+ *      maximum over its tags);
+ *   3. name-index position, ascending. The index is sorted by degree (`degreeOf`), then name, so
+ *      this is degree then name, two integers compared without collation (`PartnerRow.pos`);
+ *   4. never iteration order.
+ *  This replaces the earlier note that there was "no honest tie-break available". There is one:
+ *  the engine's own degree, then the name, neither of which is quality or popularity (the owner
+ *  refused the popularity field, 2026-09-17).
+ *
+ *  THE CAP IS NOT THAT ORDER, AND IT RUNS FIRST. The rows a page may list are CHOSEN here, before an
+ *  edge count exists to rank on: by score, then how narrow the event is (`width`, #1014), then
+ *  degree, then name (each phase's own sort in `partnersFor`; the name step ends them, so no choice
+ *  depends on the order candidates arrived in). The page then LISTS the chosen rows in the
+ *  order above, so the printed order can differ from the selection order.
+ *
+ *  THE CAP DECIDES HOW MANY. Twenty rows that all say "triggers when a
+ *  creature enters" are ONE fact printed twenty times; a few of them plus a count says the same
+ *  thing and leaves room for the card's other interactions. `pool` carries the count. Three until
+ *  2026-09-16, eight until 2026-09-30, ten since (owner, #770: at 3840 a lone group of eight filled
+ *  8 of 14 tile columns, "10 should be sufficient, and then you get pointed to the search"): the
+ *  ten are chosen by that selection order, best connected first among equals and name settling a tie, so a page that shows them reads as the
  *  corpus's own top cards rather than a random sample. */
 export const PER_EVENT_CAP = 10;
 
@@ -638,6 +662,11 @@ export const PER_EVENT_CAP = 10;
  *  this" counts. A card the map does not know sorts last. */
 export const degreeOf = (degree: ReadonlyMap<string, number> | undefined, d: DeckCard): number =>
   degree?.get(d.card.name) ?? -1;
+
+/** THE LAST STEP OF EVERY RANKING HERE (#1910): the name, in the order the name index sorts by (`localeCompare(..., "en")`, which is this collator). One collator, built once:
+ *  `localeCompare` with a locale argument builds one per call, and this runs inside a comparator over 25,000 candidates. */
+const NAME_ORDER = new Intl.Collator("en");
+export const nameOrder = (a: string, b: string): number => NAME_ORDER.compare(a, b);
 
 /** THE PARTNER LIST FOR ONE CARD: rank by specificity, then verify with the engine.
  *
@@ -699,8 +728,10 @@ export function partnersFor(
 ): PartnerResult {
   const deg = (d: DeckCard): number => degreeOf(degree, d);
   const tags = new Map<string, string[]>();
-  const note = (name: string, rs: readonly { tag: string }[]): void => {
-    tags.set(name, [...new Set([...(tags.get(name) ?? []), ...rs.map((x) => x.tag)])]);
+  // THE TAG AS THE MATRIX SPELLS IT (`planKey`, #1910): a graveyard-scaling `scales:` reason keeps its `~gy`, so `pi` and the matrix share one table and one meaning, and a reader
+  // that rebuilds the reason from the key (`on-plan.ts`) weighs it as the graveyard count it is, not as the board's.
+  const note = (name: string, rs: readonly { tag: string; scaling?: string | undefined }[]): void => {
+    tags.set(name, [...new Set([...(tags.get(name) ?? []), ...rs.map((x) => planKey(x))])]);
   };
   // EVERY DEMAND SHAPE THIS CARD'S EMITS CAN SATISFY. `supplyForms` splits type lists and adds the
   // coarser shapes, so a goblin-token emit is found by a demand for a creature entering.
@@ -774,7 +805,7 @@ export function partnersFor(
     // below rank 200 in corpus order was never even asked about.
     // NARROWEST FIRST, THEN PARTNER COUNT (#1014): a payoff for exactly this card's kind before a
     // payoff for any of six kinds, at the same price.
-    .sort((a, b) => b.score - a.score || a.width - b.width || b.deg - a.deg);
+    .sort((a, b) => b.score - a.score || a.width - b.width || b.deg - a.deg || nameOrder(a.card.card.name, b.card.card.name));
 
   // COUNTED BEFORE THE CUT, so the page can say how many it is not showing. Counted over EVERY
   // event a candidate matched rather than only its best, because any of them can end up pricing a
@@ -866,7 +897,7 @@ export function partnersFor(
     const usable = feeders
       .filter((f) => f.card.name !== subject.card.name && supplyKeysOf(f).flatMap(supplyForms).includes(key))
       .map((f) => ({ f, self: Number(fillsOnlyItself(f)), deg: deg(f) }))
-      .sort((a, b) => a.self - b.self || b.deg - a.deg)
+      .sort((a, b) => a.self - b.self || b.deg - a.deg || nameOrder(a.f.card.name, b.f.card.name))
       .map((x) => x.f);
     // Past the cap only a polymorph's rows go on (see `recordAll`): its page is full of creature-ETB
     // payoffs long before this phase, and the pool (`pi`) reads what is recorded.
@@ -911,7 +942,7 @@ export function partnersFor(
       // Among cards the same statics reach, partner count breaks the tie (see `specificity`). A
       // discount on every noncreature spell reaches five thousand cards and the page shows eight;
       // on 2026-09-05 corpus order put Lattice Library ahead of Raise the Alarm.
-      .sort((a, b) => b.matched.length - a.matched.length || b.deg - a.deg);
+      .sort((a, b) => b.matched.length - a.matched.length || b.deg - a.deg || nameOrder(a.c.card.name, b.c.card.name));
     for (const key of staticKeys) pool[key] = hits.filter((x) => x.matched.includes(key)).length;
     for (const { c, matched } of hits.slice(0, VERIFY_LIMIT)) {
       if (rows.length >= KEEP) break;
@@ -964,6 +995,10 @@ export function partnersFor(
   // longer the order the page wants. Sorting here rather than re-ranking keeps the CEILING above
   // honest: `VERIFY_LIMIT` still cuts on the best-possible score, which is the only score known
   // before the engine runs.
+  // THE STABLE SORT ON SCORE ALONE STAYS, AND IT IS DETERMINISTIC (#1910). A tie keeps the order the phases pushed rows in, and that order carries each phase's own priorities that
+  // degree and name must not override: narrowest event first (#1014), the card both statics reach first, a feeder that is more than its own death first. Each phase now ends in
+  // the name (above), and the phases run in a fixed order, so no row's place depends on the order the candidates arrived in. Breaking the tie here on degree and name instead was
+  // tried: it put "Beast Within" ahead of the card both Samut statics reach, and three tests said so.
   rows.sort((a, b) => b.score - a.score);
   // THE RANKING BASIS, FOR THE EVENTS THAT ACTUALLY EARNED A ROW.
   const rarity: Record<string, number> = {};
@@ -1755,6 +1790,11 @@ export interface CardPageRecord {
   mx?: MatrixGroup[];
   /** THE TRANSPOSE (#1903): every commander whose identity holds this card and whose cell with it is non-empty, F and R as the commander has them. Same absences as `mx`. */
   mxc?: MatrixGroup[];
+  /** BLOCK 2 OF THE CARD PAGE (#1910), "Commanders it has an edge with": READ, NEVER STORED. The edge derives it from `mxc` before it strips the matrix and the client from the same
+   *  field through the name index (`commandersOf`, `card-commanders.ts`); nothing in a shard holds it, so it adds no bytes. Declared here because the served record carries it. */
+  cmd?: CommandersWire;
+  /** BLOCK 3's CAP LINE (#1910): how many verified pairs `pi` holds beyond the rows this page lists ("N more verified"), counted before `PI_KEEP` cuts `pi`. ABSENT at zero. */
+  more?: number;
   /** THE COMMANDER'S PLAN (#1908): its theme tags, `axisThemeTags(commander.tags)`, sorted by code unit; the commander page's plan for the on-plan attribute (`on-plan.ts`, each tag weighs 1). Written by `build-static` on COMMANDER records only ([] for one with no derived tags), ABSENT elsewhere and on a pre-#1908 artifact. */
   planTags?: string[];
   /** How the engine read the card, one row per derived ability -- the page's real argument, and the
@@ -2379,7 +2419,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           side.verified = verified;
           side.rowTags = [...rows, ...verified].map((r) => { const t = tags.get(r.name); return t ? listOf(t) : -1; });
           side.pool = poolPartnersFor(d, rankedByDemand, freq, h, new Set(verified.map((v) => v.name)),
-            (rs) => { side.poolTags.push(listOf(rs.map((r) => r.tag))); return []; });
+            (rs) => { side.poolTags.push(listOf(rs.map((r) => planKey(r)))); return []; });
           return { partners: rows, pool, rarity };
         })(),
         // A CARD IS LEGAL IN A DECK WHEN ITS WHOLE IDENTITY SITS INSIDE THE COMMANDER'S -- the same
@@ -2499,7 +2539,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
       // runs, as a feeder row does.
       const attach = (list: PartnerRow[], pool: Record<string, number>, rarity: Record<string, number>, all: PartnerRow[], legal: (r: PartnerRow) => boolean, rarityOf: (key: string) => number): PartnerRow[] => {
         const usable = all.filter(legal)
-          .sort((a, b) => b.score - a.score || (degree.get(b.name) ?? 0) - (degree.get(a.name) ?? 0) || a.name.localeCompare(b.name, "en"));
+          .sort((a, b) => b.score - a.score || (degree.get(b.name) ?? 0) - (degree.get(a.name) ?? 0) || nameOrder(a.name, b.name));
         const shown: Record<string, number> = {};
         const kept: PartnerRow[] = [];
         // ONE ROW PER CARD PER LIST, the rule `partnersFor` keeps: a mutual pair -- each supplies what
@@ -2514,6 +2554,7 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
           kept.push(r);
           rarity[r.event] = rarityOf(r.event);
         }
+        // Stable on score: `list` keeps the order its phases gave it, `kept` follows in (score, degree, name) order from `usable` above.
         return [...list, ...kept].sort((a, b) => b.score - a.score);
       };
       const within = (identity: Set<string>) => (r: PartnerRow): boolean => (r.identity ?? []).every((c) => identity.has(c));
@@ -2614,12 +2655,17 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
         const extra: PoolRow[] = [];
         for (let i = 0; extra.length < hidden.size; i++) for (const q of queues) if (q[i]) extra.push(q[i]!);
         const ids: PartnerId[] = [];
-        for (const p of [...rows, ...extra]) {
+        for (const [at, p] of [...rows, ...extra].entries()) {
           if (ids.length >= PI_KEEP) break;
           const pos = positionOf.get(p.name);
           const codes = rowTags.get(p) ?? (p as PoolRow).tags ?? [];
           if (pos !== undefined) ids.push([pos, Math.round(p.score * 1000) / 1000, ...codes]);
+          // A LISTED ROW'S EDGE COUNT (#1910) IS ITS `pi` TAG LIST: the distinct reason tags the engine wrote for the pair, the number the page prints as "N verified edges".
+          // Written from the same `codes` the entry holds, so the two cannot disagree; a row with no tags says nothing rather than "0". The row is COPIED: an attached producer row is one object in the card's, the commander's and every colour's list, and only the card page counts edges.
+          if (pos !== undefined && codes.length > 0 && at < rows.length) rows[at] = { ...rows[at]!, edges: codes.length, pos };
         }
+        // THE VERIFIED PAIRS THE PAGE DOES NOT LIST (#1910): every pair `pi` holds beyond the rows, counted before `PI_KEEP` cuts the list. Absent at zero.
+        if (extra.length > 0) { const slug = slugs.get(name)!; shards.get(partnerShardOf(slug))![slug]!.more = extra.length; }
         partnerIds.set(name, ids);
       }
       const reindex = (ids: readonly number[]): number[] => ids
@@ -2667,7 +2713,11 @@ export function partnerBuilder(all: DeckCard[], h: Hierarchy) {
       const freqByIdentity: Record<string, number[]> = {};
       for (const [k, b] of buckets) freqByIdentity[k] = [...b];
 
-      return { shards, freq, consumers, events, freqByIdentity, index, typeNames, subtypeNames, keywordNames, partnerIds, pairTagNames };
+      // THE SHARDS LEAVE IN A CANONICAL ORDER (#1910): shard by name, record by slug. They were written in the order the cards arrived, so the same corpus restored in another natural
+      // order gave the same content in different bytes, and "byte-equal from any order" could not be said of the files. Only the key order moves; no record's content does.
+      const bySlug = (a: readonly [string, unknown], b: readonly [string, unknown]): number => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
+      const ordered = new Map([...shards].sort(bySlug).map(([n, sh]) => [n, Object.fromEntries(Object.entries(sh).sort(bySlug))] as const));
+      return { shards: ordered, freq, consumers, events, freqByIdentity, index, typeNames, subtypeNames, keywordNames, partnerIds, pairTagNames };
     };
     return { cardOutputAt, assemble };
   }

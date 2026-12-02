@@ -85,7 +85,7 @@ test.each(Object.keys(SURFACES))("%s: the line is the shared module's", async (n
   const g: { howWeRead: string; worksWith: string; pairWith?: string } = name.startsWith("commander") ? COMMANDER_GLOSSARY : CARD_GLOSSARY;
   const want: Record<string, string> = name.startsWith("precon")
     ? { "The decklist": PRECON_GLOSSARY.decklist, "What’s in the box": PRECON_GLOSSARY.decklist, [`Other ${PAGE.setName} precons`]: PRECON_GLOSSARY.siblings }
-    : { "What it does in a deck": CARD_GLOSSARY.whatItDoes, "How we read this card": g.howWeRead, "Works well with": g.worksWith, ...(g.pairWith ? { "Pair with": g.pairWith } : {}) };
+    : { "What it does in a deck": CARD_GLOSSARY.whatItDoes, "How we read this card": g.howWeRead, "Works well with": g.worksWith, "Cards it shares an edge with": g.worksWith, "Commanders it has an edge with": CARD_GLOSSARY.commanders, ...(g.pairWith ? { "Pair with": g.pairWith } : {}) };
   for (const s of await SURFACES[name]!()) {
     if (OWN.has(s.heading)) continue;
     expect(want[s.heading], `${name}: "${s.heading}" has a registered line`).toBeDefined();
@@ -93,10 +93,10 @@ test.each(Object.keys(SURFACES))("%s: the line is the shared module's", async (n
   }
 });
 
-/** EVERY ROLE CARD SHOWS "What it does in a deck" (owner, 2026-11-30, #1868), with many partners too, before "Works well with"; a commander page does not. */
+/** EVERY ROLE CARD SHOWS "What it does in a deck" (owner, 2026-11-30, #1868), with many partners too, before "Cards it shares an edge with"; a commander page does not. */
 test.each(["card page, served", "card page, React", "commander page, served", "commander page, React"])("%s: the job section with six partners", async (name) => {
   const heads = (await SURFACES[name]!()).map((s) => s.heading);
   if (name.startsWith("commander")) { expect(heads).not.toContain("What it does in a deck"); return; }
   expect(heads.indexOf("What it does in a deck"), name).toBeGreaterThanOrEqual(0);
-  expect(heads.indexOf("What it does in a deck")).toBeLessThan(heads.indexOf("Works well with"));
+  expect(heads.indexOf("What it does in a deck")).toBeLessThan(heads.indexOf("Cards it shares an edge with"));
 });

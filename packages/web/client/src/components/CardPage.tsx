@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useParams, useSearchParams } from "react-router";
 import { jobsOf, jobSentence, roleSearchLink } from "@edh-seer/matcher/partner-shard";
 import { factsOfJob } from "@edh-seer/matcher/role-facts";
 import { bounceSentence, fogSentence, phasingSentence, theftSentence } from "@edh-seer/matcher/interaction-sentence";
 import { CARD_GLOSSARY } from "../lib/card-glossary.js";
-import { loadCardPage, type CardPageData } from "../lib/partners.js";
+import { moreVerifiedLine, PARTNERS_GLOSSARY, PARTNERS_HEADING } from "../lib/card-edges.js";
+import { loadCardPage, loadOnPlan, type CardPageData } from "../lib/partners.js";
+import { CommandersBlock } from "./CommandersBlock.js";
 import { CardShell } from "./CardShell.js";
 import { EngineReading } from "./EngineReading.js";
 import { NotFound } from "./NotFound.js";
@@ -28,7 +30,11 @@ import { SimilarCards } from "./SimilarCards.js";
  *  and gets the real loader. */
 const loadFromStatic = (slug: string) => loadCardPage(slug, "/static");
 
-export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageData | null> }) {
+export function CardPage({ load, loadPlan }: {
+  load?: (slug: string) => Promise<CardPageData | null>;
+  /** The on-plan counts for a commander context, injected like `load` so a test needs no artifact; production passes nothing. */
+  loadPlan?: typeof loadOnPlan;
+}) {
   // THE PAGE AND ITS SLUG CHANGE TOGETHER (owner report 2026-10-03). The route's slug moved a render
   // before the card it names had loaded, so the map drew the new slug with the old card's name and
   // art -- Sol Ring's middle node read "Pollywog Prodigy", beside the real Pollywog Prodigy on the
@@ -45,6 +51,21 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
     // through partner links race, and the loser is whichever shard happens to be larger.
     return () => { live = false; };
   }, [route, load]);
+
+  // ON-PLAN (#1910) EXISTS ONLY IN A COMMANDER CONTEXT: `?commander=<slug>`, with an optional `&with=<slug>` and `&color=<W|U|B|R|G>`. With none the column is absent, not zero.
+  // A context the artifact refuses (not a commander, an unlicensed pair, a colour nobody chooses) is no context: no column, never a widened one.
+  const [params] = useSearchParams();
+  const commander = params.get("commander");
+  const withSlug = params.get("with");
+  const colour = params.get("color") ?? undefined;
+  const [onPlan, setOnPlan] = useState<ReadonlyMap<string, number> | null>(null);
+  useEffect(() => {
+    setOnPlan(null);
+    if (!commander) return;
+    let live = true;
+    void (loadPlan ?? loadOnPlan)(route, withSlug ? [commander, withSlug] : [commander], colour, "/static").then((m) => { if (live) setOnPlan(m); }).catch(() => { if (live) setOnPlan(null); });
+    return () => { live = false; };
+  }, [route, commander, withSlug, colour, loadPlan]);
 
   if (page === undefined) return <p className="eyebrow text-(--muted)">loading the card</p>;
   if (page === null) return <NotFound slug={slug} kind="card" />;
@@ -113,10 +134,13 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
         </section>
       )}
 
+      {/* BLOCK 2 (#1910): the commanders whose own colours hold this card. */}
+      {!banned && <CommandersBlock cmd={page.cmd} />}
+
       {!banned && !((job || page.theft || page.fog || page.bounce || page.phasing) && page.partners.length === 0) && <section className="flex flex-col gap-5">
         <div className="flex flex-col gap-2 max-w-[68ch]">
-          <h2 className="t-section">Works well with</h2>
-          <p className="text-(--muted) max-w-[65ch]">{CARD_GLOSSARY.worksWith}</p>
+          <h2 className="t-section">{PARTNERS_HEADING}</h2>
+          <p className="text-(--muted) max-w-[65ch]">{PARTNERS_GLOSSARY}</p>
         </div>
         {/* WALKS IN PLACE (#1003), as the commander page's map does: a second tap loads that card's
           *  partners here instead of leaving for its page; "Open its card page" in its menu leaves. */}
@@ -126,8 +150,11 @@ export function CardPage({ load }: { load?: (slug: string) => Promise<CardPageDa
           rows={page.partners}
           pool={page.pool}
           rarity={page.rarity}
+          onPlan={onPlan}
           empty="No standout pairings. Whatever this card helps, hundreds of other cards help just as well, or none of the possible pairings held up."
         />
+        {/* THE ROWS THE CAP WITHHELD, counted (#1910): verified pairs the list does not show. */}
+        {page.more !== undefined && page.more > 0 && page.partners.length > 0 && <p className="text-(--muted) text-sm">{moreVerifiedLine(page.more)}</p>}
       </section>}
       <SimilarCards items={page.similar ?? []} seed={page.name} />
       </>}

@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { groupAnchor } from "../lib/group-anchor.js";
 import { hueOf } from "../lib/page-orbit.js";
 import { cardsNoun, causeCountTail, withheldVerb, groupDirection, groupPartnerRows, searchHref, withheldFrom } from "../lib/inject.js";
+import { onPlanEdges, verifiedEdges } from "../lib/card-edges.js";
 import type { PartnerRow } from "../lib/partners.js";
 import { CardTile } from "./CardTile.js";
 
@@ -38,8 +39,10 @@ function feederCaption(p: PartnerRow, subject?: string): string {
 /** Tiles in one row below `sm`, where the grid is `grid-cols-3`. */
 const PHONE_ROW = 3;
 
-export function PartnerList({ rows, pool, rarity, empty, subject, identity }: {
+export function PartnerList({ rows, pool, rarity, empty, subject, identity, onPlan }: {
   rows: PartnerRow[];
+  /** ON-PLAN EDGES PER LISTED CARD (#1910), by slug, in a commander context only (`?commander=`). Absent means the column is absent, not zero; a row the map does not hold shows none. */
+  onPlan?: ReadonlyMap<string, number> | null;
   /** The page's own card, so a feeder caption can leave its name out. */
   subject?: string;
   /** THE DECK'S COLOURS, on a commander page only. The withheld count is scoped to them (AJ5), so
@@ -135,6 +138,8 @@ export function PartnerList({ rows, pool, rarity, empty, subject, identity }: {
                     // tail is this page's own card, and its head is the group heading.
                     caption={p.unread || p.producer ? undefined : p.payoff ?? feederCaption(p, subject)}
                     note={p.producer ? "causes it" : p.unread ? "what it does isn't read yet" : undefined}
+                    // THE EDGE COUNT IS THE ROW'S `pi` TAG LIST (#1910); ON-PLAN SITS BESIDE IT, never inside it.
+                    counts={[...(p.edges !== undefined ? [verifiedEdges(p.edges)] : []), ...(onPlan && onPlan.has(p.slug) ? [onPlanEdges(onPlan.get(p.slug)!)] : [])]}
                   />
                 </li>
               ))}

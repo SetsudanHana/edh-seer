@@ -17,7 +17,7 @@ import { peekOnPlainClick, usePeek } from "./peek.js";
  *  THE WHOLE TILE IS THE LINK, so the target is the tile and not a line of text, and a plain click
  *  peeks while every other click navigates (`peekOnPlainClick`, the one click rule). Lazy: a page
  *  can carry sixty of these and none of them is the paint the page waits for. */
-export function CardTile({ slug, name, art, identity, to, caption, captionLines, note }: {
+export function CardTile({ slug, name, art, identity, to, caption, captionLines, note, counts }: {
   slug: string;
   name: string;
   /** Scryfall printing id; absent when the card has no image. */
@@ -32,6 +32,8 @@ export function CardTile({ slug, name, art, identity, to, caption, captionLines,
   captionLines?: 2 | 3;
   /** A stated limit beside the caption, in the eyebrow voice ("engine did not read what it does"). */
   note?: string;
+  /** Stated counts under the caption, one line each ("3 verified edges", "2 on-plan edges"): a number a reader may check, never merged with another. */
+  counts?: readonly string[];
 }) {
   const peek = usePeek();
   const src = art ? printingImageUrl(art) : null;
@@ -84,6 +86,7 @@ export function CardTile({ slug, name, art, identity, to, caption, captionLines,
         </p>
       </Link>
       {caption && <p title={caption} className={`text-(--muted) text-sm leading-snug ${captionLines === 3 ? "line-clamp-3" : "line-clamp-2"}`}>{caption}</p>}
+      {counts && counts.length > 0 && <p className="flex flex-col text-xs text-(--muted) tabular-nums">{counts.map((c) => <span key={c}>{c}</span>)}</p>}
       {note && <p className="text-xs text-(--muted)">{note}</p>}
     </div>
   );
