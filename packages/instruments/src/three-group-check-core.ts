@@ -5,16 +5,16 @@ import { encodePlanPin, type Plan } from "@edh-seer/matcher/on-plan";
 import { physicalCardsOf, type RecordRead } from "@edh-seer/matcher/record-read";
 import { threeGroups } from "@edh-seer/matcher/three-groups";
 
-export interface GroupTotals { cards: number; unread: number; noState: number; role: number; read: number }
-export const NO_TOTALS: GroupTotals = { cards: 0, unread: 0, noState: 0, role: 0, read: 0 };
+export interface GroupTotals { cards: number; unread: number; noState: number; noKinds: number; role: number; read: number }
+export const NO_TOTALS: GroupTotals = { cards: 0, unread: 0, noState: 0, noKinds: 0, role: 0, read: 0 };
 export const addTotals = (a: GroupTotals, b: GroupTotals): GroupTotals => ({
-  cards: a.cards + b.cards, unread: a.unread + b.unread, noState: a.noState + b.noState, role: a.role + b.role, read: a.read + b.read,
+  cards: a.cards + b.cards, unread: a.unread + b.unread, noState: a.noState + b.noState, noKinds: a.noKinds + b.noKinds, role: a.role + b.role, read: a.read + b.read,
 });
 
 /** One plan's partition, checked: disjoint, summing to the deck's copies, the bins summing to the read cards, and every non-land card's numbers the Plan table's. */
 export function checkGroups(
   deck: string, label: string, report: PlanReport, graph: PlanGraph, plan: Plan | null,
-  readStateOf: (name: string) => RecordRead | undefined, effectKindsOf: (name: string) => readonly string[],
+  readStateOf: (name: string) => RecordRead | undefined, effectKindsOf: (name: string) => readonly string[] | undefined,
 ): { violations: string[]; totals: GroupTotals } {
   const out: string[] = [];
   const g = threeGroups(report, graph, readStateOf, effectKindsOf, plan);
@@ -33,13 +33,13 @@ export function checkGroups(
     if (!c) out.push(`${at} ${row.name}: in the Plan table, not in the groups`);
     else if (c.edges !== row.edges || c.onPlan !== row.onPlan) out.push(`${at} ${row.name}: ${c.edges}/${c.onPlan} edges/on-plan, the Plan table has ${row.edges}/${row.onPlan}`);
   }
-  return { violations: out, totals: { cards: g.total, unread: g.unread.count, noState: g.unread.noState, role: g.role.count, read: g.read.count } };
+  return { violations: out, totals: { cards: g.total, unread: g.unread.count, noState: g.unread.noState, noKinds: g.unread.noKinds, role: g.role.count, read: g.read.count } };
 }
 
 /** A deck under the inferred plan, under a one-tag pin of its top axis tag, and under no plan (an empty pin); the totals are the inferred plan's (the groups do not depend on the plan). */
 export function checkDeck(
   deck: string, report: PlanReport, graph: PlanGraph,
-  readStateOf: (name: string) => RecordRead | undefined, effectKindsOf: (name: string) => readonly string[],
+  readStateOf: (name: string) => RecordRead | undefined, effectKindsOf: (name: string) => readonly string[] | undefined,
 ): { violations: string[]; totals: GroupTotals } {
   const inferred = checkGroups(deck, "inferred", report, graph, pinOf(report, "").plan, readStateOf, effectKindsOf);
   const violations = [...inferred.violations];

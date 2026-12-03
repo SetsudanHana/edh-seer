@@ -117,3 +117,17 @@ test("the role chips are the land and the engine's role kinds, in a fixed order"
   expect(ROLE_ORDER).toEqual(["land", "tax", "win-game", "extra-turn", "extra-phase"]);
   expect(g.role.roles.map((r) => r.role)).toEqual(["land", "tax"]);
 });
+
+test("a card whose ability kinds are unknown and that has no edges is Unread, counted apart; with edges it is a Read card; a land with no edges stays a role (#1927)", () => {
+  const unknown = (n: string) => (n === "Tax0" || n === "Tax2" || n === "Wastes" ? undefined : effectKindsOf(n));
+  const u = threeGroups(report, graph, readStateOf, unknown, plan);
+  expect(nameSet(u.unread.cards)).toContain("Tax0");
+  expect(u.unread.noKinds).toBe(1);
+  expect(nameSet(u.unread.noKindsCards)).toEqual(["Tax0"]);
+  expect(nameSet(u.read.bins.find((b) => b.id === "2")!.cards)).toContain("Tax2");
+  expect(u.role.roles.find((r) => r.role === "land")!.cards.map((c) => c.name).sort()).toEqual(["Forest", "Wastes"]);
+  const lists = [u.unread.cards, u.role.cards, u.read.cards].map(nameSet);
+  expect(new Set(lists.flat()).size).toBe(lists.flat().length);
+  expect(u.unread.count + u.role.count + u.read.count).toBe(u.total);
+  expect(u.total).toBe(g.total);
+});

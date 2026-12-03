@@ -84,3 +84,12 @@ test("a source that holds no ability kinds says so, and a response with no sourc
   expect(groups().queryByRole("group", { name: "Read cards" })).toBeNull();
   expect(groups().getByText(/not available/)).toBeTruthy();
 });
+
+test("a card with no edges whose ability kinds are not in the data is Unread with its own note, never a role or a Read card", () => {
+  const partial = { ...source, effectKindsOf: (n: string) => (n === "ghostly prison" ? undefined : source.effectKindsOf!(n)) };
+  render(<MemoryRouter><ReportNext data={DECK} source={partial} input={null} /></MemoryRouter>);
+  expect(groups().getByText(/1 card whose abilities is not in this version of the data/)).toBeTruthy();
+  fireEvent.click(within(groups().getByRole("group", { name: "Unread cards" })).getByRole("button", { name: "2 cards" }));
+  expect(items("groups-unread").sort()).toEqual(["Ghostly Prison", "Sol Ring"]);
+  expect(groups().queryByRole("button", { name: /^tax/ })).toBeNull();
+});
