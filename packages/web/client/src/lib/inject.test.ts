@@ -723,3 +723,8 @@ test("a commander's themes are listed one per item, rarest first, the commoner r
   expect(cardPageHtml({ ...KRENKO, themes: [] }, "krenko-mob-boss", "commander")).not.toContain("rarest first");
   expect(cardPageHtml({ ...KRENKO, themeCards: 33079, themes: [{ name: "Blink", n: 5 }] }, "krenko-mob-boss", "commander")).not.toContain("<details>");
 });
+
+test("a commander page's served HTML links to where a reader analyses their own deck (#1921); a card page does not", () => {
+  expect(cardPageHtml(KRENKO, "krenko-mob-boss", "commander")).toContain('<a href="/">Compare with my deck</a>');
+  expect(cardPageHtml(KRENKO, "krenko-mob-boss", "card")).not.toContain("Compare with my deck");
+});

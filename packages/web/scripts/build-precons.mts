@@ -30,6 +30,7 @@ import { slugOf } from "@edh-seer/matcher/slug";
 import { analyzeDeckStatic } from "../client/src/api.static.ts";
 import { preconPage, type PreconPage } from "../client/src/lib/precon-page.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
+import { preconSuggestions } from "../client/src/lib/precon-suggest-build.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 
 const arg = (name: string, fallback?: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
@@ -106,6 +107,9 @@ for (const p of precons) {
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
     const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data);
+    // THE SUGGESTION BLOCK (#1921): `suggestAll` over the static matrix, by name, with the plan of THIS analysis (`report.axis`). Absent on an artifact without `suggest-facts.json`.
+    const suggestions = await preconSuggestions(lookup, data, p.commanders);
+    if (suggestions && suggestions.length > 0) page.suggestions = suggestions;
     // NO LINK TO A PAGE THAT DOES NOT EXIST (#1003 review): only a substantive card has one, so a
     // basic, a shock land or Command Tower is named as text. Checked by name and by slug, as a
     // double-faced card is indexed by its whole name.

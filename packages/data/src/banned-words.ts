@@ -16,6 +16,8 @@ export const BANNED_WORDS: readonly string[] = [
   "missed answer", "short on", "short of", "weakest", "orphan", "orphans",
   // Promises.
   "upgrade", "upgrades", "swap", "swaps", "best cards", "synergy upgrades",
+  // The suggestion block's edge list (#1921) makes no comparison between cards: nothing says a card should take another's place.
+  "cut", "replace", "instead of", "weaker", "worse", "drop",
 ];
 
 /** Inside a phrase, a space is any run of whitespace, hyphens and dashes (U+2010-U+2015, which

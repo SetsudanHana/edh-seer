@@ -139,3 +139,20 @@ export function rowsByPosition(rows: readonly { card: string; parts: readonly (C
   for (const r of rows) { const p = at.get(r.card); if (p !== undefined) out.set(p, r.parts); }
   return out;
 }
+
+/** A DECK ROW BY NAME: what a page stores. */
+export interface NamedRow { name: string; e: number; p: number }
+export interface NamedCandidate extends NamedRow { sharesKey: boolean; gameChanger: boolean }
+/** ONE JOB GROUP BY NAME (#1921), the form the precon page record carries: the deck's rows, the capped candidates and the uncapped total. */
+export interface NamedGroup { job: GroupId; deck: NamedRow[]; total: number; candidates: NamedCandidate[] }
+
+/** THE GROUPS BY CARD NAME, in the groups' own order, rows in the order `suggestAll` gave them. A position the index does not hold is dropped (`suggestAll` never yields one). */
+export function namedGroups(groups: readonly SuggestGroup[], index: readonly { name: string }[]): NamedGroup[] {
+  const name = (pos: number): string | undefined => index[pos]?.name;
+  return groups.map((g) => ({
+    job: g.job,
+    deck: g.deck.flatMap(([pos, e, p]) => { const n = name(pos); return n === undefined ? [] : [{ name: n, e, p }]; }),
+    total: g.total,
+    candidates: g.candidates.flatMap(([pos, e, p, sharesKey, gameChanger]) => { const n = name(pos); return n === undefined ? [] : [{ name: n, e, p, sharesKey, gameChanger }]; }),
+  }));
+}

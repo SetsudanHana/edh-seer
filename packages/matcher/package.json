@@ -51,6 +51,8 @@
     "./card-commanders": "./src/card-commanders.ts",
     "./commander-roles": "./src/commander-roles.ts",
     "./suggestions": "./src/suggestions.ts",
+    "./suggest-facts": "./src/suggest-facts.ts",
+    "./suggest-facts-build": "./src/suggest-facts-build.ts",
     "./partners-parallel": "./src/partners-parallel.ts",
     "./matrix-parallel": "./src/matrix-parallel.ts",
     "./interaction-kind": "./src/interaction-kind.ts",

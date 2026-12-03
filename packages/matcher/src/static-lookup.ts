@@ -8,11 +8,13 @@ import { shardOf } from "./bin/build-static-core.js";
 import { cardPagePlan, commanderPlan, tagSummary } from "./on-plan.js";
 import { tagName } from "@edh-seer/engine/theme-names";
 import { commanderRoles, kindsOfFile, planWords, type CommanderRolesWire, type KindKey, type KindsFile } from "./commander-roles.js";
-import { commandersOf, tableOf, type CommanderTable, type CommandersWire } from "./card-commanders.js";
+import { commandersOf, tableOf, tagSpecificity, type CommanderTable, type CommandersWire } from "./card-commanders.js";
 import { decodeSimilar, type SimilarItem } from "./similar-shard.js";
 import { actualIdentity, readCardCells, readRows, type CellParts, type CommanderSide, type MatrixGroup, type RowCell } from "./matrix-store.js";
 import { identityKeyOf, partnerShardOf, type CardPageRecord, type EventFrequencyFile, type EventMembers, type NameIndexEntry } from "./partners-core.js";
 import { eventShardOf } from "./bin/events-index-core.js";
+import { namedGroups, rowsByPosition, suggest, type NamedGroup } from "./suggestions.js";
+import { readSuggestFacts, type SuggestFactsFile } from "./suggest-facts.js";
 
 /** Re-exported so a consumer of this module can address a shard the way it does -- the client's
  *  own tests build their fixture files from it, which is what keeps them honest when the layout
@@ -394,6 +396,42 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     const [index, vocab] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary()]);
     return decodeSimilar(rows, index, vocab.similarChips);
   }
+
+  /** THE SUGGESTIONS FOR A DECK, BY NAME (#1921): `suggest` over the commanders' matrix cells (`readRows`, as `matrixRows` reads them), the name index, the interaction kinds, the tag
+   *  specificity (`pairTagCells`) and `suggest-facts.json` (read, legal, Game Changer, same-job keys), the same inputs the falsifier assembles. `names` is the deck's cards (a name the index
+   *  does not hold is dropped; the commanders are not cards of the deck), `commanders` their slugs, `onPlan` the deck's plan (`tagSummary([tag], reportPlan(axis, null)).onPlan === 1`).
+   *  `identity` is the deck's colour identity when the caller has one (the report's `commanderColorIdentity`, which the falsifier reads); default `actualIdentity`'s answer (with `colour`).
+   *  `null` for every ask `deckOf` refuses and for an artifact without the matrix, the kinds file or the facts file (or one for another index): no block then, never an empty one. */
+  async suggestionsFor(deck: { names: readonly string[]; commanders: readonly string[]; onPlan: (tag: string) => boolean; identity?: readonly string[]; colour?: string }): Promise<NamedGroup[] | null> {
+    if (!(await this.hasMatrix())) return null;
+    const [index, vocab, body, kinds, factsFile] = await Promise.all([this.nameIndex(), this.nameIndexVocabulary(), this.nameIndexBody(), this.interactionKinds(), this.suggestFacts()]);
+    const asked = await this.deckOf(deck.commanders, deck.colour);
+    if (!asked || !kinds || !factsFile) return null;
+    const facts = readSuggestFacts(factsFile, index);
+    if (!facts) return null;
+    const identity = deck.identity ?? asked.identity;
+    const cells = readRows(asked.positions.map((pos, i) => ({ pos, mx: asked.mx[i] })), vocab.pairTags, index, identity);
+    const tagCells = (body as { pairTagCells?: number[] }).pairTagCells ?? [];
+    const codeOf = new Map(vocab.pairTags.map((t, i) => [t, i] as const));
+    const at = new Map(index.map((e, i) => [e.name, i] as const));
+    const commanders = new Set(asked.positions);
+    const cards = [...new Set(deck.names.flatMap((n) => { const p = at.get(n); return p === undefined || commanders.has(p) ? [] : [p]; }))];
+    return namedGroups(suggest({
+      index: facts.cards, rows: rowsByPosition(cells, index), deck: cards, commanders: asked.positions, identity, kinds, onPlan: deck.onPlan,
+      specificity: (tag) => tagSpecificity(codeOf.get(tag) ?? -1, tagCells), sameKey: facts.sameKey,
+    }), index);
+  }
+
+  /** `suggest-facts.json` (#1921), once; `null` where the artifact has none. A miss is not remembered, as for the kinds file. */
+  private suggestFacts(): Promise<SuggestFactsFile | null> {
+    const p = (this.factsPromise ??= (async () => {
+      const res = await this.fetchCached("/suggest-facts.json");
+      return res.ok ? await res.json() as SuggestFactsFile : null;
+    })());
+    void p.then((f) => { if (f === null && this.factsPromise === p) this.factsPromise = undefined; }, () => { if (this.factsPromise === p) this.factsPromise = undefined; });
+    return p;
+  }
+  private factsPromise: Promise<SuggestFactsFile | null> | undefined;
 
   /** The cards that carry an interaction kind (`interaction-kinds.json`), by position; `null` where the artifact has no such file. */
   private async interactionKinds(): Promise<Map<number, KindKey[]> | null> {

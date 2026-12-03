@@ -39,6 +39,7 @@ import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matr
 import { commandersOf, tableOf } from "../card-commanders.js";
 import { tagName } from "@edh-seer/engine/theme-names";
 import { commanderRoles, hasRoleGroups, kindsFile, kindsOfRecords, planWords } from "../commander-roles.js";
+import { suggestFactsOf } from "../suggest-facts-build.js";
 import { commanderPlan, tagSummary } from "../on-plan.js";
 import { matrixRowsInWorkers } from "../matrix-parallel.js";
 import { MAX_ADDED_GZIP_BYTES, buildRatio, checkAddedBytes, checkBuildTime, checkParse, gzip6, measureShards, parseMedianMs } from "../matrix-ceilings.js";
@@ -482,6 +483,12 @@ const commanderTableText = JSON.stringify(commanderTable);
 writeFileSync(join(stagingDir, "commanders.json"), commanderTableText);
 // THE INTERACTION KINDS BY POSITION (#1913): sparse, read by the browser for a pair's role groups. Derived from the page records, which are hashed, so it is not hashed on its own.
 writeFileSync(join(stagingDir, "interaction-kinds.json"), kindsFileText);
+// THE SUGGESTIONS' FACTS (#1921): read state, commander legality, the Game Changer flag and the same-job keys by name-index position, the inputs `suggestions.ts` needs that the index lacks. One
+// function (`suggestFactsOf`) builds it for this file and for the falsifier's world, so the two cannot drift. Only the precon build (and later the report) fetches it. Read state is the records',
+// attached above; it is hashed into the version below.
+const suggestFactsText = JSON.stringify(suggestFactsOf(partners.index, deckOfName, (pos) => partners.shards.get(partnerShardOf(partners.index[pos]!.slug))?.[partners.index[pos]!.slug]?.read?.state !== "unread", kindsByPos));
+writeFileSync(join(stagingDir, "suggest-facts.json"), suggestFactsText);
+console.log(`suggest-facts.json (#1921): ${Buffer.byteLength(suggestFactsText).toLocaleString("en-US")} B raw, ${gzip6(suggestFactsText).toLocaleString("en-US")} B gzip-6`);
 {
   // THE CEILINGS (#1903). The name index's share: its own gzip with and without the new table and the appended tags.
   const { pairTagCells: _cells, ...rest } = nameIndex;
@@ -563,7 +570,7 @@ for (const f of readdirSync(cardsDir).sort()) {
   hash.update(f);
   hash.update(readFileSync(join(cardsDir, f)));
 }
-for (const f of ["token-tags.json", "token-art.json", "token-text.json", "event-frequency.json", "name-index.json", "lands.json", "banned-names.json"]) {
+for (const f of ["token-tags.json", "token-art.json", "token-text.json", "event-frequency.json", "name-index.json", "lands.json", "banned-names.json", "suggest-facts.json"]) {
   hash.update(f);
   hash.update(readFileSync(join(stagingDir, f)));
 }
