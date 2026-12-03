@@ -17,14 +17,16 @@
  *  If F2 or F3 fails the block does not ship; the numbers go to the owner. THE INSTRUMENT NEVER TUNES THE RULE OR THE ORDER.
  *
  *  e comes from the cells the static build writes: `suggestions-world.ts` runs the build's own `buildPartnerArtifactInWorkers`, `matrixRowsInWorkers`, `assembleMatrix` and reads them back with
- *  `readRows`. The plan is `reportPlan(axis, null)` of the deck analysed as the frozen snapshot analyses it. Same-job keys are `groupKey` (same-job.ts), per the job's leaf roles.
+ *  `readRows`. The plan is `reportPlan(axis, null)` of the deck analysed as the frozen snapshot analyses it. Same-job keys, read state, legality and the Game Changer flag are the facts file `build-static` writes (`suggestFactsOf`, #1921: `groupKey` per the job's leaf roles).
  *
  *  Usage: NODE_OPTIONS=--max-old-space-size=12000 npx tsx packages/instruments/src/suggestions-falsifier.ts [--cache <file>] [--workers N] [--set precons|calibration] [--only <deck id substring>] [--show <deck id substring>] [--plants <n|all>]
  *    --cache    the world file (default: .suggestions-cache/world.json under the repo root, gitignored); built on a miss (~90+ minutes on 3 workers), valid for one DERIVE_VERSION and card count
  *    --plants   how many plants the F3 gate re-infers a plan for: a seeded sample of n (default 300, seed 1919: a sample; `all` is the evidence run) (~2.3 s each, ~2.5 h for both sets on one thread; progress every 100 plants)
+ *    --dump     write every deck's shown groups by name to a JSON file (honours --set and --only) and exit; no gate runs
  *    --show     print the first 3 job groups of the first deck whose id contains the string, by card name, and exit
  *  Exits 1 on any fail. */
 import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, loadConfig, normalizeName, parseDecklistSections } from "@edh-seer/data";
@@ -33,20 +35,18 @@ import { readDecklist } from "@edh-seer/matcher/orchestrate";
 import { directedReasons, meldReason } from "@edh-seer/matcher/edges";
 import { tagSpecificity } from "@edh-seer/matcher/card-commanders";
 import { jobsOfCard, type GroupId } from "@edh-seer/matcher/commander-roles";
-import { groupKey } from "@edh-seer/matcher/same-job";
+import { readSuggestFacts } from "@edh-seer/matcher/suggest-facts";
+import { suggestFactsOf } from "@edh-seer/matcher/suggest-facts-build";
 import { readRows, type MatrixGroup } from "@edh-seer/matcher/matrix-store";
 import { pairSummary, planKey, reportPlan, tagSummary } from "@edh-seer/matcher/on-plan";
-import { ROLE_CODES } from "@edh-seer/matcher/role-facts";
-import { ROLE_PARENTS } from "@edh-seer/matcher/role-parents";
 import { rowsByPosition, suggest, suggestAll, SUGGEST_CAP, type SuggestCard, type SuggestInputs } from "@edh-seer/matcher/suggestions";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import type { Role } from "@edh-seer/matcher/quality";
 import { loadPartnerCards } from "./matrix-oracle-load.js";
 import { F2_BAR, F3_RANK, PLANT_SAMPLE, SAMPLE_DECKS, SAMPLE_SEED, completeness, exactnessViolations, lift, plantResult, seededSample, type Plant, type Truth } from "./suggestions-falsifier-core.js";
 import { deckInputs, liveSources, loadWorld, type WorldDeck } from "./suggestions-world.js";
 
 const { values } = parseArgs({
-  options: { cache: { type: "string" }, workers: { type: "string" }, set: { type: "string" }, only: { type: "string" }, show: { type: "string" }, plants: { type: "string" } },
+  options: { cache: { type: "string" }, workers: { type: "string" }, set: { type: "string" }, only: { type: "string" }, show: { type: "string" }, plants: { type: "string" }, dump: { type: "string" } },
   strict: true,
 });
 const plantsArg: number | "all" = values.plants === undefined ? PLANT_SAMPLE : values.plants === "all" ? "all" : Math.max(1, Math.floor(Number(values.plants)));
@@ -58,34 +58,22 @@ const deckCardOf = new Map<string, DeckCard>();
 for (const d of partnerCards) if (!deckCardOf.has(d.card.name)) deckCardOf.set(d.card.name, d);
 const H = loadHierarchy();
 
-// THE INDEX, KINDS, MATRIX ROWS AND SPECIFICITY, as the world holds them.
-const index: SuggestCard[] = world.index.map((c) => ({ name: c.name, slug: c.slug, identity: c.identity, r: c.r, read: c.read, legal: c.legal, gameChanger: c.gameChanger }));
-const posOf = new Map(index.map((c, i) => [c.name, i] as const));
+// THE INDEX, KINDS, MATRIX ROWS AND SPECIFICITY, as the world holds them; read state, legality, the Game Changer flag and the same-job keys come from THE FACTS FILE `build-static` writes
+// (`suggestFactsOf`, #1921), built here by the same function from the world's index, so the falsifier checks the exact inputs the precon pages are built from.
 const kinds = new Map(world.kinds);
+const facts = readSuggestFacts(
+  suggestFactsOf(world.index, (n) => deckCardOf.get(n), (pos) => world.index[pos]!.read, kinds),
+  world.index,
+)!;
+// The world records legality and the flag from the same card document; the file must say the same.
+world.index.forEach((c, i) => { const f = facts.cards[i]!; if (f.legal !== c.legal || f.gameChanger !== c.gameChanger) throw new Error(`facts file and world disagree on ${c.name}`); });
+const index: SuggestCard[] = facts.cards;
+const posOf = new Map(index.map((c, i) => [c.name, i] as const));
 const mxOf = new Map<number, readonly MatrixGroup[]>(world.mx);
 const codeOf = new Map(world.tags.map((t, i) => [t, i] as const));
 const specificity = (tag: string): number => tagSpecificity(codeOf.get(tag) ?? -1, world.tagCells);
 const within = (id: readonly string[], identity: ReadonlySet<string>): boolean => id.every((c) => identity.has(c));
-
-// THE SAME-JOB KEYS of a card in a job: one `groupKey` per leaf role of the job's parent (the kind groups read the interaction parent's leaves) that the card holds, role-qualified, so two cards
-// share a key when ANY leaf role both hold has equal `groupKey` values. Memoised across decks.
-const leavesOf = (job: GroupId): readonly string[] => ROLE_PARENTS.find((p) => p.key === (["theft", "fog", "bounce", "phasing"].includes(job) ? "interaction" : job))?.leaves ?? [];
-const keyMemo = new Map<string, string[]>();
-function sameKey(pos: number, job: GroupId): string[] {
-  const id = `${pos}|${job}`;
-  const had = keyMemo.get(id);
-  if (had) return had;
-  const d = deckCardOf.get(index[pos]!.name);
-  const roles = (index[pos]!.r ?? []).map((c) => ROLE_CODES[c]!);
-  const out: string[] = [];
-  if (d) for (const role of leavesOf(job)) {
-    if (!roles.includes(role)) continue;
-    const key = groupKey(d, role as Role);
-    if (key !== null) out.push(`${role}:${key}`);
-  }
-  keyMemo.set(id, out);
-  return out;
-}
+const sameKey = facts.sameKey;
 
 interface DeckRun { deck: WorldDeck; inputs: SuggestInputs; deckPos: number[]; commanderPos: number[]; plan: NonNullable<ReturnType<typeof reportPlan>>; identity: Set<string> }
 function prepare(deck: WorldDeck): DeckRun | string {
@@ -288,6 +276,22 @@ if (values.show) {
   process.exit(0);
 }
 const only = (d: WorldDeck): boolean => !values.only || d.id.includes(values.only);
+if (values.dump) {
+  // Every deck's shown groups BY NAME, for a byte-level comparison with what a static build writes (e.g. the precon pages' `suggestions`). No gate runs.
+  const nm = (p: number): string => index[p]!.name;
+  const out: Record<string, { commanders: string[]; groups: { job: string; deck: [string, number, number][]; total: number; candidates: [string, number, number, boolean, boolean][] }[] } | string> = {};
+  for (const d of world.decks) {
+    if ((values.set && d.set !== values.set) || !only(d)) continue;
+    const run = prepare(d);
+    out[d.id] = typeof run === "string" ? run : {
+      commanders: [...d.commanders],
+      groups: suggest(run.inputs).map((g) => ({ job: g.job, deck: g.deck.map((r) => [nm(r[0]), r[1], r[2]] as [string, number, number]), total: g.total, candidates: g.candidates.map((c) => [nm(c[0]), c[1], c[2], c[3], c[4]] as [string, number, number, boolean, boolean]) })),
+    };
+  }
+  writeFileSync(values.dump, JSON.stringify(out));
+  console.log(`dumped ${Object.keys(out).length} decks to ${values.dump}`);
+  process.exit(0);
+}
 const sets = [["precons", world.decks.filter((d) => d.set === "precons" && only(d))], ["calibration", world.decks.filter((d) => d.set === "calibration" && only(d))]] as const;
 let failed = false;
 const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;

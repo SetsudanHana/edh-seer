@@ -295,3 +295,9 @@ test("the commander page lists commanderSimilar, not the card page's list, and s
   expect(screen.getByText(/within this commander.s color identity/i)).toBeInTheDocument();
   expect(screen.getByText(/Each card says where it differs from Krenko, Mob Boss\./)).toBeInTheDocument();
 });
+
+/** #1921: the commander page carries no suggestion block, only the way to the page where a reader analyses their own deck (`/`), in the app and in the served HTML. */
+test("the commander page links to where a reader analyses their own deck", async () => {
+  at("krenko-mob-boss", async () => KRENKO);
+  expect(await screen.findByRole("link", { name: "Compare with my deck" })).toHaveAttribute("href", "/");
+});

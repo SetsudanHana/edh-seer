@@ -1,4 +1,5 @@
 import { PRECON_GLOSSARY } from "../lib/precon-glossary.js";
+import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestGroupView, type SuggestRowView } from "../lib/precon-suggestions.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { slugOf as slugOfName } from "@edh-seer/matcher/slug";
@@ -126,6 +127,8 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
         </div>
       </section>
 
+      {p.suggestions && p.suggestions.length > 0 ? <Suggestions groups={suggestionViews(p.suggestions, unpagedOf(p))} /> : null}
+
       {siblings.length ? (
         <section className="flex flex-col gap-2">
           <h2 className="t-section">Other {p.setName} precons</h2>
@@ -137,6 +140,51 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
       ) : null}
     </div>
     </CardDrawerProvider>
+  );
+}
+
+const unpagedOf = (p: Page): ReadonlySet<string> => new Set(p.unpaged ?? []);
+
+/** THE SUGGESTION BLOCK (#1921), the twin of the crawler's: both are written from `suggestionViews`. Per job, the deck's cards with their counts and, beside them, the cards not in the deck
+ *  that share the job. A deck row carries its counts and nothing else: no mark, colour or icon. One column on a phone, two from `sm`. */
+function SuggestRow({ r }: { r: SuggestRowView }) {
+  return (
+    <li className="flex items-baseline justify-between gap-3 border-b border-(--separator) py-2 min-w-0">
+      <CardLink name={r.name} slug={r.slug} className="text-(--accent) hover:underline min-w-0 [overflow-wrap:anywhere]">{r.name}</CardLink>
+      <span className="text-sm text-(--muted) tabular-nums text-right">{r.text}{r.note ? ` · ${r.note}` : ""}</span>
+    </li>
+  );
+}
+function SuggestGroup({ g }: { g: SuggestGroupView }) {
+  return (
+    <section aria-labelledby={g.anchor} className="flex flex-col gap-2 min-w-0">
+      <h3 id={g.anchor} className="text-sm font-semibold">{g.label}</h3>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 sm:grid-cols-2 items-start">
+        <div className="flex flex-col gap-1 min-w-0">
+          <p className="text-sm text-(--muted) tabular-nums">{g.deckHeading}</p>
+          <ul className="list-none p-0 m-0">{g.deck.map((r) => <SuggestRow key={r.name} r={r} />)}</ul>
+        </div>
+        {g.othersHeading ? (
+          <div className="flex flex-col gap-1 min-w-0">
+            <p className="text-sm text-(--muted)">{g.othersHeading}</p>
+            <ul className="list-none p-0 m-0">{g.others.map((r) => <SuggestRow key={r.name} r={r} />)}</ul>
+            {g.more ? <p className="text-sm text-(--muted) tabular-nums py-1">{g.more}</p> : null}
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+function Suggestions({ groups }: { groups: SuggestGroupView[] }) {
+  return (
+    <section aria-labelledby="suggest-title" className="flex flex-col gap-4 min-w-0" data-testid="precon-suggestions">
+      <div className="flex flex-col gap-2 max-w-[68ch]">
+        <h2 id="suggest-title" className="t-section">{SUGGEST_HEADING}</h2>
+        <p className="text-(--muted)">{SUGGEST_GLOSSARY}</p>
+        <p className="text-(--muted)">{SUGGEST_NOTE}</p>
+      </div>
+      {groups.map((g) => <SuggestGroup key={g.id} g={g} />)}
+    </section>
   );
 }
 

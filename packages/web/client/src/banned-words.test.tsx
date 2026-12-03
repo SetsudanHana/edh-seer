@@ -171,6 +171,12 @@ const PAGE: PreconPage = {
   commanders: ["Nalia de'Arnise"], identity: ["W", "B"], theme: "Cleric typal", commanderLinks: 19,
   decklist: [{ group: "Creatures", cards: [{ name: "Burakos, Party Leader", count: 1 }] }, { group: "Lands", cards: [{ name: "Plains", count: 10 }] }],
   report: "/#deck=abc",
+  // THE SUGGESTION BLOCK (#1921): a job with candidates, a Game Changer, a deck row with no edge, and a job with none.
+  suggestions: [
+    { job: "ramp", label: "Ramp", total: 9, deck: [{ name: "Burakos, Party Leader", e: 3, p: 2 }, { name: "Plains", e: 0, p: 0 }],
+      candidates: [{ name: "Mind Stone", e: 2, p: 2, sharesKey: true, gameChanger: false }, { name: "Gaea's Cradle", e: 1, p: 0, sharesKey: false, gameChanger: true }] },
+    { job: "bounce", label: "Interaction: bounce", total: 0, deck: [{ name: "Into the Roil", e: 1, p: 0 }], candidates: [] },
+  ],
 };
 /** THE BRANCHES THE FIRST FIXTURE DOES NOT REACH: no theme, no commander links, a card with no page
  *  of its own, and a count above one. */
@@ -190,6 +196,7 @@ const PRECONS = assets({
 /** Every card name a precon page's own data declares. */
 const preconNames = (p: PreconPage): string[] => [
   ...p.commanders, ...INDEX.flatMap((e) => e.commanders), ...p.decklist.flatMap((g) => g.cards.map((c) => c.name)),
+  ...(p.suggestions ?? []).flatMap((g) => [...g.deck.map((r) => r.name), ...g.candidates.map((r) => r.name)]),
 ];
 const preconSurface = async (p: PreconPage): Promise<Rendered> => ({
   text: servedText(await (await renderPreconPage(new Request(`${ORIGIN}/precons/${p.slug}`), PRECONS, p.slug)).text()), names: preconNames(p),
@@ -489,6 +496,17 @@ test("a declared card name is not a verdict, and a verdict word beside it still 
   expect(countBannedWords(withoutNames("Flood Plain and Deadly Rollick, but a flood", ["Flood Plain"]))).toEqual({ flood: 1 });
   // Undeclared, the same name is a hit: the stripping is what makes it not one.
   expect(countBannedWords("Dead Weight")).toEqual({ dead: 1 });
+});
+
+test("the precon surfaces carry the suggestion block, so its words are counted (#1921)", async () => {
+  for (const s of ["precon-page", "precon-page-ui"]) {
+    const { text } = await SURFACES[s]!();
+    expect(text, s).toContain("Cards with an edge to your commander");
+    expect(text, s).toContain("Not in this deck");
+    expect(text, s).toContain("Game Changer");
+  }
+  // The six words added with the block are on the list: a template that said them would fail.
+  expect(countBannedWords("Cut it, replace it instead of that, weaker, worse, drop")).toEqual({ cut: 1, replace: 1, "instead of": 1, weaker: 1, worse: 1, drop: 1 });
 });
 
 test("a precon description promises a commander map only when the commander has links", () => {

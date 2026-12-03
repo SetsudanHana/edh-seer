@@ -1,5 +1,5 @@
 import { ROLE_PARENTS } from "@edh-seer/matcher/role-parents";
-import type { CommanderRolesWire, GroupId, KindKey } from "@edh-seer/matcher/commander-roles";
+import { KIND_KEYS, type CommanderRolesWire, type GroupId, type KindKey } from "@edh-seer/matcher/commander-roles";
 import { commanderEdges } from "./card-edges.js";
 
 /** THE COMMANDER PAGE'S ROLE GROUPS (#1913): the words, and ONE VIEW-MODEL both readers print.
@@ -34,6 +34,10 @@ const num = (n: number): string => n.toLocaleString("en-US");
 const NOUN: Record<string, string> = { consistency: "card advantage", ramp: "ramp", interaction: "interaction", boardWipes: "board wipe" };
 const KIND_LABEL: Record<KindKey, string> = { theft: "theft", fog: "fog", bounce: "bounce", phasing: "phasing" };
 const PARENT_NAME = new Map<string, string>(ROLE_PARENTS.map((p) => [p.key, p.name]));
+
+/** A JOB'S LABEL, the one the commander page's groups and the precon page's suggestion block both print ("Interaction: bounce" for a kind). */
+export const jobLabel = (id: GroupId): string =>
+  (KIND_KEYS as readonly string[]).includes(id) ? `${PARENT_NAME.get("interaction")}: ${KIND_LABEL[id as KindKey]}` : PARENT_NAME.get(id) ?? id;
 
 export interface RoleRowView { name: string; slug: string; text: string }
 export interface RoleGroupView {
@@ -74,7 +78,7 @@ export function roleGroupViews(rg: CommanderRolesWire, identity: readonly string
   const pair = commanders > 1;
   const groups = rg.g.map((g): RoleGroupView => {
     const isKind = g.total === null;
-    const label = isKind ? `${PARENT_NAME.get("interaction")}: ${KIND_LABEL[g.id as KindKey]}` : PARENT_NAME.get(g.id as GroupId) ?? g.id;
+    const label = jobLabel(g.id as GroupId);
     return {
       id: g.id, anchor: `roles-${g.id}`, label, note: isKind ? KIND_NOTE : null,
       totalLine: isKind ? null : totalLine(g.total!),

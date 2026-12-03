@@ -30,6 +30,7 @@ import { slugOf } from "@edh-seer/matcher/slug";
 import { analyzeDeckStatic } from "../client/src/api.static.ts";
 import { preconPage, type PreconPage } from "../client/src/lib/precon-page.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
+import { preconSuggestions } from "../client/src/lib/precon-suggest-build.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 
 const arg = (name: string, fallback?: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
@@ -98,6 +99,9 @@ if (paged.names.size === 0) throw new Error("name-index.json is empty: every car
 const taken = new Set<string>();
 const index: Pick<PreconPage, "slug" | "name" | "setCode" | "setName" | "releaseDate" | "commanders" | "identity" | "theme">[] = [];
 let failed = 0;
+/** Pages written WITHOUT a suggestion block (#1921 review): `preconSuggestions` answers null for a commander outside the name index, a `deckOf` refusal, an artifact
+ *  with no or a mismatched `suggest-facts.json`, or no matrix; zero groups also leaves the field off. Said per line and counted at the end, never silent. */
+let noBlock = 0;
 for (const p of precons) {
   // THE SET IN THE SLUG: a deck name is reprinted across products ("Draconic Domination").
   let slug = slugOf(`${p.name} ${p.setName}`);
@@ -106,6 +110,10 @@ for (const p of precons) {
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
     const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data);
+    // THE SUGGESTION BLOCK (#1921): `suggestAll` over the static matrix, by name, with the plan of THIS analysis (`report.axis`). Absent on an artifact without `suggest-facts.json`.
+    const suggestions = await preconSuggestions(lookup, data, p.commanders);
+    if (suggestions && suggestions.length > 0) page.suggestions = suggestions;
+    else noBlock++;
     // NO LINK TO A PAGE THAT DOES NOT EXIST (#1003 review): only a substantive card has one, so a
     // basic, a shock land or Command Tower is named as text. Checked by name and by slug, as a
     // double-faced card is indexed by its whole name.
@@ -118,13 +126,14 @@ for (const p of precons) {
     index.push({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders, identity: page.identity, theme: page.theme });
     // A NAME THAT DID NOT RESOLVE IS A CARD THE PAGE SILENTLY LACKS (a meld card listed with its
     // back did, 2026-09-27): said on every line, so the log shows it.
-    console.log(`${slug}: ${page.decklist.reduce((n, g) => n + g.cards.length, 0)} cards${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
+    console.log(`${slug}: ${page.decklist.reduce((n, g) => n + g.cards.length, 0)} cards${page.suggestions ? "" : " | no suggestions"}${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
   } catch (err) {
     failed++;
     console.warn(`${slug}: failed`, err);
   }
 }
 writeFileSync(join(outDir, "index.json"), JSON.stringify(index));
+console.log(`suggestion blocks: ${index.length - noBlock} of ${index.length} pages${noBlock ? `, ${noBlock} without one (see "| no suggestions" above)` : ""}`);
 if (explicitOut) {
   if (!onlyIdx && !failed) writeFileSync(stampPath, JSON.stringify({ stamp }));
   console.log(`${index.length} precon pages in ${outDir}${failed ? `, ${failed} failed` : ""}`);

@@ -1,6 +1,7 @@
 import type { AnalyzeResponse, DeckReport } from "../types.js";
 import { primaryType } from "./deck-shape.js";
 import { buildEngineModel } from "./engine-model.js";
+import type { PreconSuggestionGroup } from "./precon-suggestions.js";
 import { mainTheme } from "./main-theme.js";
 import { buildOrbit } from "./orbit-model.js";
 
@@ -26,6 +27,9 @@ export interface PreconPage {
    *  Tower 404'd). A card page exists only for a substantive card (`isSubstantive`), so a shock land
    *  or a basic is named here as text, never as a link to a 404. Written by `build-precons.mts`. */
   unpaged?: string[];
+  /** THE SUGGESTION BLOCK (#1921): per job the deck holds, its cards with their edges and the cards not in the deck that share the job. Written by `build-precons.mts` from
+   *  `StaticLookup.suggestionsFor`; absent on a page built from an artifact without `suggest-facts.json`. */
+  suggestions?: PreconSuggestionGroup[];
   /** The report's own link for this list (`/#deck=…`), when the list fits in one. */
   report?: string;
 }

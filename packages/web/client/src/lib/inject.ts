@@ -572,7 +572,7 @@ export function cardPageHtml(
     ? (card.commander
       ? `    <p><a href="/commanders/${esc(slug)}">What a deck led by this card wants</a></p>\n`
       : "")
-    : `    <p><a href="/cards/${esc(slug)}">What we read on this card</a></p>\n`;
+    : `    <p><a href="/cards/${esc(slug)}">What we read on this card</a></p>\n    <p><a href="/">Compare with my deck</a></p>\n`;
   // THE CARD'S JOB, ON EVERY ROLE CARD (owner, 2026-11-30, #1868; the same rule as `CardPage.tsx`). Card pages only: a commander
   // page is about the deck it leads.
   // EVERY JOB, ONE SENTENCE EACH (#1868: Mind Stone is ramp and draw).

@@ -402,6 +402,8 @@ export function CommanderPage({ load, loadRoles, loadSimilar }: { load?: (slug: 
           rg={page.rg} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} ask={askRoles}
           waiting={licensed && !!withSlug && pair === null}
         />}
+        {/* WHERE A READER PASTES AND ANALYSES THEIR OWN DECK (#1921): the landing page, `/`. No block of suggestions here; the precon pages carry those. */}
+        <p><Link to="/" className="text-(--accent) hover:underline inline-flex items-center min-h-11">Compare with my deck</Link></p>
         <SimilarSection items={page.commanderSimilar ?? []} slugs={pair && withSlug ? [slug, withSlug] : [slug]} colour={colour} identity={key === "C" ? [] : [...key]} seed={page.name} ask={askSimilar}
           waiting={licensed && !!withSlug && pair === null} />
 
