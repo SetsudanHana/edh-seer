@@ -37,6 +37,15 @@ describe("F1", () => {
     expect(exactnessViolations([good], ctx(), () => true).join()).toBe("");
     expect(exactnessViolations([good], ctx(), () => false).join()).toContain("sharesKey false is wrong");
   });
+  test("a missing job group is a violation", () => {
+    const c = ctx({ deck: new Set([1, 3]), jobsOf: (p) => (p === 3 ? ["interaction" as const] : ["ramp" as const]) });
+    expect(exactnessViolations([good], c).join()).toContain("interaction: job group is missing");
+  });
+  test("an extra job group is a violation", () => expect(exactnessViolations([good, { ...good, job: "interaction" }], ctx()).join()).toContain("interaction: job group is not a job of any deck card"));
+  test("a wrong total is a violation, a right one is not", () => {
+    expect(exactnessViolations([good], ctx(), null, new Map([["ramp" as const, 1]]))).toEqual([]);
+    expect(exactnessViolations([{ ...good, total: 7 }], ctx(), null, new Map([["ramp" as const, 1]])).join()).toContain("total 7, brute force 1");
+  });
   test("completeness names the missing and the extra", () => {
     const r = completeness(new Map([["ramp" as const, new Set([2, 9])]]), [good]);
     expect(r).toEqual({ missing: ["ramp: 9"], extra: [] });

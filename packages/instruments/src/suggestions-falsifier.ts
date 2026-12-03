@@ -12,8 +12,8 @@
  *                    no-signal rate = mean over plants of min(1, 10 / pool), pool = that list's size. Fails if the share at rank <= 10 is below 2 x no-signal.
  *                    THE PLAN IS RE-INFERRED ON THE PLANTED DECK, not read from the deck with Y in it (Y's tags would feed `buildAxis`'s `deckFreq`). The axis needs the deck's whole edge graph
  *                    (`relationThemeFreq` over every pair's reasons), so it cannot be fed to `buildAxis` from a card list: it takes a `readDecklist` (the report without the mana simulation,
- *                    ~2.3 s a deck). Re-inferring all ~3,800 plants would take ~2.5 h on one thread, so the GATE reads a fixed seeded sample of 300 plants per set (`PLANT_SAMPLE`) with the
- *                    re-inferred plan; the leaky share is printed for ALL plants and for the same 300, beside it.
+ *                    ~2.3 s a deck). Re-inferring all ~3,800 plants would take ~2.5 h on one thread, so the DEFAULT run reads a fixed seeded SAMPLE of 300 plants per set (`PLANT_SAMPLE`) with the
+ *                    re-inferred plan (`--plants all` is the evidence run); the leaky share is printed for ALL plants and for the same 300, beside it.
  *  If F2 or F3 fails the block does not ship; the numbers go to the owner. THE INSTRUMENT NEVER TUNES THE RULE OR THE ORDER.
  *
  *  e comes from the cells the static build writes: `suggestions-world.ts` runs the build's own `buildPartnerArtifactInWorkers`, `matrixRowsInWorkers`, `assembleMatrix` and reads them back with
@@ -21,7 +21,7 @@
  *
  *  Usage: NODE_OPTIONS=--max-old-space-size=12000 npx tsx packages/instruments/src/suggestions-falsifier.ts [--cache <file>] [--workers N] [--set precons|calibration] [--only <deck id substring>] [--show <deck id substring>] [--plants <n|all>]
  *    --cache    the world file (default: <tmp>/edh-seer-suggestions-world.json); built on a miss (~90+ minutes on 3 workers), valid for one DERIVE_VERSION and card count
- *    --plants   how many plants the F3 gate re-infers a plan for: a seeded sample of n (default 300, seed 1919) or `all` (~2.3 s each, ~2.5 h for both sets on one thread; progress every 100 plants)
+ *    --plants   how many plants the F3 gate re-infers a plan for: a seeded sample of n (default 300, seed 1919: a sample; `all` is the evidence run) (~2.3 s each, ~2.5 h for both sets on one thread; progress every 100 plants)
  *    --show     print the first 3 job groups of the first deck whose id contains the string, by card name, and exit
  *  Exits 1 on any fail. */
 import { tmpdir } from "node:os";
@@ -133,18 +133,18 @@ const eligibleOf = (run: DeckRun) => (pos: number): boolean => { const c = index
 const jobsOf = (pos: number): GroupId[] => jobsOfCard(index[pos]!, kinds.get(pos));
 
 /** e and p from the matrix rows, the way F2 and F3 read a card with no run of `suggest`. */
-function rowCounts(run: DeckRun, pos: number): { e: number; p: number } {
+function rowCounts(run: DeckRun, pos: number, onPlan: (tag: string) => boolean = run.inputs.onPlan): { e: number; p: number } {
   let e = 0, p = 0;
   for (const part of run.inputs.rows.get(pos) ?? []) {
     if (!part) continue;
-    for (const t of new Set([...part.f, ...part.r])) { e++; if (run.inputs.onPlan(t)) p++; }
+    for (const t of new Set([...part.f, ...part.r])) { e++; if (onPlan(t)) p++; }
   }
   return { e, p };
 }
 
 interface SetResult {
   set: string; decks: number; skipped: string[]; shownRows: number; violations: string[]; sampleDecks: number; expectedN: number; missing: string[]; extra: string[];
-  f2: { inDeck: { hit: number; n: number }; outside: { hit: number; n: number }; lift: number | null; unreadDropped: number };
+  f2: { inDeck: { hit: number; n: number }; outside: { hit: number; n: number }; lift: number | null; unreadDropped: number; loo: { hit: number; n: number; leakyHit: number } };
   f3: ReturnType<typeof plantResult>; f3Leaky: ReturnType<typeof plantResult>; f3LeakySample: ReturnType<typeof plantResult>; unlisted: number; noPlant: number; replanSkipped: number; baseline: string;
 }
 
@@ -165,7 +165,7 @@ async function axisOf(run: DeckRun, y: number | null, plant: number | null): Pro
 }
 
 async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
-  const res: SetResult = { set, decks: 0, skipped: [], shownRows: 0, violations: [], sampleDecks: 0, expectedN: 0, missing: [], extra: [], f2: { inDeck: { hit: 0, n: 0 }, outside: { hit: 0, n: 0 }, lift: null, unreadDropped: 0 }, f3: plantResult([]), f3Leaky: plantResult([]), f3LeakySample: plantResult([]), unlisted: 0, noPlant: 0, replanSkipped: 0, baseline: "" };
+  const res: SetResult = { set, decks: 0, skipped: [], shownRows: 0, violations: [], sampleDecks: 0, expectedN: 0, missing: [], extra: [], f2: { inDeck: { hit: 0, n: 0 }, outside: { hit: 0, n: 0 }, lift: null, unreadDropped: 0, loo: { hit: 0, n: 0, leakyHit: 0 } }, f3: plantResult([]), f3Leaky: plantResult([]), f3LeakySample: plantResult([]), unlisted: 0, noPlant: 0, replanSkipped: 0, baseline: "" };
   const runs: DeckRun[] = [];
   for (const d of decks) { const r = prepare(d); if (typeof r === "string") res.skipped.push(`${d.id}: ${r}`); else runs.push(r); }
   res.decks = runs.length;
@@ -183,23 +183,25 @@ async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
       const k = sameKey(pos, job);
       return shares === (k.length > 0 && deckOfJob.some((y) => sameKey(y, job).some((x) => k.includes(x))));
     };
-    for (const v of exactnessViolations(shown, ctx, keyOk)) res.violations.push(`${run.deck.id}: ${v}`);
+    let expectedTotals: Map<GroupId, number> | null = null;
+    let expectedSets: Map<GroupId, Set<number>> | null = null;
+    if (sample.has(run.deck.id)) {
+      const inD = new Set(run.deckPos), cm = new Set(run.commanderPos);
+      const gs = new Set<GroupId>(run.deckPos.flatMap((p) => jobsOf(p)));
+      expectedSets = new Map([...gs].map((j) => [j, new Set<number>()] as const));
+      for (let pos = 0; pos < index.length; pos++) {
+        if (inD.has(pos) || cm.has(pos) || !eligible(pos)) continue;
+        const js = jobsOf(pos).filter((j) => gs.has(j));
+        if (js.length === 0 || truth(pos).e < 1) continue;
+        for (const j of js) expectedSets.get(j)!.add(pos);
+      }
+      expectedTotals = new Map([...expectedSets].map(([j, s]) => [j, s.size] as const));
+    }
+    for (const v of exactnessViolations(shown, ctx, keyOk, expectedTotals)) res.violations.push(`${run.deck.id}: ${v}`);
 
     if (sample.has(run.deck.id)) {
       res.sampleDecks++;
-      // Every identity-legal, read, legal role card outside the deck, recomputed from scratch: the rule applied to all of them.
-      const inDeck = new Set(run.deckPos), cmds = new Set(run.commanderPos);
-      const groups = new Map<GroupId, number[]>();
-      for (const pos of run.deckPos) for (const j of jobsOf(pos)) (groups.get(j) ?? groups.set(j, []).get(j)!).push(pos);
-      const expected = new Map<GroupId, Set<number>>([...groups.keys()].map((j) => [j, new Set<number>()] as const));
-      for (let pos = 0; pos < index.length; pos++) {
-        if (inDeck.has(pos) || cmds.has(pos) || !eligible(pos)) continue;
-        const js = jobsOf(pos).filter((j) => groups.has(j));
-        if (js.length === 0) continue;
-        const t = truth(pos);
-        if (t.e < 1) continue;
-        for (const j of js) expected.get(j)!.add(pos);
-      }
+      const expected = expectedSets!;
       for (const set of expected.values()) expectedN += set.size;
       const c = completeness(expected, all);
       res.missing.push(...c.missing.map((m) => `${run.deck.id}: ${m}`));
@@ -257,6 +259,9 @@ async function runSet(set: string, decks: WorldDeck[]): Promise<SetResult> {
     const plan = reportPlan(axis, null)!;
     const memo = new Map<string, boolean>();
     const onPlan = (tag: string): boolean => { let v = memo.get(tag); if (v === undefined) { v = tagSummary([tag], plan).onPlan === 1; memo.set(tag, v); } return v; };
+    res.f2.loo.n++;
+    if (rowCounts(c.run, c.y, onPlan).p >= 1) res.f2.loo.hit++;
+    if (rowCounts(c.run, c.y).p >= 1) res.f2.loo.leakyHit++;
     const g = suggestAll({ ...c.run.inputs, onPlan, deck: [...c.run.deckPos.filter((p) => p !== c.y), c.plant] }).find((x) => x.job === c.job);
     const at = g ? g.candidates.findIndex((x) => x[0] === c.y) : -1;
     if (at < 0) res.unlisted++;
@@ -299,6 +304,7 @@ for (const [name, decks] of sets) {
   console.log(`F1 exactness      violations ${r.violations.length} (bar 0), missing ${r.missing.length} of ${r.expectedN} brute-force candidates over the ${r.sampleDecks}-deck sample (bar 0), extra ${r.extra.length}   ${f1 && r.extra.length === 0 ? "PASS" : "FAIL"}`);
   for (const v of [...r.violations, ...r.missing.map((m) => `missing ${m}`), ...r.extra.map((m) => `extra ${m}`)].slice(0, 20)) console.log(`   ${v}`);
   console.log(`F2 information    in-deck ${r.f2.inDeck.hit}/${r.f2.inDeck.n} (${pct(r.f2.inDeck.hit / r.f2.inDeck.n)}), outside ${r.f2.outside.hit}/${r.f2.outside.n} (${pct(r.f2.outside.hit / r.f2.outside.n)}), lift ${r.f2.lift === null ? "n/a" : r.f2.lift.toFixed(3)} (bar ${F2_BAR}; ${r.f2.unreadDropped} unread in-deck role cards dropped)   ${f2 ? "PASS" : "FAIL"}`);
+  console.log(`   leave-one-out in-deck p>=1 share ${r.f2.loo.hit}/${r.f2.loo.n} (${pct(r.f2.loo.n === 0 ? 0 : r.f2.loo.hit / r.f2.loo.n)}), lift vs outside ${lift(r.f2.loo, r.f2.outside) === null ? "n/a" : lift(r.f2.loo, r.f2.outside)!.toFixed(3)} (plan re-inferred with Y removed; the same Ys under the deck's own plan ${r.f2.loo.leakyHit}/${r.f2.loo.n} = ${pct(r.f2.loo.n === 0 ? 0 : r.f2.loo.leakyHit / r.f2.loo.n)}; ${plantsArg === "all" ? "every plant" : "the sampled plants"}; not gated)`);
   const f3line = (label: string, x: ReturnType<typeof plantResult>): string => `${label}: plants ${x.plants}, rank <= ${F3_RANK} ${x.found} = ${pct(x.share)}, rank <= ${SUGGEST_CAP} ${x.found5} = ${pct(x.share5)}; no-signal ${pct(x.noSignal)}, bar (2x) ${pct(x.bar)}`;
   console.log(`F3 plant recovery (rank in the UNCAPPED list; the gate is rank <= ${F3_RANK}, rank <= ${SUGGEST_CAP} is what the page shows)   ${r.f3.pass ? "PASS" : "FAIL"}`);
   console.log(`   GATE, plan re-inferred, ${plantsArg === "all" ? "every plant" : "seeded sample"}: ${f3line("", r.f3).slice(2)}; Y not listed ${r.unlisted}; skipped (Y's line not found) ${r.replanSkipped}; baseline re-inference equals the stored axis on ${r.baseline} decks`);

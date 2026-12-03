@@ -10,7 +10,7 @@ export const F3_RANK = 10;
 export const F3_FACTOR = 2;
 export const SAMPLE_DECKS = 20;
 export const SAMPLE_SEED = 1919;
-/** F3 re-infers the plan per plant, ~2.3 s each: the gate reads this many plants per set, seeded. */
+/** F3 re-infers the plan per plant, ~2.3 s each: the default run reads this many plants per set, seeded (a SAMPLE; `--plants all` is the evidence run). */
 export const PLANT_SAMPLE = 300;
 
 /** mulberry32: a seeded generator, so a sample is the same on every machine. */
@@ -51,8 +51,14 @@ const tied = (pos: number, t: Truth, ctx: F1Context) => ({ pos, edges: t.e, spec
  *  The rule is "cards with an edge to the commander": a deck row set exactly equal to the deck's cards of the job; candidates that are eligible, of the job, not in the deck and have e >= 1
  *  by brute force; the shown counts equal to the recomputed ones; the order non-increasing in (p, e), then the key, then the tie-break. `sharesKeyOk` says whether a listed `sharesKey` is
  *  right given the deck's cards of the job (the caller owns the keys); `null` skips that check. */
-export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Context, sharesKeyOk: ((job: GroupId, pos: number, deckOfJob: readonly number[], shown: boolean) => boolean) | null = null): string[] {
+export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Context, sharesKeyOk: ((job: GroupId, pos: number, deckOfJob: readonly number[], shown: boolean) => boolean) | null = null, expectedTotals: ReadonlyMap<GroupId, number> | null = null): string[] {
   const out: string[] = [];
+  // THE SET OF JOB GROUPS is exactly the union of the jobs of the deck's cards, on every deck: a dropped or an extra group is a violation.
+  const wantJobs = new Set<GroupId>([...ctx.deck].flatMap((pos) => ctx.jobsOf(pos)));
+  const haveJobs = new Set(groups.map((g) => g.job));
+  for (const j of wantJobs) if (!haveJobs.has(j)) out.push(`${j}: job group is missing`);
+  for (const j of haveJobs) if (!wantJobs.has(j)) out.push(`${j}: job group is not a job of any deck card`);
+  if (haveJobs.size !== groups.length) out.push("a job group is listed twice");
   for (const g of groups) {
     const at = `${g.job}`;
     // THE DECK ROWS ARE EXACTLY THE DECK'S CARDS OF THE JOB: a dropped or an extra row is a violation.
@@ -68,6 +74,8 @@ export function exactnessViolations(groups: readonly SuggestGroup[], ctx: F1Cont
     }
     if (g.candidates.length > SUGGEST_CAP) out.push(`${at}: ${g.candidates.length} candidates shown, cap ${SUGGEST_CAP}`);
     if (g.total < g.candidates.length) out.push(`${at}: total ${g.total} below the ${g.candidates.length} shown`);
+    const wantTotal = expectedTotals?.get(g.job);
+    if (wantTotal !== undefined && g.total !== wantTotal) out.push(`${at}: total ${g.total}, brute force ${wantTotal}`);
     const orderOf = (rows: readonly { 0: number }[], what: string, sharesAt?: (i: number) => boolean): void => {
       for (let i = 1; i < rows.length; i++) {
         const a = rows[i - 1]![0], b = rows[i]![0];

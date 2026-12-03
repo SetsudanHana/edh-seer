@@ -149,7 +149,7 @@ describe("order", () => {
     expect(listed(w)).toEqual(["OnPlan", "Many", "Mid"]);
   });
 
-  test("a shared full key with a beaten deck card comes before the tie-break", () => {
+  test("a shared full key with a deck card comes before the tie-break", () => {
     // Equal p and e; "Plain" would win on specificity (shorter tag = more specific here) and position.
     const w = mk([["d"]], { Plain: ["xx", "yy"], Keyed: ["xxxxxxxx", "yyyyyyyy"] }, [], { Deck: "k1", Keyed: "k1", Plain: "k2" });
     expect(listed(w)).toEqual(["Keyed", "Plain"]);
@@ -160,13 +160,13 @@ describe("order", () => {
     expect(listed(w)).toEqual(["Multi", "Plain"]);
   });
 
-  test("shares a key with ANY deck card of the job, not only one it beats", () => {
+  test("shares a key with ANY deck card of the job, not only one with fewer edges", () => {
     const w: World = {
       cards: base([card("Deck A", ["ramp"]), card("Deck B", ["ramp"]), card("Plain", ["ramp"]), card("Keyed", ["ramp"])]),
       cells: { "Deck A": [["a"]], "Deck B": [["a", "b", "c", "d", "e"]], Plain: [["xx", "yy"]], Keyed: [["xxxxxxxx", "yyyyyyyy"]] }, deck: ["Deck A", "Deck B"],
       keys: { "Deck B": "k9", Keyed: "k9", Plain: "k2" },
     };
-    // Keyed (2 edges) cannot beat Deck B (5 edges), but shares its key: it still comes first.
+    // Keyed (2 edges) has fewer edges than Deck B (5), but shares its key: it still comes first.
     const g = suggestAll(inputs(w))[0]!;
     expect(names(w, g.candidates.map((c) => c[0]))).toEqual(["Keyed", "Plain"]);
     expect(g.candidates.map((c) => c[3])).toEqual([true, false]);
