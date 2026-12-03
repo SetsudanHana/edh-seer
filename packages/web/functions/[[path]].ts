@@ -1,4 +1,4 @@
-import { isAppRoute } from "../client/src/lib/app-routes.js";
+import { isAppRoute, isNoindexRoute } from "../client/src/lib/app-routes.js";
 import { htmlHeaders } from "../client/src/lib/inject.js";
 
 /** THE SPA FALLBACK, MADE EXPLICIT, so that a missing FILE can 404 like a missing file.
@@ -18,10 +18,11 @@ import { htmlHeaders } from "../client/src/lib/inject.js";
 export const onRequestGet: PagesFunction = async (context) => {
   const response = await context.env.ASSETS.fetch(context.request);
   if (response.status !== 404) return response;
-  if (!isAppRoute(new URL(context.request.url).pathname)) return response;
+  const pathname = new URL(context.request.url).pathname;
+  if (!isAppRoute(pathname)) return response;
 
   const shell = await context.env.ASSETS.fetch(new URL("/index.html", context.request.url).toString());
-  return new Response(await shell.text(), { headers: htmlHeaders() });
+  return new Response(await shell.text(), { headers: htmlHeaders(!isNoindexRoute(pathname)) });
 };
 
 /** AND THE SAME FOR HEAD. Pages routes a HEAD to `onRequestHead` alone, so without this line the

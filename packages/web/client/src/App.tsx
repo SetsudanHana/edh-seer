@@ -26,6 +26,7 @@ const CardSearch = lazy(() => import("./components/CardSearch.js").then((m) => (
 const CommanderPage = lazy(() => import("./components/CommanderPage.js").then((m) => ({ default: m.CommanderPage })));
 const PreconPage = lazy(() => import("./components/PreconPage.js").then((m) => ({ default: m.PreconPage })));
 const PreconIndex = lazy(() => import("./components/PreconIndex.js").then((m) => ({ default: m.PreconIndex })));
+const ReportNext = lazy(() => import("./next/ReportNext.js").then((m) => ({ default: m.ReportNext })));
 const ReportView = lazy(() => import("./components/ReportView.js").then((m) => ({ default: m.ReportView })));
 
 /** THE BOOT FLAG, SET WHEN THE PAGE HAS RENDERED -- NOT WHEN THE BUNDLE HAS RUN.
@@ -192,7 +193,9 @@ export default function App() {
       const payload = looksLikeDeck
         ? await encodeShare({ commanders: commanderText, decklist: deckText })
         : null;
-      setLink(payload ? shareUrl(window.location.origin, window.location.pathname, payload) : null);
+      // THE NEW REPORT KEEPS ITS QUERY (`?plan=`, #1923); the current report's links never carried one and still do not.
+      const keep = window.location.pathname === "/report/next" ? window.location.search : "";
+      setLink(payload ? shareUrl(window.location.origin, window.location.pathname, payload, keep) : null);
       if (payload) {
         const write = payloadFromHash(window.location.hash) ? "replaceState" : "pushState";
         // The state is passed through: `replaceState(null)` wiped the router's own `key`/`idx`, and the entry came back as
@@ -414,6 +417,17 @@ export default function App() {
       <Route path="/commanders/:slug" element={<CommanderPage />} />
       <Route path="/precons" element={<PreconIndex />} />
       <Route path="/precons/:slug" element={<PreconPage />} />
+      {/* THE NEW REPORT (#1923), BESIDE THE HOSTED PAGES AND NOT UNDER `ReportShell`: that shell's deck-change effect navigates to
+        *  `/`, which would bounce this page. It takes the deck App already holds (`data`) and never analyses again; with none it
+        *  shows the paste box. The deck still arrives by `#deck=`, which the `openedFromLink` effect above reads on any path. */}
+      <Route path="/report/next" element={
+        <ReportNext
+          data={data}
+          loading={loading || (fromLink && !error)}
+          error={error}
+          input={<DeckInput commanders={commanders} onCommandersChange={setCommanders} value={decklist} onChange={setDecklist} onAnalyze={onAnalyze} loading={loading} shareLink={link} />}
+        />
+      } />
       {/* THE BROWSE PAGES RENDER NOTHING HERE, AND THAT IS THE DESIGN. Their content is the
         * prerendered block the Function injected, which on these routes stays visible after boot --
         * a list of links needs no JavaScript, so React re-rendering it would put the same data in

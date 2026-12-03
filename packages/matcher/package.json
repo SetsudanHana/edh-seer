@@ -25,6 +25,7 @@
     "./partner-shard": "./src/partner-shard.ts",
     "./partners-core": "./src/partners-core.ts",
     "./page-read": "./src/page-read.ts",
+    "./record-read": "./src/record-read.ts",
     "./member-facts": "./src/member-facts.ts",
     "./sentence": "./src/sentence.ts",
     "./role-facts": "./src/role-facts.ts",
