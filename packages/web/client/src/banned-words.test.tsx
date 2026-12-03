@@ -11,6 +11,8 @@ import { renderPreconIndex, renderPreconPage } from "../../functions/_shared/ren
 import { preconDescription, type PreconIndexEntry } from "./lib/precon-html.js";
 import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
+import { ReportNext } from "./next/ReportNext.js";
+import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
  *  "upgrades" are judgements. Every hosted surface is RENDERED from a small fixture by the code that
@@ -354,6 +356,15 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "precon-page-ui-404": () => mounted(<PreconPageView />, "/precons/nope", "/precons/:slug"),
   "precons-index-ui": () => mounted(<PreconIndex />).then((r) => withNames(r, preconNames(PAGE))),
   "home-side": () => mounted(<HomeSide commanders="" decklist="" onPick={() => {}} />).then((r) => withNames(r, preconNames(PAGE))),
+  // THE NEW REPORT (#1923), in scope: with a deck (its three read-share lists opened, so their names are counted too) and with none.
+  "report-next-ui": async () => {
+    const source = { readStateOf: (n: string) => (n.startsWith("krenko") ? "model-read" as const : n.startsWith("impact") ? "grammar-read" as const : "unread" as const) };
+    return mounted(<ReportNext data={SAMPLE} source={source} input={null} />, "/report/next", "/report/next", () => {
+      for (const b of screen.getAllByRole("button", { name: /read|unread/ })) fireEvent.click(b);
+      return [wordsOf(document.body)];
+    }).then((r) => withNames(r, SAMPLE.report.cards.map((c) => c.name)));
+  },
+  "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
   "landing-shell": async () => ({ text: htmlText(SHELL), names: [] }),
@@ -414,6 +425,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
+  "/report/next": ["report-next-ui", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 

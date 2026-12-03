@@ -28,6 +28,13 @@ const APP_ROUTES: RegExp[] = [
   // is served rather than 404'd if their own Function ever misses; the content is the prerendered
   // block, which on these routes is NOT hidden when the app boots.
   /^\/browse\/(?:cards|commanders)\/[a-z0]$/,
+  // THE NEW DECK REPORT (#1923), beside the current one. It renders the deck App holds, from the hash.
+  /^\/report\/next$/,
 ];
+
+/** PATHS WHOSE SHELL CARRIES `X-Robots-Tag: noindex`: the new report, until it is linked publicly. Only these; every other app
+ *  route stays as indexable as it was. */
+const NOINDEX_ROUTES: RegExp[] = [/^\/report\/next$/];
+export const isNoindexRoute = (pathname: string): boolean => NOINDEX_ROUTES.some((r) => r.test(pathname));
 
 export const isAppRoute = (pathname: string): boolean => APP_ROUTES.some((r) => r.test(pathname));

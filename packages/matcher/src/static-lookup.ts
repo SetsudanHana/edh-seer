@@ -1,5 +1,6 @@
 import type { CardTags } from "@edh-seer/tagger";
 import type { CardDoc, ComboDoc } from "@edh-seer/data/docs";
+import type { ReadState } from "@edh-seer/tagger/read-state";
 import type { CardLookup } from "@edh-seer/data/resolve";
 import type { CardTagsLookup } from "./deck-cards.js";
 import type { AnalysisSources } from "./orchestrate.js";
@@ -31,6 +32,8 @@ interface CardEntry {
    *  a card with none. */
   /** `PartnerId`s: `[position, score, ...reason tag codes into the name index's `pairTags`]`. */
   pi?: [number, number, ...number[]][];
+  /** The census's read state of the card (`attachCardReads`, #1923). Absent in an artifact built before it. */
+  read?: ReadState;
 }
 
 /** A shard file: every card name that hashes into it, keyed by name. */
@@ -76,6 +79,10 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
    *  always wins; this only answers what it does not. */
   private readonly byAlias = new Map<string, CardDoc>();
   private readonly byId = new Map<string, CardTags | null>();
+  /** The card's `read` field, by every name it was fetched under; a name whose entry has none is absent. */
+  private readonly readByName = new Map<string, ReadState>();
+  /** Likewise by every other name a fetched card answers to, consulted only when `readByName` misses (the same rule as `byAlias`). */
+  private readonly readByAlias = new Map<string, ReadState>();
   private readonly piByName = new Map<string, readonly (readonly [number, number, ...number[]])[]>();
   private readonly combos: ComboDoc[] = [];
   private manifestPromise: Promise<string> | null = null;
@@ -203,12 +210,14 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
         const entry = file[n];
         if (!entry) { this.byName.set(n, null); continue; }
         this.byName.set(n, entry.card);
+        if (entry.read) this.readByName.set(n, entry.read);
         this.piByName.set(n, entry.pi ?? []);
         // Every name this card answers to, so a later lookup by any of them hits without a second
         // request. The entry is the same object under every one of its names in the build, so the
         // card, its tags and its combos are all already here.
         for (const alias of entry.card.searchNames ?? []) {
           if (!this.byAlias.has(alias)) this.byAlias.set(alias, entry.card);
+          if (entry.read && !this.readByAlias.has(alias)) this.readByAlias.set(alias, entry.read);
           if (!this.piByName.has(alias)) this.piByName.set(alias, entry.pi ?? []);
         }
         this.byId.set(entry.card._id, entry.tags ?? null);
@@ -235,6 +244,11 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
   /** The accumulated union of every fetched card's anchored combos — empty before `prefetch`. */
   async allCombos(): Promise<ComboDoc[]> {
     return this.combos;
+  }
+
+  /** THE CENSUS STATE of a fetched card by its normalized name (the one `findByName` takes), or undefined: never fetched, or an artifact built before the field. */
+  readStateOf(normalized: string): ReadState | undefined {
+    return this.readByName.get(normalized) ?? this.readByAlias.get(normalized);
   }
 
   async findOne(oracleId: string): Promise<CardTags | null> {

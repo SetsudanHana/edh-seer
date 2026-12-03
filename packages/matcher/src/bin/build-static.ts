@@ -17,6 +17,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, wri
 import { join } from "node:path";
 import { connect, docToCard, loadConfig, normalizeName } from "@edh-seer/data";
 import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, type CardTags } from "@edh-seer/tagger";
+import type { ReadState } from "@edh-seer/tagger/read-state";
 import { tokenGapMessage, unresolvedTokenMakers } from "@edh-seer/data/ingest-tokens-core";
 import { loadTokenTags } from "../index.js";
 import { SHARD_COUNT, comboIndex, resolveKeyOwners, shardOf, shippedTags, shippedTokenTags, staleRows, type StaticCombo } from "./build-static-core.js";
@@ -29,7 +30,7 @@ import { commanderSimilarBy } from "../commander-similar.js";
 import { withJobChips } from "../similar-jobs.js";
 import { bounceWire, fogWire, interactionKinds, phasingWire, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
-import { StaleReadRowsError, attachPageReads } from "../page-read.js";
+import { StaleReadRowsError, attachCardReads, attachPageReads } from "../page-read.js";
 import { eventShards } from "./events-index-core.js";
 import { eventPatterns, patternFrequency } from "../event-pattern.js";
 import { loadHierarchy } from "../hierarchy.js";
@@ -121,7 +122,7 @@ const combosByAnchor = comboIndex(combos.map((c) => ({ cards: c.cards, result: c
 // BELOW the pre-collision name count. Tracked here rather than guessed: `occurrences` counts every
 // (card, name) pair written, and any name written more than once is a real collision, resolved
 // below.
-type CardEntry = { card: (typeof cards)[number]; tags: CardTags | null; combos: StaticCombo[]; pi?: PartnerId[] };
+type CardEntry = { card: (typeof cards)[number]; tags: CardTags | null; combos: StaticCombo[]; pi?: PartnerId[]; read?: ReadState };
 const entryOf = (card: (typeof cards)[number]): CardEntry => ({
   card,
   tags: tagsByOracle.get(card._id) ?? null,
@@ -341,6 +342,17 @@ writeFileSync(join(stagingDir, "banned-names.json"), JSON.stringify(bannedNamesO
     process.exit(1);
   }
   console.log(`read state: ${n} page records, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // EVERY CARD ENTRY CARRIES THE SAME STATE (#1923): `read` beside `card`/`tags`/`combos`, from the same `readFor` as the page record, so the new report's per-card
+  // state and the card page's cannot disagree. Additive: `StaticLookup` ignores a field it does not read. A token is not in `cards`, so has no entry and no field.
+  try {
+    const c = attachCardReads(new Set(entryByName.values()), (id) => rawById.get(id) as never, { answers, rows, byName: (name) => rawByName.get(name) });
+    console.log(`card read states: ${c["grammar-read"] + c["model-read"] + c.unread} records (${c["grammar-read"]} grammar-read, ${c["model-read"]} model-read, ${c.unread} unread)`);
+  } catch (e) {
+    if (!(e instanceof StaleReadRowsError)) throw e;
+    console.error(`build-static refused: ${e.message}`);
+    await store.close();
+    process.exit(1);
+  }
   // ONE INDEXING RULE (#1870): `thin` / `thinCommander` are re-decided now that read state and similar rows are on the records, by the
   // functions the edge asks of the same record, so the sitemap, IndexNow and the browse letters cannot list a page the edge marks `noindex`.
   const moved = settleThin(partners.index, (slug) => partners.shards.get(partnerShardOf(slug)));

@@ -5637,6 +5637,21 @@ describe("a put that is another effect's destination (#1301)", () => {
   const putOf = (object: string, fromZone: string, toZone: string) => ({ verb: "put", object, fromZone, toZone });
   const searchAction = { verb: "search", object: "your library for a basic land card", fromZone: "library" };
   const searchAbility = (abilities: Ability[]) => abilities.find((a) => a.effect.kind === "search")!;
+  // The two #1304 linearity tests time the strip, not the first call into deriveAbilities (~78 ms
+  // cold on a 4-vCPU box, 4-28 ms warm) nor a load spike from the suites running beside it: one
+  // warm-up call, then the fastest of three runs. Warm time scales linearly (50k -> 100k spaces:
+  // 8 -> 14 ms; 20k -> 40k zone words: 28 -> 45 ms), so 100 ms still catches a quadratic strip.
+  const fastestPutMs = (object: string) => {
+    const run = () => deriveAbilities([{ id: 1, abilityType: "spell", actions: [searchAction, putOf(object, "library", "hand")] }]);
+    run();
+    let best = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      run();
+      best = Math.min(best, performance.now() - t0);
+    }
+    return best;
+  };
 
   test("search then 'put it into your hand' sets the search's toZone and claims the put (Abzan Monument)", () => {
     const { abilities, unclaimed } = deriveAbilities([{ id: 1, abilityType: "spell", actions: [searchAction, putOf("it", "library", "hand"), { verb: "shuffle", object: "your library" }] }], undefined, { 1: "Search your library for a basic land card, reveal it, put it into your hand, then shuffle." });
@@ -5719,15 +5734,13 @@ describe("a put that is another effect's destination (#1301)", () => {
   });
 
   test("the zone-tail strip is linear on a long run of spaces", () => {
-    const t0 = performance.now();
-    deriveAbilities([{ id: 1, abilityType: "spell", actions: [searchAction, putOf("a b" + " ".repeat(50_000) + "x", "library", "hand")] }]);
-    expect(performance.now() - t0).toBeLessThan(100);
+    expect(fastestPutMs("a b" + " ".repeat(50_000) + "x")).toBeLessThan(100);
   });
 
   test("the zone-tail strip is linear on many zone words (CodeQL, #1304)", () => {
-    const t0 = performance.now();
-    deriveAbilities([{ id: 1, abilityType: "spell", actions: [searchAction, putOf("x on " + "a in ".repeat(20_000) + "x", "library", "hand")] }]);
-    expect(performance.now() - t0).toBeLessThan(100);
+    // Every " in " here is followed by a run that ends at a newline, so a strip of the form
+    // `/ (?:on|in)\s.*$/` rescans to the newline from each one: ~1 s at 20,000 (measured), 0.1 ms cut at the first.
+    expect(fastestPutMs("x" + " in a".repeat(20_000) + "\nx")).toBeLessThan(100);
   });
 });
 

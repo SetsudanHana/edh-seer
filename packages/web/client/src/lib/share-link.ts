@@ -137,6 +137,8 @@ export function payloadFromHash(hash: string): string | null {
   return params.get(SHARE_KEY);
 }
 
-export function shareUrl(origin: string, pathname: string, payload: string): string {
-  return `${origin}${pathname}#${SHARE_KEY}=${payload}`;
+/** `search` is kept only when the caller passes it (`?plan=` on the new report, #1923). The default is none, which is what every
+ *  link was before: the current report's links stay byte-identical. */
+export function shareUrl(origin: string, pathname: string, payload: string, search = ""): string {
+  return `${origin}${pathname}${search}#${SHARE_KEY}=${payload}`;
 }
