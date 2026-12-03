@@ -1,8 +1,6 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, expect, test, vi } from "vitest";
-import type { CardDoc } from "@edh-seer/data/docs";
-import type { CardTags } from "@edh-seer/tagger";
 import App from "../App.js";
 import * as api from "../api.js";
 import { SAMPLE } from "../fixtures.js";
@@ -14,10 +12,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 /** What `analyzeDeckStatic` does: a fresh response object with its lookup kept beside it. */
 const analysis = () => {
   const response = { ...SAMPLE };
-  rememberLookup(response, {
-    findByName: async (n) => ({ _id: n, name: n } as unknown as CardDoc),
-    findOne: async (id) => (id.startsWith("krenko") ? ({ clauseSource: "model" } as unknown as CardTags) : null),
-  });
+  rememberLookup(response, { readStateOf: (n) => (n.startsWith("krenko") ? "model-read" : "unread") });
   return response;
 };
 

@@ -14,9 +14,12 @@ const LABEL: Record<RecordRead, string> = { "grammar-read": "grammar-read", "mod
 
 function ReadShare({ read }: { read: DeckRead }): React.JSX.Element {
   const [open, setOpen] = useState<RecordRead | null>(null);
+  const total = read.counts["grammar-read"] + read.counts["model-read"] + read.counts.unread;
+  const noState = read.missing.reduce((n, e) => n + e.copies, 0);
   return (
     <>
-      <p className="font-mono">
+      {noState > 0 && <p className="text-sm text-(--muted)">{noState} {noState === 1 ? "card has" : "cards have"} no read state in this version of the data.</p>}
+      {total > 0 && <p className="font-mono">
         Read:{" "}
         {READ_STATES.map((state, i) => (
           <span key={state}>
@@ -32,7 +35,7 @@ function ReadShare({ read }: { read: DeckRead }): React.JSX.Element {
             </button>
           </span>
         ))}
-      </p>
+      </p>}
       {READ_STATES.map((state) => open === state && (
         <ul key={state} id={`read-names-${state}`} className="flex flex-col gap-1 text-sm">
           {read.names[state].length === 0 ? <li className="text-(--muted)">No cards.</li> : read.names[state].map((e) => (
@@ -59,9 +62,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
   useEffect(() => {
     setRead(null);
     if (!data || !lookup) return;
-    let live = true;
-    void deckReadOf(data.report, lookup).then((r) => { if (live) setRead(r); });
-    return () => { live = false; };
+    setRead(deckReadOf(data.report, lookup));
   }, [data, lookup]);
 
   if (!data) {

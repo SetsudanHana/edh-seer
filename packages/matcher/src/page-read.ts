@@ -2,7 +2,7 @@
  *  NODE-ONLY (it imports derive-worker for the stored-vs-grammar comparison): `build-static` calls it, the client never does.
  *  Kept out of `build-static-core.ts` because `static-lookup.ts` (the browser) imports that. */
 import { attachMeldResult, meldResultName, type ClauseRecord } from "@edh-seer/tagger";
-import { pageReadOf, readOfCard, staleRow, type CardFacts, type CoverageCard } from "@edh-seer/tagger/read-state";
+import { pageReadOf, readOfCard, staleRow, type CardFacts, type CoverageCard, type ReadState } from "@edh-seer/tagger/read-state";
 import type { CardPageRecord } from "./partners-core.js";
 
 export type PageCardDoc = CoverageCard & { _id: string };
@@ -25,6 +25,31 @@ function readFor(card: PageCardDoc, src: PageReadSources): { read: NonNullable<C
   return { read: pageReadOf(r.read, r.facts), facts: r.facts };
 }
 export const pageReadFor = (card: PageCardDoc, src: PageReadSources): NonNullable<CardPageRecord["read"]> => readFor(card, src).read;
+
+/** THE CENSUS STATE OF ONE CARD, by the same `readFor` the page's `read` uses (so a card entry in a card shard and its page record cannot disagree). */
+export const cardReadState = (card: PageCardDoc, src: PageReadSources): ReadState => readFor(card, src).read.state;
+
+/** `read` onto every card entry (#1923): the census state of each entry's card, additive beside `card`/`tags`/`combos`. An entry whose card has no document in `docOf` gets none.
+ *  Refuses like `attachPageReads`: a stale derived row throws `StaleReadRowsError` and no entry is written. Returns how many entries got a state, by state. */
+export function attachCardReads(
+  entries: Iterable<{ card: { _id: string }; read?: ReadState }>,
+  docOf: (id: string) => PageCardDoc | undefined,
+  src: PageReadSources,
+): Record<ReadState, number> {
+  const counts: Record<ReadState, number> = { "grammar-read": 0, "model-read": 0, unread: 0 };
+  const pending: [{ read?: ReadState }, ReadState][] = [];
+  const stale: string[] = [];
+  for (const e of entries) {
+    const doc = docOf(e.card._id);
+    if (!doc) continue;
+    const { read, facts } = readFor(doc, src);
+    if (staleRow(facts)) stale.push(doc.name);
+    pending.push([e, read.state]);
+  }
+  if (stale.length > 0) throw new StaleReadRowsError(stale);
+  for (const [e, state] of pending) { e.read = state; counts[state]++; }
+  return counts;
+}
 
 /** THE CENSUS'S REFUSAL, ON THE PAGE PATH: a derived row not derived from what the read state reads (`staleRow`) cannot be trusted for `clauseSource`. */
 export class StaleReadRowsError extends Error {

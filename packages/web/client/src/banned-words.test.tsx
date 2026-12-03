@@ -358,10 +358,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "home-side": () => mounted(<HomeSide commanders="" decklist="" onPick={() => {}} />).then((r) => withNames(r, preconNames(PAGE))),
   // THE NEW REPORT (#1923), in scope: with a deck (its three read-share lists opened, so their names are counted too) and with none.
   "report-next-ui": async () => {
-    const source = {
-      findByName: async (n: string) => ({ _id: n, name: n }) as never,
-      findOne: async (id: string) => (id.startsWith("krenko") ? ({ clauseSource: "model" } as never) : id.startsWith("impact") ? ({ clauseSource: "grammar" } as never) : null),
-    };
+    const source = { readStateOf: (n: string) => (n.startsWith("krenko") ? "model-read" as const : n.startsWith("impact") ? "grammar-read" as const : "unread" as const) };
     return mounted(<ReportNext data={SAMPLE} source={source} input={null} />, "/report/next", "/report/next", () => {
       for (const b of screen.getAllByRole("button", { name: /read|unread/ })) fireEvent.click(b);
       return [wordsOf(document.body)];

@@ -11,15 +11,65 @@
  *
  *  REPORTS, DOES NOT GATE: exit 0 whatever it finds.
  *
- *  Usage: npx tsx packages/instruments/src/deck-read-agreement.ts [--limit N]
+ *  --static <dir> (THE FALSIFIER, no Mongo): the report's own path. Each deck is read through a `StaticLookup` over a built static-out directory (a
+ *    filesystem `fetch`, as `build-precons.mts` does), and each card's `readStateOf` (the `read` build-static wrote on its shard entry) is compared with the
+ *    `read.state` of its page record in the partner shards. They are one function (`cardReadState`/`pageReadFor`), so ANY disagreement is a defect: exit 1.
+ *    A card with no page record (or no `read` on its entry) is counted and listed apart: it cannot be compared, and says the artifact is older than the field.
+ *
+ *  Usage: npx tsx packages/instruments/src/deck-read-agreement.ts [--limit N]                  (Mongo mode: reports, exit 0)
+ *         npx tsx packages/instruments/src/deck-read-agreement.ts --static <static-out dir> [--limit N]   (exit 1 on any disagreement)
  *    --limit N   the first N decks only (a smoke run); default all 277 */
 import { parseArgs } from "node:util";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
-const { values } = parseArgs({ options: { limit: { type: "string" } }, strict: true });
+const { values } = parseArgs({ options: { limit: { type: "string" }, static: { type: "string" } }, strict: true });
 const limit = values.limit === undefined ? Infinity : Number(values.limit);
 if (!(limit > 0)) { console.error("--limit must be a positive number"); process.exit(1); }
+
+if (values.static !== undefined) await staticMode(values.static);
+
+async function staticMode(dir: string): Promise<never> {
+  const { StaticLookup } = await import("@edh-seer/matcher/static-lookup");
+  const { readDecklist } = await import("@edh-seer/matcher/orchestrate");
+  const { physicalCardsOf } = await import("@edh-seer/matcher/record-read");
+  const { slugOf } = await import("@edh-seer/matcher/slug");
+  const { normalizeName } = await import("@edh-seer/data/names");
+  const decks = [...calibrationDecks(), ...preconDecks(JSON.parse(readFileSync("packages/data/precons.json", "utf8")))].slice(0, Number.isFinite(limit) ? limit : undefined);
+  // A DIRECTORY IS SERVED AS IF IT WERE THE SITE (the same URLs `StaticLookup` asks a host for).
+  const fetchImpl = (async (input: string | URL | Request) => {
+    const path = join(dir, new URL(String(input)).pathname);
+    return existsSync(path) ? new Response(readFileSync(path), { headers: { "content-type": "application/json" } }) : new Response("not found", { status: 404 });
+  }) as typeof fetch;
+  const lookup = new StaticLookup("http://static.local", fetchImpl);
+  // The slug a name's page record is under: the name index's own (a collision-safe one), else the banned list's, else the slug rule.
+  const slugByName = new Map([...(await lookup.bannedNames()), ...(await lookup.nameIndex())].map((e) => [e.name, e.slug] as const));
+  const tokenTags = await lookup.tokenTags();
+  const sources = async (names: string[]) => {
+    await lookup.prefetch(names);
+    return { lookup, tagsLookup: lookup, tokenTags, tokenArt: async () => new Map<string, string>() };
+  };
+  let cards = 0, disagree = 0, noPage = 0, noRead = 0;
+  const lines: string[] = [];
+  for (const [i, deck] of decks.entries()) {
+    const report = await readDecklist(deck.decklist, deck.commanders, sources);
+    for (const { name } of physicalCardsOf(report)) {
+      const entry = lookup.readStateOf(normalizeName(name));
+      const page = await lookup.cardPage(slugByName.get(name) ?? slugOf(name));
+      if (!page?.read) { noPage++; lines.push(`${deck.id}: ${name}: no page record read to compare (page ${page ? "has no read" : "missing"}, entry ${entry ?? "has no read"})`); continue; }
+      if (entry === undefined) { noRead++; lines.push(`${deck.id}: ${name}: entry has no read (page ${page.read.state})`); continue; }
+      cards++;
+      if (entry !== page.read.state) { disagree++; lines.push(`${deck.id}: ${name}: entry ${entry}, page ${page.read.state}`); }
+    }
+    if ((i + 1) % 20 === 0) console.error(`${i + 1}/${decks.length} decks`);
+  }
+  for (const l of lines) console.log(l);
+  console.log(`deck-read-agreement --static: ${decks.length} decks, ${cards} cards compared, ${disagree} disagreements, ${noPage} with no page read, ${noRead} entries with no read`);
+  // A falsifier that compared nothing has not passed.
+  if (cards === 0) console.error("nothing was compared: is that directory a built static-out?");
+  process.exit(disagree > 0 || cards === 0 ? 1 : 0);
+}
 
 const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
 const { createTagsLookup, DERIVE_VERSION, attachMeldResult, meldResultName } = await import("@edh-seer/tagger");

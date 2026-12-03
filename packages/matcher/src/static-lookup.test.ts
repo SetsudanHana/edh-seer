@@ -369,3 +369,15 @@ test("bannedNames reads the pairs from the version directory, and a build withou
   expect(await new StaticLookup("/static", fetchOf(files)).bannedNames()).toEqual([{ name: "Dockside Extortionist", slug: "dockside-extortionist" }]);
   expect(await new StaticLookup("/static", fetchOf({ "/static/manifest.json": { version: VERSION } })).bannedNames()).toEqual([]);
 });
+
+test("readStateOf answers the shard entry's `read` by name and by alias, and undefined for an entry without one or a name never fetched", async () => {
+  const withRead = { ...CARD, read: "model-read", card: { ...CARD.card, searchNames: ["krenko", "krenko alt"] } };
+  const bare = { ...CARD, card: { ...CARD.card, _id: "id-bare", name: "Bare", searchNames: ["bare"] } };
+  const l = new StaticLookup("/static", fetchOf(shardsOf({ krenko: withRead, bare })));
+  expect(l.readStateOf("krenko")).toBeUndefined();
+  await l.prefetch(["krenko", "bare"]);
+  expect(l.readStateOf("krenko")).toBe("model-read");
+  expect(l.readStateOf("krenko alt")).toBe("model-read");
+  expect(l.readStateOf("bare")).toBeUndefined();
+  expect((await l.findByName("krenko"))?.name).toBe("Krenko");
+});

@@ -1,8 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { normalizeName } from "@edh-seer/data/names";
-import type { CardDoc } from "@edh-seer/data/docs";
-import type { CardTags } from "@edh-seer/tagger";
+import type { ReadState } from "@edh-seer/tagger/read-state";
 import { SAMPLE } from "../fixtures.js";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
@@ -27,13 +25,10 @@ const DECK: AnalyzeResponse = {
     quantities: { Forest: 2 },
   },
 };
-const SOURCES: Record<string, "grammar" | "model" | null> = {
-  "Krenko, Mob Boss": "model", "Impact Tremors": "grammar", "Fell the Profane // Fell Mire": "model", Forest: "grammar", "Sol Ring": null,
+const STATES: Record<string, ReadState> = {
+  "krenko mob boss": "model-read", "impact tremors": "grammar-read", "fell the profane fell mire": "model-read", forest: "grammar-read", "sol ring": "unread",
 };
-const source: RecordSource = {
-  findByName: async (n) => Object.keys(SOURCES).map((name) => ({ _id: name, name } as unknown as CardDoc)).find((d) => normalizeName(d.name) === n) ?? null,
-  findOne: async (id) => (SOURCES[id] ? ({ clauseSource: SOURCES[id] } as unknown as CardTags) : null),
-};
+const source: RecordSource = { readStateOf: (n) => STATES[n] };
 
 test("the three counts sum to the resolved deck, faces once, and the lists are disjoint", async () => {
   render(<ReportNext data={DECK} source={source} input={null} />);
@@ -79,4 +74,17 @@ test("with no deck the page says it needs one and shows the paste box", () => {
   render(<ReportNext data={null} input={<textarea aria-label="Decklist" />} />);
   expect(screen.getByText(NEEDS_DECK)).toBeTruthy();
   expect(screen.getByLabelText("Decklist")).toBeTruthy();
+});
+
+test("a card whose entry has no read state is counted as missing, never guessed", async () => {
+  const partial: RecordSource = { readStateOf: (n) => (n === "sol ring" ? undefined : STATES[n]) };
+  render(<ReportNext data={DECK} source={partial} input={null} />);
+  await screen.findByText(/1 card has no read state in this version of the data/);
+  expect(document.body.textContent).toMatch(/Read:\s*3 grammar-read · 2 model-read · 0 unread/);
+});
+
+test("with every state missing no counts are shown", async () => {
+  render(<ReportNext data={DECK} source={{ readStateOf: () => undefined }} input={null} />);
+  await screen.findByText(/6 cards have no read state in this version of the data/);
+  expect(screen.queryByRole("button", { name: /unread/ })).toBeNull();
 });

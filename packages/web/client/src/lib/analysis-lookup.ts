@@ -6,13 +6,11 @@
  *
  *  A WeakMap keyed by the returned response object: nothing is added to it, and the entry goes when the response does. A response
  *  that did not come through `analyzeDeckStatic` (a test fixture) has no entry, and the caller says so rather than guessing. */
-import type { CardDoc } from "@edh-seer/data/docs";
-import type { CardTags } from "@edh-seer/tagger";
+import type { ReadState } from "@edh-seer/tagger/read-state";
 
-/** The two reads of `StaticLookup` the read share needs, structurally, so a test can pass a plain object. */
+/** The one read of `StaticLookup` the read share needs, structurally, so a test can pass a plain object: the census state build-static wrote on the card's shard entry. */
 export interface RecordSource {
-  findByName(normalized: string): Promise<CardDoc | null>;
-  findOne(oracleId: string): Promise<CardTags | null>;
+  readStateOf(normalized: string): ReadState | undefined;
 }
 
 const lookups = new WeakMap<object, RecordSource>();

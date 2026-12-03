@@ -70,3 +70,31 @@ test("a stale derived row refuses the build, naming the card (the census's stale
   expect(run).toThrow(/Kaya Old/);
   expect(shards.get(partnerShardOf(slug))![slug]!.read).toBeUndefined();
 });
+
+import { grammarClauseRecords } from "@edh-seer/tagger";
+import { attachCardReads, cardReadState } from "./page-read.js";
+
+/** SAME-AS-STORED (census rule 3): a bought answer for the printed text that the grammar reads identically, so the card is grammar-read although its derived row says model. */
+const SAME: PageCardDoc = { ...ELVES, _id: "id-same", name: "Same As Stored" };
+const SAME_SOURCES: PageReadSources = {
+  ...SOURCES,
+  answers: new Map([...SOURCES.answers, ["id-same", { segmentHash: hashOf(SAME), canonical: (grammarClauseRecords(SAME as never) as unknown as { records: never[] }).records }]]),
+  rows: new Map([...SOURCES.rows, ["id-same", { clauseSource: "model" as const, segmentHash: hashOf(SAME) }]]),
+};
+
+test("cardReadState is the page's state, including a same-as-stored card whose row says model", () => {
+  expect(cardReadState(SAME, SAME_SOURCES)).toBe("grammar-read");
+  expect(cardReadState(SAME, SAME_SOURCES)).toBe(pageReadFor(SAME, SAME_SOURCES).state);
+  expect([ELVES, AJANI, KAYA].map((c) => cardReadState(c, SOURCES))).toEqual(["grammar-read", "model-read", "unread"]);
+});
+
+test("attachCardReads writes `read` on each entry, skips a card with no document, and refuses a stale row without writing", () => {
+  const cards = [ELVES, AJANI, KAYA, SAME];
+  const entries = [...cards, { _id: "id-gone" }].map((card) => ({ card }) as { card: { _id: string }; read?: string });
+  const counts = attachCardReads(entries as never, (id) => cards.find((c) => c._id === id), SAME_SOURCES);
+  expect(entries.map((e) => e.read)).toEqual(["grammar-read", "model-read", "unread", "grammar-read", undefined]);
+  expect(counts).toEqual({ "grammar-read": 2, "model-read": 1, unread: 1 });
+  const stale = [{ card: OLD }, { card: ELVES }] as { card: { _id: string }; read?: string }[];
+  expect(() => attachCardReads(stale as never, (id) => [OLD, ELVES].find((c) => c._id === id), SOURCES)).toThrow(StaleReadRowsError);
+  expect(stale.map((e) => e.read)).toEqual([undefined, undefined]);
+});
