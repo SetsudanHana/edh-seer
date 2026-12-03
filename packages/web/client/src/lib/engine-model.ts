@@ -1,4 +1,5 @@
-import { pluralSubject, tagName } from "@edh-seer/engine";
+import { pluralSubject } from "@edh-seer/engine";
+import { GROUP_HUES, HELPER_HUE, MAX_DECK_GROUPS, MAX_HELPER_GROUPS, MIN_GROUP_LINKS, groupName, isHelperTag } from "@edh-seer/matcher/link-groups";
 import type { CardGraph, DeckReport } from "../types.js";
 
 /** THE DECK AS THE FEW THINGS IT DOES, NOT AS 800 LINES (graph evaluation 2026-09-25).
@@ -13,6 +14,8 @@ import type { CardGraph, DeckReport } from "../types.js";
  *  Built from `report.edges` rather than `graph.edges`: the report keeps each reason's tag,
  *  sentence, repeatability and direction together, where the wire graph keeps the sentences but
  *  drops repeatability. Pure, so the view is a rendering of this and nothing else. */
+
+export { groupName, isHelperTag };
 
 export type Repeat = "static" | "triggered" | "activated" | "oneshot";
 
@@ -140,23 +143,6 @@ export function nodeId(name: string, isToken?: boolean, face?: number, isEmblem?
   return face ? `face:${face}:${name}` : name;
 }
 
-/** The categorical order the board already validated for colour-vision separation (the retired
- *  `ROLE_HUE` palette), six deck groups at most. Helpers are drawn neutral. */
-// "#d9622b", NOT THE OCHRE IT REPLACED (persona round, 2026-09-27): an ochre theme read as the gold
-// of a walked route.
-const GROUP_HUES = ["#1c8db7", "#d9622b", "#5b40f6", "#21a28f", "#277310", "#6b89f9"];
-const HELPER_HUE = "#6b5f7d";
-const MAX_DECK_GROUPS = 6;
-const MAX_HELPER_GROUPS = 4;
-/** A mechanism smaller than this is a pair or two, not something the deck does. */
-const MIN_GROUP_LINKS = 6;
-
-// `prowess`: a self-pump on every noncreature spell is background, not a reason the spell is in the
-// deck (owner ruling 2026-09-27, #517).
-const HELPER_TAG = /^(static:cost-reduction|static:type-grant|recursion-target|tutor|ramp-target|prowess)/;
-export const isHelperTag = (tag: string): boolean => HELPER_TAG.test(tag);
-
-
 /** A subject as the plural a player says: "creatures", "Clerics", "noncreature spells". */
 /** What a token is, said wherever its name is: "(token from Summon: Fat Chocobo)", or "(token)" when
  *  nothing in the deck is known to make it (owner ruling 2026-09-27, #519). Empty for a real card. */
@@ -166,12 +152,6 @@ export function tokenLabel(c: Pick<EngineCard, "isToken" | "madeBy">): string {
 }
 
 export const plural = pluralSubject;
-
-/** A group's name in a player's words: the engine's `tagName`, the same function that names the deck's
- *  headline and the card chips' fallback (#1170, owner 2026-11-24: one name per key everywhere).
- *  Kept as a name so the call sites read as what they name. The `exact` table, the verb x subject
- *  rules and the instant/sorcery fold (#543) all live in `@edh-seer/engine`'s `theme-names.ts`. */
-export const groupName = (tag: string): string => tagName(tag);
 
 /** The jobs a link count cannot judge, in words the precon seat knew (round 4 flagged "ramp",
  *  "counterspell" and "board wipe"). Keyed on the engine's role ids. */
