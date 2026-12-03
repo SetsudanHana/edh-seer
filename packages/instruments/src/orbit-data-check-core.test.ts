@@ -51,3 +51,9 @@ it("the verdict fails on a violation and on no decks, and passes otherwise", () 
   expect(orbitCheckVerdict({ decks: 3, violations: ["x"] }).code).toBe(1);
   expect(orbitCheckVerdict({ decks: 0, violations: [] }).code).toBe(1);
 });
+
+it("an edge with an unread end is unread, and the recompute agrees with the module", () => {
+  const r = checkOrbit("d", "x", report, graph, null, (n) => (n === "C" ? "unread" : state(n)), kinds);
+  expect(r.violations).toEqual([]);
+  expect(r.data.pairs.find((p) => p.a === "B" && p.b === "C")!.edges[0]!.read).toBe("unread");
+});

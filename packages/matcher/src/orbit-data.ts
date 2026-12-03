@@ -10,7 +10,7 @@
  *  same tag on one pair are one edge; its text and direction are the first reason's in (from, to, text) order, and its read mark is the least-read of them.
  *
  *  READ MARK of an edge, one of three, least-read first: `unread` when a reason's text ends in "triggers" (its effect half was not read: `unread` in the current
- *  map's `engine-model.ts`); else `model` when either end is model-read; else `grammar`. A card's read state is the per-card state the read share uses; a token
+ *  map's `engine-model.ts`) or when either end is unread; else `model` when either end is model-read; else `grammar`. A card's read state is the per-card state the read share uses; a token
  *  takes the least-read of its makers (none: unread).
  *
  *  REPEAT CLASS is the reason's own `repeatability`, which the REPORT's reasons carry and the wire graph's edges do not (the wire edge keeps tags and sentences
@@ -166,7 +166,9 @@ export function orbitData(input: OrbitInput): OrbitData {
     for (const [key, rs] of [...p.byKey.entries()].sort(([x], [y]) => cmp(x, y))) {
       const sorted = [...rs].sort((x, y) => cmp(x.from, y.from) || cmp(x.to, y.to) || cmp(x.text, y.text));
       const first = sorted[0]!;
-      const ends: OrbitRead = cards[p.a]!.read === "model" || cards[p.b]!.read === "model" ? "model" : "grammar";
+      // An end that is unread makes the edge unread, as does an unread effect half; else a model-read end makes it model.
+      const endMarks = [cards[p.a]!.read, cards[p.b]!.read];
+      const ends: OrbitRead = endMarks.includes("unread") ? "unread" : endMarks.includes("model") ? "model" : "grammar";
       const marks = sorted.map((r): OrbitRead => (unreadText(r.text) ? "unread" : ends));
       const classes = sorted.map((r) => r.repeat).filter(isRepeat);
       const repeat = classes.length === 0 ? undefined : classes.reduce((m, c) => (REPEAT_RANK[c] < REPEAT_RANK[m] ? c : m));

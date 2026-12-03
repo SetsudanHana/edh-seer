@@ -85,6 +85,16 @@ describe("read marks (G1, least-read)", () => {
   it("a reason whose text ends in triggers is unread whatever the cards", () => {
     expect(mark("Gram1", "Model1", "dies:creature")).toBe("unread");
   });
+  it("an edge with an unread end is unread: an unread card, a token with unread makers, a token with none", () => {
+    const f = fixture();
+    f.report = { ...f.report, edges: [...f.report.edges, edge("Unread1", "Cmdr", rs("Unread1", "Cmdr", "token", "Unread1 feeds Cmdr"))] };
+    const u = orbitData(f);
+    expect(u.pairs.find((p) => p.a === "Cmdr" && p.b === "Unread1")!.edges[0]!.read).toBe("unread");
+    expect(mark("Cmdr", "token:Orphan", "dies:creature")).toBe("unread");
+    const g = fixture();
+    g.report = { ...g.report, tokenNodes: [{ name: "Goblin", madeBy: ["Unread1"] }] };
+    expect(orbitData(g).pairs.find((p) => p.a === "Cmdr" && p.b === "token:Goblin")!.edges[0]!.read).toBe("unread");
+  });
   it("the least-read of several reasons on one edge is its mark", () => {
     expect(mark("Cmdr", "Gram1", "token")).toBe("unread");
   });

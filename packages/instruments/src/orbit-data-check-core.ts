@@ -42,7 +42,7 @@ function expectedMarks(report: OrbitReport, readStateOf: Read): Map<string, Orbi
       if (from === undefined || to === undefined || from === to) continue;
       const [a, b] = from < to ? [from, to] : [to, from];
       const ends = [stateOf(a), stateOf(b)];
-      const mark: OrbitRead = unreadText(r.text) ? "unread" : ends.includes("model") ? "model" : "grammar";
+      const mark: OrbitRead = unreadText(r.text) || ends.includes("unread") ? "unread" : ends.includes("model") ? "model" : "grammar";
       const k = `${a}\u0000${b}\u0000${planKey(r)}`;
       const had = out.get(k);
       if (had === undefined || rank[mark] < rank[had]) out.set(k, mark);
