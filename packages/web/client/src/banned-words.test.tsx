@@ -12,6 +12,7 @@ import { preconDescription, type PreconIndexEntry } from "./lib/precon-html.js";
 import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
 import { ReportNext } from "./next/ReportNext.js";
+import { GROUPS_DECK, GROUPS_SOURCE } from "./next/three-groups-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -369,6 +370,9 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-plan": () => planUi("/report/next"),
   "report-next-ui-plan-pinned": () => planUi("/report/next?plan=token,nonsense-tag", /Pinned plan[\s\S]*Not recognised in this deck/),
   "report-next-ui-plan-empty-pin": () => planUi("/report/next?plan=", /No plan is pinned/),
+  // THE THREE GROUPS (#1927): a deck with an unread card, a tax card, lands and edged cards, unpinned and with an empty pin, every bin, chip and row opened.
+  "report-next-ui-groups": () => groupsUi("/report/next"),
+  "report-next-ui-groups-empty-pin": () => groupsUi("/report/next?plan="),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -402,6 +406,20 @@ async function planUi(at: string, expectText?: RegExp): Promise<Rendered> {
   return withNames(r, SAMPLE.report.cards.map((c) => c.name));
 }
 
+async function groupsUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
+    const region = screen.getByRole("region", { name: "The three groups" });
+    for (const b of region.querySelectorAll("button")) fireEvent.click(b);
+    return [wordsOf(region)];
+  });
+  expect(r.text).toMatch(/Role by design/);
+  expect(r.text).toMatch(/Ghostly Prison/);
+  return withNames(r, GROUPS_DECK.report.cards.map((c) => c.name));
+}
+/** THE WORDS THE SHARED LIST DOES NOT HAVE, for the strip's surfaces only (the list is one list for every hosted page, and the deck report still uses
+ *  several of these). The issue bans them for this strip: no verdict, no comparison, no "connected". */
+const STRIP_EXTRA = ["short of", "short on", "short", "weakest", "weak", "better", "orphan", "enough", "should", "works well", "score", "connected", "dead", "cut"];
+
 type Counts = Record<string, Record<string, number>>;
 
 /** THE COMPARISON: a surface with any banned word fails, naming the word and how often. */
@@ -419,6 +437,15 @@ test("every hosted surface carries no banned word", async () => {
   if (process.env.BANNED_WORDS_PRINT) console.log(JSON.stringify(Object.fromEntries(Object.entries(found).filter(([, c]) => Object.keys(c).length)), null, 1));
   expect(Object.keys(found).flatMap((s) => problems(s, found[s]!))).toEqual([]);
 }, 120_000);
+
+test("the three-groups strip carries none of the words the issue bans for it, beyond the shared list", async () => {
+  for (const surface of ["report-next-ui-groups", "report-next-ui-groups-empty-pin"]) {
+    const r = await SURFACES[surface]!();
+    const text = withoutNames(r.text, r.names).toLowerCase();
+    const hits = STRIP_EXTRA.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/ /g, "\\s+")}(?![\\p{L}\\p{N}])`, "u").test(text));
+    expect(hits, surface).toEqual([]);
+  }
+});
 
 // ---------------------------------------------------------------------------------------------
 // Completeness: nothing hosted escapes the list
@@ -450,7 +477,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 

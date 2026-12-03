@@ -125,8 +125,12 @@ export function pinOf(report: PlanReport, search: string): { pin: string[] | nul
   return { pin, unknown, plan: reportPlan(report.axis ?? [], pin) };
 }
 
-/** The deck's plan tags and its card rows under `plan` (`null` = no plan: the on-plan numbers are `null`). */
-export function deckPlan(report: PlanReport, graph: PlanGraph, plan: Plan | null): DeckPlan {
+/** EVERY physical card's numbers under `plan`, lands included: the one place a card's edges and on-plan edges are computed (#1927), so the Plan table
+ *  (`deckPlan`, which drops the lands and the unplaced) and the three-groups strip cannot disagree. `placed` is false for a card with no front-face node (its
+ *  type and mana value are unknown: `land` is then false and `manaValue` 0). `totals` sums the pairs once. */
+export interface CardCounts extends CardPlanRow { land: boolean; placed: boolean }
+export function cardCounts(report: PlanReport, graph: PlanGraph, plan: Plan | null):
+  { cards: CardCounts[]; pairs: number; edges: number; onPlan: number } {
   const pairs = pairTags(report);
   const partnersOf = new Map<string, Map<string, Set<string>>>();
   const link = (x: string, y: string, tags: Set<string>) => {
@@ -144,11 +148,9 @@ export function deckPlan(report: PlanReport, graph: PlanGraph, plan: Plan | null
 
   const front = new Map<string, { types: readonly string[]; cmc: number }>();
   for (const n of graph.nodes) if (n.face === undefined && !n.isToken) front.set(n.cardName ?? n.id, n);
-  const cards: CardPlanRow[] = [], unplaced: string[] = [];
+  const cards: CardCounts[] = [];
   for (const { name, copies } of physicalCardsOf(report)) {
     const node = front.get(name);
-    if (!node) { unplaced.push(name); continue; }
-    if (node.types.includes("land")) continue;
     let e = 0, o = 0;
     const partners = partnersOf.get(name);
     for (const tags of partners?.values() ?? []) {
@@ -156,8 +158,24 @@ export function deckPlan(report: PlanReport, graph: PlanGraph, plan: Plan | null
       e += s.edges;
       o += s.onPlan;
     }
-    cards.push({ name, copies, edges: e, onPlan: plan ? o : null, partners: partners?.size ?? 0, manaValue: node.cmc });
+    cards.push({
+      name, copies, edges: e, onPlan: plan ? o : null, partners: partners?.size ?? 0, manaValue: node?.cmc ?? 0,
+      land: node?.types.includes("land") ?? false, placed: node !== undefined,
+    });
   }
+  return { cards, pairs: pairs.size, edges, onPlan };
+}
+
+/** The deck's plan tags and its card rows under `plan` (`null` = no plan: the on-plan numbers are `null`). */
+export function deckPlan(report: PlanReport, graph: PlanGraph, plan: Plan | null): DeckPlan {
+  const pairs = pairTags(report);
+  const counted = cardCounts(report, graph, plan);
+  const cards: CardPlanRow[] = [], unplaced: string[] = [];
+  for (const { land, placed, ...row } of counted.cards) {
+    if (!placed) unplaced.push(row.name);
+    else if (!land) cards.push(row);
+  }
+  const { edges, onPlan } = counted;
 
   const axis = (report.axis ?? []).filter((a) => a.weight >= ON_PLAN_MIN);
   const strongest = Math.max(0, ...(report.axis ?? []).map((a) => a.weight));

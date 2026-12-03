@@ -11,6 +11,8 @@ import type { ReadState } from "@edh-seer/tagger/read-state";
 /** The one read of `StaticLookup` the read share needs, structurally, so a test can pass a plain object: the census state build-static wrote on the card's shard entry. */
 export interface RecordSource {
   readStateOf(normalized: string): ReadState | undefined;
+  /** The effect kind of each of the card's abilities (`StaticLookup.effectKindsOf`), for the three-groups strip's role chips (#1927). Absent on a source that has none. */
+  effectKindsOf?(normalized: string): readonly string[] | undefined;
 }
 
 const lookups = new WeakMap<object, RecordSource>();

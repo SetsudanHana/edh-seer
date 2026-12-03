@@ -381,3 +381,14 @@ test("readStateOf answers the shard entry's `read` by name and by alias, and und
   expect(l.readStateOf("bare")).toBeUndefined();
   expect((await l.findByName("krenko"))?.name).toBe("Krenko");
 });
+
+test("effectKindsOf answers the effect kind of each ability of a fetched card by name and by alias, and undefined for a card never fetched or without tags (#1927)", async () => {
+  const taxed = { ...CARD, tags: { oracleId: "id-krenko", abilities: [{ effect: { kind: "tax" } }, { effect: { kind: "token-generation" } }] } };
+  const underived = { ...CARD, card: { ...CARD.card, _id: "id-bare", name: "Bare", searchNames: ["bare"] }, tags: null };
+  const l = new StaticLookup("/static", fetchOf(shardsOf({ krenko: taxed, bare: underived })));
+  expect(l.effectKindsOf("krenko")).toBeUndefined();
+  await l.prefetch(["krenko", "bare"]);
+  expect(l.effectKindsOf("krenko")).toEqual(["tax", "token-generation"]);
+  expect(l.effectKindsOf("bare")).toBeUndefined();
+  expect(l.effectKindsOf("nobody")).toBeUndefined();
+});
