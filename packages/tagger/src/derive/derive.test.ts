@@ -5738,7 +5738,9 @@ describe("a put that is another effect's destination (#1301)", () => {
   });
 
   test("the zone-tail strip is linear on many zone words (CodeQL, #1304)", () => {
-    expect(fastestPutMs("x on " + "a in ".repeat(20_000) + "x")).toBeLessThan(100);
+    // Every " in " here is followed by a run that ends at a newline, so a strip of the form
+    // `/ (?:on|in)\s.*$/` rescans to the newline from each one: ~1 s at 20,000 (measured), 0.1 ms cut at the first.
+    expect(fastestPutMs("x" + " in a".repeat(20_000) + "\nx")).toBeLessThan(100);
   });
 });
 
