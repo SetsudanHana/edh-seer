@@ -57,7 +57,7 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
             {cardsOf(g.unread.count)}
           </button>
           {g.unread.noState > 0 && <p className="text-sm text-(--muted)">{g.unread.noState} of them {g.unread.noState === 1 ? "has" : "have"} no read state in this version of the data.</p>}
-          {g.unread.noKinds > 0 && <p className="text-sm text-(--muted)">{g.unread.noKinds} {g.unread.noKinds === 1 ? "card" : "cards"} whose abilities {g.unread.noKinds === 1 ? "is" : "are"} not in this version of the data.</p>}
+          {g.unread.noKinds > 0 && <p className="text-sm text-(--muted)">{g.unread.noKinds} {g.unread.noKinds === 1 ? "card" : "cards"} whose abilities are not in this version of the data.</p>}
           {listing("groups-unread", g.unread.cards)}
         </div>
 
