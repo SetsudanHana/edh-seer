@@ -65,6 +65,8 @@ export interface OrbitData {
   threeGroup: ThreeGroups;
   readShare: { grammar: string[]; model: string[]; unread: string[] };
   capabilities: { walk: "in-place"; plan: boolean; deck: true; repeat: true };
+  /** REASONS THAT NAMED A CARD THAT IS NOT A NODE (neither a deck card nor a flagged token or emblem), so they made no edge. Counted, never silent: the number should be 0. */
+  dropped: { reasons: number; examples: string[] };
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -119,7 +121,14 @@ export function orbitData(input: OrbitInput): OrbitData {
       read: makers.length === 0 ? "unread" : leastRead(makers.map((m) => cards[m]!.read)),
     };
   };
-  for (const t of report.tokenNodes ?? []) addToken(`token:${t.name}`, t.name, false);
+  // An emblem is in `tokenNodes` like a token, but its edges name it with `producerIsEmblem` / `consumerIsEmblem`: it is the `emblem:` node, made by its makers, and
+  // never also a `token:` node of the same name.
+  const emblems = new Set<string>();
+  for (const e of report.edges) for (const r of e.reasons) {
+    if (r.producerIsEmblem && r.producer !== undefined) emblems.add(r.producer);
+    if (r.consumerIsEmblem && r.consumer !== undefined) emblems.add(r.consumer);
+  }
+  for (const t of report.tokenNodes ?? []) addToken(emblems.has(t.name) ? `emblem:${t.name}` : `token:${t.name}`, t.name, emblems.has(t.name));
 
   const idOf = (name: string, isToken: boolean | undefined, isEmblem: boolean | undefined): string | undefined => {
     if (isEmblem) { addToken(`emblem:${name}`, name, true); return `emblem:${name}`; }
@@ -130,11 +139,17 @@ export function orbitData(input: OrbitInput): OrbitData {
 
   // REASONS, resolved to node ids; and the directed links the groups are ranked on (from, to, tag, sentence)
   const resolved: Resolved[] = [];
+  const dropped: OrbitData["dropped"] = { reasons: 0, examples: [] };
   for (const e of report.edges) {
     for (const r of e.reasons) {
       const from = r.producer !== undefined && r.consumer !== undefined ? idOf(r.producer, r.producerIsToken, r.producerIsEmblem) : fallbackId(e.a);
       const to = r.producer !== undefined && r.consumer !== undefined ? idOf(r.consumer, r.consumerIsToken, r.consumerIsEmblem) : fallbackId(e.b);
-      if (from === undefined || to === undefined || from === to) continue;
+      if (from === undefined || to === undefined) {
+        dropped.reasons++;
+        if (dropped.examples.length < 5) dropped.examples.push(`${r.producer ?? e.a} -> ${r.consumer ?? e.b} (${r.tag})`);
+        continue;
+      }
+      if (from === to) continue;
       resolved.push({ from, to, tag: r.tag, key: planKey(r), text: r.text, scaling: r.scaling, repeat: r.repeatability });
     }
   }
@@ -194,6 +209,7 @@ export function orbitData(input: OrbitInput): OrbitData {
     threeGroup: threeGroups(report, graph as PlanGraph, readStateOf, effectKindsOf, plan),
     readShare: share,
     capabilities: { walk: "in-place", plan: plan !== null, deck: true, repeat: true },
+    dropped,
   };
 }
 

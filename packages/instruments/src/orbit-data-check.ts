@@ -6,7 +6,7 @@
  *  pair, per card and for the deck; absent with no plan), G3 (`threeGroup` equals three-groups), G8 (the read-share lists are disjoint and cover every physical
  *  card), and the focus order independent of the pair order. The read state of a card is the record's own, as in three-group-check.
  *
- *  Prints the deck totals: edges by mark, on-plan, pairs, groups. Exit 1 on any violation and on zero decks. Nothing is written.
+ *  Prints the deck totals: edges by mark, on-plan, pairs, groups, dropped reasons. Exit 1 on any violation, on any dropped reason and on zero decks. Nothing is written.
  *
  *  Usage: npx tsx packages/instruments/src/orbit-data-check.ts [--limit N]
  *    --limit N   the first N decks only (a smoke run); default all 277 */
@@ -53,7 +53,7 @@ try {
   await store.close();
 }
 for (const v of violations) console.log(v);
-console.log(`orbit-data-check: ${decks.length} decks, ${totals.cards} nodes, ${totals.pairs} pairs, ${totals.groups} groups (${(totals.groups / decks.length).toFixed(2)} per deck), ${totals.edges} edges: ${totals.grammar} grammar, ${totals.model} model, ${totals.unread} unread; ${totals.onPlan} on-plan (inferred plan), ${violations.length} violations`);
-const verdict = orbitCheckVerdict({ decks: decks.length, violations });
+console.log(`orbit-data-check: ${decks.length} decks, ${totals.cards} nodes, ${totals.pairs} pairs, ${totals.groups} groups (${(totals.groups / decks.length).toFixed(2)} per deck), ${totals.edges} edges: ${totals.grammar} grammar, ${totals.model} model, ${totals.unread} unread; ${totals.onPlan} on-plan (inferred plan), ${totals.dropped} dropped reasons, ${violations.length} violations`);
+const verdict = orbitCheckVerdict({ decks: decks.length, violations, dropped: totals.dropped });
 for (const reason of verdict.reasons) console.error(`FAIL: ${reason}`);
 process.exit(verdict.code);

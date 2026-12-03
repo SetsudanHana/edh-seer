@@ -7,7 +7,7 @@ import { planFromTags } from "./on-plan.js";
 import { physicalCardsOf, type RecordRead } from "./record-read.js";
 import { MIN_GROUP_LINKS, groupName } from "./link-groups.js";
 
-type R = { tag: string; text: string; producer?: string; consumer?: string; producerIsToken?: boolean; consumerIsToken?: boolean; repeatability?: string; scaling?: string };
+type R = { tag: string; text: string; producer?: string; consumer?: string; producerIsToken?: boolean; consumerIsToken?: boolean; producerIsEmblem?: boolean; consumerIsEmblem?: boolean; repeatability?: string; scaling?: string };
 const rs = (from: string, to: string, tag: string, text = `${from} ${tag} ${to}`, extra: Partial<R> = {}): R => ({ tag, text, producer: from, consumer: to, ...extra });
 const edge = (a: string, b: string, ...reasons: R[]) => ({ a, b, reasons });
 const node = (id: string, extra: object = {}) => ({ id, types: ["creature"], cmc: 1, typeLine: "Creature", ...extra });
@@ -128,6 +128,30 @@ describe("read marks (G1, least-read)", () => {
   });
 });
 
+describe("an emblem is made by its planeswalker, as a token by its makers", () => {
+  const withEmblem = (state: (n: string) => RecordRead | undefined = readStateOf, makers: string[] | null = ["Model1"]) => {
+    const f = fixture();
+    f.report = { ...f.report, tokenNodes: [{ name: "Walker Emblem", ...(makers ? { madeBy: makers } : {}) }],
+      edges: [edge("Model1", "Walker Emblem", { ...rs("Model1", "Walker Emblem", "creates:emblem", "Model1 gives you an emblem"), consumerIsToken: true, consumerIsEmblem: true }),
+        edge("Walker Emblem", "Gram1", { ...rs("Walker Emblem", "Gram1", "token", "emblem helps Gram1"), producerIsToken: true, producerIsEmblem: true })] };
+    return orbitData({ ...f, readStateOf: state });
+  };
+  it("takes its makers' least-read state, is one node under the emblem: id, and its edges follow", () => {
+    const d = withEmblem();
+    expect(d.cards["emblem:Walker Emblem"]).toMatchObject({ isToken: true, read: "model" });
+    expect(d.cards["token:Walker Emblem"]).toBeUndefined();
+    // no phantom: the deck's cards plus the one emblem, and no other token (the fixture's own token nodes are replaced)
+    expect(Object.keys(d.cards).filter((id) => id.includes("Emblem"))).toEqual(["emblem:Walker Emblem"]);
+    expect(Object.keys(d.cards)).toHaveLength(new Set(["Cmdr", "Gram1", "Model1", "Unread1", "Front // Back", "Tax", "Forest", "Comp"]).size + 1);
+    expect(d.pairs.find((p) => p.a === "Gram1" && p.b === "emblem:Walker Emblem")!.edges[0]!.read).toBe("model");
+  });
+  it("with no maker it is unread, and so are its edges", () => {
+    const d = withEmblem(readStateOf, null);
+    expect(d.cards["emblem:Walker Emblem"]!.read).toBe("unread");
+    expect(d.pairs.find((p) => p.a === "Gram1" && p.b === "emblem:Walker Emblem")!.edges[0]!.read).toBe("unread");
+  });
+});
+
 describe("repeat class", () => {
   const d = orbitData(fixture());
   it("comes from the reason's repeatability, the most repeating one of an edge, and is absent when none says", () => {
@@ -225,7 +249,7 @@ describe("focusView", () => {
       { a: "P2", b: "Q1", group: "other", edges: [e("q")] },
     ],
     totals: { edges: 0 }, threeGroup: {} as never, readShare: { grammar: [], model: [], unread: [] },
-    capabilities: { walk: "in-place", plan: false, deck: true, repeat: true },
+    capabilities: { walk: "in-place", plan: false, deck: true, repeat: true }, dropped: { reasons: 0, examples: [] },
   });
   const ids = (d: OrbitData, g: string) => focusView(d, "Hub").groups.find((x) => x.key === g)!.partners.map((p) => p.id);
 
@@ -326,7 +350,8 @@ describe("consistency with the plan table's pair tags", () => {
 });
 
 describe("purity", () => {
-  const src = readFileSync(new URL("./orbit-data.ts", import.meta.url), "utf8");
+  const stripped = (file: string) => readFileSync(new URL(file, import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const src = stripped("./orbit-data.ts");
   it("imports none of the judging layer", () => {
     const specs = [...src.matchAll(/\bfrom\s*["']([^"']+)["']/g)].map((m) => m[1]!);
     expect(specs.length).toBeGreaterThan(0);
@@ -334,8 +359,14 @@ describe("purity", () => {
       expect(specs.filter((s) => s.includes(banned)), banned).toEqual([]);
     }
   });
-  it("reads neither a card's score nor a pair's strength", () => {
-    expect(src).not.toMatch(/\.score\b/);
-    expect(src).not.toMatch(/pairStrength/);
+  it("reads neither a card's score nor a pair's strength, in any spelling, here or in link-groups", () => {
+    for (const code of [src, stripped("./link-groups.ts")]) {
+      expect(code).not.toMatch(/\bscore\b/);
+      expect(code).not.toMatch(/pairStrength/);
+    }
+  });
+  it("the scan itself sees the spellings it must", () => {
+    for (const bad of ["c.score", "c['score']", "const { score } = c", "pairStrength(p)"]) expect(`${bad}`).toMatch(/\bscore\b|pairStrength/);
+    expect("// a score\n/* score */".replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "")).not.toMatch(/\bscore\b/);
   });
 });

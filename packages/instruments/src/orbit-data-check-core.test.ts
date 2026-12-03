@@ -22,7 +22,7 @@ it("a sound deck has no violation under the inferred plan, a pin and no plan, an
   const r = checkOrbitDeck("d", report, graph, state, kinds);
   expect(r.violations).toEqual([]);
   // A-B: token (model: B is model-read) and dies (unread); B-C: token (model); Comp-A: token (grammar). Plan token: 3 on-plan.
-  expect(r.totals).toEqual({ edges: 4, grammar: 1, model: 2, unread: 1, onPlan: 3, pairs: 3, groups: 0, cards: 4 });
+  expect(r.totals).toEqual({ edges: 4, grammar: 1, model: 2, unread: 1, onPlan: 3, pairs: 3, groups: 0, cards: 4, dropped: 0 });
 });
 
 it("totals add up across decks", () => {
@@ -46,6 +46,30 @@ it("a builder that ignores the least-read rule, or leaks on-plan with no plan, i
   expect(checkOrbit("d", "x", report, graph, null, state, kinds, overlap).violations.some((v) => v.includes("more than one"))).toBe(true);
 });
 
+it("a builder that drops an edge or a whole pair is caught", () => {
+  const dropEdge: typeof orbitData = (i) => { const d = orbitData(i); return { ...d, pairs: d.pairs.map((p, n) => (n === 0 ? { ...p, edges: p.edges.slice(1) } : p)) }; };
+  expect(checkOrbit("d", "x", report, graph, null, state, kinds, dropEdge).violations.some((v) => v.includes("the report gives"))).toBe(true);
+  const dropPair: typeof orbitData = (i) => { const d = orbitData(i); return { ...d, pairs: d.pairs.slice(1) }; };
+  expect(checkOrbit("d", "x", report, graph, null, state, kinds, dropPair).violations.some((v) => v.includes("the data lacks"))).toBe(true);
+});
+
+it("a scales:* graveyard edge is checked under its planKey", () => {
+  const r: OrbitReport = { ...report, edges: [{ a: "A", b: "B", reasons: [
+    { ...reason("A", "B", "scales:x", "A counts B"), scaling: "per-graveyard" }, { ...reason("A", "B", "scales:x", "A counts B on board"), scaling: "per-permanent" }] }] };
+  const out = checkOrbit("d", "x", r, graph, null, state, kinds);
+  expect(out.violations).toEqual([]);
+  expect(out.data.pairs[0]!.edges).toHaveLength(2);
+});
+
+it("a reason naming a card that is no node is counted, and fails the verdict", () => {
+  const r: OrbitReport = { ...report, edges: [...report.edges, { a: "A", b: "Ghost", reasons: [reason("A", "Ghost", "token", "A makes Ghost")] }] };
+  const out = checkOrbit("d", "x", r, graph, null, state, kinds);
+  expect(out.violations).toEqual([]);
+  expect(out.totals.dropped).toBe(1);
+  expect(out.data.dropped.examples).toEqual(["A -> Ghost (token)"]);
+  expect(orbitCheckVerdict({ decks: 1, violations: [], dropped: 1 }).code).toBe(1);
+});
+
 it("the verdict fails on a violation and on no decks, and passes otherwise", () => {
   expect(orbitCheckVerdict({ decks: 3, violations: [] }).code).toBe(0);
   expect(orbitCheckVerdict({ decks: 3, violations: ["x"] }).code).toBe(1);
@@ -56,4 +80,14 @@ it("an edge with an unread end is unread, and the recompute agrees with the modu
   const r = checkOrbit("d", "x", report, graph, null, (n) => (n === "C" ? "unread" : state(n)), kinds);
   expect(r.violations).toEqual([]);
   expect(r.data.pairs.find((p) => p.a === "B" && p.b === "C")!.edges[0]!.read).toBe("unread");
+});
+
+it("an emblem takes its planeswalker's read state in the module and in the recompute alike", () => {
+  const r: OrbitReport = { ...report, tokenNodes: [{ name: "B Emblem", madeBy: ["B"] }], edges: [
+    { a: "B", b: "B Emblem", reasons: [{ ...reason("B", "B Emblem", "creates:emblem", "B gives you an emblem"), consumerIsToken: true, consumerIsEmblem: true }] },
+    { a: "B Emblem", b: "A", reasons: [{ ...reason("B Emblem", "A", "token", "the emblem helps A"), producerIsToken: true, producerIsEmblem: true }] }] };
+  const out = checkOrbit("d", "x", r, graph, null, state, kinds);
+  expect(out.violations).toEqual([]);
+  expect(out.data.cards["emblem:B Emblem"]!.read).toBe("model");
+  expect(out.totals.model).toBe(2);
 });
