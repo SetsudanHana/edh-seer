@@ -14,6 +14,7 @@ import { BrowserRouter, Route, Routes } from "react-router";
 import { EXAMPLE_DECK } from "./lib/example-deck.js";
 import { clearLastRun, loadLastDeck, loadLastRun, saveLastDeck, saveLastRun } from "./lib/run-store.js";
 import type { RunDiff } from "./lib/run-diff.js";
+import { PinnedShareLink } from "./next/PinnedShareLink.js";
 import { decodeShare, encodeShare, payloadFromHash, shareUrl } from "./lib/share-link.js";
 import { searchWithState, stateFromSearch } from "./lib/game-state.js";
 import type { GameState } from "@edh-seer/engine";
@@ -425,7 +426,7 @@ export default function App() {
           data={data}
           loading={loading || (fromLink && !error)}
           error={error}
-          input={<DeckInput commanders={commanders} onCommandersChange={setCommanders} value={decklist} onChange={setDecklist} onAnalyze={onAnalyze} loading={loading} shareLink={link} />}
+          input={<PinnedShareLink link={link}>{(shareLink) => <DeckInput commanders={commanders} onCommandersChange={setCommanders} value={decklist} onChange={setDecklist} onAnalyze={onAnalyze} loading={loading} shareLink={shareLink} />}</PinnedShareLink>}
         />
       } />
       {/* THE BROWSE PAGES RENDER NOTHING HERE, AND THAT IS THE DESIGN. Their content is the

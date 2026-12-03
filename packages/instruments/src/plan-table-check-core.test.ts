@@ -15,7 +15,7 @@ const graph: PlanGraph = { nodes: ["A", "B", "C"].map((id) => ({ id, types: ["cr
 
 it("a sound deck has no violation under the inferred plan or the one-tag pin", () => {
   const r = checkDeck("d", report, graph);
-  expect(r).toEqual({ violations: [], rows: 3, pinned: true });
+  expect(r).toEqual({ violations: [], rows: 3, pinned: true, unplaced: [] });
 });
 
 it("a table whose on-plan count exceeds its edges, or whose deck total does, is named", () => {
@@ -29,7 +29,20 @@ it("a table whose on-plan count exceeds its edges, or whose deck total does, is 
 });
 
 it("the verdict fails on a violation and on no decks, and passes otherwise", () => {
-  expect(planCheckVerdict({ decks: 3, violations: [] }).code).toBe(0);
-  expect(planCheckVerdict({ decks: 3, violations: ["x"] }).code).toBe(1);
-  expect(planCheckVerdict({ decks: 0, violations: [] }).code).toBe(1);
+  expect(planCheckVerdict({ decks: 3, violations: [], unplaced: [] }).code).toBe(0);
+  expect(planCheckVerdict({ decks: 3, violations: ["x"], unplaced: [] }).code).toBe(1);
+  expect(planCheckVerdict({ decks: 0, violations: [], unplaced: [] }).code).toBe(1);
+});
+
+it("a card with no front node is reported by name, never silently left out of the table", () => {
+  const r = checkDeck("d", report, { nodes: graph.nodes.filter((n) => n.id !== "B") });
+  expect(r.unplaced).toEqual(["B"]);
+  expect(r.rows).toBe(2);
+});
+
+it("the verdict fails on an unplaced card", () => {
+  const v = planCheckVerdict({ decks: 3, violations: [], unplaced: ["d: B"] });
+  expect(v.code).toBe(1);
+  expect(v.reasons.join(" ")).toMatch(/1 cards? with no front node/);
+  expect(planCheckVerdict({ decks: 3, violations: [], unplaced: [] }).code).toBe(0);
 });

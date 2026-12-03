@@ -5,7 +5,9 @@
  *  the deck's top axis tag. For each: on-plan <= edges for every card row and for the deck's totals. A card row's edges and the deck's are the sums
  *  the page shows; a violation here is a counting defect, not a judgement.
  *
- *  Exit 1 on any violation, and on zero decks. Nothing is written.
+ *  A card with no front-face node cannot be placed in the table (its type and mana value are unknown): each is counted and named, never silent.
+ *
+ *  Exit 1 on any violation, on any unplaced card, and on zero decks. Nothing is written.
  *
  *  Usage: npx tsx packages/instruments/src/plan-table-check.ts [--limit N]
  *    --limit N   the first N decks only (a smoke run); default all 277 */
@@ -27,7 +29,7 @@ const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8"));
 const decks = [...calibrationDecks(), ...preconDecks(precons)].slice(0, Number.isFinite(limit) ? limit : undefined);
 
 const store = await connect(loadConfig());
-const violations: string[] = [];
+const violations: string[] = [], unplaced: string[] = [];
 let rows = 0, pinned = 0;
 try {
   const lookup = mongoLookup(store), tagsLookup = createTagsLookup(store.db), tokenTags = await loadTokenTags(store.db);
@@ -36,6 +38,7 @@ try {
     const { report, graph } = await analyzeDecklist(deck.decklist, deck.commanders, sources);
     const r = checkDeck(deck.id, report, graph);
     violations.push(...r.violations);
+    unplaced.push(...r.unplaced.map((n) => `${deck.id}: ${n}`));
     rows += r.rows;
     if (r.pinned) pinned++;
     if ((i + 1) % 20 === 0) console.error(`${i + 1}/${decks.length} decks`);
@@ -44,7 +47,8 @@ try {
   await store.close();
 }
 for (const v of violations) console.log(v);
-console.log(`plan-table-check: ${decks.length} decks (${pinned} with an axis to pin), ${rows} card rows, ${violations.length} violations`);
-const verdict = planCheckVerdict({ decks: decks.length, violations });
+for (const u of unplaced) console.log(`unplaced (no front node): ${u}`);
+console.log(`plan-table-check: ${decks.length} decks (${pinned} with an axis to pin), ${rows} card rows, ${violations.length} violations, ${unplaced.length} unplaced cards`);
+const verdict = planCheckVerdict({ decks: decks.length, violations, unplaced });
 for (const reason of verdict.reasons) console.error(`FAIL: ${reason}`);
 process.exit(verdict.code);
