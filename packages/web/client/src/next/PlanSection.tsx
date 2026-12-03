@@ -23,7 +23,7 @@ export function searchWithPin(search: string, pin: readonly string[] | null): st
 }
 
 export function PlanSection({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
-  const { search, hash } = useLocation();
+  const { search } = useLocation();
   const navigate = useNavigate();
   const [sort, setSort] = useState<SortKey>("edges");
   const { report, graph } = data;
@@ -38,7 +38,9 @@ export function PlanSection({ data, source }: { data: AnalyzeResponse; source: R
     [report, source, table],
   );
 
-  const write = (next: readonly string[] | null) => navigate({ search: searchWithPin(search, next), hash }, { replace: true });
+  // THE HASH IS READ FROM THE ADDRESS BAR, not the router: `App.analyse` writes `#deck=` with raw `history.pushState/replaceState`, which the router never sees,
+  // so its `hash` can be the deck the page was opened with and not the one it shows. (`search` is only ever written through the router, so it is current.)
+  const write = (next: readonly string[] | null) => navigate({ search: searchWithPin(search, next), hash: window.location.hash }, { replace: true });
   const toggle = (tag: string) => {
     const now = pin ?? [];
     write(now.includes(tag) ? now.filter((t) => t !== tag) : [...now, tag]);
@@ -53,7 +55,7 @@ export function PlanSection({ data, source }: { data: AnalyzeResponse; source: R
       readShare={read
         ? <>
           <p className="text-sm text-(--muted)">
-            Counts cover the {table.cards.length} non-land {table.cards.length === 1 ? "card" : "cards"} in the table below.
+            The read share covers the {table.cards.length} non-land {table.cards.length === 1 ? "card" : "cards"} in the table below.
             {noState > 0 && ` ${noState} of them ${noState === 1 ? "has" : "have"} no read state in this version of the data.`}
           </p>
           <ReadShare read={read} idPrefix="plan-read-names" />

@@ -46,7 +46,9 @@ function Where(): React.JSX.Element {
   const l = useLocation();
   return <output data-testid="where">{l.pathname}{l.search}{l.hash}</output>;
 }
-const mount = (at: string) => render(<MemoryRouter initialEntries={[at]}><PlanSection data={DECK} source={SOURCE} /><Where /></MemoryRouter>);
+/** The address bar is what the pin keeps the hash from (`App.analyse` writes it behind the router's back), so a test that starts with a hash puts it there too. */
+const mount = (at: string) => { window.history.replaceState(null, "", at); return mountAt(at); };
+const mountAt = (at: string) => render(<MemoryRouter initialEntries={[at]}><PlanSection data={DECK} source={SOURCE} /><Where /></MemoryRouter>);
 const where = () => screen.getByTestId("where").textContent;
 const table = () => within(screen.getByRole("table"));
 /** The table as rows of cell text, header first. */
@@ -79,7 +81,7 @@ test("the section renders the plan rows and the card rows with the hand-counted 
 test("the read share covers the table's cards, and only those", () => {
   mount("/report/next");
   const region = within(screen.getByRole("region", { name: "The plan" }));
-  expect(region.getByText(/Counts cover the 6 non-land cards in the table below/)).toBeTruthy();
+  expect(region.getByText(/The read share covers the 6 non-land cards in the table below/)).toBeTruthy();
   // Ayara is model-read; the other five are grammar-read. Forest and the companion are not in the table.
   expect(region.getByRole("button", { name: /1 model-read/ })).toBeTruthy();
   expect(region.getByRole("button", { name: /5 grammar-read/ })).toBeTruthy();

@@ -141,3 +141,52 @@ test("each sort key gives the hand-ordered list, and a shuffled input sorts iden
     }
   }
 });
+
+/** TOKEN-BORNE RELATIONS (#1925): since faces-as-nodes the direct maker -> payoff edge is dropped on purpose; the relation lives on maker -> token and
+ *  token -> payoff. As `redundancy-static.ts` reads it, a token node's edge to a deck card C gives every maker M != C of that token the edge's tags on (M, C). */
+const imp = (tag: string, extra: object = {}) => ({ tag, ...extra });
+const tokenReport: PlanReport = {
+  cards: [{ name: "Maker One" }, { name: "Maker Two" }, { name: "Payoff" }, { name: "Both" }, { name: "Comp", isCompanion: true }],
+  axis: [{ tag: "create-token:goblin", weight: 1 }, { tag: "scales:creature", weight: 0.5 }],
+  tokenNodes: [
+    { name: "Goblin", madeBy: ["Maker One", "Maker Two", "Both", "Comp"] },
+    { name: "Imp", madeBy: ["Maker One"] },
+  ],
+  edges: [
+    { a: "Maker One", b: "Goblin", reasons: [imp("creates:goblin")] },                                                  // maker -> token: the maker is a maker, skipped
+    { a: "Goblin", b: "Payoff", reasons: [imp("enters:creature", { impliedProducer: true }), imp("create-token:goblin", { impliedProducer: true, producerIsToken: true })] },
+    { a: "Goblin", b: "Both", reasons: [imp("enters:creature", { producerIsToken: true })] },                           // a maker that is also the payoff: skipped
+    { a: "Goblin", b: "Imp", reasons: [imp("enters:creature", { producerIsToken: true })] },                           // token <-> token: skipped
+    { a: "Imp", b: "Payoff", reasons: [imp("scales:creature", { scaling: "per-graveyard" }), imp("only-implied", { impliedProducer: true })] },
+    { a: "Goblin", b: "Comp", reasons: [imp("enters:creature", { producerIsToken: true })] },                          // the companion: nobody's
+  ],
+};
+const tokenGraph: PlanGraph = { nodes: ["Maker One", "Maker Two", "Payoff", "Both"].map((id) => ({ id, types: ["creature"], cmc: 1 })) };
+
+test("a payoff's token edge credits the pair (maker, payoff) with the payoff's tags; makers are not linked to each other", () => {
+  const pairs = [...pairTags(tokenReport).values()].map((p) => `${p.a} | ${p.b}: ${[...p.tags].sort().join(",")}`).sort();
+  expect(pairs).toEqual([
+    "Both | Payoff: create-token:goblin",
+    "Maker One | Payoff: create-token:goblin,scales:creature~gy",
+    "Maker Two | Payoff: create-token:goblin",
+  ]);
+  // "Both" makes the Goblin and is also its payoff: its own token edge is skipped, so it has no `enters:creature` pair with the other makers; it still reaches Payoff as a maker.
+  // "only-implied" never counts, and no two makers share a pair.
+});
+
+test("token-credited edges reach the card rows and the plan row that was carried by none", () => {
+  const d = deckPlan(tokenReport, tokenGraph, null);
+  const rows = by(d.cards) as unknown as Record<string, { edges: number; partners: number }>;
+  expect(rows["Payoff"]).toMatchObject({ edges: 4, partners: 3 });
+  expect(rows["Maker One"]).toMatchObject({ edges: 2, partners: 1 });
+  expect(rows["Both"]).toMatchObject({ edges: 1, partners: 1 });
+  expect(d.planTags.find((t) => t.tag === "create-token:goblin")!.edges).toBe(3);
+});
+
+test("the tags a pin may name are the reasons' own tags, not the `~gy` spelling of the matrix", () => {
+  const known = knownPlanTags(tokenReport);
+  expect(known.has("scales:creature")).toBe(true);
+  expect(known.has("scales:creature~gy")).toBe(false);
+  expect(known.has("only-implied")).toBe(false);
+  expect(pinOf(tokenReport, "?plan=scales:creature~gy").unknown).toEqual(["scales:creature~gy"]);
+});

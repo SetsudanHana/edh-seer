@@ -11,7 +11,9 @@ import { physicalCardsOf } from "./record-read.js";
 
 export interface PlanReport {
   cards: readonly { name: string; cardName?: string; isCompanion?: boolean }[];
-  edges: readonly { a: string; b: string; reasons: readonly { tag: string; scaling?: string | undefined }[] }[];
+  edges: readonly { a: string; b: string; reasons: readonly { tag: string; scaling?: string | undefined; impliedProducer?: boolean | undefined; producerIsToken?: boolean | undefined }[] }[];
+  /** The tokens the deck makes and the cards that make them: the way a maker reaches a token's payoff (`pairTags`). */
+  tokenNodes?: readonly { name: string; madeBy?: readonly string[] | undefined }[] | undefined;
   axis?: readonly { tag: string; weight: number }[] | undefined;
   quantities?: Readonly<Record<string, number>> | undefined;
 }
@@ -57,33 +59,56 @@ const SEP = "\u0000";
 /** `tagSummary` needs a plan; with none the edge counts are the same and the on-plan count is dropped to `null` by the caller. */
 const NO_PLAN: Plan = new Map();
 
-/** Each physical pair's distinct tags (`planKey`), companion and same-card pairs left out. Keyed `a␀b` with a < b. */
-export function pairTags(report: PlanReport): Map<string, { a: string; b: string; tags: Set<string> }> {
+/** The reasons an edge needs, as far as the plan table reads them. `impliedProducer` / `producerIsToken` are the report's own flags. */
+type PlanReason = { tag: string; scaling?: string | undefined; impliedProducer?: boolean | undefined; producerIsToken?: boolean | undefined };
+
+/** Each physical pair's distinct tags (`planKey`), companion and same-card pairs left out, and the reasons' own tags (`raw`, what a `?plan=` may name).
+ *
+ *  TOKEN-BORNE RELATIONS, read as `redundancy-static.ts` reads them: since faces-as-nodes the direct maker -> payoff edge is dropped on purpose and the relation
+ *  lives on maker -> token and token -> payoff. So an edge between a token node and a deck card C gives every maker M != C of that token the edge's tags on the
+ *  physical pair (M, C), counting only reasons that are not merely implied (`!impliedProducer || producerIsToken`: the token's own enters is implied, but its maker
+ *  authored it). The makers are `report.tokenNodes[].madeBy`, mapped to physical cards, companion excluded.
+ *
+ *  CEILING: a card that itself makes the token is skipped on its token edge (that edge also carries the `creates` reason, which would link every maker of one token
+ *  to each other); a maker that is also the token's payoff is joined only by a direct reason. A token <-> token edge is skipped too. Worded as redundancy's. */
+export function pairTags(report: PlanReport):
+  Map<string, { a: string; b: string; tags: Set<string>; raw: Set<string> }> {
   const physical = new Map<string, string>();
-  const companions = new Set<string>();
+  const companionFaces = new Set<string>();
   for (const c of report.cards) {
-    const p = c.cardName ?? c.name;
-    physical.set(c.name, p);
-    if (c.isCompanion) companions.add(p);
+    if (c.isCompanion) companionFaces.add(c.name);
+    else physical.set(c.name, c.cardName ?? c.name);
   }
-  const out = new Map<string, { a: string; b: string; tags: Set<string> }>();
-  for (const e of report.edges) {
-    const pa = physical.get(e.a), pb = physical.get(e.b);
-    if (pa === undefined || pb === undefined || pa === pb || companions.has(pa) || companions.has(pb)) continue;
-    const [a, b] = pa < pb ? [pa, pb] : [pb, pa];
+  const deck = new Set(physical.values());
+  const makersOf = new Map((report.tokenNodes ?? []).filter((t) => !physical.has(t.name) && !companionFaces.has(t.name))
+    .map((t) => [t.name, (t.madeBy ?? []).map((m) => physical.get(m) ?? m).filter((m) => deck.has(m))] as const));
+  const out = new Map<string, { a: string; b: string; tags: Set<string>; raw: Set<string> }>();
+  const add = (x: string, y: string, reasons: readonly PlanReason[]) => {
+    if (x === y || reasons.length === 0) return;
+    const [a, b] = x < y ? [x, y] : [y, x];
     const key = `${a}${SEP}${b}`;
     let pair = out.get(key);
-    if (!pair) out.set(key, pair = { a, b, tags: new Set() });
-    for (const r of e.reasons) pair.tags.add(planKey(r));
+    if (!pair) out.set(key, pair = { a, b, tags: new Set(), raw: new Set() });
+    for (const r of reasons) { pair.tags.add(planKey(r)); pair.raw.add(r.tag); }
+  };
+  for (const e of report.edges) {
+    const pa = physical.get(e.a), pb = physical.get(e.b);
+    if (pa !== undefined && pb !== undefined) { add(pa, pb, e.reasons); continue; }
+    const card = pa ?? pb, token = pa !== undefined ? e.b : pb !== undefined ? e.a : undefined;
+    const makers = token === undefined ? undefined : makersOf.get(token);
+    if (card === undefined || !makers || makers.includes(card)) continue;
+    const counted = e.reasons.filter((r) => !r.impliedProducer || r.producerIsToken);
+    for (const m of makers) add(m, card, counted);
   }
   return out;
 }
 
-/** The tags a `?plan=` may name: every axis tag at any weight above 0, and every tag on any deck edge. */
+/** The tags a `?plan=` may name: every axis tag at any weight above 0, and the tag of every reason on an edge the table counts (the reason's own tag, never
+ *  the matrix's `~gy` spelling of it). */
 export function knownPlanTags(report: PlanReport): Set<string> {
   const known = new Set<string>();
   for (const a of report.axis ?? []) if (a.weight > 0) known.add(a.tag);
-  for (const e of report.edges) for (const r of e.reasons) known.add(planKey(r));
+  for (const p of pairTags(report).values()) for (const t of p.raw) known.add(t);
   return known;
 }
 

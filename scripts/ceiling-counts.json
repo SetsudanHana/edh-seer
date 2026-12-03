@@ -24,6 +24,7 @@
   "packages/matcher/src/conditional-fill.ts": 1,
   "packages/matcher/src/counted-classes.ts": 1,
   "packages/matcher/src/deck-math.ts": 1,
+  "packages/matcher/src/deck-plan.ts": 1,
   "packages/matcher/src/deck-rules.ts": 1,
   "packages/matcher/src/defender-enablers.ts": 2,
   "packages/matcher/src/edge-magnitude.ts": 1,
