@@ -22,9 +22,11 @@
  *  Usage: NODE_OPTIONS=--max-old-space-size=12000 npx tsx packages/instruments/src/suggestions-falsifier.ts [--cache <file>] [--workers N] [--set precons|calibration] [--only <deck id substring>] [--show <deck id substring>] [--plants <n|all>]
  *    --cache    the world file (default: .suggestions-cache/world.json under the repo root, gitignored); built on a miss (~90+ minutes on 3 workers), valid for one DERIVE_VERSION and card count
  *    --plants   how many plants the F3 gate re-infers a plan for: a seeded sample of n (default 300, seed 1919: a sample; `all` is the evidence run) (~2.3 s each, ~2.5 h for both sets on one thread; progress every 100 plants)
+ *    --dump     write every deck's shown groups by name to a JSON file (honours --set and --only) and exit; no gate runs
  *    --show     print the first 3 job groups of the first deck whose id contains the string, by card name, and exit
  *  Exits 1 on any fail. */
 import { join } from "node:path";
+import { writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, loadConfig, normalizeName, parseDecklistSections } from "@edh-seer/data";
@@ -44,7 +46,7 @@ import { F2_BAR, F3_RANK, PLANT_SAMPLE, SAMPLE_DECKS, SAMPLE_SEED, completeness,
 import { deckInputs, liveSources, loadWorld, type WorldDeck } from "./suggestions-world.js";
 
 const { values } = parseArgs({
-  options: { cache: { type: "string" }, workers: { type: "string" }, set: { type: "string" }, only: { type: "string" }, show: { type: "string" }, plants: { type: "string" } },
+  options: { cache: { type: "string" }, workers: { type: "string" }, set: { type: "string" }, only: { type: "string" }, show: { type: "string" }, plants: { type: "string" }, dump: { type: "string" } },
   strict: true,
 });
 const plantsArg: number | "all" = values.plants === undefined ? PLANT_SAMPLE : values.plants === "all" ? "all" : Math.max(1, Math.floor(Number(values.plants)));
@@ -274,6 +276,22 @@ if (values.show) {
   process.exit(0);
 }
 const only = (d: WorldDeck): boolean => !values.only || d.id.includes(values.only);
+if (values.dump) {
+  // Every deck's shown groups BY NAME, for a byte-level comparison with what a static build writes (e.g. the precon pages' `suggestions`). No gate runs.
+  const nm = (p: number): string => index[p]!.name;
+  const out: Record<string, { commanders: string[]; groups: { job: string; deck: [string, number, number][]; total: number; candidates: [string, number, number, boolean, boolean][] }[] } | string> = {};
+  for (const d of world.decks) {
+    if ((values.set && d.set !== values.set) || !only(d)) continue;
+    const run = prepare(d);
+    out[d.id] = typeof run === "string" ? run : {
+      commanders: [...d.commanders],
+      groups: suggest(run.inputs).map((g) => ({ job: g.job, deck: g.deck.map((r) => [nm(r[0]), r[1], r[2]] as [string, number, number]), total: g.total, candidates: g.candidates.map((c) => [nm(c[0]), c[1], c[2], c[3], c[4]] as [string, number, number, boolean, boolean]) })),
+    };
+  }
+  writeFileSync(values.dump, JSON.stringify(out));
+  console.log(`dumped ${Object.keys(out).length} decks to ${values.dump}`);
+  process.exit(0);
+}
 const sets = [["precons", world.decks.filter((d) => d.set === "precons" && only(d))], ["calibration", world.decks.filter((d) => d.set === "calibration" && only(d))]] as const;
 let failed = false;
 const pct = (x: number): string => `${(x * 100).toFixed(1)}%`;
