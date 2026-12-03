@@ -1,6 +1,6 @@
 import { slugOf } from "@edh-seer/matcher/slug";
 import { PRECON_GLOSSARY } from "./precon-glossary.js";
-import { SUGGEST_GLOSSARY, SUGGEST_HEADING, suggestionViews, type SuggestRowView } from "./precon-suggestions.js";
+import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestRowView } from "./precon-suggestions.js";
 import type { PreconPage } from "./precon-page.js";
 
 /** THE PRECON PAGES AS A CRAWLER READS THEM (and a reader, for the moment before the app boots):
@@ -49,7 +49,7 @@ export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntr
     // THE SAME ROWS `PreconPage.tsx` DRAWS (`suggestionViews`); a name with no card page is text.
     const item = (r: SuggestRowView): string => `<li>${r.linked ? `<a href="/cards/${esc(r.slug)}">${esc(r.name)}</a>` : esc(r.name)} — ${esc(r.text)}${r.note ? ` · ${esc(r.note)}` : ""}</li>`;
     lines.push(`    <h2>${esc(SUGGEST_HEADING)}</h2>`);
-    lines.push(`    <p>${esc(SUGGEST_GLOSSARY)}</p>`);
+    lines.push(`    <p>${esc(SUGGEST_GLOSSARY)}</p>`, `    <p>${esc(SUGGEST_NOTE)}</p>`);
     for (const g of suggestionViews(p.suggestions, new Set(p.unpaged ?? []))) {
       lines.push(`    <h3 id="${esc(g.anchor)}">${esc(g.label)}</h3>`);
       lines.push(`    <p>${esc(g.deckHeading)}</p>`);

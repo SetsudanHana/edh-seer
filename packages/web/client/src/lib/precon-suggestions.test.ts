@@ -3,7 +3,7 @@ import { countBannedWords } from "@edh-seer/data/banned-words";
 import type { NamedGroup } from "@edh-seer/matcher/suggestions";
 import { preconPageHtml } from "./precon-html.js";
 import type { PreconPage } from "./precon-page.js";
-import { GAME_CHANGER_LABEL, SUGGEST_GLOSSARY, SUGGEST_HEADING, suggestionBlock, suggestionViews } from "./precon-suggestions.js";
+import { GAME_CHANGER_LABEL, SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionBlock, suggestionViews } from "./precon-suggestions.js";
 
 const named: NamedGroup[] = [
   { job: "ramp", deck: [{ name: "Sol Ring", e: 3, p: 2 }, { name: "Arcane Signet", e: 0, p: 0 }, { name: "Plains", e: 1, p: 0 }],
@@ -29,7 +29,7 @@ test("the view: counts beside each deck row and no mark, the rest as `N more`, a
   expect(v[0]!.deckHeading).toBe("In this deck · 3 cards");
   expect(v[0]!.deck.map((r) => [r.name, r.text, r.linked])).toEqual([["Sol Ring", "3 edges, 2 on plan", true], ["Arcane Signet", "0 edges, 0 on plan", true], ["Plains", "1 edge, 0 on plan", false]]);
   expect(v[0]!.others.map((r) => [r.name, r.text, r.note])).toEqual([["Mind Stone", "2 edges, 2 on plan", null], ["Mana Crypt", "2 edges, 1 on plan", GAME_CHANGER_LABEL]]);
-  expect(v[0]!.more).toBe("6 more");
+  expect(v[0]!.more).toBe("6 more with an edge");
   // A job with no candidate has no "Not in this deck" part and no "more".
   expect(v[1]!.others).toEqual([]);
   expect(v[1]!.more).toBeNull();
@@ -45,6 +45,7 @@ test("the crawler block prints the heading, the glossary, the deck rows and the 
   const html = preconPageHtml({ ...page(suggestionBlock(named, { deck: [], commanders: [] })), unpaged: ["Plains"] }, []);
   expect(html).toContain(`<h2>${SUGGEST_HEADING}</h2>`);
   expect(html).toContain(`<p>${SUGGEST_GLOSSARY}</p>`);
+  expect(html).toContain("counts the edges that serve this deck");
   expect(html).toContain('<h3 id="suggest-ramp">Ramp</h3>');
   expect(html).toContain("In this deck · 3 cards");
   expect(html).toContain('<a href="/cards/mind-stone">Mind Stone</a> — 2 edges, 2 on plan');
@@ -65,4 +66,8 @@ test("a page with no suggestions prints no block", () => {
 test("the glossary line is the owner's, verbatim", () => {
   expect(SUGGEST_GLOSSARY).toBe("Edges are rules-text links with your commander. They say nothing about how strong a card is.");
   expect(SUGGEST_HEADING).toBe("Cards with an edge to your commander");
+});
+test("the copy explains its own numbers (phone review): `on plan` is defined and a zero-edge deck row is accounted for, in a line under the owner's glossary", () => {
+  expect(SUGGEST_NOTE).toMatch(/“On plan” counts/);
+  expect(SUGGEST_NOTE).toMatch(/with or without an edge/);
 });

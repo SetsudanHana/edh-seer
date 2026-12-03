@@ -1,5 +1,5 @@
 import { PRECON_GLOSSARY } from "../lib/precon-glossary.js";
-import { SUGGEST_GLOSSARY, SUGGEST_HEADING, suggestionViews, type SuggestGroupView, type SuggestRowView } from "../lib/precon-suggestions.js";
+import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestGroupView, type SuggestRowView } from "../lib/precon-suggestions.js";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { slugOf as slugOfName } from "@edh-seer/matcher/slug";
@@ -181,6 +181,7 @@ function Suggestions({ groups }: { groups: SuggestGroupView[] }) {
       <div className="flex flex-col gap-2 max-w-[68ch]">
         <h2 id="suggest-title" className="t-section">{SUGGEST_HEADING}</h2>
         <p className="text-(--muted)">{SUGGEST_GLOSSARY}</p>
+        <p className="text-(--muted)">{SUGGEST_NOTE}</p>
       </div>
       {groups.map((g) => <SuggestGroup key={g.id} g={g} />)}
     </section>

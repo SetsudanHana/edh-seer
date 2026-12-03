@@ -13,7 +13,10 @@ import { jobLabel } from "./commander-role-groups.js";
 
 export const SUGGEST_HEADING = "Cards with an edge to your commander";
 export const SUGGEST_GLOSSARY = "Edges are rules-text links with your commander. They say nothing about how strong a card is.";
-export const SUGGEST_OTHERS = "Not in this deck";
+/** A second line UNDER the owner's verbatim glossary, never a rewrite of it (phone review, #1921): the reader could not find what "on plan" means, and read a zero-edge deck row under
+ *  "Cards with an edge" as a contradiction. */
+export const SUGGEST_NOTE = "\u201cOn plan\u201d counts the edges that serve this deck\u2019s plan. Every card in the deck that does a job is listed under it, with or without an edge.";
+export const SUGGEST_OTHERS = "Not in this deck, with an edge";
 /** A plain label beside a Game Changer candidate. */
 export const GAME_CHANGER_LABEL = "Game Changer";
 
@@ -37,7 +40,7 @@ export interface SuggestGroupView {
   deckHeading: string; deck: SuggestRowView[];
   /** `null` where the job has no candidate. */
   othersHeading: string | null; others: SuggestRowView[];
-  /** "12 more": the candidates past the five shown; `null` when none. */
+  /** "12 more with an edge": the candidates past the five shown; `null` when none. */
   more: string | null;
 }
 
@@ -50,6 +53,6 @@ export function suggestionViews(groups: readonly PreconSuggestionGroup[], unpage
     deck: g.deck.map((r) => row(r.name, r.e, r.p, null)),
     othersHeading: g.candidates.length > 0 ? SUGGEST_OTHERS : null,
     others: g.candidates.map((c) => row(c.name, c.e, c.p, c.gameChanger ? GAME_CHANGER_LABEL : null)),
-    more: g.total > g.candidates.length ? `${num(g.total - g.candidates.length)} more` : null,
+    more: g.total > g.candidates.length ? `${num(g.total - g.candidates.length)} more with an edge` : null,
   }));
 }

@@ -34,7 +34,9 @@ test("the React block prints the heading, the glossary, per job the deck's rows 
   expect(rowsOf(ramp)).toEqual(["Sol Ring3 edges, 2 on plan", "Plains1 edge, 0 on plan", "Mind Stone2 edges, 2 on plan", "Mana Crypt2 edges, 1 on plan · Game Changer"]);
   expect(ramp.textContent).toContain("In this deck · 2 cards");
   expect(ramp.textContent).toContain("Not in this deck");
-  expect(ramp.textContent).toContain("6 more");
+  expect(ramp.textContent).toContain("Not in this deck, with an edge");
+  expect(document.body.textContent).toContain("counts the edges that serve this deck");
+  expect(ramp.textContent).toContain("6 more with an edge");
   // A card with a page links; one the page lists as unpaged is text.
   expect(within(ramp).getByRole("link", { name: "Mind Stone" }).getAttribute("href")).toBe("/cards/mind-stone");
   expect(within(ramp).queryByRole("link", { name: "Plains" })).toBeNull();
