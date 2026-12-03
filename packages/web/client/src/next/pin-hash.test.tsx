@@ -46,10 +46,11 @@ test("open link A, re-analyse to B, then pin: the URL keeps B and does not rewin
   const b = (await encodeShare({ commanders: "1 Krenko, Mob Boss", decklist: "1 Sol Ring" }))!;
   expect(a).not.toBe(b);
   window.history.replaceState(null, "", `/report/next#deck=${a}`);
+  // The opening analysis ends with its own `replaceState("#deck=…")` (after `setData`): watch for that call, so the re-run below cannot be overwritten by it.
+  const writes = vi.spyOn(window.history, "replaceState");
   render(<App />);
   await screen.findByRole("checkbox", { name: TOKEN }, { timeout: 5000 });
-  // Let the opening analysis finish its own hash write (it follows `setData`), so it cannot land after the re-run below.
-  await new Promise((r) => setTimeout(r, 300));
+  await waitFor(() => expect(writes.mock.calls.some((c) => String(c[2]).startsWith("#deck="))).toBe(true));
   // What `analyse` does for a re-run: a raw replaceState the router never sees.
   window.history.replaceState(window.history.state, "", `#deck=${b}`);
   await userEvent.click(screen.getByRole("checkbox", { name: TOKEN }));
