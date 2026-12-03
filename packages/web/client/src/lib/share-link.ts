@@ -142,3 +142,14 @@ export function payloadFromHash(hash: string): string | null {
 export function shareUrl(origin: string, pathname: string, payload: string, search = ""): string {
   return `${origin}${pathname}${search}#${SHARE_KEY}=${payload}`;
 }
+
+/** THE NEW REPORT'S SHARE LINK FOLLOWS ITS ADDRESS (#1925): a link made for `/report/next` holds the search the page had when the deck was
+ *  analysed, and a pin set later changes it. This puts the CURRENT search into such a link and leaves the `#deck=` fragment as it was.
+ *  Any other path is returned untouched, so the current report's links stay byte-identical. */
+export function linkWithSearch(link: string, pathname: string, search: string): string {
+  if (pathname !== "/report/next") return link;
+  const at = link.indexOf("#");
+  const base = at < 0 ? link : link.slice(0, at);
+  const q = base.indexOf("?");
+  return `${q < 0 ? base : base.slice(0, q)}${search}${at < 0 ? "" : link.slice(at)}`;
+}

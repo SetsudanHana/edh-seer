@@ -364,6 +364,11 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
       return [wordsOf(document.body)];
     }).then((r) => withNames(r, SAMPLE.report.cards.map((c) => c.name)));
   },
+  // THE PLAN SECTION'S OWN TEXT (#1925), which `SAMPLE` (no axis, no edges) never reaches: a report with an axis and edges, unpinned, then pinned
+  // with a tag it does not know beside (the pinned, inferred-labelled and not-recognised lines), then an empty `plan=` (the no-plan lines).
+  "report-next-ui-plan": () => planUi("/report/next"),
+  "report-next-ui-plan-pinned": () => planUi("/report/next?plan=token,nonsense-tag", /Pinned plan[\s\S]*Not recognised in this deck/),
+  "report-next-ui-plan-empty-pin": () => planUi("/report/next?plan=", /No plan is pinned/),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -375,6 +380,26 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
 };
 function stringsOf(v: unknown): string[] {
   return typeof v === "string" ? [v] : Array.isArray(v) ? v.flatMap(stringsOf) : v && typeof v === "object" ? Object.values(v).flatMap(stringsOf) : [];
+}
+
+/** A deck with an axis and edges, so the Plan section prints every line it has. */
+const PLAN_DECK = {
+  ...SAMPLE,
+  report: {
+    ...SAMPLE.report,
+    axis: [{ tag: "token", weight: 1 }, { tag: "enters:creature", weight: 0.5 }, { tag: "dies:creature", weight: 0.1 }],
+    edges: [{ a: "Krenko, Mob Boss", b: "Impact Tremors", score: 2, reasons: [{ tag: "token", text: "", producer: "", consumer: "" }, { tag: "enters:creature", text: "", producer: "", consumer: "" }] }],
+  },
+} as unknown as typeof SAMPLE;
+async function planUi(at: string, expectText?: RegExp): Promise<Rendered> {
+  const source = { readStateOf: () => "grammar-read" as const };
+  const r = await mounted(<ReportNext data={PLAN_DECK} source={source} input={null} />, at, "/report/next", () => {
+    for (const b of screen.getAllByRole("button", { name: /read|unread/ })) fireEvent.click(b);
+    return [wordsOf(document.body)];
+  });
+  if (expectText) expect(r.text).toMatch(expectText);
+  expect(r.text).toMatch(/The plan/);
+  return withNames(r, SAMPLE.report.cards.map((c) => c.name));
 }
 
 type Counts = Record<string, Record<string, number>>;
@@ -425,7 +450,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 

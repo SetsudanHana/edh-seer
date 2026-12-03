@@ -19,9 +19,12 @@ export const READ_STATES: readonly RecordRead[] = ["grammar-read", "model-read",
 export function deckReadOf(
   report: { cards: readonly { name: string; cardName?: string; isCompanion?: boolean }[]; quantities?: Readonly<Record<string, number>> },
   source: RecordSource,
+  /** Only these physical cards (by name), for a section whose figures rest on a subset of the deck (#1925). Absent: the whole deck. */
+  only?: ReadonlySet<string>,
 ): DeckRead {
   const out: DeckRead = { counts: { "grammar-read": 0, "model-read": 0, unread: 0 }, names: { "grammar-read": [], "model-read": [], unread: [] }, missing: [] };
   for (const card of physicalCardsOf(report)) {
+    if (only && !only.has(card.name)) continue;
     const state = source.readStateOf(normalizeName(card.name));
     if (!state) { out.missing.push(card); continue; }
     out.counts[state] += card.copies;
