@@ -51,6 +51,8 @@
     "./on-plan": "./src/on-plan.ts",
     "./deck-plan": "./src/deck-plan.ts",
     "./three-groups": "./src/three-groups.ts",
+    "./link-groups": "./src/link-groups.ts",
+    "./orbit-data": "./src/orbit-data.ts",
     "./card-commanders": "./src/card-commanders.ts",
     "./commander-roles": "./src/commander-roles.ts",
     "./suggestions": "./src/suggestions.ts",
