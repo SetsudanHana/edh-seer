@@ -23,6 +23,8 @@ secrets.json
 # the EDHREC deck population -- see EDHREC_DECKS in packages/data/src/deck-paths.ts
 packages/cli/decks/edhrec/
 packages/data/.mtgjson-cache/
+# the suggestions falsifier world (suggestions-world.ts), rebuilt on a DERIVE_VERSION or card-count change
+.suggestions-cache/
 
 # scratch output
 packages/tagger/score-debug*.json
