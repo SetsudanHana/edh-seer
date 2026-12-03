@@ -20,6 +20,7 @@
  *         npx tsx packages/instruments/src/deck-read-agreement.ts --static <static-out dir> [--limit N]   (exit 1 on any disagreement)
  *    --limit N   the first N decks only (a smoke run); default all 277 */
 import { parseArgs } from "node:util";
+import { staticVerdict } from "./deck-read-agreement-core.js";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -42,23 +43,28 @@ async function staticMode(dir: string): Promise<never> {
     const path = join(dir, new URL(String(input)).pathname);
     return existsSync(path) ? new Response(readFileSync(path), { headers: { "content-type": "application/json" } }) : new Response("not found", { status: 404 });
   }) as typeof fetch;
-  const lookup = new StaticLookup("http://static.local", fetchImpl);
+  // ONE LOOKUP FOR THE NAME INDEX, A FRESH ONE PER DECK FOR THE CARDS, as `analyzeDeckStatic` does: `readByAlias` keeps the first value seen, so a lookup shared by
+  // 277 decks could fill a key an earlier deck prefetched and hide a miss a reader would meet.
+  const indexLookup = new StaticLookup("http://static.local", fetchImpl);
   // The slug a name's page record is under: the name index's own (a collision-safe one), else the banned list's, else the slug rule.
-  const slugByName = new Map([...(await lookup.bannedNames()), ...(await lookup.nameIndex())].map((e) => [e.name, e.slug] as const));
-  const tokenTags = await lookup.tokenTags();
-  const sources = async (names: string[]) => {
-    await lookup.prefetch(names);
-    return { lookup, tagsLookup: lookup, tokenTags, tokenArt: async () => new Map<string, string>() };
-  };
-  let cards = 0, disagree = 0, noPage = 0, noRead = 0;
+  const slugByName = new Map([...(await indexLookup.bannedNames()), ...(await indexLookup.nameIndex())].map((e) => [e.name, e.slug] as const));
+  const tokenTags = await indexLookup.tokenTags();
+  let cards = 0, disagree = 0, noPage = 0, noRead = 0, withRead = 0;
   const lines: string[] = [];
   for (const [i, deck] of decks.entries()) {
+    const lookup = new StaticLookup("http://static.local", fetchImpl);
+    const sources = async (names: string[]) => {
+      await lookup.prefetch(names);
+      return { lookup, tagsLookup: lookup, tokenTags, tokenArt: async () => new Map<string, string>() };
+    };
     const report = await readDecklist(deck.decklist, deck.commanders, sources);
     for (const { name } of physicalCardsOf(report)) {
-      const entry = lookup.readStateOf(normalizeName(name));
+      const tried = normalizeName(name);
+      const entry = lookup.readStateOf(tried);
+      if (entry !== undefined) withRead++;
       const page = await lookup.cardPage(slugByName.get(name) ?? slugOf(name));
-      if (!page?.read) { noPage++; lines.push(`${deck.id}: ${name}: no page record read to compare (page ${page ? "has no read" : "missing"}, entry ${entry ?? "has no read"})`); continue; }
-      if (entry === undefined) { noRead++; lines.push(`${deck.id}: ${name}: entry has no read (page ${page.read.state})`); continue; }
+      if (entry === undefined) { noRead++; lines.push(`${deck.id}: ${name}: entry has no read under "${tried}" (page ${page?.read?.state ?? "has none"})`); continue; }
+      if (!page?.read) { noPage++; lines.push(`${deck.id}: ${name}: no page record read to compare (page ${page ? "has no read" : "missing"}, entry ${entry})`); continue; }
       cards++;
       if (entry !== page.read.state) { disagree++; lines.push(`${deck.id}: ${name}: entry ${entry}, page ${page.read.state}`); }
     }
@@ -66,9 +72,9 @@ async function staticMode(dir: string): Promise<never> {
   }
   for (const l of lines) console.log(l);
   console.log(`deck-read-agreement --static: ${decks.length} decks, ${cards} cards compared, ${disagree} disagreements, ${noPage} with no page read, ${noRead} entries with no read`);
-  // A falsifier that compared nothing has not passed.
-  if (cards === 0) console.error("nothing was compared: is that directory a built static-out?");
-  process.exit(disagree > 0 || cards === 0 ? 1 : 0);
+  const verdict = staticVerdict({ compared: cards, disagree, noRead, withRead });
+  for (const r of verdict.reasons) console.error(`FAIL: ${r}`);
+  process.exit(verdict.code);
 }
 
 const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
