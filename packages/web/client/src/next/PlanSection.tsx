@@ -1,13 +1,14 @@
 import { useMemo, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { tagName } from "@edh-seer/engine";
-import { deckPlan, pickerTags, pinOf, sortCards, SORT_KEYS, type SortKey } from "@edh-seer/matcher/deck-plan";
+import { deckPlan, pickerTags, sortCards, SORT_KEYS, type SortKey } from "@edh-seer/matcher/deck-plan";
 import { encodePlanPin } from "@edh-seer/matcher/on-plan";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 import { deckReadOf } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
+import { usePlanPin } from "./use-plan-pin.js";
 
 /** THE PLAN SECTION OF THE NEW REPORT (#1925): what the deck is about, and how each card's edges line up with it. Counts only. The
  *  pure numbers are `@edh-seer/matcher/deck-plan`; this is the page. The pin lives in the URL (`?plan=`), beside the `#deck=` hash. */
@@ -23,12 +24,11 @@ export function searchWithPin(search: string, pin: readonly string[] | null): st
 }
 
 export function PlanSection({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
-  const { search } = useLocation();
   const navigate = useNavigate();
   const [sort, setSort] = useState<SortKey>("edges");
   const { report, graph } = data;
 
-  const { pin, unknown, plan } = useMemo(() => pinOf(report, search), [report, search]);
+  const { search, pin, unknown, plan } = usePlanPin(report);
   const inferred = useMemo(() => deckPlan(report, graph, null), [report, graph]);
   const table = useMemo(() => deckPlan(report, graph, plan), [report, graph, plan]);
   const rows = useMemo(() => sortCards(table.cards, sort), [table, sort]);

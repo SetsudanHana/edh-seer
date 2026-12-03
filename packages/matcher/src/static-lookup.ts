@@ -251,6 +251,14 @@ export class StaticLookup implements CardLookup, CardTagsLookup {
     return this.readByName.get(normalized) ?? this.readByAlias.get(normalized);
   }
 
+  /** THE EFFECT KIND OF EACH ABILITY of a fetched card by its normalized name (`tags.abilities[].effect.kind`, what `deckCards` reads through `findByName` and
+   *  `findOne`), without a round trip: both maps are filled by `prefetch`. Undefined: never fetched, or the card has no derived tags (#1927). */
+  effectKindsOf(normalized: string): string[] | undefined {
+    const doc = this.byName.get(normalized) ?? this.byAlias.get(normalized);
+    const tags = doc ? this.byId.get(doc._id) : undefined;
+    return tags ? tags.abilities.map((a) => a.effect.kind) : undefined;
+  }
+
   async findOne(oracleId: string): Promise<CardTags | null> {
     return this.byId.get(oracleId) ?? null;
   }

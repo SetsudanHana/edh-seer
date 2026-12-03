@@ -85,12 +85,12 @@ test("with no deck the page says it needs one and shows the paste box", () => {
 test("a card whose entry has no read state is counted as missing, never guessed", async () => {
   const partial: RecordSource = { readStateOf: (n) => (n === "sol ring" ? undefined : STATES[n]) };
   mount(<ReportNext data={DECK} source={partial} input={null} />);
-  await screen.findByText(/1 card has no read state in this version of the data/);
+  await share().findByText(/1 card has no read state in this version of the data/);
   expect(document.body.textContent).toMatch(/Read:\s*3 grammar-read · 2 model-read · 0 unread/);
 });
 
 test("with every state missing no counts are shown", async () => {
   mount(<ReportNext data={DECK} source={{ readStateOf: () => undefined }} input={null} />);
-  await screen.findByText(/6 cards have no read state in this version of the data/);
+  await share().findByText(/6 cards have no read state in this version of the data/);
   expect(share().queryByRole("button", { name: /unread/ })).toBeNull();
 });

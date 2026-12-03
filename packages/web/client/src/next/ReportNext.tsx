@@ -6,6 +6,7 @@ import { deckReadOf, type DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
 import { PlanSection } from "./PlanSection.js";
+import { ThreeGroups } from "./ThreeGroups.js";
 
 /** THE NEW DECK REPORT, beside the current one (#1923). It reads the deck App already holds and never analyses again. */
 export const READ_GLOSSARY = "How each card in this deck was read: by our grammar, by the model once, or not at all.";
@@ -49,6 +50,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
           : <p className="text-sm text-(--muted)">{lookup ? "Counting the cards." : "The records for this analysis are not available, so the read share is not shown."}</p>}
       />
       <PlanSection data={data} source={lookup} />
+      <ThreeGroups data={data} source={lookup} />
     </div>
   );
 }
