@@ -49,6 +49,7 @@
     "./matrix-oracle": "./src/matrix-oracle.ts",
     "./matrix-store": "./src/matrix-store.ts",
     "./on-plan": "./src/on-plan.ts",
+    "./deck-plan": "./src/deck-plan.ts",
     "./card-commanders": "./src/card-commanders.ts",
     "./commander-roles": "./src/commander-roles.ts",
     "./suggestions": "./src/suggestions.ts",

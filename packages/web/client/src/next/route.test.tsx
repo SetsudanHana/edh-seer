@@ -27,7 +27,7 @@ test("a deck link at /report/next renders the new report, stays on the path and 
   expect(window.location.search).toBe("?plan=x");
   expect(payloadFromHash(window.location.hash)).toBe(payload);
   expect(screen.queryByTestId("recognition-theme")).toBeNull();
-  await waitFor(() => expect(screen.getByRole("button", { name: /model-read/ })).toBeTruthy());
+  await waitFor(() => expect(screen.getAllByRole("button", { name: /model-read/ })[0]).toBeTruthy());
 });
 
 test("with no deck at /report/next the page says it needs one and offers the paste box, then analyses in place", async () => {

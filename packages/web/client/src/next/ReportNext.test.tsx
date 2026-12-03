@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import type { ReadState } from "@edh-seer/tagger/read-state";
 import { SAMPLE } from "../fixtures.js";
 import type { AnalyzeResponse } from "../types.js";
@@ -8,6 +9,11 @@ import { rememberLookup } from "../lib/analysis-lookup.js";
 import { NEEDS_DECK, ReportNext } from "./ReportNext.js";
 
 afterEach(cleanup);
+
+/** The page reads and writes `?plan=`, so it needs a router, as App gives it. */
+const mount = (node: React.ReactElement, at = "/report/next") => render(<MemoryRouter initialEntries={[at]}>{node}</MemoryRouter>);
+/** The read-share section only: the Plan section has its own read share of the same shape. */
+const share = () => within(screen.getByRole("region", { name: "How the deck was read" }));
 
 const row = (name: string, extra: object = {}) => ({ ...SAMPLE.report.cards[0]!, name, isCommander: false, ...extra });
 const DECK: AnalyzeResponse = {
@@ -31,10 +37,10 @@ const STATES: Record<string, ReadState> = {
 const source: RecordSource = { readStateOf: (n) => STATES[n] };
 
 test("the three counts sum to the resolved deck, faces once, and the lists are disjoint", async () => {
-  render(<ReportNext data={DECK} source={source} input={null} />);
-  const grammar = await screen.findByRole("button", { name: /grammar-read/ });
-  const model = screen.getByRole("button", { name: /model-read/ });
-  const unread = screen.getByRole("button", { name: /unread/ });
+  mount(<ReportNext data={DECK} source={source} input={null} />);
+  const grammar = await share().findByRole("button", { name: /grammar-read/ });
+  const model = share().getByRole("button", { name: /model-read/ });
+  const unread = share().getByRole("button", { name: /unread/ });
   const n = (b: HTMLElement) => Number(b.textContent!.split(" ")[0]);
   // Forest x2 (grammar) + Impact Tremors; Krenko + the two-faced card (model); Sol Ring (unread).
   expect([n(grammar), n(model), n(unread)]).toEqual([3, 2, 1]);
@@ -51,40 +57,40 @@ test("the three counts sum to the resolved deck, faces once, and the lists are d
 });
 
 test("the section carries its glossary line and the read share line", async () => {
-  render(<ReportNext data={DECK} source={source} input={null} />);
-  await screen.findByRole("button", { name: /unread/ });
-  expect(screen.getByText(/How each card in this deck was read/)).toBeTruthy();
+  mount(<ReportNext data={DECK} source={source} input={null} />);
+  await share().findByRole("button", { name: /unread/ });
+  expect(share().getByText(/How each card in this deck was read/)).toBeTruthy();
   expect(document.body.textContent).toMatch(/Read:\s*3 grammar-read · 2 model-read · 1 unread/);
 });
 
 test("the lookup the analysis kept is read when no source is passed", async () => {
   const kept: AnalyzeResponse = { ...DECK };
   rememberLookup(kept, source);
-  render(<ReportNext data={kept} input={null} />);
-  await waitFor(() => expect(screen.getByRole("button", { name: /unread/ })).toBeTruthy());
+  mount(<ReportNext data={kept} input={null} />);
+  await waitFor(() => expect(share().getByRole("button", { name: /unread/ })).toBeTruthy());
 });
 
 test("a response with no kept lookup says so and does not guess a count", async () => {
-  render(<ReportNext data={{ ...DECK }} input={null} />);
-  expect(screen.queryByRole("button", { name: /unread/ })).toBeNull();
-  expect(screen.getByText(/not available/)).toBeTruthy();
+  mount(<ReportNext data={{ ...DECK }} input={null} />);
+  expect(share().queryByRole("button", { name: /unread/ })).toBeNull();
+  expect(share().getByText(/not available/)).toBeTruthy();
 });
 
 test("with no deck the page says it needs one and shows the paste box", () => {
-  render(<ReportNext data={null} input={<textarea aria-label="Decklist" />} />);
+  mount(<ReportNext data={null} input={<textarea aria-label="Decklist" />} />);
   expect(screen.getByText(NEEDS_DECK)).toBeTruthy();
   expect(screen.getByLabelText("Decklist")).toBeTruthy();
 });
 
 test("a card whose entry has no read state is counted as missing, never guessed", async () => {
   const partial: RecordSource = { readStateOf: (n) => (n === "sol ring" ? undefined : STATES[n]) };
-  render(<ReportNext data={DECK} source={partial} input={null} />);
+  mount(<ReportNext data={DECK} source={partial} input={null} />);
   await screen.findByText(/1 card has no read state in this version of the data/);
   expect(document.body.textContent).toMatch(/Read:\s*3 grammar-read · 2 model-read · 0 unread/);
 });
 
 test("with every state missing no counts are shown", async () => {
-  render(<ReportNext data={DECK} source={{ readStateOf: () => undefined }} input={null} />);
+  mount(<ReportNext data={DECK} source={{ readStateOf: () => undefined }} input={null} />);
   await screen.findByText(/6 cards have no read state in this version of the data/);
-  expect(screen.queryByRole("button", { name: /unread/ })).toBeNull();
+  expect(share().queryByRole("button", { name: /unread/ })).toBeNull();
 });
