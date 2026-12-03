@@ -18,9 +18,20 @@ export const addTotals = (a: OrbitTotals, b: OrbitTotals): OrbitTotals => ({
 type Read = (name: string) => RecordRead | undefined;
 type Kinds = (name: string) => readonly string[] | undefined;
 
+/** The names that are emblems: the graph holds an `emblem:<name>` node, or a reason flags the end (the fallback). */
+function emblemsOf(report: OrbitReport, graph: OrbitGraph): Set<string> {
+  const names = new Set<string>();
+  for (const n of graph.nodes) if (n.id.startsWith("emblem:")) names.add(n.id.slice("emblem:".length));
+  for (const e of report.edges) for (const r of e.reasons) {
+    if (r.producerIsEmblem && r.producer !== undefined) names.add(r.producer);
+    if (r.consumerIsEmblem && r.consumer !== undefined) names.add(r.consumer);
+  }
+  return names;
+}
+
 /** WHAT THE EDGES SHOULD BE, recomputed from the report alone: per pair (`a\0b`), the edges in `planKey` order, each with its raw tag and its least-read mark. Ids, token
  *  makers and the unread-text test are derived HERE, not taken from `orbit-data.ts`. Also the number of reasons whose end is no node. */
-function expectedEdges(report: OrbitReport, readStateOf: Read): { pairs: Map<string, { key: string; tag: string; mark: OrbitRead }[]>; dropped: number } {
+function expectedEdges(report: OrbitReport, graph: OrbitGraph, readStateOf: Read): { pairs: Map<string, { key: string; tag: string; mark: OrbitRead }[]>; dropped: number } {
   const phys = new Map<string, string>();
   for (const c of report.cards) { phys.set(c.name, c.cardName ?? c.name); phys.set(c.cardName ?? c.name, c.cardName ?? c.name); }
   const deckNames = new Set(phys.values());
@@ -37,7 +48,9 @@ function expectedEdges(report: OrbitReport, readStateOf: Read): { pairs: Map<str
   };
   // Must equal engine-model.ts's `unread` (the reason's effect half was not read); inlined on purpose so this check does not share the module's copy.
   const triggersOnly = (text: string): boolean => /\btriggers$/.test(text.trim());
-  const node = (name: string, token?: boolean, emblem?: boolean) => (emblem ? `emblem:${name}` : token ? `token:${name}` : phys.get(name));
+  // An emblem is one the graph has an `emblem:` node for, or a reason flags; that is decided here, from the graph's ids, not by the module's resolution.
+  const emblemNames = emblemsOf(report, graph);
+  const node = (name: string, token?: boolean, emblem?: boolean) => (emblem || emblemNames.has(name) ? `emblem:${name}` : token ? `token:${name}` : phys.get(name));
   const byKey = new Map<string, { a: string; b: string; key: string; tag: string; mark: OrbitRead }>();
   let dropped = 0;
   for (const e of report.edges) {
@@ -75,7 +88,7 @@ export function checkOrbit(
   const out: string[] = [];
   const at = `${deck} [${label}]`;
   const data = build({ report, graph, readStateOf, effectKindsOf, plan });
-  const want = expectedEdges(report, readStateOf);
+  const want = expectedEdges(report, graph, readStateOf);
   const t: OrbitTotals = { ...NO_TOTALS, pairs: data.pairs.length, groups: data.groups.length, cards: Object.keys(data.cards).length, dropped: data.dropped.reasons };
   const perCard = new Map<string, { e: number; o: number }>();
   for (const p of data.pairs) {
@@ -100,8 +113,18 @@ export function checkOrbit(
   const have = new Set(data.pairs.map((p) => `${p.a}\u0000${p.b}`));
   for (const k of want.pairs.keys()) if (!have.has(k)) out.push(`${at} ${k.replace("\u0000", "|")}: a pair the report gives and the data lacks`);
   if (want.dropped !== data.dropped.reasons) out.push(`${at}: ${data.dropped.reasons} reasons dropped, the report has ${want.dropped} with an end that is no node`);
+  // A name is a token or an emblem, never both; and every token or emblem node is one the graph has.
   const ids = Object.keys(data.cards);
-  if (new Set(ids).size !== ids.length) out.push(`${at}: a node id twice`);
+  const graphIds = new Set(graph.nodes.map((n) => n.id));
+  const kindsByName = new Map<string, Set<string>>();
+  for (const id of ids) {
+    const k = id.startsWith("token:") ? "token" : id.startsWith("emblem:") ? "emblem" : undefined;
+    if (k === undefined) continue;
+    const name = id.slice(id.indexOf(":") + 1);
+    (kindsByName.get(name) ?? kindsByName.set(name, new Set()).get(name)!).add(k);
+    if (!graphIds.has(id)) out.push(`${at} ${id}: a ${k} node the graph does not have`);
+  }
+  for (const [name, k] of kindsByName) if (k.size > 1) out.push(`${at} ${name}: both a token: and an emblem: node`);
   if (t.grammar + t.model + t.unread !== t.edges || t.edges !== data.totals.edges) out.push(`${at}: marks ${t.grammar}+${t.model}+${t.unread}, edges ${t.edges}, totals.edges ${data.totals.edges}`);
   for (const [id, c] of perCard) if (c.o > c.e) out.push(`${at} ${id}: on-plan ${c.o} > edges ${c.e}`);
   if (plan === null ? data.totals.onPlan !== undefined : data.totals.onPlan !== t.onPlan) out.push(`${at}: totals.onPlan ${data.totals.onPlan}, the pairs sum to ${plan === null ? "none" : t.onPlan}`);

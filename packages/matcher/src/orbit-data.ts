@@ -124,6 +124,8 @@ export function orbitData(input: OrbitInput): OrbitData {
   // An emblem is in `tokenNodes` like a token, but its edges name it with `producerIsEmblem` / `consumerIsEmblem`: it is the `emblem:` node, made by its makers, and
   // never also a `token:` node of the same name.
   const emblems = new Set<string>();
+  // The graph is the primary source (`graph-projection` ids an emblem `emblem:<name>`); a reason's flag is the fallback.
+  for (const n of graph.nodes) if (n.id.startsWith("emblem:")) emblems.add(n.id.slice("emblem:".length));
   for (const e of report.edges) for (const r of e.reasons) {
     if (r.producerIsEmblem && r.producer !== undefined) emblems.add(r.producer);
     if (r.consumerIsEmblem && r.consumer !== undefined) emblems.add(r.consumer);

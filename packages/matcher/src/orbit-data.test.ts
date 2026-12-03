@@ -145,6 +145,14 @@ describe("an emblem is made by its planeswalker, as a token by its makers", () =
     expect(Object.keys(d.cards)).toHaveLength(new Set(["Cmdr", "Gram1", "Model1", "Unread1", "Front // Back", "Tax", "Forest", "Comp"]).size + 1);
     expect(d.pairs.find((p) => p.a === "Gram1" && p.b === "emblem:Walker Emblem")!.edges[0]!.read).toBe("model");
   });
+  it("an emblem no reason names is still the emblem: node, from the graph, with the graph's type line", () => {
+    const f = fixture();
+    f.report = { ...f.report, tokenNodes: [{ name: "Walker Emblem", madeBy: ["Model1"] }], edges: [] };
+    f.graph = { nodes: [...f.graph.nodes, { id: "emblem:Walker Emblem", isToken: true, types: ["emblem"], cmc: 0, typeLine: "Emblem — Walker" }] };
+    const d = orbitData({ ...f, readStateOf });
+    expect(d.cards["emblem:Walker Emblem"]).toMatchObject({ typeLine: "Emblem — Walker", isToken: true, read: "model" });
+    expect(d.cards["token:Walker Emblem"]).toBeUndefined();
+  });
   it("with no maker it is unread, and so are its edges", () => {
     const d = withEmblem(readStateOf, null);
     expect(d.cards["emblem:Walker Emblem"]!.read).toBe("unread");

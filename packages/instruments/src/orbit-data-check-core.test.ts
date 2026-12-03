@@ -86,8 +86,21 @@ it("an emblem takes its planeswalker's read state in the module and in the recom
   const r: OrbitReport = { ...report, tokenNodes: [{ name: "B Emblem", madeBy: ["B"] }], edges: [
     { a: "B", b: "B Emblem", reasons: [{ ...reason("B", "B Emblem", "creates:emblem", "B gives you an emblem"), consumerIsToken: true, consumerIsEmblem: true }] },
     { a: "B Emblem", b: "A", reasons: [{ ...reason("B Emblem", "A", "token", "the emblem helps A"), producerIsToken: true, producerIsEmblem: true }] }] };
-  const out = checkOrbit("d", "x", r, graph, null, state, kinds);
+  const out = checkOrbit("d", "x", r, { nodes: [...graph.nodes, { id: "emblem:B Emblem", types: ["emblem"], cmc: 0 }] }, null, state, kinds);
   expect(out.violations).toEqual([]);
   expect(out.data.cards["emblem:B Emblem"]!.read).toBe("model");
   expect(out.totals.model).toBe(2);
+});
+
+it("an emblem no reason names is the emblem: node alone, and a builder that adds a token: twin or a node the graph lacks is caught", () => {
+  const r: OrbitReport = { ...report, tokenNodes: [{ name: "Walker Emblem", madeBy: ["B"] }] };
+  const g: PlanGraph = { nodes: [...graph.nodes, { id: "emblem:Walker Emblem", types: ["emblem"], cmc: 0 }] };
+  expect(checkOrbit("d", "x", r, g, null, state, kinds).violations).toEqual([]);
+  const twin: typeof orbitData = (i) => { const d = orbitData(i); return { ...d, cards: { ...d.cards, "token:Walker Emblem": { ...d.cards["emblem:Walker Emblem"]! } } }; };
+  const bad = checkOrbit("d", "x", r, g, null, state, kinds, twin).violations;
+  expect(bad.some((v) => v.includes("both a token: and an emblem: node"))).toBe(true);
+  expect(bad.some((v) => v.includes("token:Walker Emblem") && v.includes("the graph does not have"))).toBe(true);
+  // the same emblem with no graph node: the module has nothing to name it from, so the node it builds is a token the graph lacks
+  const noGraph = checkOrbit("d", "x", r, graph, null, state, kinds).violations;
+  expect(noGraph.some((v) => v.includes("token:Walker Emblem") && v.includes("the graph does not have"))).toBe(true);
 });
