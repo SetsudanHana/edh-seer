@@ -9,7 +9,8 @@
  *
  *  Slow (the matrix step is ~4 s per commander per core: ~80 minutes on 3 workers, measured 2026-12-02), so the result is cached in one JSON file (`--cache`), valid for one DERIVE_VERSION and one
  *  card count. Delete it after any change to the engine, the corpus or the build. */
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { performance } from "node:perf_hooks";
 import { connect, docToCard, loadConfig, mongoLookup } from "@edh-seer/data";
 import { DERIVED_COLLECTION, DERIVE_VERSION, bannedOracleIds, createTagsLookup, type CardTags } from "@edh-seer/tagger";
@@ -90,8 +91,11 @@ export async function loadWorld(cachePath: string, workers: number): Promise<Wor
     const derivedRows = await store.db.collection<CardTags>(DERIVED_COLLECTION).find({}).toArray();
     const stale = staleRows(derivedRows as { deriveVersion?: number }[], DERIVE_VERSION);
     if (stale.length > 0) throw new Error(`${stale.length} of ${derivedRows.length} cardTagsDerived rows are below DERIVE_VERSION ${DERIVE_VERSION}: run derive-corpus.ts first`);
-    if (existsSync(cachePath)) {
-      const w = JSON.parse(readFileSync(cachePath, "utf8")) as World;
+    // Read without a separate existence check (no check-then-use race); a missing file is a cache miss.
+    let text: string | null = null;
+    try { text = readFileSync(cachePath, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e; }
+    if (text !== null) {
+      const w = JSON.parse(text) as World;
       if (w.derive === DERIVE_VERSION && w.cardCount === cards.length) { log(`cache ${cachePath} is valid (DERIVE_VERSION ${w.derive}, ${w.cardCount} cards)`); return w; }
       log(`cache ${cachePath} is for DERIVE_VERSION ${w.derive}, ${w.cardCount} cards: rebuilding`);
     }
@@ -155,6 +159,7 @@ export async function loadWorld(cachePath: string, workers: number): Promise<Wor
     }
     mx.sort((a, b) => a[0] - b[0]);
     const world: World = { derive: DERIVE_VERSION, cardCount: cards.length, index, kinds, tags: matrix.tags, tagCells: matrix.tagCells, mx, decks, secs: { decks: tDecks, partners: tPartners, matrix: tMatrix } };
+    mkdirSync(dirname(cachePath), { recursive: true });
     writeFileSync(cachePath, JSON.stringify(world));
     log(`cached ${cachePath}`);
     return world;

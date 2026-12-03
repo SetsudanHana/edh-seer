@@ -20,11 +20,10 @@
  *  `readRows`. The plan is `reportPlan(axis, null)` of the deck analysed as the frozen snapshot analyses it. Same-job keys are `groupKey` (same-job.ts), per the job's leaf roles.
  *
  *  Usage: NODE_OPTIONS=--max-old-space-size=12000 npx tsx packages/instruments/src/suggestions-falsifier.ts [--cache <file>] [--workers N] [--set precons|calibration] [--only <deck id substring>] [--show <deck id substring>] [--plants <n|all>]
- *    --cache    the world file (default: <tmp>/edh-seer-suggestions-world.json); built on a miss (~90+ minutes on 3 workers), valid for one DERIVE_VERSION and card count
+ *    --cache    the world file (default: .suggestions-cache/world.json under the repo root, gitignored); built on a miss (~90+ minutes on 3 workers), valid for one DERIVE_VERSION and card count
  *    --plants   how many plants the F3 gate re-infers a plan for: a seeded sample of n (default 300, seed 1919: a sample; `all` is the evidence run) (~2.3 s each, ~2.5 h for both sets on one thread; progress every 100 plants)
  *    --show     print the first 3 job groups of the first deck whose id contains the string, by card name, and exit
  *  Exits 1 on any fail. */
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
@@ -53,7 +52,7 @@ const { values } = parseArgs({
 const plantsArg: number | "all" = values.plants === undefined ? PLANT_SAMPLE : values.plants === "all" ? "all" : Math.max(1, Math.floor(Number(values.plants)));
 if (plantsArg !== "all" && !Number.isFinite(plantsArg)) throw new Error(`--plants wants a number or "all", got ${values.plants}`);
 const t0 = performance.now();
-const world = await loadWorld(values.cache ?? join(tmpdir(), "edh-seer-suggestions-world.json"), values.workers ? Math.max(1, Number(values.workers)) : 3);
+const world = await loadWorld(values.cache ?? join(".suggestions-cache", "world.json"), values.workers ? Math.max(1, Number(values.workers)) : 3);
 const partnerCards = await loadPartnerCards();
 const deckCardOf = new Map<string, DeckCard>();
 for (const d of partnerCards) if (!deckCardOf.has(d.card.name)) deckCardOf.set(d.card.name, d);
