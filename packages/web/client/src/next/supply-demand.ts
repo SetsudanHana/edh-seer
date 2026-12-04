@@ -12,12 +12,16 @@ export interface SupplyDemandRow {
   /** One entry per copy in the deck (a card in two copies is named twice), so a count and its names cannot disagree. */
   producers: string[];
   consumers: string[];
+  /** The game or the card itself supplies it (`ResourceRow.selfSupplied`): no producer count is shown, and it counts as none when sorting. */
+  selfSupplied: boolean;
 }
+/** The producers a row shows and sorts by: none for a self-supplied row. */
+export const shownProducers = (r: Pick<SupplyDemandRow, "producers" | "selfSupplied">): number => (r.selfSupplied ? 0 : r.producers.length);
 
 /** The rows in display order: the more cards on a row (producers plus consumers) first, then by label, then by key: a total order. */
 export function sortRows(rows: readonly SupplyDemandRow[]): SupplyDemandRow[] {
   return [...rows].sort((a, b) =>
-    b.producers.length + b.consumers.length - (a.producers.length + a.consumers.length)
+    shownProducers(b) + b.consumers.length - (shownProducers(a) + a.consumers.length)
     || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0)
     || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }

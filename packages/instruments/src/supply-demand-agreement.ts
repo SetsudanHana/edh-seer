@@ -30,7 +30,7 @@ const decks = [...calibrationDecks(), ...preconDecks(precons)].slice(0, Number.i
 
 const store = await connect(loadConfig());
 const disagreements: string[] = [];
-let keys = 0, shown: number[] = [], millis: number[] = [], soleMillis: number[] = [];
+let keys = 0, self = 0, selfShown = 0, shown: number[] = [], millis: number[] = [], soleMillis: number[] = [];
 try {
   const lookup = mongoLookup(store), tagsLookup = createTagsLookup(store.db), tokenTags = await loadTokenTags(store.db);
   const sources = async () => ({ lookup, tagsLookup, tokenTags, tokenArt: async () => new Map<string, string>() });
@@ -49,6 +49,8 @@ try {
     const demand = report.deckMath?.demand ?? [];
     const r = checkSupplyDemand(deck.id, demand, listed);
     keys += r.keys;
+    self += r.selfSupplied;
+    selfShown += listed.filter((x) => x.consumers.length > 0 && x.selfSupplied).length;
     disagreements.push(...r.disagreements);
     shown.push(demandedRows(listed).length);
     if ((i + 1) % 20 === 0) console.error(`${i + 1}/${decks.length} decks`);
@@ -60,7 +62,7 @@ for (const d of disagreements) console.log(d);
 millis.sort((a, b) => a - b);
 soleMillis.sort((a, b) => a - b);
 shown.sort((a, b) => a - b);
-console.log(`supply-demand-agreement: ${decks.length} decks, ${keys} deckMath.demand keys compared, ${disagreements.length} disagreements; keys listed per deck (only keys a card asks for): median ${shown[Math.floor(shown.length / 2)]}, max ${shown[shown.length - 1]}, ${shown.filter((n) => n > 12).length} decks over the 12-row fold; census time median ${millis[Math.floor(millis.length / 2)]?.toFixed(1)} ms, max ${millis[millis.length - 1]?.toFixed(1)} ms; edges-only-this-card-gives median ${soleMillis[Math.floor(soleMillis.length / 2)]?.toFixed(1)} ms, max ${soleMillis[soleMillis.length - 1]?.toFixed(1)} ms`);
+console.log(`supply-demand-agreement: ${decks.length} decks, ${keys} deckMath.demand keys compared, ${disagreements.length} disagreements (producer count, consumer count, self-supplied flag = available null); ${self} of the deckMath keys self-supplied, ${selfShown} of all listed keys; keys listed per deck (only keys a card asks for): median ${shown[Math.floor(shown.length / 2)]}, max ${shown[shown.length - 1]}, ${shown.filter((n) => n > 12).length} decks over the 12-row fold; census time median ${millis[Math.floor(millis.length / 2)]?.toFixed(1)} ms, max ${millis[millis.length - 1]?.toFixed(1)} ms; edges-only-this-card-gives median ${soleMillis[Math.floor(soleMillis.length / 2)]?.toFixed(1)} ms, max ${soleMillis[soleMillis.length - 1]?.toFixed(1)} ms`);
 const verdict = supplyAgreementVerdict({ decks: decks.length, keys, disagreements });
 for (const reason of verdict.reasons) console.error(`FAIL: ${reason}`);
 process.exit(verdict.code);

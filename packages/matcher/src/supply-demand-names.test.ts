@@ -80,3 +80,17 @@ test("demandedRows keeps only the keys some card asks for, with their counts unc
   expect(kept.every((r) => r.consumers.length > 0)).toBe(true);
   expect(kept).toEqual(all.filter((r) => r.consumers.length > 0));
 });
+
+const selfEtb = (name: string) => dc(name, [{ kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "creature", self: true } }, effect: { kind: "lifegain" } } as never]);
+
+test("a trigger on the card's own entry is self-supplied: the row carries the flag deckMath's refusal carries, for every key deckMath lists", () => {
+  const deck = [outlet("Commander"), selfEtb("Self A"), selfEtb("Self B"), payoff("Payoff"), ...Array.from({ length: 9 }, (_, i) => filler(i))];
+  expect(deck).toHaveLength(13);
+  const demand = analyzeDeckStructured(deck, ["Commander"], H).deckMath!.demand;
+  const enters = demand.find((d) => d.key === "enters:type:creature")!;
+  expect(enters).toMatchObject({ consumers: 2, suppliers: 0, available: null });
+  const rows = resourceRows(resolveCensusDeck(deck, COMMANDERS, H, undefined), H);
+  for (const d of demand) expect(rows.find((r) => r.key === d.key)!.selfSupplied, d.key).toBe(d.available === null);
+  expect(rows.find((r) => r.key === "enters:type:creature")!.selfSupplied).toBe(true);
+  expect(rows.find((r) => r.key === "dies:type:creature")!.selfSupplied).toBe(false);
+});

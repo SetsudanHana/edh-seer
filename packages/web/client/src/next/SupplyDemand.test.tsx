@@ -5,7 +5,7 @@ import { SD_DECK, SD_SOURCE } from "./supply-demand-fixture.js";
 import { SAMPLE } from "../fixtures.js";
 
 afterEach(cleanup);
-const rows = () => within(screen.getByRole("region", { name: "Supply and demand" })).queryAllByRole("listitem").filter((li) => /producer/.test(li.textContent ?? ""));
+const rows = () => within(screen.getByRole("region", { name: "Supply and demand" })).queryAllByRole("listitem").filter((li) => li.hasAttribute("title"));
 
 test("one row per key, as 'label: P producers · C consumers', the busiest first, with the glossary and read share", async () => {
   render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
@@ -13,7 +13,7 @@ test("one row per key, as 'label: P producers · C consumers', the busiest first
   expect(screen.getByText(SUPPLY_GLOSSARY)).toBeTruthy();
   const dies = rows().find((li) => /^a creature dying:/.test(li.textContent!))!;
   expect(dies.textContent).toBe("a creature dying: 2 producers · 3 consumers");
-  const sizes = rows().map((li) => { const m = /(\d+) producers? · (\d+) consumers?/.exec(li.textContent!)!; return Number(m[1]) + Number(m[2]); });
+  const sizes = rows().map((li) => { const p = /(\d+) producers?/.exec(li.textContent!), c = /(\d+) consumers?/.exec(li.textContent!)!; return Number(p?.[1] ?? 0) + Number(c[1]); });
   expect(sizes).toEqual([...sizes].sort((a, b) => b - a));
   expect(document.body.textContent).toMatch(/Read: \d+ grammar-read · \d+ model-read · \d+ unread/);
 });
@@ -72,4 +72,16 @@ test("the first twelve rows show, a 44 px button reveals the rest, and fewer row
 test("a line says the rows are resources at least one card in the deck asks for", async () => {
   render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
   expect(await screen.findByText(/at least one card in the deck asks for/)).toBeTruthy();
+});
+
+test("a row the game or the card itself supplies shows no producer count and no producer button, and its consumers still open", async () => {
+  render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
+  await waitFor(() => expect(rows().length).toBeGreaterThan(3));
+  const own = screen.getAllByTitle("enters:type:artifact")[0]!;
+  expect(own.textContent).toMatch(/: supplied by the game or the card itself · 2 consumers$/);
+  expect(own.textContent).not.toMatch(/producer/);
+  const buttons = within(own).getAllByRole("button");
+  expect(buttons).toHaveLength(1);
+  fireEvent.click(buttons[0]!);
+  expect(within(own).getAllByRole("listitem").map((l) => l.textContent).sort()).toEqual(["Own Entry A", "Own Entry B"]);
 });

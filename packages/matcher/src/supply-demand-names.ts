@@ -13,6 +13,7 @@ import { docToCard, type CardDoc } from "@edh-seer/data/docs";
 import type { GameState } from "@edh-seer/engine";
 import type { CardTags } from "@edh-seer/tagger";
 import { commanderIdentity } from "./answer-pool.js";
+import { PHASE_VERBS } from "./availability.js";
 import { buildCensus, type CensusRow } from "./census.js";
 import { deckSubtypeCounts, resolveChosenTypes } from "./chosen-type.js";
 import { commanderSubtypes, markCommander, resolveSharedTypes } from "./commander.js";
@@ -47,6 +48,9 @@ export interface ResourceRow {
   /** One entry per physical copy in the deck, in deck order: a card in two copies is named twice, so the count is the census's own. */
   producers: string[];
   consumers: string[];
+  /** The game or the card itself supplies this key, so there is no card to count as a producer: a self trigger, a phase, unnarrowed combat, a consumer-only verb,
+   *  another player's routine action. Computed as `deckAvailability` computes the refusal (`available: null`); its `producers` is then the census's own and is not a count to show. */
+  selfSupplied: boolean;
 }
 
 /** One row per census key with a consumer or a producer, from the resolved deck (`resolveCensusDeck`).
@@ -61,10 +65,12 @@ export function resourceRows(resolved: readonly DeckCard[], hierarchy: Hierarchy
   const names = (idx: readonly number[] | undefined): string[] => (idx ?? []).map((i) => withTags[i]!.card.name);
   const rows = new Map<string, ResourceRow>();
   const consumerKeys = new Set(census.consumers.map((r) => r.key));
-  for (const r of census.consumers) rows.set(r.key, { key: r.key, producers: names(r.counterpartIndices), consumers: names(r.cardIndices) });
+  for (const r of census.consumers) {
+    rows.set(r.key, { key: r.key, producers: names(r.counterpartIndices), consumers: names(r.cardIndices), selfSupplied: r.selfSupplied || PHASE_VERBS.has(r.key.split(":")[0]!) });
+  }
   for (const r of census.producers as CensusRow[]) {
     if (consumerKeys.has(r.key)) continue;
-    rows.set(r.key, { key: r.key, producers: names(r.cardIndices), consumers: names(r.counterpartIndices) });
+    rows.set(r.key, { key: r.key, producers: names(r.cardIndices), consumers: names(r.counterpartIndices), selfSupplied: false });
   }
   return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }

@@ -1,18 +1,22 @@
 /** THE PURE HALF OF `supply-demand-agreement.ts` (#1939): do the producer and consumer names the new report lists agree with the counts in `report.deckMath.demand`? */
-export interface DemandRow { key: string; suppliers: number; consumers: number }
+export interface DemandRow { key: string; suppliers: number; consumers: number; available: number | null }
 export interface ListedRow { key: string; producers: readonly string[]; consumers: readonly string[] }
 
-/** One line per key `deckMath.demand` lists whose row is missing or whose producer or consumer count differs. Keys only the new report lists are not compared. */
-export function checkSupplyDemand(deckId: string, demand: readonly DemandRow[], rows: readonly ListedRow[]): { keys: number; disagreements: string[] } {
+/** One line per key `deckMath.demand` lists whose row is missing or whose producer or consumer count differs. Keys only the new report lists are not compared. `selfSupplied` counts the listed keys flagged self-supplied. */
+export function checkSupplyDemand(deckId: string, demand: readonly DemandRow[], rows: readonly ListedRow[]): { keys: number; selfSupplied: number; disagreements: string[] } {
   const byKey = new Map(rows.map((r) => [r.key, r]));
   const disagreements: string[] = [];
+  let selfSupplied = 0;
   for (const d of demand) {
     const r = byKey.get(d.key);
     if (!r) { disagreements.push(`${deckId}: ${d.key}: no row for a key deckMath.demand lists`); continue; }
     if (r.producers.length !== d.suppliers) disagreements.push(`${deckId}: ${d.key}: producers ${r.producers.length} vs deckMath suppliers ${d.suppliers}`);
+    // `available: null` is `deckAvailability`'s refusal for a key the game or the card itself supplies; the row's flag must be that same fact.
+    if (r.selfSupplied !== (d.available === null)) disagreements.push(`${deckId}: ${d.key}: selfSupplied ${r.selfSupplied} vs deckMath available ${d.available}`);
+    if (r.selfSupplied) selfSupplied++;
     if (r.consumers.length !== d.consumers) disagreements.push(`${deckId}: ${d.key}: consumers ${r.consumers.length} vs deckMath consumers ${d.consumers}`);
   }
-  return { keys: demand.length, disagreements };
+  return { keys: demand.length, selfSupplied, disagreements };
 }
 
 /** Exit 1 on any disagreement, and on a run that checked no deck or no key (a run that checked nothing proves nothing). */

@@ -25,6 +25,11 @@ test("only keys some card asks for are listed, and there can be more than deckMa
 });
 
 test("sorted by producers plus consumers, then by label", () => {
-  const row = (label: string, p: number, c: number): SupplyDemandRow => ({ key: label, label, producers: Array(p).fill("x"), consumers: Array(c).fill("y") });
+  const row = (label: string, p: number, c: number, selfSupplied = false): SupplyDemandRow => ({ key: label, label, producers: Array(p).fill("x"), consumers: Array(c).fill("y"), selfSupplied });
   expect(sortRows([row("b", 1, 1), row("c", 3, 0), row("a", 1, 1), row("d", 0, 5)]).map((r) => r.label)).toEqual(["d", "c", "a", "b"]);
+});
+
+test("a self-supplied row counts no producers when it is sorted, whatever the census holds", () => {
+  const row = (label: string, p: number, c: number, selfSupplied: boolean): SupplyDemandRow => ({ key: label, label, producers: Array(p).fill("x"), consumers: Array(c).fill("y"), selfSupplied });
+  expect(sortRows([row("big self", 16, 1, true), row("two", 1, 1, false)]).map((r) => r.label)).toEqual(["two", "big self"]);
 });

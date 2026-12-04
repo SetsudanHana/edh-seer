@@ -20,11 +20,12 @@ const payoff = (name: string) => dc(name, [{ kind: "triggered", trigger: { verbs
 const outlet = (name: string) => dc(name, [{ kind: "activated", effect: { kind: "sacrifice", subject: me }, emits: [{ verb: "dies", subject: me }] }]);
 const watcher = (name: string) => dc(name, [{ kind: "triggered", trigger: { verbs: ["enters"], subject: { ...me, token: true } }, effect: { kind: "lifegain" } }]);
 const listener = (name: string, verb: string) => dc(name, [{ kind: "triggered", trigger: { verbs: [verb as never], subject: me }, effect: { kind: "lifegain" } }]);
+const selfEtb = (name: string) => dc(name, [{ kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "artifact", self: true } }, effect: { kind: "lifegain" } } as never]);
 const maker = (name: string) => dc(name, [{ kind: "activated", effect: { kind: "token-generation", subject: { ...me, token: true } }, emits: [{ verb: "enters", subject: { ...me, token: true } }] }]);
 
 export const SD_COMMANDER = "Skull Marshal";
 export const SD_CARDS: DeckCard[] = [
-  outlet(SD_COMMANDER), payoff("Grave Pilferer"), payoff("Grave Pilferer"), payoff("Bone Reader"), outlet("Pit Altar"), maker("Bone Maker"), watcher("Token Watcher"), listener("Raid Singer", "attacks"), listener("Card Hoarder", "draw"), listener("Spell Chanter", "cast"),
+  outlet(SD_COMMANDER), payoff("Grave Pilferer"), payoff("Grave Pilferer"), payoff("Bone Reader"), outlet("Pit Altar"), maker("Bone Maker"), watcher("Token Watcher"), selfEtb("Own Entry A"), selfEtb("Own Entry B"), listener("Raid Singer", "attacks"), listener("Card Hoarder", "draw"), listener("Spell Chanter", "cast"),
   ...Array.from({ length: 9 }, (_, i) => dc(`Plain Bear ${i}`, [])),
 ];
 const report = analyzeDeckStructured(SD_CARDS, [SD_COMMANDER], H);

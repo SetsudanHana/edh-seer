@@ -62,12 +62,16 @@ export function SupplyDemand({ data, source, fold = FOLD_ROWS }: { data: Analyze
         : <ul className="flex flex-col gap-1 text-sm">
           {(all ? done.rows : done.rows.slice(0, fold)).map((r) => {
             const p = `${r.key}\u0000p`, c = `${r.key}\u0000c`;
-            const names = open === p ? namesOf(r.producers) : open === c ? namesOf(r.consumers) : null;
+            const names = open === p && !r.selfSupplied ? namesOf(r.producers) : open === c ? namesOf(r.consumers) : null;
             return (
               <li key={r.key} className="flex flex-wrap items-center" title={r.key}>
                 <span>{r.label}: </span>
-                <button type="button" className={`${TAP} font-mono`} aria-expanded={open === p} aria-controls={`supply-${r.key}`} onClick={() => toggle(p)}>{noun(r.producers.length, "producer", "producers")}</button>
-                <span>{" · "}</span>
+                {r.selfSupplied
+                  ? <><span>supplied by the game or the card itself</span><span>{" · "}</span></>
+                  : <>
+                    <button type="button" className={`${TAP} font-mono`} aria-expanded={open === p} aria-controls={`supply-${r.key}`} onClick={() => toggle(p)}>{noun(r.producers.length, "producer", "producers")}</button>
+                    <span>{" · "}</span>
+                  </>}
                 <button type="button" className={`${TAP} font-mono`} aria-expanded={open === c} aria-controls={`supply-${r.key}`} onClick={() => toggle(c)}>{noun(r.consumers.length, "consumer", "consumers")}</button>
                 {names && (
                   <ul id={`supply-${r.key}`} className="basis-full flex flex-col pl-4">
