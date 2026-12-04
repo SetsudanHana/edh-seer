@@ -14,6 +14,7 @@ import type { CardPageData } from "./lib/partners.js";
 import { ReportNext } from "./next/ReportNext.js";
 import { GROUPS_DECK, GROUPS_SOURCE, MAP_DECK } from "./next/three-groups-fixture.js";
 import { SD_DECK, SD_SOURCE } from "./next/supply-demand-fixture.js";
+import { SIM_DECK, SIM_SOURCE } from "./next/similar-in-deck-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -416,6 +417,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-deck-map-empty-pin": () => deckMapUi("/report/next?plan="),
   // SUPPLY AND DEMAND (#1939): a deck the analysis really ran on, every row's producer and consumer list opened, and the Plan table's lists of the edges only a card gives.
   "report-next-ui-supply-demand": () => supplyUi("/report/next"),
+  // SIMILAR IN THIS DECK (#1941): a deck the analysis really ran on, every row opened, so every tier heading and chip a hit can carry is counted.
+  "report-next-ui-similar-in-deck": () => similarUi("/report/next"),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -466,6 +469,19 @@ async function supplyUi(at: string): Promise<Rendered> {
   expect(flat).toContain("a creature dying : 2 producers · 3 consumers");
   expect(r.text).toMatch(/Bone Maker\s+\(/);
   return withNames(r, SD_DECK.report.cards.map((c) => c.name));
+}
+async function similarUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={SIM_DECK} source={SIM_SOURCE} input={null} />, at, "/report/next", () => {
+    const region = screen.getByRole("region", { name: "Similar in this deck" });
+    for (const b of region.querySelectorAll("button")) if (/Show all/.test(b.textContent ?? "")) fireEvent.click(b);
+    // Each row opened in turn, and read with its list open.
+    const words: string[] = [];
+    for (const b of region.querySelectorAll("button[aria-controls^='similar-']:not([aria-controls^='similar-read'])")) { fireEvent.click(b); words.push(wordsOf(region)); }
+    return words;
+  });
+  expect(r.text).toMatch(/Similar in this deck/);
+  expect(r.text).toMatch(/Same result, different trigger|Close variants|Same result by damage or life loss/);
+  return withNames(r, SIM_DECK.report.cards.map((c) => c.name));
 }
 async function groupsUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
@@ -577,7 +593,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-similar-in-deck", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 
