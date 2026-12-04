@@ -6,7 +6,7 @@ const meta = { slug: "test-deck-test-set", name: "Test Deck", setCode: "TST", se
 
 test("a precon page: the commander's links, the theme and the list without the commander", () => {
   const { report, graph } = engineDeck();
-  const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: ["B"] } as never);
+  const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: ["B"] } as never, { readStateOf: () => "grammar-read" });
   expect(page.commanderLinks).toBeGreaterThan(0);
   expect(page.identity).toEqual(["B"]);
   const listed = page.decklist.flatMap((g) => g.cards.map((c) => c.name));
@@ -18,8 +18,8 @@ test("a precon page: the commander's links, the theme and the list without the c
 
 test("the page carries no verdict fields: no swaps, scores, bracket, gaps or packages", () => {
   const { report, graph } = engineDeck();
-  const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: [] } as never);
-  expect(Object.keys(page).sort()).toEqual(["commanderLinks", "commanders", "decklist", "identity", "name", "releaseDate", "setCode", "setName", "slug", "theme"]);
+  const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: [] } as never, { readStateOf: () => "grammar-read" });
+  expect(Object.keys(page).sort()).toEqual(["commanderLinks", "commanders", "decklist", "identity", "name", "orbit", "releaseDate", "setCode", "setName", "slug", "theme"]);
 });
 
 // THE MAP'S DATA (#1937): built here, once, by the adapter the report uses, with the plan the report infers when nothing is pinned.
@@ -50,8 +50,6 @@ test("the page line's count is the map's partner total for the commander", () =>
   expect(page.commanderLinks).toBeGreaterThan(0);
 });
 
-test("with no lookup the page has no map data, and the count falls back to the graph's", () => {
-  const page = preconPage(meta, fixtureData());
-  expect(page.orbit).toBeUndefined();
-  expect(page.commanderLinks).toBeGreaterThan(0);
+test("a commander that is not a card of the map's data throws, not a page that says 0", () => {
+  expect(() => preconPage({ ...meta, commanders: ["Nobody"] }, fixtureData(), source)).toThrow(/Nobody is not a card of the map's data|Nobody/);
 });

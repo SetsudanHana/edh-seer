@@ -103,8 +103,6 @@ let failed = 0;
 /** Pages written WITHOUT a suggestion block (#1921 review): `preconSuggestions` answers null for a commander outside the name index, a `deckOf` refusal, an artifact
  *  with no or a mismatched `suggest-facts.json`, or no matrix; zero groups also leaves the field off. Said per line and counted at the end, never silent. */
 let noBlock = 0;
-/** Pages written WITHOUT the map's data (#1937): the analysis left no lookup to read each card's state from. Said per line and counted at the end. */
-let noMap = 0;
 for (const p of precons) {
   // THE SET IN THE SLUG: a deck name is reprinted across products ("Draconic Domination").
   let slug = slugOf(`${p.name} ${p.setName}`);
@@ -112,9 +110,10 @@ for (const p of precons) {
   taken.add(slug);
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
-    // THE MAP'S DATA (#1937) comes from the lookup this analysis used. With none, the page is written without a map and the line says so.
-    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data, lookupOf(data));
-    if (!page.orbit) noMap++;
+    // THE MAP'S DATA (#1937) comes from the lookup this analysis used. With none there is no page: this precon fails, and nothing is promoted.
+    const used = lookupOf(data);
+    if (!used) throw new Error(`${p.name}: the analysis left no lookup, so the map's data cannot be built`);
+    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data, used);
     // THE SUGGESTION BLOCK (#1921): `suggestAll` over the static matrix, by name, with the plan of THIS analysis (`report.axis`). Absent on an artifact without `suggest-facts.json`.
     const suggestions = await preconSuggestions(lookup, data, p.commanders);
     if (suggestions && suggestions.length > 0) page.suggestions = suggestions;
@@ -131,14 +130,13 @@ for (const p of precons) {
     index.push({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders, identity: page.identity, theme: page.theme });
     // A NAME THAT DID NOT RESOLVE IS A CARD THE PAGE SILENTLY LACKS (a meld card listed with its
     // back did, 2026-09-27): said on every line, so the log shows it.
-    console.log(`${slug}: ${page.decklist.reduce((n, g) => n + g.cards.length, 0)} cards${page.suggestions ? "" : " | no suggestions"}${page.orbit ? "" : " | NO MAP DATA (no lookup)"}${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
+    console.log(`${slug}: ${page.decklist.reduce((n, g) => n + g.cards.length, 0)} cards${page.suggestions ? "" : " | no suggestions"}${data.missing.length ? ` | UNRESOLVED ${data.missing.join("; ")}` : ""}`);
   } catch (err) {
     failed++;
     console.warn(`${slug}: failed`, err);
   }
 }
 writeFileSync(join(outDir, "index.json"), JSON.stringify(index));
-console.log(`map data: ${index.length - noMap} of ${index.length} pages${noMap ? `, ${noMap} without it (see "| NO MAP DATA" above)` : ""}`);
 console.log(`suggestion blocks: ${index.length - noBlock} of ${index.length} pages${noBlock ? `, ${noBlock} without one (see "| no suggestions" above)` : ""}`);
 if (explicitOut) {
   if (!onlyIdx && !failed) writeFileSync(stampPath, JSON.stringify({ stamp }));

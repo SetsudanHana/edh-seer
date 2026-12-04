@@ -1,9 +1,7 @@
 import type { AnalyzeResponse, DeckReport } from "../types.js";
 import { primaryType } from "./deck-shape.js";
-import { buildEngineModel } from "./engine-model.js";
 import type { PreconSuggestionGroup } from "./precon-suggestions.js";
 import { mainTheme } from "./main-theme.js";
-import { buildOrbit } from "./orbit-model.js";
 import { unpinnedOrbitData } from "./deck-orbit-data.js";
 import { orbitMapModel } from "../next/orbit-map-model.js";
 import type { RecordSource } from "./analysis-lookup.js";
@@ -58,21 +56,16 @@ export function commanderIdOf(orbit: DeckOrbitData, commanders: readonly string[
   return undefined;
 }
 
-/** The page, from the precon's report. `source` is the lookup that analysis used (`lookupOf(data)`): with it the page carries the map's data. */
+/** The page, from the precon's report. `source` is the lookup that analysis used (`lookupOf(data)`), which the map's data needs: a page is never written without it. Throws when the commander is not a card of the map's data, rather than say "works with 0". */
 export function preconPage(meta: Pick<PreconPage, "slug" | "name" | "setCode" | "setName" | "releaseDate" | "commanders">,
-  data: AnalyzeResponse, source: RecordSource | null = null): PreconPage {
+  data: AnalyzeResponse, source: RecordSource): PreconPage {
   const report: DeckReport = data.report;
   const graph = data.graph;
-  const model = graph ? buildEngineModel(report, graph) : null;
-  // BY THE WHOLE NAME OR ITS FRONT FACE: MTGJSON names a meld card with its partner
-  // ("Gisela, the Broken Blade // Brisela, Voice of Nightmares"), the deck by the card it prints.
-  const wanted = new Set(meta.commanders.flatMap((c) => [c, c.split(" // ")[0]!]));
-  const commanderId = graph?.nodes.find((n) => !n.face && !n.isToken && (wanted.has(n.cardName ?? n.label) || wanted.has(n.label)))?.id;
-  const orbit = model && commanderId ? buildOrbit(model, commanderId) : null;
-  const mapData = source ? unpinnedOrbitData(data, source) : undefined;
-  const mapId = mapData ? commanderIdOf(mapData, meta.commanders) : undefined;
-  // THE LINE AND THE MAP CANNOT DISAGREE: with the map's data, the count is the one the map prints for its commander. CEILING: without it (no lookup) the count is the old graph's, which a page with no map can still say.
-  const commanderLinks = mapData && mapId !== undefined ? (orbitMapModel(mapData, mapId)?.total ?? 0) : orbit ? orbit.direct : 0;
+  const mapData = unpinnedOrbitData(data, source);
+  const mapId = commanderIdOf(mapData, meta.commanders);
+  if (mapId === undefined) throw new Error(`${meta.name}: the commander ${meta.commanders.join(" and ")} is not a card of the map's data`);
+  // THE LINE AND THE MAP CANNOT DISAGREE: the count is the one the map prints for its commander.
+  const commanderLinks = orbitMapModel(mapData, mapId)!.total;
   const theme = mainTheme(report);
   const nodes = new Map((graph?.nodes ?? []).filter((n) => !n.face && !n.isToken).map((n) => [n.cardName ?? n.label, n]));
   const byGroup = new Map<string, { name: string; count: number }[]>();
@@ -90,7 +83,7 @@ export function preconPage(meta: Pick<PreconPage, "slug" | "name" | "setCode" | 
     identity: data.commanderColorIdentity ?? [],
     theme: theme?.name ?? null,
     commanderLinks,
-    ...(mapData ? { orbit: mapData } : {}),
+    orbit: mapData,
     decklist: GROUP_ORDER.filter((g) => byGroup.has(g)).map((g) => ({ group: g, cards: byGroup.get(g)!.sort((a, b) => a.name.localeCompare(b.name)) })),
   };
 }
