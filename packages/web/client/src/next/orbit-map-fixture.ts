@@ -1,3 +1,4 @@
+import type { ThreeGroups } from "@edh-seer/matcher/three-groups";
 import type { OrbitData, OrbitEdge, OrbitPair, OrbitRead } from "@edh-seer/matcher/orbit-data";
 
 /** A HAND-BUILT `OrbitData` FOR THE MAP TESTS (#1931): a commander with 18 partners over two groups and "other", edge counts 1 to 3, all three read marks. */
@@ -26,13 +27,32 @@ export function mapFixture(withPlan = true): OrbitData {
     const group = i % 3 === 0 ? "dies" : i % 3 === 1 ? "token" : "other";
     pairs.push(pair("Cmdr", id, group, Array.from({ length: 1 + (i % 3) }, (_, k) => edge("Cmdr", id, `t${k}`, "grammar", plan(k === 0)))));
   }
+  // Three cards with no edge at all, one in each of the three groups, and none within two steps of the commander.
+  cards["Tax0"] = card("Tax0");
+  cards["Unread0"] = card("Unread0", { read: "unread" });
+  cards["Read0"] = card("Read0");
   const edges = pairs.reduce((n, p) => n + p.edges.length, 0);
   const onPlan = pairs.reduce((n, p) => n + p.edges.filter((e) => e.onPlan === true).length, 0);
   return {
     cards, pairs,
     groups: [{ key: "token", name: "Tokens", hue: "#3a7bd5", helper: false }, { key: "dies", name: "Dies", hue: "#c0703a", helper: false }],
     totals: { edges, ...(withPlan ? { onPlan } : {}) },
-    threeGroup: undefined as never, readShare: { grammar: [], model: [], unread: [] },
+    threeGroup: threeGroupOf(cards, pairs, withPlan), readShare: { grammar: [], model: [], unread: [] },
     capabilities: { walk: "in-place", plan: withPlan, deck: true, repeat: true }, dropped: { reasons: 0, examples: [] },
+  };
+}
+
+/** The partition `threeGroups` would make for this fixture: Tax0 is role by design (tax), Unread0 and Unr are unread, the rest are read cards. */
+function threeGroupOf(cards: OrbitData["cards"], pairs: OrbitPair[], hasPlan: boolean): ThreeGroups {
+  const edgesOf = (id: string) => pairs.filter((p) => p.a === id || p.b === id).reduce((n, p) => n + p.edges.length, 0);
+  const all = Object.keys(cards).map((name) => ({ name, copies: 1, edges: edgesOf(name), onPlan: hasPlan ? 0 : null }));
+  const unread = all.filter((c) => cards[c.name]!.read === "unread");
+  const role = all.filter((c) => c.name === "Tax0");
+  const read = all.filter((c) => !unread.includes(c) && !role.includes(c));
+  return {
+    total: all.length, hasPlan, all,
+    unread: { count: unread.length, cards: unread, noState: 0, noStateCards: [], noKinds: 0, noKindsCards: [] },
+    role: { count: role.length, cards: role, roles: [{ role: "tax", count: role.length, cards: role }] },
+    read: { count: read.length, cards: read, bins: [] },
   };
 }

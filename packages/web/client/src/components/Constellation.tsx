@@ -153,6 +153,10 @@ class Sky {
   press = { timer: 0, x: 0, y: 0, fired: false };
   added: (id: string) => boolean = () => false;
   look: PartnerLook = {};
+  /** Told, once the map has settled, which partners are on it (a phone's map leaves off a card no name fits beside). Absent: never asked. */
+  onDrawn: ((ids: string[]) => void) | null = null;
+  around = new Set<string>();
+  drawnKey = "";
   /** The on-plan highlight: off-plan lines dim and on-plan lines wear a casing. Only meaningful with `look.onPlanOf`. */
   planOn = false;
   /** A tap on the map's empty space: the view clears its selection (owner, 2026-09-27). */
@@ -299,6 +303,7 @@ class Sky {
     for (const { p } of partners.filter((x) => !x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here));
     for (const { p } of partners.filter((x) => x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here, G.inner));
     const seen = new Set(visited), around = new Set(partners.map(({ p }) => p.card.id));
+    this.around = around; this.drawnKey = "";
     const minor = new Set(partners.filter((x) => x.minor).map(({ p }) => p.card.id));
     let fresh = 0;
     for (const [id, pos] of this.place) {
@@ -492,6 +497,19 @@ class Sky {
       make("polyline", { points, fill: "none", stroke: GOLD, "stroke-width": 7, opacity: 0.2, "stroke-linejoin": "round", filter: "url(#constellation-soft)" }, this.layers.route);
       make("polyline", { points, fill: "none", stroke: GOLD, "stroke-width": 2.2, "stroke-dasharray": "2 7", "stroke-linecap": "round", opacity: 0.9, "data-testid": "constellation-route" }, this.layers.route);
     }
+    this.reportDrawn();
+  }
+
+  /** The partners on the map, once nothing is still moving; called only when the set changes. */
+  reportDrawn() {
+    if (!this.onDrawn) return;
+    const mine = [...this.around].filter((id) => id !== this.focus).map((id) => this.nodes.get(id));
+    if (mine.some((n) => !n || n.tw)) return;
+    const ids = mine.filter((n): n is Node => !!n && !n.hidden && n.o > 0.3).map((n) => n.id).sort();
+    const key = ids.join("\u0001");
+    if (key === this.drawnKey) return;
+    this.drawnKey = key;
+    this.onDrawn(ids);
   }
 
   /** NO NAME PRINTED OVER ANOTHER. Names are placed in order of how much they matter (the middle,
@@ -601,7 +619,7 @@ function aboveSheet(el: Element | undefined) {
   if (r.bottom > top - 8) window.scrollBy({ top: r.bottom - top + 16 });
 }
 
-export function Constellation({ model, orbit, trail, lit, still, narrow, broad = false, onTap, onHover, onBlank, menuFor, isAdded, pick = mapPartners, label, look, planOn = false }: {
+export function Constellation({ model, orbit, trail, lit, still, narrow, broad = false, onTap, onHover, onBlank, menuFor, isAdded, pick = mapPartners, label, look, planOn = false, onDrawn }: {
   /** Every card the map may draw, by id: a deck's engine model, or the cards a card page names. */
   model: Pick<EngineModel, "cards">; orbit: OrbitModel;
   /** The cards put in the middle before this one, oldest first. */
@@ -630,13 +648,15 @@ export function Constellation({ model, orbit, trail, lit, still, narrow, broad =
   look?: PartnerLook;
   /** The on-plan highlight is on: off-plan lines dim, on-plan lines wear a casing. */
   planOn?: boolean;
+  /** The partners actually on the map, once it has settled and whenever the set changes. */
+  onDrawn?: (ids: string[]) => void;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const layers = useRef<Record<string, SVGGElement | null>>({});
   const sky = useRef<Sky | null>(null);
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null);
-  const handlers = useRef({ onTap, onHover, onBlank, isAdded });
-  handlers.current = { onTap, onHover, onBlank, isAdded };
+  const handlers = useRef({ onTap, onHover, onBlank, isAdded, onDrawn });
+  handlers.current = { onTap, onHover, onBlank, isAdded, onDrawn };
   const lookRef = useRef(look ?? {}); lookRef.current = look ?? {};
   const planOnRef = useRef(planOn); planOnRef.current = planOn;
 
@@ -648,6 +668,7 @@ export function Constellation({ model, orbit, trail, lit, still, narrow, broad =
     s.added = (id) => handlers.current.isAdded?.(id) ?? false;
     s.blank = () => handlers.current.onBlank?.();
     s.look = lookRef.current; s.planOn = planOnRef.current;
+    s.onDrawn = handlers.current.onDrawn ? (ids) => handlers.current.onDrawn?.(ids) : null;
     sky.current = s;
     const unbind = s.bindDrag();
     s.start();

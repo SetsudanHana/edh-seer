@@ -12,7 +12,7 @@ import { preconDescription, type PreconIndexEntry } from "./lib/precon-html.js";
 import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
 import { ReportNext } from "./next/ReportNext.js";
-import { GROUPS_DECK, GROUPS_SOURCE } from "./next/three-groups-fixture.js";
+import { GROUPS_DECK, GROUPS_SOURCE, MAP_DECK } from "./next/three-groups-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -373,6 +373,9 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   // THE THREE GROUPS (#1927): a deck with an unread card, a tax card, lands and edged cards, unpinned and with an empty pin, every bin, chip and row opened.
   "report-next-ui-groups": () => groupsUi("/report/next"),
   "report-next-ui-groups-empty-pin": () => groupsUi("/report/next?plan="),
+  // THE DECK MAP (#1931): the section with its summary, key, two-steps list, a selected card and its pair panel opened, with a plan and with none.
+  "report-next-ui-deck-map": () => deckMapUi("/report/next"),
+  "report-next-ui-deck-map-empty-pin": () => deckMapUi("/report/next?plan="),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -416,6 +419,24 @@ async function groupsUi(at: string): Promise<Rendered> {
   expect(r.text).toMatch(/Ghostly Prison/);
   return withNames(r, GROUPS_DECK.report.cards.map((c) => c.name));
 }
+async function deckMapUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={MAP_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
+    const region = screen.getByRole("region", { name: "Deck map" });
+    for (const b of region.querySelectorAll("button")) if (!b.closest("svg")) fireEvent.click(b);
+    const disc = region.querySelector(".constellation-node:not([data-id='Altar']):not([data-id='Ayara'])") ?? region.querySelector(".constellation-node[data-id='Bloodghast']");
+    if (disc) fireEvent.click(disc);
+    for (const b of region.querySelectorAll("button")) if (/How it works with/.test(b.textContent ?? "")) fireEvent.click(b);
+    return [wordsOf(region)];
+  });
+  expect(r.text).toMatch(/Deck map/);
+  expect(r.text).toMatch(/named of/);
+  return withNames(r, MAP_DECK.report.cards.map((c) => c.name));
+}
+/** THE WORDS THE DECK MAP ADDS TO THE SHARED LIST (#1931): no verdict about a card or a pair. */
+export const MAP_EXTRA = ["short of", "short on", "weakest", "orphan", "enough", "works well", "dead", "starved", "stranded"];
+export const hitsOf = (text: string, words: readonly string[]): string[] =>
+  words.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/ /g, "\\s+")}(?![\\p{L}\\p{N}])`, "u").test(text.toLowerCase()));
+
 /** THE WORDS THE SHARED LIST DOES NOT HAVE, for the strip's surfaces only (the list is one list for every hosted page, and the deck report still uses
  *  several of these). The issue bans them for this strip: no verdict, no comparison, no "connected". */
 const STRIP_EXTRA = ["short of", "short on", "short", "weakest", "weak", "better", "orphan", "enough", "should", "works well", "score", "connected", "dead", "cut"];
@@ -444,6 +465,16 @@ test("the three-groups strip carries none of the words the issue bans for it, be
     const text = withoutNames(r.text, r.names).toLowerCase();
     const hits = STRIP_EXTRA.filter((w) => new RegExp(`(?<![\\p{L}\\p{N}])${w.replace(/ /g, "\\s+")}(?![\\p{L}\\p{N}])`, "u").test(text));
     expect(hits, surface).toEqual([]);
+  }
+});
+
+test("the deck map carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
+  for (const surface of ["report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin"]) {
+    const r = await SURFACES[surface]!();
+    const text = withoutNames(r.text, r.names);
+    expect(hitsOf(text, MAP_EXTRA), surface).toEqual([]);
+    expect(hitsOf(`${text} The weakest card.`, MAP_EXTRA), `${surface} with an injected word`).toEqual(["weakest"]);
+    expect(Object.keys(countBannedWords(`${text} A dead card.`)), `${surface} with an injected word`).toEqual(["dead"]);
   }
 });
 
@@ -477,7 +508,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 

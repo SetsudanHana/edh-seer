@@ -5,6 +5,7 @@ import { ReportLoading } from "../components/ReportLoading.js";
 import { deckReadOf, type DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
+import { DeckMap } from "./DeckMap.js";
 import { PlanSection } from "./PlanSection.js";
 import { ThreeGroups } from "./ThreeGroups.js";
 
@@ -50,6 +51,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
           : <p className="text-sm text-(--muted)">{lookup ? "Counting the cards." : "The records for this analysis are not available, so the read share is not shown."}</p>}
       />
       <PlanSection data={data} source={lookup} />
+      <DeckMap data={data} source={lookup} />
       <ThreeGroups data={data} source={lookup} />
     </div>
   );

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { focusView, type OrbitData } from "@edh-seer/matcher/orbit-data";
 import { OrbitMap } from "./OrbitMap.js";
 import { mapFixture } from "./orbit-map-fixture.js";
@@ -116,4 +116,86 @@ test("the on-plan chip casts a casing on the on-plan lines only once tapped", ()
   expect(shown()).toBe(0);
   fireEvent.click(screen.getByRole("button", { name: /On plan:/ }));
   expect(shown()).toBeGreaterThan(0);
+});
+
+// ---- Task 2: summary, panels, the drawn count -------------------------------------------------------------------------------------------------------
+const phone = (on: boolean) => { window.matchMedia = ((q: string) => ({ matches: on && q.includes("max-width"), media: q, addEventListener() {}, removeEventListener() {} })) as never; };
+const longNames = (d: OrbitData): OrbitData => ({ ...d, cards: Object.fromEntries(Object.entries(d.cards).map(([k, c]) => [k, { ...c, name: `${c.name} ${"Long ".repeat(60)}` }])) });
+const disc = (container: HTMLElement, id: string) => container.querySelector<SVGElement>(`.constellation-node[data-id="${id}"]`)!;
+const summary = () => screen.getByTestId("summary").textContent;
+
+test("the printed named count is the number of discs drawn, on a phone and on a wide screen", () => {
+  for (const narrow of [true, false]) {
+    phone(narrow);
+    const { container, unmount } = mount(longNames(mapFixture()));
+    const drawn = [...container.querySelectorAll<SVGElement>(".constellation-node")].filter((n) => n.getAttribute("data-id") !== "Cmdr" && n.style.display !== "none").length;
+    expect(text("named-count"), narrow ? "phone" : "wide").toBe(drawn);
+    if (narrow) expect(drawn).toBeLessThan(10);
+    unmount();
+  }
+  phone(false);
+});
+
+test("the middle card's summary is printed above the map, with the two-steps and farther counts", () => {
+  mount(mapFixture(false));
+  expect(summary()).toBe("Cmdr: 34 edges with 18 cards.");
+  expect(screen.getByRole("button", { name: "1 card is two steps away." })).toBeTruthy();
+  expect(screen.getByText("3 cards are more than two steps away.")).toBeTruthy();
+});
+
+test("a card with no edges says so, and its group", () => {
+  mount(mapFixture(false), "Tax0");
+  expect(summary()).toBe("Tax0: 0 edges with the other cards in this deck. Role by design: tax");
+});
+
+test("the farther cards are listed in their three groups, not as one list", () => {
+  mount(mapFixture(false));
+  const far = within(screen.getByRole("group", { name: "Cards more than two steps away" }));
+  for (const [heading, name] of [["Role by design", "Tax0"], ["Unread", "Unread0"], ["Read cards", "Read0"]] as const) {
+    expect(within(far.getByRole("group", { name: heading })).getByText(name)).toBeTruthy();
+  }
+});
+
+test("a name in the two-steps list puts that card in the middle", () => {
+  mount(mapFixture(false));
+  fireEvent.click(screen.getByRole("button", { name: "1 card is two steps away." }));
+  fireEvent.click(screen.getByRole("button", { name: "Wide" }));
+  expect(summary()).toMatch(/^Wide: /);
+});
+
+test("a tap on a partner selects it and does not move; a second tap moves", () => {
+  const { container } = mount(mapFixture());
+  fireEvent.click(disc(container, "Mixed"));
+  const panel = screen.getByRole("region", { name: "Selected card" });
+  expect(within(panel).getByRole("heading", { name: "Mixed" })).toBeTruthy();
+  expect(summary()).toMatch(/^Cmdr: /);
+  fireEvent.click(disc(container, "Mixed"));
+  expect(summary()).toMatch(/^Mixed: /);
+});
+
+test("the card panel's two buttons: how it works with the middle card, and put it in the middle", () => {
+  const { container } = mount(mapFixture());
+  fireEvent.click(disc(container, "Mixed"));
+  fireEvent.click(screen.getByRole("button", { name: "How it works with Cmdr" }));
+  const pair = within(screen.getByRole("region", { name: "Edges between Cmdr and Mixed" }));
+  const rows = pair.getAllByRole("listitem");
+  expect(rows).toHaveLength(2);
+  // each edge: its sentence with its mark beside it, and "on plan" where it is
+  expect(rows.map((r) => r.querySelector("[data-read]")!.getAttribute("data-read")).sort()).toEqual(["grammar", "model"]);
+  expect(pair.getByText("Cmdr token Mixed (model)")).toBeTruthy();
+  expect(pair.queryAllByText("on plan").length).toBeLessThanOrEqual(2);
+  fireEvent.click(screen.getByRole("button", { name: "Put Mixed in the middle" }));
+  expect(summary()).toMatch(/^Mixed: /);
+  expect(screen.queryByRole("region", { name: "Selected card" })).toBeNull();
+});
+
+test("the pair panel says on plan only where a plan exists", () => {
+  for (const withPlan of [true, false]) {
+    const { container, unmount } = mount(mapFixture(withPlan));
+    fireEvent.click(disc(container, "P02"));
+    fireEvent.click(screen.getByRole("button", { name: "How it works with Cmdr" }));
+    const pair = within(screen.getByRole("region", { name: "Edges between Cmdr and P02" }));
+    expect(pair.queryAllByText("on plan").length).toBe(withPlan ? 1 : 0);
+    unmount();
+  }
 });
