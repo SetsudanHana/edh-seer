@@ -107,11 +107,13 @@ test("the supply and demand section sits after the plan and before the map grid"
   expect(section.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
-test("the bracket facts section sits after similar in this deck and before the map grid", async () => {
+test("the bracket facts section sits after combos (itself after similar in this deck) and before the map grid", async () => {
   mount(<ReportNext data={BF_HIGH} source={BF_SOURCE} input={null} />);
   const facts = await screen.findByRole("region", { name: "Bracket facts" });
   const similar = screen.getByRole("region", { name: "Similar in this deck" });
+  const combos = screen.getByRole("region", { name: "Combos" });
   const grid = document.querySelector("[data-map-columns]")!;
-  expect(similar.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(similar.compareDocumentPosition(combos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(combos.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(facts.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
