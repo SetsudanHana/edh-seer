@@ -53,21 +53,34 @@ export interface OrbitInput {
   plan: Plan | null;
 }
 
-export interface OrbitCard { name: string; typeLine: string; art?: string; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
-export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; repeat?: OrbitRepeat; onPlan?: boolean }
-export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[] }
+/** `image`: the WHOLE card's picture, where only that may be shown (a hosted page's cards: an art crop would owe its artist a credit); a deck's cards carry `art` and no `image`. */
+export interface OrbitCard { name: string; typeLine: string; art?: string; image?: string;
+  /** A SOURCE'S OWN TIE-BREAK POSITION (a hosted page's name-index position, which encodes "degree, then name"): where both partners carry one, `focusView` orders them by it in place of degree and name. The deck adapter never sets it. */
+  rank?: number; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
+/** `lead`: the edge is a PAIRING the page draws (a commander's picked partner), not a verified edge: drawn, and in no edge, on-plan or card count. The deck adapter never sets it. */
+export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; lead?: true; repeat?: OrbitRepeat; onPlan?: boolean }
+/** `unseen`: verified edges between the two that this source holds no sentence for, so no read mark either (a hosted card page's row says how many reasons the pair has but carries one
+ *  sentence). They count in every edge total and in the pair's width; they are not in `edges`, and no mark count includes them. The deck adapter never sets it. */
+export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[]; unseen?: number }
+/** The pair's verified edges: the shown ones that are not a pairing, and the unseen ones. */
+export const verifiedEdges = (p: OrbitPair): number => p.edges.filter((e) => e.lead !== true).length + (p.unseen ?? 0);
 export interface OrbitGroup { key: string; name: string; hue: string; helper: boolean }
 export interface OrbitData {
   cards: Record<string, OrbitCard>;
   pairs: OrbitPair[];
   groups: OrbitGroup[];
-  totals: { edges: number; onPlan?: number };
-  threeGroup: ThreeGroups;
-  readShare: { grammar: string[]; model: string[]; unread: string[] };
-  capabilities: { walk: "in-place"; plan: boolean; deck: true; repeat: true };
+  /** `withheld`: verified pairs the source holds beyond the ones it lists ("N more verified"); written by the hosted adapter only. */
+  totals: { edges: number; onPlan?: number; withheld?: number };
+  /** The deck's three groups and read share: present on a deck's data (`DeckOrbitData`), absent on a hosted page's, which has no deck. */
+  threeGroup?: ThreeGroups;
+  readShare?: { grammar: string[]; model: string[]; unread: string[] };
+  /** `walk`: a second tap moves the middle card in place, or goes to the card's own page. `deck`: the data is a deck (two-steps lists, read share). `repeat`: its edges carry a repeat class. */
+  capabilities: { walk: "navigate" | "in-place"; plan: boolean; deck: boolean; repeat: boolean };
   /** REASONS THAT NAMED A CARD THAT IS NOT A NODE (neither a deck card nor a flagged token or emblem), so they made no edge. Counted, never silent: the number should be 0. */
   dropped: { reasons: number; examples: string[] };
 }
+/** What the deck adapter returns: `OrbitData` with the deck's parts present. */
+export type DeckOrbitData = OrbitData & { threeGroup: ThreeGroups; readShare: { grammar: string[]; model: string[]; unread: string[] } };
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const SEP = "\u0000";
@@ -85,7 +98,7 @@ export const unreadText = (text: string): boolean => /\btriggers$/.test(text.tri
 
 interface Resolved { from: string; to: string; tag: string; key: string; text: string; scaling: string | undefined; repeat: string | undefined }
 
-export function orbitData(input: OrbitInput): OrbitData {
+export function orbitData(input: OrbitInput): DeckOrbitData {
   const { report, graph, readStateOf, effectKindsOf, plan } = input;
 
   // NODES
@@ -247,19 +260,24 @@ export function focusView(data: OrbitData, focusId: string): FocusView {
   for (const p of data.pairs) {
     if (p.a !== focusId && p.b !== focusId) continue;
     const id = p.a === focusId ? p.b : p.a;
-    const on = p.edges.filter((e) => e.onPlan === true).length;
-    edges += p.edges.length;
+    const verified = verifiedEdges(p);
+    const on = p.edges.filter((e) => e.lead !== true && e.onPlan === true).length;
+    edges += verified;
     onPlan += on;
-    if (data.cards[id]?.isToken) tokensN++; else cardsN++;
+    // A pair whose only edge is the pairing the page draws is a partner on the map, and no card the counts name.
+    if (verified === 0) { /* drawn, not counted */ } else if (data.cards[id]?.isToken) tokensN++; else cardsN++;
     const row: FocusPartner = {
-      id, edges: p.edges.length, ...(hasPlan ? { onPlan: on } : {}),
+      id, edges: verified, ...(hasPlan ? { onPlan: on } : {}),
       specificity: Math.min(...p.edges.map((e) => carrying.get(e.tag)!)), degree: degree.get(id) ?? 0,
     };
     (byGroup.get(p.group) ?? byGroup.set(p.group, []).get(p.group)!).push(row);
   }
   const nameOf = (id: string) => data.cards[id]?.name ?? id;
+  // A source's own rank (both partners carrying one) stands in for degree and name; a partner with none follows those that have one, so the order stays total.
+  const rankOf = (id: string) => data.cards[id]?.rank ?? Infinity;
   const order = (x: FocusPartner, y: FocusPartner) =>
-    y.edges - x.edges || x.specificity - y.specificity || y.degree - x.degree || cmp(nameOf(x.id), nameOf(y.id)) || cmp(x.id, y.id);
+    y.edges - x.edges || x.specificity - y.specificity || (rankOf(x.id) === rankOf(y.id) ? 0 : rankOf(x.id) < rankOf(y.id) ? -1 : 1)
+    || y.degree - x.degree || cmp(nameOf(x.id), nameOf(y.id)) || cmp(x.id, y.id);
   const keys = [...data.groups.map((g) => g.key), OTHER_GROUP];
   return {
     id: focusId, edges, ...(hasPlan ? { onPlan } : {}), partners: { cards: cardsN, tokens: tokensN },

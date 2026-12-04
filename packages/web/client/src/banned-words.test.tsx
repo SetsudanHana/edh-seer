@@ -260,9 +260,35 @@ async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: 
 const withNames = (r: Rendered, names: readonly string[]): Rendered => ({ ...r, names });
 
 const cardUi = (card: CardPageData, slug = "krenko-mob-boss", load = async () => card as CardPageData | null) =>
-  mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug").then((r) => withNames(r, nameSet(card)));
+  mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug", () => { lastMapText = ""; lastRestText = ""; splitMap(); return []; }).then((r) => withNames(r, nameSet(card)));
 const commanderUi = (card: CardPageData, load = async () => card as CardPageData | null) =>
-  mounted(<CommanderPage load={load} />, "/commanders/krenko-mob-boss", "/commanders/:slug").then((r) => withNames(r, nameSet(card)));
+  mounted(<CommanderPage load={load} />, "/commanders/krenko-mob-boss", "/commanders/:slug", () => { lastMapText = ""; lastRestText = ""; splitMap(); return []; }).then((r) => withNames(r, nameSet(card)));
+/** THE MAP ON A CARD OR COMMANDER PAGE (#1935): its summary, key and a selected card with the pair's edges opened, counted with the page. */
+let lastMapText = "";
+let lastRestText = "";
+/** THE MAP'S WORDS APART FROM THE PAGE'S: the map block is taken out of the document before the rest is read, so a number the map prints (its row counts, by mark) is never allowed to excuse one the page prints. */
+const splitMap = (): void => {
+  const map = document.querySelector("[data-testid=hosted-map]");
+  lastMapText = map ? wordsOf(map as Element) : "";
+  // A copy, so the page React owns is left whole.
+  const rest = document.body.cloneNode(true) as HTMLElement;
+  rest.querySelector("[data-testid=hosted-map]")?.remove();
+  lastRestText = wordsOf(rest);
+};
+const mapDrive = (): string[] => {
+  const disc = document.querySelector(".constellation-node:not([data-id='krenko-mob-boss'])");
+  expect(disc, "the page drew a map with a partner on it").not.toBeNull();
+  fireEvent.click(disc!);
+  for (const b of screen.getAllByRole("button")) if (/How it works with/.test(b.textContent ?? "")) fireEvent.click(b);
+  for (const b of screen.getAllByRole("button")) if (/ edges?$/.test(b.textContent ?? "") && b.closest("[aria-label='Key to the map']")) fireEvent.click(b);
+  const all = wordsOf(document.body);
+  splitMap();
+  return [all];
+};
+const cardMapUi = (card: CardPageData) =>
+  mounted(<CardPage load={async () => card} />, "/cards/krenko-mob-boss", "/cards/:slug", mapDrive).then((r) => withNames(r, nameSet(card)));
+const commanderMapUi = (card: CardPageData) =>
+  mounted(<CommanderPage load={async () => card} />, "/commanders/krenko-mob-boss", "/commanders/:slug", mapDrive).then((r) => withNames(r, nameSet(card)));
 const NO_VOCABULARY = async () => ({ types: [], subtypes: [], keywords: [] });
 const SEARCH_INDEX = [
   { slug: "krenko-mob-boss", name: "Krenko, Mob Boss", identity: ["R"], commander: true },
@@ -329,6 +355,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "precons-index": async () => ({ text: servedText(await (await renderPreconIndex(new Request(`${ORIGIN}/precons`), PRECONS)).text()), names: preconNames(PAGE) }),
   // Mounted React: what a reader sees after boot.
   "card-page-ui": () => cardUi(RICH()),
+  "card-page-ui-map": () => cardMapUi(RICH()),
   "card-page-ui-no-commander": () => cardUi(record({ cmd: { n: 0, r: [] }, rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-job": () => cardUi(record({ partners: [partner(1)], rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-unread": () => cardUi(record({ partners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
@@ -337,6 +364,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-ui-banned": () => cardUi(bannedCard()),
   "card-page-ui-404": () => mounted(<CardPage load={async () => null} />, "/cards/no-such-card", "/cards/:slug"),
   "commander-page-ui": () => commanderUi(RICH()),
+  "commander-page-ui-map": () => commanderMapUi({ ...RICH(), planTags: ["token"] } as CardPageData),
   "commander-page-ui-cannot-lead": () => commanderUi(record({ commander: false, name: "Sol Ring", typeLine: "Artifact", partners: [] })),
   "commander-page-ui-404": () => mounted(<CommanderPage load={async () => null} />, "/commanders/no-such-card", "/commanders/:slug"),
   "header-search-banned": async () => {
@@ -468,6 +496,17 @@ test("the three-groups strip carries none of the words the issue bans for it, be
   }
 });
 
+test("the card and commander pages' maps carry none of the words the issue bans for them, and show the map", async () => {
+  for (const surface of ["card-page-ui-map", "commander-page-ui-map"]) {
+    const r = await SURFACES[surface]!();
+    // The words of the map's own block: the page around it has its own headings ("Works well with") the issue does not ban there.
+    const text = withoutNames(lastMapText, r.names);
+    expect(text, surface).toMatch(/named of/);
+    expect(hitsOf(text, MAP_EXTRA), surface).toEqual([]);
+    expect(hitsOf(`${text} The weakest card.`, MAP_EXTRA), `${surface} with an injected word`).toEqual(["weakest"]);
+  }
+});
+
 test("the deck map carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
   for (const surface of ["report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin"]) {
     const r = await SURFACES[surface]!();
@@ -504,8 +543,8 @@ const PUBLIC_FILES: Record<string, Cover> = {
 };
 const ROUTES: Record<string, Cover> = {
   "/graph": REPORT, "/combos": REPORT,
-  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-no-commander", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
-  "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
+  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-map", "card-page-ui-no-commander", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
+  "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
   "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
@@ -636,8 +675,14 @@ const CANDIDATE_COUNTS = (c: CardPageData): string[] => [
   ...Object.values(c.pool ?? {}), ...Object.values(c.rarity ?? {}), ...Object.values(c.commanderPool ?? {}), ...Object.values(c.commanderRarity ?? {}),
 ].map((n) => n.toLocaleString("en-US"));
 /** What a surface breaks: an "N edges" whose N is not one of the card's own edge counts, or is a candidate count. */
-export function edgeProblems(text: string, card: CardPageData): string[] {
-  const own = edgeNumbers(card);
+/** THE MAP'S "N edges" (#1935) counts the pairs' verified edges it draws (a row's own `edges`, else one), in all and by read mark: the numbers 0 to that sum. Allowed in the map's own text only. */
+const mapRowCounts = (c: CardPageData): string[] => {
+  const top = Math.max(c.partners.reduce((n, p) => n + (p.edges ?? 1), 0), (c.commanderPartners ?? []).length);
+  return Array.from({ length: top + 1 }, (_, i) => String(i));
+};
+const MAP_ROW_COUNTS = mapRowCounts(RICH());
+export function edgeProblems(text: string, card: CardPageData, alsoAllowed: readonly string[] = []): string[] {
+  const own = new Set([...edgeNumbers(card), ...alsoAllowed]);
   const candidates = new Set(CANDIDATE_COUNTS(card));
   return edgeClaims(text).filter((n) => !own.has(n) || candidates.has(n)).map((n) => `"${n} edges": not a matrix cell, a pi tag list or the deck graph`);
 }
@@ -647,8 +692,20 @@ test("every card surface prints 'edges' only after a number the page's own cells
     const r = await SURFACES[s]!();
     expect(edgeClaims(r.text).length, `${s} prints counts`).toBeGreaterThan(0);
     if (s.startsWith("commander")) expect(r.text, `${s} prints the role groups (#1913)`).toContain("Role Card One");
-    expect(edgeProblems(r.text, RICH()), s).toEqual([]);
+    // The page is read with the map taken out, against the page's own numbers alone; the map's own text may also say a row count, by read mark (0 to the rows it draws).
+    const rest = s.endsWith("-ui") ? lastRestText : r.text;
+    expect(edgeProblems(rest, RICH()), s).toEqual([]);
+    if (s.endsWith("-ui")) expect(edgeProblems(lastMapText, RICH(), MAP_ROW_COUNTS), `${s} map`).toEqual([]);
   }
+});
+
+test("the map's allowance is for the map alone: the same number in the page's own text is still wrong, and so is a wrong CommandersBlock count", () => {
+  const card = RICH();
+  expect(edgeProblems("0 edges", card)).toEqual([expect.stringContaining('"0 edges"')]);
+  expect(edgeProblems("0 edges", card, MAP_ROW_COUNTS)).toEqual([]);
+  // block 2 prints "N edges" for each commander from the card's own `cmd`; a count that is not in it fails, map allowance or not
+  const wrongBlock = `${(card.cmd?.r ?? []).map((r) => `${r[2]} edges`).join(" ")} 999 edges`;
+  expect(edgeProblems(wrongBlock, card)).toEqual([expect.stringContaining('"999 edges"')]);
 });
 
 test("a page that prints `pool` as '1,974 edges' fails", () => {

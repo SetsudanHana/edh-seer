@@ -1,5 +1,5 @@
 import type { ThreeGroups } from "@edh-seer/matcher/three-groups";
-import type { OrbitData, OrbitEdge, OrbitPair, OrbitRead } from "@edh-seer/matcher/orbit-data";
+import type { DeckOrbitData, OrbitData, OrbitEdge, OrbitPair, OrbitRead } from "@edh-seer/matcher/orbit-data";
 
 /** A HAND-BUILT `OrbitData` FOR THE MAP TESTS (#1931): a commander with 18 partners over two groups and "other", edge counts 1 to 3, all three read marks. */
 const edge = (from: string, to: string, tag: string, read: OrbitRead, onPlan?: boolean): OrbitEdge => ({
@@ -8,7 +8,7 @@ const edge = (from: string, to: string, tag: string, read: OrbitRead, onPlan?: b
 const pair = (a: string, b: string, group: string, edges: OrbitEdge[]): OrbitPair => ({ a, b, group, edges });
 const card = (name: string, extra: object = {}) => ({ name, typeLine: "Creature", isToken: false, isLand: false, isCommander: false, read: "grammar" as OrbitRead, ...extra });
 
-export function mapFixture(withPlan = true): OrbitData {
+export function mapFixture(withPlan = true): DeckOrbitData {
   const cards: OrbitData["cards"] = { Cmdr: card("Cmdr", { isCommander: true }), Solo: card("Solo") };
   const pairs: OrbitPair[] = [];
   const plan = (on: boolean) => (withPlan ? on : undefined);

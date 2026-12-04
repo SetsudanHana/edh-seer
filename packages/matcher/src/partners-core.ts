@@ -535,6 +535,14 @@ export interface PartnerRow {
    *  feeds it without a second engine call. No `payoff`: the sentence's tail is the payoff's
    *  behaviour, which is the page's own card. */
   producer?: true;
+  /** HOW WELL THE ENGINE READ THE PARTNER CARD (#1862): `"model"` (its page record's `read.state` is `model-read`) or `"unread"`. Written by `build-static` (`attachPartnerReads`,
+   *  `partner-row-facts.ts`) on every partner list a record carries -- `partners`, `commanderPartners` and each `commanderPartnersBy[..].partners` -- from the partner's own record,
+   *  so it is the value the partner's page shows. ABSENT when the partner is grammar-read, and on an artifact built before it: a reader treats absence as grammar-read. */
+  read?: "model" | "unread";
+  /** THE ROW'S PAIR IS ON THE COMMANDER'S PLAN (#1908): at least one of the commander's verified reason tags with this card (its `mx` cell) is on the plan (`planTags`, each weighing 1,
+   *  through `on-plan.ts`). Written by `build-static` (`attachOnPlan`, `partner-row-facts.ts`) on COMMANDER lists only (`commanderPartners`, `commanderPartnersBy`). ABSENT when the pair is
+   *  not on plan, on every card page's `partners` row, and on an artifact built before it. */
+  onPlan?: true;
 }
 
 /** The Scryfall printing id inside an art URL: `.../art_crop/front/5/7/<id>.jpg?<ts>`. The path's two

@@ -31,12 +31,13 @@ import { withJobChips } from "../similar-jobs.js";
 import { bounceWire, fogWire, interactionKinds, phasingWire, theftWire } from "../interaction-kind.js";
 import type { DeckCard } from "../types.js";
 import { StaleReadRowsError, attachCardReads, attachPageReads } from "../page-read.js";
+import { attachOnPlan, attachPartnerReads } from "../partner-row-facts.js";
 import { eventShards } from "./events-index-core.js";
 import { eventPatterns, patternFrequency } from "../event-pattern.js";
 import { loadHierarchy } from "../hierarchy.js";
 import { buildPartnerArtifactInWorkers } from "../partners-parallel.js";
 import { defaultWorkers } from "@edh-seer/data/parallel";
-import { assembleMatrix, attachMatrix, matrixScope, rowsInThread } from "../matrix-store.js";
+import { assembleMatrix, attachMatrix, decodeMx, matrixScope, rowsInThread } from "../matrix-store.js";
 import { commandersOf, tableOf } from "../card-commanders.js";
 import { tagName } from "@edh-seer/engine/theme-names";
 import { commanderRoles, hasRoleGroups, kindsFile, kindsOfRecords, planWords } from "../commander-roles.js";
@@ -374,6 +375,21 @@ const matrixRows = workers <= 1
 if (matrixRows.length !== matrixScoped.commanders.length) throw new Error(`matrix: ${matrixRows.length} rows for ${matrixScoped.commanders.length} commanders`);
 const matrix = assembleMatrix(matrixRows, partners.pairTagNames);
 const attached = attachMatrix(matrix, partners.index, (e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]);
+// TWO FACTS ON EVERY PARTNER ROW (#1935), written now that every record has its `read` (attachPageReads), `planTags` (the similar pass) and `mx` (just above): `read` from the PARTNER's own record,
+// `onPlan` on commander lists from the commander's `mx` cell with the row's card against its `planTags`. Both additive; absent = grammar-read / not on plan.
+{
+  const recordOf = (slug: string) => partners.shards.get(partnerShardOf(slug))?.[slug];
+  const all = [...partners.shards.values()].flatMap((sh) => Object.values(sh));
+  const reads = attachPartnerReads(all, recordOf);
+  let onPlanRows = 0, commanderRows = 0;
+  for (const rec of all) {
+    if (!rec.commander || !rec.mx || !rec.planTags) continue;
+    const byCard = new Map(decodeMx(rec.mx, matrix.tags, (pos) => partners.index[pos]!.name).map(([card, f, r]) => [card, [...f, ...r]] as const));
+    onPlanRows += attachOnPlan(rec, (name) => byCard.get(name));
+    commanderRows += (rec.commanderPartners?.length ?? 0) + Object.values(rec.commanderPartnersBy ?? {}).reduce((a, v) => a + v.partners.length, 0);
+  }
+  console.log(`partner row facts (#1935): read on ${reads} rows; onPlan on ${onPlanRows} of ${commanderRows} commander-list rows`);
+}
 // THE COMMANDER PAGE'S ROLE GROUPS (#1913): per commander, `commanderRoles` over its own `mx` at its own identity, with the cards' roles from the name index (`r`), the interaction kinds from the
 // records the similar pass wrote them on, and the commander's `planTags`. A pair or a chosen colour is computed by the browser from the same function and `interaction-kinds.json`.
 const kindsByPos = kindsOfRecords(partners.index.map((e) => partners.shards.get(partnerShardOf(e.slug))?.[e.slug]));
@@ -523,6 +539,7 @@ console.log(`suggest-facts.json (#1921): ${Buffer.byteLength(suggestFactsText).t
   console.log(`planTags bytes, partner shards: gzip-6 +${pad(planGz)}, raw +${pad(shardBytes.withPlanTags.raw - shardBytes.without.raw)} (inside the ADDED figure below)`);
   console.log(`blocks 2 and 3 bytes (#1910), gzip-6: rows' edges + more in the partner shards +${pad(blocksGz)}, raw +${pad(shardBytes.withBlocks.raw - shardBytes.without.raw)}; commanders.json +${pad(tableGz)}, raw ${pad(Buffer.byteLength(commanderTableText))} (both inside the ADDED figure below)`);
   console.log(`role groups bytes (#1913), gzip-6: rg in the partner shards +${pad(rolesGz)}, raw +${pad(shardBytes.withRoles.raw - shardBytes.without.raw)}; interaction-kinds.json +${pad(kindsGz)}, raw ${pad(Buffer.byteLength(kindsFileText))} (both inside the ADDED figure below)`);
+  console.log(`row facts bytes (#1935), gzip-6: read + onPlan on partner rows +${pad(shardBytes.withRowFacts.gzip - shardBytes.without.gzip)}, raw +${pad(shardBytes.withRowFacts.raw - shardBytes.without.raw)} (inside the ADDED figure below)`);
   console.log(`matrix bytes, name-index.json, gzip-6: appended pairTags +${pad(tagsGz)}, pairTagCells +${pad(cellsGz)}; raw pairTagCells +${pad(Buffer.byteLength(JSON.stringify(matrix.tagCells)))}`);
   console.log(`matrix bytes ADDED, gzip-6: ${pad(added)} of ${pad(MAX_ADDED_GZIP_BYTES)} allowed`);
   console.log(`largest partner shard: ${shardBytes.largest.name} ${pad(shardBytes.largest.bytes)} B raw, JSON.parse median of 30 = ${parse.toFixed(2)} ms (3 x = ${(3 * parse).toFixed(1)} ms, ceiling 50 ms)`);

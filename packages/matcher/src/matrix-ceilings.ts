@@ -18,15 +18,26 @@ type Shard = Record<string, Record<string, unknown>>;
 /** `planTags` (#1908) is counted with the matrix: the ceiling holds over everything the matrix work adds to a shard. So are `more`, the per-row `edges` (#1910) and the commanders' `rg` (#1913): the card page's
  *  blocks 2 and 3 add them over pre-matrix main. (Block 2 itself adds nothing to a shard: it is read from `mxc`, and its small table is counted by the build beside the name index.) */
 const FIELDS = ["mx", "mxc", "planTags", "more", "edges", "rg"] as const;
+/** THE ROWS' `read` AND `onPlan` (#1935), on every row of `partners`, `commanderPartners` and `commanderPartnersBy[..].partners`: counted with the rest, so the 60 MB ceiling holds over them too. */
+const ROW_FACTS = "rowFacts";
+type Keep = typeof FIELDS[number] | typeof ROW_FACTS;
+const dropFacts = (rows: unknown): unknown => (Array.isArray(rows) ? rows.map(({ read: _r, onPlan: _o, ...row }: Record<string, unknown>) => row) : rows);
 
 /** A shard with only the listed matrix fields on its records. `edges` (and the row's `pos`, #1910) live on each row of a record's `partners`, the others on the record. */
-export function withFields(shard: Shard, keep: readonly (typeof FIELDS[number])[]): Shard {
+export function withFields(shard: Shard, keep: readonly Keep[]): Shard {
   const out: Shard = {};
   const keepEdges = (keep as readonly string[]).includes("edges");
   for (const [slug, rec] of Object.entries(shard)) {
     const copy: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(rec)) if (!(FIELDS as readonly string[]).includes(k) || (keep as readonly string[]).includes(k)) copy[k] = v;
     if (!keepEdges && Array.isArray(copy.partners)) copy.partners = (copy.partners as Record<string, unknown>[]).map(({ edges: _edges, pos: _pos, ...row }) => row);
+    if (!(keep as readonly string[]).includes(ROW_FACTS)) {
+      copy.partners = dropFacts(copy.partners);
+      if (copy.commanderPartners !== undefined) copy.commanderPartners = dropFacts(copy.commanderPartners);
+      if (copy.commanderPartnersBy !== undefined) {
+        copy.commanderPartnersBy = Object.fromEntries(Object.entries(copy.commanderPartnersBy as Record<string, { partners: unknown }>).map(([k, v]) => [k, { ...v, partners: dropFacts(v.partners) }]));
+      }
+    }
     out[slug] = copy;
   }
   return out;
@@ -47,6 +58,8 @@ export interface ShardBytes {
   withBlocks: Bytes;
   /** `without` plus the commanders' role groups `rg` (#1913). */
   withRoles: Bytes;
+  /** `without` plus the rows' `read` and `onPlan` (#1935). */
+  withRowFacts: Bytes;
   /** The largest shard as written, by raw bytes. */
   largest: { name: string; bytes: number; text: string };
 }
@@ -54,7 +67,7 @@ export interface ShardBytes {
 /** Sum over shards of raw and gzip-6 size, with and without the matrix fields. `onText` sees each shard's bytes as written. */
 export function measureShards(shards: Iterable<readonly [string, object]>, onText?: (name: string, text: string) => void): ShardBytes {
   const z = (): Bytes => ({ raw: 0, gzip: 0 });
-  const out: ShardBytes = { all: z(), without: z(), withMx: z(), withMxc: z(), withPlanTags: z(), withBlocks: z(), withRoles: z(), largest: { name: "", bytes: -1, text: "" } };
+  const out: ShardBytes = { all: z(), without: z(), withMx: z(), withMxc: z(), withPlanTags: z(), withBlocks: z(), withRoles: z(), withRowFacts: z(), largest: { name: "", bytes: -1, text: "" } };
   const add = (b: Bytes, text: string): void => { b.raw += Buffer.byteLength(text); b.gzip += gzip6(text); };
   for (const [name, body] of shards) {
     const shard = body as Shard;
@@ -67,6 +80,7 @@ export function measureShards(shards: Iterable<readonly [string, object]>, onTex
     add(out.withPlanTags, JSON.stringify(withFields(shard, ["planTags"])));
     add(out.withBlocks, JSON.stringify(withFields(shard, ["more", "edges"])));
     add(out.withRoles, JSON.stringify(withFields(shard, ["rg"])));
+    add(out.withRowFacts, JSON.stringify(withFields(shard, ["rowFacts"])));
     const bytes = Buffer.byteLength(text);
     if (bytes > out.largest.bytes) out.largest = { name, bytes, text };
   }
