@@ -45,3 +45,16 @@ test("two steps away: deck cards reached through one partner; the rest are more 
   const partners = 18, all = Object.values(mapFixture().cards).filter((c) => !c.isToken).length;
   expect(1 + partners + s.twoSteps.length + s.far.role.length + s.far.unread.length + s.far.read.length).toBe(all);
 });
+
+test("the farther lists follow the three-groups partition: a companion the partition leaves out is in no list", () => {
+  const d = mapFixture();
+  d.cards["Comp"] = { name: "Comp", typeLine: "Creature", isToken: false, isLand: false, isCommander: false, read: "unread" };
+  expect(d.threeGroup.all.some((c) => c.name === "Comp")).toBe(false);
+  const s = summaryOf(d, "Cmdr");
+  const listed = [...s.twoSteps, ...s.far.role, ...s.far.unread, ...s.far.read];
+  expect(listed).not.toContain("Comp");
+  // far = (cards the three groups list) - the focus - its direct deck partners - the two-step cards
+  const partners = 18;
+  const far = s.far.role.length + s.far.unread.length + s.far.read.length;
+  expect(far).toBe(new Set(d.threeGroup.all.map((c) => c.name)).size - 1 - partners - s.twoSteps.length);
+});

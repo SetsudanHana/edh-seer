@@ -43,20 +43,17 @@ export function summaryOf(data: OrbitData, focusId: string): MapSummary {
     (neighbours.get(p.a) ?? neighbours.set(p.a, new Set()).get(p.a)!).add(p.b);
     (neighbours.get(p.b) ?? neighbours.set(p.b, new Set()).get(p.b)!).add(p.a);
   }
+  // THE THREE-GROUPS PARTITION IS THE UNIVERSE: only cards it lists are counted here, so a card it leaves out (the companion, outside the hundred) is in no list.
+  const listed = new Set(t.all.map((c) => c.name));
   const two = new Set<string>();
   for (const via of partners) for (const id of neighbours.get(via) ?? []) {
-    if (id !== focusId && !partners.has(id) && data.cards[id] && !data.cards[id]!.isToken) two.add(id);
+    if (id !== focusId && !partners.has(id) && listed.has(id) && !data.cards[id]?.isToken) two.add(id);
   }
   const byName = (a: string, b: string) => cmp(data.cards[a]!.name, data.cards[b]!.name) || cmp(a, b);
-  const rest = Object.keys(data.cards).filter((id) => !data.cards[id]!.isToken && id !== focusId && !partners.has(id) && !two.has(id));
+  const rest = [...listed].filter((id) => data.cards[id] && !data.cards[id]!.isToken && id !== focusId && !partners.has(id) && !two.has(id));
   const inRole = new Set(t.role.cards.map((c) => c.name)), inUnread = new Set(t.unread.cards.map((c) => c.name));
   const far: FarGroups = { role: [], unread: [], read: [] };
-  for (const id of rest) {
-    // CEILING: a card the three groups do not list (the companion, outside the hundred) is placed by its own read state: unread, else read cards.
-    if (inRole.has(id)) far.role.push(id);
-    else if (inUnread.has(id) || (!t.all.some((c) => c.name === id) && data.cards[id]!.read === "unread")) far.unread.push(id);
-    else far.read.push(id);
-  }
+  for (const id of rest) (inRole.has(id) ? far.role : inUnread.has(id) ? far.unread : far.read).push(id);
   for (const l of [far.role, far.unread, far.read]) l.sort(byName);
   return { sentence, group, twoSteps: [...two].sort(byName), far };
 }
