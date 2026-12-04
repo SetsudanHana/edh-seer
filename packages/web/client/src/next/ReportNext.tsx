@@ -8,6 +8,7 @@ import { ReadShare } from "./ReadShare.js";
 import { DeckMap } from "./DeckMap.js";
 import { PlanSection } from "./PlanSection.js";
 import { ThreeGroups } from "./ThreeGroups.js";
+import { useMapFocus } from "./use-map-focus.js";
 
 /** THE NEW DECK REPORT, beside the current one (#1923). It reads the deck App already holds and never analyses again. */
 export const READ_GLOSSARY = "How each card in this deck was read: by our grammar, by the model once, or not at all.";
@@ -23,6 +24,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
   /** Where the records come from; absent means the lookup the analysis kept (`lib/analysis-lookup`). */
   source?: RecordSource | null;
 }): React.JSX.Element {
+  const focus = useMapFocus();
   const [read, setRead] = useState<DeckRead | null>(null);
   const lookup = data ? (source ?? lookupOf(data)) : null;
   useEffect(() => {
@@ -51,8 +53,11 @@ export function ReportNext({ data, loading = false, error = null, input, source 
           : <p className="text-sm text-(--muted)">{lookup ? "Counting the cards." : "The records for this analysis are not available, so the read share is not shown."}</p>}
       />
       <PlanSection data={data} source={lookup} />
-      <DeckMap data={data} source={lookup} />
-      <ThreeGroups data={data} source={lookup} />
+      {/* Phone: the map, then the groups. From xl the groups sit in a column beside the map; the map keeps its own two columns inside its cell. */}
+      <div data-map-columns className="flex flex-col gap-8 xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start xl:gap-x-8">
+        <DeckMap data={data} source={lookup} focus={focus} />
+        <ThreeGroups data={data} source={lookup} focus={focus} />
+      </div>
     </div>
   );
 }

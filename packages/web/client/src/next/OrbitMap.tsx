@@ -35,10 +35,13 @@ function useStill(): boolean {
   return still;
 }
 
-export function OrbitMap({ data, initialFocus, still: stillProp }: { data: OrbitData; initialFocus?: string; still?: boolean }): React.JSX.Element {
+/** Uncontrolled by default (`initialFocus`); with `focus` and `onFocus` the middle card lives with the caller, so other sections can move it too (#1933). */
+export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still: stillProp }: { data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean }): React.JSX.Element {
   const narrow = useNarrow();
   const reduced = useStill();
-  const [asked, setFocus] = useState<string | undefined>(initialFocus ?? defaultFocus(data));
+  const [own, setOwn] = useState<string | undefined>(initialFocus ?? defaultFocus(data));
+  const asked = onFocus !== undefined ? controlled : own;
+  const setFocus = (id: string) => { setOwn(id); onFocus?.(id); };
   // A focus the data no longer has (another deck, a changed plan) falls back to where the map starts.
   const focus = asked !== undefined && data.cards[asked] !== undefined ? asked : defaultFocus(data);
   const [planOn, setPlanOn] = useState(false);
@@ -46,6 +49,8 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
   const [sel, setSel] = useState<string | null>(null);
   const [pairOpen, setPairOpen] = useState(false);
   const [steps, setSteps] = useState(false);
+  // A middle card moved from outside (the three groups) drops what was open about the old one.
+  useEffect(() => { setSel(null); setPairOpen(false); setSteps(false); }, [controlled]);
   const [drawn, setDrawn] = useState<{ focus: string; narrow: boolean; ids: string[] } | null>(null);
   // The highlight belongs to a plan: with none (a pin cleared, a new deck) it is off, and starts off when a plan comes back.
   const hasPlan = data.totals.onPlan !== undefined;
