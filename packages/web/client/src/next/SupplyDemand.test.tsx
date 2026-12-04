@@ -74,16 +74,16 @@ test("a line says the rows are resources at least one card in the deck asks for"
   expect(await screen.findByText(/at least one card in the deck asks for/)).toBeTruthy();
 });
 
-test("a row the game or the card itself supplies shows no producer count and no producer button, and its consumers still open", async () => {
+test("a row that needs no particular card shows no producer count and no producer button, and its consumers still open", async () => {
   render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
   await waitFor(() => expect(rows().length).toBeGreaterThan(3));
   const own = screen.getAllByTitle("enters:type:artifact")[0]!;
-  expect(own.textContent).toMatch(/: supplied by the game or the card itself · 2 consumers$/);
+  expect(own.textContent).toMatch(/: needs no particular card · 2 consumers$/);
   expect(own.textContent).not.toMatch(/producer/);
   const buttons = within(own).getAllByRole("button");
   expect(buttons).toHaveLength(1);
   fireEvent.click(buttons[0]!);
-  expect(within(own).getAllByRole("listitem").map((l) => l.textContent).sort()).toEqual(["Own Entry A", "Own Entry B"]);
+  expect(within(own).getAllByRole("listitem").map((l) => l.textContent).sort()).toEqual(["Own Entry A (only its own)", "Own Entry B (only its own)"]);
 });
 
 test("under a game state, a source that holds no token records shows no rows and says why", async () => {
@@ -94,4 +94,15 @@ test("under a game state, a source that holds no token records shows no rows and
   cleanup();
   render(<SupplyDemand data={stated} source={{ ...SD_SOURCE, tokenTags: async () => () => null } as typeof SD_SOURCE} />);
   await waitFor(() => expect(rows().length).toBeGreaterThan(3));
+});
+
+test("on a key that mixes its own triggers with another card's demand, the count holds every consumer and the names mark the self ones", async () => {
+  render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
+  await waitFor(() => expect(rows().length).toBeGreaterThan(3));
+  const mixed = screen.getAllByTitle("enters:type:enchantment")[0]!;
+  expect(mixed.textContent).toMatch(/3 consumers$/);
+  expect(mixed.textContent).not.toMatch(/needs no particular card/);
+  const [, c] = within(mixed).getAllByRole("button");
+  fireEvent.click(c!);
+  expect(within(mixed).getAllByRole("listitem").map((l) => l.textContent).sort()).toEqual(["Mixed Own A (only its own)", "Mixed Own B (only its own)", "Mixed Watcher"]);
 });

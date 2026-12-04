@@ -12,8 +12,10 @@ export interface SupplyDemandRow {
   /** One entry per copy in the deck (a card in two copies is named twice), so a count and its names cannot disagree. */
   producers: string[];
   consumers: string[];
-  /** The game or the card itself supplies it (`ResourceRow.selfSupplied`): no producer count is shown, and it counts as none when sorting. */
+  /** The key needs no particular card (`ResourceRow.selfSupplied`: a self trigger, a phase, an opponent's routine action, a deck-level cast): no producer count is shown, and it counts as none when sorting. */
   selfSupplied: boolean;
+  /** Consumers whose every trigger on this key is about themselves (`ResourceRow.ownOnly`): counted, and marked in the name list. */
+  ownOnly: string[];
 }
 /** The producers a row shows and sorts by: none for a self-supplied row. */
 export const shownProducers = (r: Pick<SupplyDemandRow, "producers" | "selfSupplied">): number => (r.selfSupplied ? 0 : r.producers.length);

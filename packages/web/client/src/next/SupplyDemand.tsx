@@ -14,10 +14,10 @@ const TAP = "min-h-11 min-w-11 px-1 text-left text-(--accent) hover:underline";
 const noun = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
 /** The names on one side of a row, a card in several copies once with its count. */
-function namesOf(slots: readonly string[]): string[] {
+function namesOf(slots: readonly string[], ownOnly: readonly string[] = []): string[] {
   const copies = new Map<string, number>();
   for (const n of slots) copies.set(n, (copies.get(n) ?? 0) + 1);
-  return [...copies].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).sort();
+  return [...copies].map(([n, c]) => `${n}${c > 1 ? ` ×${c}` : ""}${ownOnly.includes(n) ? " (only its own)" : ""}`).sort();
 }
 
 interface Computed { rows: SupplyDemandRow[]; read: DeckRead; missing: string[]; incomplete: boolean }
@@ -63,12 +63,12 @@ export function SupplyDemand({ data, source, fold = FOLD_ROWS }: { data: Analyze
         : <ul className="flex flex-col gap-1 text-sm">
           {(all ? done.rows : done.rows.slice(0, fold)).map((r) => {
             const p = `${r.key}\u0000p`, c = `${r.key}\u0000c`;
-            const names = open === p && !r.selfSupplied ? namesOf(r.producers) : open === c ? namesOf(r.consumers) : null;
+            const names = open === p && !r.selfSupplied ? namesOf(r.producers) : open === c ? namesOf(r.consumers, r.ownOnly) : null;
             return (
               <li key={r.key} className="flex flex-wrap items-center" title={r.key}>
                 <span>{r.label}: </span>
                 {r.selfSupplied
-                  ? <><span>supplied by the game or the card itself</span><span>{" · "}</span></>
+                  ? <><span>needs no particular card</span><span>{" · "}</span></>
                   : <>
                     <button type="button" className={`${TAP} font-mono`} aria-expanded={open === p} aria-controls={`supply-${r.key}`} onClick={() => toggle(p)}>{noun(r.producers.length, "producer", "producers")}</button>
                     <span>{" · "}</span>

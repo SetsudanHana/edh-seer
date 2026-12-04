@@ -11,7 +11,7 @@ export function checkSupplyDemand(deckId: string, demand: readonly DemandRow[], 
     const r = byKey.get(d.key);
     if (!r) { disagreements.push(`${deckId}: ${d.key}: no row for a key deckMath.demand lists`); continue; }
     if (r.producers.length !== d.suppliers) disagreements.push(`${deckId}: ${d.key}: producers ${r.producers.length} vs deckMath suppliers ${d.suppliers}`);
-    // `available: null` is `deckAvailability`'s refusal for a key the game or the card itself supplies; the row's flag must be that same fact.
+    // `available: null` is `deckAvailability`'s refusal for a key that needs no particular card to supply it; the row's flag must be that same fact.
     if (r.selfSupplied !== (d.available === null)) disagreements.push(`${deckId}: ${d.key}: selfSupplied ${r.selfSupplied} vs deckMath available ${d.available}`);
     if (r.selfSupplied) selfSupplied++;
     if (r.consumers.length !== d.consumers) disagreements.push(`${deckId}: ${d.key}: consumers ${r.consumers.length} vs deckMath consumers ${d.consumers}`);

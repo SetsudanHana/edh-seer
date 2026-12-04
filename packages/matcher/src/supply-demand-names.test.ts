@@ -93,6 +93,7 @@ test("a trigger on the card's own entry is self-supplied: the row carries the fl
   for (const d of demand) expect(rows.find((r) => r.key === d.key)!.selfSupplied, d.key).toBe(d.available === null);
   expect(rows.find((r) => r.key === "enters:type:creature")!.selfSupplied).toBe(true);
   expect(rows.find((r) => r.key === "dies:type:creature")!.selfSupplied).toBe(false);
+  expect(rows.find((r) => r.key === "enters:type:creature")!.ownOnly.sort()).toEqual(["Self A", "Self B"]);
 });
 
 const withStats = (c: DeckCard, power: string, toughness: string): DeckCard => ({ ...c, tags: { ...c.tags!, characteristics: { ...c.tags!.characteristics, power, toughness } } });
@@ -140,4 +141,15 @@ test("the companion's anthem pumps the deck under a state, as in the analysis; a
   const { resourceRowsOf } = await import("./supply-demand-names.js");
   expect(await resourceRowsOf(rep as never, source, H)).toMatchObject({ rows: [], incomplete: true });
   expect((await resourceRowsOf({ ...rep, state: undefined } as never, source, H)).incomplete).toBe(false);
+});
+
+test("on a key that mixes self triggers with a real demand, the cards whose every trigger on it is about themselves are named, and the count is unchanged", () => {
+  const watcher = dc("Entry Watcher", [{ kind: "triggered", trigger: { verbs: ["enters"], subject: me }, effect: { kind: "lifegain" } }]);
+  const deck = [outlet("Commander"), selfEtb("Self A"), selfEtb("Self B"), watcher, ...Array.from({ length: 9 }, (_, i) => filler(i))];
+  expect(deck).toHaveLength(13);
+  const demand = analyzeDeckStructured(deck, ["Commander"], H).deckMath!.demand.find((d) => d.key === "enters:type:creature")!;
+  expect(demand.consumers).toBe(3);
+  const row = resourceRows(resolveCensusDeck(deck, COMMANDERS, H, undefined), H).find((r) => r.key === "enters:type:creature")!;
+  expect(row.consumers).toHaveLength(3);
+  expect([...row.ownOnly].sort()).toEqual(["Self A", "Self B"]);
 });
