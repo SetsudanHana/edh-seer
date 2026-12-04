@@ -83,7 +83,11 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
       // The card actually in the middle is the one the route keeps, not the page card the map was last given.
       setWalk(stepTo(walk, walk.mid ?? { id: seen.focus, data: seen.data }, { id: baseFocus, data: dataIn }, baseFocus));
     } else if (!follow || seen.focus !== baseFocus) setWalk({ route: [], mid: null });
-    else setWalk({ route: walk.route, mid: null });
+    else {
+      // The page's own card is back in the middle, so the route ends before it: a route through the middle card would draw a line to itself.
+      const at = walk.route.findIndex((e) => e.id === baseFocus);
+      setWalk({ route: at >= 0 ? walk.route.slice(0, at) : walk.route, mid: null });
+    }
     if (follow && baseFocus !== undefined) setOwn(baseFocus);
   }
   // A load that comes back after the map is gone shows nothing.

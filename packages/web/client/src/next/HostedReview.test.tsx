@@ -268,3 +268,17 @@ test("a pair with one shown grammar edge and two unseen has the grammar glyph, a
   fireEvent.click(screen.getByRole("button", { name: /1 edge$/ }));
   expect(screen.getAllByRole("listitem").filter((li) => li.closest("ul[id^=orbit-read]")).length).toBe(1);
 });
+
+test("new data for the same page after an in-place walk puts the page card back in the middle with no route through itself", async () => {
+  still();
+  const loadPage = vi.fn(async () => pages.a);
+  const px = withPartner(pages.x, "a", "Page A");
+  const { container, rerender } = render(mount("x", px, { loadPage }));
+  fireEvent.click(disc(container, "a")); fireEvent.click(disc(container, "a"));
+  await waitFor(() => expect(summary()).toMatch(/^Page A: /));
+  rerender(mount("x", { ...px }, { loadPage }));
+  expect(summary()).toMatch(/^Page X: /);
+  expect(route(container)).toBe(0);
+  expect(screen.queryByRole("button", { name: "Back to Page X" })).toBeNull();
+  normal();
+});
