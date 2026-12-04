@@ -30,3 +30,12 @@ export const GROUPS_SOURCE: RecordSource = {
   readStateOf: (n) => (n === "sol ring" ? "unread" : "grammar-read"),
   effectKindsOf: (n) => (n === "ghostly prison" ? ["tax"] : []),
 };
+
+/** The same deck with each reason naming who gives and who gains, as the engine's do, so the deck map has edges to draw (the reasons above leave both empty). */
+export const MAP_DECK = {
+  ...GROUPS_DECK,
+  report: {
+    ...GROUPS_DECK.report,
+    edges: GROUPS_DECK.report.edges.map((e) => ({ ...e, reasons: e.reasons.map((x) => ({ ...x, producer: e.a, consumer: e.b, text: `${e.a} ${x.tag} ${e.b}` })) })),
+  },
+} as unknown as AnalyzeResponse;

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { displayName, tokenLabel, type EngineCard, type EngineModel, type Repeat } from "../lib/engine-model.js";
 import type { OrbitModel, OrbitPartner } from "../lib/orbit-model.js";
+import type { OrbitRead } from "@edh-seer/matcher/orbit-data";
 import { PopMenu, type MenuItem } from "./card-menu.js";
 
 /** THE DECK AS A MAP YOU WALK (owner, 2026-09-27: "go with constellation", after the orbit lab).
@@ -109,7 +110,12 @@ interface Node extends Look {
 interface Edge {
   a: string; b: string; line: SVGLineElement; t1: SVGLineElement; t2: SVGLineElement; arrow: SVGPathElement;
   o: number; to: number; hue: string; from: string; both: boolean; dashed: boolean; speed: number; bright: number; weight: number | null;
+  /** Optional per-line look a caller supplies (see `PartnerLook`); all null/absent leaves the line as it always was. */
+  width: number | null; mark: OrbitRead | null; onPlan: boolean | null; glyph: SVGGElement | null; casing: SVGLineElement | null;
 }
+
+/** What a caller may say about each partner's line: its stroke width, its read-state glyph, and whether it is on the plan. Every part optional. */
+export interface PartnerLook { widthOf?: (partnerId: string) => number; markOf?: (partnerId: string) => OrbitRead; onPlanOf?: (partnerId: string) => boolean }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const pairKey = (a: string, b: string) => (a < b ? `${a}\u0001${b}` : `${b}\u0001${a}`);
@@ -146,6 +152,13 @@ class Sky {
   /** A long press on a touch screen, which has no right button: it opens the same menu. */
   press = { timer: 0, x: 0, y: 0, fired: false };
   added: (id: string) => boolean = () => false;
+  look: PartnerLook = {};
+  /** Told, once the map has settled, which partners are on it (a phone's map leaves off a card no name fits beside). Absent: never asked. */
+  onDrawn: ((ids: string[]) => void) | null = null;
+  around = new Set<string>();
+  drawnKey = "\u0000";
+  /** The on-plan highlight: off-plan lines dim and on-plan lines wear a casing. Only meaningful with `look.onPlanOf`. */
+  planOn = false;
   /** A tap on the map's empty space: the view clears its selection (owner, 2026-09-27). */
   blank: () => void = () => {};
   constructor(public svg: SVGSVGElement, public layers: Record<"edges" | "ticks" | "nodes" | "labels" | "route", SVGGElement>,
@@ -233,7 +246,7 @@ class Sky {
       const t1 = make("line", { stroke: "var(--foreground)", "stroke-linecap": "round", "stroke-dasharray": "4 12", "data-testid": "constellation-tick" }, this.layers.ticks);
       const t2 = make("line", { stroke: "var(--foreground)", "stroke-linecap": "round", "stroke-dasharray": "4 12", "data-testid": "constellation-tick" }, this.layers.ticks);
       const arrow = make("path", { d: "M6,0 L-4,-5 L-4,5 Z", "data-testid": "constellation-arrow" }, this.layers.ticks);
-      e = { a, b, line, t1, t2, arrow, o: 0, to: 0, hue: "var(--muted)", from: a, both: false, dashed: false, speed: 40, bright: 0, weight: null };
+      e = { a, b, line, t1, t2, arrow, o: 0, to: 0, hue: "var(--muted)", from: a, both: false, dashed: false, speed: 40, bright: 0, weight: null, width: null, mark: null, onPlan: null, glyph: null, casing: null };
       this.edges.set(k, e);
     }
     return e;
@@ -290,6 +303,8 @@ class Sky {
     for (const { p } of partners.filter((x) => !x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here));
     for (const { p } of partners.filter((x) => x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here, G.inner));
     const seen = new Set(visited), around = new Set(partners.map(({ p }) => p.card.id));
+    // A sentinel no list of ids can produce, so a walk to a card with nothing drawn still reports the empty set.
+    this.around = around; this.drawnKey = "\u0000";
     const minor = new Set(partners.filter((x) => x.minor).map(({ p }) => p.card.id));
     let fresh = 0;
     for (const [id, pos] of this.place) {
@@ -317,6 +332,7 @@ class Sky {
     for (const { p, hue } of partners) {
       const e = this.edge(focus, p.card.id);
       e.weight = top > 0 ? p.strength / top : null;
+      this.dress(e, p.card.id);
       const rank = p.links.map((l) => l.repeat).sort((x, y) => RANK[x] - RANK[y])[0] ?? "triggered";
       const into = p.links.some((l) => l.to === focus), out = p.links.some((l) => l.from === focus);
       e.to = 1; e.hue = hue; e.dashed = p.once; e.speed = SPEED[rank];
@@ -327,6 +343,26 @@ class Sky {
     }
     this.fit([focus, ...partners.map(({ p }) => p.card.id)], 1.15);
     this.draw(this.now());
+  }
+
+  /** The caller's per-line look, if any. With none supplied nothing is created, so the DOM is as it was. */
+  dress(e: Edge, partnerId: string) {
+    const { widthOf, markOf, onPlanOf } = this.look;
+    e.width = widthOf ? widthOf(partnerId) : null;
+    e.onPlan = onPlanOf ? onPlanOf(partnerId) : null;
+    if (onPlanOf && !e.casing) e.casing = make("line", { "stroke-linecap": "round", stroke: "var(--foreground)", "data-testid": "constellation-casing" }, this.layers.edges);
+    if (e.casing) this.layers.edges.insertBefore(e.casing, e.line);
+    e.mark = markOf ? markOf(partnerId) : null;
+    if (e.mark === null) { e.glyph?.remove(); e.glyph = null; return; }
+    if (!e.glyph) e.glyph = make("g", {}, this.layers.ticks);
+    e.glyph.setAttribute("data-read", e.mark);
+    e.glyph.setAttribute("data-partner", partnerId);
+    e.glyph.replaceChildren();
+    // Shape, not hue: a filled dot is grammar-read, a hollow ring model-read, a hollow square unread.
+    const ink = { stroke: "var(--foreground)", "stroke-width": 2 };
+    if (e.mark === "grammar") make("circle", { r: 6, fill: "var(--foreground)", ...ink }, e.glyph);
+    else if (e.mark === "model") make("circle", { r: 6, fill: "var(--background)", ...ink }, e.glyph);
+    else make("rect", { x: -6, y: -6, width: 12, height: 12, fill: "var(--background)", ...ink }, e.glyph);
   }
 
   fit(ids: string[], pad = 1.2) {
@@ -404,17 +440,34 @@ class Sky {
       const show = Math.min(e.o, A?.o ?? 0, B?.o ?? 0);
       const vis = show > 0.02 && !!A && !!B && !A.hidden && !B.hidden;
       e.line.style.display = vis ? "" : "none";
+      if (e.casing) e.casing.style.display = vis && this.planOn && e.onPlan === true ? "" : "none";
+      // A glyph is a third of the way out from the middle card, so only a line that touches it carries one.
+      if (e.glyph) e.glyph.style.display = vis && (e.a === this.focus || e.b === this.focus) ? "" : "none";
       e.t1.style.display = vis && !this.still ? "" : "none";
       e.t2.style.display = vis && !this.still && e.both ? "" : "none";
       e.arrow.style.display = vis && this.still ? "" : "none";
       if (!vis || !A || !B) continue;
       const dx = B.x - A.x, dy = B.y - A.y, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L;
       const ax = A.x + ux * (A.r + 3), ay = A.y + uy * (A.r + 3), bx = B.x - ux * (B.r + 3), by = B.y - uy * (B.r + 3);
-      const dim = this.lit && e.bright < 0.3 && e.o > 0.5 ? 0.35 : 1;
+      const planDim = this.planOn && e.onPlan === false ? idleOpacity(false) : 1;
+      const dim = (this.lit && e.bright < 0.3 && e.o > 0.5 ? 0.35 : 1) * planDim;
       e.line.setAttribute("x1", ax.toFixed(1)); e.line.setAttribute("y1", ay.toFixed(1));
       e.line.setAttribute("x2", bx.toFixed(1)); e.line.setAttribute("y2", by.toFixed(1));
       e.line.setAttribute("stroke", e.hue);
-      e.line.setAttribute("stroke-width", lineWidth(e.weight, e.bright).toFixed(2));
+      // A caller's width is exactly its step: selection shows by opacity, never by thickness.
+      const wide = e.width !== null ? e.width : lineWidth(e.weight, e.bright);
+      e.line.setAttribute("stroke-width", wide.toFixed(2));
+      if (e.casing) {
+        for (const k of ["x1", "y1", "x2", "y2"]) e.casing.setAttribute(k, e.line.getAttribute(k)!);
+        e.casing.setAttribute("stroke-width", (wide + 3).toFixed(2));
+        e.casing.setAttribute("opacity", (show * 0.8).toFixed(3));
+      }
+      if (e.glyph) {
+        // A third of the way out from the middle card.
+        const [sx, sy, tx, ty] = e.b === this.focus ? [bx, by, ax, ay] : [ax, ay, bx, by];
+        e.glyph.setAttribute("transform", `translate(${(sx + (tx - sx) / 3).toFixed(1)} ${(sy + (ty - sy) / 3).toFixed(1)}) scale(${px.toFixed(3)})`);
+        e.glyph.setAttribute("opacity", (show * dim).toFixed(3));
+      }
       e.line.setAttribute("stroke-dasharray", e.dashed ? "6 6" : "none");
       e.line.setAttribute("opacity", (show * 0.8 * dim).toFixed(3));
       const fromA = e.from === e.a;
@@ -448,6 +501,20 @@ class Sky {
       make("polyline", { points, fill: "none", stroke: GOLD, "stroke-width": 7, opacity: 0.2, "stroke-linejoin": "round", filter: "url(#constellation-soft)" }, this.layers.route);
       make("polyline", { points, fill: "none", stroke: GOLD, "stroke-width": 2.2, "stroke-dasharray": "2 7", "stroke-linecap": "round", opacity: 0.9, "data-testid": "constellation-route" }, this.layers.route);
     }
+    this.reportDrawn();
+  }
+
+  /** The partners on the map, once nothing is still moving; called only when the set changes. */
+  reportDrawn() {
+    if (!this.onDrawn) return;
+    const mine = [...this.around].filter((id) => id !== this.focus).map((id) => this.nodes.get(id));
+    if (mine.some((n) => !n || n.tw)) return;
+    // The named ones: a partner counts when its name is shown (a wide map drops a name without hiding the disc).
+    const ids = mine.filter((n): n is Node => !!n && !n.hidden && n.o > 0.3 && n.label.style.display !== "none").map((n) => n.id).sort();
+    const key = ids.join("\u0001");
+    if (key === this.drawnKey) return;
+    this.drawnKey = key;
+    this.onDrawn(ids);
   }
 
   /** NO NAME PRINTED OVER ANOTHER. Names are placed in order of how much they matter (the middle,
@@ -557,7 +624,7 @@ function aboveSheet(el: Element | undefined) {
   if (r.bottom > top - 8) window.scrollBy({ top: r.bottom - top + 16 });
 }
 
-export function Constellation({ model, orbit, trail, lit, still, narrow, broad = false, onTap, onHover, onBlank, menuFor, isAdded, pick = mapPartners, label }: {
+export function Constellation({ model, orbit, trail, lit, still, narrow, broad = false, onTap, onHover, onBlank, menuFor, isAdded, pick = mapPartners, label, look, planOn = false, onDrawn }: {
   /** Every card the map may draw, by id: a deck's engine model, or the cards a card page names. */
   model: Pick<EngineModel, "cards">; orbit: OrbitModel;
   /** The cards put in the middle before this one, oldest first. */
@@ -582,13 +649,21 @@ export function Constellation({ model, orbit, trail, lit, still, narrow, broad =
   pick?: (o: OrbitModel, cap: number) => MapPartner[];
   /** The picture's accessible name, when "X and the N cards it works with" is not it. */
   label?: string;
+  /** Per-partner line width, read-state glyph and on-plan flag. Absent: the map draws as it always did. */
+  look?: PartnerLook;
+  /** The on-plan highlight is on: off-plan lines dim, on-plan lines wear a casing. */
+  planOn?: boolean;
+  /** The partners actually on the map, once it has settled and whenever the set changes. */
+  onDrawn?: (ids: string[]) => void;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const layers = useRef<Record<string, SVGGElement | null>>({});
   const sky = useRef<Sky | null>(null);
   const [menu, setMenu] = useState<{ id: string | null; x: number; y: number } | null>(null);
-  const handlers = useRef({ onTap, onHover, onBlank, isAdded });
-  handlers.current = { onTap, onHover, onBlank, isAdded };
+  const handlers = useRef({ onTap, onHover, onBlank, isAdded, onDrawn });
+  handlers.current = { onTap, onHover, onBlank, isAdded, onDrawn };
+  const lookRef = useRef(look ?? {}); lookRef.current = look ?? {};
+  const planOnRef = useRef(planOn); planOnRef.current = planOn;
 
   useEffect(() => {
     const L = layers.current;
@@ -597,6 +672,8 @@ export function Constellation({ model, orbit, trail, lit, still, narrow, broad =
       (id, x, y) => setMenu({ id, x, y }));
     s.added = (id) => handlers.current.isAdded?.(id) ?? false;
     s.blank = () => handlers.current.onBlank?.();
+    s.look = lookRef.current; s.planOn = planOnRef.current;
+    s.onDrawn = handlers.current.onDrawn ? (ids) => handlers.current.onDrawn?.(ids) : null;
     sky.current = s;
     const unbind = s.bindDrag();
     s.start();
@@ -609,12 +686,14 @@ export function Constellation({ model, orbit, trail, lit, still, narrow, broad =
   useEffect(() => {
     const s = sky.current;
     if (!s) return;
+    s.look = lookRef.current;
     s.walk(orbit.focus.id, trail.at(-1), drawnPartners(pick(orbit, s.geo.cap), narrow), [...trail]);
     // `orbit` changes with its focus, and `trail` with it; both are read here, once per step.
   }, [orbit, trail, narrow, broad]);
 
   // A new card in the middle: whatever the menu was about has moved.
   useEffect(() => { setMenu(null); }, [orbit]);
+  useEffect(() => { const s = sky.current; if (s) { s.planOn = planOn; s.draw(s.now()); } }, [planOn]);
   useEffect(() => { const s = sky.current; if (s) { s.lit = lit; s.draw(s.now()); } }, [lit]);
 
   const name = displayName(orbit.focus);
