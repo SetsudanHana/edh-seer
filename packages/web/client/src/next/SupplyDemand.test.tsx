@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { SupplyDemand, SUPPLY_GLOSSARY } from "./SupplyDemand.js";
+import { SupplyDemand, SUPPLY_GLOSSARY, FOLD_ROWS } from "./SupplyDemand.js";
 import { SD_DECK, SD_SOURCE } from "./supply-demand-fixture.js";
 import { SAMPLE } from "../fixtures.js";
 
@@ -49,4 +49,27 @@ test("the section prints no ratio, no percentage and no availability", async () 
   const text = screen.getByRole("region", { name: "Supply and demand" }).textContent!;
   expect(text).not.toMatch(/%|\bper\b|\d\s*\/\s*\d|\bavailable\b|\bratio\b/i);
   expect(text).not.toMatch(/starved|overfed|short|enough/i);
+});
+
+test("the first twelve rows show, a 44 px button reveals the rest, and fewer rows than that have no button", async () => {
+  expect(FOLD_ROWS).toBe(12);
+  render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} fold={2} />);
+  await waitFor(() => expect(rows().length).toBe(2));
+  const all = await import("./supply-demand.js").then((m) => m.supplyDemandOf(SD_DECK.report, SD_SOURCE)).then((r) => r.rows.length);
+  expect(all).toBeGreaterThan(2);
+  const btn = screen.getByRole("button", { name: `Show all ${all} resources` });
+  expect(btn.className).toMatch(/min-h-11/);
+  expect(btn.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(btn);
+  expect(rows()).toHaveLength(all);
+  expect(btn.getAttribute("aria-expanded")).toBe("true");
+  cleanup();
+  render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
+  await waitFor(() => expect(rows().length).toBe(all));
+  expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
+});
+
+test("a line says the rows are resources at least one card in the deck asks for", async () => {
+  render(<SupplyDemand data={SD_DECK} source={SD_SOURCE} />);
+  expect(await screen.findByText(/at least one card in the deck asks for/)).toBeTruthy();
 });

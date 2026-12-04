@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { CardTags } from "@edh-seer/tagger";
 import type { GameState } from "@edh-seer/engine";
 import { analyzeDeckStructured } from "./analyze.js";
-import { resolveCensusDeck, resourceRows } from "./supply-demand-names.js";
+import { demandedRows, resolveCensusDeck, resourceRows } from "./supply-demand-names.js";
 import type { DeckCard, Hierarchy } from "./types.js";
 
 const H: Hierarchy = { wizard: ["creature"], zombie: ["creature"] };
@@ -70,4 +70,13 @@ test("a game state that silences an ability is applied, as the analysis applied 
   expect(off.consumers).not.toContain("Gated");
   const on = resourceRows(resolveCensusDeck(deck, COMMANDERS, H, { monarch: true } as GameState), H).find((r) => r.key === "dies:type:creature")!;
   expect(on.consumers).toContain("Gated");
+});
+
+test("demandedRows keeps only the keys some card asks for, with their counts unchanged", () => {
+  const all = resourceRows(resolveCensusDeck(DECK(), COMMANDERS, H, undefined), H);
+  const kept = demandedRows(all);
+  expect(kept.length).toBeGreaterThan(0);
+  expect(kept.length).toBeLessThan(all.length);
+  expect(kept.every((r) => r.consumers.length > 0)).toBe(true);
+  expect(kept).toEqual(all.filter((r) => r.consumers.length > 0));
 });

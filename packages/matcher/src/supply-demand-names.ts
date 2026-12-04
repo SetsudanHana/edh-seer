@@ -69,6 +69,9 @@ export function resourceRows(resolved: readonly DeckCard[], hierarchy: Hierarchy
   return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 }
 
+/** The rows a reader is shown: the keys at least one card of the deck asks for (the filter `deckMath.demand` makes, uncapped). */
+export const demandedRows = (rows: readonly ResourceRow[]): ResourceRow[] => rows.filter((r) => r.consumers.length > 0);
+
 /** What the browser's lookup answers (`StaticLookup`): the same two reads `buildDeckCards` makes. */
 export interface DeckSource {
   findByName(normalized: string): Promise<CardDoc | null>;

@@ -22,13 +22,19 @@ function namesOf(slots: readonly string[]): string[] {
 
 interface Computed { rows: SupplyDemandRow[]; read: DeckRead; missing: string[] }
 
-export function SupplyDemand({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
+/** How many rows show before the rest are folded away. */
+export const FOLD_ROWS = 12;
+const ROWS_LINE = "The rows are resources at least one card in the deck asks for.";
+
+export function SupplyDemand({ data, source, fold = FOLD_ROWS }: { data: AnalyzeResponse; source: RecordSource | null; fold?: number }): React.JSX.Element {
+  const [all, setAll] = useState(false);
   const [done, setDone] = useState<Computed | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const usable = canGiveTags(source);
   useEffect(() => {
     setDone(null);
     setOpen(null);
+    setAll(false);
     if (!canGiveTags(source)) return;
     let live = true;
     void supplyDemandOf(data.report, source).then(({ rows, names, missing }) => {
@@ -50,10 +56,11 @@ export function SupplyDemand({ data, source }: { data: AnalyzeResponse; source: 
   return (
     <NextSection id="supply-demand" title="Supply and demand" glossary={SUPPLY_GLOSSARY} readShare={readShare}>
       {done && done.missing.length > 0 && <p className="text-sm text-(--muted)">{noun(done.missing.length, "card was", "cards were")} not found in the records and {done.missing.length === 1 ? "is" : "are"} not counted.</p>}
+      {done && done.rows.length > 0 && <p className="text-sm text-(--muted)">{ROWS_LINE}</p>}
       {done && (done.rows.length === 0
         ? <p className="text-sm text-(--muted)">No resource is made or asked for by the cards here.</p>
         : <ul className="flex flex-col gap-1 text-sm">
-          {done.rows.map((r) => {
+          {(all ? done.rows : done.rows.slice(0, fold)).map((r) => {
             const p = `${r.key}\u0000p`, c = `${r.key}\u0000c`;
             const names = open === p ? namesOf(r.producers) : open === c ? namesOf(r.consumers) : null;
             return (
@@ -71,6 +78,11 @@ export function SupplyDemand({ data, source }: { data: AnalyzeResponse; source: 
             );
           })}
         </ul>)}
+      {done && done.rows.length > fold && (
+        <div>
+          <button type="button" className={TAP} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer resources" : `Show all ${done.rows.length} resources`}</button>
+        </div>
+      )}
     </NextSection>
   );
 }

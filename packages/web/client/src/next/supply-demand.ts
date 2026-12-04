@@ -2,7 +2,7 @@
  *  Counts and names only. The census is `@edh-seer/matcher/supply-demand-names`, over the cards the analysis's own lookup still holds; this adds the words
  *  (`demandSentence`, the leaf the current report words the same keys with) and the order. Nothing here reads `available` or compares the two counts. */
 import { demandSentence } from "../lib/demand-sentence.js";
-import { resourceRowsOf, type DeckSource } from "@edh-seer/matcher/supply-demand-names";
+import { demandedRows, resourceRowsOf, type DeckSource } from "@edh-seer/matcher/supply-demand-names";
 import type { DeckReport } from "@edh-seer/engine";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 
@@ -28,11 +28,10 @@ export const canGiveTags = (source: RecordSource | null): source is RecordSource
 
 type ReportInput = Pick<DeckReport, "cards"> & { quantities?: DeckReport["quantities"]; state?: DeckReport["state"] };
 
-/** Every key with a producer or a consumer, labelled and in order, and the physical cards they name. `missing`: cards the source could not find. */
+/** Every key some card asks for (`demandedRows`), labelled and in order, and the physical cards they name. `missing`: cards the source could not find. */
 export async function supplyDemandOf(report: ReportInput, source: DeckSource): Promise<{ rows: SupplyDemandRow[]; names: Set<string>; missing: string[] }> {
   const { rows: census, missing } = await resourceRowsOf(report as never, source);
-  const rows = census
-    .filter((r) => r.producers.length + r.consumers.length > 0)
+  const rows = demandedRows(census)
     .map((r) => ({ ...r, label: demandSentence(r.key) }));
   const names = new Set(rows.flatMap((r) => [...r.producers, ...r.consumers]));
   return { rows: sortRows(rows), names, missing };

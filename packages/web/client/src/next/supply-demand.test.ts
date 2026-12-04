@@ -18,10 +18,10 @@ test("every key deckMath.demand lists has the producers and consumers it counts,
   expect(dies.consumers.filter((n) => n === "Grave Pilferer")).toHaveLength(2);
 });
 
-test("rows with a producer and no consumer are listed beside the demanded ones", async () => {
+test("only keys some card asks for are listed, and there can be more than deckMath.demand's six", async () => {
   const { rows } = await supplyDemandOf(SD_DECK.report, SD_SOURCE);
-  expect(rows.length).toBeGreaterThan(SD_DECK.report.deckMath!.demand.length);
-  expect(rows.every((r) => r.producers.length + r.consumers.length > 0)).toBe(true);
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.every((r) => r.consumers.length > 0)).toBe(true);
 });
 
 test("sorted by producers plus consumers, then by label", () => {

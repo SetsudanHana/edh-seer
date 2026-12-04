@@ -454,6 +454,7 @@ async function supplyUi(at: string): Promise<Rendered> {
     const region = screen.getByRole("region", { name: "Supply and demand" });
     // One list at a time is open, so each button is clicked and read in turn.
     const words: string[] = [];
+    for (const b of region.querySelectorAll("button")) if (/Show all/.test(b.textContent ?? "")) fireEvent.click(b);
     for (const b of region.querySelectorAll("button")) {
       if (/producer|consumer/.test(b.textContent ?? "")) { fireEvent.click(b); words.push(wordsOf(region)); }
     }
