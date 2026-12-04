@@ -57,9 +57,13 @@ export interface OrbitInput {
 export interface OrbitCard { name: string; typeLine: string; art?: string; image?: string;
   /** A SOURCE'S OWN TIE-BREAK POSITION (a hosted page's name-index position, which encodes "degree, then name"): where both partners carry one, `focusView` orders them by it in place of degree and name. The deck adapter never sets it. */
   rank?: number; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
-export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; repeat?: OrbitRepeat; onPlan?: boolean }
-/** `lead`: a PAIRING the page draws (a commander's picked partner) that is not a verified edge: it is a partner on the map, and in no edge, on-plan or card count. The deck adapter never sets it. */
-export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[]; lead?: true }
+/** `lead`: the edge is a PAIRING the page draws (a commander's picked partner), not a verified edge: drawn, and in no edge, on-plan or card count. The deck adapter never sets it. */
+export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; lead?: true; repeat?: OrbitRepeat; onPlan?: boolean }
+/** `unseen`: verified edges between the two that this source holds no sentence for, so no read mark either (a hosted card page's row says how many reasons the pair has but carries one
+ *  sentence). They count in every edge total and in the pair's width; they are not in `edges`, and no mark count includes them. The deck adapter never sets it. */
+export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[]; unseen?: number }
+/** The pair's verified edges: the shown ones that are not a pairing, and the unseen ones. */
+export const verifiedEdges = (p: OrbitPair): number => p.edges.filter((e) => e.lead !== true).length + (p.unseen ?? 0);
 export interface OrbitGroup { key: string; name: string; hue: string; helper: boolean }
 export interface OrbitData {
   cards: Record<string, OrbitCard>;
@@ -256,13 +260,14 @@ export function focusView(data: OrbitData, focusId: string): FocusView {
   for (const p of data.pairs) {
     if (p.a !== focusId && p.b !== focusId) continue;
     const id = p.a === focusId ? p.b : p.a;
-    const counted = p.lead === true ? [] : p.edges;
-    const on = counted.filter((e) => e.onPlan === true).length;
-    edges += counted.length;
+    const verified = verifiedEdges(p);
+    const on = p.edges.filter((e) => e.lead !== true && e.onPlan === true).length;
+    edges += verified;
     onPlan += on;
-    if (p.lead === true) { /* drawn, not counted */ } else if (data.cards[id]?.isToken) tokensN++; else cardsN++;
+    // A pair whose only edge is the pairing the page draws is a partner on the map, and no card the counts name.
+    if (verified === 0) { /* drawn, not counted */ } else if (data.cards[id]?.isToken) tokensN++; else cardsN++;
     const row: FocusPartner = {
-      id, edges: counted.length, ...(hasPlan ? { onPlan: on } : {}),
+      id, edges: verified, ...(hasPlan ? { onPlan: on } : {}),
       specificity: Math.min(...p.edges.map((e) => carrying.get(e.tag)!)), degree: degree.get(id) ?? 0,
     };
     (byGroup.get(p.group) ?? byGroup.set(p.group, []).get(p.group)!).push(row);

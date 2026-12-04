@@ -1,5 +1,5 @@
 import { normalizeName } from "@edh-seer/data/names";
-import { orbitData, focusView, OTHER_GROUP, type DeckOrbitData, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
+import { orbitData, focusView, verifiedEdges, OTHER_GROUP, type DeckOrbitData, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
 import type { Plan } from "@edh-seer/matcher/on-plan";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
@@ -27,7 +27,8 @@ export const widthStep = (edges: number): 1 | 2 | 3 => (edges >= 3 ? 3 : edges =
 const RANK: Record<OrbitRead, number> = { unread: 0, model: 1, grammar: 2 };
 export const leastRead = (reads: readonly OrbitRead[]): OrbitRead => reads.reduce((m, x) => (RANK[x] < RANK[m] ? x : m), "grammar" as OrbitRead);
 
-export interface MapPartnerInfo { id: string; group: string; edges: OrbitEdge[]; step: 1 | 2 | 3; mark: OrbitRead; onPlan: boolean }
+/** `edges` are those with a sentence here (the pairing edge among them); `unseen` more verified ones have none; `verified` counts both, never the pairing edge. */
+export interface MapPartnerInfo { id: string; group: string; edges: OrbitEdge[]; unseen: number; verified: number; step: 1 | 2 | 3; mark: OrbitRead; onPlan: boolean }
 export interface OrbitMapModel {
   orbit: OrbitModel;
   /** Every partner of the focus in `focusView` order (groups, then partners within), by id. */
@@ -85,8 +86,10 @@ export function orbitMapModel(data: OrbitData, focusId: string): OrbitMapModel |
     for (const fp of g.partners) {
       const pair = pairOf.get(fp.id)!;
       partners.set(fp.id, {
-        id: fp.id, group: g.key, edges: pair.edges, step: widthStep(pair.edges.length), mark: leastRead(pair.edges.map((e) => e.read)),
-        onPlan: pair.edges.some((e) => e.onPlan === true),
+        id: fp.id, group: g.key, edges: pair.edges, unseen: pair.unseen ?? 0, verified: verifiedEdges(pair), step: widthStep(verifiedEdges(pair)),
+        // The line's glyph is the least-read of the edges whose read is known; a pair of the pairing edge alone takes that edge's.
+        mark: leastRead((pair.edges.some((e) => e.lead !== true) ? pair.edges.filter((e) => e.lead !== true) : pair.edges).map((e) => e.read)),
+        onPlan: pair.edges.some((e) => e.lead !== true && e.onPlan === true),
       });
       const links: Link[] = pair.edges.map((e) => ({ from: e.from, to: e.to, tag: e.tag, text: e.text, repeat: e.repeat ?? "triggered" }));
       list.push({ card: cardOf(data, fp.id), links, // a source with no repeat class draws no one-shot dash
@@ -97,7 +100,7 @@ export function orbitMapModel(data: OrbitData, focusId: string): OrbitMapModel |
   const orbit: OrbitModel = {
     focus: cardOf(data, focusId), sectors, direct: fv.partners.cards, directTokens: fv.partners.tokens, near: [], through: [], far: [], farLands: 0,
   };
-  const lead = new Set(data.pairs.filter((p) => p.lead === true).map((p) => (p.a === focusId ? p.b : p.a)));
+  const lead = new Set(data.pairs.filter((p) => verifiedEdges(p) === 0).map((p) => (p.a === focusId ? p.b : p.a)));
   const total = partners.size - [...lead].filter((id) => partners.has(id)).length;
   const named = (cap: number) => ({ named: pickRoundRobin(fv.groups, cap), total });
   const pick = (o: OrbitModel, cap: number): MapPartner[] => {

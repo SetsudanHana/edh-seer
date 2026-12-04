@@ -63,6 +63,8 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   // THE PAGES THE MAP HAS LEFT, oldest first, when it follows its page from card to card (`follow`).
   const [left, setLeft] = useState<{ id: string; data: OrbitData }[]>([]);
   const baseFocus = initialFocus !== undefined && dataIn.cards[initialFocus] !== undefined ? initialFocus : defaultFocus(dataIn);
+  // The route walked back along `left`: the stack's bottom is a page the map left, so the page's own card (`baseFocus`) is not on the route.
+  const [cut, setCut] = useState(false);
   const [own, setOwn] = useState<string | undefined>(initialFocus ?? defaultFocus(dataIn));
   const [paused, setPaused] = usePaused();
   const pending = useRef<string | null>(null);
@@ -72,6 +74,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     pending.current = null;
     setSeen({ data: dataIn, focus: baseFocus });
     setStack([]);
+    setCut(false);
     if (follow && seen.focus !== undefined && baseFocus !== undefined && seen.focus !== baseFocus) {
       // Arriving at a card the route already passed through is going back TO it: the route is cut there, and the card just left is not kept.
       const at = left.findIndex((e) => e.id === baseFocus);
@@ -102,7 +105,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   const withheld = data.totals.withheld ?? 0;
   useEffect(() => { if (!hasPlan) setPlanOn(false); }, [hasPlan]);
   // THE ROUTE: the page's own card first, then each card walked to; the cards before the middle are the map's trail (the one array a walk keeps).
-  const trailKey = [...left.map((e) => e.id), ...(stack.length > 0 && baseFocus !== undefined ? [baseFocus] : []), ...stack.slice(0, -1).map((s) => s.id)].join("\u0000");
+  const trailKey = [...left.map((e) => e.id), ...(stack.length > 0 && !cut && baseFocus !== undefined ? [baseFocus] : []), ...stack.slice(0, -1).map((s) => s.id)].join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trail = useMemo<string[]>(() => (trailKey === "" ? [] : trailKey.split("\u0000")), [trailKey]);
   const model = useMemo(() => (focus === undefined ? null : orbitMapModel(data, focus)), [data, focus]);
@@ -123,9 +126,9 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     if (goes(id)) { onNavigate?.(id); return; }
     if (!loadData) { setFocus(id); return; }
     // Arriving at a card the route already passed through is going back to it.
-    if (id === baseFocus) { pending.current = null; setStack([]); return; }
+    if (id === baseFocus) { pending.current = null; setStack([]); setCut(false); return; }
     const was = left.findIndex((e) => e.id === id);
-    if (was >= 0) { pending.current = null; setStack([left[was]!]); setLeft(left.slice(0, was)); onPeek?.(id); return; }
+    if (was >= 0) { pending.current = null; setStack([left[was]!]); setLeft(left.slice(0, was)); setCut(true); onPeek?.(id); return; }
     const at = stack.findIndex((s) => s.id === id);
     if (at >= 0) { pending.current = null; setStack(stack.slice(0, at + 1)); if (at >= 0) onPeek?.(id); return; }
     pending.current = id;
@@ -136,10 +139,11 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   };
   const back = () => {
     pending.current = null; reset(); onPeek?.(null);
-    if (stack.length > 0) { setStack(stack.slice(0, -1)); const top = stack.at(-2); if (top) onPeek?.(top.id); return; }
-    // Back from the page's own card goes to the card the page left.
     const last = left.at(-1);
-    if (last) { setStack([last]); setLeft(left.slice(0, -1)); onPeek?.(last.id); }
+    if (stack.length > 1 || (stack.length === 1 && !cut)) { setStack(stack.slice(0, -1)); const top = stack.at(-2); if (top) onPeek?.(top.id); return; }
+    // Back from the page's own card, or from the bottom of a route walked back along, goes to the card the page left.
+    if (last) { setStack([last]); setLeft(left.slice(0, -1)); setCut(true); onPeek?.(last.id); return; }
+    setStack([]); setCut(false);
   };
   // A tap on empty space clears the pick, and the page's card beside the list goes back to the card in the middle (the page's own, or the one walked to).
   const blank = () => { setSel(null); setPairOpen(false); if (onPeek) { onPeek(null); if (away) onPeek(away.id); } };
@@ -156,18 +160,19 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   // The count printed is the names shown once the map has settled (a phone leaves off a card no name fits beside); until then, the ones picked.
   const named = drawn && drawn.focus === focus && drawn.narrow === narrow ? drawn.ids.length - leadN(drawn.ids) : picked.named.length - leadN(picked.named);
   const total = picked.total;
+  let unseen = 0;
   const counts: Record<OrbitRead, number> = { grammar: 0, model: 0, unread: 0 };
   const lists: Record<OrbitRead, string[]> = { grammar: [], model: [], unread: [] };
   for (const p of data.pairs) {
     if (p.a !== focus && p.b !== focus) continue;
-    // The picked pair's line is a pairing, not a verified edge. An edge with no sentence here is counted, and its list says so.
-    if (p.lead === true) continue;
-    for (const e of p.edges) { counts[e.read]++; if (e.text !== "") lists[e.read].push(e.text); }
+    // The pairing edge is not a verified edge. An edge with no sentence here has no read mark: it is `unseen`, counted apart.
+    unseen += p.unseen ?? 0;
+    for (const e of p.edges) if (e.lead !== true) { counts[e.read]++; lists[e.read].push(e.text); }
   }
   const nameOf = (id: string) => data.cards[id]?.name ?? id;
   const middle = nameOf(focus);
   const selInfo = sel !== null ? model.partners.get(sel) : undefined;
-  const silent = selInfo ? selInfo.edges.filter((e) => e.text === "").length : 0;
+  const silent = selInfo?.unseen ?? 0;
   const farN = sum.far.role.length + sum.far.unread.length + sum.far.read.length;
   const FAR: { label: string; ids: string[] }[] = [{ label: "Unread", ids: sum.far.unread }, { label: "Role by design", ids: sum.far.role }, { label: "Read cards", ids: sum.far.read }];
 
@@ -224,10 +229,10 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
           </li>
         ))}
       </ul>
+      {unseen > 0 && <p data-testid="key-unseen" className="text-sm text-(--muted)">{unseen} more verified {unseen === 1 ? "edge carries" : "edges carry"} no sentence on this page, so how {unseen === 1 ? "it was" : "they were"} read is not shown here.</p>}
       {open !== null && (
         <ul id={`orbit-read-${open}`} className="flex flex-col gap-1 text-sm">
           {lists[open].length === 0 ? <li className="text-(--muted)">No edges.</li> : lists[open].map((t, i) => <li key={i}>{t}</li>)}
-          {lists[open].length > 0 && counts[open] > lists[open].length && <li className="text-(--muted)">{counts[open] - lists[open].length} more verified, with no sentence on this page.</li>}
         </ul>
       )}
       <p className="text-sm text-(--muted)">
@@ -252,7 +257,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     <div className="flex flex-col gap-3 lg:col-start-2">
       <section aria-label="Selected card" className="flex flex-col gap-2 rounded-(--radius) border border-(--separator) p-3">
         <h3 className="t-subsection">{nameOf(sel)}</h3>
-        <p className="text-sm">{selInfo.edges.length} {selInfo.edges.length === 1 ? "edge" : "edges"} with {middle}.</p>
+        {selInfo.verified > 0 && <p className="text-sm">{selInfo.verified} {selInfo.verified === 1 ? "edge" : "edges"} with {middle}.</p>}
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} aria-expanded={pairOpen} onClick={() => setPairOpen(!pairOpen)}>How it works with {middle}</button>
           {onPeek && <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} onClick={() => onPeek(sel)}>Read the card</button>}
@@ -262,9 +267,9 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
       {pairOpen && (
         <section aria-label={`Edges between ${middle} and ${nameOf(sel)}`}>
           <ul className="flex flex-col gap-2 text-sm">
-            {selInfo.edges.filter((e) => e.text !== "").map((e, i) => (
+            {selInfo.edges.map((e, i) => (
               <li key={i} className="flex items-start gap-2">
-                <span className="mt-1 shrink-0"><Glyph read={e.read} /></span>
+                {e.lead !== true && <span className="mt-1 shrink-0"><Glyph read={e.read} /></span>}
                 <span>{e.text}{e.onPlan === true && <> <span className="text-(--muted)">on plan</span></>}</span>
               </li>
             ))}
@@ -275,7 +280,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     </div>
   );
 
-  const prev = stack.length > 0 ? (stack.at(-2)?.data ?? dataIn).cards[stack.length > 1 ? stack.at(-2)!.id : baseFocus ?? ""]?.name : left.at(-1)?.data.cards[left.at(-1)!.id]?.name;
+  const prev = stack.length > 1 ? stack.at(-2)!.data.cards[stack.at(-2)!.id]?.name : stack.length === 1 && !cut ? dataIn.cards[baseFocus ?? ""]?.name : left.at(-1)?.data.cards[left.at(-1)!.id]?.name;
   return (
     <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-6">
       {prev !== undefined && (

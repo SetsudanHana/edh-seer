@@ -27,12 +27,26 @@ describe("rank", () => {
   });
 });
 
-describe("lead", () => {
-  it("a leading pair is a partner but adds no edge, no on-plan and no card to the focus's counts", () => {
-    const d = data({ A: card("A"), P: card("P"), Q: card("Q") }, [pair("P", 1, { lead: true }), pair("Q", 2)]);
+describe("lead and unseen", () => {
+  const lead = (b: string) => ({ from: "A", to: b, tag: "pair", text: "lead", read: "grammar" as const, lead: true as const });
+  it("a pair whose only edge is the leading edge is a partner but adds no edge, no on-plan and no card to the focus's counts", () => {
+    const d = data({ A: card("A"), P: card("P"), Q: card("Q") }, [{ ...pair("P"), edges: [lead("P")] }, pair("Q", 2)]);
     const fv = focusView(d, "A");
     expect(fv.edges).toBe(2);
     expect(fv.partners).toEqual({ cards: 1, tokens: 0 });
     expect(fv.groups[0]!.partners.map((p) => p.id).sort()).toEqual(["P", "Q"]);
+  });
+  it("a partner with verified edges as well as the leading edge counts as a card, with its verified edges only", () => {
+    const p = pair("P", 2);
+    p.edges.push(lead("P"));
+    const fv = focusView(data({ A: card("A"), P: card("P") }, [p]), "A");
+    expect(fv.edges).toBe(2);
+    expect(fv.partners.cards).toBe(1);
+    expect(fv.groups[0]!.partners[0]!.edges).toBe(2);
+  });
+  it("unseen edges count in every total and in the partner's edge count", () => {
+    const fv = focusView(data({ A: card("A"), P: card("P"), Q: card("Q") }, [{ ...pair("P", 1), unseen: 2 }, pair("Q", 2)]), "A");
+    expect(fv.edges).toBe(5);
+    expect(fv.groups[0]!.partners.map((x) => [x.id, x.edges])).toEqual([["P", 3], ["Q", 2]]);
   });
 });

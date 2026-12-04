@@ -86,8 +86,27 @@ test("walking in place to a card the route already holds does not duplicate it",
   fireEvent.click(disc(container, "x"));
   await waitFor(() => expect(summary()).toMatch(/^Page X: /));
   expect(loadPage).not.toHaveBeenCalled();
-  expect(route(container)).toBeLessThanOrEqual(2);
-  expect(screen.getByRole("button", { name: "Back to Page A" })).toBeTruthy();
+  // X is where the route began: nothing is behind it, and the page card A, left of it, is not on the route.
+  expect(route(container)).toBeLessThanOrEqual(1);
+  expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  normal();
+});
+
+test("a double tap on a card the map left, with two pages behind it, walks back along the route: Y is off it and Back goes to X", async () => {
+  still();
+  const loadPage = vi.fn(async () => null);
+  const { container, rerender } = render(mount("x", pages.x, { loadPage }));
+  rerender(mount("a", pages.a, { loadPage }));
+  rerender(mount("y", { ...pages.y, partners: [row(1, { name: "Page A", slug: "a" }), ...pages.y.partners] }, { loadPage }));
+  await waitFor(() => expect(route(container)).toBe(3));
+  fireEvent.click(disc(container, "a"));
+  fireEvent.click(disc(container, "a"));
+  await waitFor(() => expect(summary()).toMatch(/^Page A: /));
+  // the route is X then A: no Y on it and no X to Y line
+  expect(route(container)).toBe(2);
+  expect(loadPage).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Back to Page X" }));
+  expect(summary()).toMatch(/^Page X: /);
   normal();
 });
 
@@ -149,4 +168,52 @@ test("on a hosted map that walks in place the card's menu offers a link to its c
   const { container } = render(mount("x", pages.x));
   fireEvent.contextMenu(disc(container, "x-0"));
   expect(screen.getByRole("menuitem", { name: "Open its card page" }).getAttribute("href")).toBe("/cards/x-0");
+});
+
+// ---- Lead is an edge; unseen edges carry no mark ---------------------------------------------------------------------------------------------------
+const TYMNA = { slug: "tymna", name: "Tymna", artCrop: null };
+test("a picked partner with no verified rows has no edge line in the panel and no glyph on its edge", () => {
+  const r = rows(6);
+  const d = hostedOrbitData(page({ commander: true }, r), SLUG, r, { commander: true, pair: TYMNA });
+  const { container } = render(<OrbitMap data={d} initialFocus={SLUG} still />);
+  fireEvent.click(disc(container, "tymna"));
+  const panel = within(screen.getByRole("region", { name: "Selected card" }));
+  expect(panel.queryByText(/\d+ edges? with/)).toBeNull();
+  fireEvent.click(panel.getByRole("button", { name: "How it works with Krenko, Mob Boss" }));
+  const pair = screen.getByRole("region", { name: "Edges between Krenko, Mob Boss and Tymna" });
+  expect(within(pair).getByText("Krenko, Mob Boss and Tymna lead the deck together")).toBeTruthy();
+  expect(pair.querySelector("[data-read]")).toBeNull();
+});
+
+test("a picked partner who also has verified rows is counted by those rows alone", () => {
+  const r = [...rows(4), row(9, { name: "Tymna", slug: "tymna", event: "dies|creature|-|-" })];
+  const d = hostedOrbitData(page({ commander: true }, r), SLUG, r, { commander: true, pair: TYMNA });
+  const { container } = render(<OrbitMap data={d} initialFocus={SLUG} still />);
+  expect(summary()).toBe("Krenko, Mob Boss: 5 edges with 5 cards.");
+  expect(screen.getByTestId("partner-total").textContent).toBe("5");
+  fireEvent.click(disc(container, "tymna"));
+  expect(screen.getByText("1 edge with Krenko, Mob Boss.")).toBeTruthy();
+});
+
+test("the key's three counts cover the edges with a sentence; the others are said apart, and the three plus the others are the edge total", () => {
+  const r = [row(1, { edges: 3 }), row(2, { edges: 2, read: "model" }), row(4, { unread: true })];
+  render(<OrbitMap data={hostedOrbitData(page({}, r), SLUG, r, { commander: false })} initialFocus={SLUG} still />);
+  const k = (x: string) => Number(screen.getByTestId(`key-count-${x}`).textContent);
+  const total = k("grammar") + k("model") + k("unread");
+  expect(total).toBe(3);
+  expect(screen.getByTestId("key-unseen").textContent).toBe("3 more verified edges carry no sentence on this page, so how they were read is not shown here.");
+  expect(total + 3).toBe(Number(screen.getByTestId("edge-count").textContent));
+  expect(summary()).toBe("Krenko, Mob Boss: 6 edges with 3 cards.");
+});
+
+test("a pair with one shown grammar edge and two unseen has the grammar glyph, and no mark count includes the unseen", () => {
+  const r = [row(1, { edges: 3 })];
+  const d = hostedOrbitData(page({}, r), SLUG, r, { commander: false });
+  const { container } = render(<OrbitMap data={d} initialFocus={SLUG} still />);
+  expect(container.querySelector("[data-partner=partner-01]")?.getAttribute("data-read")).toBe("grammar");
+  expect(screen.getByTestId("key-count-grammar").textContent).toBe("1");
+  expect(screen.getByTestId("key-count-model").textContent).toBe("0");
+  expect(screen.getByTestId("key-count-unread").textContent).toBe("0");
+  fireEvent.click(screen.getByRole("button", { name: /1 edge$/ }));
+  expect(screen.getAllByRole("listitem").filter((li) => li.closest("ul[id^=orbit-read]")).length).toBe(1);
 });
