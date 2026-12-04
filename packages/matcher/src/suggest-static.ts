@@ -192,7 +192,7 @@ export async function decodeIndex(lookup: StaticLookup): Promise<IndexCard[]> {
 }
 
 /** The engine's view of a card, built the way `build-static.ts` builds the partner corpus. */
-export function deckCards(lookup: StaticLookup): (name: string) => Promise<DeckCard | null> {
+export function deckCards(lookup: Pick<StaticLookup, "findByName" | "findOne">): (name: string) => Promise<DeckCard | null> {
   const cache = new Map<string, Promise<DeckCard | null>>();
   return (name) => {
     let p = cache.get(name);
