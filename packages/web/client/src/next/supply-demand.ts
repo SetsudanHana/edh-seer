@@ -33,10 +33,10 @@ export const canGiveTags = (source: RecordSource | null): source is RecordSource
 type ReportInput = Pick<DeckReport, "cards"> & { quantities?: DeckReport["quantities"]; state?: DeckReport["state"] };
 
 /** Every key some card asks for (`demandedRows`), labelled and in order, and the physical cards they name. `missing`: cards the source could not find. */
-export async function supplyDemandOf(report: ReportInput, source: DeckSource): Promise<{ rows: SupplyDemandRow[]; names: Set<string>; missing: string[] }> {
-  const { rows: census, missing } = await resourceRowsOf(report as never, source);
+export async function supplyDemandOf(report: ReportInput, source: DeckSource): Promise<{ rows: SupplyDemandRow[]; names: Set<string>; missing: string[]; incomplete: boolean }> {
+  const { rows: census, missing, incomplete } = await resourceRowsOf(report as never, source);
   const rows = demandedRows(census)
     .map((r) => ({ ...r, label: demandSentence(r.key) }));
   const names = new Set(rows.flatMap((r) => [...r.producers, ...r.consumers]));
-  return { rows: sortRows(rows), names, missing };
+  return { rows: sortRows(rows), names, missing, incomplete };
 }

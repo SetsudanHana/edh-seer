@@ -20,7 +20,7 @@ function namesOf(slots: readonly string[]): string[] {
   return [...copies].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).sort();
 }
 
-interface Computed { rows: SupplyDemandRow[]; read: DeckRead; missing: string[] }
+interface Computed { rows: SupplyDemandRow[]; read: DeckRead; missing: string[]; incomplete: boolean }
 
 /** How many rows show before the rest are folded away. */
 export const FOLD_ROWS = 12;
@@ -37,8 +37,8 @@ export function SupplyDemand({ data, source, fold = FOLD_ROWS }: { data: Analyze
     setAll(false);
     if (!canGiveTags(source)) return;
     let live = true;
-    void supplyDemandOf(data.report, source).then(({ rows, names, missing }) => {
-      if (live) setDone({ rows, missing, read: deckReadOf(data.report, source, names) });
+    void supplyDemandOf(data.report, source).then(({ rows, names, missing, incomplete }) => {
+      if (live) setDone({ rows, missing, incomplete, read: deckReadOf(data.report, source, names) });
     });
     return () => { live = false; };
   }, [data, source]);
@@ -55,10 +55,11 @@ export function SupplyDemand({ data, source, fold = FOLD_ROWS }: { data: Analyze
 
   return (
     <NextSection id="supply-demand" title="Supply and demand" glossary={SUPPLY_GLOSSARY} readShare={readShare}>
+      {done?.incomplete && <p className="text-sm text-(--muted)">The records for this analysis do not include the tokens it read under the game state, so supply and demand is not shown.</p>}
       {done && done.missing.length > 0 && <p className="text-sm text-(--muted)">{noun(done.missing.length, "card was", "cards were")} not found in the records and {done.missing.length === 1 ? "is" : "are"} not counted.</p>}
-      {done && done.rows.length > 0 && <p className="text-sm text-(--muted)">{ROWS_LINE}</p>}
-      {done && (done.rows.length === 0
-        ? <p className="text-sm text-(--muted)">No resource is made or asked for by the cards here.</p>
+      {done && !done.incomplete && done.rows.length > 0 && <p className="text-sm text-(--muted)">{ROWS_LINE}</p>}
+      {done && !done.incomplete && (done.rows.length === 0
+        ? <p className="text-sm text-(--muted)">No resource is asked for by the cards here.</p>
         : <ul className="flex flex-col gap-1 text-sm">
           {(all ? done.rows : done.rows.slice(0, fold)).map((r) => {
             const p = `${r.key}\u0000p`, c = `${r.key}\u0000c`;

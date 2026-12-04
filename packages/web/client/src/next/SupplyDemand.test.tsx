@@ -85,3 +85,13 @@ test("a row the game or the card itself supplies shows no producer count and no 
   fireEvent.click(buttons[0]!);
   expect(within(own).getAllByRole("listitem").map((l) => l.textContent).sort()).toEqual(["Own Entry A", "Own Entry B"]);
 });
+
+test("under a game state, a source that holds no token records shows no rows and says why", async () => {
+  const stated = { ...SD_DECK, report: { ...SD_DECK.report, state: {} } } as typeof SD_DECK;
+  render(<SupplyDemand data={stated} source={SD_SOURCE} />);
+  expect(await screen.findByText(/do not include the tokens it read under the game state/)).toBeTruthy();
+  expect(rows()).toHaveLength(0);
+  cleanup();
+  render(<SupplyDemand data={stated} source={{ ...SD_SOURCE, tokenTags: async () => () => null }} />);
+  await waitFor(() => expect(rows().length).toBeGreaterThan(3));
+});

@@ -94,3 +94,50 @@ test("a trigger on the card's own entry is self-supplied: the row carries the fl
   expect(rows.find((r) => r.key === "enters:type:creature")!.selfSupplied).toBe(true);
   expect(rows.find((r) => r.key === "dies:type:creature")!.selfSupplied).toBe(false);
 });
+
+const withStats = (c: DeckCard, power: string, toughness: string): DeckCard => ({ ...c, tags: { ...c.tags!, characteristics: { ...c.tags!.characteristics, power, toughness } } });
+const anthem = () => dc("Anthem", [{ kind: "static", effect: { kind: "pump", subject: { type: "creature", control: "you", token: null } }, amount: "+2/+2" } as never]);
+const bigWatcher = () => dc("Big Watcher", [{ kind: "triggered", trigger: { verbs: ["enters"], subject: { type: "creature", control: "you", token: null, stats: [{ metric: "power", op: "gte", value: 4 }] } }, effect: { kind: "lifegain" } }]);
+
+test("under a state the analysis pumps the first copy of each card with the deck's anthems, and the census reads the pumped power", () => {
+  const deck = [outlet("Commander"), anthem(), bigWatcher(), withStats(filler(0), "2", "2"), withStats(filler(1), "2", "2"), withStats(filler(1), "2", "2"), ...Array.from({ length: 7 }, (_, i) => filler(10 + i))];
+  const state: GameState = {};
+  const sameDeck = (): DeckCard[] => deck.map((c) => ({ ...c }));
+  for (const st of [undefined, state]) {
+    const demand = analyzeDeckStructured(sameDeck(), ["Commander"], H, undefined, undefined, undefined, undefined, st).deckMath!.demand;
+    expect(demand.length).toBeGreaterThan(0);
+    const rows = resourceRows(resolveCensusDeck(sameDeck(), COMMANDERS, H, st), H);
+    for (const d of demand) {
+      const row = rows.find((r) => r.key === d.key)!;
+      expect(row.producers, `${d.key} under ${st ? "a state" : "no state"}`).toHaveLength(d.suppliers);
+      expect(row.consumers, d.key).toHaveLength(d.consumers);
+    }
+  }
+  // the pump is what moves the supply: without a state the 2/2s are not power 4
+  const supply = (st: GameState | undefined) => analyzeDeckStructured(sameDeck(), ["Commander"], H, undefined, undefined, undefined, undefined, st).deckMath!.demand.find((d) => d.key === "enters:type:creature")?.suppliers;
+  expect(supply(state)).not.toBe(supply(undefined));
+});
+
+test("the companion's anthem pumps the deck under a state, as in the analysis; and a source with no token resolver is incomplete under a state", async () => {
+  const deck = [outlet("Commander"), bigWatcher(), withStats(filler(0), "2", "2"), ...Array.from({ length: 9 }, (_, i) => filler(10 + i))];
+  const companion = anthem();
+  const state: GameState = {};
+  const report = analyzeDeckStructured(deck.map((c) => ({ ...c })), ["Commander"], H, undefined, undefined, undefined, undefined, state, [companion]);
+  const demand = report.deckMath!.demand;
+  const pool = { companions: [companion], tokenTags: () => null };
+  const rows = resourceRows(resolveCensusDeck(deck.map((c) => ({ ...c })), COMMANDERS, H, state, pool), H);
+  for (const d of demand) {
+    expect(rows.find((r) => r.key === d.key)!.producers, d.key).toHaveLength(d.suppliers);
+  }
+  expect(demand.find((d) => d.key === "enters:type:creature")!.suppliers).toBeGreaterThan(0);
+  // no companion pool: the pump is missed, which is why `deckCardsOf` carries the companion
+  const missed = resourceRows(resolveCensusDeck(deck.map((c) => ({ ...c })), COMMANDERS, H, state), H).find((r) => r.key === "enters:type:creature")!;
+  expect(missed.producers.length).not.toBe(demand.find((d) => d.key === "enters:type:creature")!.suppliers);
+
+  const doc = (name: string) => ({ _id: name, name, typeLine: "Creature", oracleText: "", keywords: [], colors: [], manaValue: 1 }) as never;
+  const source = { findByName: async (n: string) => doc(n), findOne: async (id: string) => deck.find((c) => c.card.name === id)?.tags ?? null };
+  const rep = { cards: [{ name: "Commander", isCommander: true }, { name: "Big Watcher" }], state: {} };
+  const { resourceRowsOf } = await import("./supply-demand-names.js");
+  expect(await resourceRowsOf(rep as never, source, H)).toMatchObject({ rows: [], incomplete: true });
+  expect((await resourceRowsOf({ ...rep, state: undefined } as never, source, H)).incomplete).toBe(false);
+});
