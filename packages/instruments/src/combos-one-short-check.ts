@@ -16,7 +16,7 @@ import type { CardDoc, ComboDoc } from "@edh-seer/data/docs";
 import { analyzeDecklist } from "@edh-seer/matcher/orchestrate";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 import { anchorOf, resolveKeyOwners, shardOf } from "@edh-seer/matcher/build-static-core";
-import { comboDeckNamesOf, comboLinesOf } from "@edh-seer/matcher/combos-one-short";
+import { comboCompleteOf, comboDeckNamesOf, comboOneAwayOf } from "@edh-seer/matcher/combos-one-short";
 import { calibrationDecks, preconDecks, type DeckInput } from "./frozen-snapshot-decks.js";
 import { distinct, median, sameCombos, type DeckRow } from "./combos-one-short-core.js";
 
@@ -71,13 +71,18 @@ for (const deck of decks) {
   });
   const before = requests;
   const t0 = performance.now();
-  const lines = await comboLinesOf(lk, comboDeckNamesOf(data.report), data.commanderColorIdentity ?? []);
+  // As the page runs it: the complete list first (no fetch), then, on the button, the one-away read.
+  const names = comboDeckNamesOf(data.report);
+  const first = await comboCompleteOf(lk, names);
+  const completeRequests = requests - before;
+  const away = await comboOneAwayOf(lk, first.candidates, names, data.commanderColorIdentity ?? []);
+  const lines = { complete: first.complete, duplicates: first.duplicates, ...away };
   const ms = performance.now() - t0;
   const reportRows = data.report.combos.length;
   rows.push({
     id: deck.id, completeEqual: sameCombos(lines.complete, distinct(data.report.combos)) && reportRows - lines.complete.length === lines.duplicates,
     complete: lines.complete.length, reportCombos: reportRows, duplicates: lines.duplicates,
-    listed: lines.oneShort.reduce((n, g) => n + g.lines.length, 0), groups: lines.oneShort.length, excluded: lines.excluded, ms, requests: requests - before,
+    listed: lines.oneShort.reduce((n, g) => n + g.lines.length, 0), groups: lines.oneShort.length, excluded: lines.excluded, ms, requests: requests - before, completeRequests,
   });
   if (rows.length % 40 === 0) console.error(`${rows.length}/${decks.length} decks`);
 }
@@ -93,5 +98,6 @@ console.log(
   `notLegal ${sum((r) => r.excluded.notLegal)} (median ${median(rows.map((r) => r.excluded.notLegal))}), notChecked ${sum((r) => r.excluded.notChecked)} (median ${median(rows.map((r) => r.excluded.notChecked))}); ` +
   `section time median ${median(rows.map((r) => r.ms)).toFixed(1)} ms, max ${Math.max(...rows.map((r) => r.ms)).toFixed(1)} ms; shard requests median ${median(rows.map((r) => r.requests))}/deck, max ${Math.max(...rows.map((r) => r.requests))}, total ${sum((r) => r.requests)}`,
 );
+console.log(`combos-one-short click path: requests before the click ${sum((r) => r.completeRequests)} total (max ${Math.max(...rows.map((r) => r.completeRequests))}/deck); on the click median ${median(rows.map((r) => r.requests - r.completeRequests))}/deck, max ${Math.max(...rows.map((r) => r.requests - r.completeRequests))}, total ${sum((r) => r.requests - r.completeRequests)}; decks with a one-away list to open ${rows.filter((r) => r.listed > 0).length}/${rows.length}`);
 if (values.json) writeFileSync(values.json, JSON.stringify(rows, null, 1));
 process.exit(unequal.length > 0 ? 1 : 0);

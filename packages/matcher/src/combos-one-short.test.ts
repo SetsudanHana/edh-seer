@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { CardDoc, ComboDoc } from "@edh-seer/data/docs";
 import { normalizeName } from "@edh-seer/data/names";
 import { resolveNames } from "@edh-seer/data/resolve";
-import { comboLinesOf, type ComboSource } from "./combos-one-short.js";
+import { comboCompleteOf, comboLinesOf, comboOneAwayOf, type ComboSource } from "./combos-one-short.js";
 
 const combo = (cards: string[], result = "Infinite mana", requires?: string[]): ComboDoc => ({ _id: cards.join("+"), cards, result, ...(requires ? { requires } : {}) });
 const doc = (name: string, over: Partial<CardDoc> = {}): CardDoc => ({ _id: name, name, colorIdentity: [], legalities: { commander: "legal" }, ...over } as unknown as CardDoc);
@@ -130,4 +130,15 @@ test("a missing card read through a real StaticLookup costs one request per shar
   expect(cardUrls.length).toBeLessThanOrEqual(2);
   expect(r.oneShort.map((g) => g.missing)).toEqual(["Xyzzy"]);
   expect(r.excluded.offIdentity).toBe(1);
+});
+
+test("the complete list is read with no prefetch; the one-away read after it makes the one batched read and equals comboLinesOf", async () => {
+  const { s, calls } = source([combo(["A", "B"]), combo(["A", "Two Words"]), combo(["A", "C", "Two Words"])], { "two words": doc("Two Words") });
+  const first = await comboCompleteOf(s, deck("A", "B"));
+  expect(first.complete.map((c) => c.cards)).toEqual([["A", "B"]]);
+  expect(calls).toEqual([]);
+  const away = await comboOneAwayOf(s, first.candidates, deck("A", "B"), []);
+  expect(calls).toEqual([[normalizeName("Two Words")]]);
+  const whole = await comboLinesOf(source([combo(["A", "B"]), combo(["A", "Two Words"]), combo(["A", "C", "Two Words"])], { "two words": doc("Two Words") }).s, deck("A", "B"), []);
+  expect(away).toEqual({ oneShort: whole.oneShort, excluded: whole.excluded });
 });

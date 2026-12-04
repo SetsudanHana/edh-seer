@@ -1,14 +1,14 @@
-import { useEffect, useState } from "react";
-import { comboDeckNamesOf, comboLinesOf, type ComboLines, type ComboSource } from "@edh-seer/matcher/combos-one-short";
+import { useEffect, useMemo, useState } from "react";
+import { comboCompleteOf, comboDeckNamesOf, comboOneAwayOf, type CompleteLines, type ComboLines, type ComboSource } from "@edh-seer/matcher/combos-one-short";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 import { CardLink } from "../components/CardLink.js";
-import { deckReadOf, type DeckRead } from "./deck-read.js";
+import { deckReadOf } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
 
-/** THE COMBOS SECTION OF THE NEW REPORT (#1943): Commander Spellbook's combos complete in the deck, then those one card short. Facts as Spellbook states them. */
-export const COMBOS_GLOSSARY = "These are Commander Spellbook's combos. A combo is complete when every card it names is in the deck, and one card short when exactly one is not. Loops the engine detects itself are not listed yet, and a combo is found through its alphabetically first card, so one whose first card is not in the deck is not listed.";
+/** THE COMBOS SECTION OF THE NEW REPORT (#1943): Commander Spellbook's combos complete in the deck, then those one card away. Facts as Spellbook states them. */
+export const COMBOS_GLOSSARY = "These are Commander Spellbook's combos. A combo is complete when every card it names is in the deck, and one card away when exactly one is not. Loops the engine detects itself are not listed yet. Lines one card away come from combos the site can load from this deck's cards, so some are not listed yet.";
 export const FOLD_LINES = 12;
 /** A target of at least 44 px. */
 const TAP = "min-h-11 min-w-11 px-1 text-left text-(--accent) hover:underline";
@@ -17,9 +17,10 @@ const TAP = "min-h-11 min-w-11 px-1 text-left text-(--accent) hover:underline";
 export const canGiveCombos = (source: RecordSource | null): source is RecordSource & ComboSource =>
   !!source && ["allCombos", "prefetch", "findByName"].every((k) => typeof (source as unknown as Record<string, unknown>)[k] === "function");
 
+const OPEN_LABEL = "Show lines one card away";
 const noun = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-interface Computed { lines: ComboLines; read: DeckRead }
+type Away = Pick<ComboLines, "oneShort" | "excluded">;
 
 function Facts({ requires, result }: { requires: readonly string[]; result: string }): React.JSX.Element {
   return (
@@ -32,23 +33,41 @@ function Facts({ requires, result }: { requires: readonly string[]; result: stri
 
 export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeResponse; source: RecordSource | null; fold?: number }): React.JSX.Element {
   const [all, setAll] = useState(false);
-  const [done, setDone] = useState<Computed | null>(null);
+  const [first, setFirst] = useState<CompleteLines | null>(null);
+  // The one-away list is read on request: `open` is the button's state, `away` what the read gave, `status` where the read is.
+  const [open, setOpen] = useState(false);
+  const [away, setAway] = useState<Away | null>(null);
+  const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const usable = canGiveCombos(source);
+  const deckNames = useMemo(() => comboDeckNamesOf(data.report), [data]);
   useEffect(() => {
-    setDone(null);
-    setAll(false);
+    setFirst(null); setAway(null); setOpen(false); setStatus("idle"); setAll(false);
     if (!canGiveCombos(source)) return;
     let live = true;
-    void comboLinesOf(source, comboDeckNamesOf(data.report), data.commanderColorIdentity ?? []).then((lines) => {
-      if (!live) return;
-      const named = new Set([...lines.complete, ...lines.oneShort.flatMap((g) => g.lines)].flatMap((c) => c.cards));
-      setDone({ lines, read: deckReadOf(data.report, source, named) });
-    }, () => { if (live) setDone(null); });
+    void comboCompleteOf(source, deckNames).then((r) => { if (live) setFirst(r); }, () => { if (live) setFirst(null); });
     return () => { live = false; };
-  }, [data, source]);
+  }, [data, source, deckNames]);
+
+  const press = (): void => {
+    if (open) { setOpen(false); return; }
+    setOpen(true);
+    if (away || !first || !canGiveCombos(source)) return;
+    setStatus("loading");
+    void comboOneAwayOf(source, first.candidates, deckNames, data.commanderColorIdentity ?? []).then(
+      (r) => { setAway(r); setStatus("idle"); },
+      () => { setStatus("error"); setOpen(false); },
+    );
+  };
+
+  const shownAway = open ? away : null;
+  const done = useMemo(() => {
+    if (!first || !canGiveCombos(source)) return null;
+    const named = new Set([...first.complete, ...(shownAway?.oneShort.flatMap((g) => g.lines) ?? [])].flatMap((c) => c.cards));
+    return { read: deckReadOf(data.report, source, named) };
+  }, [first, shownAway, source, data]);
 
   const readShare = !usable
-    ? <p className="text-sm text-(--muted)">The records for this analysis are not available, so the combos and the read share are not shown.</p>
+    ? <p className="text-sm text-(--muted)">This analysis has no card records to read, so the combos and the read share are not shown.</p>
     : done
       ? <>
         <p className="text-sm text-(--muted)">The read share covers the {done.read.counts["grammar-read"] + done.read.counts["model-read"] + done.read.counts.unread + done.read.missing.reduce((n, e) => n + e.copies, 0)} deck cards named below.</p>
@@ -56,14 +75,14 @@ export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeRespo
       </>
       : <p className="text-sm text-(--muted)">Counting the cards.</p>;
 
-  const lines = done?.lines;
+  const lines = first ? { complete: first.complete, oneShort: shownAway?.oneShort ?? [] } : null;
   const total = lines ? lines.complete.length + lines.oneShort.reduce((n, g) => n + g.lines.length, 0) : 0;
   // The first `fold` lines in display order: complete lines, then the groups' lines.
   let budget = all ? Infinity : fold;
   const take = <T,>(items: readonly T[]): T[] => { const out = items.slice(0, budget); budget -= out.length; return out; };
   const shownComplete = lines ? take(lines.complete) : [];
   const shownGroups = lines ? lines.oneShort.map((g) => ({ g, shown: take(g.lines) })).filter((x) => x.shown.length > 0) : [];
-  const ex = lines?.excluded;
+  const ex = shownAway?.excluded;
 
   return (
     <NextSection id="combos" title="Combos" glossary={COMBOS_GLOSSARY} readShare={readShare}>
@@ -79,8 +98,13 @@ export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeRespo
               </li>
             ))}
           </ul>}
-        <h3 className="font-semibold">One card short: {lines.oneShort.reduce((n, g) => n + g.lines.length, 0)}</h3>
-        {lines.oneShort.length === 0
+        <div>
+          <button type="button" className={TAP} aria-expanded={open} onClick={press}>{OPEN_LABEL}</button>
+          {status === "loading" && <span className="ml-2 text-sm text-(--muted)" role="status">Reading the cards one away…</span>}
+        </div>
+        {status === "error" && <p className="text-sm text-(--muted)" role="alert">The cards one away could not be read. Press the button to try again.</p>}
+        {shownAway && <h3 className="font-semibold">One card away: {lines.oneShort.reduce((n, g) => n + g.lines.length, 0)}</h3>}
+        {shownAway && (lines.oneShort.length === 0
           ? <p className="text-sm text-(--muted)">No combo that the deck holds all but one card of is listed.</p>
           : <ul className="flex flex-col gap-3 text-sm">
             {shownGroups.map(({ g, shown }) => (
@@ -101,13 +125,13 @@ export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeRespo
                 </ul>
               </li>
             ))}
-          </ul>}
+          </ul>)}
         {total > fold && (
           <div>
             <button type="button" className={TAP} aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show fewer lines" : `Show all ${total} lines`}</button>
           </div>
         )}
-        {ex && (ex.offIdentity > 0 || ex.banned > 0 || ex.notLegal > 0 || ex.notChecked > 0) && (
+        {shownAway && ex && (ex.offIdentity > 0 || ex.banned > 0 || ex.notLegal > 0 || ex.notChecked > 0) && (
           <ul className="text-sm text-(--muted)">
             {ex.offIdentity > 0 && <li>{noun(ex.offIdentity, "line needs", "lines need")} a card outside the deck's colours.</li>}
             {ex.banned > 0 && <li>{noun(ex.banned, "line needs", "lines need")} a card banned in Commander.</li>}

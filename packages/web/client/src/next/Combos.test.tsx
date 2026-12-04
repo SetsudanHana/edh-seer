@@ -7,6 +7,14 @@ import { CB_DECK as DECK, CB_SOURCE as SOURCE, fetched } from "./combos-fixture.
 
 afterEach(cleanup);
 const region = () => screen.getByRole("region", { name: "Combos" });
+const OPEN = "Show lines one card away";
+/** Mount, wait for the complete list, then press the one-away button and wait for its list. */
+async function mountOpen(props: Partial<Parameters<typeof Combos>[0]> = {}) {
+  mount(props);
+  await screen.findByText(/Complete in this deck: \d+/);
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  await screen.findByText(/One card away: \d+/);
+}
 const mount = (props: Partial<Parameters<typeof Combos>[0]> = {}) => render(<MemoryRouter><Combos data={DECK} source={SOURCE as never} {...props} /></MemoryRouter>);
 
 test("the complete list equals report.combos on the fixture, each line with its result quoted", async () => {
@@ -21,8 +29,7 @@ test("the complete list equals report.combos on the fixture, each line with its 
 });
 
 test("one-short lines: the glossary, the missing card linked when it has a page, how many lines it completes, and the held cards", async () => {
-  mount();
-  await screen.findByText(/One card short: \d+/);
+  await mountOpen();
   expect(screen.getByText(COMBOS_GLOSSARY)).toBeTruthy();
   const link = within(region()).getByRole("link", { name: "Sol Ring" });
   expect(link.getAttribute("href")).toBe("/cards/sol-ring");
@@ -33,8 +40,7 @@ test("one-short lines: the glossary, the missing card linked when it has a page,
 });
 
 test("the lines left out are counted per reason, and not listed", async () => {
-  mount();
-  await screen.findByText(/One card short/);
+  await mountOpen();
   const t = region().textContent!;
   expect(t).toContain("1 line needs a card outside the deck's colours.");
   expect(t).toContain("1 line needs a card banned in Commander.");
@@ -42,18 +48,28 @@ test("the lines left out are counted per reason, and not listed", async () => {
   expect(t).not.toMatch(/Green Guy|Cursed Guy|Ghost Guy/);
 });
 
-test("one batched read of the missing cards' normalized names", async () => {
+test("no read of the missing cards before the button is pressed; one batched read of their normalized names after it", async () => {
   fetched.length = 0;
   mount();
-  await screen.findByText(/One card short/);
+  await screen.findByText(/Complete in this deck: \d+/);
+  expect(fetched).toHaveLength(0);
+  const btn = screen.getByRole("button", { name: OPEN });
+  expect(btn.className).toMatch(/min-h-11/);
+  expect(btn.getAttribute("aria-expanded")).toBe("false");
+  expect(region().textContent).not.toMatch(/One card away/);
+  fireEvent.click(btn);
+  expect(screen.getByRole("button", { name: OPEN }).getAttribute("aria-expanded")).toBe("true");
+  expect(region().textContent).toMatch(/Reading the cards one away/);
+  expect(screen.getByRole("button", { name: OPEN }).hasAttribute("disabled")).toBe(false);
+  await screen.findByText(/One card away: \d+/);
+  expect(region().textContent).not.toMatch(/Reading the cards one away/);
   expect(fetched).toHaveLength(1);
   expect([...fetched[0]!].sort()).toEqual(["cursed guy", "ghost guy", "green guy", "playtest guy", "sol ring"]);
 });
 
 test("a long list folds after twelve lines, behind a 44 px button that says how many", async () => {
   expect(FOLD_LINES).toBe(12);
-  mount({ fold: 2 });
-  await screen.findByText(/One card short/);
+  await mountOpen({ fold: 2 });
   const btn = screen.getByRole("button", { name: /^Show all \d+ lines$/ });
   expect(btn.className).toMatch(/min-h-11/);
   expect(btn.getAttribute("aria-expanded")).toBe("false");
@@ -67,7 +83,7 @@ test("a long list folds after twelve lines, behind a 44 px button that says how 
 test("a source with no combos or record reads says so and shows no line", async () => {
   expect(canGiveCombos({ readStateOf: () => "grammar-read" })).toBe(false);
   render(<MemoryRouter><Combos data={DECK} source={{ readStateOf: () => "grammar-read" }} /></MemoryRouter>);
-  expect(await screen.findByText(/records for this analysis are not available/)).toBeTruthy();
+  expect(await screen.findByText(/has no card records to read/)).toBeTruthy();
   expect(screen.queryByText(/Complete in this deck/)).toBeNull();
 });
 
@@ -75,4 +91,18 @@ test("the section carries a read share naming the deck cards its lines name", as
   mount();
   await waitFor(() => expect(region().textContent).toMatch(/Read: \d+ grammar-read/));
   expect(region().textContent).toMatch(/The read share covers the \d+ deck cards named below\./);
+});
+
+test("a failed read says so, keeps the complete list, and the button tries again", async () => {
+  let fail = true;
+  const source = { ...SOURCE, prefetch: async () => { if (fail) throw new Error("offline"); } };
+  render(<MemoryRouter><Combos data={DECK} source={source as never} /></MemoryRouter>);
+  await screen.findByText(/Complete in this deck: \d+/);
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  expect(await screen.findByText(/could not be read/)).toBeTruthy();
+  expect(region().textContent).toMatch(/Complete in this deck/);
+  fail = false;
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  await screen.findByText(/One card away: \d+/);
+  expect(region().textContent).not.toMatch(/could not be read\./);
 });

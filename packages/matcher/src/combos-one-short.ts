@@ -4,7 +4,7 @@
  *  THE COMPLETE LIST IS `report.combos`, by the same rule: `resolveNames` keeps a combo when every one of its `cards` is a resolved card's name
  *  (`ComboIndex.combosContainedIn`), and sorts them by the same key. The caller passes the names the analysis itself matched on.
  *
- *  ONE CARD SHORT is a combo with exactly one entry of `cards` outside the deck. `requires` pieces are templates, not named cards: carried as text, never
+ *  ONE CARD AWAY is a combo with exactly one entry of `cards` outside the deck. `requires` pieces are templates, not named cards: carried as text, never
  *  counted. The missing card must be commander-legal (`commanderLegalityOf`, so an unreleased card reads legal) and inside the deck's identity (owner 2026-12-03);
  *  a line that fails is counted under ONE reason, never listed. */
 import { commanderLegalityOf, type CardDoc, type ComboDoc } from "@edh-seer/data/docs";
@@ -64,22 +64,39 @@ export function comboDeckNamesOf(report: { cards: readonly { name: string; cardN
   return out;
 }
 
-/** `deckNames`: the names the analysis matched combos on (a resolved card's name, and the companion's). `identity`: the commanders' colour identity. */
-export async function comboLinesOf(source: ComboSource, deckNames: ReadonlySet<string>, identity: readonly string[]): Promise<ComboLines> {
-  // A COPY: `prefetch` below appends the combos of the cards it fetches to the lookup's own list.
+/** A combo one of whose cards is not in the deck, and that card. */
+export interface OneAwayCandidate { combo: ComboDoc; missing: string }
+export interface CompleteLines {
+  complete: ComboDoc[];
+  duplicates: number;
+  /** The lines one card away, not yet checked for legality or identity: reading those needs the missing cards' records. */
+  candidates: OneAwayCandidate[];
+}
+
+/** THE COMPLETE LIST, with no fetch: it reads only the combos the lookup already holds.
+ *  `deckNames`: the names the analysis matched combos on (a resolved card's name, and the companion's). */
+export async function comboCompleteOf(source: Pick<ComboSource, "allCombos">, deckNames: ReadonlySet<string>): Promise<CompleteLines> {
+  // A COPY: `prefetch` appends the combos of the cards it fetches to the lookup's own list.
   // Only a combo filed under a card of this deck (`anchorOf`, how build-static files it) is read, so the answer does not depend on what was fetched before.
   const all = [...await source.allCombos()].filter((c) => c.cards.length > 0 && deckNames.has(anchorOf(c.cards)));
   const completeRows = all.filter((c) => c.cards.every((n) => deckNames.has(n))).sort(byKey);
+  // Each combo once: the lookup pushes a two-faced card's combos once per face name it was fetched under, so report.combos can hold one combo twice.
   const complete = completeRows.filter((c, i) => i === 0 || keyOf(c) !== keyOf(completeRows[i - 1]!));
 
   const seen = new Set<string>();
-  const candidates: { combo: ComboDoc; missing: string }[] = [];
+  const candidates: OneAwayCandidate[] = [];
   for (const c of [...all].sort(byKey)) {
     const out = c.cards.filter((n) => !deckNames.has(n));
     if (out.length !== 1 || seen.has(keyOf(c))) continue;
     seen.add(keyOf(c));
     candidates.push({ combo: c, missing: out[0]! });
   }
+  return { complete, duplicates: completeRows.length - complete.length, candidates };
+}
+
+/** THE LINES ONE CARD AWAY: one batched read of the missing cards' records through the source, then the legality and identity filter.
+ *  `identity`: the commanders' colour identity. */
+export async function comboOneAwayOf(source: Pick<ComboSource, "prefetch" | "findByName">, candidates: readonly OneAwayCandidate[], deckNames: ReadonlySet<string>, identity: readonly string[]): Promise<Pick<ComboLines, "oneShort" | "excluded">> {
   const missingNames = [...new Set(candidates.map((c) => c.missing))];
   if (missingNames.length > 0) await source.prefetch(missingNames.map(normalizeName));
 
@@ -101,5 +118,12 @@ export async function comboLinesOf(source: ComboSource, deckNames: ReadonlySet<s
     else groups.set(missing, { missing, paged: hasPage(rec), lines: [line] });
   }
   const oneShort = [...groups.values()].sort((a, b) => b.lines.length - a.lines.length || (a.missing < b.missing ? -1 : a.missing > b.missing ? 1 : 0));
-  return { complete, duplicates: completeRows.length - complete.length, oneShort, excluded };
+  return { oneShort, excluded };
+}
+
+/** Both reads in one call (the instrument and the tests). */
+export async function comboLinesOf(source: ComboSource, deckNames: ReadonlySet<string>, identity: readonly string[]): Promise<ComboLines> {
+  const first = await comboCompleteOf(source, deckNames);
+  const away = await comboOneAwayOf(source, first.candidates, deckNames, identity);
+  return { complete: first.complete, duplicates: first.duplicates, ...away };
 }

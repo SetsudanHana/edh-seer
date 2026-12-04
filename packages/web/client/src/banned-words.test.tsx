@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { expect, test, vi } from "vitest";
 import { countBannedWords } from "@edh-seer/data/banned-words";
@@ -274,10 +274,7 @@ async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: 
     : <MemoryRouter initialEntries={[at]}><Routes><Route path={route} element={node} /></Routes></MemoryRouter>);
   await waitFor(() => expect(container.textContent ?? "").not.toMatch(LOADING));
   await flush();
-  // THE COMBOS SECTION IS COUNTED ON ITS OWN SURFACE (#1943): its list is named "One card short" by the issue, and the strips' and supply's own bans (short, available) are about their sections.
-  const page = document.body.cloneNode(true) as HTMLElement;
-  page.querySelector("section[aria-labelledby=combos-heading]")?.remove();
-  const text = [wordsOf(page), ...((await drive?.()) ?? [])].join(" ");
+  const text = [wordsOf(document.body), ...((await drive?.()) ?? [])].join(" ");
   cleanup();
   // A page that threw renders nothing, and nothing has no banned words: refuse an empty read.
   expect(text.length, `the mounted page at ${at} rendered text`).toBeGreaterThan(50);
@@ -490,7 +487,9 @@ async function supplyUi(at: string): Promise<Rendered> {
 async function combosUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={CB_DECK} source={CB_SOURCE} input={null} />, at, "/report/next", async () => {
     const region = await screen.findByRole("region", { name: "Combos" });
-    await waitFor(() => expect(region.textContent).toMatch(/One card short/));
+    await waitFor(() => expect(region.textContent).toMatch(/Complete in this deck/));
+    fireEvent.click(within(region).getByRole("button", { name: "Show lines one card away" }));
+    await waitFor(() => expect(region.textContent).toMatch(/One card away/));
     for (const b of region.querySelectorAll("button")) if (/Show all/.test(b.textContent ?? "")) fireEvent.click(b);
     return [wordsOf(region)];
   });

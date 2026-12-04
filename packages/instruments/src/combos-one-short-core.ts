@@ -2,7 +2,7 @@
 import type { Excluded } from "@edh-seer/matcher/combos-one-short";
 
 export interface DeckRow {
-  id: string; completeEqual: boolean; complete: number; reportCombos: number; duplicates: number; listed: number; groups: number; excluded: Excluded; ms: number; requests: number;
+  id: string; completeEqual: boolean; complete: number; reportCombos: number; duplicates: number; listed: number; groups: number; excluded: Excluded; ms: number; requests: number; completeRequests: number;
 }
 
 export function median(xs: readonly number[]): number {
