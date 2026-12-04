@@ -19,11 +19,11 @@ test("a precon page: the commander's links, the theme and the list without the c
 test("the page carries no verdict fields: no swaps, scores, bracket, gaps or packages", () => {
   const { report, graph } = engineDeck();
   const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: [] } as never, { readStateOf: () => "grammar-read" });
-  expect(Object.keys(page).sort()).toEqual(["commanderLinks", "commanders", "decklist", "identity", "name", "orbit", "releaseDate", "setCode", "setName", "slug", "theme"]);
+  expect(Object.keys(page).sort()).toEqual(["commanderLinks", "commanderTokens", "commanders", "decklist", "identity", "name", "orbit", "releaseDate", "setCode", "setName", "slug", "theme"]);
 });
 
 // THE MAP'S DATA (#1937): built here, once, by the adapter the report uses, with the plan the report infers when nothing is pinned.
-import { orbitData } from "@edh-seer/matcher/orbit-data";
+import { orbitData, focusView } from "@edh-seer/matcher/orbit-data";
 import { pinOf } from "@edh-seer/matcher/deck-plan";
 import { orbitMapModel } from "../next/orbit-map-model.js";
 import { commanderIdOf } from "./precon-page.js";
@@ -52,4 +52,16 @@ test("the page line's count is the map's partner total for the commander", () =>
 
 test("a commander that is not a card of the map's data throws, not a page that says 0", () => {
   expect(() => preconPage({ ...meta, commanders: ["Nobody"] }, fixtureData(), source)).toThrow(/Nobody is not a card of the map's data|Nobody/);
+});
+
+test("a token partner counts in the map's total, and the page keeps the split so its line is true", () => {
+  const data = fixtureData();
+  data.report.edges.push({ a: "Treasure", b: "Commander", score: 1, reasons: [{ producer: "Treasure", consumer: "Commander", tag: "creates:treasure", text: "Treasure feeds Commander", producerIsToken: true }] } as never);
+  const base = preconPage(meta, fixtureData(), source);
+  const page = preconPage(meta, data, source);
+  const fv = focusView(page.orbit!, "Commander");
+  expect(page.commanderLinks).toBe(orbitMapModel(page.orbit!, "Commander")!.total);
+  expect(page.commanderTokens).toBe(fv.partners.tokens);
+  expect(page.commanderTokens).toBe(1);
+  expect(page.commanderLinks - page.commanderTokens!).toBe(base.commanderLinks);
 });

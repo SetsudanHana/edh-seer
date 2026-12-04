@@ -10,8 +10,11 @@ const orbit = mapFixture();
 // Three partners, every one drawn: Mixed and Unr have a page; Solo is named on the page but has none.
 orbit.pairs = orbit.pairs.filter((p) => p.a === "Cmdr" && ["Solo", "Mixed", "Unr"].includes(p.b));
 orbit.cards = Object.fromEntries(Object.entries(orbit.cards).filter(([id]) => ["Cmdr", "Solo", "Mixed", "Unr"].includes(id)));
+// A token partner: it has no card page and no card to read.
+orbit.cards["Tok"] = { name: "Tok", typeLine: "Token", isToken: true, isLand: false, isCommander: false, read: "grammar" };
+orbit.pairs.push({ a: "Cmdr", b: "Tok", group: "token", edges: [{ from: "Cmdr", to: "Tok", tag: "token", text: "Cmdr makes Tok", read: "grammar" }] });
 const PAGE: Page = {
-  slug: "deck-set", name: "Deck", setCode: "TST", setName: "Test Set", releaseDate: "2026-01-01", commanders: ["Cmdr"], identity: ["W"], theme: null, commanderLinks: 3,
+  slug: "deck-set", name: "Deck", setCode: "TST", setName: "Test Set", releaseDate: "2026-01-01", commanders: ["Cmdr"], identity: ["W"], theme: null, commanderLinks: 4, commanderTokens: 1,
   decklist: [{ group: "Creatures", cards: [{ name: "Mixed", count: 1 }, { name: "Solo", count: 1 }] }], unpaged: ["Solo"], orbit,
 };
 let page: Page = PAGE;
@@ -54,4 +57,34 @@ test("a page file with no map says so, draws no map and runs no analysis", async
   expect(container.querySelector(".constellation-node")).toBeNull();
   expect(screen.queryByText(PRECON_GLOSSARY.map)).toBeNull();
   expect(analyze).not.toHaveBeenCalled();
+});
+
+test("a second tap on a partner walks there with a route, and Back returns the commander to the middle", async () => {
+  const { container } = mount();
+  await waitFor(() => expect(disc(container, "Mixed")).not.toBeNull());
+  fireEvent.click(disc(container, "Mixed")!);
+  fireEvent.click(disc(container, "Mixed")!);
+  const back = await screen.findByRole("button", { name: /Back to Cmdr/ });
+  expect(container.querySelector("[data-testid=constellation-route]")).not.toBeNull();
+  fireEvent.click(back);
+  await waitFor(() => expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull());
+  expect(screen.getByTestId("summary").textContent).toMatch(/^Cmdr/);
+});
+
+test("a token's menu offers no 'Read the card'; a card's does", async () => {
+  const { container } = mount();
+  await waitFor(() => expect(disc(container, "Tok")).not.toBeNull());
+  fireEvent.contextMenu(disc(container, "Tok")!);
+  expect(screen.queryByRole("menuitem", { name: "Read the card" })).toBeNull();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  cleanup();
+  const again = mount();
+  await waitFor(() => expect(disc(again.container, "Mixed")).not.toBeNull());
+  fireEvent.contextMenu(disc(again.container, "Mixed")!);
+  expect(screen.getByRole("menuitem", { name: "Read the card" })).toBeTruthy();
+});
+
+test("the page line counts cards and tokens separately and says so", async () => {
+  mount();
+  expect(await screen.findByText("Cmdr works with 3 of its cards and 1 token.")).toBeTruthy();
 });

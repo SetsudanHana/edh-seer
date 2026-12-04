@@ -73,3 +73,7 @@ test("the crawler block carries names, never card rules text", () => {
   expect(html).toContain("10 Plains");
   expect(html).toContain('<a href="/commanders/nalia-dearnise">');
 });
+
+test("the crawler's line says tokens as the page's does", () => {
+  expect(preconPageHtml({ ...page, commanderLinks: 19, commanderTokens: 2 }, [])).toContain("Nalia de'Arnise works with 17 of its cards and 2 tokens");
+});

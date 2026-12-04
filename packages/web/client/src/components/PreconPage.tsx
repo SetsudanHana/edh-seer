@@ -6,6 +6,7 @@ import { slugOf as slugOfName } from "@edh-seer/matcher/slug";
 import { identityLabel } from "../lib/color-identity.js";
 import { year } from "../lib/precon-html.js";
 import { loadPrecon, type PreconRecord } from "../lib/precons.js";
+import { commanderLine } from "../lib/precon-line.js";
 import { commanderIdOf, type PreconPage as Page } from "../lib/precon-page.js";
 import { ManaSymbols } from "./ManaSymbols.js";
 import { Breadcrumb } from "./Breadcrumb.js";
@@ -80,7 +81,7 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
           {p.theme ? <p className="max-w-[60ch] text-sm text-(--muted)">{PRECON_GLOSSARY.theme}</p> : null}
           <p className="max-w-[60ch] text-lg">
             {/* SAID AS WHAT IT IS: an engine that reads no link is not a deck with none (Yidris, Zedruu). */}
-            {p.commanderLinks > 0 ? `${p.commanders[0]} works with ${p.commanderLinks} of its cards.` : `We can't yet see how any of its cards work with ${p.commanders[0]}.`}
+            {commanderLine(p) !== null ? `${commanderLine(p)}.` : `We can't yet see how any of its cards work with ${p.commanders[0]}.`}
           </p>
           <div className="flex flex-wrap gap-2">
             {p.report ? <a href={p.report} className="btn-secondary">Open the full report</a> : null}
@@ -190,7 +191,7 @@ function PreconMap({ page: p }: { page: Page }) {
   };
   return (
     <>
-      <OrbitMap data={orbit} {...(start !== undefined ? { initialFocus: start } : {})} hrefOf={hrefOf} {...(onPeek ? { onPeek: (id: string | null) => { if (id === null) onPeek(null); else if (orbit.cards[id]?.isToken !== true) onPeek(slugOfName(orbit.cards[id]?.name ?? id)); } } : {})} />
+      <OrbitMap data={orbit} loadData={async () => orbit} {...(start !== undefined ? { initialFocus: start } : {})} hrefOf={hrefOf} {...(onPeek ? { onPeek: (id: string | null) => { if (id === null) onPeek(null); else if (orbit.cards[id]?.isToken !== true) onPeek(slugOfName(orbit.cards[id]?.name ?? id)); } } : {})} />
       {/* THE MAP'S OWN LINE (#1868), shown with the map. */}
       <p className="mt-2 text-sm text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.map}</p>
     </>

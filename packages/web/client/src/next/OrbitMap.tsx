@@ -307,7 +307,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
                 : { label: `Put ${nameOf(id)} in the middle`, run: () => put(id) },
               // A map that walks in place still lets a card's page be gone to, as the card menu everywhere does.
               ...(!goes(id) && hrefOf?.(id) !== undefined ? [{ label: "Open its card page", href: hrefOf(id)! }] : []),
-              ...(onPeek ? [{ label: "Read the card", run: () => { setSel(id); setPairOpen(false); onPeek(id); } }] : []),
+              ...(onPeek && data.cards[id]?.isToken !== true ? [{ label: "Read the card", run: () => { setSel(id); setPairOpen(false); onPeek(id); } }] : []),
             ];
           }}
         />

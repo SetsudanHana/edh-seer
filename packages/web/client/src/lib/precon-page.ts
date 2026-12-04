@@ -5,7 +5,7 @@ import { mainTheme } from "./main-theme.js";
 import { unpinnedOrbitData } from "./deck-orbit-data.js";
 import { orbitMapModel } from "../next/orbit-map-model.js";
 import type { RecordSource } from "./analysis-lookup.js";
-import type { DeckOrbitData } from "@edh-seer/matcher/orbit-data";
+import { focusView, type DeckOrbitData } from "@edh-seer/matcher/orbit-data";
 
 /** WHAT A PRECON PAGE SHOWS (Precon mockup, 2026-09-27), computed once per static build from the
  *  deck's own report and written beside the card shards: the page reads this, never the engine,
@@ -23,6 +23,8 @@ export interface PreconPage {
   theme: string | null;
   /** Cards the commander works with, as the commander's map counts them. */
   commanderLinks: number;
+  /** Of `commanderLinks`, the partners that are tokens (the map counts them): the page's line says "N of its cards and T tokens". Absent on an older page file. */
+  commanderTokens?: number;
   /** THE COMMANDER'S MAP, as `OrbitMap` draws it (#1937): the deck's `OrbitData` built here by the adapter the report uses, with the plan the report infers when nothing is pinned. The page runs no analysis.
    *  Absent on a page built without the analysis's lookup (older builds, a fixture): the page then says the map is not available. */
   orbit?: DeckOrbitData;
@@ -66,6 +68,7 @@ export function preconPage(meta: Pick<PreconPage, "slug" | "name" | "setCode" | 
   if (mapId === undefined) throw new Error(`${meta.name}: the commander ${meta.commanders.join(" and ")} is not a card of the map's data`);
   // THE LINE AND THE MAP CANNOT DISAGREE: the count is the one the map prints for its commander.
   const commanderLinks = orbitMapModel(mapData, mapId)!.total;
+  const commanderTokens = focusView(mapData, mapId).partners.tokens;
   const theme = mainTheme(report);
   const nodes = new Map((graph?.nodes ?? []).filter((n) => !n.face && !n.isToken).map((n) => [n.cardName ?? n.label, n]));
   const byGroup = new Map<string, { name: string; count: number }[]>();
@@ -83,6 +86,7 @@ export function preconPage(meta: Pick<PreconPage, "slug" | "name" | "setCode" | 
     identity: data.commanderColorIdentity ?? [],
     theme: theme?.name ?? null,
     commanderLinks,
+    commanderTokens,
     orbit: mapData,
     decklist: GROUP_ORDER.filter((g) => byGroup.has(g)).map((g) => ({ group: g, cards: byGroup.get(g)!.sort((a, b) => a.name.localeCompare(b.name)) })),
   };

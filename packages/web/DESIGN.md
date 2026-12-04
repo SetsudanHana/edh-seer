@@ -335,7 +335,7 @@ five-pip header control all go. Nothing in the chrome derives from deck contents
 
 ## Graph
 
-The map is `OrbitMap` (`client/src/next/OrbitMap.tsx`), drawn by the one `Constellation` engine. It is the only live map, on all three mounts: the deck report's "Deck map", the precon page (its commander in the middle, from data written when the precon pages are built) and the card and commander pages. This section governs what the map looks like and how it answers a tap.
+The map is `OrbitMap` (`client/src/next/OrbitMap.tsx`), drawn by the `Constellation` engine. It is on three mounts: the new report's "Deck map", the precon page (its commander in the middle, from data written when the precon pages are built) and the card and commander pages. The frozen report still draws its own `OrbitView` over the same engine until that report is retired; it is not described here. This section governs what the map looks like and how it answers a tap.
 
 ### The picture
 
@@ -345,13 +345,15 @@ The map is `OrbitMap` (`client/src/next/OrbitMap.tsx`), drawn by the one `Conste
 - **Groups carry the hue.** Each group has its own hue from the data, and "Other pairings" a muted violet. A partner takes its group's hue. Hue marks a group and nothing else.
 - **Far groups.** Cards more than two steps from the middle are not drawn. They are listed under the summary in three groups: unread, role by design, read cards.
 - **Dashes mean one thing.** A line (and its partner's rim) is dashed when every edge of the pair is one-shot. A source that holds no repeat class draws no dashes.
-- **The route** is a gold dotted line through the cards walked through; the middle card ends it.
+- **The route** is a gold dotted line through the cards walked through, on the maps that keep one (see the tap rule); the middle card ends it.
 - **Card art** fills a node's circle (a deliberate, scoped exception to the no-card-chrome rule: a card's art is the fastest way to recognise it). Art only, inside the circle: no frame, no mana-cost pips, no set symbol. It is always optional; until it resolves, and if it fails, the node draws as a plain dot.
 
 ### The tap rule
 
 - **The first tap on a partner reads it.** It opens the page's card panel (the peek, where the page has one) and the map's own panel for that pair.
-- **A second tap on the same card moves the middle there.** The map walks in place and keeps the route; "Back to {card}" returns one step. On a map that cannot walk in place, the second tap leaves for the card's own page.
+- **A second tap on the same card moves the middle there.** What follows depends on the mount:
+  - **Precon page, card page, commander page:** the map walks in place and keeps the route. "Back to {card}" returns one step. (A commander page's picked partner, and a map with nowhere to walk to, leave for the card's own page instead.)
+  - **The report's "Deck map":** the middle card moves with no route and no Back button. The page holds the middle card, so the three-groups strip above the map can move it too.
 - A tap on blank space clears the pick.
 
 ### The menu
@@ -360,7 +362,7 @@ Opened by a right click or a long press on a card:
 
 - "Put {card} in the middle" (or "Open {card}'s page" where the second tap leaves).
 - "Open its card page", only for a card that has one. A basic land, a shock land, Command Tower and a token have no card page and are offered no link.
-- "Read the card", where the page has a peek.
+- "Read the card", where the page has a peek and the card is not a token.
 
 ### Plan and motion
 
