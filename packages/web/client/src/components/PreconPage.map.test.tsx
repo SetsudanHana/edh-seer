@@ -20,6 +20,8 @@ const PAGE: Page = {
 let page: Page = PAGE;
 const analyze = vi.fn(async () => { throw new Error("no artifact"); });
 vi.mock("../lib/precons.js", async (orig) => ({ ...(await orig<typeof import("../lib/precons.js")>()), loadPrecon: async () => ({ page, siblings: [] }) }));
+// THE PEEK LOADS A CARD ON A READ: nothing here may reach the network (a relative fetch URL is an unhandled rejection in node).
+vi.mock("../lib/partners.js", async (orig) => ({ ...(await orig<typeof import("../lib/partners.js")>()), loadCardPage: async () => null }));
 vi.mock("../api.static.js", async (orig) => ({ ...(await orig<typeof import("../api.static.js")>()), analyzeDeckStatic: (...a: unknown[]) => (analyze as (...x: unknown[]) => unknown)(...a) }));
 const { PreconPage } = await import("./PreconPage.js");
 beforeEach(() => { analyze.mockClear(); page = PAGE; localStorage.clear(); window.matchMedia = ((q: string) => ({ matches: q.includes("reduced-motion"), media: q, addEventListener() {}, removeEventListener() {} })) as never; });
