@@ -359,6 +359,8 @@ test("arriving at a card by URL never draws it with the card you left", async ()
   expect(await screen.findByRole("group", { name: /^Sol Ring and the 3 cards it works with$/ }, { timeout: 3000 })).toBeInTheDocument();
   await waitFor(() => expect(document.querySelector("[data-id='sol-ring']")).not.toBeNull(), { timeout: 3000 });
   expect(document.querySelector("[data-id='sol-ring']")).toHaveAttribute("aria-label", "Sol Ring");
+  // THE MAP COMES ALONG: the card the page left is on the route, with a way back.
+  expect(screen.getByRole("button", { name: "Back to Krenko, Mob Boss" })).toBeInTheDocument();
 });
 
 test("similar cards follow the partners; a card with none shows no section", async () => {

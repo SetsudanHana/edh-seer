@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
+import { usePeek } from "../components/peek.js";
 import type { OrbitData } from "@edh-seer/matcher/orbit-data";
 import type { CardPageData, PartnerRow } from "../lib/partners.js";
 import { hostedOrbitData, type HostedPair } from "./hosted-orbit.js";
@@ -22,6 +23,12 @@ export function HostedMap({ page, slug, rows, base, commander, pair, hrefOf, loa
   countNote?: string;
 }): React.JSX.Element | null {
   const navigate = useNavigate();
+  const peek = usePeek();
+  // The peek's top as of the latest render, and whether this tick has closed it (its `stack` is still the old one until the next render).
+  const top = useRef<string | undefined>(undefined);
+  top.current = peek?.stack.at(-1);
+  const closed = useRef(false);
+  useEffect(() => { closed.current = false; });
   const list = rows ?? page.partners;
   // KEYED ON WHAT THE ROWS SAY, not on the array: a commander page merges its list afresh on every render, and a new map each time would restart the picture.
   const rowsKey = list.map((r) => `${r.slug}|${r.event}|${r.producer ? 1 : 0}|${r.read ?? ""}|${r.unread ? 1 : 0}|${r.onPlan ? 1 : 0}`).join("\n");
@@ -43,6 +50,8 @@ export function HostedMap({ page, slug, rows, base, commander, pair, hrefOf, loa
           return p ? hostedOrbitData(p, id, p.partners, { commander: false, walk: "in-place" }) : null;
         } } : {})}
         {...(countNote !== undefined ? { countNote } : {})}
+        follow
+        {...(peek ? { onPeek: (id: string | null) => { if (id === null) { closed.current = true; peek.close(); } else if (closed.current || top.current !== id) peek.push(id); } } : {})}
       />
     </div>
   );
