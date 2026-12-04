@@ -24,20 +24,22 @@ export function summaryOf(data: OrbitData, focusId: string): MapSummary {
   const fv = focusView(data, focusId);
   const name = data.cards[focusId]?.name ?? focusId;
   const partners = new Set(fv.groups.flatMap((g) => g.partners.map((p) => p.id)));
-  const t = data.threeGroup;
+  const t = data.capabilities.deck ? data.threeGroup : undefined;
   let sentence: string;
   let group: string | null = null;
   if (fv.edges === 0) {
     sentence = `${name}: 0 edges with the other cards in this deck.`;
-    const roles = t.role.roles.filter((r) => r.cards.some((c) => c.name === focusId)).map((r) => ROLE_LABEL[r.role] ?? r.role);
+    const roles = (t?.role.roles ?? []).filter((r) => r.cards.some((c) => c.name === focusId)).map((r) => ROLE_LABEL[r.role] ?? r.role);
     if (roles.length > 0) group = `Role by design: ${roles.join(", ")}`;
-    else if (t.unread.cards.some((c) => c.name === focusId) || data.cards[focusId]?.read === "unread") group = "Unread";
+    else if (t && (t.unread.cards.some((c) => c.name === focusId) || data.cards[focusId]?.read === "unread")) group = "Unread";
   } else {
     const tokens = fv.partners.tokens > 0 ? ` and ${plural(fv.partners.tokens, "token")}` : "";
     const plan = fv.onPlan !== undefined ? ` ${fv.onPlan} on plan.` : "";
     sentence = `${name}: ${plural(fv.edges, "edge")} with ${plural(fv.partners.cards, "card")}${tokens}.${plan}`;
   }
 
+  // A page with no deck (a hosted card page) has no two-steps or farther lists: it says nothing there.
+  if (!t) return { sentence, group, twoSteps: [], far: { role: [], unread: [], read: [] } };
   const neighbours = new Map<string, Set<string>>();
   for (const p of data.pairs) {
     (neighbours.get(p.a) ?? neighbours.set(p.a, new Set()).get(p.a)!).add(p.b);

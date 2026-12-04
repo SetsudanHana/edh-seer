@@ -1,5 +1,5 @@
 import { normalizeName } from "@edh-seer/data/names";
-import { orbitData, focusView, OTHER_GROUP, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
+import { orbitData, focusView, OTHER_GROUP, type DeckOrbitData, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
 import type { Plan } from "@edh-seer/matcher/on-plan";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
@@ -11,7 +11,7 @@ import type { MapPartner, PartnerLook } from "../components/Constellation.js";
  *  the named partners are picked round-robin over the groups in `focusView` order, and the marks are the least-read of a pair's edges. */
 
 /** `OrbitData` built the way the other sections of the new report build theirs. */
-export function orbitDataOf(data: AnalyzeResponse, source: RecordSource | null, plan: Plan | null): OrbitData {
+export function orbitDataOf(data: AnalyzeResponse, source: RecordSource | null, plan: Plan | null): DeckOrbitData {
   return orbitData({
     report: data.report, graph: data.graph, plan,
     readStateOf: (n) => source?.readStateOf(normalizeName(n)),
@@ -43,7 +43,7 @@ export interface OrbitMapModel {
 const cardOf = (data: OrbitData, id: string): EngineCard => {
   const c = data.cards[id]!;
   return {
-    id, name: c.name, typeLine: c.typeLine, text: "", ...(c.art !== undefined ? { art: c.art } : {}), isToken: c.isToken, isCommander: c.isCommander, isLand: c.isLand,
+    id, name: c.name, typeLine: c.typeLine, text: "", ...(c.art !== undefined ? { art: c.art } : {}), ...(c.image !== undefined ? { image: c.image } : {}), isToken: c.isToken, isCommander: c.isCommander, isLand: c.isLand,
     isFace: false, roles: [], manaCost: "", physical: c.name,
   } as unknown as EngineCard;
 };
@@ -86,7 +86,8 @@ export function orbitMapModel(data: OrbitData, focusId: string): OrbitMapModel |
         onPlan: pair.edges.some((e) => e.onPlan === true),
       });
       const links: Link[] = pair.edges.map((e) => ({ from: e.from, to: e.to, tag: e.tag, text: e.text, repeat: e.repeat ?? "triggered" }));
-      list.push({ card: cardOf(data, fp.id), links, once: pair.edges.length > 0 && pair.edges.every((e) => e.repeat === "oneshot"), strength: 0 });
+      list.push({ card: cardOf(data, fp.id), links, // a source with no repeat class draws no one-shot dash
+      once: data.capabilities.repeat && pair.edges.length > 0 && pair.edges.every((e) => e.repeat === "oneshot"), strength: 0 });
     }
     sectors.push({ key: g.key, name: meta?.name ?? OTHER_NAME, hue: g.key === OTHER_GROUP || !meta ? OTHER_HUE : meta.hue, partners: list });
   }

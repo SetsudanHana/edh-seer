@@ -53,7 +53,8 @@ export interface OrbitInput {
   plan: Plan | null;
 }
 
-export interface OrbitCard { name: string; typeLine: string; art?: string; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
+/** `image`: the WHOLE card's picture, where only that may be shown (a hosted page's cards: an art crop would owe its artist a credit); a deck's cards carry `art` and no `image`. */
+export interface OrbitCard { name: string; typeLine: string; art?: string; image?: string; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
 export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; repeat?: OrbitRepeat; onPlan?: boolean }
 export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[] }
 export interface OrbitGroup { key: string; name: string; hue: string; helper: boolean }
@@ -61,13 +62,18 @@ export interface OrbitData {
   cards: Record<string, OrbitCard>;
   pairs: OrbitPair[];
   groups: OrbitGroup[];
-  totals: { edges: number; onPlan?: number };
-  threeGroup: ThreeGroups;
-  readShare: { grammar: string[]; model: string[]; unread: string[] };
-  capabilities: { walk: "in-place"; plan: boolean; deck: true; repeat: true };
+  /** `withheld`: verified pairs the source holds beyond the ones it lists ("N more verified"); written by the hosted adapter only. */
+  totals: { edges: number; onPlan?: number; withheld?: number };
+  /** The deck's three groups and read share: present on a deck's data (`DeckOrbitData`), absent on a hosted page's, which has no deck. */
+  threeGroup?: ThreeGroups;
+  readShare?: { grammar: string[]; model: string[]; unread: string[] };
+  /** `walk`: a second tap moves the middle card in place, or goes to the card's own page. `deck`: the data is a deck (two-steps lists, read share). `repeat`: its edges carry a repeat class. */
+  capabilities: { walk: "navigate" | "in-place"; plan: boolean; deck: boolean; repeat: boolean };
   /** REASONS THAT NAMED A CARD THAT IS NOT A NODE (neither a deck card nor a flagged token or emblem), so they made no edge. Counted, never silent: the number should be 0. */
   dropped: { reasons: number; examples: string[] };
 }
+/** What the deck adapter returns: `OrbitData` with the deck's parts present. */
+export type DeckOrbitData = OrbitData & { threeGroup: ThreeGroups; readShare: { grammar: string[]; model: string[]; unread: string[] } };
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 const SEP = "\u0000";
@@ -85,7 +91,7 @@ export const unreadText = (text: string): boolean => /\btriggers$/.test(text.tri
 
 interface Resolved { from: string; to: string; tag: string; key: string; text: string; scaling: string | undefined; repeat: string | undefined }
 
-export function orbitData(input: OrbitInput): OrbitData {
+export function orbitData(input: OrbitInput): DeckOrbitData {
   const { report, graph, readStateOf, effectKindsOf, plan } = input;
 
   // NODES

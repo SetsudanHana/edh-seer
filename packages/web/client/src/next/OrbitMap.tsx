@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { OrbitData, OrbitRead } from "@edh-seer/matcher/orbit-data";
 import { defaultFocus, focusView } from "@edh-seer/matcher/orbit-data";
+import { Arrow } from "../components/icons.js";
 import { Constellation, mapCap } from "../components/Constellation.js";
 import { useNarrow } from "../components/engine-parts.js";
 import { engineCardsOf, orbitMapModel, OTHER_NAME } from "./orbit-map-model.js";
@@ -36,11 +37,25 @@ function useStill(): boolean {
 }
 
 /** Uncontrolled by default (`initialFocus`); with `focus` and `onFocus` the middle card lives with the caller, so other sections can move it too (#1933). */
-export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still: stillProp }: { data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean }): React.JSX.Element {
+export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData }: {
+  data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean;
+  /** Where a card's own page is, for a map whose second tap leaves (`capabilities.walk` "navigate"): the menu offers it as a link. */
+  hrefOf?: (id: string) => string;
+  /** What a second tap does on a "navigate" map (and on an in-place one that has no `loadData`, or whose load finds no card). */
+  onNavigate?: (id: string) => void;
+  /** An in-place walk on a page whose data is per card: the card's own `OrbitData`, or null where it has none. The card walked to becomes the middle with ITS partners; Back returns. */
+  loadData?: (id: string) => Promise<OrbitData | null>;
+}): React.JSX.Element {
   const narrow = useNarrow();
+  // THE CARDS WALKED TO, when this map walks in place on data it loads (a hosted page): each is another page's data, the last the one on screen.
+  const [stack, setStack] = useState<{ id: string; data: OrbitData }[]>([]);
+  useEffect(() => { setStack([]); }, [dataIn]);
+  const away = stack.at(-1);
+  const data = away?.data ?? dataIn;
+  const navigate = data.capabilities.walk === "navigate";
   const reduced = useStill();
   const [own, setOwn] = useState<string | undefined>(initialFocus ?? defaultFocus(data));
-  const asked = onFocus !== undefined ? controlled : own;
+  const asked = away ? away.id : onFocus !== undefined ? controlled : own;
   const setFocus = (id: string) => { setOwn(id); onFocus?.(id); };
   // A focus the data no longer has (another deck, a changed plan) falls back to where the map starts.
   const focus = asked !== undefined && data.cards[asked] !== undefined ? asked : defaultFocus(data);
@@ -54,16 +69,40 @@ export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still
   const [drawn, setDrawn] = useState<{ focus: string; narrow: boolean; ids: string[] } | null>(null);
   // The highlight belongs to a plan: with none (a pin cleared, a new deck) it is off, and starts off when a plan comes back.
   const hasPlan = data.totals.onPlan !== undefined;
+  const withheld = data.totals.withheld ?? 0;
   useEffect(() => { if (!hasPlan) setPlanOn(false); }, [hasPlan]);
+  // THE ROUTE: the page's own card first, then each card walked to; the cards before the middle are the map's trail (the one array a walk keeps).
+  const baseFocus = initialFocus !== undefined && dataIn.cards[initialFocus] !== undefined ? initialFocus : defaultFocus(dataIn);
+  const trailKey = [...(stack.length > 0 && baseFocus !== undefined ? [baseFocus] : []), ...stack.slice(0, -1).map((s) => s.id)].join("\u0000");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const trail = useMemo<string[]>(() => (trailKey === "" ? [] : trailKey.split("\u0000")), [trailKey]);
   const model = useMemo(() => (focus === undefined ? null : orbitMapModel(data, focus)), [data, focus]);
   const fv = useMemo(() => (focus === undefined ? null : focusView(data, focus)), [data, focus]);
   const sum = useMemo(() => (focus === undefined ? null : summaryOf(data, focus)), [data, focus]);
-  const trail = useMemo<string[]>(() => [], []);
-  const engine = useMemo(() => ({ cards: engineCardsOf(data) }), [data]);
+  // One card set for the whole walk, so the map is not rebuilt as it moves: the cards of every page walked through are added to it.
+  const engine = useMemo(() => ({ cards: engineCardsOf(dataIn) }), [dataIn]);
+  if (away) for (const [id, c] of engineCardsOf(data)) if (!engine.cards.has(id) || id === away.id) engine.cards.set(id, c);
   if (!model || !fv || !sum || focus === undefined) return <p className="text-sm text-(--muted)">There are no cards to map.</p>;
 
-  const put = (id: string) => { setFocus(id); setSel(null); setPairOpen(false); setSteps(false); };
-  // The first tap on a partner reads it; the second, on the same card, moves the middle there.
+  const reset = () => { setSel(null); setPairOpen(false); setSteps(false); };
+  const pending = useRef<string | null>(null);
+  const put = (id: string) => {
+    reset();
+    if (navigate) { onNavigate?.(id); return; }
+    if (!loadData) { setFocus(id); return; }
+    // Arriving at a card the route already passed through is going back to it.
+    if (id === baseFocus) { pending.current = null; setStack([]); return; }
+    const at = stack.findIndex((s) => s.id === id);
+    if (at >= 0) { pending.current = null; setStack(stack.slice(0, at + 1)); return; }
+    pending.current = id;
+    void loadData(id).then((d) => {
+      if (pending.current !== id) return;
+      if (d && d.cards[id] !== undefined) setStack((now) => [...now, { id, data: d }]);
+      else onNavigate?.(id);
+    });
+  };
+  const back = () => { pending.current = null; reset(); setStack(stack.slice(0, -1)); };
+  // The first tap on a partner reads it; the second, on the same card, moves the middle there (or leaves for its page).
   const tap = (id: string) => {
     if (id === focus) { setSel(null); setPairOpen(false); return; }
     if (id === sel) { put(id); return; }
@@ -154,7 +193,10 @@ export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still
         </button>
       )}
       <p className="text-sm text-(--muted)">A thicker line is more edges between the two cards. A line whose edges were read in different ways carries the least-read mark.</p>
-      <p className="text-sm text-(--muted)"><span data-testid="named-count">{named}</span> named of <span data-testid="partner-total">{total}</span></p>
+      <p className="text-sm text-(--muted)">
+        <span data-testid="named-count">{named}</span> named of <span data-testid="partner-total">{total}</span>
+        {withheld > 0 && <> verified, {withheld} more verified</>}
+      </p>
     </div>
   );
 
@@ -165,7 +207,7 @@ export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still
         <p className="text-sm">{selInfo.edges.length} {selInfo.edges.length === 1 ? "edge" : "edges"} with {middle}.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} aria-expanded={pairOpen} onClick={() => setPairOpen(!pairOpen)}>How it works with {middle}</button>
-          <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} onClick={() => put(sel)}>Put {nameOf(sel)} in the middle</button>
+          <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} onClick={() => put(sel)}>{navigate ? `Open ${nameOf(sel)}'s page` : `Put ${nameOf(sel)} in the middle`}</button>
         </div>
       </section>
       {pairOpen && (
@@ -183,14 +225,22 @@ export function OrbitMap({ data, initialFocus, focus: controlled, onFocus, still
     </div>
   );
 
+  const prev = stack.length > 0 ? (stack.at(-2)?.data ?? dataIn).cards[stack.length > 1 ? stack.at(-2)!.id : baseFocus ?? ""]?.name : undefined;
   return (
     <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-6">
+      {prev !== undefined && (
+        <button type="button" className={`${TAP} w-fit rounded-(--radius) border border-(--separator) px-3 lg:col-start-2`} onClick={back}>
+          <Arrow dir="left" /> Back to {prev}
+        </button>
+      )}
       {summaryBlock}
       <div className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
         <Constellation
           model={engine} orbit={model.orbit} trail={trail} lit={sel} still={stillProp ?? reduced} narrow={narrow} onTap={tap} onHover={() => {}} onBlank={() => { setSel(null); setPairOpen(false); }}
           pick={model.pick} look={model.look} planOn={hasPlan && planOn} onDrawn={(ids) => setDrawn({ focus, narrow, ids })}
-          menuFor={(id) => (id !== null && id !== focus ? [{ label: `Put ${nameOf(id)} in the middle`, run: () => put(id) }] : [])}
+          menuFor={(id) => (id === null || id === focus ? [] : navigate
+            ? [{ label: `Open ${nameOf(id)}'s page`, ...(hrefOf ? { href: hrefOf(id) } : { run: () => put(id) }) }]
+            : [{ label: `Put ${nameOf(id)} in the middle`, run: () => put(id) }])}
         />
       </div>
       {keyBlock}
