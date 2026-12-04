@@ -22,7 +22,7 @@ import { findRedundancy, type RedundancyCandidate, type RedundancyHit } from "./
 import { withJobChips } from "./similar-jobs.js";
 import { compareCards, seedBuckets, type SimilarCard, type SimilarTier } from "./similar.js";
 import { isUnjudgedFact, unpackFact } from "./member-facts.js";
-import type { DeckCard } from "./types.js";
+import type { DeckCard, Hierarchy } from "./types.js";
 
 const DEFAULT_POOL_CAP = 150;
 /** The seed's amplifier is a NONCOMBAT damage replacement: the chip is about its noncombat damage being swapped for life loss. */
@@ -65,30 +65,18 @@ function factDistance(n: number, seed: readonly SeedFact[]): number {
   return best;
 }
 
-export async function redundancyFor(input: {
-  report: DeckReport; seed: string; commanderColorIdentity: string[]; baseUrl: string; fetchImpl?: typeof fetch;
-  poolCap?: number; lookup?: StaticLookup; perTier?: Partial<Record<SimilarTier, number>>;
-}): Promise<RedundancyResult> {
-  const { report, seed } = input;
-  const stats: RedundancyStats = { buckets: [], bucketSizes: [], poolSize: 0, fetched: 0, fallbacks: [], missing: [], comparable: true, errors: [] };
-  const empty: RedundancyResult = { hits: [], poolSize: 0, seedPartners: [], amplifiers: [], stats };
-  const lookup = input.lookup ?? new StaticLookup(input.baseUrl, input.fetchImpl);
-
-  // FACE NAME -> PHYSICAL CARD.
+/** FACE NAME -> PHYSICAL CARD, and the deck's physical cards (a companion is outside the 100). */
+function physicalCardsOf(report: DeckReport): { physicalOf: Map<string, string>; physical: string[] } {
   const physicalOf = new Map<string, string>();
   for (const c of report.cards) if (!c.isCompanion) { const p = c.cardName ?? c.name; physicalOf.set(c.name, p); physicalOf.set(p, p); }
-  const physical = [...new Set(physicalOf.values())];
-  if (!physical.includes(seed)) { stats.comparable = false; return empty; }
-  // The DECK's own prefetch may throw: with no deck there is nothing to show. Every later read is per card or per shard and drops only that.
-  await lookup.prefetch(physical.map(normalizeName));
-  const index = await decodeIndex(lookup);
-  const atName = new Map(index.map((c) => [c.name, c] as const));
-  const raw = deckCards(lookup);
+  return { physicalOf, physical: [...new Set(physicalOf.values())] };
+}
 
-  // DECK PARTNERS: every deck card an edge joins to each deck card, by a reason that is not merely "a card enters". Token nodes are not in `physicalOf`.
-  // A TOKEN MAKER REACHES A PAYOFF THROUGH ITS TOKEN NODE (maker -> Goblin token -> Impact Tremors): the direct reason is `impliedProducer` and the report
-  // follows the two hops instead, so a token node's edge to a card links that card to every maker of the token. The token's own enters is implied
-  // (`producerIsToken`) but the maker authored it (`analyze.ts` `addHop`), so it counts here.
+/** DECK PARTNERS: every deck card an edge joins to each deck card, by a reason that is not merely "a card enters". Token nodes are not in `physicalOf`.
+ *  A TOKEN MAKER REACHES A PAYOFF THROUGH ITS TOKEN NODE (maker -> Goblin token -> Impact Tremors): the direct reason is `impliedProducer` and the report
+ *  follows the two hops instead, so a token node's edge to a card links that card to every maker of the token. The token's own enters is implied
+ *  (`producerIsToken`) but the maker authored it (`analyze.ts` `addHop`), so it counts here. */
+function deckPartnersOf(report: DeckReport, physicalOf: ReadonlyMap<string, string>, physical: readonly string[]): Map<string, Set<string>> {
   const makersOf = new Map((report.tokenNodes ?? []).filter((t) => !physicalOf.has(t.name))
     .map((t) => [t.name, (t.madeBy ?? []).map((m) => physicalOf.get(m) ?? m).filter((m) => physical.includes(m))] as const));
   const partnersOf = new Map<string, Set<string>>();
@@ -110,11 +98,12 @@ export async function redundancyFor(input: {
     if (!card || !makers || makers.includes(card)) continue;
     if (e.reasons.some((r) => !r.impliedProducer || r.producerIsToken)) for (const m of makers) link(m, card);
   }
-  const seedPartners = [...(partnersOf.get(seed) ?? [])].sort();
-  const seedSet = new Set(seedPartners);
+  return partnersOf;
+}
 
-  // AMPLIFIERS: a reason P -> seed whose producer ability is a REPLACEMENT (Fiery Emancipation -> Impact Tremors). The swap in `edges.ts`
-  // writes `producerAbility` as an index into the producer's FACE abilities, so the tags are read per face.
+/** AMPLIFIERS: a reason P -> seed whose producer ability is a REPLACEMENT (Fiery Emancipation -> Impact Tremors). The swap in `edges.ts`
+ *  writes `producerAbility` as an index into the producer's FACE abilities, so the tags are read per face. */
+async function amplifiersOf(report: DeckReport, physicalOf: ReadonlyMap<string, string>, raw: (name: string) => Promise<DeckCard | null>, seed: string): Promise<string[]> {
   const amps = new Set<string>();
   for (const e of report.edges) for (const r of e.reasons as Reason[]) {
     // ONLY A NONCOMBAT-DAMAGE REPLACEMENT: a token or draw doubler is no amplifier of the seed's damage, and nor is a COMBAT damage doubler (Torbran): it boosts any
@@ -128,11 +117,105 @@ export async function redundancyFor(input: {
     const face = (r.producerFace !== undefined ? faces[r.producerFace] : undefined) ?? faces.find((f) => f.card.name === r.producer) ?? faces[0];
     if (face?.tags?.abilities[r.producerAbility]?.replacement === true) amps.add(producer);
   }
-  const amplifiers = [...amps].sort();
+  return [...amps].sort();
+}
+
+/** PER CANDIDATE: an amplifier the engine also links to THIS card by a damage reason boosts it too, so the card loses nothing by it. The chip is then true by
+ *  construction: "this amplifier boosts the seed and not this card". */
+async function ampsLostByOf(amplifiers: readonly string[], raw: (name: string) => Promise<DeckCard | null>, h: Hierarchy): Promise<(dc: DeckCard) => string[]> {
+  const ampFaces = (await Promise.all(amplifiers.map(async (n) => [n, await raw(n)] as const)))
+    .filter((x): x is readonly [string, DeckCard] => x[1] !== null).map(([n, d]) => [n, faceDeckCards(d)] as const);
+  return (dc) => {
+    const mine = faceDeckCards(dc);
+    return ampFaces.filter(([, faces]) => !faces.some((af) => mine.some((cf) =>
+      directedReasons(af, cf, h, { tokensMediate: false }).some((r) => DAMAGE_REASON.test(r.tag))))).map(([n]) => n);
+  };
+}
+
+/** A card as `compareCards` reads it, or null for one with no tags. */
+function similarCardOf(name: string, dc: DeckCard | null, id: number): SimilarCard | null {
+  return dc?.tags ? { id, name, tags: dc.tags, manaCost: (dc.card as { manaCost?: string }).manaCost ?? null } : null;
+}
+
+/** THE IN-DECK CANDIDATES FOR A SEED: every other deck card with tags, its partners shared with the seed, the amplifiers it loses. */
+async function inDeckCandidates(i: {
+  seed: string; physical: readonly string[]; partnersOf: ReadonlyMap<string, ReadonlySet<string>>; seedSet: ReadonlySet<string>;
+  ampsLostBy: (dc: DeckCard) => string[]; raw: (name: string) => Promise<DeckCard | null>; posOf: (name: string) => number;
+}): Promise<{ card: SimilarCard; dc: DeckCard; candidate: RedundancyCandidate }[]> {
+  const out: { card: SimilarCard; dc: DeckCard; candidate: RedundancyCandidate }[] = [];
+  for (const name of i.physical) {
+    if (name === i.seed) continue;
+    let dc: DeckCard | null = null;
+    try { dc = await i.raw(name); } catch (e) { console.warn(`redundancy: ${name} is unreadable`, e); }
+    const card = similarCardOf(name, dc, i.posOf(name));
+    if (!card || !dc) continue;
+    out.push({ card, dc, candidate: { card, inDeck: true, sharedPartners: [...(i.partnersOf.get(name) ?? [])].filter((p) => i.seedSet.has(p)).sort(), amplifiers: i.ampsLostBy(dc) } });
+  }
+  return out;
+}
+
+/** `hits`: each readable card's in-deck hits. `notFound`: cards the lookup holds no record of. `noReading`: cards it holds with no tags (unread): neither has an entry in `hits`. */
+export interface InDeckRedundancy { hits: Map<string, RedundancyRow[]>; notFound: string[]; noReading: string[] }
+/** EVERY READABLE DECK CARD'S IN-DECK HITS (a card the lookup does not hold, or holds with no tags, has no entry and is named in `notFound` or `noReading`), FROM THE TAGS THE LOOKUP ALREADY HOLDS (#1941). The same `findRedundancy` over the same in-deck candidates, partners and
+ *  amplifiers as `redundancyFor`, with no off-deck pool and no name index: nothing is fetched (`findByName` and `findOne` read memory), so a card whose
+ *  shard the analysis did not load is simply not a candidate. `findRedundancy` exempts in-deck candidates from the identity filter and the per-tier caps and
+ *  sorts by a total order, so `redundancyFor`'s hits filtered to `inDeck` are this list. The rows carry no `slug` (that is the name index) and `id` is -1. */
+export async function inDeckRedundancy(input: {
+  report: DeckReport; commanderColorIdentity: string[]; lookup: Pick<StaticLookup, "findByName" | "findOne">;
+}): Promise<InDeckRedundancy> {
+  const { report } = input;
+  const { physicalOf, physical } = physicalCardsOf(report);
+  const raw = deckCards(input.lookup);
+  const partnersOf = deckPartnersOf(report, physicalOf, physical);
+  const h = loadHierarchy();
+  const out = new Map<string, RedundancyRow[]>();
+  const deckOfName = new Map<string, DeckCard>();
+  const notFound: string[] = [], noReading: string[] = [];
+  for (const n of physical) {
+    const dc = await raw(n).catch(() => null);
+    if (!dc) notFound.push(n);
+    else if (!dc.tags) noReading.push(n);
+    else deckOfName.set(n, dc);
+  }
+  for (const seed of physical) {
+    const seedDc = deckOfName.get(seed);
+    const seedCard = similarCardOf(seed, seedDc ?? null, -1);
+    // A card with no tags in the lookup gets NO entry: "no similar card" would be a claim about it, and nothing was read.
+    if (!seedDc || !seedCard) continue;
+    const seedPartners = [...(partnersOf.get(seed) ?? [])].sort();
+    const amplifiers = await amplifiersOf(report, physicalOf, raw, seed);
+    const candidates = await inDeckCandidates({ seed, physical, partnersOf, seedSet: new Set(seedPartners), ampsLostBy: await ampsLostByOf(amplifiers, raw, h), raw, posOf: () => -1 });
+    const hits = findRedundancy({ seed: seedCard, seedPartners, candidates: candidates.map((c) => c.candidate), amplifiers, identity: input.commanderColorIdentity });
+    out.set(seed, withJobChips(hits, seedDc, (n) => deckOfName.get(n)));
+  }
+  return { hits: out, notFound, noReading };
+}
+
+export async function redundancyFor(input: {
+  report: DeckReport; seed: string; commanderColorIdentity: string[]; baseUrl: string; fetchImpl?: typeof fetch;
+  poolCap?: number; lookup?: StaticLookup; perTier?: Partial<Record<SimilarTier, number>>;
+}): Promise<RedundancyResult> {
+  const { report, seed } = input;
+  const stats: RedundancyStats = { buckets: [], bucketSizes: [], poolSize: 0, fetched: 0, fallbacks: [], missing: [], comparable: true, errors: [] };
+  const empty: RedundancyResult = { hits: [], poolSize: 0, seedPartners: [], amplifiers: [], stats };
+  const lookup = input.lookup ?? new StaticLookup(input.baseUrl, input.fetchImpl);
+
+  const { physicalOf, physical } = physicalCardsOf(report);
+  if (!physical.includes(seed)) { stats.comparable = false; return empty; }
+  // The DECK's own prefetch may throw: with no deck there is nothing to show. Every later read is per card or per shard and drops only that.
+  await lookup.prefetch(physical.map(normalizeName));
+  const index = await decodeIndex(lookup);
+  const atName = new Map(index.map((c) => [c.name, c] as const));
+  const raw = deckCards(lookup);
+  const partnersOf = deckPartnersOf(report, physicalOf, physical);
+  const seedPartners = [...(partnersOf.get(seed) ?? [])].sort();
+  const seedSet = new Set(seedPartners);
+
+  const amplifiers = await amplifiersOf(report, physicalOf, raw, seed);
 
   const seedDc = await raw(seed);
   if (!seedDc?.tags) { stats.comparable = false; return empty; }
-  const seedCard: SimilarCard = { id: atName.get(seed)?.pos ?? index.length, name: seed, tags: seedDc.tags, manaCost: (seedDc.card as { manaCost?: string }).manaCost ?? null };
+  const seedCard = similarCardOf(seed, seedDc, atName.get(seed)?.pos ?? index.length)!;
 
   // OFF-DECK POOL: members of the seed's output buckets (and their drain counterparts), identity-filtered on the DECODED INDEX before any card is
   // fetched, pre-ranked by how close the member's ability facts are to the seed's, capped.
@@ -222,7 +305,8 @@ export async function redundancyFor(input: {
   const cardOf = async (name: string, pos: number): Promise<{ card: SimilarCard; dc: DeckCard } | null> => {
     try {
       const dc = await raw(name);
-      return dc?.tags ? { card: { id: pos, name, tags: dc.tags, manaCost: (dc.card as { manaCost?: string }).manaCost ?? null }, dc } : null;
+      const card = similarCardOf(name, dc, pos);
+      return card && dc ? { card, dc } : null;
     } catch (e) { console.warn(`redundancy: ${name} is unreadable`, e); return null; }
   };
 
@@ -241,18 +325,10 @@ export async function redundancyFor(input: {
   };
   // PER CANDIDATE: an amplifier the engine also links to THIS card by a damage reason boosts it too, so the card loses nothing by it. The chip is then true by
   // construction: "this amplifier boosts the seed and not this card".
-  const ampFaces = (await Promise.all(amplifiers.map(async (n) => [n, await raw(n)] as const)))
-    .filter((x): x is readonly [string, DeckCard] => x[1] !== null).map(([n, d]) => [n, faceDeckCards(d)] as const);
-  const ampsLostBy = (dc: DeckCard): string[] => {
-    const mine = faceDeckCards(dc);
-    return ampFaces.filter(([, faces]) => !faces.some((af) => mine.some((cf) =>
-      directedReasons(af, cf, h, { tokensMediate: false }).some((r) => DAMAGE_REASON.test(r.tag))))).map(([n]) => n);
-  };
-  for (const name of physical) {
-    if (name === seed) continue;
-    const c = await cardOf(name, atName.get(name)?.pos ?? -1);
-    if (c) deckOfName.set(name, c.dc);
-    if (c) candidates.push({ card: c.card, inDeck: true, sharedPartners: [...(partnersOf.get(name) ?? [])].filter((p) => seedSet.has(p)).sort(), amplifiers: ampsLostBy(c.dc) });
+  const ampsLostBy = await ampsLostByOf(amplifiers, raw, h);
+  for (const c of await inDeckCandidates({ seed, physical, partnersOf, seedSet, ampsLostBy, raw, posOf: (n) => atName.get(n)?.pos ?? -1 })) {
+    deckOfName.set(c.card.name, c.dc);
+    candidates.push(c.candidate);
   }
 
   let poolSize = 0;
