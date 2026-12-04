@@ -92,6 +92,6 @@ test("under a game state, a source that holds no token records shows no rows and
   expect(await screen.findByText(/do not include the tokens it read under the game state/)).toBeTruthy();
   expect(rows()).toHaveLength(0);
   cleanup();
-  render(<SupplyDemand data={stated} source={{ ...SD_SOURCE, tokenTags: async () => () => null }} />);
+  render(<SupplyDemand data={stated} source={{ ...SD_SOURCE, tokenTags: async () => () => null } as typeof SD_SOURCE} />);
   await waitFor(() => expect(rows().length).toBeGreaterThan(3));
 });
