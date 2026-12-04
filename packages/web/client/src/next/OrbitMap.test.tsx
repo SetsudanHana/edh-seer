@@ -29,7 +29,7 @@ test("every drawn line has one glyph, and a model-read plus grammar-read pair is
   expect(container.querySelector('[data-read="unread"]')).not.toBeNull();
 });
 
-test("the key's three counts are the focus's edges by mark, and match a DOM count of the drawn lines when every partner is drawn", () => {
+test("the key's three counts are the focus's edges by mark, and match a DOM count of the drawn lines when every partner is drawn and no pair mixes marks", () => {
   mount(mapFixture());
   expect([text("key-count-grammar"), text("key-count-model"), text("key-count-unread")]).toEqual([32, 1, 1]);
   expect(text("key-count-grammar") + text("key-count-model") + text("key-count-unread")).toBe(text("edge-count"));

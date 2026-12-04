@@ -66,7 +66,7 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
   };
   const cap = mapCap(narrow);
   const picked = model.named(cap);
-  // The count printed is the discs drawn once the map has settled (a phone leaves off a card no name fits beside); until then, the ones picked.
+  // The count printed is the names shown once the map has settled (a phone leaves off a card no name fits beside); until then, the ones picked.
   const named = drawn && drawn.focus === focus && drawn.narrow === narrow ? drawn.ids.length : picked.named.length;
   const total = picked.total;
   const counts: Record<OrbitRead, number> = { grammar: 0, model: 0, unread: 0 };
@@ -148,7 +148,7 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
           On plan: <span data-testid="chip-on-plan">{fv.onPlan}</span> of <span data-testid="chip-edges">{fv.edges}</span> edges
         </button>
       )}
-      <p className="text-sm text-(--muted)">A thicker line is more edges between the two cards.</p>
+      <p className="text-sm text-(--muted)">A thicker line is more edges between the two cards. A line whose edges were read in different ways carries the least-read mark.</p>
       <p className="text-sm text-(--muted)"><span data-testid="named-count">{named}</span> named of <span data-testid="partner-total">{total}</span></p>
     </div>
   );
