@@ -7,6 +7,11 @@ import type { AnalyzeResponse } from "../types.js";
 import { canGiveTags } from "./supply-demand.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 
+/** The tier headings. Same, close and output are the card drawer's words; the drawer's outcome heading ("Damage instead of life loss, or the reverse") fails the ban list, so this section words it plainly. */
+export const TIER_LABEL: Record<"same" | "close" | "output" | "outcome", string> = {
+  same: "Same effect", close: "Close variants", output: "Same result, different trigger", outcome: "Same result by damage or life loss",
+};
+
 export interface SimilarInDeckRow { name: string; hits: readonly RedundancyRow[]; edges: number }
 export interface SimilarInDeck {
   /** Cards with at least one in-deck hit: most hits first, then most edges, then name. */

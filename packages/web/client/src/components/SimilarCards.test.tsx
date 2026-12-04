@@ -88,7 +88,7 @@ test("the menu hint shows once when any row is linked, and survives a custom int
 
 test("an outcome row renders under its heading with its chip (#1876)", () => {
   show([...ITEMS, { name: "Corpse Knight", slug: "corpse-knight", tier: "outcome", chips: [{ dim: "outcome", label: "life loss, not damage" }] }]);
-  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Same effect", "Close variants", "Same result, different trigger", "Same result by damage or life loss"]);
+  expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Same effect", "Close variants", "Same result, different trigger", "Damage instead of life loss, or the reverse"]);
   const row = screen.getByRole("link", { name: "Corpse Knight" }).closest("li")!;
   expect(within(row).getByText("life loss, not damage")).toBeInTheDocument();
   expect(screen.getByText(/The last group does the same job, but deals damage where this card makes players lose life/)).toBeInTheDocument();

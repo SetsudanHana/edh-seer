@@ -2,7 +2,10 @@ import { afterEach, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SimilarInDeck, SIMILAR_GLOSSARY, FOLD_ROWS } from "./SimilarInDeck.js";
 import { SIM_DECK, SIM_SOURCE } from "./similar-in-deck-fixture.js";
-import { similarInDeckOf, similarRowsOf } from "./similar-in-deck.js";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { countBannedWords } from "@edh-seer/data/banned-words";
+import { similarInDeckOf, similarRowsOf, TIER_LABEL } from "./similar-in-deck.js";
 import { SAMPLE } from "../fixtures.js";
 
 afterEach(cleanup);
@@ -48,7 +51,7 @@ test("tapping a row lists its hits with the drawer's tier heading, and the targe
   const items = within(rows()[0]!).getAllByRole("listitem");
   expect(items.map((li) => li.querySelector("span")!.textContent)).toEqual(first.hits.map((h) => h.name));
   for (const [i, h] of first.hits.entries()) {
-    expect(items[i]!.textContent).toContain({ same: "Same effect", close: "Close variants", output: "Same result, different trigger", outcome: "Same result by damage or life loss" }[h.tier]);
+    expect(items[i]!.textContent).toContain(TIER_LABEL[h.tier]);
     for (const c of h.chips) expect(items[i]!.textContent).toContain(c.label);
     for (const c of h.deckChips.filter((x) => x.dim !== "deck")) expect(items[i]!.textContent).toContain(c.label);
   }
@@ -91,4 +94,11 @@ test("computed once per deck: a re-render with the same analysis and source read
   expect(reads).toBe(once);
   rerender(<SimilarInDeck data={{ ...SIM_DECK }} source={source} />);
   await waitFor(() => expect(reads).toBeGreaterThan(once));
+});
+
+test("the tier labels: same, close and output are the drawer's own words, and the outcome label passes the ban list", () => {
+  const drawer = readFileSync(join(import.meta.dirname, "../components/SimilarCards.tsx"), "utf8");
+  for (const tier of ["same", "close", "output"] as const) expect(drawer).toContain(`{ tier: "${tier}", heading: "${TIER_LABEL[tier]}" }`);
+  for (const label of Object.values(TIER_LABEL)) expect(countBannedWords(label), label).toEqual({});
+  expect(Object.keys(countBannedWords("Damage instead of life loss, or the reverse"))).toEqual(["instead of"]);
 });

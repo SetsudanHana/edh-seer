@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
-import { TIER_HEADING } from "../components/SimilarCards.js";
 import { deckReadOf, type DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
-import { similarInDeckOf, type SimilarInDeck as Computed } from "./similar-in-deck.js";
+import { similarInDeckOf, TIER_LABEL, type SimilarInDeck as Computed } from "./similar-in-deck.js";
 import { canGiveTags } from "./supply-demand.js";
 
 /** THE SIMILAR-IN-THIS-DECK SECTION OF THE NEW REPORT (#1941): for each deck card, the other deck cards the card drawer's redundancy search lists as in-deck hits
@@ -67,7 +66,7 @@ export function SimilarInDeck({ data, source, fold = FOLD_ROWS }: { data: Analyz
                     {r.hits.map((h) => (
                       <li key={h.name} className="flex flex-wrap items-center gap-x-3 gap-y-1 min-h-11 border-b border-(--separator)">
                         <span>{h.name}</span>
-                        <span className="text-(--muted)">{TIER_HEADING[h.tier]}</span>
+                        <span className="text-(--muted)">{TIER_LABEL[h.tier]}</span>
                         {h.deckChips.filter((c) => c.dim !== "deck").map((c, i) => <span key={`d${i}`} className="text-(--muted)">{c.label}</span>)}
                         {h.chips.length > 0 && (
                           <span className="flex flex-wrap items-center gap-1.5 text-(--muted)">

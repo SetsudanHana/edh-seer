@@ -15,11 +15,8 @@ const GROUPS: { tier: SimilarItem["tier"]; heading: string }[] = [
   { tier: "same", heading: "Same effect" },
   { tier: "close", heading: "Close variants" },
   { tier: "output", heading: "Same result, different trigger" },
-  { tier: "outcome", heading: "Same result by damage or life loss" },
+  { tier: "outcome", heading: "Damage instead of life loss, or the reverse" },
 ];
-
-/** The heading of each tier, as the drawer words it; the new report's similar-in-deck section reads the same words. */
-export const TIER_HEADING: Record<SimilarItem["tier"], string> = Object.fromEntries(GROUPS.map((g) => [g.tier, g.heading])) as Record<SimilarItem["tier"], string>;
 
 /** A row as this list draws it. The redundancy search (#1342) reuses the list: its rows may lack a page
  *  (`slug` absent: a name, no link) and carry what they mean for THIS deck (`deckChips`). */
