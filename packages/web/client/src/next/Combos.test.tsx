@@ -106,3 +106,30 @@ test("a failed read says so, keeps the complete list, and the button tries again
   await screen.findByText(/One card away: \d+/);
   expect(region().textContent).not.toMatch(/could not be read\./);
 });
+
+test("a one-away read still in flight for one deck writes nothing into the next deck's section", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  const slow = { ...SOURCE, prefetch: async () => { await gate; } };
+  const other = { ...DECK, report: { ...DECK.report, cards: DECK.report.cards.filter((c) => c.name !== "Pit Altar") } } as typeof DECK;
+  const ui = (d: typeof DECK) => <MemoryRouter><Combos data={d} source={slow as never} /></MemoryRouter>;
+  const { rerender } = render(ui(DECK));
+  await screen.findByText(/Complete in this deck: \d+/);
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  rerender(ui(other));
+  await screen.findByText(/Complete in this deck: \d+/);
+  release();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(region().textContent).not.toMatch(/One card away/);
+  expect(region().querySelector("[role=status]")).toBeNull();
+  // Opened on deck B, the list is B's own: the same text a fresh mount of B gives.
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  await screen.findByText(/One card away: \d+/);
+  const got = region().textContent;
+  cleanup();
+  render(<MemoryRouter><Combos data={other} source={SOURCE as never} /></MemoryRouter>);
+  await screen.findByText(/Complete in this deck: \d+/);
+  fireEvent.click(screen.getByRole("button", { name: OPEN }));
+  await screen.findByText(/One card away: \d+/);
+  expect(got).toBe(region().textContent);
+});

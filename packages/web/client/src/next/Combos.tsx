@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { comboCompleteOf, comboDeckNamesOf, comboOneAwayOf, type CompleteLines, type ComboLines, type ComboSource } from "@edh-seer/matcher/combos-one-short";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
@@ -40,7 +40,10 @@ export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeRespo
   const [status, setStatus] = useState<"idle" | "loading" | "error">("idle");
   const usable = canGiveCombos(source);
   const deckNames = useMemo(() => comboDeckNamesOf(data.report), [data]);
+  // Which deck and source a read belongs to: a read that finishes after they changed is dropped.
+  const generation = useRef(0);
   useEffect(() => {
+    generation.current++;
     setFirst(null); setAway(null); setOpen(false); setStatus("idle"); setAll(false);
     if (!canGiveCombos(source)) return;
     let live = true;
@@ -53,9 +56,10 @@ export function Combos({ data, source, fold = FOLD_LINES }: { data: AnalyzeRespo
     setOpen(true);
     if (away || !first || !canGiveCombos(source)) return;
     setStatus("loading");
+    const mine = generation.current;
     void comboOneAwayOf(source, first.candidates, deckNames, data.commanderColorIdentity ?? []).then(
-      (r) => { setAway(r); setStatus("idle"); },
-      () => { setStatus("error"); setOpen(false); },
+      (r) => { if (mine === generation.current) { setAway(r); setStatus("idle"); } },
+      () => { if (mine === generation.current) { setStatus("error"); setOpen(false); } },
     );
   };
 

@@ -27,7 +27,12 @@ const { loadTokenTags } = await import("@edh-seer/matcher");
 
 const store = await connect(loadConfig());
 const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8"));
-const decks: DeckInput[] = [...calibrationDecks(), ...preconDecks(precons)].filter((d) => !values.only || d.id.includes(values.only));
+// Two decks the review found the section and `report.combos` disagreeing on: a back face named like a standalone card, and a companion (the browser path drops its combos).
+const reproDecks: DeckInput[] = [
+  { id: "repro-face-name", decklist: "1 Approach of the Second Sun\n1 Emeritus of Woe\n1 Island\n1 Swamp", commanders: "Sheoldred, the Apocalypse" },
+  { id: "repro-companion", decklist: "1 Grim Monolith\n1 Island\n1 Mountain\n\nCompanion\n1 Zirda, the Dawnwaker", commanders: "Niv-Mizzet, Parun" },
+];
+const decks: DeckInput[] = [...calibrationDecks(), ...preconDecks(precons), ...reproDecks].filter((d) => !values.only || d.id.includes(values.only));
 
 // The shards, as build-static files them: a key's owner by `resolveKeyOwners`, its combos by `anchorOf`.
 type Slim = Pick<CardDoc, "_id" | "name" | "searchNames" | "colorIdentity" | "legalities" | "upcoming">;

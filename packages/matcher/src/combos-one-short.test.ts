@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import type { CardDoc, ComboDoc } from "@edh-seer/data/docs";
 import { normalizeName } from "@edh-seer/data/names";
 import { resolveNames } from "@edh-seer/data/resolve";
-import { comboCompleteOf, comboLinesOf, comboOneAwayOf, type ComboSource } from "./combos-one-short.js";
+import { comboDeckNamesOf, comboCompleteOf, comboLinesOf, comboOneAwayOf, type ComboSource } from "./combos-one-short.js";
 
 const combo = (cards: string[], result = "Infinite mana", requires?: string[]): ComboDoc => ({ _id: cards.join("+"), cards, result, ...(requires ? { requires } : {}) });
 const doc = (name: string, over: Partial<CardDoc> = {}): CardDoc => ({ _id: name, name, colorIdentity: [], legalities: { commander: "legal" }, ...over } as unknown as CardDoc);
@@ -141,4 +141,13 @@ test("the complete list is read with no prefetch; the one-away read after it mak
   expect(calls).toEqual([[normalizeName("Two Words")]]);
   const whole = await comboLinesOf(source([combo(["A", "B"]), combo(["A", "Two Words"]), combo(["A", "C", "Two Words"])], { "two words": doc("Two Words") }).s, deck("A", "B"), []);
   expect(away).toEqual({ oneShort: whole.oneShort, excluded: whole.excluded });
+});
+
+test("deck names are physical names only: a face row's bare name is not a card, and the companion's row is left out", () => {
+  const names = comboDeckNamesOf({ cards: [
+    { name: "Approach of the Second Sun" },
+    { name: "Demonic Tutor", cardName: "Emeritus of Woe // Demonic Tutor" },
+    { name: "Zirda, the Dawnwaker", isCompanion: true },
+  ] });
+  expect([...names].sort()).toEqual(["Approach of the Second Sun", "Emeritus of Woe // Demonic Tutor"]);
 });

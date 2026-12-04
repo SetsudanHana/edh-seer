@@ -56,11 +56,13 @@ export interface ComboLines {
 const keyOf = (c: { cards: readonly string[]; result: string }): string => `${[...c.cards].sort().join("|")}::${c.result}`;
 const byKey = (a: ComboDoc, b: ComboDoc): number => { const ka = keyOf(a), kb = keyOf(b); return ka < kb ? -1 : ka > kb ? 1 : 0; };
 
-/** THE NAMES THE ANALYSIS MATCHED COMBOS ON, from the report: `analyzeDeckStructured` builds its `ComboIndex` input from every resolved card's name and the
- *  companion's. A report row is a face (`name`) of a physical card (`cardName`); both are kept, so a combo that names either is found, the companion's row included. */
-export function comboDeckNamesOf(report: { cards: readonly { name: string; cardName?: string }[] }): Set<string> {
+/** THE NAMES THE ANALYSIS MATCHED COMBOS ON, from the report: `resolveNames` builds its `present` set from each resolved card's PHYSICAL name (`doc.name`, the full
+ *  "A // B" of a two-faced card), so a report row counts as `cardName ?? name`. A face's bare name is not a card: a back face named like a standalone card
+ *  would otherwise stand in for it. The companion's row is left out: the browser path drops the companion resolve's combos, so `report.combos` never holds a combo
+ *  that needs it. */
+export function comboDeckNamesOf(report: { cards: readonly { name: string; cardName?: string; isCompanion?: boolean }[] }): Set<string> {
   const out = new Set<string>();
-  for (const c of report.cards) { out.add(c.name); if (c.cardName) out.add(c.cardName); }
+  for (const c of report.cards) if (!c.isCompanion) out.add(c.cardName ?? c.name);
   return out;
 }
 
@@ -76,6 +78,8 @@ export interface CompleteLines {
 /** THE COMPLETE LIST, with no fetch: it reads only the combos the lookup already holds.
  *  `deckNames`: the names the analysis matched combos on (a resolved card's name, and the companion's). */
 export async function comboCompleteOf(source: Pick<ComboSource, "allCombos">, deckNames: ReadonlySet<string>): Promise<CompleteLines> {
+  // The one-away list only sees combos anchored on a deck card: the static build files a combo under its alphabetically first card (`anchorOf`), so a line whose
+  // missing card sorts first is not loaded. Owner decision 2026-12-04: ship this floor and say so in the glossary; follow-up #1944.
   // A COPY: `prefetch` appends the combos of the cards it fetches to the lookup's own list.
   // Only a combo filed under a card of this deck (`anchorOf`, how build-static files it) is read, so the answer does not depend on what was fetched before.
   const all = [...await source.allCombos()].filter((c) => c.cards.length > 0 && deckNames.has(anchorOf(c.cards)));
