@@ -5,23 +5,27 @@
  *  a link of X to Y is COVERED when another physical card Q (not X, not Y) has a link with Y of the same tag, Y on the same side of it (Y supplies it
  *  in both, or Y benefits in both), and as often (a one-time link covers only a one-time link; a repeating one covers either). An edge counts when some
  *  link of it is uncovered, so a card's count is never more than its edges. A link with no named producer is its own side: it covers only another such.
+ *  As in the old rule, a helper's link (`isHelperTag`) and an unread one (text ending "triggers") are never counted, and still cover.
  *
- *  The token-maker reading is `pairTags`' own (a payoff's edge to a token is an edge to each of the token's other makers), so a token two cards make is given
- *  by neither alone. Differences from the old rule, not hidden: it is over edges (tags of a pair), not sentences, so the old list's de-duplication by text, its
- *  `helper` and `unread` filters and its token-as-partner rows do not apply; a helper tag is an edge in the Plan table and is one here. */
+ *  TWO DEFINITIONS OF THE NEW REPORT'S EDGE MODEL, not departures: the unit is an edge (a tag of a pair, as `deck-plan` counts), not a sentence, so there is
+ *  no de-duplication by text; and a token's relations are folded onto its makers (`pairTags`' reading: a payoff's edge to a token is an edge to each of the
+ *  token's other makers), so a token two cards make is given by neither alone and a token is never a partner. */
+import { isHelperTag } from "./link-groups.js";
 import { planKey } from "./on-plan.js";
 import type { PlanReport } from "./deck-plan.js";
 
 type Reason = {
   tag: string; scaling?: string | undefined; impliedProducer?: boolean | undefined; producerIsToken?: boolean | undefined;
-  producer?: string | undefined; consumer?: string | undefined; repeatability?: string | undefined;
+  producer?: string | undefined; consumer?: string | undefined; repeatability?: string | undefined; text?: string | undefined;
 };
 export interface SoleReport extends Omit<PlanReport, "edges"> {
   edges: readonly { a: string; b: string; reasons: readonly Reason[] }[];
 }
 
 /** One tag between two physical cards, with who supplies it (`null`: the reason names no producer) and whether it happens once. */
-export interface DirectedLink { a: string; b: string; tag: string; producer: string | null; oneshot: boolean }
+export interface DirectedLink { a: string; b: string; tag: string; producer: string | null; oneshot: boolean;
+  /** The old list left out these links: a helper's tag (`isHelperTag`) and one that reads as "... triggers" (`unread`). They still cover; they are not counted. */
+  uncounted: boolean }
 export interface SoleEdge { partner: string; tag: string }
 
 /** The links `pairTags` builds its pairs from, with their direction and repeat kept. The traversal is `pairTags`'; a test holds the two equal. */
@@ -39,7 +43,7 @@ export function directedLinks(report: SoleReport): DirectedLink[] {
   /** `producerOf`: the physical card that supplies this reason, from its named producer. */
   const add = (x: string, y: string, reasons: readonly Reason[], producerOf: (r: Reason) => string | null) => {
     if (x === y) return;
-    for (const r of reasons) out.push({ a: x, b: y, tag: planKey(r), producer: producerOf(r), oneshot: r.repeatability === "oneshot" });
+    for (const r of reasons) out.push({ a: x, b: y, tag: planKey(r), producer: producerOf(r), oneshot: r.repeatability === "oneshot", uncounted: isHelperTag(r.tag) || /\btriggers$/.test((r.text ?? "").trim()) });
   };
   for (const e of report.edges) {
     const pa = physical.get(e.a), pb = physical.get(e.b);
@@ -72,6 +76,7 @@ export function soleEdges(report: SoleReport): Map<string, SoleEdge[]> {
   for (const [x, own] of byCard) {
     const found = new Map<string, SoleEdge>();
     for (const l of own) {
+      if (l.uncounted) continue;
       const y = l.a === x ? l.b : l.a;
       const covered = (byCard.get(y) ?? []).some((m) => {
         const q = m.a === y ? m.b : m.a;
