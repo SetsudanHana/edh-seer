@@ -195,6 +195,16 @@ describe("the ceilings each have a failing case", () => {
     expect(m.withBlocks.raw).toBe(m.without.raw);
   });
 
+  test("the rows' `read` and `onPlan` (#1935) are counted in the added bytes on all three lists, and reported alone", () => {
+    const row = (extra: object) => ({ name: "X", slug: "x", ...extra });
+    const shard = { a: { partners: [row({ read: "model" })], commanderPartners: [row({ onPlan: true })], commanderPartnersBy: { WU: { partners: [row({ read: "unread", onPlan: true })], pool: {} } } } };
+    const m = measureShards([["0000", shard as never]]);
+    expect(m.without.raw).toBe(Buffer.byteLength(JSON.stringify({ a: { partners: [row({})], commanderPartners: [row({})], commanderPartnersBy: { WU: { partners: [row({})], pool: {} } } } })));
+    expect(m.withRowFacts.raw).toBe(Buffer.byteLength(JSON.stringify(shard)));
+    expect(m.all.raw).toBe(m.withRowFacts.raw);
+    expect(m.withBlocks.raw).toBe(m.without.raw);
+  });
+
   test("a padded shard trips the parse check: 3 x the median over 50 ms", () => {
     const padded = JSON.stringify({ a: { mx: Array.from({ length: 6_000_000 }, (_, i) => i) } });
     const median = parseMedianMs(padded, 3);
