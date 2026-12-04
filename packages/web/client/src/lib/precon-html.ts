@@ -1,3 +1,4 @@
+import { commanderLine } from "./precon-line.js";
 import { slugOf } from "@edh-seer/matcher/slug";
 import { PRECON_GLOSSARY } from "./precon-glossary.js";
 import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestRowView } from "./precon-suggestions.js";
@@ -35,7 +36,7 @@ export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntr
   lines.push(`    <p>Commander precon · ${esc(p.setName)}${p.releaseDate ? ` · ${esc(year(p.releaseDate))}` : ""} · led by ${p.commanders.map((c) => `<a href="/commanders/${esc(slugOf(c))}">${esc(c)}</a>`).join(" and ")}</p>`);
   const facts = [
     p.theme ? `Main theme: ${esc(p.theme)}` : "",
-    p.commanderLinks ? `${p.commanders[0] ? esc(p.commanders[0]) : "The commander"} works with ${p.commanderLinks} of its cards` : "",
+    esc(commanderLine(p) ?? ""),
   ].filter(Boolean);
   if (facts.length) lines.push(`    <p>${facts.join(" · ")}</p>`);
   if (p.theme) lines.push(`    <p>${esc(PRECON_GLOSSARY.theme)}</p>`);

@@ -29,6 +29,7 @@ import { preconDecklist, type Precon } from "@edh-seer/data/precons";
 import { slugOf } from "@edh-seer/matcher/slug";
 import { analyzeDeckStatic } from "../client/src/api.static.ts";
 import { preconPage, type PreconPage } from "../client/src/lib/precon-page.ts";
+import { lookupOf } from "../client/src/lib/analysis-lookup.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
 import { preconSuggestions } from "../client/src/lib/precon-suggest-build.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
@@ -109,7 +110,10 @@ for (const p of precons) {
   taken.add(slug);
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
-    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data);
+    // THE MAP'S DATA (#1937) comes from the lookup this analysis used. With none there is no page: this precon fails, and nothing is promoted.
+    const used = lookupOf(data);
+    if (!used) throw new Error(`${p.name}: the analysis left no lookup, so the map's data cannot be built`);
+    const page = preconPage({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders }, data, used);
     // THE SUGGESTION BLOCK (#1921): `suggestAll` over the static matrix, by name, with the plan of THIS analysis (`report.axis`). Absent on an artifact without `suggest-facts.json`.
     const suggestions = await preconSuggestions(lookup, data, p.commanders);
     if (suggestions && suggestions.length > 0) page.suggestions = suggestions;

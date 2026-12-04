@@ -51,7 +51,7 @@ function useStill(): boolean {
 export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData, leaves, countNote, onPeek, follow = false, minPartners }: {
   data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean;
   /** Where a card's own page is, for a map whose second tap leaves (`capabilities.walk` "navigate"): the menu offers it as a link. */
-  hrefOf?: (id: string) => string;
+  hrefOf?: (id: string) => string | undefined;
   /** What a second tap does on a "navigate" map (and on an in-place one that has no `loadData`, or whose load finds no card). */
   onNavigate?: (id: string) => void;
   /** An in-place walk on a page whose data is per card: the card's own `OrbitData`, or null where it has none. The card walked to becomes the middle with ITS partners; Back returns. */
@@ -303,11 +303,11 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
             if (id === null || id === focus) return [];
             return [
               goes(id)
-                ? { label: `Open ${nameOf(id)}'s page`, ...(hrefOf ? { href: hrefOf(id) } : { run: () => put(id) }) }
+                ? { label: `Open ${nameOf(id)}'s page`, ...(hrefOf?.(id) !== undefined ? { href: hrefOf(id)! } : { run: () => put(id) }) }
                 : { label: `Put ${nameOf(id)} in the middle`, run: () => put(id) },
               // A map that walks in place still lets a card's page be gone to, as the card menu everywhere does.
-              ...(!goes(id) && hrefOf ? [{ label: "Open its card page", href: hrefOf(id) }] : []),
-              ...(onPeek ? [{ label: "Read the card", run: () => { setSel(id); setPairOpen(false); onPeek(id); } }] : []),
+              ...(!goes(id) && hrefOf?.(id) !== undefined ? [{ label: "Open its card page", href: hrefOf(id)! }] : []),
+              ...(onPeek && data.cards[id]?.isToken !== true ? [{ label: "Read the card", run: () => { setSel(id); setPairOpen(false); onPeek(id); } }] : []),
             ];
           }}
         />

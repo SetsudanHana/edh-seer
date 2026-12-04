@@ -1,8 +1,4 @@
-import { normalizeName } from "@edh-seer/data/names";
-import { orbitData, focusView, verifiedEdges, OTHER_GROUP, type DeckOrbitData, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
-import type { Plan } from "@edh-seer/matcher/on-plan";
-import type { AnalyzeResponse } from "../types.js";
-import type { RecordSource } from "../lib/analysis-lookup.js";
+import { focusView, verifiedEdges, OTHER_GROUP, type OrbitData, type OrbitRead, type OrbitEdge } from "@edh-seer/matcher/orbit-data";
 import type { EngineCard, Link } from "../lib/engine-model.js";
 import type { OrbitModel, OrbitPartner, OrbitSector } from "../lib/orbit-model.js";
 import type { MapPartner, PartnerLook } from "../components/Constellation.js";
@@ -10,14 +6,7 @@ import type { MapPartner, PartnerLook } from "../components/Constellation.js";
 /** WHAT THE NEW MAP DRAWS, FROM `OrbitData` ALONE (#1931). A card's judged strength and a pair's never enter: widths are the pair's edge count in three steps,
  *  the named partners are picked round-robin over the groups in `focusView` order, and the marks are the least-read of a pair's edges. */
 
-/** `OrbitData` built the way the other sections of the new report build theirs. */
-export function orbitDataOf(data: AnalyzeResponse, source: RecordSource | null, plan: Plan | null): DeckOrbitData {
-  return orbitData({
-    report: data.report, graph: data.graph, plan,
-    readStateOf: (n) => source?.readStateOf(normalizeName(n)),
-    effectKindsOf: (n) => (source?.effectKindsOf ? source.effectKindsOf(normalizeName(n)) : []),
-  });
-}
+export { orbitDataOf } from "../lib/deck-orbit-data.js";
 
 export const OTHER_NAME = "Other pairings";
 const OTHER_HUE = "#6b5f7d";
