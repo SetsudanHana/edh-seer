@@ -1,6 +1,6 @@
 /** THE PURE HALF OF `supply-demand-agreement.ts` (#1939): do the producer and consumer names the new report lists agree with the counts in `report.deckMath.demand`? */
 export interface DemandRow { key: string; suppliers: number; consumers: number; available: number | null }
-export interface ListedRow { key: string; producers: readonly string[]; consumers: readonly string[] }
+export interface ListedRow { key: string; producers: readonly string[]; consumers: readonly string[]; selfSupplied: boolean }
 
 /** One line per key `deckMath.demand` lists whose row is missing or whose producer or consumer count differs. Keys only the new report lists are not compared. `selfSupplied` counts the listed keys flagged self-supplied. */
 export function checkSupplyDemand(deckId: string, demand: readonly DemandRow[], rows: readonly ListedRow[]): { keys: number; selfSupplied: number; disagreements: string[] } {
