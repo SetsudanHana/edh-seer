@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react";
 import { scaleLinear } from "d3-scale";
 import { normalizeName } from "@edh-seer/data/names";
+import { defaultFocus } from "@edh-seer/matcher/orbit-data";
 import { threeGroups, type GroupCard } from "@edh-seer/matcher/three-groups";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 import { deckReadOf } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
+import { orbitDataOf } from "./orbit-map-model.js";
+import type { MapFocus } from "./use-map-focus.js";
 import { usePlanPin } from "./use-plan-pin.js";
 
 /** THE THREE GROUPS (#1927): every card in the deck sorted into Unread, Role by design and Read cards (a histogram by edge count), counts only.
@@ -15,19 +18,30 @@ export const GROUPS_GLOSSARY = "Every card in the deck, in three groups: cards w
 const ROLE_LABEL: Record<string, string> = { land: "land", tax: "tax", "win-game": "win the game", "extra-turn": "extra turn", "extra-phase": "extra phase" };
 const cardsOf = (n: number): string => `${n} ${n === 1 ? "card" : "cards"}`;
 
-/** The names behind a count, with ×copies, as ReadShare lists them. */
-function Names({ id, cards }: { id: string; cards: readonly GroupCard[] }): React.JSX.Element {
+/** The names behind a count, with ×copies, as ReadShare lists them. Each is a button that puts the card in the middle of the deck map. */
+function Names({ id, cards, put }: { id: string; cards: readonly GroupCard[]; put: (name: string) => void }): React.JSX.Element {
   return (
     <ul id={id} className="flex flex-col gap-1 text-sm">
-      {cards.length === 0 ? <li className="text-(--muted)">No cards.</li> : cards.map((c) => <li key={c.name}>{c.name}{c.copies > 1 ? ` ×${c.copies}` : ""}</li>)}
+      {cards.length === 0 ? <li className="text-(--muted)">No cards.</li> : cards.map((c) => (
+        <li key={c.name}>
+          <button type="button" className={TAP} aria-label={`Put ${c.name} in the middle`} onClick={() => put(c.name)}>
+            {c.name}{c.copies > 1 ? ` ×${c.copies}` : ""}
+          </button>
+        </li>
+      ))}
     </ul>
   );
+}
+
+/** The one line that says which group or bin holds the card in the middle of the map. */
+function Mark({ name }: { name: string }): React.JSX.Element {
+  return <p data-middle-mark className="text-sm">{name}, in the middle of the map, is here.</p>;
 }
 
 /** A count that opens its list. A tap target of at least 44 px. */
 const TAP = "min-h-11 min-w-11 text-left text-(--accent) hover:underline";
 
-export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
+export function ThreeGroups({ data, source, focus }: { data: AnalyzeResponse; source: RecordSource | null; focus: MapFocus }): React.JSX.Element {
   const { report, graph } = data;
   const { plan } = usePlanPin(report);
   const [open, setOpen] = useState<string | null>(null);
@@ -36,6 +50,17 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
   const groups = useMemo(() => source
     ? threeGroups(report, graph, (n) => source.readStateOf(normalizeName(n)), (n) => (source.effectKindsOf ? source.effectKindsOf(normalizeName(n)) : []), plan)
     : null, [report, graph, source, plan]);
+  // The middle card as the map resolves it: what was asked for if the map has it, else where the map starts.
+  const middle = useMemo(() => {
+    if (!source) return undefined;
+    const orbit = orbitDataOf(data, source, plan);
+    return focus.asked !== undefined && orbit.cards[focus.asked] !== undefined ? focus.asked : defaultFocus(orbit);
+  }, [data, source, plan, focus.asked]);
+  const put = (name: string) => {
+    focus.put(name);
+    const target = document.getElementById("deck-map-heading") ?? document.getElementById("deck-map");
+    if (typeof target?.scrollIntoView === "function") target.scrollIntoView({ block: "start" });
+  };
   const read = useMemo(() => (source ? deckReadOf(report, source) : null), [report, source]);
 
   const readShare = read && groups
@@ -48,7 +73,9 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
   const body = (g: NonNullable<typeof groups>) => {
     const max = Math.max(1, ...g.read.bins.flatMap((b) => [b.count, b.onPlan ?? 0]));
     const x = scaleLinear().domain([0, max]).range([0, 100]);
-    const listing = (id: string, cards: readonly GroupCard[]) => open === id && <Names id={id} cards={cards} />;
+    const holds = (cards: readonly GroupCard[]) => middle !== undefined && cards.some((c) => c.name === middle);
+    const mark = (cards: readonly GroupCard[]) => holds(cards) && <Mark name={middle!} />;
+    const listing = (id: string, cards: readonly GroupCard[]) => open === id && <Names id={id} cards={cards} put={put} />;
     return (
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-1" role="group" aria-label="Unread cards">
@@ -58,6 +85,7 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
           </button>
           {g.unread.noState > 0 && <p className="text-sm text-(--muted)">{g.unread.noState} of them {g.unread.noState === 1 ? "has" : "have"} no read state in this version of the data.</p>}
           {g.unread.noKinds > 0 && <p className="text-sm text-(--muted)">{g.unread.noKinds} {g.unread.noKinds === 1 ? "card" : "cards"} whose abilities are not in this version of the data.</p>}
+          {mark(g.unread.cards)}
           {listing("groups-unread", g.unread.cards)}
         </div>
 
@@ -76,6 +104,7 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
               </button>
             ))}
           </div>
+          {mark(g.role.cards)}
           {listing("groups-role", g.role.cards)}
           {g.role.roles.map((r) => <div key={r.role}>{listing(`groups-role-${r.role}`, r.cards)}</div>)}
         </div>
@@ -98,12 +127,13 @@ export function ThreeGroups({ data, source }: { data: AnalyzeResponse; source: R
                   </span>
                   <span className="font-mono shrink-0">{b.count}{b.onPlan !== null && ` · ${b.onPlan} on-plan`}</span>
                 </button>
+                {mark(b.cards)}
                 {open === `groups-bin-${b.id}` && (
                   <div id={`groups-bin-${b.id}`} className="flex flex-col gap-1">
-                    <Names id={`groups-bin-${b.id}-names`} cards={b.cards} />
+                    <Names id={`groups-bin-${b.id}-names`} cards={b.cards} put={put} />
                     {b.onPlan !== null && <>
                       <p className="text-sm text-(--muted)">Cards whose on-plan edges fall in this bin:</p>
-                      <Names id={`groups-bin-${b.id}-on-plan`} cards={b.onPlanCards} />
+                      <Names id={`groups-bin-${b.id}-on-plan`} cards={b.onPlanCards} put={put} />
                     </>}
                   </div>
                 )}
