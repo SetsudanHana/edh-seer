@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { focusView, type OrbitData, type OrbitPair } from "./orbit-data.js";
 
-/** The two optional fields a source with its own order may set (#1935): `OrbitCard.rank` and `OrbitPair.lead`. The deck adapter sets neither, and its order is unchanged. */
+/** The two optional fields a source with its own order may set (#1935): `OrbitCard.rank` and `OrbitEdge.lead` (plus `OrbitPair.unseen`). The deck adapter sets neither, and its order is unchanged. */
 const card = (name: string, extra: object = {}) => ({ name, typeLine: "", isToken: false, isLand: false, isCommander: false, read: "grammar" as const, ...extra });
 const pair = (b: string, edges = 1, extra: Partial<OrbitPair> = {}): OrbitPair => ({
   a: "A", b, group: "g", edges: Array.from({ length: edges }, () => ({ from: "A", to: b, tag: "t", text: "x", read: "grammar" as const })), ...extra,

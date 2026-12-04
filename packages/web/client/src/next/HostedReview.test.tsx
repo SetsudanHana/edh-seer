@@ -110,6 +110,57 @@ test("a double tap on a card the map left, with two pages behind it, walks back 
   normal();
 });
 
+const withPartner = (p: ReturnType<typeof page>, slug: string, name: string) => ({ ...p, partners: [row(1, { name, slug }), ...p.partners] });
+
+test("after walking back, a double tap on the page card keeps the whole route: X, A, then Y in the middle, and no X to Y line", async () => {
+  still();
+  const loadPage = vi.fn(async () => null);
+  const { container, rerender } = render(mount("x", pages.x, { loadPage }));
+  rerender(mount("a", withPartner(pages.a, "y", "Page Y"), { loadPage }));
+  rerender(mount("y", withPartner(pages.y, "a", "Page A"), { loadPage }));
+  fireEvent.click(disc(container, "a")); fireEvent.click(disc(container, "a"));
+  await waitFor(() => expect(summary()).toMatch(/^Page A: /));
+  expect(route(container)).toBe(2);
+  fireEvent.click(disc(container, "y")); fireEvent.click(disc(container, "y"));
+  await waitFor(() => expect(summary()).toMatch(/^Page Y: /));
+  expect(route(container)).toBe(3);
+  expect(screen.getByRole("button", { name: "Back to Page A" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Back to Page A" }));
+  expect(screen.getByRole("button", { name: "Back to Page X" })).toBeTruthy();
+  normal();
+});
+
+test("after walking back to the first card, a double tap on the page card puts that card on the route and Back returns to it", async () => {
+  still();
+  const loadPage = vi.fn(async () => null);
+  const { container, rerender } = render(mount("x", withPartner(pages.x, "a", "Page A"), { loadPage }));
+  rerender(mount("a", withPartner(pages.a, "x", "Page X"), { loadPage }));
+  fireEvent.click(disc(container, "x")); fireEvent.click(disc(container, "x"));
+  await waitFor(() => expect(summary()).toMatch(/^Page X: /));
+  expect(route(container)).toBeLessThanOrEqual(1);
+  fireEvent.click(disc(container, "a")); fireEvent.click(disc(container, "a"));
+  await waitFor(() => expect(summary()).toMatch(/^Page A: /));
+  expect(route(container)).toBe(2);
+  fireEvent.click(screen.getByRole("button", { name: "Back to Page X" }));
+  expect(summary()).toMatch(/^Page X: /);
+  normal();
+});
+
+test("following to another page after a walk back puts the card actually in the middle on the route, not the page card", async () => {
+  still();
+  const loadPage = vi.fn(async () => null);
+  const { container, rerender } = render(mount("x", pages.x, { loadPage }));
+  rerender(mount("a", withPartner(pages.a, "x", "Page X"), { loadPage }));
+  fireEvent.click(disc(container, "x")); fireEvent.click(disc(container, "x"));
+  await waitFor(() => expect(summary()).toMatch(/^Page X: /));
+  rerender(mount("z", pages.z, { loadPage }));
+  expect(summary()).toMatch(/^Page Z: /);
+  expect(route(container)).toBe(2);
+  expect(screen.getByRole("button", { name: "Back to Page X" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Back to Page A" })).toBeNull();
+  normal();
+});
+
 test("a thin page keeps the map while it holds a route; a fresh thin page draws none", () => {
   still();
   const { container, rerender } = render(mount("x", pages.x));

@@ -11,6 +11,16 @@ import { farText, summaryOf, twoStepsText } from "./orbit-summary.js";
 /** THE NEW REPORT'S DECK MAP (#1931): `Constellation`'s drawing engine fed from `OrbitData` alone. Every line carries one read-state glyph (filled dot:
  *  grammar-read, hollow ring: model-read, hollow square: unread); a line's width is its pair's edge count; the named partners are picked round-robin. Counts only. */
 const READS: { read: OrbitRead; name: string }[] = [{ read: "grammar", name: "Grammar-read" }, { read: "model", name: "Model-read" }, { read: "unread", name: "Unread" }];
+type Entry = { id: string; data: OrbitData };
+type Walk = { route: Entry[]; mid: Entry | null };
+const MAX_ROUTE = 6;
+/** ONE RULE FOR EVERY MOVE to card `id` (a walk in place, or following a link to its page): a card the route already holds is gone back to (the route is cut there; the data it was shown with is kept on a walk, the new data taken when it is the page's own); any other card is a step on, and the card pushed is the one actually in the middle (`cur`). */
+const stepTo = (w: Walk, cur: Entry, page: Entry, id: string, fresh?: OrbitData): Walk => {
+  if (cur.id === id) return { route: w.route, mid: id === page.id ? null : cur };
+  const i = w.route.findIndex((e) => e.id === id);
+  const next: Entry = id === page.id ? page : i >= 0 ? w.route[i]! : { id, data: fresh! };
+  return { route: i >= 0 ? w.route.slice(0, i) : [...w.route, cur].slice(-MAX_ROUTE), mid: id === page.id ? null : next };
+};
 const TAP = "min-h-11 min-w-11 text-left text-(--accent) hover:underline";
 
 export function Glyph({ read }: { read: OrbitRead }): React.JSX.Element {
@@ -58,13 +68,9 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   minPartners?: number;
 }): React.JSX.Element | null {
   const narrow = useNarrow();
-  // THE CARDS WALKED TO, when this map walks in place on data it loads (a hosted page): each is another page's data, the last the one on screen.
-  const [stack, setStack] = useState<{ id: string; data: OrbitData }[]>([]);
-  // THE PAGES THE MAP HAS LEFT, oldest first, when it follows its page from card to card (`follow`).
-  const [left, setLeft] = useState<{ id: string; data: OrbitData }[]>([]);
+  // THE WALK, in one value: the route (the cards walked through, oldest first, each with the data it was shown with) and the card in the middle when it is not the page's own (`mid` null: the page's card, on the page's data).
+  const [walk, setWalk] = useState<Walk>({ route: [], mid: null });
   const baseFocus = initialFocus !== undefined && dataIn.cards[initialFocus] !== undefined ? initialFocus : defaultFocus(dataIn);
-  // The route walked back along `left`: the stack's bottom is a page the map left, so the page's own card (`baseFocus`) is not on the route.
-  const [cut, setCut] = useState(false);
   const [own, setOwn] = useState<string | undefined>(initialFocus ?? defaultFocus(dataIn));
   const [paused, setPaused] = usePaused();
   const pending = useRef<string | null>(null);
@@ -73,18 +79,17 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     // Other data for the same card (a refreshed list, a changed plan) starts the walk over; another card's page is a step on the walk. A load asked of the old page is not answered.
     pending.current = null;
     setSeen({ data: dataIn, focus: baseFocus });
-    setStack([]);
-    setCut(false);
     if (follow && seen.focus !== undefined && baseFocus !== undefined && seen.focus !== baseFocus) {
-      // Arriving at a card the route already passed through is going back TO it: the route is cut there, and the card just left is not kept.
-      const at = left.findIndex((e) => e.id === baseFocus);
-      setLeft(at >= 0 ? left.slice(0, at) : [...left, { id: seen.focus, data: seen.data }].slice(-6));
-    } else if (!follow || seen.focus !== baseFocus) setLeft([]);
+      // The card actually in the middle is the one the route keeps, not the page card the map was last given.
+      setWalk(stepTo(walk, walk.mid ?? { id: seen.focus, data: seen.data }, { id: baseFocus, data: dataIn }, baseFocus));
+    } else if (!follow || seen.focus !== baseFocus) setWalk({ route: [], mid: null });
+    else setWalk({ route: walk.route, mid: null });
     if (follow && baseFocus !== undefined) setOwn(baseFocus);
   }
   // A load that comes back after the map is gone shows nothing.
   useEffect(() => () => { pending.current = null; }, []);
-  const away = stack.at(-1);
+  const away = walk.mid ?? undefined;
+  const route = walk.route;
   const data = away?.data ?? dataIn;
   const navigate = data.capabilities.walk === "navigate";
   const reduced = useStill();
@@ -104,8 +109,8 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   const hasPlan = data.totals.onPlan !== undefined;
   const withheld = data.totals.withheld ?? 0;
   useEffect(() => { if (!hasPlan) setPlanOn(false); }, [hasPlan]);
-  // THE ROUTE: the page's own card first, then each card walked to; the cards before the middle are the map's trail (the one array a walk keeps).
-  const trailKey = [...left.map((e) => e.id), ...(stack.length > 0 && !cut && baseFocus !== undefined ? [baseFocus] : []), ...stack.slice(0, -1).map((s) => s.id)].join("\u0000");
+  // THE ROUTE: the cards walked through; the middle card is not on it (it is the end of the line the map draws).
+  const trailKey = route.map((e) => e.id).join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trail = useMemo<string[]>(() => (trailKey === "" ? [] : trailKey.split("\u0000")), [trailKey]);
   const model = useMemo(() => (focus === undefined ? null : orbitMapModel(data, focus)), [data, focus]);
@@ -125,25 +130,22 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     onPeek?.(null);
     if (goes(id)) { onNavigate?.(id); return; }
     if (!loadData) { setFocus(id); return; }
-    // Arriving at a card the route already passed through is going back to it.
-    if (id === baseFocus) { pending.current = null; setStack([]); setCut(false); return; }
-    const was = left.findIndex((e) => e.id === id);
-    if (was >= 0) { pending.current = null; setStack([left[was]!]); setLeft(left.slice(0, was)); setCut(true); onPeek?.(id); return; }
-    const at = stack.findIndex((s) => s.id === id);
-    if (at >= 0) { pending.current = null; setStack(stack.slice(0, at + 1)); if (at >= 0) onPeek?.(id); return; }
+    const page: Entry = { id: baseFocus!, data: dataIn };
+    const cur: Entry = walk.mid ?? page;
+    // Arriving at a card the route already passed through is going back to it, on the data it was shown with; the page's own card is on the page's data.
+    if (id === baseFocus || route.some((e) => e.id === id)) { pending.current = null; setWalk(stepTo(walk, cur, page, id)); if (id !== baseFocus) onPeek?.(id); return; }
     pending.current = id;
     void loadData(id).then((d) => {
       if (pending.current !== id) return;
-      if (d && d.cards[id] !== undefined) { setStack((now) => [...now, { id, data: d }]); onPeek?.(id); } else onNavigate?.(id);
+      if (d && d.cards[id] !== undefined) { setWalk((now) => stepTo(now, now.mid ?? page, page, id, d)); onPeek?.(id); } else onNavigate?.(id);
     });
   };
   const back = () => {
     pending.current = null; reset(); onPeek?.(null);
-    const last = left.at(-1);
-    if (stack.length > 1 || (stack.length === 1 && !cut)) { setStack(stack.slice(0, -1)); const top = stack.at(-2); if (top) onPeek?.(top.id); return; }
-    // Back from the page's own card, or from the bottom of a route walked back along, goes to the card the page left.
-    if (last) { setStack([last]); setLeft(left.slice(0, -1)); setCut(true); onPeek?.(last.id); return; }
-    setStack([]); setCut(false);
+    const last = route.at(-1);
+    if (!last) return;
+    setWalk({ route: route.slice(0, -1), mid: last.id === baseFocus ? null : last });
+    if (last.id !== baseFocus) onPeek?.(last.id);
   };
   // A tap on empty space clears the pick, and the page's card beside the list goes back to the card in the middle (the page's own, or the one walked to).
   const blank = () => { setSel(null); setPairOpen(false); if (onPeek) { onPeek(null); if (away) onPeek(away.id); } };
@@ -153,7 +155,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     if (id === sel) { put(id); return; }
     setSel(id); setPairOpen(false); onPeek?.(id);
   };
-  if (minPartners !== undefined && fv.groups.reduce((n, g) => n + g.partners.length, 0) < minPartners && left.length === 0 && stack.length === 0) return null;
+  if (minPartners !== undefined && fv.groups.reduce((n, g) => n + g.partners.length, 0) < minPartners && route.length === 0 && walk.mid === null) return null;
   const cap = mapCap(narrow);
   const picked = model.named(cap);
   const leadN = (ids: readonly string[]) => ids.filter((id) => model.lead.has(id)).length;
@@ -249,7 +251,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
         <span data-testid="named-count">{named}</span> named of <span data-testid="partner-total">{total}</span>
         {withheld > 0 && <> verified, {withheld} more verified</>}
       </p>
-      {countNote !== undefined && stack.length === 0 && <p className="text-sm text-(--muted)">The count is of the cards {countNote}.</p>}
+      {countNote !== undefined && walk.mid === null && <p className="text-sm text-(--muted)">The count is of the cards {countNote}.</p>}
     </div>
   );
 
@@ -280,7 +282,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     </div>
   );
 
-  const prev = stack.length > 1 ? stack.at(-2)!.data.cards[stack.at(-2)!.id]?.name : stack.length === 1 && !cut ? dataIn.cards[baseFocus ?? ""]?.name : left.at(-1)?.data.cards[left.at(-1)!.id]?.name;
+  const prev = route.at(-1)?.data.cards[route.at(-1)!.id]?.name;
   return (
     <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-x-6">
       {prev !== undefined && (
