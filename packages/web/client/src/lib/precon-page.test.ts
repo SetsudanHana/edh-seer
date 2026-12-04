@@ -21,3 +21,37 @@ test("the page carries no verdict fields: no swaps, scores, bracket, gaps or pac
   const page = preconPage(meta, { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: [] } as never);
   expect(Object.keys(page).sort()).toEqual(["commanderLinks", "commanders", "decklist", "identity", "name", "releaseDate", "setCode", "setName", "slug", "theme"]);
 });
+
+// THE MAP'S DATA (#1937): built here, once, by the adapter the report uses, with the plan the report infers when nothing is pinned.
+import { orbitData } from "@edh-seer/matcher/orbit-data";
+import { pinOf } from "@edh-seer/matcher/deck-plan";
+import { orbitMapModel } from "../next/orbit-map-model.js";
+import { commanderIdOf } from "./precon-page.js";
+
+import { normalizeName } from "@edh-seer/data/names";
+const source = { readStateOf: (n: string) => (n === normalizeName("Payoff A") ? ("model-read" as const) : n === normalizeName("Payoff B") ? ("unread" as const) : ("grammar-read" as const)), effectKindsOf: () => [] as string[] };
+const fixtureData = () => { const { report, graph } = engineDeck(); return { report, graph, missing: [], resolvedCount: 0, totalCount: 0, commanderColorIdentity: ["B"] } as never as import("../types.js").AnalyzeResponse; };
+
+test("the page carries the map's data: orbitData over the analysis, with the plan the report infers", () => {
+  const data = fixtureData();
+  const page = preconPage(meta, data, source);
+  const expected = orbitData({ report: data.report, graph: data.graph, plan: pinOf(data.report, "").plan, readStateOf: (n) => source.readStateOf(normalizeName(n)), effectKindsOf: () => [] });
+  expect(page.orbit).toBeDefined();
+  // The same data, unwrapped from JSON as a page file is.
+  expect(JSON.parse(JSON.stringify(page.orbit))).toEqual(JSON.parse(JSON.stringify(expected)));
+  expect(page.orbit!.capabilities.deck).toBe(true);
+});
+
+test("the page line's count is the map's partner total for the commander", () => {
+  const page = preconPage(meta, fixtureData(), source);
+  const id = commanderIdOf(page.orbit!, meta.commanders)!;
+  expect(id).toBe("Commander");
+  expect(page.commanderLinks).toBe(orbitMapModel(page.orbit!, id)!.total);
+  expect(page.commanderLinks).toBeGreaterThan(0);
+});
+
+test("with no lookup the page has no map data, and the count falls back to the graph's", () => {
+  const page = preconPage(meta, fixtureData());
+  expect(page.orbit).toBeUndefined();
+  expect(page.commanderLinks).toBeGreaterThan(0);
+});
