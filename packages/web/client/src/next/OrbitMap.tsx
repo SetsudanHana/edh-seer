@@ -37,7 +37,7 @@ function useStill(): boolean {
 }
 
 /** Uncontrolled by default (`initialFocus`); with `focus` and `onFocus` the middle card lives with the caller, so other sections can move it too (#1933). */
-export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData }: {
+export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData, leaves, countNote }: {
   data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean;
   /** Where a card's own page is, for a map whose second tap leaves (`capabilities.walk` "navigate"): the menu offers it as a link. */
   hrefOf?: (id: string) => string;
@@ -45,6 +45,10 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   onNavigate?: (id: string) => void;
   /** An in-place walk on a page whose data is per card: the card's own `OrbitData`, or null where it has none. The card walked to becomes the middle with ITS partners; Back returns. */
   loadData?: (id: string) => Promise<OrbitData | null>;
+  /** Cards whose second tap leaves for their own page even on a map that walks in place (a commander page's picked partner, whose page is a commander page). */
+  leaves?: (id: string) => boolean;
+  /** What the count counts, where it is not the page's own card's ("that a deck led by Krenko can play"); printed under the named line while the map is on the page's own card. */
+  countNote?: string;
 }): React.JSX.Element {
   const narrow = useNarrow();
   // THE CARDS WALKED TO, when this map walks in place on data it loads (a hosted page): each is another page's data, the last the one on screen.
@@ -86,9 +90,10 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
 
   const reset = () => { setSel(null); setPairOpen(false); setSteps(false); };
   const pending = useRef<string | null>(null);
+  const goes = (id: string): boolean => navigate || (leaves?.(id) ?? false);
   const put = (id: string) => {
     reset();
-    if (navigate) { onNavigate?.(id); return; }
+    if (goes(id)) { onNavigate?.(id); return; }
     if (!loadData) { setFocus(id); return; }
     // Arriving at a card the route already passed through is going back to it.
     if (id === baseFocus) { pending.current = null; setStack([]); return; }
@@ -197,6 +202,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
         <span data-testid="named-count">{named}</span> named of <span data-testid="partner-total">{total}</span>
         {withheld > 0 && <> verified, {withheld} more verified</>}
       </p>
+      {countNote !== undefined && stack.length === 0 && <p className="text-sm text-(--muted)">The count is of the cards {countNote}.</p>}
     </div>
   );
 
@@ -207,7 +213,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
         <p className="text-sm">{selInfo.edges.length} {selInfo.edges.length === 1 ? "edge" : "edges"} with {middle}.</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} aria-expanded={pairOpen} onClick={() => setPairOpen(!pairOpen)}>How it works with {middle}</button>
-          <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} onClick={() => put(sel)}>{navigate ? `Open ${nameOf(sel)}'s page` : `Put ${nameOf(sel)} in the middle`}</button>
+          <button type="button" className={`${TAP} rounded-(--radius) border border-(--separator) px-3`} onClick={() => put(sel)}>{goes(sel) ? `Open ${nameOf(sel)}'s page` : `Put ${nameOf(sel)} in the middle`}</button>
         </div>
       </section>
       {pairOpen && (
@@ -238,7 +244,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
         <Constellation
           model={engine} orbit={model.orbit} trail={trail} lit={sel} still={stillProp ?? reduced} narrow={narrow} onTap={tap} onHover={() => {}} onBlank={() => { setSel(null); setPairOpen(false); }}
           pick={model.pick} look={model.look} planOn={hasPlan && planOn} onDrawn={(ids) => setDrawn({ focus, narrow, ids })}
-          menuFor={(id) => (id === null || id === focus ? [] : navigate
+          menuFor={(id) => (id === null || id === focus ? [] : goes(id)
             ? [{ label: `Open ${nameOf(id)}'s page`, ...(hrefOf ? { href: hrefOf(id) } : { run: () => put(id) }) }]
             : [{ label: `Put ${nameOf(id)} in the middle`, run: () => put(id) }])}
         />

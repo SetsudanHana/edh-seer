@@ -19,7 +19,7 @@ import { printingImageUrl } from "../components/card-node.js";
 
 /** One colour per event, in the page's order. The report's theme colours, then round again. */
 const HUES = ["#1c8db7", "#c0703a", "#21a28f", "#b5577a", "#9a6bc0", "#8a8f3a", "#6b89f9", "#7ab648", "#4f7fa0", "#277310", "#5b40f6"];
-const hueOf = (i: number): string => HUES[i % HUES.length]!;
+export const hueOf = (i: number): string => HUES[i % HUES.length]!;
 /** The pair's own colour: the page's accent, which no event group uses. */
 export const PAIR_HUE = "var(--accent)";
 export const PAIR_KEY = "pair";
@@ -32,7 +32,7 @@ const wholeCard = (artCrop: string): string => artCrop.replace(/\/art_crop\//, "
 
 export interface HostedPair { slug: string; name: string; artCrop: string | null }
 
-export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly PartnerRow[], opts: { pair?: HostedPair; commander: boolean }): OrbitData {
+export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly PartnerRow[], opts: { pair?: HostedPair; commander: boolean; walk?: "navigate" | "in-place" }): OrbitData {
   const pageRead = readOf(page.read?.state);
   const planned = opts.commander && page.planTags !== undefined;
   const cards: Record<string, OrbitCard> = {
@@ -88,7 +88,7 @@ export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly
   return {
     cards, pairs, groups,
     totals: { edges, ...(planned ? { onPlan } : {}), ...(page.more ? { withheld: page.more } : {}) },
-    capabilities: { walk: opts.commander ? "in-place" : "navigate", plan: planned, deck: false, repeat: false },
+    capabilities: { walk: opts.walk ?? (opts.commander ? "in-place" : "navigate"), plan: planned, deck: false, repeat: false },
     dropped: { reasons: 0, examples: [] },
   };
 }

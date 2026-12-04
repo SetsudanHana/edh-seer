@@ -10,7 +10,7 @@ import { CommandersBlock } from "./CommandersBlock.js";
 import { CardShell } from "./CardShell.js";
 import { EngineReading } from "./EngineReading.js";
 import { NotFound } from "./NotFound.js";
-import { PageMap } from "./PageMap.js";
+import { HostedMap } from "../next/HostedMap.js";
 import { PartnerList } from "./PartnerList.js";
 import { ReadBlock } from "./ReadBlock.js";
 import { SimilarCards } from "./SimilarCards.js";
@@ -144,7 +144,7 @@ export function CardPage({ load, loadPlan }: {
         </div>
         {/* WALKS IN PLACE (#1003), as the commander page's map does: a second tap loads that card's
           *  partners here instead of leaving for its page; "Open its card page" in its menu leaves. */}
-        <PageMap page={page} slug={slug} base="/cards" loadPage={load ?? loadFromStatic} />
+        <HostedMap page={page} slug={slug} base="/cards" commander={false} loadPage={load ?? loadFromStatic} />
         <PartnerList
           subject={page.name}
           rows={page.partners}

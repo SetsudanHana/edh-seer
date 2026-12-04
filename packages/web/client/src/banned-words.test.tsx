@@ -263,6 +263,21 @@ const cardUi = (card: CardPageData, slug = "krenko-mob-boss", load = async () =>
   mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug").then((r) => withNames(r, nameSet(card)));
 const commanderUi = (card: CardPageData, load = async () => card as CardPageData | null) =>
   mounted(<CommanderPage load={load} />, "/commanders/krenko-mob-boss", "/commanders/:slug").then((r) => withNames(r, nameSet(card)));
+/** THE MAP ON A CARD OR COMMANDER PAGE (#1935): its summary, key and a selected card with the pair's edges opened, counted with the page. */
+let lastMapText = "";
+const mapDrive = (): string[] => {
+  const disc = document.querySelector(".constellation-node:not([data-id='krenko-mob-boss'])");
+  expect(disc, "the page drew a map with a partner on it").not.toBeNull();
+  fireEvent.click(disc!);
+  for (const b of screen.getAllByRole("button")) if (/How it works with/.test(b.textContent ?? "")) fireEvent.click(b);
+  for (const b of screen.getAllByRole("button")) if (/ edges?$/.test(b.textContent ?? "") && b.closest("[aria-label='Key to the map']")) fireEvent.click(b);
+  lastMapText = wordsOf(document.querySelector("[data-testid=hosted-map]")!);
+  return [wordsOf(document.body)];
+};
+const cardMapUi = (card: CardPageData) =>
+  mounted(<CardPage load={async () => card} />, "/cards/krenko-mob-boss", "/cards/:slug", mapDrive).then((r) => withNames(r, nameSet(card)));
+const commanderMapUi = (card: CardPageData) =>
+  mounted(<CommanderPage load={async () => card} />, "/commanders/krenko-mob-boss", "/commanders/:slug", mapDrive).then((r) => withNames(r, nameSet(card)));
 const NO_VOCABULARY = async () => ({ types: [], subtypes: [], keywords: [] });
 const SEARCH_INDEX = [
   { slug: "krenko-mob-boss", name: "Krenko, Mob Boss", identity: ["R"], commander: true },
@@ -329,6 +344,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "precons-index": async () => ({ text: servedText(await (await renderPreconIndex(new Request(`${ORIGIN}/precons`), PRECONS)).text()), names: preconNames(PAGE) }),
   // Mounted React: what a reader sees after boot.
   "card-page-ui": () => cardUi(RICH()),
+  "card-page-ui-map": () => cardMapUi(RICH()),
   "card-page-ui-no-commander": () => cardUi(record({ cmd: { n: 0, r: [] }, rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-job": () => cardUi(record({ partners: [partner(1)], rarity: { [EV]: 2879 }, pool: { [EV]: 1909 } })),
   "card-page-ui-unread": () => cardUi(record({ partners: [], clauses: undefined, roles: [], emits: [], demands: [], abilities: [] })),
@@ -337,6 +353,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "card-page-ui-banned": () => cardUi(bannedCard()),
   "card-page-ui-404": () => mounted(<CardPage load={async () => null} />, "/cards/no-such-card", "/cards/:slug"),
   "commander-page-ui": () => commanderUi(RICH()),
+  "commander-page-ui-map": () => commanderMapUi({ ...RICH(), planTags: ["token"] } as CardPageData),
   "commander-page-ui-cannot-lead": () => commanderUi(record({ commander: false, name: "Sol Ring", typeLine: "Artifact", partners: [] })),
   "commander-page-ui-404": () => mounted(<CommanderPage load={async () => null} />, "/commanders/no-such-card", "/commanders/:slug"),
   "header-search-banned": async () => {
@@ -468,6 +485,17 @@ test("the three-groups strip carries none of the words the issue bans for it, be
   }
 });
 
+test("the card and commander pages' maps carry none of the words the issue bans for them, and show the map", async () => {
+  for (const surface of ["card-page-ui-map", "commander-page-ui-map"]) {
+    const r = await SURFACES[surface]!();
+    // The words of the map's own block: the page around it has its own headings ("Works well with") the issue does not ban there.
+    const text = withoutNames(lastMapText, r.names);
+    expect(text, surface).toMatch(/named of/);
+    expect(hitsOf(text, MAP_EXTRA), surface).toEqual([]);
+    expect(hitsOf(`${text} The weakest card.`, MAP_EXTRA), `${surface} with an injected word`).toEqual(["weakest"]);
+  }
+});
+
 test("the deck map carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
   for (const surface of ["report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin"]) {
     const r = await SURFACES[surface]!();
@@ -504,8 +532,8 @@ const PUBLIC_FILES: Record<string, Cover> = {
 };
 const ROUTES: Record<string, Cover> = {
   "/graph": REPORT, "/combos": REPORT,
-  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-no-commander", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
-  "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
+  "/cards": ["card-search"], "/cards/:slug": ["card-page-ui", "card-page-ui-map", "card-page-ui-no-commander", "card-page-ui-job", "card-page-ui-unread", "card-page-ui-read", "card-page-ui-unread-read", "card-page-ui-banned", "card-page-ui-404"],
+  "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
   "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
@@ -631,6 +659,8 @@ export function edgeClaims(text: string): string[] {
 /** The numbers a page's own data holds as edges: a matrix cell's count and a `pi` tag list's. Anything else before "edges" is a candidate count. */
 const edgeNumbers = (c: CardPageData): Set<string> => new Set([
   ...(c.cmd?.r ?? []).map((r) => String(r[2])), ...(c.rg?.g ?? []).flatMap((g) => g.rows.map((r) => String(r[2]))), ...(c.rg?.s.r ?? []).map((r) => String(r[2])), ...c.partners.flatMap((p) => (p.edges === undefined ? [] : [String(p.edges)])),
+  // THE MAP'S "N edges" (#1935) counts the rows it draws, one verified edge each, by read mark: the numbers 0 to the row count.
+  ...Array.from({ length: Math.max(c.partners.length, (c.commanderPartners ?? []).length) + 1 }, (_, i) => String(i)),
 ]);
 const CANDIDATE_COUNTS = (c: CardPageData): string[] => [
   ...Object.values(c.pool ?? {}), ...Object.values(c.rarity ?? {}), ...Object.values(c.commanderPool ?? {}), ...Object.values(c.commanderRarity ?? {}),

@@ -13,7 +13,7 @@ import { CardShell } from "./CardShell.js";
 import { ManaSymbols } from "./ManaSymbols.js";
 import { EngineReading } from "./EngineReading.js";
 import { NotFound } from "./NotFound.js";
-import { PageMap } from "./PageMap.js";
+import { HostedMap } from "../next/HostedMap.js";
 import { PartnerList } from "./PartnerList.js";
 import { CommanderRoles } from "./CommanderRoles.js";
 import { SimilarCards } from "./SimilarCards.js";
@@ -376,7 +376,7 @@ export function CommanderPage({ load, loadRoles, loadSimilar }: { load?: (slug: 
       <div className="min-w-0">
         {/* A NEW PICTURE PER LIST: the pair and the colour change which list this is, and a map
           *  that kept the last list's cards drew them as faint leftovers. */}
-        <PageMap key={`${withSlug ?? ""}|${pair ? "pair" : ""}|${colour ?? ""}`} page={page} slug={slug} rows={ranked.partners} base="/commanders"
+        <HostedMap key={`${withSlug ?? ""}|${pair ? "pair" : ""}|${colour ?? ""}`} page={page} slug={slug} rows={ranked.partners} base="/commanders" commander
           pair={pair && withSlug ? { slug: withSlug, name: pair.name, artCrop: pair.artCrop } : undefined}
           hrefOf={(id) => (id === withSlug ? `/commanders/${id}` : `/cards/${id}`)}
           loadPage={loader}

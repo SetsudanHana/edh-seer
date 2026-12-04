@@ -252,7 +252,7 @@ test("with enough partners the page draws them as a map above the list; a second
     name: slug, slug, score: 0.1, event: i % 2 ? "dies|creature|-|-" : "enters|creature|-|-", reason: `${slug} does it`,
   }));
   at("krenko-mob-boss", async () => ({ ...KRENKO, partners: rows }));
-  const map = await screen.findByRole("group", { name: /Krenko, Mob Boss and 4 of the cards it works well with/ });
+  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and the 4 cards it works with$/ });
   // The nodes are drawn by the map's own effect after the group mounts, so they are waited for.
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).not.toBeNull(), { timeout: 3000 });
   const node = map.querySelector("[data-id='skullclamp']")!;
@@ -267,7 +267,7 @@ test("with enough partners the page draws them as a map above the list; a second
 test("a card with too few partners for a picture keeps just the list", async () => {
   at("krenko-mob-boss", async () => KRENKO);
   await screen.findByRole("heading", { level: 1, name: /Krenko, Mob Boss/ });
-  expect(screen.queryByRole("group", { name: /works well with/ })).toBeNull();
+  expect(screen.queryByRole("group", { name: /cards it works with/ })).toBeNull();
 });
 
 /** THE MAP COMES ALONG (owner, 2026-09-27: walking between pages): the card you left stays on the
@@ -283,20 +283,20 @@ test("going to a partner's page keeps the map: the card you came from stays, wit
       <Routes><Route path="/cards/:slug" element={<CardPage load={async (s) => pages[s] ?? null} />} /></Routes>
     </MemoryRouter>,
   );
-  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and 3 of the cards/ });
+  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and the 3 cards it works with$/ });
   // The nodes are drawn by the map's own effect after the group mounts, so they are waited for.
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).not.toBeNull(), { timeout: 3000 });
   fireEvent.click(map.querySelector("[data-id='skullclamp']")!);
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).toHaveAttribute("aria-pressed", "true"), { timeout: 3000 });
   fireEvent.click(map.querySelector("[data-id='skullclamp']")!);
-  expect(await screen.findByRole("group", { name: /^Skullclamp and 3 of the cards/ }, { timeout: 3000 })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: /^Skullclamp and the 3 cards it works with$/ }, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Back to Krenko, Mob Boss" })).toBeInTheDocument();
   // The route is drawn by the map's own frame loop, so it is waited for, not assumed.
   await waitFor(() => expect(document.querySelector("[data-testid=constellation-route]")).not.toBeNull(), { timeout: 3000 });
   // The card it came from is still on the map, and so is one of its partners that Skullclamp does not name.
   expect(document.querySelector("[data-id='impact-tremors']")).not.toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Back to Krenko, Mob Boss" }));
-  expect(await screen.findByRole("group", { name: /^Krenko, Mob Boss and 3 of the cards/ }, { timeout: 3000 })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: /^Krenko, Mob Boss and the 3 cards it works with$/ }, { timeout: 3000 })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull();
 });
 
@@ -308,14 +308,14 @@ test("two cards on the map whose names start the same both show their whole name
     { name: "Purphoros", slug: "purphoros", score: 0.1, event: "enters|creature|-|-", reason: "x" },
   ];
   at("krenko-mob-boss", async () => ({ ...KRENKO, partners: rows }));
-  const map = await screen.findByRole("group", { name: /works well with/ });
+  const map = await screen.findByRole("group", { name: /cards it works with/ });
   // The labels are drawn by the map's own effect after the group mounts, so they are waited for.
   const labels = () => [...map.querySelectorAll("text.constellation-label")].map((t) => t.textContent);
   await waitFor(() => expect(labels()).toContain("Krenko, Tin Street Kingpin"), { timeout: 3000 });
   expect(labels()).toContain("Krenko, Mob Boss");
   expect(labels()).not.toContain("Krenko");
-  // The colours' key is at the map.
-  expect(screen.getByRole("list", { name: "What the colors are" })).toBeInTheDocument();
+  // The groups' key is at the map (the deck map's own key, "Groups").
+  expect(screen.getByRole("list", { name: "Groups" })).toBeInTheDocument();
 });
 
 /** A TAP ON THE MAP'S EMPTY SPACE CLEARS THE PICK (owner, 2026-09-27: "you just stay on what you
@@ -325,7 +325,7 @@ test("a tap on the map's empty space clears the picked card", async () => {
     name: slug, slug, score: 0.1, event: i % 2 ? "dies|creature|-|-" : "enters|creature|-|-", reason: `${slug} does it`,
   }));
   at("krenko-mob-boss", async () => ({ ...KRENKO, partners: rows }));
-  const map = await screen.findByRole("group", { name: /Krenko, Mob Boss and 4 of the cards it works well with/ });
+  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and the 4 cards it works with$/ });
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).not.toBeNull(), { timeout: 3000 });
   fireEvent.click(map.querySelector("[data-id='skullclamp']")!);
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).toHaveAttribute("aria-pressed", "true"), { timeout: 3000 });
@@ -352,11 +352,11 @@ test("arriving at a card by URL never draws it with the card you left", async ()
       <Routes><Route path="/cards/:slug" element={<CardPage load={(s) => pages[s]?.() ?? Promise.resolve(null)} />} /></Routes>
     </MemoryRouter>,
   );
-  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and 3 of the cards/ });
+  const map = await screen.findByRole("group", { name: /^Krenko, Mob Boss and the 3 cards it works with$/ });
   await waitFor(() => expect(map.querySelector("[data-id='skullclamp']")).not.toBeNull(), { timeout: 3000 });
   fireEvent.click(screen.getByRole("button", { name: "search" }));
   arrive({ ...KRENKO, name: "Sol Ring", partners: rowsOf(["mendicant-core", "sai-master-thopterist", "ravenous-robots"], "cast|artifact|-|-") });
-  expect(await screen.findByRole("group", { name: /^Sol Ring and 3 of the cards/ }, { timeout: 3000 })).toBeInTheDocument();
+  expect(await screen.findByRole("group", { name: /^Sol Ring and the 3 cards it works with$/ }, { timeout: 3000 })).toBeInTheDocument();
   await waitFor(() => expect(document.querySelector("[data-id='sol-ring']")).not.toBeNull(), { timeout: 3000 });
   expect(document.querySelector("[data-id='sol-ring']")).toHaveAttribute("aria-label", "Sol Ring");
 });
