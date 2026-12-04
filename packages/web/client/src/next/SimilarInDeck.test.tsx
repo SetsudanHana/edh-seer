@@ -21,7 +21,8 @@ test("pure rows: hit count, then edges, then name; a card with no hit is counted
   );
   expect(out.rows.map((r) => r.name)).toEqual(["C", "B", "A"]);
   expect(out.none).toBe(1);
-  expect(out.unread).toEqual(["E"]);
+  expect(out.noReading).toEqual(["E"]);
+  expect(out.notFound).toEqual([]);
   const tie = similarRowsOf(new Map([["B", [hit("x")]], ["A", [hit("x")]]]), new Map(), ["B", "A"]);
   expect(tie.rows.map((r) => r.name)).toEqual(["A", "B"]);
 });
@@ -101,4 +102,20 @@ test("the tier labels: same, close and output are the drawer's own words, and th
   for (const tier of ["same", "close", "output"] as const) expect(drawer).toContain(`{ tier: "${tier}", heading: "${TIER_LABEL[tier]}" }`);
   for (const label of Object.values(TIER_LABEL)) expect(countBannedWords(label), label).toEqual({});
   expect(Object.keys(countBannedWords("Damage instead of life loss, or the reverse"))).toEqual(["instead of"]);
+});
+
+test("a card with null tags is 'no reading to compare', not 'not found in the records'; a card the lookup lacks is the reverse", async () => {
+  const unreadId = SIM_SOURCE.findByName("sol ring").then((d) => d!._id);
+  const id = await unreadId;
+  const source = {
+    ...SIM_SOURCE,
+    findOne: async (i: string) => (i === id ? null : SIM_SOURCE.findOne(i)),
+    findByName: async (n: string) => (n === "swords to plowshares" ? null : SIM_SOURCE.findByName(n)),
+  } as typeof SIM_SOURCE;
+  render(<SimilarInDeck data={SIM_DECK} source={source} />);
+  expect(await screen.findByText("1 card has no reading to compare.")).toBeTruthy();
+  expect(screen.getByText("1 card was not found in the records and is not compared.")).toBeTruthy();
+  const out = (await similarInDeckOf(SIM_DECK, source))!;
+  expect(out.noReading).toEqual(["Sol Ring"]);
+  expect(out.notFound).toEqual(["Swords to Plowshares"]);
 });

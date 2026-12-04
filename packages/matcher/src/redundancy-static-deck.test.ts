@@ -17,6 +17,7 @@ const FX = { ...similarFixtures, ...extraFixtures } as unknown as Record<string,
 
 // INDEX ORDER IS THE POSITION `pi` AND `sim` POINT AT.
 const ORDER = ["Impact Tremors", "Witty Roastmaster", "Corpse Knight", "Hordeling Outburst", "Fiery Emancipation", "Lightning Bolt", "Swords to Plowshares", "Goblin Instigator", "Warstorm Surge", "Soul Warden"];
+/** Witty Roastmaster is NOT in the deck: it sits in the damage bucket and `compareCards` keeps it for Impact Tremors (close), so the drawer's search has an off-deck candidate the section must not show. */
 const TYPES = ["creature", "enchantment", "instant", "sorcery", "land"];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z]+/g, "-");
 
@@ -78,7 +79,8 @@ const edge = (a: string, b: string, reasons: object[]) => ({ a, b, score: 1, rea
 const cardRow = (name: string, extra: object = {}) => ({ name, isCommander: false, ...extra });
 
 /** Every non-land fixture card is in the deck, so the in-deck candidates of each seed are the others; edges give shared partners and an amplifier. */
-const DECK_NAMES = ["Impact Tremors", "Witty Roastmaster", "Corpse Knight", "Hordeling Outburst", "Fiery Emancipation", "Lightning Bolt", "Goblin Instigator", "Warstorm Surge", "Soul Warden"];
+const DECK_NAMES = ["Impact Tremors", "Corpse Knight", "Hordeling Outburst", "Fiery Emancipation", "Lightning Bolt", "Goblin Instigator", "Warstorm Surge", "Soul Warden"];
+/** Witty Roastmaster is NOT in the deck: it sits in the damage bucket and `compareCards` keeps it for Impact Tremors (close), so the drawer's search has an off-deck candidate the section must not show. */
 const report = {
   cards: DECK_NAMES.map((n) => cardRow(n)),
   edges: [
@@ -105,27 +107,33 @@ describe("inDeckRedundancy", () => {
   test("every deck card's hits equal redundancyFor's in-deck hits: names, tiers, scores, chips, partners, order", async () => {
     const files = staticFiles({ events: EVENTS });
     const section = await inDeckRedundancy({ report, commanderColorIdentity: IDENTITY, lookup: await filled(files) });
-    expect([...section.keys()].sort()).toEqual([...DECK_NAMES].sort());
-    let total = 0, shared = 0, amplifier = 0;
+    expect([...section.hits.keys()].sort()).toEqual([...DECK_NAMES].sort());
+    let total = 0, shared = 0, amplifier = 0, offDeckSeeds = 0;
     for (const seed of DECK_NAMES) {
       const drawer = await redundancyFor({ report, seed, commanderColorIdentity: IDENTITY, baseUrl: "/static", fetchImpl: fetchOf(files) });
       const want = drawer.hits.filter((h) => h.inDeck).map((h) => bare(h as never));
-      expect(section.get(seed)!.map((r) => bare(r as never)), seed).toEqual(want);
+      if (drawer.hits.some((h) => !h.inDeck)) offDeckSeeds++;
+      expect(section.hits.get(seed)!.map((r) => bare(r as never)), seed).toEqual(want);
       total += want.length;
-      for (const h of section.get(seed)!) { if (h.deckChips.some((c) => c.dim === "shared")) shared++; if (h.deckChips.some((c) => c.dim === "amplifier")) amplifier++; }
+      for (const h of section.hits.get(seed)!) { if (h.deckChips.some((c) => c.dim === "shared")) shared++; if (h.deckChips.some((c) => c.dim === "amplifier")) amplifier++; }
     }
     // The comparison is not vacuous: the fixture has in-deck hits, with a partner chip among them.
+    // The drawer ran WITH an off-deck pool (Warstorm Surge), so equality of the in-deck hits is not a comparison of two empty pools.
+    expect(offDeckSeeds).toBeGreaterThan(0);
     expect(total).toBeGreaterThan(2);
     expect(shared).toBeGreaterThan(0);
     expect(amplifier).toBeGreaterThan(0);
   });
 
-  test("a tier cap does not touch an in-deck hit: the drawer's in-deck list is whole under a cap of 0", async () => {
+  test("a tier cap does not touch an in-deck hit: under a cap of 0 the drawer drops its off-deck hits and keeps every in-deck one", async () => {
     const files = staticFiles({ events: EVENTS });
     const section = await inDeckRedundancy({ report, commanderColorIdentity: IDENTITY, lookup: await filled(files) });
+    const open = await redundancyFor({ report, seed: "Impact Tremors", commanderColorIdentity: IDENTITY, baseUrl: "/static", fetchImpl: fetchOf(files) });
     const capped = await redundancyFor({ report, seed: "Impact Tremors", commanderColorIdentity: IDENTITY, baseUrl: "/static", fetchImpl: fetchOf(files), perTier: { same: 0, close: 0, output: 0, outcome: 0 } });
+    expect(open.hits.some((h) => !h.inDeck)).toBe(true);
     expect(capped.hits.filter((h) => !h.inDeck)).toEqual([]);
-    expect(capped.hits.map((h) => h.name)).toEqual(section.get("Impact Tremors")!.map((h) => h.name));
+    expect(capped.hits.map((h) => h.name)).toEqual(section.hits.get("Impact Tremors")!.map((h) => h.name));
+    expect(open.hits.filter((h) => h.inDeck).map((h) => h.name)).toEqual(capped.hits.map((h) => h.name));
   });
 
   test("computing it fetches nothing once the deck's shards are in the lookup", async () => {
@@ -135,14 +143,26 @@ describe("inDeckRedundancy", () => {
     expect(before).toBeGreaterThan(0);
     const section = await inDeckRedundancy({ report, commanderColorIdentity: IDENTITY, lookup });
     expect(counter.n).toBe(before);
-    expect([...section.values()].some((r) => r.length > 0)).toBe(true);
+    expect([...section.hits.values()].some((r) => r.length > 0)).toBe(true);
+  });
+
+  test("a card the lookup cannot find and a card with no reading are told apart, and neither has an entry", async () => {
+    const withGhost = { ...report, cards: [...report.cards, cardRow("Unknown Card")] } as DeckReport;
+    const inner = await filled(staticFiles({ events: EVENTS }));
+    const wardenId = FX["Soul Warden"]!.tags.oracleId;
+    const lookup = { findByName: (n: string) => inner.findByName(n), findOne: async (id: string) => (id === wardenId ? null : inner.findOne(id)) };
+    const section = await inDeckRedundancy({ report: withGhost, commanderColorIdentity: IDENTITY, lookup });
+    expect(section.notFound).toEqual(["Unknown Card"]);
+    expect(section.noReading).toEqual(["Soul Warden"]);
+    expect(section.hits.has("Soul Warden")).toBe(false);
+    for (const rows of section.hits.values()) expect(rows.map((r) => r.name)).not.toContain("Soul Warden");
   });
 
   test("a deck card the lookup does not hold is no candidate and has no entry, and nothing throws", async () => {
     const withGhost = { ...report, cards: [...report.cards, cardRow("Unknown Card")] } as DeckReport;
     const section = await inDeckRedundancy({ report: withGhost, commanderColorIdentity: IDENTITY, lookup: await filled(staticFiles({ events: EVENTS })) });
-    expect(section.has("Unknown Card")).toBe(false);
-    expect(section.has("Impact Tremors")).toBe(true);
-    for (const rows of section.values()) expect(rows.map((r) => r.name)).not.toContain("Unknown Card");
+    expect(section.hits.has("Unknown Card")).toBe(false);
+    expect(section.hits.has("Impact Tremors")).toBe(true);
+    for (const rows of section.hits.values()) expect(rows.map((r) => r.name)).not.toContain("Unknown Card");
   });
 });

@@ -154,13 +154,15 @@ async function inDeckCandidates(i: {
   return out;
 }
 
-/** EVERY READABLE DECK CARD'S IN-DECK HITS (a card with no tags in the lookup has no entry), FROM THE TAGS THE LOOKUP ALREADY HOLDS (#1941). The same `findRedundancy` over the same in-deck candidates, partners and
+/** `hits`: each readable card's in-deck hits. `notFound`: cards the lookup holds no record of. `noReading`: cards it holds with no tags (unread): neither has an entry in `hits`. */
+export interface InDeckRedundancy { hits: Map<string, RedundancyRow[]>; notFound: string[]; noReading: string[] }
+/** EVERY READABLE DECK CARD'S IN-DECK HITS (a card the lookup does not hold, or holds with no tags, has no entry and is named in `notFound` or `noReading`), FROM THE TAGS THE LOOKUP ALREADY HOLDS (#1941). The same `findRedundancy` over the same in-deck candidates, partners and
  *  amplifiers as `redundancyFor`, with no off-deck pool and no name index: nothing is fetched (`findByName` and `findOne` read memory), so a card whose
  *  shard the analysis did not load is simply not a candidate. `findRedundancy` exempts in-deck candidates from the identity filter and the per-tier caps and
  *  sorts by a total order, so `redundancyFor`'s hits filtered to `inDeck` are this list. The rows carry no `slug` (that is the name index) and `id` is -1. */
 export async function inDeckRedundancy(input: {
   report: DeckReport; commanderColorIdentity: string[]; lookup: Pick<StaticLookup, "findByName" | "findOne">;
-}): Promise<Map<string, RedundancyRow[]>> {
+}): Promise<InDeckRedundancy> {
   const { report } = input;
   const { physicalOf, physical } = physicalCardsOf(report);
   const raw = deckCards(input.lookup);
@@ -168,7 +170,13 @@ export async function inDeckRedundancy(input: {
   const h = loadHierarchy();
   const out = new Map<string, RedundancyRow[]>();
   const deckOfName = new Map<string, DeckCard>();
-  for (const n of physical) { const dc = await raw(n).catch(() => null); if (dc) deckOfName.set(n, dc); }
+  const notFound: string[] = [], noReading: string[] = [];
+  for (const n of physical) {
+    const dc = await raw(n).catch(() => null);
+    if (!dc) notFound.push(n);
+    else if (!dc.tags) noReading.push(n);
+    else deckOfName.set(n, dc);
+  }
   for (const seed of physical) {
     const seedDc = deckOfName.get(seed);
     const seedCard = similarCardOf(seed, seedDc ?? null, -1);
@@ -180,7 +188,7 @@ export async function inDeckRedundancy(input: {
     const hits = findRedundancy({ seed: seedCard, seedPartners, candidates: candidates.map((c) => c.candidate), amplifiers, identity: input.commanderColorIdentity });
     out.set(seed, withJobChips(hits, seedDc, (n) => deckOfName.get(n)));
   }
-  return out;
+  return { hits: out, notFound, noReading };
 }
 
 export async function redundancyFor(input: {

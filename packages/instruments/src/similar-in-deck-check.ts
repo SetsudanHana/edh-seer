@@ -5,9 +5,10 @@
  *  Then for every deck card, `redundancyFor` (the drawer's search) runs with the same lookup and its `inDeck` hits are compared with the section's row: names, tiers, scores,
  *  chips, deck chips, shared partners, order. `id` and `slug` come from the name index and are not compared.
  *
- *  THE DRAWER SIDE HAS NO OFF-DECK POOL HERE: the lookup is a stub whose name index and event index are empty, so only in-deck hits can exist. The in-deck hits do not depend on the
- *  pool (`findRedundancy` exempts them from the caps and the identity filter), and a Mongo run cannot read the event shards; the unit test in `redundancy-static-deck.test.ts`
- *  runs the full drawer search, off-deck pool included, over a fixture deck.
+ *  WHAT THIS PROVES, AND WHAT IT DOES NOT. Both sides run the SAME helpers (partners, amplifiers, in-deck candidates), so agreement here does not test those helpers. It checks the
+ *  section's own wiring (the seed read through `deckOfName`, `withJobChips`, the exclusion of an unreadable card, `id` and `slug` being the only fields that differ) over real decks,
+ *  and the timing. The drawer side is a stub lookup with an empty name index and no events (a Mongo run cannot read the event shards), so it has no off-deck pool. In-deck equality
+ *  with an off-deck pool present is the unit test's (`redundancy-static-deck.test.ts`: Witty Roastmaster is off the deck, in the damage bucket, and the drawer lists it).
  *
  *  Prints each disagreement, then one line. Exit 1 on any disagreement or no deck. Nothing is written.
  *
@@ -46,7 +47,7 @@ try {
     };
     await inDeckRedundancy({ report, commanderColorIdentity, lookup: memory as never });
     const t0 = performance.now();
-    const section = await inDeckRedundancy({ report, commanderColorIdentity, lookup: memory as never });
+    const { hits: section } = await inDeckRedundancy({ report, commanderColorIdentity, lookup: memory as never });
     millis.push(performance.now() - t0);
 
     // The drawer's search over the same memory, with nothing to fetch: no index, no events, no page records.
@@ -65,7 +66,9 @@ try {
       hits += got.length;
       if (JSON.stringify(want) !== JSON.stringify(got)) disagreements.push(`${deck.id}: ${seed}: drawer ${want.length} in-deck hits, section ${got.length}`);
     }
-    listedCards.push([...section.values()].filter((h) => h.length > 0).length);
+    const listed = [...section.values()].filter((h) => h.length > 0).length;
+    listedCards.push(listed);
+    console.log(`${deck.id} ${millis[millis.length - 1]!.toFixed(1)} ms ${listed} rows`);
     if ((i + 1) % 20 === 0) console.error(`${i + 1}/${decks.length} decks`);
   }
 } finally {

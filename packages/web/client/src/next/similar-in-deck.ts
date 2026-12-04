@@ -18,8 +18,9 @@ export interface SimilarInDeck {
   rows: SimilarInDeckRow[];
   /** Cards that were read and have no in-deck hit. */
   none: number;
-  /** Cards the lookup holds no tags for: said apart, never counted as having no similar card. */
-  unread: string[];
+  /** Cards the lookup holds no record of, and cards it holds with no tags (unread): said apart, and never counted as having no similar card. */
+  notFound: string[];
+  noReading: string[];
 }
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -29,18 +30,21 @@ export function similarRowsOf(
   hits: ReadonlyMap<string, readonly RedundancyRow[]>,
   edges: ReadonlyMap<string, number>,
   cards: readonly string[],
+  absent: { notFound?: readonly string[]; noReading?: readonly string[] } = {},
 ): SimilarInDeck {
   const rows: SimilarInDeckRow[] = [];
-  const unread: string[] = [];
+  const notFound: string[] = [], noReading: string[] = [];
+  const lost = new Set(absent.notFound), unread = new Set(absent.noReading);
   let none = 0;
   for (const name of cards) {
     const h = hits.get(name);
-    if (!h) unread.push(name);
+    if (lost.has(name)) notFound.push(name);
+    else if (unread.has(name) || !h) noReading.push(name);
     else if (h.length === 0) none++;
     else rows.push({ name, hits: h, edges: edges.get(name) ?? 0 });
   }
   rows.sort((a, b) => b.hits.length - a.hits.length || b.edges - a.edges || cmp(a.name, b.name));
-  return { rows, none, unread };
+  return { rows, none, notFound, noReading };
 }
 
 /** The whole section's data for one analysis, from the tags the analysis's own lookup holds. The engine loads on the first call, as the drawer's does. */
@@ -48,7 +52,7 @@ export async function similarInDeckOf(data: AnalyzeResponse, source: RecordSourc
   if (!canGiveTags(source)) return null;
   const { inDeckRedundancy } = await import("@edh-seer/matcher/redundancy-static");
   const report: DeckReport = data.report;
-  const hits = await inDeckRedundancy({ report, commanderColorIdentity: data.commanderColorIdentity, lookup: source });
+  const { hits, notFound, noReading } = await inDeckRedundancy({ report, commanderColorIdentity: data.commanderColorIdentity, lookup: source });
   const counted = cardCounts(report, data.graph, null).cards;
-  return similarRowsOf(hits, new Map(counted.map((c) => [c.name, c.edges] as const)), counted.map((c) => c.name));
+  return similarRowsOf(hits, new Map(counted.map((c) => [c.name, c.edges] as const)), counted.map((c) => c.name), { notFound, noReading });
 }

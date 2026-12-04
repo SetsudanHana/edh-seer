@@ -50,7 +50,8 @@ export function SimilarInDeck({ data, source, fold = FOLD_ROWS }: { data: Analyz
   const rows = done?.data.rows ?? [];
   return (
     <NextSection id="similar-in-deck" title="Similar in this deck" glossary={SIMILAR_GLOSSARY} readShare={readShare}>
-      {done && done.data.unread.length > 0 && <p className="text-sm text-(--muted)">{noun(done.data.unread.length, "card was", "cards were")} not found in the records and {done.data.unread.length === 1 ? "is" : "are"} not compared.</p>}
+      {done && done.data.notFound.length > 0 && <p className="text-sm text-(--muted)">{noun(done.data.notFound.length, "card was", "cards were")} not found in the records and {done.data.notFound.length === 1 ? "is" : "are"} not compared.</p>}
+      {done && done.data.noReading.length > 0 && <p className="text-sm text-(--muted)">{noun(done.data.noReading.length, "card has", "cards have")} no reading to compare.</p>}
       {done && (rows.length === 0
         ? <p className="text-sm text-(--muted)">No card in this deck has a similar card in it.</p>
         : <ul className="flex flex-col gap-1 text-sm">
