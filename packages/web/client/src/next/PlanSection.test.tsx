@@ -142,10 +142,10 @@ test("each sort key reorders the table; the default is edges", () => {
   expect(names()).toEqual(["Ayara", "Altar", "Bloodghast", FELL, "Viscera Seer", "Lonely Sliver"]);
 });
 
-test("ReportNext puts the Plan section right after the read share, then supply and demand, then similar in this deck, then the deck map, then the three groups, each with glossary and read share", () => {
+test("ReportNext puts the Plan section right after the read share, then supply and demand, similar in this deck, combos, the deck map, then the three groups, each with glossary and read share", () => {
   render(<MemoryRouter initialEntries={["/report/next"]}><ReportNext data={DECK} source={SOURCE} input={null} /></MemoryRouter>);
   const regions = screen.getAllByRole("region").map((e) => e.getAttribute("aria-labelledby"));
-  expect(regions).toEqual(["read-share-heading", "plan-heading", "supply-demand-heading", "similar-in-deck-heading", "deck-map-heading", "groups-heading"]);
+  expect(regions).toEqual(["read-share-heading", "plan-heading", "supply-demand-heading", "similar-in-deck-heading", "combos-heading", "deck-map-heading", "groups-heading"]);
   expect(screen.getByText(/How each card in this deck was read/)).toBeTruthy();
   expect(screen.getByText(PLAN_GLOSSARY)).toBeTruthy();
 });
