@@ -24,7 +24,7 @@ function Names({ id, cards, put }: { id: string; cards: readonly GroupCard[]; pu
     <ul id={id} className="flex flex-col gap-1 text-sm">
       {cards.length === 0 ? <li className="text-(--muted)">No cards.</li> : cards.map((c) => (
         <li key={c.name}>
-          <button type="button" className="min-h-11 text-left text-(--accent) hover:underline" aria-label={`Put ${c.name} in the middle`} onClick={() => put(c.name)}>
+          <button type="button" className={TAP} aria-label={`Put ${c.name} in the middle`} onClick={() => put(c.name)}>
             {c.name}{c.copies > 1 ? ` ×${c.copies}` : ""}
           </button>
         </li>

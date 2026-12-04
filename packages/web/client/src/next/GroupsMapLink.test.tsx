@@ -108,7 +108,7 @@ test("touch: name buttons are 44 px tall by class and carry no title attribute",
   open(/^3–5 edges/);
   const names = groups().getAllByRole("button", { name: /^Put .* in the middle$/ });
   expect(names.length).toBeGreaterThan(0);
-  for (const b of names) expect(b.className).toMatch(/min-h-11/);
+  for (const b of names) { expect(b.className).toMatch(/min-h-11/); expect(b.className).toMatch(/min-w-11/); }
   expect(screen.getByRole("region", { name: "The three groups" }).querySelectorAll("[title]")).toHaveLength(0);
   expect(readFileSync(join(import.meta.dirname, "ThreeGroups.tsx"), "utf8")).not.toMatch(/<(button|li|ul|p|span|div|h3)\b[^>]*\stitle=/);
 });
