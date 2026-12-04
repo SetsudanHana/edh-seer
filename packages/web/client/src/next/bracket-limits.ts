@@ -23,19 +23,22 @@ export const COMBO_QUOTES = {
 /** The official limits this section does not check, named so that silence is not read as "none". */
 export const NOT_READ_LINE = "Not checked here: mass land denial, extra-turn cards, the turn expectations of each bracket, and whether a combo is intentional.";
 
-const has = (n: number): string => `This deck has ${n}.`;
+const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many);
+/** What is counted is always named: a quote that also names mass land denial or extra-turn cards must not read as "none of those" at 0. */
+const hasGc = (n: number): string => `This deck has ${n} ${plural(n, "Game Changer", "Game Changers")}.`;
+const hasTwoCard = (n: number): string => `This deck has ${n} ${plural(n, "two-card infinite combo", "two-card infinite combos")}.`;
 
 /** The Game Changer sentences, each with the deck's count. */
 export function gameChangerSentences(count: number): string[] {
-  return [GAME_CHANGER_QUOTES.low, GAME_CHANGER_QUOTES.three, GAME_CHANGER_QUOTES.high].map((q) => `${q} ${has(count)}`);
+  return [GAME_CHANGER_QUOTES.low, GAME_CHANGER_QUOTES.three, GAME_CHANGER_QUOTES.high].map((q) => `${q} ${hasGc(count)}`);
 }
 
 /** The bracket 1 and 2 two-card sentences, with the count of two-card infinite combos. */
 export function twoCardSentences(count: number): string[] {
-  return [`Bracket 1: "${COMBO_QUOTES.bracket1}"`, `Bracket 2: "${COMBO_QUOTES.bracket2}"`].map((q) => `${q} ${has(count)}`);
+  return [`Bracket 1: "${COMBO_QUOTES.bracket1}"`, `Bracket 2: "${COMBO_QUOTES.bracket2}"`].map((q) => `${q} ${hasTwoCard(count)}`);
 }
 
 /** The bracket 3 sentence: the quote, the engine's reading of "early game" said in the same sentence, and the count of two-card infinite combos at or under that mana value. */
 export function earlyGameSentence(count: number): string {
-  return `Bracket 3: "${COMBO_QUOTES.bracket3}" Here early game is read as a total mana value of ${CHEAP_COMBO_MV} or less, which is this tool's reading and not the official definition; this deck has ${count}.`;
+  return `Bracket 3: "${COMBO_QUOTES.bracket3}" Here early game is read as a total mana value of ${CHEAP_COMBO_MV} or less, which is this tool's reading and not the official definition; this deck has ${count} ${plural(count, "two-card infinite combo", "two-card infinite combos")} at or under that.`;
 }

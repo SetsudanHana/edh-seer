@@ -37,13 +37,13 @@ test("a three-piece infinite combo is infinite but not two-card; a finite one is
 
 test("limit sentences are the quotes with the deck's count", () => {
   expect(gameChangerSentences(5)).toEqual([
-    `${GAME_CHANGER_QUOTES.low} This deck has 5.`, `${GAME_CHANGER_QUOTES.three} This deck has 5.`, `${GAME_CHANGER_QUOTES.high} This deck has 5.`,
+    `${GAME_CHANGER_QUOTES.low} This deck has 5 Game Changers.`, `${GAME_CHANGER_QUOTES.three} This deck has 5 Game Changers.`, `${GAME_CHANGER_QUOTES.high} This deck has 5 Game Changers.`,
   ]);
   expect(GAME_CHANGER_QUOTES.three).toBe("Bracket 3 allows for up to three Game Changers.");
-  expect(twoCardSentences(2)).toEqual([`Bracket 1: "${COMBO_QUOTES.bracket1}" This deck has 2.`, `Bracket 2: "${COMBO_QUOTES.bracket2}" This deck has 2.`]);
+  expect(twoCardSentences(2)).toEqual([`Bracket 1: "${COMBO_QUOTES.bracket1}" This deck has 2 two-card infinite combos.`, `Bracket 2: "${COMBO_QUOTES.bracket2}" This deck has 2 two-card infinite combos.`]);
   const early = earlyGameSentence(1);
   expect(early).toContain(COMBO_QUOTES.bracket3);
-  expect(early).toMatch(/total mana value of 6 or less, which is this tool's reading and not the official definition; this deck has 1\.$/);
+  expect(early).toMatch(/total mana value of 6 or less, which is this tool's reading and not the official definition; this deck has 1 two-card infinite combo at or under that\.$/);
 });
 
 test("the section renders each fact with its sentences and counts, the not-read line, the glossary and the read share", async () => {
@@ -89,7 +89,7 @@ test("a long list folds after twelve and a button shows the rest", () => {
 test("a deck with nothing says none for each fact, with every sentence at count zero", () => {
   mount(BF_ZERO);
   for (const id of ["game-changers", "infinite", "two-card", "early"]) expect(text(id)).toMatch(/: none\./);
-  expect(within(fact("game-changers")).getByText(`${GAME_CHANGER_QUOTES.three} This deck has 0.`)).toBeTruthy();
+  expect(within(fact("game-changers")).getByText(`${GAME_CHANGER_QUOTES.three} This deck has 0 Game Changers.`)).toBeTruthy();
   expect(within(fact("early")).getByText(earlyGameSentence(0))).toBeTruthy();
   expect(within(region()).getByText(NOT_READ_LINE)).toBeTruthy();
 });
@@ -124,4 +124,29 @@ test("the section's files import nothing from the judging layer", () => {
     expect(src, f).not.toMatch(/bracket-why|lib\/findings|lib\/verdict|score-band/);
     expect(src, f).not.toMatch(/\.band\b|\.reasons\b/);
   }
+});
+
+test("a count sentence names what it counts, so a quote that also names mass land denial never reads as none of those at zero", () => {
+  expect(twoCardSentences(0)).toEqual([`Bracket 1: "${COMBO_QUOTES.bracket1}" This deck has 0 two-card infinite combos.`, `Bracket 2: "${COMBO_QUOTES.bracket2}" This deck has 0 two-card infinite combos.`]);
+  expect(twoCardSentences(1)[0]).toMatch(/This deck has 1 two-card infinite combo\.$/);
+  expect(earlyGameSentence(0)).toMatch(/this deck has 0 two-card infinite combos at or under that\.$/);
+  expect(gameChangerSentences(1)[1]).toMatch(/This deck has 1 Game Changer\.$/);
+});
+
+test("a companion named by a combo has its read state in the read share", async () => {
+  const lutri = "Lutri, the Spellchaser";
+  const data = {
+    ...BF_ZERO,
+    report: {
+      ...BF_ZERO.report,
+      cards: [...BF_ZERO.report.cards, { ...BF_ZERO.report.cards[0]!, name: lutri, isCompanion: true }],
+      combos: [{ cards: [lutri, "Sol Ring"], result: "Infinite mana" }],
+      bracket: { ...BF_ZERO.report.bracket!, infiniteCombos: 1 },
+    },
+  } as unknown as AnalyzeResponse;
+  render(<BracketFacts data={data} source={{ readStateOf: (n) => (n.startsWith("lutri") ? "model-read" : "grammar-read") }} />);
+  await waitFor(() => expect(document.body.textContent).toMatch(/covers the 2 cards named below/));
+  expect(document.body.textContent).toMatch(/Read: 1 grammar-read · 1 model-read · 0 unread/);
+  fireEvent.click(screen.getByRole("button", { name: "1 model-read" }));
+  expect(screen.getByText(lutri, { selector: "li" })).toBeTruthy();
 });

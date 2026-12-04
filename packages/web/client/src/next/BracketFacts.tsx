@@ -46,7 +46,8 @@ export function BracketFacts({ data, source, fold = FOLD_ROWS }: { data: Analyze
   useEffect(() => {
     setRead(null);
     const f = bracketFactsOf(data.report);
-    if (f && source) setRead(deckReadOf(data.report, source, namedCardsOf(f)));
+    // The companion is outside the 100 and `deckReadOf` skips it, but `report.combos` counts it; it is read here as an ordinary row so a combo naming it has its read state.
+    if (f && source) setRead(deckReadOf({ ...data.report, cards: data.report.cards.map((c) => (c.isCompanion ? { ...c, isCompanion: false } : c)) }, source, namedCardsOf(f)));
   }, [data, source]);
   const done: Done | null = facts && read ? { facts, read } : null;
 
