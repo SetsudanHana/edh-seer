@@ -335,62 +335,37 @@ five-pip header control all go. Nothing in the chrome derives from deck contents
 
 ## Graph
 
-Written against `docs/superpowers/specs/2026-08-29-graph-ux-and-build-mode.md` §2–3. That document governs structure and
-physics; this section governs only what things look like.
+The map is `OrbitMap` (`client/src/next/OrbitMap.tsx`), drawn by the one `Constellation` engine. It is the only live map, on all three mounts: the deck report's "Deck map", the precon page (its commander in the middle, from data written when the precon pages are built) and the card and commander pages. This section governs what the map looks like and how it answers a tap.
 
-### Resting state
+### The picture
 
-The graph at rest is monochrome. Parallel synergy edges between a pair collapse to one
-line in `--separator`; non-adjacent nodes drop to fog. Nothing at rest carries categorical
-hue.
+- **One card in the middle, its partners around it.** A partner is a card that shares at least one verified edge with the middle card. The partners fall in groups, drawn as sectors around the middle.
+- **One line per pair.** Parallel edges between two cards collapse to one line. Its width has three steps by edge count: 1, 2, and 3 or more. A card's strength and a pair's never set a width.
+- **One read mark per line**, shape and never hue: a filled dot is grammar-read, a hollow ring is model-read, a hollow square is unread. The mark is the least-read of the pair's edges. An edge the page holds no sentence for (an unseen one) carries no mark.
+- **Groups carry the hue.** Each group has its own hue from the data, and "Other pairings" a muted violet. A partner takes its group's hue. Hue marks a group and nothing else.
+- **Far groups.** Cards more than two steps from the middle are not drawn. They are listed under the summary in three groups: unread, role by design, read cards.
+- **Dashes mean one thing.** A line (and its partner's rim) is dashed when every edge of the pair is one-shot. A source that holds no repeat class draws no dashes.
+- **The route** is a gold dotted line through the cards walked through; the middle card ends it.
+- **Card art** fills a node's circle (a deliberate, scoped exception to the no-card-chrome rule: a card's art is the fastest way to recognise it). Art only, inside the circle: no frame, no mana-cost pips, no set symbol. It is always optional; until it resolves, and if it fails, the node draws as a plain dot.
 
-### Verb families
+### The tap rule
 
-Family colour appears **only in the selection fan** — the per-claim edges that fan out from
-a selected node, with arrowheads. It is transient, scoped to one node at a time, and never
-present across the canvas.
+- **The first tap on a partner reads it.** It opens the page's card panel (the peek, where the page has one) and the map's own panel for that pair.
+- **A second tap on the same card moves the middle there.** The map walks in place and keeps the route; "Back to {card}" returns one step. On a map that cannot walk in place, the second tap leaves for the card's own page.
+- A tap on blank space clears the pick.
 
-Because graph modes are exclusive, the fan may take hue **in synergy mode**, where nothing
-else on screen is claiming the wheel. Seven families need seven distinguishable hues; draw
-them from outside the semantic three, and keep them at mid lightness so they sit legibly on
-`--background` without out-shouting the nodes.
+### The menu
 
-**In grouped modes the fan stays monochrome.** Colour-identity mode paints nodes from the
-mana ramp and card-type mode groups them spatially; a family-hued fan drawn over either
-would put two unrelated colour systems in one frame, and a green `resource` edge crossing a
-green identity cluster reads as related to it. In those modes the fan renders in
-`--foreground` and distinguishes family by dash rhythm and arrowhead, with the verb in the
-tooltip.
+Opened by a right click or a long press on a card:
 
-This is why family must be legible without hue in the first place: the structural encoding
-is not a fallback, it is the grouped-mode presentation, and the hues are an enhancement
-synergy mode can afford.
+- "Put {card} in the middle" (or "Open {card}'s page" where the second tap leaves).
+- "Open its card page", only for a card that has one. A basic land, a shock land, Command Tower and a token have no card page and are offered no link.
+- "Read the card", where the page has a peek.
 
-### Node ring
+### Plan and motion
 
-The segmented `inByFamily` / `outByFamily` ring on unselected nodes is **monochrome** —
-in-density in `--accent`, out-density in `--muted`. Colouring it by family would put seven
-hues on a hundred nodes at rest and defeat both the fog treatment and the resting-state
-rule above.
-
-### Dash is reserved
-
-Dashed strokes mean `struct` edges — `transforms` and `makes` — and nothing else. Build
-mode's ghost suggestions were also specified as dashed, and both appear on screen
-simultaneously. **Ghosts use translucency plus a lighter stroke weight, never dashes.**
-
-### Card art override
-
-Carried forward from v1 unchanged. Each face node's circle fills with that card's Scryfall
-`art_crop`, clipped at a fixed 14px radius with a 1px `--border` ring. This is a deliberate,
-scoped exception to the no-card-chrome rule, chosen because a card's own art is the fastest
-way to recognise it in a dense graph where text labels cannot scale.
-
-Bounds: art crops inside plain node circles only. No card frame, no mana-cost pips, no set
-symbol, no foil treatment, no parchment. Art is lazy-loaded with capped concurrency and is
-**always optional** — until it resolves, and forever if it fails or is never requested, the
-node draws as the plain dot every other node kind uses. Non-card nodes never get art; they
-get an authored SVG glyph stroked in `--accent` or `--muted`.
+- **The on-plan chip is off when the map opens.** It appears only where the data has a plan, and turning it on dims the lines that are off plan and puts a casing on those that are on it.
+- **Pause.** The lines carry moving ticks. "Pause the motion" stops them (WCAG 2.2.2); under reduced motion they are already still, the button is not shown, and arrowheads carry the direction.
 
 ---
 
