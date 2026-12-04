@@ -14,6 +14,7 @@ import type { CardPageData } from "./lib/partners.js";
 import { ReportNext } from "./next/ReportNext.js";
 import { GROUPS_DECK, GROUPS_SOURCE, MAP_DECK } from "./next/three-groups-fixture.js";
 import { SD_DECK, SD_SOURCE } from "./next/supply-demand-fixture.js";
+import { CB_DECK, CB_SOURCE } from "./next/combos-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -115,6 +116,17 @@ test("supply and demand carries none of the words the issue bans for it, and the
   const text = withoutNames(r.text, r.names);
   expect(hitsOf(text, SUPPLY_EXTRA)).toEqual([]);
   expect(hitsOf(`${text} Starved of tokens.`, SUPPLY_EXTRA)).toEqual(["starved"]);
+});
+
+/** THE WORDS THE COMBOS ISSUE BANS (#1943), beyond the shared list. */
+const COMBOS_EXTRA = ["should", "add", "missing out", "better", "strong", "weak", "power", "win more"];
+test("the combos section carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
+  const r = await SURFACES["report-next-ui-combos"]!();
+  const text = withoutNames(r.text, r.names);
+  expect(text).toMatch(/Complete in this deck/);
+  expect(text).toMatch(/it completes\s+\d+\s+lines?/);
+  expect(hitsOf(text, COMBOS_EXTRA)).toEqual([]);
+  expect(hitsOf(`${text} You should add it.`, COMBOS_EXTRA)).toEqual(["should", "add"]);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -256,12 +268,15 @@ const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 30)
 const LOADING = /loading the (card|commander|precon)|Loading the precons?|Reading your list/i;
 /** Mount, wait for the loader, read every word, unmount. `drive` runs on the settled page and returns
  *  more text to add (the precon tabs). */
-async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: () => string[], ownRouter = false): Promise<Rendered> {
+async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: () => string[] | Promise<string[]>, ownRouter = false): Promise<Rendered> {
   const { container } = render(ownRouter ? node
     : <MemoryRouter initialEntries={[at]}><Routes><Route path={route} element={node} /></Routes></MemoryRouter>);
   await waitFor(() => expect(container.textContent ?? "").not.toMatch(LOADING));
   await flush();
-  const text = [wordsOf(document.body), ...(drive?.() ?? [])].join(" ");
+  // THE COMBOS SECTION IS COUNTED ON ITS OWN SURFACE (#1943): its list is named "One card short" by the issue, and the strips' and supply's own bans (short, available) are about their sections.
+  const page = document.body.cloneNode(true) as HTMLElement;
+  page.querySelector("section[aria-labelledby=combos-heading]")?.remove();
+  const text = [wordsOf(page), ...((await drive?.()) ?? [])].join(" ");
   cleanup();
   // A page that threw renders nothing, and nothing has no banned words: refuse an empty read.
   expect(text.length, `the mounted page at ${at} rendered text`).toBeGreaterThan(50);
@@ -416,6 +431,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-deck-map-empty-pin": () => deckMapUi("/report/next?plan="),
   // SUPPLY AND DEMAND (#1939): a deck the analysis really ran on, every row's producer and consumer list opened, and the Plan table's lists of the edges only a card gives.
   "report-next-ui-supply-demand": () => supplyUi("/report/next"),
+  // COMBOS (#1943): complete and one-short lines, the lines left out counted, every list unfolded.
+  "report-next-ui-combos": () => combosUi("/report/next"),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -466,6 +483,16 @@ async function supplyUi(at: string): Promise<Rendered> {
   expect(flat).toContain("a creature dying : 2 producers · 3 consumers");
   expect(r.text).toMatch(/Bone Maker\s+\(/);
   return withNames(r, SD_DECK.report.cards.map((c) => c.name));
+}
+async function combosUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={CB_DECK} source={CB_SOURCE} input={null} />, at, "/report/next", async () => {
+    const region = await screen.findByRole("region", { name: "Combos" });
+    await waitFor(() => expect(region.textContent).toMatch(/One card short/));
+    for (const b of region.querySelectorAll("button")) if (/Show all/.test(b.textContent ?? "")) fireEvent.click(b);
+    return [wordsOf(region)];
+  });
+  expect(r.text).toMatch(/Complete in this deck/);
+  return withNames(r, [...CB_DECK.report.cards.map((c) => c.name), "Sol Ring", "Pit Altar"]);
 }
 async function groupsUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
@@ -577,7 +604,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 
