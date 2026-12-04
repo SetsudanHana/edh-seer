@@ -17,7 +17,6 @@ const FX = { ...similarFixtures, ...extraFixtures } as unknown as Record<string,
 
 // INDEX ORDER IS THE POSITION `pi` AND `sim` POINT AT.
 const ORDER = ["Impact Tremors", "Witty Roastmaster", "Corpse Knight", "Hordeling Outburst", "Fiery Emancipation", "Lightning Bolt", "Swords to Plowshares", "Goblin Instigator", "Warstorm Surge", "Soul Warden"];
-/** Witty Roastmaster is NOT in the deck: it sits in the damage bucket and `compareCards` keeps it for Impact Tremors (close), so the drawer's search has an off-deck candidate the section must not show. */
 const TYPES = ["creature", "enchantment", "instant", "sorcery", "land"];
 const slugOf = (n: string) => n.toLowerCase().replace(/[^a-z]+/g, "-");
 
@@ -118,7 +117,7 @@ describe("inDeckRedundancy", () => {
       for (const h of section.hits.get(seed)!) { if (h.deckChips.some((c) => c.dim === "shared")) shared++; if (h.deckChips.some((c) => c.dim === "amplifier")) amplifier++; }
     }
     // The comparison is not vacuous: the fixture has in-deck hits, with a partner chip among them.
-    // The drawer ran WITH an off-deck pool (Warstorm Surge), so equality of the in-deck hits is not a comparison of two empty pools.
+    // The drawer ran WITH an off-deck pool (Witty Roastmaster), so equality of the in-deck hits is not a comparison of two empty pools.
     expect(offDeckSeeds).toBeGreaterThan(0);
     expect(total).toBeGreaterThan(2);
     expect(shared).toBeGreaterThan(0);
