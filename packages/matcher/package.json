@@ -50,6 +50,8 @@
     "./matrix-store": "./src/matrix-store.ts",
     "./on-plan": "./src/on-plan.ts",
     "./deck-plan": "./src/deck-plan.ts",
+    "./supply-demand-names": "./src/supply-demand-names.ts",
+    "./sole-edges": "./src/sole-edges.ts",
     "./three-groups": "./src/three-groups.ts",
     "./link-groups": "./src/link-groups.ts",
     "./orbit-data": "./src/orbit-data.ts",

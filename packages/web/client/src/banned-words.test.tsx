@@ -13,6 +13,7 @@ import type { PreconPage } from "./lib/precon-page.js";
 import type { CardPageData } from "./lib/partners.js";
 import { ReportNext } from "./next/ReportNext.js";
 import { GROUPS_DECK, GROUPS_SOURCE, MAP_DECK } from "./next/three-groups-fixture.js";
+import { SD_DECK, SD_SOURCE } from "./next/supply-demand-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -106,6 +107,15 @@ function assets(files: Record<string, unknown>) {
     },
   };
 }
+
+/** THE WORDS THE SUPPLY AND DEMAND ISSUE BANS (#1939), beyond the shared list: no verdict on a count, no ratio, no target. */
+const SUPPLY_EXTRA = ["starved", "overfed", "short", "enough", "available", "ratio", "unmet", "lacks", "missing"];
+test("supply and demand carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
+  const r = await SURFACES["report-next-ui-supply-demand"]!();
+  const text = withoutNames(r.text, r.names);
+  expect(hitsOf(text, SUPPLY_EXTRA)).toEqual([]);
+  expect(hitsOf(`${text} Starved of tokens.`, SUPPLY_EXTRA)).toEqual(["starved"]);
+});
 
 // ---------------------------------------------------------------------------------------------
 // Card and commander pages
@@ -404,6 +414,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   // THE DECK MAP (#1931): the section with its summary, key, two-steps list, a selected card and its pair panel opened, with a plan and with none.
   "report-next-ui-deck-map": () => deckMapUi("/report/next"),
   "report-next-ui-deck-map-empty-pin": () => deckMapUi("/report/next?plan="),
+  // SUPPLY AND DEMAND (#1939): a deck the analysis really ran on, every row's producer and consumer list opened, and the Plan table's lists of the edges only a card gives.
+  "report-next-ui-supply-demand": () => supplyUi("/report/next"),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -437,6 +449,23 @@ async function planUi(at: string, expectText?: RegExp): Promise<Rendered> {
   return withNames(r, SAMPLE.report.cards.map((c) => c.name));
 }
 
+async function supplyUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={SD_DECK} source={SD_SOURCE} input={null} />, at, "/report/next", () => {
+    const region = screen.getByRole("region", { name: "Supply and demand" });
+    // One list at a time is open, so each button is clicked and read in turn.
+    const words: string[] = [];
+    for (const b of region.querySelectorAll("button")) {
+      if (/producer|consumer/.test(b.textContent ?? "")) { fireEvent.click(b); words.push(wordsOf(region)); }
+    }
+    for (const b of screen.getByRole("region", { name: "The plan" }).querySelectorAll("table button")) { fireEvent.click(b); words.push(wordsOf(screen.getByRole("region", { name: "The plan" }))); }
+    return words;
+  });
+  expect(r.text).toMatch(/Supply and demand/);
+  const flat = r.text.replace(/\s+/g, " ");
+  expect(flat).toContain("a creature dying : 2 producers · 3 consumers");
+  expect(r.text).toMatch(/Bone Maker\s+\(/);
+  return withNames(r, SD_DECK.report.cards.map((c) => c.name));
+}
 async function groupsUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
     const region = screen.getByRole("region", { name: "The three groups" });
@@ -547,7 +576,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck"],
   "*": ["landing-ui", "home-side"],
 };
 
