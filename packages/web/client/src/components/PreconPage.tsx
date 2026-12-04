@@ -1,32 +1,22 @@
 import { PRECON_GLOSSARY } from "../lib/precon-glossary.js";
 import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestGroupView, type SuggestRowView } from "../lib/precon-suggestions.js";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { slugOf as slugOfName } from "@edh-seer/matcher/slug";
-import { analyzeDeckStatic } from "../api.static.js";
-import { buildEngineModel } from "../lib/engine-model.js";
-import { buildOrbit, countText } from "../lib/orbit-model.js";
 import { identityLabel } from "../lib/color-identity.js";
 import { year } from "../lib/precon-html.js";
-import { loadPrecon, preconDecklist, type PreconRecord } from "../lib/precons.js";
-import type { PreconPage as Page } from "../lib/precon-page.js";
-import type { AnalyzeResponse } from "../types.js";
-import { CardDrawerProvider } from "./card-drawer.js";
-import { allPartners, Constellation } from "./Constellation.js";
-import { useNarrow } from "./engine-parts.js";
-import { useIsNarrow } from "../lib/use-narrow.js";
+import { loadPrecon, type PreconRecord } from "../lib/precons.js";
+import { commanderIdOf, type PreconPage as Page } from "../lib/precon-page.js";
 import { ManaSymbols } from "./ManaSymbols.js";
-import { MapKey } from "./MapKey.js";
-
-import { Arrow } from "./icons.js";
 import { Breadcrumb } from "./Breadcrumb.js";
 import { CardLink, Unpaged } from "./CardLink.js";
 import { CardPeek } from "./CardPeek.js";
-import { PeekContext, usePeek, usePeekState } from "./peek.js";
-import type { MenuItem } from "./card-menu.js";
+import { PeekContext, usePeekState } from "./peek.js";
+import { OrbitMap } from "../next/OrbitMap.js";
+import { useMapPeek } from "../next/use-map-peek.js";
 /** `/precons/:slug` (Precon mockup, 2026-09-27): the precon's theme and scores beside its
  *  commander's map, then the list. The page
- *  is the file `build-precons` wrote; only the map is drawn live, from the list, once the page is up. */
+ *  is the file `build-precons` wrote, the map's data included: nothing is analysed in the browser. */
 export function PreconPage() {
   const { slug = "" } = useParams();
   const [rec, setRec] = useState<PreconRecord | null | undefined>(undefined);
@@ -67,16 +57,7 @@ function PreconView(props: { page: Page; siblings: PreconRecord["siblings"] }) {
 
 function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord["siblings"] }) {
   const pip = p.identity.map((c) => `{${c}}`).join("");
-  // THE ANALYSIS RUNS ONCE, FOR THE WHOLE PAGE (#983): one provider covers the map and the list.
-  const [data, setData] = useState<AnalyzeResponse | null | undefined>(undefined);
-  useEffect(() => {
-    let live = true;
-    analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), "/static")
-      .then((d) => { if (live) setData(d); }, () => { if (live) setData(null); });
-    return () => { live = false; };
-  }, [p]);
   return (
-    <CardDrawerProvider graph={data?.graph}>
     <div className="flex flex-col gap-12 py-6" data-testid="precon-page">
       {/* THE MAP TAKES THE ROW (designer review 2026-09-30, #770): capped at 30rem it was a 480x393
         *  picture in the top-right corner of a 2560 screen with ~1,500px of nothing between it and
@@ -106,9 +87,7 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
           </div>
         </div>
         <div className="min-w-0 w-full justify-self-center lg:max-w-[calc(55svh*1.2222)] min-[100rem]:max-w-[calc(55svh*1.7778)]">
-          <PreconMap data={data} commanders={p.commanders} />
-          {/* THE MAP'S OWN LINE (#1868), shown once the map is: the placeholder before it has nothing to explain. */}
-          {data?.graph ? <p className="mt-2 text-sm text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.map}</p> : null}
+          <PreconMap page={p} />
         </div>
       </section>
 
@@ -139,7 +118,6 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
         </section>
       ) : null}
     </div>
-    </CardDrawerProvider>
   );
 }
 
@@ -198,64 +176,23 @@ function Fact({ label, value, note }: { label: string; value: React.ReactNode; n
   );
 }
 
-/** THE COMMANDER'S MAP, DRAWN FROM THE LIST ONCE THE PAGE IS UP: the page itself is precomputed, the
- *  map needs the engine's links, so it runs the analysis the report runs and draws what the Glance
- *  map draws. Until then, and on failure, the space says so rather than jumping. */
-function PreconMap({ data, commanders }: { data: AnalyzeResponse | null | undefined; commanders: string[] }) {
-  if (!data?.graph) {
-    return <div className="flex aspect-[880/720] min-[100rem]:aspect-[16/9] w-full items-center justify-center rounded-(--radius) text-sm text-(--muted)">{data === null ? "" : "Drawing the commander's map"}</div>;
-  }
-  return <MapOf data={data} commanders={commanders} />;
-}
-
-function MapOf({ data, commanders }: { data: AnalyzeResponse; commanders: string[] }) {
-  const peek = usePeek();
-  const narrow = useNarrow();
-  const broad = !useIsNarrow(1599);
-  const [lit, setLit] = useState<string | null>(null);
-  // THE WALK, AS ON EVERY OTHER MAP (#1003): a second tap on a card puts it in the middle, the page
-  // stays, and Back walks the route backwards. Here a second tap did nothing and there was no menu.
-  const [path, setPath] = useState<string[]>([]);
-  // THE PICK, apart from the hover: a second tap is on the card already picked, as on the orbit.
-  const [sel, setSel] = useState<string | null>(null);
-  const model = useMemo(() => buildEngineModel(data.report, data.graph!), [data]);
-  const wanted = new Set(commanders.flatMap((c) => [c, c.split(" // ")[0]!]));
-  const id = data.graph!.nodes.find((n) => !n.face && !n.isToken && (wanted.has(n.cardName ?? n.label) || wanted.has(n.label)))?.id;
-  const centre = path.at(-1) ?? id;
-  const orbit = useMemo(() => (centre ? buildOrbit(model, centre) : null), [model, centre]);
-  if (!orbit || !id) return null;
-  const short = (c: { name: string }) => c.name.split(",")[0]!.split(" // ")[0]!;
-  const first = short(orbit.focus);
-  const read = (t: string) => { const c = model.cards.get(t); if (c && !c.isToken) peek?.push(slugOfName(c.physical)); };
-  const walk = (t: string) => { setPath((p) => [...p, t]); setSel(null); setLit(null); };
-  const prev = path.length ? model.cards.get(path.length > 1 ? path.at(-2)! : id) : undefined;
-  const menuFor = (t: string | null): MenuItem[] => {
-    const c = t === null ? undefined : model.cards.get(t);
-    if (!c || t === null) return [];
-    return [
-      ...(t !== centre ? [{ label: `Put ${short(c)} in the middle`, run: () => walk(t) }] : []),
-      ...(c.isToken ? [] : [
-        { label: "Read the card", run: () => { setSel(t); read(t); } },
-        { label: "Open its card page", href: `/cards/${slugOfName(c.physical)}` },
-      ]),
-      { label: "Copy the name", run: () => { void navigator.clipboard?.writeText(c.isToken ? c.name : c.physical).catch(() => {}); } },
-    ];
+/** THE COMMANDER'S MAP, FROM THE PAGE FILE (#1937): `OrbitMap` over the data `build-precons` wrote, the commander in the middle. A card read opens the page's own peek; a card with a page links to it
+ *  from its menu, a card the page names as text (`unpaged`) and a token do not. A page file with no map data says so: it runs no analysis. */
+function PreconMap({ page: p }: { page: Page }) {
+  const onPeek = useMapPeek();
+  const unpaged = useContext(Unpaged);
+  const orbit = p.orbit;
+  const start = orbit ? commanderIdOf(orbit, p.commanders) : undefined;
+  if (!orbit) return <p className="text-sm text-(--muted)">The map is not available for this precon.</p>;
+  const hrefOf = (id: string): string | undefined => {
+    const c = orbit.cards[id];
+    return !c || c.isToken || unpaged.has(c.name) ? undefined : `/cards/${slugOfName(c.name)}`;
   };
   return (
-    <div className="flex flex-col gap-2">
-      {prev ? (
-        <button type="button" className="btn-secondary gap-1.5 self-start" onClick={() => { setPath((p) => p.slice(0, -1)); setSel(null); }}>
-          <Arrow dir="left" /> Back to {short(prev)}
-        </button>
-      ) : null}
-      <Constellation model={model} orbit={orbit} trail={path.length ? [id, ...path.slice(0, -1)] : []} lit={sel ?? lit} still={false} narrow={narrow} broad={broad} pick={allPartners}
-        onTap={(t) => { if (t === sel && t !== centre) walk(t); else { read(t); setSel(t); } }}
-        onHover={setLit} onBlank={() => { setSel(null); setLit(null); }} menuFor={menuFor} />
-      {/* THE KEY THE REPORT'S MAP HAS (#890, #993): the same map drawn here had no key at all. */}
-      <MapKey columns rows={orbit.sectors.map((x) => ({
-        key: x.name, name: x.name, hue: x.hue,
-        count: countText(x.partners.length, x.partners.filter((p) => p.once).length, first),
-      }))} />
-    </div>
+    <>
+      <OrbitMap data={orbit} {...(start !== undefined ? { initialFocus: start } : {})} hrefOf={hrefOf} {...(onPeek ? { onPeek: (id: string | null) => { if (id === null) onPeek(null); else if (orbit.cards[id]?.isToken !== true) onPeek(slugOfName(orbit.cards[id]?.name ?? id)); } } : {})} />
+      {/* THE MAP'S OWN LINE (#1868), shown with the map. */}
+      <p className="mt-2 text-sm text-(--muted) max-w-[65ch]">{PRECON_GLOSSARY.map}</p>
+    </>
   );
 }
