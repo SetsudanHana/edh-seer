@@ -53,3 +53,11 @@ test("the section has no title attribute, every control is 44 px tall by class, 
   }
   expect(readFileSync(join(import.meta.dirname, "OrbitMap.tsx"), "utf8")).not.toMatch(/\stitle=/);
 });
+
+test("the read-share line counts the cards its three parts count: a companion is not in the hundred", () => {
+  const withComp = { ...MAP_DECK, report: { ...MAP_DECK.report, cards: [...MAP_DECK.report.cards, { ...MAP_DECK.report.cards[0]!, name: "Companion Card", isCompanion: true }] } } as unknown as typeof MAP_DECK;
+  render(<MemoryRouter initialEntries={["/report/next"]}><ReportNext data={withComp} source={source} input={null} /></MemoryRouter>);
+  const line = map().getByText(/The map covers/).textContent!;
+  const [, n, g, m, u] = /covers (\d+) cards?: (\d+) grammar-read, (\d+) model-read, (\d+) unread/.exec(line)!.map(Number);
+  expect(g! + m! + u!).toBe(n);
+});

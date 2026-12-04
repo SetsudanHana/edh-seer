@@ -47,6 +47,9 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
   const [pairOpen, setPairOpen] = useState(false);
   const [steps, setSteps] = useState(false);
   const [drawn, setDrawn] = useState<{ focus: string; narrow: boolean; ids: string[] } | null>(null);
+  // The highlight belongs to a plan: with none (a pin cleared, a new deck) it is off, and starts off when a plan comes back.
+  const hasPlan = data.totals.onPlan !== undefined;
+  useEffect(() => { if (!hasPlan) setPlanOn(false); }, [hasPlan]);
   const model = useMemo(() => (focus === undefined ? null : orbitMapModel(data, focus)), [data, focus]);
   const fv = useMemo(() => (focus === undefined ? null : focusView(data, focus)), [data, focus]);
   const sum = useMemo(() => (focus === undefined ? null : summaryOf(data, focus)), [data, focus]);
@@ -72,12 +75,11 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
     if (p.a !== focus && p.b !== focus) continue;
     for (const e of p.edges) { counts[e.read]++; lists[e.read].push(e.text); }
   }
-  const hasPlan = fv.onPlan !== undefined;
   const nameOf = (id: string) => data.cards[id]?.name ?? id;
   const middle = nameOf(focus);
   const selInfo = sel !== null ? model.partners.get(sel) : undefined;
   const farN = sum.far.role.length + sum.far.unread.length + sum.far.read.length;
-  const FAR: { label: string; ids: string[] }[] = [{ label: "Role by design", ids: sum.far.role }, { label: "Unread", ids: sum.far.unread }, { label: "Read cards", ids: sum.far.read }];
+  const FAR: { label: string; ids: string[] }[] = [{ label: "Unread", ids: sum.far.unread }, { label: "Role by design", ids: sum.far.role }, { label: "Read cards", ids: sum.far.read }];
 
   const summaryBlock = (
     <div className="flex flex-col gap-2 lg:col-start-2">
@@ -182,7 +184,7 @@ export function OrbitMap({ data, initialFocus, still: stillProp }: { data: Orbit
       <div className="lg:col-start-1 lg:row-span-3 lg:row-start-1">
         <Constellation
           model={engine} orbit={model.orbit} trail={trail} lit={sel} still={stillProp ?? reduced} narrow={narrow} onTap={tap} onHover={() => {}} onBlank={() => { setSel(null); setPairOpen(false); }}
-          pick={model.pick} look={model.look} planOn={planOn} onDrawn={(ids) => setDrawn({ focus, narrow, ids })}
+          pick={model.pick} look={model.look} planOn={hasPlan && planOn} onDrawn={(ids) => setDrawn({ focus, narrow, ids })}
           menuFor={(id) => (id !== null && id !== focus ? [{ label: `Put ${nameOf(id)} in the middle`, run: () => put(id) }] : [])}
         />
       </div>

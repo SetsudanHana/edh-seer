@@ -156,7 +156,7 @@ class Sky {
   /** Told, once the map has settled, which partners are on it (a phone's map leaves off a card no name fits beside). Absent: never asked. */
   onDrawn: ((ids: string[]) => void) | null = null;
   around = new Set<string>();
-  drawnKey = "";
+  drawnKey = "\u0000";
   /** The on-plan highlight: off-plan lines dim and on-plan lines wear a casing. Only meaningful with `look.onPlanOf`. */
   planOn = false;
   /** A tap on the map's empty space: the view clears its selection (owner, 2026-09-27). */
@@ -303,7 +303,8 @@ class Sky {
     for (const { p } of partners.filter((x) => !x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here));
     for (const { p } of partners.filter((x) => x.minor)) if (!this.place.has(p.card.id)) this.place.set(p.card.id, this.freeSpot(here, G.inner));
     const seen = new Set(visited), around = new Set(partners.map(({ p }) => p.card.id));
-    this.around = around; this.drawnKey = "";
+    // A sentinel no list of ids can produce, so a walk to a card with nothing drawn still reports the empty set.
+    this.around = around; this.drawnKey = "\u0000";
     const minor = new Set(partners.filter((x) => x.minor).map(({ p }) => p.card.id));
     let fresh = 0;
     for (const [id, pos] of this.place) {
@@ -355,6 +356,7 @@ class Sky {
     if (e.mark === null) { e.glyph?.remove(); e.glyph = null; return; }
     if (!e.glyph) e.glyph = make("g", {}, this.layers.ticks);
     e.glyph.setAttribute("data-read", e.mark);
+    e.glyph.setAttribute("data-partner", partnerId);
     e.glyph.replaceChildren();
     // Shape, not hue: a filled dot is grammar-read, a hollow ring model-read, a hollow square unread.
     const ink = { stroke: "var(--foreground)", "stroke-width": 2 };
@@ -439,7 +441,8 @@ class Sky {
       const vis = show > 0.02 && !!A && !!B && !A.hidden && !B.hidden;
       e.line.style.display = vis ? "" : "none";
       if (e.casing) e.casing.style.display = vis && this.planOn && e.onPlan === true ? "" : "none";
-      if (e.glyph) e.glyph.style.display = vis ? "" : "none";
+      // A glyph is a third of the way out from the middle card, so only a line that touches it carries one.
+      if (e.glyph) e.glyph.style.display = vis && (e.a === this.focus || e.b === this.focus) ? "" : "none";
       e.t1.style.display = vis && !this.still ? "" : "none";
       e.t2.style.display = vis && !this.still && e.both ? "" : "none";
       e.arrow.style.display = vis && this.still ? "" : "none";
@@ -451,7 +454,8 @@ class Sky {
       e.line.setAttribute("x1", ax.toFixed(1)); e.line.setAttribute("y1", ay.toFixed(1));
       e.line.setAttribute("x2", bx.toFixed(1)); e.line.setAttribute("y2", by.toFixed(1));
       e.line.setAttribute("stroke", e.hue);
-      const wide = e.width !== null ? e.width + e.bright * 1.8 : lineWidth(e.weight, e.bright);
+      // A caller's width is exactly its step: selection shows by opacity, never by thickness.
+      const wide = e.width !== null ? e.width : lineWidth(e.weight, e.bright);
       e.line.setAttribute("stroke-width", wide.toFixed(2));
       if (e.casing) {
         for (const k of ["x1", "y1", "x2", "y2"]) e.casing.setAttribute(k, e.line.getAttribute(k)!);
@@ -505,7 +509,8 @@ class Sky {
     if (!this.onDrawn) return;
     const mine = [...this.around].filter((id) => id !== this.focus).map((id) => this.nodes.get(id));
     if (mine.some((n) => !n || n.tw)) return;
-    const ids = mine.filter((n): n is Node => !!n && !n.hidden && n.o > 0.3).map((n) => n.id).sort();
+    // The named ones: a partner counts when its name is shown (a wide map drops a name without hiding the disc).
+    const ids = mine.filter((n): n is Node => !!n && !n.hidden && n.o > 0.3 && n.label.style.display !== "none").map((n) => n.id).sort();
     const key = ids.join("\u0001");
     if (key === this.drawnKey) return;
     this.drawnKey = key;

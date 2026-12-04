@@ -3,9 +3,10 @@ import { join } from "node:path";
 import { afterEach, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { focusView, type OrbitData } from "@edh-seer/matcher/orbit-data";
+import { Constellation } from "../components/Constellation.js";
 import { OrbitMap } from "./OrbitMap.js";
 import { mapFixture } from "./orbit-map-fixture.js";
-import { orbitMapModel, pickRoundRobin, WIDTH_STEPS } from "./orbit-map-model.js";
+import { engineCardsOf, orbitMapModel, pickRoundRobin, WIDTH_STEPS } from "./orbit-map-model.js";
 import { specifiersOf } from "./fence.test.js";
 
 afterEach(cleanup);
@@ -28,11 +29,23 @@ test("every drawn line has one glyph, and a model-read plus grammar-read pair is
   expect(container.querySelector('[data-read="unread"]')).not.toBeNull();
 });
 
-test("the key's three counts sum to the focus's edge count", () => {
+test("the key's three counts are the focus's edges by mark, and match a DOM count of the drawn lines when every partner is drawn", () => {
   mount(mapFixture());
-  const sum = text("key-count-grammar") + text("key-count-model") + text("key-count-unread");
-  expect(sum).toBe(text("edge-count"));
-  expect(sum).toBe(focusView(mapFixture(), "Cmdr").edges);
+  expect([text("key-count-grammar"), text("key-count-model"), text("key-count-unread")]).toEqual([32, 1, 1]);
+  expect(text("key-count-grammar") + text("key-count-model") + text("key-count-unread")).toBe(text("edge-count"));
+  expect(text("edge-count")).toBe(focusView(mapFixture(), "Cmdr").edges);
+  cleanup();
+  // 7 partners, none of them a mixed pair (a mixed pair's glyph is its least-read edge, while the key counts every edge by its own mark), under the phone's cap: every one is drawn
+  const small = mapFixture();
+  small.pairs = small.pairs.filter((p) => !/^(Mixed|P(0[5-9]|1\d))$/.test(p.b));
+  const { container } = mount(small);
+  const edgesOf = (id: string) => small.pairs.find((p) => p.a === "Cmdr" && p.b === id)!.edges.length;
+  const glyphs = [...container.querySelectorAll<SVGElement>("svg[role=group] g[data-read]")].filter((g) => g.style.display !== "none");
+  expect(glyphs).toHaveLength(text("partner-total"));
+  for (const read of ["grammar", "model", "unread"] as const) {
+    const dom = glyphs.filter((g) => g.getAttribute("data-read") === read).reduce((n, g) => n + edgesOf(g.getAttribute("data-partner")!), 0);
+    expect(dom, read).toBe(text(`key-count-${read}`));
+  }
 });
 
 test("a count opens the sentences of its edges", () => {
@@ -53,15 +66,18 @@ test("width depends on the pair's edge count only: a commander pair of 1 is not 
   expect(widths.sort()).toEqual([WIDTH_STEPS[0], WIDTH_STEPS[2]]);
 });
 
-test("the picker names the same cards under shuffled input, and named + unnamed = total", () => {
+test("the picker names the same cards under shuffled input, within the cap, from the partners, and the unnamed are the rest", () => {
   const d = mapFixture();
+  const partnerIds = new Set(focusView(d, "Cmdr").groups.flatMap((g) => g.partners.map((p) => p.id)));
   for (const cap of [10, 14]) {
     const a = orbitMapModel(d, "Cmdr")!.named(cap);
     const b = orbitMapModel(shuffled(d), "Cmdr")!.named(cap);
     expect(b.named).toEqual(a.named);
     expect(new Set(a.named).size).toBe(a.named.length);
-    expect(a.named.length + (a.total - a.named.length)).toBe(a.total);
-    expect(a.total).toBe(18);
+    expect(a.named.length).toBeLessThanOrEqual(cap);
+    expect(a.named.every((id) => partnerIds.has(id))).toBe(true);
+    expect(a.total).toBe(partnerIds.size);
+    expect(a.total - a.named.length).toBe([...partnerIds].filter((id) => !a.named.includes(id)).length);
   }
   // round-robin: the first picks are one per group before any group's second
   const groups = focusView(d, "Cmdr").groups;
@@ -124,13 +140,17 @@ const longNames = (d: OrbitData): OrbitData => ({ ...d, cards: Object.fromEntrie
 const disc = (container: HTMLElement, id: string) => container.querySelector<SVGElement>(`.constellation-node[data-id="${id}"]`)!;
 const summary = () => screen.getByTestId("summary").textContent;
 
-test("the printed named count is the number of discs drawn, on a phone and on a wide screen", () => {
+const shownLabels = (container: HTMLElement, focusName: string) =>
+  [...container.querySelectorAll<SVGElement>("text.constellation-label")].filter((l) => l.style.display !== "none" && !(l.textContent ?? "").startsWith(focusName)).length;
+
+test("the printed named count is the number of partner names shown, on a phone and on a wide screen", () => {
   for (const narrow of [true, false]) {
     phone(narrow);
     const { container, unmount } = mount(longNames(mapFixture()));
-    const drawn = [...container.querySelectorAll<SVGElement>(".constellation-node")].filter((n) => n.getAttribute("data-id") !== "Cmdr" && n.style.display !== "none").length;
-    expect(text("named-count"), narrow ? "phone" : "wide").toBe(drawn);
-    if (narrow) expect(drawn).toBeLessThan(10);
+    const named = shownLabels(container, "Cmdr");
+    expect(text("named-count"), narrow ? "phone" : "wide").toBe(named);
+    expect(named, narrow ? "phone" : "wide").toBeLessThan(narrow ? 10 : 14);
+    expect(text("partner-total") - text("named-count")).toBe(18 - named);
     unmount();
   }
   phone(false);
@@ -151,6 +171,7 @@ test("a card with no edges says so, and its group", () => {
 test("the farther cards are listed in their three groups, not as one list", () => {
   mount(mapFixture(false));
   const far = within(screen.getByRole("group", { name: "Cards more than two steps away" }));
+  expect(far.getAllByRole("group").map((g) => g.getAttribute("aria-label"))).toEqual(["Unread", "Role by design", "Read cards"]);
   for (const [heading, name] of [["Role by design", "Tax0"], ["Unread", "Unread0"], ["Read cards", "Read0"]] as const) {
     expect(within(far.getByRole("group", { name: heading })).getByText(name)).toBeTruthy();
   }
@@ -198,4 +219,53 @@ test("the pair panel says on plan only where a plan exists", () => {
     expect(pair.queryAllByText("on plan").length).toBe(withPlan ? 1 : 0);
     unmount();
   }
+});
+
+// ---- Review fixes ------------------------------------------------------------------------------------------------------------------------------------
+const mainLines = (c: HTMLElement) => [...c.querySelectorAll<SVGLineElement>("svg[role=group] line")].filter((l) => !l.hasAttribute("data-testid") && l.style.display !== "none");
+
+test("the on-plan highlight does not outlive the plan: no dimmed line and no casing once the plan is gone", () => {
+  const { container, rerender } = render(<OrbitMap data={mapFixture()} initialFocus="Cmdr" still />);
+  fireEvent.click(screen.getByRole("button", { name: /On plan:/ }));
+  expect(mainLines(container).some((l) => l.getAttribute("opacity") !== "0.800")).toBe(true);
+  rerender(<OrbitMap data={mapFixture(false)} initialFocus="Cmdr" still />);
+  expect(screen.queryByRole("button", { name: /On plan:/ })).toBeNull();
+  expect(mainLines(container).every((l) => l.getAttribute("opacity") === "0.800")).toBe(true);
+  expect([...container.querySelectorAll<SVGElement>("[data-testid=constellation-casing]")].filter((c) => c.style.display !== "none")).toHaveLength(0);
+  // and a plan coming back starts with the highlight off
+  rerender(<OrbitMap data={mapFixture()} initialFocus="Cmdr" still />);
+  expect(screen.getByRole("button", { name: /On plan:/ }).getAttribute("aria-pressed")).toBe("false");
+  expect(mainLines(container).every((l) => l.getAttribute("opacity") === "0.800")).toBe(true);
+});
+
+test("selecting a card does not change a line's width: a selected 2-edge line is no thicker than a 3-edge one", () => {
+  const { container } = mount(mapFixture());
+  fireEvent.click(disc(container, "Mixed"));
+  const widths = mainLines(container).map((l) => Number(l.getAttribute("stroke-width")));
+  expect(widths.length).toBeGreaterThan(3);
+  for (const w of widths) expect(WIDTH_STEPS as readonly number[]).toContain(w);
+});
+
+test("after a walk, only the lines that touch the new middle card carry a visible glyph", () => {
+  const { container } = mount(mapFixture());
+  expect([...container.querySelectorAll<SVGElement>("svg[role=group] g[data-read]")].filter((g) => g.style.display !== "none").length).toBeGreaterThan(5);
+  fireEvent.click(disc(container, "Mixed"));
+  fireEvent.click(disc(container, "Mixed"));
+  const shown = [...container.querySelectorAll<SVGElement>("svg[role=group] g[data-read]")].filter((g) => g.style.display !== "none");
+  // Mixed's one partner is Cmdr
+  expect(shown.map((g) => g.getAttribute("data-partner"))).toEqual(["Cmdr"]);
+});
+
+test("a walk to a card with no drawn partners still tells the caller", () => {
+  const d = mapFixture();
+  const engine = { cards: engineCardsOf(d) };
+  const seen: string[][] = [];
+  const draw = (focus: string) => {
+    const m = orbitMapModel(d, focus)!;
+    return <Constellation model={engine} orbit={m.orbit} trail={[]} lit={null} still narrow={false} onTap={() => {}} onHover={() => {}} pick={m.pick} look={m.look} onDrawn={(ids) => seen.push(ids)} />;
+  };
+  const { rerender } = render(draw("Cmdr"));
+  expect(seen.at(-1)!.length).toBeGreaterThan(0);
+  rerender(draw("Tax0"));
+  expect(seen.at(-1)).toEqual([]);
 });

@@ -13,7 +13,8 @@ export const DECK_MAP_GLOSSARY = "The card in the middle and the cards it has ed
 export function DeckMap({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
   const { plan } = usePlanPin(data.report);
   const orbit = useMemo(() => (source ? orbitDataOf(data, source, plan) : null), [data, source, plan]);
-  const n = orbit ? Object.values(orbit.cards).filter((c) => !c.isToken).length : 0;
+  // The three parts are the hundred: the companion is a node on the map but not one of them.
+  const n = orbit ? orbit.readShare.grammar.length + orbit.readShare.model.length + orbit.readShare.unread.length : 0;
   return (
     <NextSection
       id="deck-map"
