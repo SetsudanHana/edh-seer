@@ -16,7 +16,6 @@ const PAGE: Page = {
   ],
 };
 vi.mock("../lib/precons.js", async (orig) => ({ ...(await orig<typeof import("../lib/precons.js")>()), loadPrecon: async () => ({ page: PAGE, siblings: [] }) }));
-vi.mock("../api.static.js", async (orig) => ({ ...(await orig<typeof import("../api.static.js")>()), analyzeDeckStatic: async () => { throw new Error("no artifact"); } }));
 const { PreconPage } = await import("./PreconPage.js");
 afterEach(cleanup);
 
