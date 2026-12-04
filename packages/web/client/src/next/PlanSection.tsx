@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import { tagName } from "@edh-seer/engine";
 import { deckPlan, pickerTags, sortCards, SORT_KEYS, type SortKey } from "@edh-seer/matcher/deck-plan";
+import { soleEdges } from "@edh-seer/matcher/sole-edges";
 import { encodePlanPin } from "@edh-seer/matcher/on-plan";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
@@ -13,7 +14,13 @@ import { usePlanPin } from "./use-plan-pin.js";
 /** THE PLAN SECTION OF THE NEW REPORT (#1925): what the deck is about, and how each card's edges line up with it. Counts only. The
  *  pure numbers are `@edh-seer/matcher/deck-plan`; this is the page. The pin lives in the URL (`?plan=`), beside the `#deck=` hash. */
 export const PLAN_GLOSSARY = "An edge is one kind of link between two cards; on-plan edges are the ones that match the plan.";
-const SORT_LABEL: Record<SortKey, string> = { edges: "Edges", "on-plan": "On-plan edges", name: "Name", "mana-value": "Mana value" };
+/** The table's sort keys: the matcher's four, and the count of the last column. */
+type TableSort = SortKey | "only";
+const SORT_LABEL: Record<TableSort, string> = { edges: "Edges", "on-plan": "On-plan edges", name: "Name", "mana-value": "Mana value", only: "Edges only this card gives" };
+/** A count that opens its list. A tap target of at least 44 px. */
+const TAP = "min-h-11 min-w-11 text-left text-(--accent) hover:underline font-mono";
+/** A tag as a reader says it; a `~gy` suffix is the matrix's spelling of the graveyard-scaling variant. */
+const tagWords = (tag: string): string => tagName(tag.replace(/~gy$/, ""));
 const edgesOf = (n: number): string => `${n} ${n === 1 ? "edge" : "edges"}`;
 
 /** `search` with its `plan=` replaced by `pin` (`null`: removed, so the inferred plan applies), every other parameter kept. */
@@ -25,13 +32,19 @@ export function searchWithPin(search: string, pin: readonly string[] | null): st
 
 export function PlanSection({ data, source }: { data: AnalyzeResponse; source: RecordSource | null }): React.JSX.Element {
   const navigate = useNavigate();
-  const [sort, setSort] = useState<SortKey>("edges");
+  const [sort, setSort] = useState<TableSort>("edges");
+  const [openOnly, setOpenOnly] = useState<string | null>(null);
   const { report, graph } = data;
 
   const { search, pin, unknown, plan } = usePlanPin(report);
   const inferred = useMemo(() => deckPlan(report, graph, null), [report, graph]);
   const table = useMemo(() => deckPlan(report, graph, plan), [report, graph, plan]);
-  const rows = useMemo(() => sortCards(table.cards, sort), [table, sort]);
+  const only = useMemo(() => soleEdges(report), [report]);
+  const rows = useMemo(() => {
+    if (sort !== "only") return sortCards(table.cards, sort);
+    // Ties keep the edges order: a stable sort over it.
+    return sortCards(table.cards, "edges").sort((x, y) => (only.get(y.name)?.length ?? 0) - (only.get(x.name)?.length ?? 0));
+  }, [table, sort, only]);
   const picker = useMemo(() => pickerTags(report), [report]);
   const read = useMemo(
     () => (source ? deckReadOf(report, source, new Set(table.cards.map((c) => c.name))) : null),
@@ -105,14 +118,14 @@ export function PlanSection({ data, source }: { data: AnalyzeResponse; source: R
 
       <label className="flex items-center gap-2 text-sm">
         Sort by
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortKey)}>
-          {SORT_KEYS.map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
+        <select value={sort} onChange={(e) => setSort(e.target.value as TableSort)}>
+          {[...SORT_KEYS, "only" as const].map((k) => <option key={k} value={k}>{SORT_LABEL[k]}</option>)}
         </select>
       </label>
       <table className="text-sm w-full">
         <thead>
           <tr className="text-left">
-            <th>Card</th><th>Edges</th><th>On-plan edges</th><th>Partners</th><th>Mana value</th>
+            <th>Card</th><th>Edges</th><th>On-plan edges</th><th>Partners</th><th>Mana value</th><th>Edges only this card gives</th>
           </tr>
         </thead>
         <tbody>
@@ -123,6 +136,23 @@ export function PlanSection({ data, source }: { data: AnalyzeResponse; source: R
               <td className="font-mono">{c.onPlan === null ? "no plan" : c.onPlan}</td>
               <td className="font-mono">{c.partners}</td>
               <td className="font-mono">{c.manaValue}</td>
+              <td>
+                {(() => {
+                  const mine = only.get(c.name) ?? [];
+                  if (mine.length === 0) return <span className="font-mono">0</span>;
+                  const id = `plan-only-${c.name}`;
+                  return (
+                    <>
+                      <button type="button" className={TAP} aria-label={`${mine.length} ${mine.length === 1 ? "edge" : "edges"} only ${c.name} gives`} aria-expanded={openOnly === c.name} aria-controls={id} onClick={() => setOpenOnly(openOnly === c.name ? null : c.name)}>{mine.length}</button>
+                      {openOnly === c.name && (
+                        <ul id={id} className="text-sm">
+                          {mine.map((e) => <li key={`${e.partner}\u0000${e.tag}`}>{e.partner} ({tagWords(e.tag)})</li>)}
+                        </ul>
+                      )}
+                    </>
+                  );
+                })()}
+              </td>
             </tr>
           ))}
         </tbody>

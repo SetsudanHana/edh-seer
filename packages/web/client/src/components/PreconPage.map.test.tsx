@@ -67,7 +67,8 @@ test("a second tap on a partner walks there with a route, and Back returns the c
   fireEvent.click(disc(container, "Mixed")!);
   fireEvent.click(disc(container, "Mixed")!);
   const back = await screen.findByRole("button", { name: /Back to Cmdr/ });
-  expect(container.querySelector("[data-testid=constellation-route]")).not.toBeNull();
+  // The route is drawn on the map's next frame, not with the button: wait for it, as the card page's test does.
+  await waitFor(() => expect(container.querySelector("[data-testid=constellation-route]")).not.toBeNull(), { timeout: 3000 });
   fireEvent.click(back);
   await waitFor(() => expect(screen.queryByRole("button", { name: /Back to/ })).toBeNull());
   expect(screen.getByTestId("summary").textContent).toMatch(/^Cmdr/);

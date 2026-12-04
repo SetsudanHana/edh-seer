@@ -52,7 +52,9 @@ const mountAt = (at: string) => render(<MemoryRouter initialEntries={[at]}><Plan
 const where = () => screen.getByTestId("where").textContent;
 const table = () => within(screen.getByRole("table"));
 /** The table as rows of cell text, header first. */
-const cells = () => table().getAllByRole("row").map((row) => [...row.querySelectorAll("th, td")].map((c) => c.textContent));
+const cells = () => table().getAllByRole("row").map((row) => [...row.querySelectorAll("th, td")].slice(0, 5).map((c) => c.textContent));
+/** The last column: the edges only this card gives, by card. */
+const onlyColumn = () => Object.fromEntries(table().getAllByRole("row").slice(1).map((row) => { const td = row.querySelectorAll("th, td"); return [td[0]!.textContent, td[5]!]; }));
 const TOKEN = tagName("token");
 const HASH = "#deck=abc123";
 
@@ -140,10 +142,10 @@ test("each sort key reorders the table; the default is edges", () => {
   expect(names()).toEqual(["Ayara", "Altar", "Bloodghast", FELL, "Viscera Seer", "Lonely Sliver"]);
 });
 
-test("ReportNext puts the Plan section right after the read share, then the deck map, then the three groups, each with glossary and read share", () => {
+test("ReportNext puts the Plan section right after the read share, then supply and demand, then the deck map, then the three groups, each with glossary and read share", () => {
   render(<MemoryRouter initialEntries={["/report/next"]}><ReportNext data={DECK} source={SOURCE} input={null} /></MemoryRouter>);
   const regions = screen.getAllByRole("region").map((e) => e.getAttribute("aria-labelledby"));
-  expect(regions).toEqual(["read-share-heading", "plan-heading", "deck-map-heading", "groups-heading"]);
+  expect(regions).toEqual(["read-share-heading", "plan-heading", "supply-demand-heading", "deck-map-heading", "groups-heading"]);
   expect(screen.getByText(/How each card in this deck was read/)).toBeTruthy();
   expect(screen.getByText(PLAN_GLOSSARY)).toBeTruthy();
 });
@@ -153,4 +155,30 @@ test("searchWithPin replaces plan= and keeps every other parameter", () => {
   expect(searchWithPin("?plan=x", null)).toBe("");
   expect(searchWithPin("", [])).toBe("?plan=");
   expect(searchWithPin("?plan=", ["a,b"])).toBe("?plan=a%2Cb");
+});
+
+test("the table has a last column of the edges only this card gives, hand-counted, each count tapping open its partners", () => {
+  mount("/report/next");
+  expect(cells()[0]).toEqual(["Card", "Edges", "On-plan edges", "Partners", "Mana value"]);
+  expect(table().getAllByRole("row")[0]!.querySelectorAll("th")[5]!.textContent).toBe("Edges only this card gives");
+  const col = onlyColumn();
+  expect(Object.fromEntries(Object.entries(col).map(([k, v]) => [k, v.textContent]))).toEqual({
+    Ayara: "4", Altar: "2", [FELL]: "3", Bloodghast: "2", "Viscera Seer": "2", "Lonely Sliver": "0",
+  });
+  const tap = col.Ayara!.querySelector("button")!;
+  expect(tap.className).toMatch(/min-h-11/);
+  expect(tap.className).toMatch(/min-w-11/);
+  expect(col["Lonely Sliver"]!.querySelector("button")).toBeNull();
+  fireEvent.click(tap);
+  expect([...col.Ayara!.querySelectorAll("li")].map((l) => l.textContent).sort()).toEqual([
+    `Altar (${tagName("fodder:creature")})`, `Altar (${tagName("sacrifice:creature")})`, `Forest (${TOKEN})`, `${FELL} (${tagName("dies:creature")})`,
+  ].sort());
+  fireEvent.click(tap);
+  expect(col.Ayara!.querySelectorAll("li")).toHaveLength(0);
+});
+
+test("sorting by the edges only this card gives puts the most first, ties by the edges order", () => {
+  mount("/report/next");
+  fireEvent.change(screen.getByRole("combobox", { name: /Sort by/ }), { target: { value: "only" } });
+  expect(cells().slice(1).map((c) => c[0])).toEqual(["Ayara", FELL, "Bloodghast", "Altar", "Viscera Seer", "Lonely Sliver"]);
 });

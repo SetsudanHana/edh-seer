@@ -7,6 +7,7 @@ import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
 import { DeckMap } from "./DeckMap.js";
 import { PlanSection } from "./PlanSection.js";
+import { SupplyDemand } from "./SupplyDemand.js";
 import { ThreeGroups } from "./ThreeGroups.js";
 import { useMapFocus } from "./use-map-focus.js";
 
@@ -53,6 +54,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
           : <p className="text-sm text-(--muted)">{lookup ? "Counting the cards." : "The records for this analysis are not available, so the read share is not shown."}</p>}
       />
       <PlanSection data={data} source={lookup} />
+      <SupplyDemand data={data} source={lookup} />
       {/* Phone: the map, then the groups. From xl the groups sit in a column beside the map; the map keeps its own two columns inside its cell. */}
       <div data-map-columns className="flex flex-col gap-8 xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start xl:gap-x-8">
         <DeckMap data={data} source={lookup} focus={focus} />
