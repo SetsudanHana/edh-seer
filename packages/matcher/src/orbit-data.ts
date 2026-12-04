@@ -54,9 +54,12 @@ export interface OrbitInput {
 }
 
 /** `image`: the WHOLE card's picture, where only that may be shown (a hosted page's cards: an art crop would owe its artist a credit); a deck's cards carry `art` and no `image`. */
-export interface OrbitCard { name: string; typeLine: string; art?: string; image?: string; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
+export interface OrbitCard { name: string; typeLine: string; art?: string; image?: string;
+  /** A SOURCE'S OWN TIE-BREAK POSITION (a hosted page's name-index position, which encodes "degree, then name"): where both partners carry one, `focusView` orders them by it in place of degree and name. The deck adapter never sets it. */
+  rank?: number; isToken: boolean; isLand: boolean; isCommander: boolean; read: OrbitRead }
 export interface OrbitEdge { from: string; to: string; tag: string; text: string; read: OrbitRead; repeat?: OrbitRepeat; onPlan?: boolean }
-export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[] }
+/** `lead`: a PAIRING the page draws (a commander's picked partner) that is not a verified edge: it is a partner on the map, and in no edge, on-plan or card count. The deck adapter never sets it. */
+export interface OrbitPair { a: string; b: string; group: string; edges: OrbitEdge[]; lead?: true }
 export interface OrbitGroup { key: string; name: string; hue: string; helper: boolean }
 export interface OrbitData {
   cards: Record<string, OrbitCard>;
@@ -253,19 +256,23 @@ export function focusView(data: OrbitData, focusId: string): FocusView {
   for (const p of data.pairs) {
     if (p.a !== focusId && p.b !== focusId) continue;
     const id = p.a === focusId ? p.b : p.a;
-    const on = p.edges.filter((e) => e.onPlan === true).length;
-    edges += p.edges.length;
+    const counted = p.lead === true ? [] : p.edges;
+    const on = counted.filter((e) => e.onPlan === true).length;
+    edges += counted.length;
     onPlan += on;
-    if (data.cards[id]?.isToken) tokensN++; else cardsN++;
+    if (p.lead === true) { /* drawn, not counted */ } else if (data.cards[id]?.isToken) tokensN++; else cardsN++;
     const row: FocusPartner = {
-      id, edges: p.edges.length, ...(hasPlan ? { onPlan: on } : {}),
+      id, edges: counted.length, ...(hasPlan ? { onPlan: on } : {}),
       specificity: Math.min(...p.edges.map((e) => carrying.get(e.tag)!)), degree: degree.get(id) ?? 0,
     };
     (byGroup.get(p.group) ?? byGroup.set(p.group, []).get(p.group)!).push(row);
   }
   const nameOf = (id: string) => data.cards[id]?.name ?? id;
+  // A source's own rank (both partners carrying one) stands in for degree and name; a partner with none follows those that have one, so the order stays total.
+  const rankOf = (id: string) => data.cards[id]?.rank ?? Infinity;
   const order = (x: FocusPartner, y: FocusPartner) =>
-    y.edges - x.edges || x.specificity - y.specificity || y.degree - x.degree || cmp(nameOf(x.id), nameOf(y.id)) || cmp(x.id, y.id);
+    y.edges - x.edges || x.specificity - y.specificity || (rankOf(x.id) === rankOf(y.id) ? 0 : rankOf(x.id) < rankOf(y.id) ? -1 : 1)
+    || y.degree - x.degree || cmp(nameOf(x.id), nameOf(y.id)) || cmp(x.id, y.id);
   const keys = [...data.groups.map((g) => g.key), OTHER_GROUP];
   return {
     id: focusId, edges, ...(hasPlan ? { onPlan } : {}), partners: { cards: cardsN, tokens: tokensN },

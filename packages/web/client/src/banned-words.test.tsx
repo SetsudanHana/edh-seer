@@ -260,19 +260,30 @@ async function mounted(node: React.ReactElement, at = "/", route = "*", drive?: 
 const withNames = (r: Rendered, names: readonly string[]): Rendered => ({ ...r, names });
 
 const cardUi = (card: CardPageData, slug = "krenko-mob-boss", load = async () => card as CardPageData | null) =>
-  mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug").then((r) => withNames(r, nameSet(card)));
+  mounted(<CardPage load={load} />, `/cards/${slug}`, "/cards/:slug", () => { lastMapText = ""; lastRestText = ""; splitMap(); return []; }).then((r) => withNames(r, nameSet(card)));
 const commanderUi = (card: CardPageData, load = async () => card as CardPageData | null) =>
-  mounted(<CommanderPage load={load} />, "/commanders/krenko-mob-boss", "/commanders/:slug").then((r) => withNames(r, nameSet(card)));
+  mounted(<CommanderPage load={load} />, "/commanders/krenko-mob-boss", "/commanders/:slug", () => { lastMapText = ""; lastRestText = ""; splitMap(); return []; }).then((r) => withNames(r, nameSet(card)));
 /** THE MAP ON A CARD OR COMMANDER PAGE (#1935): its summary, key and a selected card with the pair's edges opened, counted with the page. */
 let lastMapText = "";
+let lastRestText = "";
+/** THE MAP'S WORDS APART FROM THE PAGE'S: the map block is taken out of the document before the rest is read, so a number the map prints (its row counts, by mark) is never allowed to excuse one the page prints. */
+const splitMap = (): void => {
+  const map = document.querySelector("[data-testid=hosted-map]");
+  lastMapText = map ? wordsOf(map as Element) : "";
+  // A copy, so the page React owns is left whole.
+  const rest = document.body.cloneNode(true) as HTMLElement;
+  rest.querySelector("[data-testid=hosted-map]")?.remove();
+  lastRestText = wordsOf(rest);
+};
 const mapDrive = (): string[] => {
   const disc = document.querySelector(".constellation-node:not([data-id='krenko-mob-boss'])");
   expect(disc, "the page drew a map with a partner on it").not.toBeNull();
   fireEvent.click(disc!);
   for (const b of screen.getAllByRole("button")) if (/How it works with/.test(b.textContent ?? "")) fireEvent.click(b);
   for (const b of screen.getAllByRole("button")) if (/ edges?$/.test(b.textContent ?? "") && b.closest("[aria-label='Key to the map']")) fireEvent.click(b);
-  lastMapText = wordsOf(document.querySelector("[data-testid=hosted-map]")!);
-  return [wordsOf(document.body)];
+  const all = wordsOf(document.body);
+  splitMap();
+  return [all];
 };
 const cardMapUi = (card: CardPageData) =>
   mounted(<CardPage load={async () => card} />, "/cards/krenko-mob-boss", "/cards/:slug", mapDrive).then((r) => withNames(r, nameSet(card)));
@@ -659,15 +670,19 @@ export function edgeClaims(text: string): string[] {
 /** The numbers a page's own data holds as edges: a matrix cell's count and a `pi` tag list's. Anything else before "edges" is a candidate count. */
 const edgeNumbers = (c: CardPageData): Set<string> => new Set([
   ...(c.cmd?.r ?? []).map((r) => String(r[2])), ...(c.rg?.g ?? []).flatMap((g) => g.rows.map((r) => String(r[2]))), ...(c.rg?.s.r ?? []).map((r) => String(r[2])), ...c.partners.flatMap((p) => (p.edges === undefined ? [] : [String(p.edges)])),
-  // THE MAP'S "N edges" (#1935) counts the rows it draws, one verified edge each, by read mark: the numbers 0 to the row count.
-  ...Array.from({ length: Math.max(c.partners.length, (c.commanderPartners ?? []).length) + 1 }, (_, i) => String(i)),
 ]);
 const CANDIDATE_COUNTS = (c: CardPageData): string[] => [
   ...Object.values(c.pool ?? {}), ...Object.values(c.rarity ?? {}), ...Object.values(c.commanderPool ?? {}), ...Object.values(c.commanderRarity ?? {}),
 ].map((n) => n.toLocaleString("en-US"));
 /** What a surface breaks: an "N edges" whose N is not one of the card's own edge counts, or is a candidate count. */
-export function edgeProblems(text: string, card: CardPageData): string[] {
-  const own = edgeNumbers(card);
+/** THE MAP'S "N edges" (#1935) counts the pairs' verified edges it draws (a row's own `edges`, else one), in all and by read mark: the numbers 0 to that sum. Allowed in the map's own text only. */
+const mapRowCounts = (c: CardPageData): string[] => {
+  const top = Math.max(c.partners.reduce((n, p) => n + (p.edges ?? 1), 0), (c.commanderPartners ?? []).length);
+  return Array.from({ length: top + 1 }, (_, i) => String(i));
+};
+const MAP_ROW_COUNTS = mapRowCounts(RICH());
+export function edgeProblems(text: string, card: CardPageData, alsoAllowed: readonly string[] = []): string[] {
+  const own = new Set([...edgeNumbers(card), ...alsoAllowed]);
   const candidates = new Set(CANDIDATE_COUNTS(card));
   return edgeClaims(text).filter((n) => !own.has(n) || candidates.has(n)).map((n) => `"${n} edges": not a matrix cell, a pi tag list or the deck graph`);
 }
@@ -677,8 +692,20 @@ test("every card surface prints 'edges' only after a number the page's own cells
     const r = await SURFACES[s]!();
     expect(edgeClaims(r.text).length, `${s} prints counts`).toBeGreaterThan(0);
     if (s.startsWith("commander")) expect(r.text, `${s} prints the role groups (#1913)`).toContain("Role Card One");
-    expect(edgeProblems(r.text, RICH()), s).toEqual([]);
+    // The page is read with the map taken out, against the page's own numbers alone; the map's own text may also say a row count, by read mark (0 to the rows it draws).
+    const rest = s.endsWith("-ui") ? lastRestText : r.text;
+    expect(edgeProblems(rest, RICH()), s).toEqual([]);
+    if (s.endsWith("-ui")) expect(edgeProblems(lastMapText, RICH(), MAP_ROW_COUNTS), `${s} map`).toEqual([]);
   }
+});
+
+test("the map's allowance is for the map alone: the same number in the page's own text is still wrong, and so is a wrong CommandersBlock count", () => {
+  const card = RICH();
+  expect(edgeProblems("0 edges", card)).toEqual([expect.stringContaining('"0 edges"')]);
+  expect(edgeProblems("0 edges", card, MAP_ROW_COUNTS)).toEqual([]);
+  // block 2 prints "N edges" for each commander from the card's own `cmd`; a count that is not in it fails, map allowance or not
+  const wrongBlock = `${(card.cmd?.r ?? []).map((r) => `${r[2]} edges`).join(" ")} 999 edges`;
+  expect(edgeProblems(wrongBlock, card)).toEqual([expect.stringContaining('"999 edges"')]);
 });
 
 test("a page that prints `pool` as '1,974 edges' fails", () => {

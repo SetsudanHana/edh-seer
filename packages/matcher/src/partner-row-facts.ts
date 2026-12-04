@@ -36,11 +36,14 @@ export function attachOnPlan(rec: Rec & { planTags?: string[] }, tagsOfCard: (na
   for (const { rows, commander } of listsOf(rec)) {
     if (!commander) continue;
     const plan = rec.planTags === undefined ? undefined : commanderPlan([rec.planTags]);
-    for (const row of rows) {
-      delete row.onPlan;
+    // THE ROWS ARE NOT OWNED: the producer pass puts ONE row object in `partners`, `commanderPartners` and `commanderPartnersBy`, so a write on it would land on the card page's list too.
+    // A commander list's row is replaced by a copy, and the shared object is never touched. (`read` is a fact of the partner card and is the same on every list, so sharing it is fine.)
+    rows.forEach((row, i) => {
       const tags = plan && tagsOfCard(row.name);
-      if (plan && tags && tags.length > 0 && tagSummary(tags, plan).onPlan > 0) { row.onPlan = true; n++; }
-    }
+      const on = !!plan && !!tags && tags.length > 0 && tagSummary(tags, plan).onPlan > 0;
+      if (on) { rows[i] = { ...row, onPlan: true }; n++; }
+      else if ("onPlan" in row) { const { onPlan: _stale, ...rest } = row; rows[i] = rest; }
+    });
   }
   return n;
 }

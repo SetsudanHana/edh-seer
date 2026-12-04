@@ -35,8 +35,11 @@ export interface OrbitMapModel {
   look: PartnerLook;
   /** The picker: round-robin across the groups, up to `cap`. */
   pick: (o: OrbitModel, cap: number) => MapPartner[];
+  /** `named` is the picks (a leading pair among them); `total` counts the verified partners only, which the pair is not. */
   named: (cap: number) => { named: string[]; total: number };
   total: number;
+  /** The partners that are a pairing, not a verified edge: drawn, never counted. */
+  lead: ReadonlySet<string>;
 }
 
 // The drawing engine reads no strength field; none is set.
@@ -94,7 +97,8 @@ export function orbitMapModel(data: OrbitData, focusId: string): OrbitMapModel |
   const orbit: OrbitModel = {
     focus: cardOf(data, focusId), sectors, direct: fv.partners.cards, directTokens: fv.partners.tokens, near: [], through: [], far: [], farLands: 0,
   };
-  const total = partners.size;
+  const lead = new Set(data.pairs.filter((p) => p.lead === true).map((p) => (p.a === focusId ? p.b : p.a)));
+  const total = partners.size - [...lead].filter((id) => partners.has(id)).length;
   const named = (cap: number) => ({ named: pickRoundRobin(fv.groups, cap), total });
   const pick = (o: OrbitModel, cap: number): MapPartner[] => {
     const byId = new Map(o.sectors.flatMap((s) => s.partners.map((p) => [p.card.id, { p, hue: s.hue }] as const)));
@@ -105,5 +109,5 @@ export function orbitMapModel(data: OrbitData, focusId: string): OrbitMapModel |
     markOf: (id) => partners.get(id)!.mark,
     onPlanOf: (id) => partners.get(id)!.onPlan,
   };
-  return { orbit, partners, look, pick, named, total };
+  return { orbit, partners, look, pick, named, total, lead };
 }

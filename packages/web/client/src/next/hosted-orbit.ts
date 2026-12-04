@@ -34,7 +34,8 @@ export interface HostedPair { slug: string; name: string; artCrop: string | null
 
 export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly PartnerRow[], opts: { pair?: HostedPair; commander: boolean; walk?: "navigate" | "in-place" }): OrbitData {
   const pageRead = readOf(page.read?.state);
-  const planned = opts.commander && page.planTags !== undefined;
+  // A commander PAIR's rows merge both halves, each half's `onPlan` judged against its own plan: with a pair there is no one plan, so no chip and no second count.
+  const planned = opts.commander && page.planTags !== undefined && !opts.pair;
   const cards: Record<string, OrbitCard> = {
     [slug]: {
       name: page.name, typeLine: page.typeLine, ...(page.artCrop ? { image: wholeCard(page.artCrop) } : {}),
@@ -45,17 +46,21 @@ export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly
   const groups: OrbitGroup[] = [];
   const edgesByPartner = new Map<string, OrbitEdge[]>();
   const tagsByPartner = new Map<string, string[]>();
-  const push = (partner: string, edge: OrbitEdge): void => {
+  /** Adds the edge unless the pair already has one for that event from that card; says whether it did. `more` are the pair's further edges, which have no sentence here. */
+  const push = (partner: string, edge: OrbitEdge, more: OrbitEdge[] = []): boolean => {
     const have = edgesByPartner.get(partner) ?? edgesByPartner.set(partner, []).get(partner)!;
-    if (have.some((e) => e.tag === edge.tag && e.from === edge.from)) return;
-    have.push(edge);
+    if (have.some((e) => e.tag === edge.tag && e.from === edge.from && e.text !== "")) return false;
+    have.push(edge, ...more);
     (tagsByPartner.get(partner) ?? tagsByPartner.set(partner, []).get(partner)!).push(edge.tag);
+    return true;
   };
+  const lead = new Set<string>();
 
   if (opts.pair && opts.pair.slug !== slug) {
     const p = opts.pair;
     cards[p.slug] = { name: p.name, typeLine: "", ...(p.artCrop ? { image: wholeCard(p.artCrop) } : {}), isToken: false, isLand: false, isCommander: false, read: "grammar" };
     groups.push({ key: PAIR_KEY, name: `Leads beside ${page.name}`, hue: PAIR_HUE, helper: false });
+    lead.add(p.slug);
     push(p.slug, { from: slug, to: p.slug, tag: PAIR_KEY, text: `${page.name} and ${p.name} lead the deck together`, read: leastRead([pageRead, "grammar"]), ...(planned ? { onPlan: false } : {}) });
   }
   let events = 0;
@@ -68,26 +73,33 @@ export function hostedOrbitData(page: CardPageData, slug: string, rows: readonly
     }
     if (!cards[row.slug]) {
       const image = row.art ? printingImageUrl(row.art) : null;
-      cards[row.slug] = { name: row.name, typeLine: "", ...(image ? { image } : {}), isToken: false, isLand: false, isCommander: false, read: row.read ?? "grammar" };
+      cards[row.slug] = { name: row.name, typeLine: "", ...(image ? { image } : {}), ...(row.pos !== undefined ? { rank: row.pos } : {}), isToken: false, isLand: false, isCommander: false, read: row.read ?? "grammar" };
     }
     const partnerRead = cards[row.slug]!.read;
-    push(row.slug, {
-      from: row.producer ? row.slug : slug, to: row.producer ? slug : row.slug, tag: row.event, text: row.reason,
-      read: leastRead([pageRead, partnerRead, row.unread ? "unread" : "grammar"]), ...(planned ? { onPlan: row.onPlan === true } : {}),
-    });
+    // A card page's row carries `edges`, the pair's verified reason count: that many edges, the first with the row's own sentence. Whether the OTHER reasons' effect halves were read is
+    // known only for the shown one, so theirs are the least-read of the two cards alone, and they carry no sentence. A commander-list row has no `edges`: one edge per row.
+    const base = { from: row.producer ? row.slug : slug, to: row.producer ? slug : row.slug, tag: row.event };
+    const extra = Array.from({ length: Math.max(0, (row.edges ?? 1) - 1) }, (): OrbitEdge => ({
+      ...base, text: "", read: leastRead([pageRead, partnerRead]), ...(planned ? { onPlan: row.onPlan === true } : {}),
+    }));
+    push(row.slug, { ...base, text: row.reason, read: leastRead([pageRead, partnerRead, row.unread ? "unread" : "grammar"]), ...(planned ? { onPlan: row.onPlan === true } : {}) }, extra);
   }
 
   const rank = new Map(groups.map((g, i) => [g.key, i] as const));
   const pairs: OrbitPair[] = [...edgesByPartner.entries()].map(([partner, edges]) => {
     const group = tagsByPartner.get(partner)!.reduce((m, t) => (rank.get(t)! < rank.get(m)! ? t : m));
     const [a, b] = slug < partner ? [slug, partner] : [partner, slug];
-    return { a, b, group, edges };
+    return { a, b, group, edges, ...(lead.has(partner) ? { lead: true as const } : {}) };
   }).sort((x, y) => (x.a + x.b < y.a + y.b ? -1 : 1));
-  const edges = pairs.reduce((n, p) => n + p.edges.length, 0);
-  const onPlan = pairs.reduce((n, p) => n + p.edges.filter((e) => e.onPlan === true).length, 0);
+  // The picked pair's line is a pairing, not a verified edge: in no total.
+  const counted = pairs.filter((p) => p.lead !== true);
+  const edges = counted.reduce((n, p) => n + p.edges.length, 0);
+  const onPlan = counted.reduce((n, p) => n + p.edges.filter((e) => e.onPlan === true).length, 0);
+  // `more` is a CARD page's: the verified pairs beyond the rows its own list shows. A commander page's lists are another ranking, and a walked-to page's rows are its own.
+  const withheld = !opts.commander && rows === page.partners && page.more ? page.more : undefined;
   return {
     cards, pairs, groups,
-    totals: { edges, ...(planned ? { onPlan } : {}), ...(page.more ? { withheld: page.more } : {}) },
+    totals: { edges, ...(planned ? { onPlan } : {}), ...(withheld !== undefined ? { withheld } : {}) },
     capabilities: { walk: opts.walk ?? (opts.commander ? "in-place" : "navigate"), plan: planned, deck: false, repeat: false },
     dropped: { reasons: 0, examples: [] },
   };

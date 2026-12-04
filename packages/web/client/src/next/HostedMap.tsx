@@ -37,13 +37,10 @@ export function HostedMap({ page, slug, rows, base, commander, pair, hrefOf, loa
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const data = useMemo<OrbitData>(() => hostedOrbitData(page, slug, list, { commander, walk, ...(pair ? { pair } : {}) }), [page, slug, rowsKey, pairKey, commander, walk]);
   const href = (id: string): string => hrefOf?.(id) ?? `${base}/${id}`;
-  const partners = new Set(list.filter((r) => r.slug !== slug).map((r) => r.slug)).size + (pair && pair.slug !== slug ? 1 : 0);
-  // A page with fewer than three partners is a list, not a picture.
-  if (partners < 3) return null;
   return (
     <div data-testid="hosted-map" className="max-w-[min(100%,calc((100svh-12rem)*1.2222))] min-w-0">
       <OrbitMap
-        data={data} initialFocus={slug} onNavigate={(id) => { void navigate(href(id)); }} hrefOf={href}
+        data={data} initialFocus={slug} minPartners={3} onNavigate={(id) => { void navigate(href(id)); }} hrefOf={href}
         leaves={(id) => href(id).startsWith(`${base}/`) && hrefOf !== undefined}
         {...(loadPage ? { loadData: async (id: string) => {
           const p = await loadPage(id);

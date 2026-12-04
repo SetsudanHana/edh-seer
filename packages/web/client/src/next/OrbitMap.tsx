@@ -38,7 +38,7 @@ function useStill(): boolean {
 }
 
 /** Uncontrolled by default (`initialFocus`); with `focus` and `onFocus` the middle card lives with the caller, so other sections can move it too (#1933). */
-export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData, leaves, countNote, onPeek, follow = false }: {
+export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocus, still: stillProp, onNavigate, hrefOf, loadData, leaves, countNote, onPeek, follow = false, minPartners }: {
   data: OrbitData; initialFocus?: string; focus?: string; onFocus?: (id: string) => void; still?: boolean;
   /** Where a card's own page is, for a map whose second tap leaves (`capabilities.walk` "navigate"): the menu offers it as a link. */
   hrefOf?: (id: string) => string;
@@ -54,7 +54,9 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   onPeek?: (id: string | null) => void;
   /** THE MAP COMES ALONG: when `data` is another page's (its own card, `initialFocus`, changed), treat it as a walk on this map: the card left stays on it with the route, and Back returns to it. */
   follow?: boolean;
-}): React.JSX.Element {
+  /** Draw nothing for a page with fewer partners than this, unless the map holds a route (a thin page is a list, not a picture; a walk keeps its map). */
+  minPartners?: number;
+}): React.JSX.Element | null {
   const narrow = useNarrow();
   // THE CARDS WALKED TO, when this map walks in place on data it loads (a hosted page): each is another page's data, the last the one on screen.
   const [stack, setStack] = useState<{ id: string; data: OrbitData }[]>([]);
@@ -66,13 +68,19 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
   const pending = useRef<string | null>(null);
   const [seen, setSeen] = useState({ data: dataIn, focus: baseFocus });
   if (seen.data !== dataIn) {
-    // Other data for the same card (a refreshed list, a changed plan) starts the walk over; another card's page is a step on the walk.
+    // Other data for the same card (a refreshed list, a changed plan) starts the walk over; another card's page is a step on the walk. A load asked of the old page is not answered.
+    pending.current = null;
     setSeen({ data: dataIn, focus: baseFocus });
     setStack([]);
-    if (follow && seen.focus !== undefined && baseFocus !== undefined && seen.focus !== baseFocus) setLeft([...left.filter((e) => e.id !== baseFocus), { id: seen.focus, data: seen.data }].slice(-6));
-    else if (!follow || seen.focus !== baseFocus) setLeft([]);
+    if (follow && seen.focus !== undefined && baseFocus !== undefined && seen.focus !== baseFocus) {
+      // Arriving at a card the route already passed through is going back TO it: the route is cut there, and the card just left is not kept.
+      const at = left.findIndex((e) => e.id === baseFocus);
+      setLeft(at >= 0 ? left.slice(0, at) : [...left, { id: seen.focus, data: seen.data }].slice(-6));
+    } else if (!follow || seen.focus !== baseFocus) setLeft([]);
     if (follow && baseFocus !== undefined) setOwn(baseFocus);
   }
+  // A load that comes back after the map is gone shows nothing.
+  useEffect(() => () => { pending.current = null; }, []);
   const away = stack.at(-1);
   const data = away?.data ?? dataIn;
   const navigate = data.capabilities.walk === "navigate";
@@ -116,6 +124,8 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     if (!loadData) { setFocus(id); return; }
     // Arriving at a card the route already passed through is going back to it.
     if (id === baseFocus) { pending.current = null; setStack([]); return; }
+    const was = left.findIndex((e) => e.id === id);
+    if (was >= 0) { pending.current = null; setStack([left[was]!]); setLeft(left.slice(0, was)); onPeek?.(id); return; }
     const at = stack.findIndex((s) => s.id === id);
     if (at >= 0) { pending.current = null; setStack(stack.slice(0, at + 1)); if (at >= 0) onPeek?.(id); return; }
     pending.current = id;
@@ -139,20 +149,25 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
     if (id === sel) { put(id); return; }
     setSel(id); setPairOpen(false); onPeek?.(id);
   };
+  if (minPartners !== undefined && fv.groups.reduce((n, g) => n + g.partners.length, 0) < minPartners && left.length === 0 && stack.length === 0) return null;
   const cap = mapCap(narrow);
   const picked = model.named(cap);
+  const leadN = (ids: readonly string[]) => ids.filter((id) => model.lead.has(id)).length;
   // The count printed is the names shown once the map has settled (a phone leaves off a card no name fits beside); until then, the ones picked.
-  const named = drawn && drawn.focus === focus && drawn.narrow === narrow ? drawn.ids.length : picked.named.length;
+  const named = drawn && drawn.focus === focus && drawn.narrow === narrow ? drawn.ids.length - leadN(drawn.ids) : picked.named.length - leadN(picked.named);
   const total = picked.total;
   const counts: Record<OrbitRead, number> = { grammar: 0, model: 0, unread: 0 };
   const lists: Record<OrbitRead, string[]> = { grammar: [], model: [], unread: [] };
   for (const p of data.pairs) {
     if (p.a !== focus && p.b !== focus) continue;
-    for (const e of p.edges) { counts[e.read]++; lists[e.read].push(e.text); }
+    // The picked pair's line is a pairing, not a verified edge. An edge with no sentence here is counted, and its list says so.
+    if (p.lead === true) continue;
+    for (const e of p.edges) { counts[e.read]++; if (e.text !== "") lists[e.read].push(e.text); }
   }
   const nameOf = (id: string) => data.cards[id]?.name ?? id;
   const middle = nameOf(focus);
   const selInfo = sel !== null ? model.partners.get(sel) : undefined;
+  const silent = selInfo ? selInfo.edges.filter((e) => e.text === "").length : 0;
   const farN = sum.far.role.length + sum.far.unread.length + sum.far.read.length;
   const FAR: { label: string; ids: string[] }[] = [{ label: "Unread", ids: sum.far.unread }, { label: "Role by design", ids: sum.far.role }, { label: "Read cards", ids: sum.far.read }];
 
@@ -212,6 +227,7 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
       {open !== null && (
         <ul id={`orbit-read-${open}`} className="flex flex-col gap-1 text-sm">
           {lists[open].length === 0 ? <li className="text-(--muted)">No edges.</li> : lists[open].map((t, i) => <li key={i}>{t}</li>)}
+          {lists[open].length > 0 && counts[open] > lists[open].length && <li className="text-(--muted)">{counts[open] - lists[open].length} more verified, with no sentence on this page.</li>}
         </ul>
       )}
       <p className="text-sm text-(--muted)">
@@ -246,13 +262,14 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
       {pairOpen && (
         <section aria-label={`Edges between ${middle} and ${nameOf(sel)}`}>
           <ul className="flex flex-col gap-2 text-sm">
-            {selInfo.edges.map((e, i) => (
+            {selInfo.edges.filter((e) => e.text !== "").map((e, i) => (
               <li key={i} className="flex items-start gap-2">
                 <span className="mt-1 shrink-0"><Glyph read={e.read} /></span>
                 <span>{e.text}{e.onPlan === true && <> <span className="text-(--muted)">on plan</span></>}</span>
               </li>
             ))}
           </ul>
+          {silent > 0 && <p className="mt-2 text-sm text-(--muted)">{silent} more verified {silent === 1 ? "edge" : "edges"} between these two cards; this page carries the sentence for one.</p>}
         </section>
       )}
     </div>
@@ -277,6 +294,8 @@ export function OrbitMap({ data: dataIn, initialFocus, focus: controlled, onFocu
               goes(id)
                 ? { label: `Open ${nameOf(id)}'s page`, ...(hrefOf ? { href: hrefOf(id) } : { run: () => put(id) }) }
                 : { label: `Put ${nameOf(id)} in the middle`, run: () => put(id) },
+              // A map that walks in place still lets a card's page be gone to, as the card menu everywhere does.
+              ...(!goes(id) && hrefOf ? [{ label: "Open its card page", href: hrefOf(id) }] : []),
               ...(onPeek ? [{ label: "Read the card", run: () => { setSel(id); setPairOpen(false); onPeek(id); } }] : []),
             ];
           }}

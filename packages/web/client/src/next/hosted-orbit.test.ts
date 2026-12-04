@@ -60,9 +60,52 @@ describe("plan and capabilities", () => {
     expect(d.threeGroup).toBeUndefined();
     expect(d.readShare).toBeUndefined();
   });
-  it("withheld is the record's more, absent when it has none", () => {
-    expect(hostedOrbitData(page({ more: 25 }), SLUG, rows(3), { commander: false }).totals.withheld).toBe(25);
-    expect(hostedOrbitData(page(), SLUG, rows(3), { commander: false }).totals.withheld).toBeUndefined();
+  it("withheld is a card page's own more, absent without one, on a commander page, and for rows that are not the page's own", () => {
+    const own = rows(3);
+    expect(hostedOrbitData(page({ more: 25 }, own), SLUG, own, { commander: false }).totals.withheld).toBe(25);
+    expect(hostedOrbitData(page({}, own), SLUG, own, { commander: false }).totals.withheld).toBeUndefined();
+    expect(hostedOrbitData(page({ more: 25, commander: true }, own), SLUG, own, { commander: true }).totals.withheld).toBeUndefined();
+    expect(hostedOrbitData(page({ more: 25 }, own), SLUG, rows(3), { commander: false }).totals.withheld).toBeUndefined();
+  });
+  it("a commander pair's page has no plan: no chip, no second count, whatever the halves said", () => {
+    const r = rows(6, () => ({ onPlan: true as const }));
+    const d = hostedOrbitData(page({ commander: true, planTags: ["token"] }, r), SLUG, r, { commander: true, pair: { slug: "tymna", name: "Tymna", artCrop: null } });
+    expect(d.totals.onPlan).toBeUndefined();
+    expect(d.capabilities.plan).toBe(false);
+    expect(d.pairs.flatMap((p) => p.edges).some((e) => e.onPlan !== undefined)).toBe(false);
+  });
+});
+
+describe("edge counts and the picked pair", () => {
+  it("a card-page row's `edges` is the pair's edge count: the first edge is the row's sentence, the rest have none and ignore the row's unread flag", () => {
+    const r = [row(1, { edges: 3, unread: true, read: "model" }), row(2)];
+    const d = hostedOrbitData(page({}, r), SLUG, r, { commander: false });
+    const edges = d.pairs.find((p) => p.b === "partner-01" || p.a === "partner-01")!.edges;
+    expect(edges).toHaveLength(3);
+    expect(edges[0]).toMatchObject({ text: r[0]!.reason, read: "unread" });
+    expect(edges.slice(1).map((e) => [e.text, e.read])).toEqual([["", "model"], ["", "model"]]);
+    expect(d.totals.edges).toBe(4);
+  });
+  it("a commander-list row has no `edges`: one edge per row", () => {
+    const r = rows(4);
+    const d = hostedOrbitData(page({ commander: true }, r), SLUG, r, { commander: true });
+    expect(d.pairs.every((p) => p.edges.length === 1)).toBe(true);
+  });
+  it("the picked pair is drawn but counted in no edge total, verified total or card count", () => {
+    const r = rows(6);
+    const d = hostedOrbitData(page({ commander: true }, r), SLUG, r, { commander: true, pair: { slug: "tymna", name: "Tymna", artCrop: null } });
+    const lead = d.pairs.find((p) => p.a === "tymna" || p.b === "tymna")!;
+    expect(lead.lead).toBe(true);
+    expect(d.totals.edges).toBe(6);
+    const fv = focusView(d, SLUG);
+    expect(fv.edges).toBe(6);
+    expect(fv.partners.cards).toBe(6);
+    expect(fv.groups[0]!.partners.map((p) => p.id)).toEqual(["tymna"]);
+  });
+  it("inside a group, equal edge counts take the name-index position, not the alphabet", () => {
+    const r = [row(0, { pos: 30 }), row(3, { pos: 10 }), row(6, { pos: 20 })];
+    const d = hostedOrbitData(page({}, r), SLUG, r, { commander: false });
+    expect(focusView(d, SLUG).groups[0]!.partners.map((p) => p.id)).toEqual(["partner-03", "partner-06", "partner-00"]);
   });
 });
 

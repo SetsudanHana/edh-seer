@@ -52,3 +52,18 @@ test("an old record (rows with neither field) parses and a rebuild clears nothin
   attachPartnerReads([old], () => undefined);
   expect(old.partners[0]).toEqual({ name: "A", slug: "a", score: 1, event: "e", reason: "r" });
 });
+
+test("one row object shared by partners, commanderPartners and commanderPartnersBy: onPlan lands on the commander lists' copies, never on the card page's row", () => {
+  // The producer rows are ONE object across the three lists (partners-core `attach`); `read` is a fact of the partner card and is the same on every list, so sharing it is fine.
+  const shared = row("model");
+  const r = { partners: [shared], commanderPartners: [shared], commanderPartnersBy: { WU: { partners: [shared], pool: {}, rarity: {} } }, planTags: ["tokens"] };
+  expect(attachOnPlan(r, (n) => cells[n])).toBe(2);
+  expect("onPlan" in r.partners[0]!).toBe(false);
+  expect("onPlan" in shared).toBe(false);
+  expect(r.commanderPartners[0]!.onPlan).toBe(true);
+  expect(r.commanderPartnersBy.WU!.partners[0]!.onPlan).toBe(true);
+  // a rebuild with the plan gone clears it from the copies
+  delete (r as { planTags?: string[] }).planTags;
+  attachOnPlan(r, (n) => cells[n]);
+  expect(r.commanderPartners[0]!.onPlan).toBeUndefined();
+});
