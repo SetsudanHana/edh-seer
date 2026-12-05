@@ -4,8 +4,9 @@ import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
-import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
-import { bottomingIndex, parseCost, payableTogether, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
+import { fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
+import type { LedgerPip, LedgerUnit } from "./goldfish.js";
+import { bottomingIndex, parseCost, ledgerPayable, pipsOfCost, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
  *  and 3.3. Every `simulate` call here is ONE call per test, 20,000 trials at most, T1-T8 (D1 1.3). */
@@ -207,33 +208,75 @@ const land = (name: string, type: string, colour: string): DeckCard => ({
   card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [colour] } as never, tags: null,
 });
 
-describe("payableTogether: one joint, exact check for everything paid in a turn", () => {
-  const GU = colorMask(["G", "U"]), GW = colorMask(["G", "W"]);
-  test("the repro: units G/U and G/W cannot pay {G}{U} and then {W}", () => {
-    const sources = [{ mana: 1, colors: GU }, { mana: 1, colors: GW }];
-    expect(payableTogether(sources, [parseCost("{G}{U}")!])).toBe(true);
-    expect(payableTogether(sources, [parseCost("{G}{U}")!, parseCost("{W}")!])).toBe(false);
-    // the same two costs in the other order, and the hold-up as generic
-    expect(payableTogether(sources, [parseCost("{W}")!, parseCost("{G}{U}")!])).toBe(false);
-    expect(payableTogether(sources, [parseCost("{G}")!], 1)).toBe(true);
-    expect(payableTogether(sources, [parseCost("{G}")!], 2)).toBe(false);
+describe("ledgerPayable: one exact, time-ordered matching of everything a turn pays", () => {
+  const GU = colorMask(["G", "U"]), GW = colorMask(["G", "W"]), G = colorMask(["G"]), C = colorMask(["C"]);
+  const at = (colors: number, born = 0, n = 1): LedgerUnit[] => Array.from({ length: n }, () => ({ colors, born }));
+  const pay = (cost: string, step: number): LedgerPip[] => pipsOfCost(parseCost(cost)!, step);
+  test("the repro: units G/U and G/W cannot pay {G}{U} and then {W}, in either order", () => {
+    const u = [...at(GU), ...at(GW)];
+    expect(ledgerPayable(u, pay("{G}{U}", 1))).toBe(true);
+    expect(ledgerPayable(u, [...pay("{G}{U}", 1), ...pay("{W}", 2)])).toBe(false);
+    expect(ledgerPayable(u, [...pay("{W}", 1), ...pay("{G}{U}", 2)])).toBe(false);
+    // the hold-up is generic pips at the end of time
+    const hold = (n: number): LedgerPip[] => Array.from({ length: n }, () => ({ mask: "any" as const, step: Infinity }));
+    expect(ledgerPayable(u, [...pay("{G}", 1), ...hold(1)])).toBe(true);
+    expect(ledgerPayable(u, [...pay("{G}", 1), ...hold(2)])).toBe(false);
   });
-  test("exact against brute force on 600 random small instances (hybrid pips and colourless included)", () => {
-    let seed = 12345;
+  test("a source never pays for its own cost: Sol Ring ({1}) then {G} on one Forest is refused, though each is payable alone and together by the sum", () => {
+    const forest = at(G), ring = at(C, 1, 2);
+    expect(ledgerPayable([...forest, ...ring], pay("{1}", 1))).toBe(true);
+    expect(ledgerPayable([...forest, ...ring], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(false);
+    // the same two costs with a second Forest, or with the Ring already out, are fine
+    expect(ledgerPayable([...forest, ...at(G), ...ring], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(true);
+    expect(ledgerPayable([...forest, ...at(C, 0, 2)], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(true);
+  });
+  test("a fetched land is born when the spell that fetched it is paid: it cannot pay for that spell, and pays for the next", () => {
+    const forest = at(G), fetched = at(G, 1);
+    expect(ledgerPayable([...forest, ...fetched], pay("{G}{G}", 1))).toBe(false);
+    expect(ledgerPayable([...forest, ...fetched], [...pay("{G}", 1), ...pay("{G}", 2)])).toBe(true);
+  });
+  test("a tap replacement's bonus needs its source tapped AFTER it entered: sources that paid for the card give none", () => {
+    // Two colourless lands (src 0, 1) and a Monument cast at step 1, whose bonus is one {C} per tapped land, tied to each.
+    const lands: LedgerUnit[] = [{ colors: C, born: 0, src: 0 }, { colors: C, born: 0, src: 1 }];
+    const bonus: LedgerUnit[] = [{ colors: C, born: 1, tied: { src: 0, step: 1 } }, { colors: C, born: 1, tied: { src: 1, step: 1 } }];
+    const units = [...lands, ...bonus];
+    // the Monument costs {1}: it taps land 0; then land 1 is tapped after it entered, so its bonus is there: later {C}{C} is payable, {C}{C}{C} is not
+    expect(ledgerPayable(units, [...pay("{1}", 1), ...pay("{C}{C}", 2)])).toBe(true);
+    expect(ledgerPayable(units, [...pay("{1}", 1), ...pay("{C}{C}{C}", 2)])).toBe(false);
+    // the Monument costs {2}: both lands tapped to pay for it, so neither bonus ever comes
+    expect(ledgerPayable(units, [...pay("{2}", 1), ...pay("{C}", 2)])).toBe(false);
+  });
+  test("exact against brute force on 1,500 random instances: multi-mana sources, hybrid pips, steps, hold-up and tied bonus units", () => {
+    let seed = 987654;
     const next = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
-    const MASKS = [colorMask(["W"]), colorMask(["U"]), colorMask(["G"]), colorMask(["C"]), colorMask(["W", "U"]), colorMask(["U", "G"]), colorMask(["G", "W"]), colorMask(["W", "U", "G"])];
-    for (let i = 0; i < 600; i++) {
-      const units = Array.from({ length: 1 + next(6) }, () => MASKS[next(MASKS.length)]!);
-      const pips = Array.from({ length: next(5) }, () => MASKS[next(MASKS.length)]!);
-      const generic = next(3);
-      const brute = (p: number, used: number): boolean => {
-        if (p === pips.length) return units.length - pips.length >= generic;
-        for (let u = 0; u < units.length; u++) if ((used & (1 << u)) === 0 && (units[u]! & pips[p]!) !== 0 && brute(p + 1, used | (1 << u))) return true;
+    const MASKS = [colorMask(["W"]), colorMask(["U"]), colorMask(["G"]), colorMask(["C"]), colorMask(["W", "U"]), colorMask(["U", "G"]), colorMask(["W", "U", "G"])];
+    for (let i = 0; i < 1500; i++) {
+      // sources: 1-4, each making 1-2 mana born at a step 0-2; maybe a bonus unit tied to one of them
+      const units: LedgerUnit[] = [];
+      const nsrc = 1 + next(4);
+      for (let s = 0; s < nsrc; s++) { const c = MASKS[next(MASKS.length)]!, b = next(3), m = 1 + next(2); for (let k = 0; k < m; k++) units.push({ colors: c, born: b, src: s }); }
+      const nb = next(3) === 0 ? 1 + next(2) : 0;
+      for (let k = 0; k < nb; k++) units.push({ colors: MASKS[next(MASKS.length)]!, born: 1 + next(2), ...{ tied: { src: next(nsrc), step: 1 + next(2) } } });
+      units.forEach((u) => { if (u.tied) u.born = u.tied.step; });
+      const pips: LedgerPip[] = Array.from({ length: next(6) }, () => ({ mask: next(3) === 0 ? "any" as const : MASKS[next(MASKS.length)]!, step: 1 + next(4) }));
+      if (next(4) === 0) pips.push({ mask: "any", step: Infinity });
+      const tiedIdx = units.map((u, k) => (u.tied ? k : -1)).filter((k) => k >= 0);
+      // brute: every assignment of pips to distinct units, then the tied-unit rule checked on the whole assignment
+      const brute = (p: number, used: number[]): boolean => {
+        if (p === pips.length) return tiedIdx.every((t) => {
+          if (!used.includes(t)) return true;
+          const { src, step } = units[t]!.tied!;
+          return used.every((u, q) => u < 0 || units[u]!.src !== src || pips[q]!.step > step);
+        });
+        for (let k = 0; k < units.length; k++) {
+          if (used.includes(k)) continue;
+          const u = units[k]!, pp = pips[p]!;
+          if (u.born < pp.step && (pp.mask === "any" || (u.colors & pp.mask) !== 0) && brute(p + 1, [...used, k])) return true;
+        }
         return false;
       };
-      const split = next(pips.length + 1);
-      const costs = [{ total: split, pips: pips.slice(0, split) }, { total: pips.length - split + generic, pips: pips.slice(split) }];
-      expect(payableTogether(units.map((colors) => ({ mana: 1, colors })), costs), `${JSON.stringify({ units, pips, generic })}`).toBe(brute(0, 0));
+      // `used` is indexed by pip: used[q] is the unit pip q took
+      expect(ledgerPayable(units, pips), JSON.stringify({ units, pips })).toBe(brute(0, []));
     }
   });
 });
@@ -322,5 +365,49 @@ describe("discard comes after the end-step draw (CR 513, then 514.1)", () => {
     const sizes: number[] = [];
     sim(deck, { trials: 1, turns: 3, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
     expect(sizes).toEqual([7, 9, 11]);
+  });
+});
+
+describe("the ledger under the options (owner ruling 2026-12-05)", () => {
+  const spell = (name: string, mv: number, cost: string): DeckCard => card(name, "Sorcery", mv, cost);
+  test("Sol Ring cannot pay for {G} and for itself off one Forest: turn 1 casts the Ring and NOT the {G} spell, turn 2 casts it", () => {
+    const sol = withTap({ card: { name: "Sol Ring", typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}" } as never, tags: null }, ["C"], 2);
+    const deck = [land("Forest", "Forest", "G"), sol, spell("Plain G", 1, "{G}"), spell("Filler 20", 20, "{20}")];
+    const r = sim(deck, { trials: 10, turns: 3, seed: 1, mulligan: false, ...NEW });
+    expect(r.plainCast![0]).toEqual([10]);
+    expect(r.plainCast![1]).toEqual([0, 10]);
+    // the Ring was cast on turn 1: turn 2 has Forest plus the Ring's two
+    expect(r.manaAt[1]).toEqual(Array(10).fill(3));
+  });
+  test("a rock that cannot be paid in colour is not cast, so it does not poison the turn: Island + Rock {G} + Plain {U} casts the Plain", () => {
+    const rock = withTap({ card: { name: "Rock G", typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{G}" } as never, tags: null }, ["C"], 1);
+    const deck = [land("Island", "Island", "U"), rock, spell("Plain U", 1, "{U}")];
+    const last = new Map<number, string[]>();
+    const r = sim(deck, { trials: 10, turns: 2, seed: 1, mulligan: false, ...NEW, observe: (v) => { if (v.turn === 1) last.set(v.trial, v.hand.map((c) => c.name)); } });
+    expect(r.plainCast![0]).toEqual([0, 10]);
+    expect([...last.values()].every((h) => h.includes("Rock G"))).toBe(true);
+  });
+  test("an untapped fetched land pays for what comes after the fetch, never for the fetch: {G} fetch then {G} is cast; a fetch that costs two of one land is not", () => {
+    const fetch = (cost: string, mv: number): DeckCard => ({ ...card("Fetch", "Sorcery", mv, cost, { tags: fetchTags({ reach: ["G"], tapped: false } as never) }), card: { name: "Fetch", typeLine: "Sorcery", oracleText: "Search your library for a basic land card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: mv, manaCost: cost } as never });
+    const ok = sim([land("Forest", "Forest", "G"), fetch("{G}", 1), spell("Plain G", 1, "{G}"), land("Forest Two", "Forest", "G")], { trials: 10, turns: 1, seed: 1, mulligan: false, ...NEW });
+    expect(ok.plainCast![0]).toEqual([0, 10]);
+  });
+});
+
+describe("protection is held whatever its type", () => {
+  const PROT: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "keyword-grant", subject: { control: "you", token: null, type: "creature", scope: "target" } }, grants: ["hexproof"], repeats: "once" }] } as never;
+  test("a protection equipment is never cast, and an Aura is not either", () => {
+    const equip = (i: number): DeckCard => card(`Greaves ${i}`, "Artifact — Equipment", 1, "{1}", { tags: PROT }, "Equipped creature has hexproof.");
+    const deck = [...forests(37), ...many(10, equip), ...many(52, vanilla)];
+    const names = answerNames(deck);
+    expect(names.protection.size).toBe(10);
+    const last = new Map<number, number>();
+    sim(deck, { trials: 600, turns: 8, seed: 3, mulligan: false, ...NEW, observe: (v) => { last.set(v.trial, v.hand.filter((c) => c.name.startsWith("Greaves")).length); } });
+    expect([...last.values()].filter((n) => n > 0).length).toBeGreaterThan(200);
+    // the same cards with no protection tags are cast
+    const plain = [...forests(37), ...many(10, (i) => card(`Greaves ${i}`, "Artifact — Equipment", 1, "{1}")), ...many(52, vanilla)];
+    const seen = new Map<number, number>();
+    sim(plain, { trials: 600, turns: 8, seed: 3, mulligan: false, ...NEW, observe: (v) => { seen.set(v.trial, v.hand.filter((c) => c.name.startsWith("Greaves")).length); } });
+    expect([...seen.values()].filter((n) => n > 0).length).toBeLessThan(200);
   });
 });
