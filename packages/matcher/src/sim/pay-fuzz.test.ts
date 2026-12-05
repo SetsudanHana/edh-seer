@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { turnPayable, type PayBonus, type PaySource, type PayStep } from "./pay-ledger.js";
-import { referencePayable, type Mana, type RefPermanent, type RefSource, type RefStep, type RefTurn } from "./pay-reference.js";
+import { referenceBestPlain, referencePayable, type Mana, type RefCost, type RefHandCard, type RefPermanent, type RefSource, type RefStep, type RefTurn } from "./pay-reference.js";
+import { choosePlain, orderedPayable } from "./plain-choice.js";
 import { colorMask } from "../goldfish.js";
 
 // THE LEDGER AGAINST THE REFERENCE MODEL (`pay-reference.ts`): random small boards, random sequences of payments, the same question asked of both. The reference follows the rules step by step with an exhaustive search and shares
@@ -156,4 +157,81 @@ describe("the review's cases", () => {
     expect([ok, no]).toEqual([true, false]);
     expect(performance.now() - t0).toBeLessThan(500);
   });
+});
+
+// THE VALUE-MAX CHOICE AGAINST ITS BRUTE FORCE (owner 2026-12-05). A random small hand on a random small board: the simulation's choice (`choosePlain`, with the ledger as its payability and `orderedPayable`'s orders) and the reference's
+// (`referenceBestPlain`: every subset, every order, the reference model, its own comparison) must be the same set.
+describe("the plain choice agrees with the brute-force best set", () => {
+  const pickFrom = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+  const hand = (r: () => number): { board: RefPermanent[]; holdUp: number; cards: RefHandCard[] } => {
+    const board: RefPermanent[] = [];
+    for (let k = 0, n = 2 + Math.floor(r() * 4); k < n; k++) {
+      const x = r();
+      const cols: Mana[] = [pickFrom(r, MANAS)];
+      if (r() < 0.25) cols.push(pickFrom(r, MANAS));
+      const source: RefSource = { colours: [...new Set(cols)], amount: r() < 0.8 ? 1 : 2 };
+      if (x < 0.15) source.amountGate = { gate: { kind: "creature", need: 1 + Math.floor(r() * 2) }, amount: source.amount + 1 };
+      board.push({ kinds: [x < 0.3 ? "creature" : "land"], source });
+    }
+    const cards: RefHandCard[] = [];
+    const nSpells = 1 + Math.floor(r() * 3);
+    for (let i = 0; i < nSpells; i++) {
+      const pips = Array.from({ length: Math.floor(r() * 3) }, () => [pickFrom(r, MANAS)]);
+      const generic = pips.length === 0 ? 1 + Math.floor(r() * 3) : Math.floor(r() * 3);
+      const cost: RefCost = { generic, pips };
+      const creates: RefPermanent[] | undefined = r() < 0.25 ? [r() < 0.5 ? { kinds: ["creature"] } : { kinds: ["creature"], source: { colours: [pickFrom(r, MANAS)], amount: 1 } }] : undefined;
+      cards.push({ i: cards.length, mv: generic + pips.length, cost, ...(creates ? { creates } : {}) });
+    }
+    for (let k = 0, n = Math.floor(r() * 3); k < n; k++) {
+      const pips = r() < 0.7 ? [[pickFrom(r, MANAS)]] : [];
+      const generic = pips.length === 0 ? 1 : 0;
+      const mv = generic + pips.length;
+      const adds = Array.from({ length: mv + 1 + Math.floor(r() * 2) }, () => pickFrom(r, MANAS));
+      cards.push({ i: cards.length, mv, cost: { generic, pips }, ritual: adds });
+    }
+    // The indices are a shuffle of the hand: the tie-break reads them.
+    const perm = cards.map((_, i) => i).sort(() => r() - 0.5);
+    return { board, holdUp: r() < 0.7 ? 0 : 1, cards: cards.map((c, k) => ({ ...c, i: perm[k]! })) };
+  };
+  /** The simulation's side: the ledger's answer to "is this set payable in some order", through the same `orderedPayable` the goldfish calls. */
+  const simChoice = (h: { board: RefPermanent[]; holdUp: number; cards: RefHandCard[] }): { rituals: number[]; spells: number[]; total: number } => {
+    const byIdx = new Map(h.cards.map((c) => [c.i, c] as const));
+    const stepOf = (c: RefHandCard): RefStep => ({ cost: c.cost, ...(c.ritual ? { creates: c.ritual.map((m): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [m], amount: 1, triggered: true } })) } : c.creates ? { creates: c.creates } : {}) });
+    const payable = (rituals: readonly number[], spells: readonly number[]): boolean => {
+      const items = [...rituals.map((i) => ({ i, ritual: true, helps: false })), ...spells.map((i) => ({ i, ritual: false, helps: byIdx.get(i)!.creates !== undefined }))];
+      const ledgerOf = (order: readonly { i: number }[]): boolean => { const l = toLedger({ board: h.board, steps: order.map((x) => stepOf(byIdx.get(x.i)!)), holdUp: h.holdUp }); return turnPayable(l.steps, l.hold); };
+      // The relaxation as the simulation builds it: every step paid against the board after every cast, every ritual's mana born at once (here: the reference's own translation of a turn whose steps all come after the creations).
+      const relaxed = (set: readonly { i: number }[]): boolean => {
+        const creations = set.flatMap((x) => { const c = byIdx.get(x.i)!; return c.ritual ? c.ritual.map((m): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [m], amount: 1, triggered: true } })) : c.creates ?? []; });
+        const l = toLedger({ board: [...h.board, ...creations], steps: set.map((x) => ({ cost: byIdx.get(x.i)!.cost })), holdUp: h.holdUp });
+        return turnPayable(l.steps, l.hold);
+      };
+      return orderedPayable(items, ledgerOf, relaxed) !== null;
+    };
+    const spells = h.cards.filter((c) => c.ritual === undefined).map((c) => ({ i: c.i, mv: c.mv, helps: c.creates !== undefined }));
+    const rituals = h.cards.filter((c) => c.ritual !== undefined && c.ritual.length > c.mv).map((c) => ({ i: c.i, gain: c.ritual!.length - c.mv }));
+    // The most mana the turn can ever make: every source at its best, a gate counted as met, every card's creations counted, the hold-up off.
+    const all = [...h.board, ...h.cards.flatMap((c) => c.creates ?? [])];
+    const mana = all.reduce((n, p) => n + (p.source && p.source.sick !== true ? Math.max(p.source.amount, p.source.amountGate?.amount ?? 0) : 0), 0) - h.holdUp;
+    return choosePlain(spells, rituals, mana, payable);
+  };
+  const N = 500;
+  for (let part = 0; part < 4; part++) {
+    test(`random hands, part ${part + 1} of 4 (${N} hands)`, () => {
+      const r = rng(0xc0ffee + part * 104729);
+      const bad: string[] = [];
+      let ritualWins = 0, nonEmpty = 0;
+      for (let n = 0; n < N; n++) {
+        const h = hand(r);
+        const want = referenceBestPlain(h.board, h.holdUp, h.cards);
+        const got = simChoice(h);
+        if (want.total > 0) nonEmpty++;
+        if (want.rituals.length > 0) ritualWins++;
+        if (JSON.stringify(want) !== JSON.stringify(got)) bad.push(JSON.stringify({ want, got, h }));
+      }
+      expect(bad.slice(0, 2)).toEqual([]);
+      expect(nonEmpty).toBeGreaterThan(N * 0.3);
+      expect(ritualWins).toBeGreaterThan(0);
+    }, 300_000);
+  }
 });

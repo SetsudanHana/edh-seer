@@ -481,3 +481,41 @@ describe("a ritual's leftover mana is lost at the end of the plain step (CR 106.
     expect(Math.min(...on.killTurns.one)).toBe(2);
   });
 });
+
+// ---- the plain step maximises the mana value cast (owner ruling 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell") -----------------
+
+describe("the plain step casts the set that maximises the total mana value of the non-ritual spells", () => {
+  const ritualOf = (cost: string, colour: string, adds: number): DeckCard => ({ ...withLines(card("Rite", "Instant", 1, cost, {}, `Add ${`{${colour}}`.repeat(adds)}.`), [ritualLine([colour], adds)]), card: { name: "Rite", typeLine: "Instant", oracleText: `Add ${`{${colour}}`.repeat(adds)}.`, keywords: [], colors: [], manaValue: Number(/\d+/.exec(cost)?.[0] ?? (cost.match(/\{/g) ?? []).length), manaCost: cost } as never });
+  const rite = (colour: string, adds: number): DeckCard => ritualOf(`{${colour}}`, colour, adds);
+  const mountains = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => land(`Mountain ${i}`, "Mountain", "R"));
+  /** Every (trial, turn) the game reached with the lands on the board then, the names in hand when the turn's plays begin, and the names in hand when the next turn's begin. The deck is the opening hand (smaller than seven),
+   *  and the goldfish plays one land a turn, so a conflict between spells exists only on a turn where several become castable at once: the tests filter to those turns. */
+  const events = (deck: DeckCard[], turns: number, trials = 40): { lands: number; hand: string[]; next: string[] }[] => {
+    const seen = new Map<string, { lands: number; hand: string[] }>();
+    sim(deck, { trials, turns, seed: 1, mulligan: false, ...NEW, observe: (v) => { seen.set(`${v.trial}.${v.turn}`, { lands: v.landsOnBoard, hand: v.hand.map((c) => c.name) }); } });
+    const out: { lands: number; hand: string[]; next: string[] }[] = [];
+    for (const [k, e] of seen) { const [t, turn] = k.split(".").map(Number); const n = seen.get(`${t}.${turn! + 1}`); if (n) out.push({ ...e, next: n.hand }); }
+    return out;
+  };
+  test("1 Swamp, Dark Ritual {B} -> {B}{B}{B}, a {B} spell: the spell is cast WITHOUT the ritual, which stays in hand (this passes on the cheapest-first order too: it is the guard)", () => {
+    const ev = events([land("Swamp", "Swamp", "B"), rite("B", 3), card("Bolt", "Sorcery", 1, "{B}")], 2, 4).filter((e) => e.lands === 1 && e.hand.includes("Bolt"));
+    expect(ev.length).toBeGreaterThan(0);
+    for (const e of ev) { expect(e.next).toContain("Rite"); expect(e.next).not.toContain("Bolt"); }
+  });
+  test("2 lands, {R} -> {G}{G}{G}, spells {R}{R} (MV 2) and {G}{G}{G}{R} (MV 4): the ritual and the 4-drop are cast (total 4), not the 2-drop (total 2)", () => {
+    // By hand: two Mountains make RR. Cheapest first: the 2-drop takes both Mountains (total 2); then the 4-drop is unpayable (no land left for the ritual). Both spells need 6 mana of the 4 there are.
+    // The ritual takes one Mountain's {R} and makes GGG; with the other Mountain's {R} that pays {G}{G}{G}{R} exactly: total 4. The maximum is 4.
+    const deck = [...mountains(2), ritualOf("{R}", "G", 3), card("Two", "Sorcery", 2, "{R}{R}"), card("Four", "Sorcery", 4, "{G}{G}{G}{R}")];
+    const ev = events(deck, 3, 6).filter((e) => e.lands === 2 && e.hand.includes("Two") && e.hand.includes("Four") && e.hand.includes("Rite"));
+    expect(ev.length).toBeGreaterThan(0);
+    for (const e of ev) { expect(e.next).not.toContain("Rite"); expect(e.next).not.toContain("Four"); expect(e.next).toContain("Two"); }
+  });
+  test("a tie between a 3-MV spell alone and a 3-MV spell only the ritual makes payable: no ritual is spent, though the ritual-needing spell comes first in hand order", () => {
+    // Three Mountains. {3} is payable from them alone (total 3, no ritual). {G}{G}{G} is payable only by the ritual {R}{R}{R} -> {G}{G}{G}{G}, which takes all three lands (total 3, one ritual); it is then the only spell cast.
+    // The ritual is cast first in hand order, and the lexicographically smaller index set; the FEWEST RITUALS is the first tie-break, so the {3} is cast and the ritual stays.
+    const deck = [ritualOf("{R}{R}{R}", "G", 4), card("Triple", "Sorcery", 3, "{G}{G}{G}"), ...mountains(3), card("Three", "Sorcery", 3, "{3}")];
+    const ev = events(deck, 4).filter((e) => e.lands === 3 && e.hand.includes("Three") && e.hand.includes("Triple") && e.hand.includes("Rite"));
+    expect(ev.length).toBeGreaterThan(0);
+    for (const e of ev) { expect(e.next).toContain("Rite"); expect(e.next).toContain("Triple"); expect(e.next).not.toContain("Three"); }
+  });
+});

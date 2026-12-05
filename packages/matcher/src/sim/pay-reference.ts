@@ -160,3 +160,51 @@ export function referencePayable(turn: RefTurn): boolean {
   };
   return go(0, 0);
 }
+
+/** A card of a hand for the value-max question: its mana value (what a spell is worth; X at 1), its payment, what it puts on the board once paid, and, for a ritual, the colours of the mana it adds. */
+export interface RefHandCard { i: number; mv: number; cost: RefCost; creates?: readonly RefPermanent[]; ritual?: readonly Mana[] }
+
+/** THE BEST SET BY BRUTE FORCE (owner 2026-12-05: "maximize value and tempo"): every subset of the hand's spells and of its net-positive rituals (adds more than its mana value), in EVERY order of casting, asked of `referencePayable`;
+ *  the best is the highest total mana value of the spells, then the fewest rituals, then the smallest ascending index list (compared element by element, a prefix the smaller). It shares no code with `plain-choice.ts`'s search
+ *  or its comparison. The empty set is the answer when nothing is payable (it always is a set; whether the hold-up alone can be met is not asked of it, as in the simulation). */
+export function referenceBestPlain(board: readonly RefPermanent[], holdUp: number, hand: readonly RefHandCard[]): { rituals: number[]; spells: number[]; total: number } {
+  const eligible = hand.filter((c) => c.ritual === undefined || c.ritual.length > c.mv);
+  let best: { rituals: number[]; spells: number[]; total: number } = { rituals: [], spells: [], total: 0 };
+  const lessList = (a: number[], b: number[]): boolean => {
+    for (let k = 0; k < Math.min(a.length, b.length); k++) if (a[k] !== b[k]) return a[k]! < b[k]!;
+    return a.length < b.length;
+  };
+  const stepOf = (c: RefHandCard): RefStep => ({
+    cost: c.cost,
+    ...(c.ritual !== undefined ? { creates: c.ritual.map((m): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [m], amount: 1, triggered: true } })) } : c.creates !== undefined ? { creates: c.creates } : {}),
+  });
+  /** Is there an order of `set` the reference pays? */
+  const someOrder = (set: readonly RefHandCard[]): boolean => {
+    const used = new Array<boolean>(set.length).fill(false);
+    const seq: RefHandCard[] = [];
+    const rec = (): boolean => {
+      if (seq.length === set.length) return referencePayable({ board, steps: seq.map(stepOf), holdUp });
+      for (let k = 0; k < set.length; k++) {
+        if (used[k]) continue;
+        used[k] = true; seq.push(set[k]!);
+        const ok = rec();
+        seq.pop(); used[k] = false;
+        if (ok) return true;
+      }
+      return false;
+    };
+    return rec();
+  };
+  for (let mask = 1; mask < 1 << eligible.length; mask++) {
+    const set = eligible.filter((_, k) => (mask & (1 << k)) !== 0);
+    const rituals = set.filter((c) => c.ritual !== undefined).map((c) => c.i).sort((a, b) => a - b);
+    const spells = set.filter((c) => c.ritual === undefined).map((c) => c.i).sort((a, b) => a - b);
+    const total = set.filter((c) => c.ritual === undefined).reduce((n, c) => n + c.mv, 0);
+    const all = [...rituals, ...spells].sort((a, b) => a - b);
+    const bestAll = [...best.rituals, ...best.spells].sort((a, b) => a - b);
+    const better = total > best.total || (total === best.total && (rituals.length < best.rituals.length || (rituals.length === best.rituals.length && lessList(all, bestAll))));
+    if (!better || total === 0) continue;
+    if (someOrder(set)) best = { rituals, spells, total };
+  }
+  return best;
+}
