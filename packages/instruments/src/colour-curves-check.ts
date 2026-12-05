@@ -5,7 +5,9 @@
  *  `fixedBy`, S(worst.turn) at most `worst.available`), the shape falsifiers (S non-decreasing and at most `supplied`; P in order of turn and k; no-mulligan at most mulligan),
  *  and the module's own compute time. Every disagreement prints with deck, colour, turn and both numbers. The module is never bent to match.
  *
- *  Usage: npx tsx packages/instruments/src/colour-curves-check.ts [--only <deck id substring>] [--json <path>] */
+ *  `--gold-off` also times the call the browser makes on mount (`{ gold: false }`, #1954), and checks that it differs from the full call in `gold` and `goldPending` only.
+ *
+ *  Usage: npx tsx packages/instruments/src/colour-curves-check.ts [--only <deck id substring>] [--json <path>] [--gold-off] */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
@@ -20,7 +22,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks, type DeckInput } from "./frozen-snapshot-decks.js";
 import { compareGold, compareToFrozen, fixerGoldViolations, median, shapeViolations, type FrozenColour, type FrozenGold, type FrozenResult, type GoldParityInput, type GoldResult, type GoldSourceDiff, type Violation } from "./colour-curves-core.js";
 
-const { values } = parseArgs({ options: { only: { type: "string" }, json: { type: "string" } }, strict: true });
+const { values } = parseArgs({ options: { only: { type: "string" }, json: { type: "string" }, "gold-off": { type: "boolean" } }, strict: true });
 const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
 const { createTagsLookup } = await import("@edh-seer/tagger");
 const { loadTokenTags } = await import("@edh-seer/matcher");
@@ -66,7 +68,7 @@ function goldParity(deckCards: DeckCard[], commanders: readonly string[], curves
   };
 }
 
-interface Row { id: string; frozen: FrozenResult; gold: GoldResult; fixerCount: number; computed: number; notComputed: string[]; shape: string[]; violations: Violation[]; lowAboveHigh: number; ms: number; frozenColours: number }
+interface Row { id: string; frozen: FrozenResult; gold: GoldResult; fixerCount: number; computed: number; notComputed: string[]; shape: string[]; violations: Violation[]; lowAboveHigh: number; ms: number; frozenColours: number; msOff?: number; offDiffers?: boolean }
 const rows: Row[] = [];
 for (const deck of decks) {
   const data = await analyzeDecklist(deck.decklist, deck.commanders, live);
@@ -77,13 +79,22 @@ for (const deck of decks) {
   const t0 = performance.now();
   const curves = colourCurves(deckCards, resolved.commanderResolved);
   const ms = performance.now() - t0;
+  let msOff: number | undefined, offDiffers: boolean | undefined;
+  if (values["gold-off"]) {
+    const t1 = performance.now();
+    const off = colourCurves(deckCards, resolved.commanderResolved, { gold: false });
+    msOff = performance.now() - t1;
+    const { gold: _g, goldPending: _p, ...rest } = off;
+    const { gold: _g2, ...full } = curves;
+    offDiffers = JSON.stringify(rest) !== JSON.stringify(full) || off.goldPending !== curves.gold.length;
+  }
   const frozen = (data.report.deckMath?.colors ?? []) as FrozenColour[];
   const shape = shapeViolations(curves);
   const goldRow = compareGold(goldParity(deckCards, resolved.commanderResolved, curves, (data.report.deckMath as { gold?: FrozenGold } | undefined)?.gold));
   rows.push({
     id: deck.id, frozen: compareToFrozen(curves, frozen), gold: goldRow, fixerCount: curves.fixers.length, computed: curves.gold.length,
     notComputed: curves.goldNotComputed.map((n) => n.reason), shape: fixerGoldViolations(curves).map((v) => `${v.check}: ${v.detail}`),
-    violations: shape.violations, lowAboveHigh: shape.lowAboveHigh, ms, frozenColours: frozen.length });
+    violations: shape.violations, lowAboveHigh: shape.lowAboveHigh, ms, frozenColours: frozen.length, msOff, offDiffers });
   if (rows.length % 40 === 0) console.error(`${rows.length}/${decks.length} decks`);
 }
 await store.close();
@@ -104,7 +115,7 @@ const violations = sum((r) => r.violations.length), lifted = sum((r) => r.frozen
 const goldDisagree = sum((r) => r.gold.disagreements.length), goldLifted = sum((r) => (r.gold.lifted ? 1 : 0)), goldRan = sum((r) => (r.gold.ran ? 1 : 0)), goldGates = sum((r) => (r.gold.ignoresGates ? 1 : 0)), goldBoth = sum((r) => (r.gold.ignoresGates && r.gold.lifted ? 1 : 0)), shapeBad = sum((r) => r.shape.length);
 const reasons = new Map<string, number>();
 for (const r of rows) for (const n of r.notComputed) reasons.set(n, (reasons.get(n) ?? 0) + 1);
-const bad = goldDisagree + shapeBad + count("supplied") + count("worst-unfixed") + count("worst-fixed") + violations;
+const bad = rows.filter((r) => r.offDiffers).length + goldDisagree + shapeBad + count("supplied") + count("worst-unfixed") + count("worst-fixed") + violations;
 console.log(
   `colour-curves: ${rows.length} decks, ${sum((r) => r.frozenColours)} frozen colour rows; ` +
   `ran: supplied ${sum((r) => r.frozen.ran.supplied)}, worst unfixed ${sum((r) => r.frozen.ran.unfixed)}, worst fixed ${sum((r) => r.frozen.ran.fixed)}, lifted ${sum((r) => r.frozen.ran.lifted)}; ` +
@@ -116,5 +127,9 @@ console.log(
   `frozen gold rows compared ${goldRan} of ${rows.length} decks (old block recomputed equal): ignores gates ${goldGates}, lifted ${goldLifted}, both ${goldBoth}, neither ${goldRan - goldGates - goldLifted + goldBoth}, disagreements ${goldDisagree}; fixer and gold shape violations ${shapeBad}; ` +
   `compute time median ${median(rows.map((r) => r.ms)).toFixed(1)} ms, p90 ${pct(rows.map((r) => r.ms), 0.9).toFixed(1)} ms, max ${Math.max(...rows.map((r) => r.ms)).toFixed(1)} ms per deck; slowest: ${[...rows].sort((a, b) => b.ms - a.ms).slice(0, 3).map((r) => `${r.id} ${r.ms.toFixed(0)} ms`).join(", ")}`,
 );
+if (values["gold-off"]) {
+  const off = rows.map((r) => r.msOff!);
+  console.log(`gold off (#1954): ${rows.length} decks, compute time median ${median(off).toFixed(1)} ms, p90 ${pct(off, 0.9).toFixed(1)} ms, max ${Math.max(...off).toFixed(1)} ms per deck; slowest: ${[...rows].sort((a, b) => b.msOff! - a.msOff!).slice(0, 3).map((r) => `${r.id} ${r.msOff!.toFixed(0)} ms`).join(", ")}; decks where gold off differs from gold on beyond gold and goldPending: ${rows.filter((r) => r.offDiffers).length}`);
+}
 if (values.json) writeFileSync(values.json, JSON.stringify(rows, null, 1));
 process.exit(bad > 0 ? 1 : 0);

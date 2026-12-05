@@ -9,6 +9,7 @@ import { rememberLookup } from "../lib/analysis-lookup.js";
 import { NEEDS_DECK, ReportNext } from "./ReportNext.js";
 import { BF_HIGH, BF_SOURCE } from "./bracket-facts-fixture.js";
 import { SD_DECK, SD_SOURCE } from "./supply-demand-fixture.js";
+import { CS_DECK, CS_SOURCE } from "./colour-sources-fixture.js";
 
 afterEach(cleanup);
 
@@ -116,4 +117,21 @@ test("the bracket facts section sits after combos (itself after similar in this 
   expect(similar.compareDocumentPosition(combos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(combos.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(facts.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the colour sources section sits after bracket facts and before the map grid", async () => {
+  mount(<ReportNext data={CS_DECK} source={CS_SOURCE} input={null} />);
+  const colour = await screen.findByRole("region", { name: "Colour sources by turn" });
+  await waitFor(() => expect(colour.querySelector("[data-colour]")).toBeTruthy());
+  const facts = screen.getByRole("region", { name: "Bracket facts" });
+  const grid = document.querySelector("[data-map-columns]")!;
+  expect(facts.compareDocumentPosition(colour) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(colour.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the new route emits no finding of any kind, colour included", async () => {
+  mount(<ReportNext data={CS_DECK} source={CS_SOURCE} input={null} />);
+  await screen.findByRole("region", { name: "Colour sources by turn" });
+  expect(document.querySelectorAll("[data-finding], [data-kind='colour']")).toHaveLength(0);
+  expect(document.body.innerHTML).not.toMatch(/data-finding|kind="colour"/);
 });

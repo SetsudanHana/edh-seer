@@ -60,6 +60,14 @@ export interface ColourCurves {
   /** The gold groups that are NOT computed, each with its reason and cards: never dropped. */
   goldNotComputed: GoldNotComputed[];
   goldAssumption: string;
+  /** Present ONLY when the call skipped gold (`{ gold: false }`): how many groups the same call with gold on would put in `gold`. `gold` is then empty; `goldNotComputed` is still listed, for it needs no probability. */
+  goldPending?: number;
+}
+
+/** What a call computes. */
+export interface ColourCurvesOptions {
+  /** Default true. False skips the gold joints (`goldProbabilities`), which are nearly all of the time on a three-colour deck (a median 18.6 ms a deck, up to 1.36 s, #1954); every other field is unchanged. */
+  gold?: boolean;
 }
 
 /** The three tiers of a fixer's reach, named as `fixerCredit` splits them. */
@@ -130,7 +138,8 @@ export function goldProbabilities(online: readonly ReadonlySet<DeckCard>[], pips
 
 export const DEMAND_ASSUMPTION = "due turn = mana value; X counted as 1";
 
-export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly string[] = []): ColourCurves {
+export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly string[] = [], options: ColourCurvesOptions = {}): ColourCurves {
+  const withGold = options.gold !== false;
   const { library, basicTypes, sourcesByColor, anySources, availability } = colourClock(deck, commanderNames);
   const size = library.length;
   // PER SOURCE (owner 2026-12-05): the first turn a source is online by the clock's own test for it, scanned to `upTo`. Read once per source and colour.
@@ -240,11 +249,13 @@ export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly
   const order = (a: { turn: number; names: string[] }, b: { turn: number; names: string[] }) => a.turn - b.turn || (a.names[0]! < b.names[0]! ? -1 : a.names[0]! > b.names[0]! ? 1 : 0);
   const gold: GoldGroup[] = [];
   const goldNotComputed: GoldNotComputed[] = [];
+  let goldPending = 0;
   for (const g of [...groups.values()].map((x) => ({ ...x, names: [...x.names].sort() })).sort(order)) {
     const reason = g.colours.length === 4 ? "four-colour cost" : g.colours.length === 5 ? "five-colour cost"
       : g.colours.length === 3 && g.turn > 6 ? "three-colour cost due after turn 6" : size < 7 ? "library under 7 cards" : null;
     const common = { colours: g.colours, pips: g.pips, turn: g.turn, cards: g.names.length, names: g.names };
     if (reason) { goldNotComputed.push({ ...common, reason }); continue; }
+    if (!withGold) { goldPending++; continue; }
     const online = g.colours.map((c) => new Set(sourcesByColor.get(c)!.filter((dc) => firstOnline(dc, c, g.turn) <= g.turn)));
     gold.push({ ...common, ...goldProbabilities(online, g.pips, g.turn, size) });
   }
@@ -252,5 +263,6 @@ export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly
     turns: TURNS, library: size, colours, demandAssumption: DEMAND_ASSUMPTION,
     unreadSources: unreadSourceNames(library), sourceNames: [...sourceNames].sort(),
     anyManaOnline, fixers, conditional, gold, goldNotComputed, goldAssumption: GOLD_ASSUMPTION,
+    ...(withGold ? {} : { goldPending }),
   };
 }
