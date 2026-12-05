@@ -14,6 +14,61 @@ export interface FrozenResult {
   skipped: { missingColour: number; beyondTurn15: number };
 }
 
+/** What the check reads of the frozen `deckMath.gold` row (the worst gold group the old report shows). */
+export interface FrozenGold { colours: readonly string[]; pips: readonly number[]; turn: number; pJoint: number; pEach: number }
+export interface GoldDisagreement { check: "missing-group" | "pJoint" | "pEach"; key: string; curves?: number; frozen: number }
+/** A frozen gold row whose numbers differ only because a colour's S(t) at the due turn sits above the clock's own count there (a source online on an earlier turn, owner 2026-12-05). */
+export interface GoldLifted { key: string; colours: string[]; curvesPJoint: number; frozenPJoint: number; curvesPEach: number; frozenPEach: number }
+export interface GoldResult { ran: boolean; disagreements: GoldDisagreement[]; lifted: GoldLifted[] }
+
+const EPS = 1e-9;
+/** The frozen gold consistency: the same group (colours, pips, due turn) here has the same `pJoint` and `pEach` within 1e-9, or is `lifted` when a colour's S(due turn) exceeds the clock's own count. */
+export function compareGold(curves: ColourCurves, frozen: FrozenGold | undefined): GoldResult {
+  const r: GoldResult = { ran: false, disagreements: [], lifted: [] };
+  if (!frozen) return r;
+  r.ran = true;
+  const key = `${frozen.colours.map((c, i) => c + frozen.pips[i]).join("")}:${frozen.turn}`;
+  const g = curves.gold.find((x) => `${x.colours.map((c, i) => c + x.pips[i]).join("")}:${x.turn}` === key);
+  if (!g) { r.disagreements.push({ check: "missing-group", key, frozen: frozen.pJoint }); return r; }
+  if (Math.abs(g.pJoint - frozen.pJoint) <= EPS && Math.abs(g.pEach - frozen.pEach) <= EPS) return r;
+  const lifted = g.colours.some((c) => {
+    const col = curves.colours.find((x) => x.colour === c);
+    const s = col?.online[g.turn - 1], raw = col?.rawOnline[g.turn - 1];
+    return s !== undefined && raw !== undefined && s > raw;
+  });
+  if (lifted) { r.lifted.push({ key, colours: g.colours, curvesPJoint: g.pJoint, frozenPJoint: frozen.pJoint, curvesPEach: g.pEach, frozenPEach: frozen.pEach }); return r; }
+  if (Math.abs(g.pJoint - frozen.pJoint) > EPS) r.disagreements.push({ check: "pJoint", key, curves: g.pJoint, frozen: frozen.pJoint });
+  if (Math.abs(g.pEach - frozen.pEach) > EPS) r.disagreements.push({ check: "pEach", key, curves: g.pEach, frozen: frozen.pEach });
+  return r;
+}
+
+/** The shape falsifiers of the fixer and gold facts: P(seen) 0 before the fixer is out and non-decreasing; the conditional series at least S(t) and at most the any-mana cap;
+ *  the conditional series at most the cap. */
+export function fixerGoldViolations(curves: ColourCurves): { check: string; detail: string }[] {
+  const v: { check: string; detail: string }[] = [];
+  for (const f of curves.fixers) {
+    f.pSeen.forEach((p, i) => {
+      if (f.outTurn === null || i + 1 < f.outTurn) { if (p !== 0) v.push({ check: "pSeen-before-out", detail: `${f.name} turn ${i + 1}: ${p}` }); }
+      if (i > 0 && p < f.pSeen[i - 1]! - EPS) v.push({ check: "pSeen-decreasing", detail: `${f.name} turn ${i + 1}` });
+    });
+  }
+  for (const c of curves.conditional) {
+    const s = curves.colours.find((x) => x.colour === c.colour)!.online;
+    c.online.forEach((n, i) => {
+      if (n < s[i]!) v.push({ check: "conditional-below-S", detail: `${c.colour} turn ${i + 1}: ${n} < ${s[i]}` });
+      if (n > Math.max(s[i]!, curves.anyManaOnline[i]!)) v.push({ check: "conditional-above-cap", detail: `${c.colour} turn ${i + 1}: ${n}` });
+    });
+  }
+  return v;
+}
+
+/** Gold groups whose P(all together) is above P(each colour alone): a COUNT, not a violation. The keep band {2,3,4} reads a hand's land count; applied to one colour's sources it
+ *  mulligans hands holding five or more of them, which the joint class table (every colour's sources together) does not, so the free-mulligan joint can sit above the single-colour
+ *  figure when a colour has few sources (the same mechanism as the no-mulligan end above the mulligan end). The unit tests hold the order on small fixtures. */
+export function jointAboveEach(curves: ColourCurves): string[] {
+  return curves.gold.filter((g) => g.pJoint > g.pEach + EPS).map((g) => `${g.colours.join("")}:${g.turn} ${g.pJoint} > ${g.pEach}`);
+}
+
 export function median(xs: readonly number[]): number {
   if (xs.length === 0) return 0;
   const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
@@ -46,7 +101,6 @@ export function compareToFrozen(curves: ColourCurves, frozen: readonly FrozenCol
   return r;
 }
 
-const EPS = 1e-9;
 /** The shape falsifiers on one deck: S non-decreasing and at most `supplied`; P non-decreasing in turn and non-increasing in k.
  *  `lowAboveHigh` is a COUNT, not a violation: the no-mulligan end above the mulligan end is not an invariant (the keep band {2,3,4} read against one colour's sources
  *  mulligans hands holding five or more of them, so it happens from about S >= 57 of 99). */
