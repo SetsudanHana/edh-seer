@@ -957,6 +957,13 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
   return want as SubjectFilter;
 }
 
+/** WHICH OF THE SLOT-LEVEL ABILITIES THAT MOVE A CARD TO THE HAND A DECK CARD CARRIES, read by `simulate`'s own slot logic (spec D1 3.1 F2): a draw (never a land), a tutor (never a land, never an accelerant, which a land tutor is), and whether it is an accelerant. `gateDeck` is the deck the gates are judged against, as in `simulate`. */
+export function handMovers(dc: DeckCard, gateDeck: readonly DeckCard[], gates?: GateWeigher): { draw: boolean; tutor: boolean; accelerant: boolean } {
+  if (countsAsLand(dc.card)) return { draw: false, tutor: false, accelerant: false };
+  const accelerant = !!classifyAccelerant(dc, gateDeck, true, true);
+  return { draw: drawOf(dc, gates) !== null, tutor: !accelerant && tutorFilter(dc) !== null, accelerant };
+}
+
 export interface SimulateOptions {
   /** Play each game on to this turn for its COMBAT only (`killTurns`), past `turns`, where nothing
    *  else is priced. Absent: no per-game combat. */
@@ -1013,6 +1020,11 @@ export interface SimulateOptions {
   xAsOne?: boolean;
   /** At cleanup the hand is cut to seven in the mulligan's bottoming order (`bottomingIndex`): a land when the hand holds five or more, else the costliest nonland. The commander is in the command zone and is never counted. Turns pooling off. */
   discardToSeven?: boolean;
+  /** CARDS AVAILABLE PER TURN (rebuild unit 4.3, #1968; spec D1 3.1). COUNTING ONLY: no random number is drawn and nothing in the game changes, so with the option absent the result has neither field and every other output is byte for byte what it was.
+   *  `"histogram"` fills `SimulateResult.cardsAvailable`; `"perGame"` fills it and `cardsAvailableGames` too. */
+  cardsAvailable?: "histogram" | "perGame";
+  /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
+  stripDraws?: boolean;
 }
 
 /** WHAT THE MANA-BASE FIT READS OF ONE TURN OF ONE GAME. `hand` is the live array (cards the fit casts are its own business; the goldfish never casts a plain spell). */
@@ -1108,6 +1120,12 @@ export interface SimulateResult {
   /** PRESENT ONLY WITH `castPlainSpells`. Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
+  /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
+   *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
+   *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */
+  cardsAvailable?: number[][];
+  /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. `[turn - 1][trial]`: the same quantity per game, for a paired comparison. */
+  cardsAvailableGames?: number[][];
 }
 
 export type SeenKind = "land" | "cheap" | "dear";
@@ -1222,7 +1240,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       ...(ritual.length > 0 ? { ritual } : {}),
       ...(oppRitual > 0 ? { ritualPerOppCard: oppRitual } : {}),
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
-      ...(!isLand && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
+      ...(!isLand && opts.stripDraws !== true && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
     };
   });
   // WHAT EACH TUTOR MAY FIND, asked once per deck: the card's printed characteristics against the
@@ -1230,7 +1248,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   // found, because nothing says what it is.
   const hierarchy = buildHierarchy(deck.map((dc) => dc.card.typeLine ?? ""));
   deck.forEach((dc, i) => {
-    const want = slots[i]!.isLand || slots[i]!.accelerant ? null : tutorFilter(dc);
+    const want = opts.stripDraws === true || slots[i]!.isLand || slots[i]!.accelerant ? null : tutorFilter(dc);
     if (!want) return;
     slots[i]!.tutor = new Set(slots.filter((s, j) => j !== i && deck[j]!.tags !== null
       && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy)));
@@ -1326,6 +1344,9 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
   // Per priced turn, the histogram of plain spells cast by then (`SimulateResult.plainCast`): holes are zeros, filled in at the end.
   const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  // Per priced turn, the histogram of cards available by its end (`SimulateResult.cardsAvailable`), and per game with "perGame".
+  const availRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const availGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const fights = opts.combatTo !== undefined && opts.forceName === undefined;
   const playTo = fights ? Math.max(turns, opts.combatTo!) : turns;
   const killTurns: { one: number[]; table: number[] } = { one: [], table: [] };
@@ -1415,6 +1436,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // Counted per COPY, not per name: forty Mountains share a name.
     const seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     for (const c of hand) seenNow[kindOf(c)]++;
+    // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
+    let avail = hand.length;
     // A COMMANDER THAT MAKES MANA STARTS IN HAND, because the command zone is not the library: it is
     // available every game with no draw, which makes it the most reliable accelerant a deck has, and
     // rule 3 was never able to cast it (roadmap O1). 6 of the 71 decks have one and every one was
@@ -1432,7 +1455,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
     const engines: { slot: DeckSlot; turn: number }[] = [];
-    const take = (c: DeckSlot): void => { hand.push(c); drawn.add(c.name); seenNow[kindOf(c)]++; };
+    const take = (c: DeckSlot): void => { hand.push(c); drawn.add(c.name); seenNow[kindOf(c)]++; avail++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -2024,6 +2047,19 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       }
       // PAST THE PRICED TURNS ONLY THE COMBAT RUNS.
       if (turn > turns) continue;
+      if (opts.cardsAvailable !== undefined) {
+        // THE END STEP OF THIS TURN, not yet paid under `discardToSeven` (top of the next turn): peeked, never drawn, so the game is untouched.
+        let pending = 0;
+        if (discardSeven) {
+          let carry = drawCarry;
+          for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
+          pending = Math.min(Math.floor(carry + 1e-9), library.length);
+        }
+        const v = avail + pending;
+        const row = availRows[turn - 1]!;
+        row[v] = (row[v] ?? 0) + 1;
+        if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
+      }
       manaAt[turn - 1].push(made);
       // ONE TURN'S BURST: the board's mana plus the rituals in hand, cheapest first, each cast only if
       // it can be paid for and nets mana. The first turn it covers a commander is that trial's start.
@@ -2152,6 +2188,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const seenShare = Object.fromEntries(kinds.map((k) => [k, seenSum[k].map((n) => copies[k] > 0 ? n / trials / copies[k] : 0)])) as Record<SeenKind, number[]>;
   return {
     trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns,
+    ...(opts.cardsAvailable !== undefined ? { cardsAvailable: availRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
+    ...(opts.cardsAvailable === "perGame" ? { cardsAvailableGames: availGames } : {}),
     ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
   };
 }

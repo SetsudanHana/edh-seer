@@ -5,7 +5,7 @@
  *  Its import graph is held free of the banned transcendental calls by `transcendental.test.ts`
  *  (spec D1 §6). It calls `simulate` WITHOUT `combatTo`: the frozen report's own calls (`manaModel`) are
  *  untouched and still live in goldfish.ts. */
-import { simulate, type SimulateResult } from "../goldfish.js";
+import { simulate, type SimulateOptions, type SimulateResult } from "../goldfish.js";
 import type { DeckCard } from "../types.js";
 
 /** The resolved corpus name of a deck node: a face node is named by its physical card. */
@@ -55,7 +55,24 @@ export function fnv1a32Utf8(text: string): number {
 export const seedOfText = fnv1a32Utf8;
 
 /** `answers` and `protection`: the names of the deck's cards that carry an answer kind, and of its protection spells (`sim/held-answers.ts`). They are an input, not read here, because the module that reads it is outside this entry's import graph (`transcendental.test.ts`). */
-export interface SimEntryOptions { trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string> }
+export interface SimEntryOptions {
+  trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string>;
+  /** `"perGame"` also returns `cardsAvailableGames` (spec D1 3.1 F2's paired SE). Default: the histogram only. */
+  cardsAvailable?: "histogram" | "perGame";
+  /** Falsifier F1's hook (`SimulateOptions.stripDraws`): off in every product call. */
+  stripDraws?: boolean;
+}
+
+/** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "stripDraws">): SimulateOptions {
+  return {
+    // plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
+    castPlainSpells: true, answers: o.answers, protection: o.protection, xAsOne: true, discardToSeven: true,
+    // CARDS AVAILABLE PER TURN (unit 4.3): counting only, no effect on any other output.
+    cardsAvailable: o.cardsAvailable ?? "histogram",
+    ...(o.stripDraws ? { stripDraws: true } : {}),
+  };
+}
 
 /** A `SimulateResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
 export type SimJson = { [K in keyof SimulateResult]: SimulateResult[K] extends Map<infer K2, infer V> ? [K2, V][] : SimulateResult[K] };
@@ -74,8 +91,7 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
   const result = simulate(c.library, {
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
-    // THE NO-OPPONENTS PRESET (unit 4.2): plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
-    castPlainSpells: true, answers: opts.answers, protection: opts.protection, xAsOne: true, discardToSeven: true,
+    ...noOpponentsOptions(opts),
   });
   return { seed, text: c.text, result: toJson(result) };
 }
