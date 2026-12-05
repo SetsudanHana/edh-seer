@@ -4,9 +4,9 @@ import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
+import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
-import type { LedgerPip, LedgerUnit } from "./goldfish.js";
-import { bottomingIndex, parseCost, ledgerPayable, pipsOfCost, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
+import { activationCost, bottomingIndex, drawOf, investCost, parseCost, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
  *  and 3.3. Every `simulate` call here is ONE call per test, 20,000 trials at most, T1-T8 (D1 1.3). */
@@ -208,79 +208,6 @@ const land = (name: string, type: string, colour: string): DeckCard => ({
   card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [colour] } as never, tags: null,
 });
 
-describe("ledgerPayable: one exact, time-ordered matching of everything a turn pays", () => {
-  const GU = colorMask(["G", "U"]), GW = colorMask(["G", "W"]), G = colorMask(["G"]), C = colorMask(["C"]);
-  const at = (colors: number, born = 0, n = 1): LedgerUnit[] => Array.from({ length: n }, () => ({ colors, born }));
-  const pay = (cost: string, step: number): LedgerPip[] => pipsOfCost(parseCost(cost)!, step);
-  test("the repro: units G/U and G/W cannot pay {G}{U} and then {W}, in either order", () => {
-    const u = [...at(GU), ...at(GW)];
-    expect(ledgerPayable(u, pay("{G}{U}", 1))).toBe(true);
-    expect(ledgerPayable(u, [...pay("{G}{U}", 1), ...pay("{W}", 2)])).toBe(false);
-    expect(ledgerPayable(u, [...pay("{W}", 1), ...pay("{G}{U}", 2)])).toBe(false);
-    // the hold-up is generic pips at the end of time
-    const hold = (n: number): LedgerPip[] => Array.from({ length: n }, () => ({ mask: "any" as const, step: Infinity }));
-    expect(ledgerPayable(u, [...pay("{G}", 1), ...hold(1)])).toBe(true);
-    expect(ledgerPayable(u, [...pay("{G}", 1), ...hold(2)])).toBe(false);
-  });
-  test("a source never pays for its own cost: Sol Ring ({1}) then {G} on one Forest is refused, though each is payable alone and together by the sum", () => {
-    const forest = at(G), ring = at(C, 1, 2);
-    expect(ledgerPayable([...forest, ...ring], pay("{1}", 1))).toBe(true);
-    expect(ledgerPayable([...forest, ...ring], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(false);
-    // the same two costs with a second Forest, or with the Ring already out, are fine
-    expect(ledgerPayable([...forest, ...at(G), ...ring], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(true);
-    expect(ledgerPayable([...forest, ...at(C, 0, 2)], [...pay("{1}", 1), ...pay("{G}", 2)])).toBe(true);
-  });
-  test("a fetched land is born when the spell that fetched it is paid: it cannot pay for that spell, and pays for the next", () => {
-    const forest = at(G), fetched = at(G, 1);
-    expect(ledgerPayable([...forest, ...fetched], pay("{G}{G}", 1))).toBe(false);
-    expect(ledgerPayable([...forest, ...fetched], [...pay("{G}", 1), ...pay("{G}", 2)])).toBe(true);
-  });
-  test("a tap replacement's bonus needs its source tapped AFTER it entered: sources that paid for the card give none", () => {
-    // Two colourless lands (src 0, 1) and a Monument cast at step 1, whose bonus is one {C} per tapped land, tied to each.
-    const lands: LedgerUnit[] = [{ colors: C, born: 0, src: 0 }, { colors: C, born: 0, src: 1 }];
-    const bonus: LedgerUnit[] = [{ colors: C, born: 1, tied: { src: 0, step: 1 } }, { colors: C, born: 1, tied: { src: 1, step: 1 } }];
-    const units = [...lands, ...bonus];
-    // the Monument costs {1}: it taps land 0; then land 1 is tapped after it entered, so its bonus is there: later {C}{C} is payable, {C}{C}{C} is not
-    expect(ledgerPayable(units, [...pay("{1}", 1), ...pay("{C}{C}", 2)])).toBe(true);
-    expect(ledgerPayable(units, [...pay("{1}", 1), ...pay("{C}{C}{C}", 2)])).toBe(false);
-    // the Monument costs {2}: both lands tapped to pay for it, so neither bonus ever comes
-    expect(ledgerPayable(units, [...pay("{2}", 1), ...pay("{C}", 2)])).toBe(false);
-  });
-  test("exact against brute force on 1,500 random instances: multi-mana sources, hybrid pips, steps, hold-up and tied bonus units", () => {
-    let seed = 987654;
-    const next = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
-    const MASKS = [colorMask(["W"]), colorMask(["U"]), colorMask(["G"]), colorMask(["C"]), colorMask(["W", "U"]), colorMask(["U", "G"]), colorMask(["W", "U", "G"])];
-    for (let i = 0; i < 1500; i++) {
-      // sources: 1-4, each making 1-2 mana born at a step 0-2; maybe a bonus unit tied to one of them
-      const units: LedgerUnit[] = [];
-      const nsrc = 1 + next(4);
-      for (let s = 0; s < nsrc; s++) { const c = MASKS[next(MASKS.length)]!, b = next(3), m = 1 + next(2); for (let k = 0; k < m; k++) units.push({ colors: c, born: b, src: s }); }
-      const nb = next(3) === 0 ? 1 + next(2) : 0;
-      for (let k = 0; k < nb; k++) units.push({ colors: MASKS[next(MASKS.length)]!, born: 1 + next(2), ...{ tied: { src: next(nsrc), step: 1 + next(2) } } });
-      units.forEach((u) => { if (u.tied) u.born = u.tied.step; });
-      const pips: LedgerPip[] = Array.from({ length: next(6) }, () => ({ mask: next(3) === 0 ? "any" as const : MASKS[next(MASKS.length)]!, step: 1 + next(4) }));
-      if (next(4) === 0) pips.push({ mask: "any", step: Infinity });
-      const tiedIdx = units.map((u, k) => (u.tied ? k : -1)).filter((k) => k >= 0);
-      // brute: every assignment of pips to distinct units, then the tied-unit rule checked on the whole assignment
-      const brute = (p: number, used: number[]): boolean => {
-        if (p === pips.length) return tiedIdx.every((t) => {
-          if (!used.includes(t)) return true;
-          const { src, step } = units[t]!.tied!;
-          return used.every((u, q) => u < 0 || units[u]!.src !== src || pips[q]!.step > step);
-        });
-        for (let k = 0; k < units.length; k++) {
-          if (used.includes(k)) continue;
-          const u = units[k]!, pp = pips[p]!;
-          if (u.born < pp.step && (pp.mask === "any" || (u.colors & pp.mask) !== 0) && brute(p + 1, [...used, k])) return true;
-        }
-        return false;
-      };
-      // `used` is indexed by pip: used[q] is the unit pip q took
-      expect(ledgerPayable(units, pips), JSON.stringify({ units, pips })).toBe(brute(0, []));
-    }
-  });
-});
-
 describe("the plain step keeps the colours the earlier steps paid", () => {
   test("two Islands, a green dork out, Birds cast for the dork's only G: {G} is NOT cast on that turn", () => {
     // Turn 1: Island, and the dork ({1}, makes {G}) is cast; {G} is unpayable. Turn 2: Island, three mana [U, U, G]; Birds ({1}{G}) takes the only G; then {G} would need a second one.
@@ -313,7 +240,8 @@ describe("a proxied card cast later counts once", () => {
 describe("fastStart is not moved by plain casting, and a ritual is not a plain spell", () => {
   test("commander {4}: the burst counts the same turns with and without castPlainSpells", () => {
     const ritual = { ...withLines(card("Ritual", "Instant", 1, "{G}", {}, "Add {G}{G}{G}."), [ritualLine(["G"], 3)]), card: { name: "Ritual", typeLine: "Instant", oracleText: "Add {G}{G}{G}.", keywords: [], colors: [], manaValue: 1, manaCost: "{G}" } as never };
-    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), card("Vanilla 2", "Sorcery", 2, "{2}"), ritual];
+    // The vanilla costs {1}, which a Forest pays: the ritual is not needed for it, so it is not cast and the burst still has it.
+    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), card("Vanilla 1", "Sorcery", 1, "{1}"), ritual];
     const cmd = card("Commander", "Legendary Creature — Elf", 4, "{4}");
     const base = { trials: 20, turns: 6, seed: 3, mulligan: false, alsoPrice: [cmd] } as const;
     const on = sim(deck, { ...base, ...NEW });
@@ -322,6 +250,17 @@ describe("fastStart is not moved by plain casting, and a ritual is not a plain s
     expect(off.fastStart.get("Commander")!.some((p) => p > 0)).toBe(true);
     // the vanilla is cast, the ritual is not: no game ever casts two
     expect(on.plainCast![5]!.length).toBe(2);
+  });
+  test("a ritual spent on a plain spell is gone for the commander (owner 2026-12-05): a {2} spell on turn 1 takes the ritual, so the {4} commander starts later than the frozen burst's turn 2", () => {
+    const ritual = { ...withLines(card("Ritual", "Instant", 1, "{G}", {}, "Add {G}{G}{G}."), [ritualLine(["G"], 3)]), card: { name: "Ritual", typeLine: "Instant", oracleText: "Add {G}{G}{G}.", keywords: [], colors: [], manaValue: 1, manaCost: "{G}" } as never };
+    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), card("Vanilla 2", "Sorcery", 2, "{2}"), ritual];
+    const cmd = card("Commander", "Legendary Creature — Elf", 4, "{4}");
+    const base = { trials: 20, turns: 6, seed: 3, mulligan: false, alsoPrice: [cmd] } as const;
+    const on = sim(deck, { ...base, ...NEW });
+    const off = simulate(deck, base);
+    expect(off.fastStart.get("Commander")![1]).toBeGreaterThan(0);
+    expect(on.fastStart.get("Commander")![1]).toBe(0);
+    expect(on.plainCast![0]).toEqual([0, 20]);
   });
 });
 
@@ -409,5 +348,124 @@ describe("protection is held whatever its type", () => {
     const seen = new Map<number, number>();
     sim(plain, { trials: 600, turns: 8, seed: 3, mulligan: false, ...NEW, observe: (v) => { seen.set(v.trial, v.hand.filter((c) => c.name.startsWith("Greaves")).length); } });
     expect([...seen.values()].filter((n) => n > 0).length).toBeLessThan(200);
+  });
+});
+
+// ---- the review's third round: each is a case the first ledger got wrong (owner ruling 2026-12-05; the reference model, `sim/pay-reference.ts`, is what says what is right) -------------------------------------
+
+describe("the ledger against the review's repros, in the simulation", () => {
+  const real = (name: string, as?: string): DeckCard => {
+    const hit = (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === name);
+    expect(hit, `fixture for ${name}`).toBeDefined();
+    const dc = structuredClone(hit!);
+    if (as) dc.card.name = as;
+    return dc;
+  };
+  const filler = (i: number): DeckCard => card(`F${i}`, "Sorcery", 30, "{30}");
+  test("a bonus is on a source's tap only if it was out then: a Monument from an earlier turn does not pay a {C} rock cast this turn (six Islands, Monument, Sol Ring, {U}x6)", () => {
+    const six = card("SixU", "Sorcery", 6, "{U}{U}{U}{U}{U}{U}");
+    const deck = [...Array.from({ length: 6 }, () => land("Island", "Basic Land — Island", "U")), real("Forsaken Monument"), real("Sol Ring"), six, ...many(4, filler)];
+    const rows = new Map<number, { src: string; hand: string[]; lands: number }[]>();
+    sim(deck, { trials: 3000, turns: 9, seed: 2, mulligan: false, ...NEW, observe: (v) => { const r = rows.get(v.trial) ?? []; rows.set(v.trial, r); r.push({ src: v.sources.map((s) => `${s.mana}:${s.colors}`).join(","), hand: v.hand.map((c) => c.name), lands: v.landsOnBoard }); } });
+    let over = 0, cast = 0;
+    for (const r of rows.values()) for (let i = 1; i + 1 < r.length; i++) {
+      const [prev, cur, next] = [r[i - 1]!, r[i]!, r[i + 1]!];
+      const ringNow = cur.src.split(",").includes("2:32"), ringBefore = prev.src.split(",").includes("2:32");
+      if (cur.hand.includes("SixU") && !next.hand.includes("SixU")) { cast++; if (ringNow && !ringBefore && cur.lands <= 6) over++; }
+    }
+    expect(cast, "the Six-U spell is cast in some games, so the count below means something").toBeGreaterThan(0);
+    expect(over).toBe(0);
+  });
+  test("an amount gate is read at each step: Leafkin Druid gives its second {G} only to payments made after its gate held (Forest, 4 Islands, Leafkin, two {U} creatures, Bear {G}{G}, Elk {2}{G})", () => {
+    const cr = (name: string, cost: string, mv: number): DeckCard => card(name, "Creature — Bear", mv, cost, { tags: null }, "");
+    const withPower = (dc: DeckCard, p: string): DeckCard => ({ ...dc, card: { ...dc.card, power: p, toughness: p } as never });
+    const isl = (): DeckCard => land("Island", "Basic Land — Island", "U");
+    const deck = [land("Forest", "Basic Land — Forest", "G"), isl(), isl(), isl(), isl(), real("Leafkin Druid"), withPower(cr("U1", "{U}", 1), "1"), withPower(cr("U2", "{U}", 1), "1"), withPower(cr("Bear", "{G}{G}", 2), "2"), card("Elk", "Sorcery", 3, "{2}{G}")];
+    const rows = new Map<number, { hand: string[] }[]>();
+    sim(deck, { trials: 300, turns: 7, seed: 5, mulligan: false, ...NEW, observe: (v) => { const r = rows.get(v.trial) ?? []; rows.set(v.trial, r); r.push({ hand: v.hand.map((c) => c.name) }); } });
+    let both = 0;
+    for (const r of rows.values()) for (let i = 0; i + 1 < r.length; i++) {
+      const [a, b] = [r[i]!.hand, r[i + 1]!.hand];
+      if (a.includes("Bear") && a.includes("Elk") && !b.includes("Bear") && !b.includes("Elk") && !a.includes("U1") && !a.includes("U2") && !a.includes("Leafkin Druid")) both++;
+    }
+    expect(both).toBe(0);
+  });
+  test("the commander's burst is paid in colour under the options: Wastes, an Island, two Rock {U} and a {U} commander start at T2 in no game (the Island pays the first Rock)", () => {
+    const rock = (n: string): DeckCard => withTap({ card: { name: n, typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{U}" } as never, tags: null }, ["C"], 1);
+    const cmd: DeckCard = { card: { name: "Cmdr", typeLine: "Legendary Creature — Wizard", oracleText: "", keywords: [], colors: ["U"], manaValue: 1, manaCost: "{U}", power: "1", toughness: "1" } as never, tags: null };
+    const deck = [land("Wastes", "Basic Land — Wastes", "C"), land("Island", "Basic Land — Island", "U"), rock("Rock U"), rock("Rock U2"), ...many(3, (i) => card(`Big${i}`, "Sorcery", 20, "{20}"))];
+    const on = sim(deck, { trials: 200, turns: 3, seed: 3, mulligan: false, alsoPrice: [cmd], ...NEW });
+    const off = sim(deck, { trials: 200, turns: 3, seed: 3, mulligan: false, alsoPrice: [cmd] });
+    expect(on.fastStart.get("Cmdr")![1]).toBe(0);
+    // The frozen path reads it colour-blind, as it always did.
+    expect(off.fastStart.get("Cmdr")![1]).toBeGreaterThan(0);
+  });
+  test("an activation and a put are paid in colour: {3}{U} is {3}{U}, Incubation Druid's Adapt is {3}{G}{G}, Pyramid's put {2}", () => {
+    const u = colorMask(["U"]), g = colorMask(["G"]);
+    expect(activationCost("{3}{U}, {T}", 4)).toEqual({ total: 4, pips: [u] });
+    expect(activationCost("{3}{U}", 5)).toBeUndefined();
+    expect(activationCost("{T}", 0)).toBeUndefined();
+    const druid = real("Incubation Druid"), pyramid = real("Pyramid of the Pantheon");
+    expect(investCost(druid.card.oracleText, 5)).toEqual({ total: 5, pips: [g, g] });
+    expect(investCost(pyramid.card.oracleText, 2)).toEqual({ total: 2, pips: [] });
+    expect(investCost(druid.card.oracleText, 4)).toBeUndefined();
+  });
+  test("a draw engine's activation carries its printed cost", () => {
+    const you = { control: "you", token: null };
+    const engine: DeckCard = {
+      card: { name: "Sailor", typeLine: "Creature — Human", oracleText: "", manaCost: "{U}", keywords: [], colors: [], manaValue: 1 } as never,
+      tags: { abilities: [{ kind: "activated", cost: "{3}{U}", effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "repeatable" }], characteristics: { types: ["creature"], subtypes: [], colors: [], identity: [], cmc: 1, power: null, toughness: null, token: false, keywords: [] } } as never,
+    };
+    const d = drawOf(engine);
+    expect(d?.activated?.mana).toBe(4);
+    expect(d?.activated?.cost).toEqual({ total: 4, pips: [colorMask(["U"])] });
+  });
+});
+
+// ---- temporary mana is not used for its own sake (owner ruling 2026-12-05) -------------------------------------------------------------------------------------------
+
+describe("a ritual is cast only for a plain spell its mana pays for", () => {
+  const rite = (colour = "R"): DeckCard => ({ ...withLines(card("Rite", "Instant", 1, `{${colour}}`, {}, `Add {${colour}}{${colour}}.`), [ritualLine([colour], 2)]), card: { name: "Rite", typeLine: "Instant", oracleText: `Add {${colour}}{${colour}}.`, keywords: [], colors: [], manaValue: 1, manaCost: `{${colour}}` } as never });
+  const mountains = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => land(`Mountain ${i}`, "Mountain", "R"));
+  /** The whole deck is the opening hand (it is smaller than seven): per turn, the names in hand when the turn's plays begin, and the plain spells cast. */
+  const run = (deck: DeckCard[], turns: number): { hands: string[][]; plain: (number[] | undefined)[] } => {
+    const hands: string[][] = [];
+    const r = sim(deck, { trials: 6, turns, seed: 1, mulligan: false, ...NEW, observe: (v) => { if (v.trial === 0) hands[v.turn - 1] = v.hand.map((c) => c.name); } });
+    return { hands, plain: r.plainCast! };
+  };
+  test("{R} -> {R}{R} with nothing else castable: not cast, and it stays in hand", () => {
+    const { hands, plain } = run([...mountains(2), rite(), card("Big", "Sorcery", 20, "{20}")], 3);
+    for (const t of [0, 1, 2]) expect(plain[t]).toEqual([6]);
+    for (const t of [0, 1, 2]) expect(hands[t]).toContain("Rite");
+  });
+  test("the same ritual and a 3-MV spell with 2 lands: T1 casts neither, T2 casts the ritual and the spell, and the ritual leaves the hand", () => {
+    const { hands, plain } = run([...mountains(2), rite(), card("Three", "Sorcery", 3, "{3}")], 3);
+    expect(plain[0]).toEqual([6]);
+    expect(plain[1]).toEqual([0, 6]);
+    expect(hands[1]).toContain("Rite");
+    expect(hands[2]).not.toContain("Rite");
+    expect(hands[2]).not.toContain("Three");
+  });
+  test("the same ritual and a spell the lands already pay: the ritual is NOT cast", () => {
+    const { hands, plain } = run([...mountains(2), rite(), card("One", "Sorcery", 1, "{1}")], 3);
+    expect(plain[0]).toEqual([0, 6]);
+    for (const t of [0, 1, 2]) expect(hands[t]).toContain("Rite");
+  });
+  test("a spell the ritual makes payable on turn 1 is cast on turn 1 (the ritual's two mana, one of them its own land's, is not the land)", () => {
+    const { hands, plain } = run([...mountains(2), rite(), card("Two", "Sorcery", 2, "{2}")], 2);
+    expect(plain[0]).toEqual([0, 6]);
+    expect(hands[1]).not.toContain("Rite");
+  });
+  test("a ritual of the wrong colour does not enable a coloured spell: {R}{R} cannot pay {U}{U}", () => {
+    const { hands, plain } = run([...mountains(2), rite(), card("Blue", "Sorcery", 3, "{U}{U}{U}")], 3);
+    for (const t of [0, 1, 2]) expect(plain[t]).toEqual([6]);
+    expect(hands[2]).toContain("Rite");
+  });
+  test("the ritual's mana cannot pay for the ritual: a 2-MV spell with one land and a {R} ritual needs the land for the ritual (ritual then {2} from its two mana)", () => {
+    // One land: {R} to the ritual, {R}{R} to the 2-MV spell. A 3-MV spell cannot be paid from RR.
+    const ok = run([...mountains(1), rite(), card("Two", "Sorcery", 2, "{2}")], 1);
+    expect(ok.plain[0]).toEqual([0, 6]);
+    const no = run([...mountains(1), rite(), card("Three", "Sorcery", 3, "{3}")], 1);
+    expect(no.plain[0]).toEqual([6]);
   });
 });

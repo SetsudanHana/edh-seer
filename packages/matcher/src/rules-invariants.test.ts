@@ -113,6 +113,7 @@ const TESTED: Record<string, string> = {
   "712.14": "faces.test.ts — a card putting itself back onto the battlefield enters FRONT face up unless transformed (#715)",
   "305.7": "mana-colour-sources.test.ts — a land that makes every land a Swamp or a Forest (Urborg, Yavimaya) is one itself: it taps for that colour (#1169)",
   "402.2": "goldfish-plain.test.ts — 402.2: the hand is cut to its maximum size, seven, at cleanup, in the mulligan's bottoming order (discardToSeven)",
+  "106.4": "sim/pay-reference.test.ts — 106.4: the mana pool empties at the end of each step and phase; every payment is its own step, so one Sol Ring (two mana) pays one {1} and not two (the owner's model of a turn's payments)",
   "305.6": "land-score.test.ts — a basic land type is a mana ability: a shock land printed with reminder text only makes both its colours (#767)",
 };
 const PROSE: Record<string, string> = {
