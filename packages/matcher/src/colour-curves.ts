@@ -113,14 +113,17 @@ export interface GoldNotComputed {
 export const GOLD_ASSUMPTION =
   "plain pips only: a hybrid or Phyrexian symbol is not a pip, so a card whose only gold is hybrid is not a group; due turn = mana value, X counted as 1";
 
-/** P(each colour alone) and P(all together) of holding `pips` of each, from the sets of sources of each colour that are online, on the free-mulligan end. The class table is 2^d (d <= 3 here). */
+/** P(each colour alone) and P(all together) of holding `pips` of each, from the sets of sources of each colour that are online, on the free-mulligan end. One class table (2^d, d <= 3 here) and one keep rule
+ *  serve both: each alone requires only that colour's pips, so P(together) is at most P(each alone). */
 export function goldProbabilities(online: readonly ReadonlySet<DeckCard>[], pips: readonly number[], turn: number, librarySize: number): { pEach: number; pJoint: number } {
   const sizes = new Array<number>(1 << online.length).fill(0);
   for (const dc of new Set(online.flatMap((s) => [...s]))) {
     sizes[online.reduce((m, s, i) => (s.has(dc) ? m | (1 << i) : m), 0)]!++;
   }
   sizes[0] = librarySize - sizes.slice(1).reduce((a, b) => a + b, 0);
-  const pEach = Math.min(...online.map((s, i) => pCanPayByTurn([librarySize - s.size, s.size], [pips[i]!], turn)));
+  // OWNER 2026-12-05: each colour alone is read on the SAME class table and keep rule as the joint, with only that colour's pips required. The one-colour call keeps other hands: a one-source hand of a
+  // 1-pip colour is mulliganed by it, but the joint table keeps that hand when it also holds a source of another group colour, which put the joint above "each alone" (EnhancedEvolution_C20 UG turn 3).
+  const pEach = Math.min(...online.map((_, i) => pCanPayByTurn(sizes, pips.map((p, j) => (j === i ? p : 0)), turn)));
   return { pEach, pJoint: pCanPayByTurn(sizes, pips, turn) };
 }
 

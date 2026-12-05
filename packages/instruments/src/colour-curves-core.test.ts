@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ColourCurves } from "@edh-seer/matcher/colour-curves";
-import { compareGold, compareToFrozen, fixerGoldViolations, jointAboveEach, median, shapeViolations } from "./colour-curves-core.js";
+import { compareGold, compareToFrozen, fixerGoldViolations, median, shapeViolations } from "./colour-curves-core.js";
 
 const flat = (n: number, v: number): number[] => Array.from({ length: n }, () => v);
 const base = [...flat(2, 8), ...flat(13, 10)];
@@ -72,32 +72,40 @@ describe("shapeViolations", () => {
 test("median", () => { expect(median([3, 1, 2])).toBe(2); expect(median([1, 2, 3, 4])).toBe(2.5); expect(median([])).toBe(0); });
 
 describe("compareGold", () => {
-  const g = { colours: ["U", "G"] as ("U" | "G")[] as never, pips: [1, 1], turn: 2, cards: 1, names: ["X"], pEach: 0.9, pJoint: 0.7 };
-  const withGold = (over = {}): ColourCurves => ({ ...curves(), colours: ["U", "G"].map((c) => ({ ...curves().colours[0]!, colour: c as "U" | "G" })), gold: [{ ...g, ...over }] });
   const frozen = { colours: ["U", "G"], pips: [1, 1], turn: 2, pJoint: 0.7, pEach: 0.9 };
-  test("equal within 1e-9 agrees; no frozen row is not run", () => {
-    expect(compareGold(withGold(), frozen)).toEqual({ ran: true, disagreements: [], lifted: [] });
-    expect(compareGold(withGold(), undefined).ran).toBe(false);
+  const input = (over: Partial<Parameters<typeof compareGold>[0] & object> = {}) => ({
+    frozen, oldRecomputed: { pJoint: 0.7, pEach: 0.9 }, diffs: [], module: { pJoint: 0.7 }, moduleSetsPJoint: 0.7, ...over,
   });
-  test("a differing joint with no lift is a disagreement with both numbers; a missing group too", () => {
-    expect(compareGold(withGold({ pJoint: 0.6 }), frozen).disagreements).toEqual([{ check: "pJoint", key: "U1G1:2", curves: 0.6, frozen: 0.7 }]);
-    expect(compareGold(withGold(), { ...frozen, turn: 3 }).disagreements[0]!.check).toBe("missing-group");
+  test("no frozen row is not run; equal sets and numbers agree with no category", () => {
+    expect(compareGold(undefined).ran).toBe(false);
+    expect(compareGold(input())).toEqual({ ran: true, disagreements: [], ignoresGates: false, lifted: false, dropped: [], added: [] });
   });
-  test("a differing joint where S(due turn) is above the clock's count is lifted", () => {
-    const c = withGold({ pJoint: 0.8 });
-    c.colours[0] = { ...c.colours[0]!, online: flat(15, 5), rawOnline: flat(15, 4) };
-    const r = compareGold(c, frozen);
+  test("an old recompute that differs from the frozen row is a disagreement: the instrument misread the old rule", () => {
+    const r = compareGold(input({ oldRecomputed: { pJoint: 0.6, pEach: 0.9 } }));
+    expect(r.disagreements).toEqual([{ check: "old-recompute-pJoint", key: "U1G1:2", curves: 0.6, frozen: 0.7 }]);
+  });
+  test("a dropped gated non-fetch source is 'ignores gates'; an added source offline on the due turn is 'lifted'; a group can be both", () => {
+    const r = compareGold(input({ diffs: [
+      { colour: "B", dropped: [{ name: "Tainted Peak", ignoresGate: true }], added: [] },
+      { colour: "R", dropped: [], added: [{ name: "Blackcleave Cliffs", lifted: true }] },
+    ] }));
     expect(r.disagreements).toEqual([]);
-    expect(r.lifted).toEqual([{ key: "U1G1:2", colours: ["U", "G"], curvesPJoint: 0.8, frozenPJoint: 0.7, curvesPEach: 0.9, frozenPEach: 0.9 }]);
+    expect([r.ignoresGates, r.lifted]).toEqual([true, true]);
+    expect(r.dropped).toEqual(["B Tainted Peak"]);
+    expect(r.added).toEqual(["R Blackcleave Cliffs"]);
+  });
+  test("any other dropped or added card is a disagreement, and so is a missing module group or module sets that do not give its pJoint", () => {
+    const r = compareGold(input({ diffs: [{ colour: "U", dropped: [{ name: "Odd", ignoresGate: false }], added: [{ name: "Odd2", lifted: false }] }], module: undefined }));
+    expect(r.disagreements.map((d) => d.check)).toEqual(["dropped-other", "added-other", "missing-group"]);
+    expect(compareGold(input({ moduleSetsPJoint: 0.5 })).disagreements.map((d) => d.check)).toEqual(["module-sets"]);
   });
 });
 
 describe("fixerGoldViolations", () => {
-  test("a clean result has none; a conditional below S is named, and a joint above each is counted apart", () => {
+  test("a clean result has none; a conditional below S and a joint above each are named", () => {
     expect(fixerGoldViolations(curves())).toEqual([]);
     const bad: ColourCurves = { ...curves(), conditional: [{ colour: "G", fixers: ["F"], condition: "with F out", online: flat(15, 1) }],
       gold: [{ colours: ["U", "G"], pips: [1, 1], turn: 2, cards: 1, names: ["X"], pEach: 0.5, pJoint: 0.6 }] };
-    expect(fixerGoldViolations(bad).map((v) => v.check)).toEqual(Array(15).fill("conditional-below-S"));
-    expect(jointAboveEach(bad)).toEqual(["UG:2 0.6 > 0.5"]);
+    expect(fixerGoldViolations(bad).map((v) => v.check)).toEqual([...Array(15).fill("conditional-below-S"), "joint-above-each"]);
   });
 });

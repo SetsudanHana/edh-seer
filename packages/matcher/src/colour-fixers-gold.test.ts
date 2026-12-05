@@ -157,6 +157,23 @@ describe("C5: gold costs", () => {
     }
   });
 
+  // OWNER 2026-12-05: P(each colour alone) is read on the SAME class table and keep rule as P(together), with only that colour's pips required. The one-colour call keeps a different set of hands:
+  // a one-source hand of a 1-pip colour is mulliganed by it, but the joint table keeps that hand when it also holds a source of another group colour. EnhancedEvolution_C20 UG turn 3 had 7 blue sources and joint 0.616 against each 0.605.
+  test("P(together) is at most P(each alone) where the one-colour call used to put it above (5 duals, 2 Islands, 21 Forests, 99 cards, turn 3)", () => {
+    const duals = many(5, ["U", "G"], "Dual", "Land"), blue = new Set([...duals, ...many(2, ["U"], "Island")]), green = new Set([...duals, ...many(21, ["G"], "Forest")]);
+    const oneColourEach = Math.min(pCanPayByTurn([92, 7], [1], 3), pCanPayByTurn([73, 26], [1], 3));
+    const r = goldProbabilities([blue, green], [1, 1], 3, 99);
+    expect(r.pJoint).toBeGreaterThan(oneColourEach);
+    expect(r.pJoint).toBeLessThanOrEqual(r.pEach + 1e-12);
+  });
+
+  test("P(each alone) is the joint table with the other colours' pips at 0", () => {
+    const duals = many(5, ["U", "G"], "Dual", "Land"), blue = new Set([...duals, ...many(2, ["U"], "Island")]), green = new Set([...duals, ...many(21, ["G"], "Forest")]);
+    const r = goldProbabilities([blue, green], [1, 1], 3, 99);
+    const table = [99 - 28, 2, 21, 5];
+    expect(r.pEach).toBeCloseTo(Math.min(pCanPayByTurn(table, [1, 0], 3), pCanPayByTurn(table, [0, 1], 3)), 12);
+  });
+
   test("a library under 7 cards lists its gold cost as not computed rather than reading a hand that does not exist", () => {
     const c = out([land("Forest", ["G"]), land("Island", ["U"]), spell("Gold", "{G}{U}", 2)]);
     expect(c.gold).toEqual([]);
