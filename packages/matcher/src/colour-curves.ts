@@ -7,7 +7,7 @@ import { pAtLeast, seen } from "@edh-seer/engine";
 import { colourDeadline, colourClock, fixerClock, landOnlineBy, plainPips, COLORS, pipsByColor, type Color } from "./mana-audit.js";
 import { isBasicLand } from "./static-fixers.js";
 import { castableManaCost } from "./split-cost.js";
-import { pCanPayByTurn, pCanPayByTurnMany } from "./mulligan.js";
+import { pCanPayByTurn } from "./mulligan.js";
 import { unreadSourceNames } from "./mana-lines.js";
 import type { DeckCard } from "./types.js";
 
@@ -123,10 +123,8 @@ export function goldProbabilities(online: readonly ReadonlySet<DeckCard>[], pips
   sizes[0] = librarySize - sizes.slice(1).reduce((a, b) => a + b, 0);
   // OWNER 2026-12-05: each colour alone is read on the SAME class table and keep rule as the joint, with only that colour's pips required. The one-colour call keeps other hands: a one-source hand of a
   // 1-pip colour is mulliganed by it, but the joint table keeps that hand when it also holds a source of another group colour, which put the joint above "each alone" (EnhancedEvolution_C20 UG turn 3).
-  // One walk of the hands prices the joint and each colour alone: `pCanPayByTurnMany`, entry 0 the joint.
-  const [pJoint, ...each] = pCanPayByTurnMany(sizes, [pips, ...pips.map((_, i) => pips.map((q, j) => (j === i ? q : 0)))], turn);
-  const pEach = Math.min(...each);
-  return { pEach, pJoint: pJoint! };
+  const pEach = Math.min(...online.map((_, i) => pCanPayByTurn(sizes, pips.map((p, j) => (j === i ? p : 0)), turn)));
+  return { pEach, pJoint: pCanPayByTurn(sizes, pips, turn) };
 }
 
 export const DEMAND_ASSUMPTION = "due turn = mana value; X counted as 1";
