@@ -119,6 +119,16 @@ describe("running maximum (owner 2026-12-05)", () => {
     expect(w.rawOnline[3]).toBe(1);
     for (let t = 0; t < TURNS.length; t++) for (const a of w.atLeast) if (t > 0) expect(a.noMulligan[t]!).toBeGreaterThanOrEqual(a.noMulligan[t - 1]! - 1e-12);
   });
+
+  // The ruling is per SOURCE: a source online on any turn up to t counts at t. A running maximum of the per-turn COUNT loses the fast land
+  // when a later source arrives on the very turn it drops (turn 4: Seachrome Coast goes tapped, a 3-mana-value rock comes online).
+  test("a drop and an arrival on the same turn: the dropped source still counts", () => {
+    const deck = fill(100, [fastLand("Seachrome Coast", ["W", "U"]), rock("Talisman", ["W"], 3)]);
+    const w = colour(deck, "W");
+    expect(w.rawOnline.slice(0, 5)).toEqual([1, 1, 1, 1, 1]);
+    expect(w.online.slice(0, 6)).toEqual([1, 1, 1, 2, 2, 2]);
+    expect(w.supplied).toBe(2);
+  });
 });
 
 describe("a library under 7 cards", () => {

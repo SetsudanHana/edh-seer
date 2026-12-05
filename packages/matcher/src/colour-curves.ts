@@ -27,8 +27,8 @@ export interface ColourCurve {
   colour: Color;
   /** Every source of the colour in the deck, on any turn. */
   supplied: number;
-  /** S(t): the sources that can tap for the colour by turn t (index 0 is turn 1), a RUNNING MAXIMUM over turns 1..t (owner 2026-12-05): a source online by an
-   *  earlier turn stays online, so S never falls. The clock alone dips where a fast land (Seachrome Coast: "unless you control two or fewer other lands") is untapped
+  /** S(t): the sources that can tap for the colour by turn t (index 0 is turn 1), a PER-SOURCE RUNNING MAXIMUM (owner 2026-12-05): the sources the clock says are online on some turn up to t. A source online by an
+   *  earlier turn stays online, so S never falls, and a source that drops on the turn another arrives is not lost. The clock alone dips where a fast land (Seachrome Coast: "unless you control two or fewer other lands") is untapped
    *  on turn 3 and tapped on turn 4. */
   online: number[];
   /** The clock's own count each turn, before the running maximum: what `manaAuditFull` reads as `available`. */
@@ -58,7 +58,9 @@ export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly
   const colours = COLORS.map((colour): ColourCurve => {
     const sources = sourcesByColor.get(colour)!;
     const rawOnline = TURNS.map(availability(sources, colour));
-    const online = rawOnline.map((n, i) => Math.max(...rawOnline.slice(0, i + 1), n));
+    // PER SOURCE (owner 2026-12-05): a source the clock says is online on some turn <= t counts at t. Its first online turn is read once, with the clock's own test for one source.
+    const first = sources.map((dc) => TURNS.find((t) => availability([dc], colour)(t) > 0) ?? Infinity);
+    const online = TURNS.map((t) => first.filter((f) => f <= t).length);
     const atLeast = ([1, 2, 3] as const).map((k): AtLeast => ({
       k,
       noMulligan: TURNS.map((t, i) => pAtLeast(k, online[i]!, seen(t), size)),

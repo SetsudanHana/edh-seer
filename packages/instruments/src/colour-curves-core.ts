@@ -5,7 +5,7 @@ import type { ColourCurves } from "@edh-seer/matcher/colour-curves";
 export interface FrozenColour { color: string; supplied: number; worst?: { turn: number; available: number; fixedBy?: readonly string[] } }
 
 export interface Disagreement { check: "supplied" | "worst-unfixed" | "worst-fixed"; colour: string; turn?: number; curves: number; frozen: number }
-/** A turn where S(t), the running maximum, sits above the frozen `available` because an earlier turn's count was higher (owner 2026-12-05): not a disagreement. */
+/** A turn where S(t), the per-source running maximum, sits above the frozen `available` because a source online on an earlier turn is not online on that one (owner 2026-12-05): not a disagreement. */
 export interface Lifted { colour: string; turn: number; curves: number; frozen: number }
 export interface Violation { check: "online-decreasing" | "online-above-supplied" | "p-decreasing-in-turn" | "p-increasing-in-k"; colour: string; turn?: number; detail: string }
 export interface FrozenResult {
