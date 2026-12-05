@@ -71,9 +71,9 @@ test("the section carries the glossary line verbatim and a read share over all t
   expect(groups().getByRole("button", { name: /^1 unread/ })).toBeTruthy();
 });
 
-test("the sections come in the order read share, plan, supply and demand, similar in this deck, deck map, groups", () => {
+test("the sections come in the order read share, plan, supply and demand, similar in this deck, deck map, groups, same-job cards", () => {
   mount();
-  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["How the deck was read", "The plan", "Supply and demand", "Similar in this deck", "Combos", "Bracket facts", "Colour sources by turn", "Deck map", "The three groups"]);
+  expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["How the deck was read", "The plan", "Supply and demand", "Similar in this deck", "Combos", "Bracket facts", "Colour sources by turn", "Deck map", "The three groups", "Cards with an edge to your commander, by job"]);
 });
 
 test("a source that holds no ability kinds says so, and a response with no source shows no groups", () => {

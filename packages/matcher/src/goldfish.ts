@@ -350,19 +350,61 @@ export function opponentHandRitual(dc: DeckCard): number {
 
 const popcount = (m: number): number => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n; };
 
-/** SPEND FROM A POOL OF ONE-MANA UNITS, each carrying the colours it can be: a coloured pip takes the
- *  least flexible unit that pays it, generic takes the least flexible left. Mutates `units`; false
- *  (and untouched) when the cost does not fit. */
-export function spendUnits(units: number[], cost: Cost): boolean {
-  if (!payable(units.map((colors) => ({ mana: 1, colors })), cost)) return false;
-  const take = (fits: (u: number) => boolean): void => {
-    let best = -1;
-    for (let i = 0; i < units.length; i++) if (fits(units[i]!) && (best < 0 || popcount(units[i]!) < popcount(units[best]!))) best = i;
-    if (best >= 0) units.splice(best, 1);
-  };
-  for (const pip of cost.pips) take((u) => (u & pip) !== 0);
-  for (let i = cost.pips.length; i < cost.total; i++) take(() => true);
-  return true;
+/** ONE RITUAL IN THE BURST: what it costs and the one-mana units (colour masks) it adds. */
+export interface BurstRitual { cost: Cost; adds: readonly number[] }
+
+/** THE MOST (RITUAL SET, UNIT MULTISET) STATES `burstReaches` will hold before it throws. The state is a bitmask of the rituals cast and a count per colour mask;
+ *  a hand holds at most ~15 rituals by the priced turns and a unit pool is a few dozen units over at most 32 masks, and the frozen snapshot's largest search
+ *  is far below this (measured in the commit). Past it the search THROWS: a silent cut would be a wrong start, which is worse than a loud one. */
+export const BURST_STATE_LIMIT = 2_000_000;
+
+/** THE COMMANDER BURST, EXACT: does ANY subset of `rituals`, cast in ANY order, each paid by a distinct assignment of units (one unit pays one mana, a coloured
+ *  pip needs a unit carrying its colour, generic takes any), leave units that satisfy `fits`? A ritual not cast stays in hand (owner 2026-12-05: a ritual is
+ *  cast only when its mana pays for something cast that turn), so skipping is always allowed; order matters only because a ritual's mana can pay a later one.
+ *  Searches every reachable state once (deduplicated on the rituals cast and the count per colour mask); `fits` is asked of each. #1960: the greedy this
+ *  replaced paid a pip that found no unit with nothing, and took the unit a later pip needed. */
+export function burstReaches(units: readonly number[], rituals: readonly BurstRitual[], fits: (units: readonly number[]) => boolean): boolean {
+  if (rituals.length > 30) throw new Error(`burstReaches: ${rituals.length} rituals in hand, past the 30 the used-set bitmask holds`);
+  const keyOf = (used: number, u: readonly number[]): string => `${used}:${u.join(",")}`;
+  const start = [...units].sort((x, y) => x - y);
+  const seen = new Set<string>([keyOf(0, start)]);
+  const stack: { used: number; units: number[] }[] = [{ used: 0, units: start }];
+  while (stack.length > 0) {
+    const { used, units: cur } = stack.pop()!;
+    if (fits(cur)) return true;
+    // The distinct masks of `cur` and how many of each (cur is sorted).
+    const masks: number[] = [];
+    const have: number[] = [];
+    for (const m of cur) { if (masks[masks.length - 1] === m) have[have.length - 1]!++; else { masks.push(m); have.push(1); } }
+    for (let i = 0; i < rituals.length; i++) {
+      if ((used >> i) & 1) continue;
+      const { cost, adds } = rituals[i]!;
+      if (cost.total > cur.length) continue;
+      // Every multiset of exactly `cost.total` units that pays the cost: the cost's own payment, not a pool test.
+      const take = new Array<number>(masks.length).fill(0);
+      const pay = (j: number, left: number): void => {
+        if (left === 0) {
+          const paid: { mana: number; colors: number }[] = [];
+          for (let k = 0; k < masks.length; k++) if (take[k]! > 0) paid.push({ mana: take[k]!, colors: masks[k]! });
+          if (!payable(paid, cost)) return;
+          const rest: number[] = [];
+          for (let k = 0; k < masks.length; k++) for (let c = 0; c < have[k]! - take[k]!; c++) rest.push(masks[k]!);
+          const next = [...rest, ...adds].sort((x, y) => x - y);
+          const key = keyOf(used | (1 << i), next);
+          if (seen.has(key)) return;
+          if (seen.size >= BURST_STATE_LIMIT) throw new Error(`burstReaches: more than ${BURST_STATE_LIMIT} states (${rituals.length} rituals, ${cur.length} units)`);
+          seen.add(key);
+          stack.push({ used: used | (1 << i), units: next });
+          return;
+        }
+        if (j >= masks.length) return;
+        for (let t = Math.min(have[j]!, left); t >= 0; t--) { take[j] = t; pay(j + 1, left - t); }
+        take[j] = 0;
+      };
+      pay(0, cost.total);
+    }
+  }
+  return false;
 }
 
 /** A karoo returns a land as it enters, so tapping for two off one fewer land is NET NEUTRAL and
@@ -1926,10 +1968,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         for (const src of untapped) for (let k = 0; k < src.mana; k++) units.push(src.colors);
         units.sort((a, b) => popcount(a) - popcount(b));
         // UNDER THE OPTIONS the burst is the turn's own ledger: the payments the turn made before the plain step, then each ritual and the commander as one more step against the board of the plain step's start, the mana a
-        // ritual adds born with it. The colour-blind units above are the frozen path's.
+        // ritual adds born with it. The colour-blind units above, and `burstReaches`, are the frozen path's.
         const burst: { steps: PayStep[]; board: PaySource[] } = { steps: burstSteps, board: burstBoard.slice() };
         const askBurst = (c: Cost): boolean => turnPayable([...burst.steps, { board: burst.board, pips: payPips(c.total, c.pips) }], { board: [], mana: 0 });
         if (!castPlain) units.splice(0, Math.max(0, made - pool - drawSpent));
+        const rituals: BurstRitual[] = [];
         for (const r of (castPlain ? burstRituals : hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null)).sort((a, b) => a.manaValue - b.manaValue)) {
           const adds = r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
           if (adds.length <= r.manaValue) continue;
@@ -1937,12 +1980,12 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             if (!askBurst(r.cost!)) continue;
             burst.steps = [...burst.steps, { board: burst.board, pips: payPips(r.cost!.total, r.cost!.pips) }];
             burst.board = [...burst.board, ...adds.map((colors, k) => ({ key: `b${burst.board.length}.${k}`, mana: 1, colors }))];
-          } else if (spendUnits(units, r.cost!)) units.push(...adds);
+          } else rituals.push({ cost: r.cost!, adds });
         }
         for (const e of extras) {
           if (startedAt.has(e.name)) continue;
           const fits = castPlain ? askBurst(costOf(e.manaValue, e.cost))
-            : e.cost ? payable(units.map((colors) => ({ mana: 1, colors })), e.cost) : units.length >= e.manaValue;
+            : burstReaches(units, rituals, (u) => (e.cost ? payable(u.map((colors) => ({ mana: 1, colors })), e.cost) : u.length >= e.manaValue));
           if (!fits) continue;
           startedAt.add(e.name);
           fastFirst.get(e.name)![turn - 1]++;

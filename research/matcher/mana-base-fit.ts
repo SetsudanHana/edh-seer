@@ -41,7 +41,7 @@ import { preconDecklist, type Precon } from "@edh-seer/data/precons";
 import { createTagsLookup } from "@edh-seer/tagger";
 import { ComboIndex } from "@edh-seer/engine";
 import { buildDeckCards, analyzeDeckStructured } from "../../packages/matcher/src/index.js";
-import { classifyAccelerant, colorMask, drawOf, payable, simulate, spendUnits, type TurnView } from "../../packages/matcher/src/goldfish.js";
+import { classifyAccelerant, colorMask, drawOf, payable, simulate, type Cost, type TurnView } from "../../packages/matcher/src/goldfish.js";
 import { deckIdentity } from "../../packages/matcher/src/mana-lines.js";
 import { MANA_BASE_COST } from "../../packages/matcher/src/mana-base.js";
 import { fit, round3, type Fit, type FitRow } from "../../packages/instruments/src/mana-base-fit-core.js";
@@ -61,6 +61,22 @@ interface Row {
 }
 
 const popcount = (m: number): number => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n; };
+
+/** The observer's own greedy spend (it was `goldfish.spendUnits`, deleted by #1960 because the commander burst needs an exact search). KEPT BYTE-FOR-BYTE ON PURPOSE:
+ *  the shipped `MANA_BASE_COST.colourMiss` and its rows fixture were fitted with it, so changing it changes the record the constant is pinned to.
+ *  IT OVER-PAYS: a pip with no fitting unit takes nothing and still pays (units G/U and G/W cast {G}{U} and then {W}, three mana from two sources), so `colour` is
+ *  biased. The exact replacement, the refit and the decision on the constant are #1965. Mutates `units`; false (and untouched) when the cost does not fit. */
+function spendUnits(units: number[], cost: Cost): boolean {
+  if (!payable(units.map((colors) => ({ mana: 1, colors })), cost)) return false;
+  const take = (fits: (u: number) => boolean): void => {
+    let best = -1;
+    for (let i = 0; i < units.length; i++) if (fits(units[i]!) && (best < 0 || popcount(units[i]!) < popcount(units[best]!))) best = i;
+    if (best >= 0) units.splice(best, 1);
+  };
+  for (const pip of cost.pips) take((u) => (u & pip) !== 0);
+  for (let i = cost.pips.length; i < cost.total; i++) take(() => true);
+  return true;
+}
 
 /** The observer: casts the dearest payable spells each turn and counts the three ways a turn is lost. One per run; state resets with each trial. */
 function observer(trials: number): { observe: (v: TurnView) => void; result: () => Lost } {
