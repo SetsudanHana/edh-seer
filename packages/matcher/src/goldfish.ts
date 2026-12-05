@@ -1990,16 +1990,6 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             proxied.add(c);
           }
         }
-        // THE POOL AFTER THE PLAIN STEP IS WHAT THE LEDGER LEFT (review of 05a153e7): the most the sources no committed step needs can still make, found by asking the ledger how much it can hold up after every payment of the turn
-        // (the board's untapped sources, the ritual's mana lost with the step, CR 106.4). Counting costs against `pool` would let a ritual's mana pay a pip it cannot, and a ritual's own cost, paid by an earlier ritual, come off twice.
-        // Only the combat reads `pool` from here on (no proxies under the options, no colour-blind burst), so it is asked only when the combat runs.
-        if (fights) {
-          const keep = ledgerBoard().filter((x) => !temps.includes(x));
-          const askLeft = (k: number): boolean => turnPayable(ledgerSteps, { board: keep, mana: k });
-          let lo = 0, hi = keep.reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0);
-          while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (askLeft(mid)) lo = mid; else hi = mid - 1; }
-          pool = lo;
-        }
         if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += cast.size; }
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       }
@@ -2017,8 +2007,10 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       }
       if (fights) {
         let left = pool;
+        // UNDER `castPlainSpells` COMBAT FIELDS NOTHING (round 7 review): a creature attacks only if a ledger-paid cast fielded it (the accelerant, draw and plain steps above), so a creature the plain step refused (unpayable in colour,
+        // held protection, P6) never attacks off a colour-blind `pool`. The commander is not fielded under the options until unit 4.5e (D1 rule P13) casts it. The frozen path keeps its pool-fielding loop exactly.
         // DE-DUPED: a mana-making commander is in the hand AND in `extras` (review).
-        for (const c of [...new Set([...hand, ...extras])].filter((c) => c.attack && !fielded.has(c)).sort((a, b) => a.manaValue - b.manaValue)) {
+        if (!castPlain) for (const c of [...new Set([...hand, ...extras])].filter((c) => c.attack && !fielded.has(c)).sort((a, b) => a.manaValue - b.manaValue)) {
           if (c.manaValue > left) break;
           left -= c.manaValue;
           fielded.add(c);

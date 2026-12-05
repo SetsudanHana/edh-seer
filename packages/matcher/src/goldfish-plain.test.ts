@@ -472,14 +472,16 @@ describe("a ritual is cast only for a plain spell its mana pays for", () => {
 });
 
 describe("a ritual's leftover mana is lost at the end of the plain step (CR 106.4)", () => {
-  test("Mountain, {R}->{R}{R}{R}, a {2} spell: the ritual's third mana is gone, so a {1} commander is NOT fielded for combat on turn 1", () => {
+  test("Mountain, {R}->{R}{R}{R}, a {2} spell: the ritual's third mana is gone, and the priced {1} commander is not fielded for combat under the options at all (round 7: until unit 4.5e casts it), though the frozen path fields it", () => {
     const ritual = { ...withLines(card("Dark", "Instant", 1, "{R}", {}, "Add {R}{R}{R}."), [ritualLine(["R"], 3)]), card: { name: "Dark", typeLine: "Instant", oracleText: "Add {R}{R}{R}.", keywords: [], colors: [], manaValue: 1, manaCost: "{R}" } as never };
     const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
     const deck = [land("Mountain", "Mountain", "R"), ritual, card("Two", "Sorcery", 2, "{2}")];
     const on = sim(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 5, ...NEW } as never);
-    // turn 1: the ritual and the {2} spell are cast; the Mountain is tapped and one ritual mana is left, which does not carry into combat
+    // turn 1: the ritual and the {2} spell are cast; the Mountain is tapped and one ritual mana is left, which does not carry into combat. Changed in round 7: this asserted a kill turn of 2 (the commander fielded from the
+    // Mountain's pool a turn later); under the options combat fields only what a ledger-paid cast fielded, and the commander is only priced.
     expect(on.plainCast![0]).toEqual([0, 6]);
-    expect(Math.min(...on.killTurns.one)).toBe(2);
+    expect(Math.min(...on.killTurns.one)).toBe(Infinity);
+    expect(Math.min(...simulate(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 5 }).killTurns.one)).toBeLessThan(Infinity);
   });
 });
 
@@ -554,26 +556,38 @@ describe("no card reaches the board except through a ledger-paid cast (BLOCK 2: 
   });
 });
 
-describe("what is left in the pool after the plain step is what the ledger left (FIX 3)", () => {
-  test("four Mountains, Rite {R}{R}{R} -> GGGG, A {G}{G}{G}, B {R}, a {1} commander of power 40: on the turn the ledger casts all three nothing is left, so the commander is not fielded that turn (kill turn 5, not 4)", () => {
+describe("combat counts only what the ledger paid (round 7: no creature is fielded colour-blind from the pool)", () => {
+  const giant = (name: string, cost: string, mv: number, extra: Partial<DeckCard> = {}): DeckCard => ({ card: { name, typeLine: "Creature — Giant", oracleText: "", keywords: [], colors: [], manaValue: mv, manaCost: cost, power: "40", toughness: "1" } as never, tags: null, ...extra });
+  test("5 Forests and a {U}{U} creature of power 40, combatTo 6: it is never cast, so it never attacks (killTurns.one is never reached; it was [2,2,2,2,2] when the pool fielded it)", () => {
+    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), giant("Blue Giant", "{U}{U}", 2)];
+    const r = sim(deck, { trials: 5, turns: 4, seed: 1, mulligan: false, combatTo: 6, ...NEW });
+    expect(r.plainCast).toEqual([[5], [5], [5], [5]]);
+    expect(r.killTurns.one).toEqual([Infinity, Infinity, Infinity, Infinity, Infinity]);
+  });
+  test("a held protection creature is never cast and never attacks", () => {
+    const PROTECT: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "keyword-grant", subject: { control: "you", token: null, type: "creature", scope: "target" } }, grants: ["hexproof"], repeats: "once" }] } as never;
+    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), giant("Shield Giant", "{1}", 1, { tags: PROTECT })];
+    expect(answerNames(deck).protection.has("Shield Giant")).toBe(true);
+    const r = sim(deck, { trials: 5, turns: 4, seed: 1, mulligan: false, combatTo: 6, ...NEW });
+    expect(r.plainCast).toEqual([[5], [5], [5], [5]]);
+    expect(r.killTurns.one).toEqual([Infinity, Infinity, Infinity, Infinity, Infinity]);
+  });
+  test("a creature attacks from the turn the ledger casts it and not before: four Mountains, Rite {R}{R}{R} -> GGGG, A {G}{G}{G}, B {R} and a {1} creature of power 40 (the ritual's leftover is lost, it fields nothing)", () => {
     const rit = { ...withLines(card("Rite", "Instant", 3, "{R}{R}{R}", {}, "Add {G}{G}{G}{G}."), [ritualLine(["G"], 4)]), card: { name: "Rite", typeLine: "Instant", oracleText: "Add {G}{G}{G}{G}.", keywords: [], colors: [], manaValue: 3, manaCost: "{R}{R}{R}" } as never };
-    const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
-    const deck = [...mountains4(), card("C1", "Sorcery", 1, "{R}"), card("B", "Sorcery", 1, "{R}"), card("C2", "Sorcery", 2, "{R}{R}"), card("C3", "Sorcery", 3, "{R}{R}{R}"), rit, card("A", "Sorcery", 3, "{G}{G}{G}")];
+    const deck = [...Array.from({ length: 4 }, (_, i) => land(`Mountain ${i}`, "Mountain", "R")), card("C1", "Sorcery", 1, "{R}"), card("B", "Sorcery", 1, "{R}"), card("C2", "Sorcery", 2, "{R}{R}"), card("C3", "Sorcery", 3, "{R}{R}{R}"), rit, card("A", "Sorcery", 3, "{G}{G}{G}"), giant("Cmd", "{1}", 1)];
     const hands = new Map<string, string[]>();
-    const r = sim(deck, { trials: 200, turns: 6, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 8, ...NEW, observe: (v) => hands.set(`${v.trial}.${v.turn}`, [String(v.landsOnBoard), ...v.hand.map((c) => c.name)]) });
+    const r = sim(deck, { trials: 200, turns: 7, seed: 1, mulligan: false, combatTo: 9, ...NEW, observe: (v) => hands.set(`${v.trial}.${v.turn}`, v.hand.map((c) => c.name)) });
     let n = 0;
     for (let t = 0; t < 200; t++) {
-      const h4 = hands.get(`${t}.4`)!, h5 = hands.get(`${t}.5`)!;
-      const one = ["B", "C1"].filter((x) => h4.includes(x));
-      // turn 4: four lands, the ritual, A and one {R} spell in hand, and all three gone by turn 5
-      if (h4[0] === "4" && h4.includes("Rite") && h4.includes("A") && one.length === 1 && !h4.includes("C2") && !h4.includes("C3") && !h5.includes("Rite") && !h5.includes("A")) {
-        n++;
-        expect(r.killTurns.one[t], `trial ${t}`).toBe(5);
-      }
+      // the turn it leaves the hand is the turn it was cast
+      let castOn = 0;
+      for (let turn = 1; turn < 7 && castOn === 0; turn++) if (hands.get(`${t}.${turn}`)!.includes("Cmd") && !hands.get(`${t}.${turn + 1}`)!.includes("Cmd")) castOn = turn;
+      if (castOn === 0) continue;
+      n++;
+      expect(r.killTurns.one[t], `trial ${t}`).toBe(castOn);
     }
-    expect(n).toBeGreaterThan(20);
+    expect(n).toBeGreaterThan(50);
   });
-  function mountains4(): DeckCard[] { return Array.from({ length: 4 }, (_, i) => land(`Mountain ${i}`, "Mountain", "R")); }
 });
 
 describe("an activation is paid in colour, end to end (round 3 finding 5, pinned in the simulation)", () => {
