@@ -14,7 +14,11 @@ import type { DeckCard } from "./types.js";
 export const TURNS: readonly number[] = Array.from({ length: 15 }, (_, i) => i + 1);
 
 /** P(at least `k` sources held), per turn (index 0 is turn 1), at both ends: no mulligan, and the free mulligan priced. Both ship; neither is blended. */
-export interface AtLeast { k: 1 | 2 | 3; noMulligan: number[]; mulligan: number[] }
+export interface AtLeast {
+  k: 1 | 2 | 3; noMulligan: number[];
+  /** Absent for a library under 7 cards: no seven-card hand exists, and `pCanPayByTurn` would say 0 where the raw draw says 1. */
+  mulligan?: number[];
+}
 
 /** Cards that ask for `pips` of the colour by `turn`, grouped as `manaAuditFull` groups them. */
 export interface DemandGroup { pips: number; turn: number; cards: number; names: string[] }
@@ -23,8 +27,12 @@ export interface ColourCurve {
   colour: Color;
   /** Every source of the colour in the deck, on any turn. */
   supplied: number;
-  /** S(t): the sources that can tap for the colour by turn t (index 0 is turn 1). */
+  /** S(t): the sources that can tap for the colour by turn t (index 0 is turn 1), a RUNNING MAXIMUM over turns 1..t (owner 2026-12-05): a source online by an
+   *  earlier turn stays online, so S never falls. The clock alone dips where a fast land (Seachrome Coast: "unless you control two or fewer other lands") is untapped
+   *  on turn 3 and tapped on turn 4. */
   online: number[];
+  /** The clock's own count each turn, before the running maximum: what `manaAuditFull` reads as `available`. */
+  rawOnline: number[];
   atLeast: AtLeast[];
   demand: DemandGroup[];
 }
@@ -38,8 +46,8 @@ export interface ColourCurves {
   demandAssumption: string;
   /** Mana lines derive could not read: they count as no colour. */
   unreadSources: string[];
-  /** The colour sources whose card was read by the model rather than the grammar. */
-  modelReadSources: string[];
+  /** Every colour source of the deck, once each by whole-card name, across all colours. The renderer classifies them by the census read state. */
+  sourceNames: string[];
 }
 
 export const DEMAND_ASSUMPTION = "due turn = mana value; X counted as 1";
@@ -49,11 +57,12 @@ export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly
   const size = library.length;
   const colours = COLORS.map((colour): ColourCurve => {
     const sources = sourcesByColor.get(colour)!;
-    const online = TURNS.map(availability(sources, colour));
+    const rawOnline = TURNS.map(availability(sources, colour));
+    const online = rawOnline.map((n, i) => Math.max(...rawOnline.slice(0, i + 1), n));
     const atLeast = ([1, 2, 3] as const).map((k): AtLeast => ({
       k,
       noMulligan: TURNS.map((t, i) => pAtLeast(k, online[i]!, seen(t), size)),
-      mulligan: TURNS.map((t, i) => pCanPayByTurn([size - online[i]!, online[i]!], [k], t)),
+      ...(size >= 7 ? { mulligan: TURNS.map((t, i) => pCanPayByTurn([size - online[i]!, online[i]!], [k], t)) } : {}),
     }));
     const groups = new Map<string, DemandGroup>();
     for (const dc of library) {
@@ -65,14 +74,12 @@ export function colourCurves(deck: readonly DeckCard[], commanderNames: readonly
       if (g) { g.cards++; g.names.push(dc.card.name); } else groups.set(key, { pips, turn, cards: 1, names: [dc.card.name] });
     }
     const demand = [...groups.values()].sort((a, b) => b.pips - a.pips || a.turn - b.turn || b.cards - a.cards);
-    return { colour, supplied: sources.length, online, atLeast, demand };
+    return { colour, supplied: sources.length, online, rawOnline, atLeast, demand };
   });
-  const modelRead = new Set<string>();
-  for (const sources of sourcesByColor.values()) {
-    for (const dc of sources) if ((dc.tags as { clauseSource?: string } | null)?.clauseSource === "model") modelRead.add(dc.card.name);
-  }
+  const sourceNames = new Set<string>();
+  for (const sources of sourcesByColor.values()) for (const dc of sources) sourceNames.add(dc.card.name);
   return {
     turns: TURNS, library: size, colours, demandAssumption: DEMAND_ASSUMPTION,
-    unreadSources: unreadSourceNames(library), modelReadSources: [...modelRead].sort(),
+    unreadSources: unreadSourceNames(library), sourceNames: [...sourceNames].sort(),
   };
 }

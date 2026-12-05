@@ -5,7 +5,14 @@ import type { ColourCurves } from "@edh-seer/matcher/colour-curves";
 export interface FrozenColour { color: string; supplied: number; worst?: { turn: number; available: number; fixedBy?: readonly string[] } }
 
 export interface Disagreement { check: "supplied" | "worst-unfixed" | "worst-fixed"; colour: string; turn?: number; curves: number; frozen: number }
-export interface Violation { check: "online-decreasing" | "online-above-supplied" | "p-decreasing-in-turn" | "p-increasing-in-k" | "low-above-high"; colour: string; turn?: number; detail: string }
+/** A turn where S(t), the running maximum, sits above the frozen `available` because an earlier turn's count was higher (owner 2026-12-05): not a disagreement. */
+export interface Lifted { colour: string; turn: number; curves: number; frozen: number }
+export interface Violation { check: "online-decreasing" | "online-above-supplied" | "p-decreasing-in-turn" | "p-increasing-in-k"; colour: string; turn?: number; detail: string }
+export interface FrozenResult {
+  disagreements: Disagreement[]; lifted: Lifted[];
+  ran: { supplied: number; unfixed: number; fixed: number; lifted: number };
+  skipped: { missingColour: number; beyondTurn15: number };
+}
 
 export function median(xs: readonly number[]): number {
   if (xs.length === 0) return 0;
@@ -13,43 +20,56 @@ export function median(xs: readonly number[]): number {
   return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
 }
 
-/** The frozen consistency check: `supplied` equals; a `worst` without `fixedBy` equals S(worst.turn); one with it has S(worst.turn) <= available. */
-export function compareToFrozen(curves: ColourCurves, frozen: readonly FrozenColour[]): Disagreement[] {
-  const out: Disagreement[] = [];
+/** The frozen consistency check: `supplied` equals; a `worst` without `fixedBy` has S(worst.turn) equal to `worst.available`; with it, S(worst.turn) at most `worst.available`.
+ *  Where S differs only because the running maximum lifted that turn (the clock's own count there equals `available`, or is within it when fixed), it is `lifted`. */
+export function compareToFrozen(curves: ColourCurves, frozen: readonly FrozenColour[]): FrozenResult {
+  const r: FrozenResult = { disagreements: [], lifted: [], ran: { supplied: 0, unfixed: 0, fixed: 0, lifted: 0 }, skipped: { missingColour: 0, beyondTurn15: 0 } };
   for (const f of frozen) {
     const c = curves.colours.find((x) => x.colour === f.color);
-    if (!c) continue;
-    if (c.supplied !== f.supplied) out.push({ check: "supplied", colour: f.color, curves: c.supplied, frozen: f.supplied });
+    if (!c) { r.skipped.missingColour++; continue; }
+    r.ran.supplied++;
+    if (c.supplied !== f.supplied) r.disagreements.push({ check: "supplied", colour: f.color, curves: c.supplied, frozen: f.supplied });
     if (!f.worst) continue;
-    const s = c.online[f.worst.turn - 1];
-    if (s === undefined) continue;
-    if (f.worst.fixedBy?.length) {
-      if (s > f.worst.available) out.push({ check: "worst-fixed", colour: f.color, turn: f.worst.turn, curves: s, frozen: f.worst.available });
-    } else if (s !== f.worst.available) out.push({ check: "worst-unfixed", colour: f.color, turn: f.worst.turn, curves: s, frozen: f.worst.available });
+    const s = c.online[f.worst.turn - 1], raw = c.rawOnline[f.worst.turn - 1];
+    if (s === undefined || raw === undefined) { r.skipped.beyondTurn15++; continue; }
+    const fixed = !!f.worst.fixedBy?.length;
+    const agrees = fixed ? s <= f.worst.available : s === f.worst.available;
+    if (agrees) { r.ran[fixed ? "fixed" : "unfixed"]++; continue; }
+    if (s > raw && (fixed ? raw <= f.worst.available : raw === f.worst.available)) {
+      r.lifted.push({ colour: f.color, turn: f.worst.turn, curves: s, frozen: f.worst.available });
+      r.ran.lifted++;
+      continue;
+    }
+    r.ran[fixed ? "fixed" : "unfixed"]++;
+    r.disagreements.push({ check: fixed ? "worst-fixed" : "worst-unfixed", colour: f.color, turn: f.worst.turn, curves: s, frozen: f.worst.available });
   }
-  return out;
+  return r;
 }
 
 const EPS = 1e-9;
-/** The shape falsifiers on one deck: S non-decreasing and at most `supplied`; P non-decreasing in turn, non-increasing in k, no-mulligan at most mulligan. */
-export function shapeViolations(curves: ColourCurves): Violation[] {
-  const out: Violation[] = [];
+/** The shape falsifiers on one deck: S non-decreasing and at most `supplied`; P non-decreasing in turn and non-increasing in k.
+ *  `lowAboveHigh` is a COUNT, not a violation: the no-mulligan end above the mulligan end is not an invariant (the keep band {2,3,4} read against one colour's sources
+ *  mulligans hands holding five or more of them, so it happens from about S >= 57 of 99). */
+export function shapeViolations(curves: ColourCurves): { violations: Violation[]; lowAboveHigh: number } {
+  const violations: Violation[] = [];
+  let lowAboveHigh = 0;
   for (const c of curves.colours) {
     c.online.forEach((n, i) => {
-      if (i > 0 && n < c.online[i - 1]!) out.push({ check: "online-decreasing", colour: c.colour, turn: i + 1, detail: `${c.online[i - 1]} -> ${n}` });
+      if (i > 0 && n < c.online[i - 1]!) violations.push({ check: "online-decreasing", colour: c.colour, turn: i + 1, detail: `${c.online[i - 1]} -> ${n}` });
     });
-    if (c.online[c.online.length - 1]! > c.supplied) out.push({ check: "online-above-supplied", colour: c.colour, detail: `${c.online[c.online.length - 1]} > ${c.supplied}` });
+    if (c.online[c.online.length - 1]! > c.supplied) violations.push({ check: "online-above-supplied", colour: c.colour, detail: `${c.online[c.online.length - 1]} > ${c.supplied}` });
     for (const [j, a] of c.atLeast.entries()) {
       for (const end of ["noMulligan", "mulligan"] as const) {
-        a[end].forEach((p, i) => {
-          if (i > 0 && p < a[end][i - 1]! - EPS) out.push({ check: "p-decreasing-in-turn", colour: c.colour, turn: i + 1, detail: `k=${a.k} ${end} ${a[end][i - 1]} -> ${p}` });
-          if (j > 0 && p > c.atLeast[j - 1]![end][i]! + EPS) out.push({ check: "p-increasing-in-k", colour: c.colour, turn: i + 1, detail: `${end} k=${a.k} ${p} > k=${c.atLeast[j - 1]!.k}` });
+        const ps = a[end];
+        if (!ps) continue;
+        ps.forEach((p, i) => {
+          if (i > 0 && p < ps[i - 1]! - EPS) violations.push({ check: "p-decreasing-in-turn", colour: c.colour, turn: i + 1, detail: `k=${a.k} ${end} ${ps[i - 1]} -> ${p}` });
+          const prev = c.atLeast[j - 1]?.[end];
+          if (prev && p > prev[i]! + EPS) violations.push({ check: "p-increasing-in-k", colour: c.colour, turn: i + 1, detail: `${end} k=${a.k} ${p} > k=${c.atLeast[j - 1]!.k}` });
         });
       }
-      a.noMulligan.forEach((p, i) => {
-        if (p > a.mulligan[i]! + EPS) out.push({ check: "low-above-high", colour: c.colour, turn: i + 1, detail: `k=${a.k} ${p} > ${a.mulligan[i]}` });
-      });
+      a.noMulligan.forEach((p, i) => { if (a.mulligan && p > a.mulligan[i]! + EPS) lowAboveHigh++; });
     }
   }
-  return out;
+  return { violations, lowAboveHigh };
 }

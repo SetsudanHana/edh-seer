@@ -14,7 +14,7 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { analyzeDecklist, resolveDeck, type AnalysisSources } from "@edh-seer/matcher/orchestrate";
 import { colourCurves } from "@edh-seer/matcher/colour-curves";
 import { calibrationDecks, preconDecks, type DeckInput } from "./frozen-snapshot-decks.js";
-import { compareToFrozen, median, shapeViolations, type Disagreement, type FrozenColour, type Violation } from "./colour-curves-core.js";
+import { compareToFrozen, median, shapeViolations, type FrozenColour, type FrozenResult, type Violation } from "./colour-curves-core.js";
 
 const { values } = parseArgs({ options: { only: { type: "string" }, json: { type: "string" } }, strict: true });
 const { connect, loadConfig, mongoLookup } = await import("@edh-seer/data");
@@ -27,7 +27,7 @@ const decks: DeckInput[] = [...calibrationDecks(), ...preconDecks(precons)].filt
 const lookup = mongoLookup(store), tagsLookup = createTagsLookup(store.db), tokenTags = await loadTokenTags(store.db);
 const live = async (): Promise<AnalysisSources> => ({ lookup, tagsLookup, tokenTags, tokenArt: async () => new Map<string, string>() });
 
-interface Row { id: string; disagreements: Disagreement[]; violations: Violation[]; ms: number; frozenColours: number }
+interface Row { id: string; frozen: FrozenResult; violations: Violation[]; lowAboveHigh: number; ms: number; frozenColours: number }
 const rows: Row[] = [];
 for (const deck of decks) {
   const data = await analyzeDecklist(deck.decklist, deck.commanders, live);
@@ -39,21 +39,28 @@ for (const deck of decks) {
   const curves = colourCurves(deckCards, resolved.commanderResolved);
   const ms = performance.now() - t0;
   const frozen = (data.report.deckMath?.colors ?? []) as FrozenColour[];
-  rows.push({ id: deck.id, disagreements: compareToFrozen(curves, frozen), violations: shapeViolations(curves), ms, frozenColours: frozen.length });
+  const shape = shapeViolations(curves);
+  rows.push({ id: deck.id, frozen: compareToFrozen(curves, frozen), violations: shape.violations, lowAboveHigh: shape.lowAboveHigh, ms, frozenColours: frozen.length });
   if (rows.length % 40 === 0) console.error(`${rows.length}/${decks.length} decks`);
 }
 await store.close();
 
 for (const r of rows) {
-  for (const d of r.disagreements) console.log(`DISAGREES ${r.id} ${d.colour}${d.turn ? ` turn ${d.turn}` : ""} ${d.check}: colour-curves ${d.curves}, deckMath ${d.frozen}`);
+  for (const d of r.frozen.disagreements) console.log(`DISAGREES ${r.id} ${d.colour}${d.turn ? ` turn ${d.turn}` : ""} ${d.check}: colour-curves ${d.curves}, deckMath ${d.frozen}`);
+  for (const l of r.frozen.lifted) console.log(`LIFTED ${r.id} ${l.colour} turn ${l.turn}: S ${l.curves} (running max), deckMath available ${l.frozen}`);
   for (const v of r.violations) console.log(`VIOLATES ${r.id} ${v.colour}${v.turn ? ` turn ${v.turn}` : ""} ${v.check}: ${v.detail}`);
 }
-const count = (check: Disagreement["check"]) => rows.reduce((n, r) => n + r.disagreements.filter((d) => d.check === check).length, 0);
-const violations = rows.reduce((n, r) => n + r.violations.length, 0);
+const count = (check: string) => rows.reduce((n, r) => n + r.frozen.disagreements.filter((d) => d.check === check).length, 0);
+const sum = (f: (r: Row) => number) => rows.reduce((n, r) => n + f(r), 0);
+const violations = sum((r) => r.violations.length), lifted = sum((r) => r.frozen.lifted.length), breaches = sum((r) => r.lowAboveHigh);
 const bad = count("supplied") + count("worst-unfixed") + count("worst-fixed") + violations;
 console.log(
-  `colour-curves: ${rows.length} decks, ${rows.reduce((n, r) => n + r.frozenColours, 0)} frozen colour rows; disagreements: supplied ${count("supplied")}, worst unfixed ${count("worst-unfixed")}, ` +
-  `worst fixed ${count("worst-fixed")}; shape violations ${violations}; compute time median ${median(rows.map((r) => r.ms)).toFixed(1)} ms, max ${Math.max(...rows.map((r) => r.ms)).toFixed(1)} ms per deck`,
+  `colour-curves: ${rows.length} decks, ${sum((r) => r.frozenColours)} frozen colour rows; ` +
+  `ran: supplied ${sum((r) => r.frozen.ran.supplied)}, worst unfixed ${sum((r) => r.frozen.ran.unfixed)}, worst fixed ${sum((r) => r.frozen.ran.fixed)}, lifted ${sum((r) => r.frozen.ran.lifted)}; ` +
+  `skipped: missing colour ${sum((r) => r.frozen.skipped.missingColour)}, worst.turn > 15 ${sum((r) => r.frozen.skipped.beyondTurn15)}; ` +
+  `disagreements: supplied ${count("supplied")}, worst unfixed ${count("worst-unfixed")}, worst fixed ${count("worst-fixed")}; lifted by running max: ${lifted}; ` +
+  `shape violations ${violations}; no-mulligan above mulligan (not a failure) ${breaches} cells; ` +
+  `compute time median ${median(rows.map((r) => r.ms)).toFixed(1)} ms, max ${Math.max(...rows.map((r) => r.ms)).toFixed(1)} ms per deck`,
 );
 if (values.json) writeFileSync(values.json, JSON.stringify(rows, null, 1));
 process.exit(bad > 0 ? 1 : 0);

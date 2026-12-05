@@ -78,7 +78,7 @@ describe("C2: the distribution", () => {
   test("the mulligan end is pCanPayByTurn with one colour class", () => {
     const b = colour(twenty(), "B");
     for (const k of [1, 2, 3] as const) for (const t of [1, 4, 9]) {
-      expect(b.atLeast[k - 1]!.mulligan[t - 1]).toBeCloseTo(pCanPayByTurn([79, 20], [k], t), 12);
+      expect(b.atLeast[k - 1]!.mulligan![t - 1]).toBeCloseTo(pCanPayByTurn([79, 20], [k], t), 12);
     }
   });
 
@@ -87,18 +87,47 @@ describe("C2: the distribution", () => {
       const cc = colour(mixed(), c);
       for (let t = 0; t < TURNS.length; t++) {
         for (const end of ["noMulligan", "mulligan"] as const) {
-          expect(cc.atLeast[1]![end][t]!).toBeLessThanOrEqual(cc.atLeast[0]![end][t]! + 1e-12);
-          expect(cc.atLeast[2]![end][t]!).toBeLessThanOrEqual(cc.atLeast[1]![end][t]! + 1e-12);
-          if (t > 0) expect(cc.atLeast[0]![end][t]!).toBeGreaterThanOrEqual(cc.atLeast[0]![end][t - 1]! - 1e-12);
+          expect(cc.atLeast[1]![end]![t]!).toBeLessThanOrEqual(cc.atLeast[0]![end]![t]! + 1e-12);
+          expect(cc.atLeast[2]![end]![t]!).toBeLessThanOrEqual(cc.atLeast[1]![end]![t]! + 1e-12);
+          if (t > 0) expect(cc.atLeast[0]![end]![t]!).toBeGreaterThanOrEqual(cc.atLeast[0]![end]![t - 1]! - 1e-12);
         }
-        for (const a of cc.atLeast) expect(a.noMulligan[t]!).toBeLessThanOrEqual(a.mulligan[t]! + 1e-9);
+        // NOT an invariant in general: the keep band {2,3,4} read against ONE colour's sources mulligans hands with five or more of them, so from S >= 57 of 99 the
+        // mulligan end can sit below the raw draw (141 cells over the frozen decks, max S = 64, k = 3, t = 1: 0.9782 against 0.9719). Asserted only on these small fixtures (S <= 51).
+        for (const a of cc.atLeast) expect(a.noMulligan[t]!).toBeLessThanOrEqual(a.mulligan![t]! + 1e-9);
       }
     }
   });
 
   test("a colour with no source has probability 0 throughout", () => {
     const w = colour(mixed(), "W");
-    for (const a of w.atLeast) { expect(a.noMulligan.every((p) => p === 0)).toBe(true); expect(a.mulligan.every((p) => p === 0)).toBe(true); }
+    for (const a of w.atLeast) { expect(a.noMulligan.every((p) => p === 0)).toBe(true); expect(a.mulligan!.every((p) => p === 0)).toBe(true); }
+  });
+});
+
+describe("running maximum (owner 2026-12-05)", () => {
+  // A fast land taps on turns 1 to 3 and enters tapped from turn 4 on the audit's optimistic board; the clock alone dips there, S(t) does not.
+  const fastLand = (name: string, colours: string[]): DeckCard => ({
+    card: { name, typeLine: "Land", oracleText: "This land enters tapped unless you control two or fewer other lands.", keywords: [], colors: [], manaValue: 0, producedMana: colours } as Card,
+    tags: manaTags([tapFor(colours)]),
+  });
+  test("S never falls when a fast land goes tapped, and the raw clock count is kept beside it", () => {
+    const deck = fill(100, [fastLand("Seachrome Coast", ["W", "U"]), land("Plains", ["W"])]);
+    const w = colour(deck, "W");
+    expect(w.rawOnline.some((n, i) => i > 0 && n < w.rawOnline[i - 1]!)).toBe(true);
+    w.online.forEach((n, i) => { if (i > 0) expect(n).toBeGreaterThanOrEqual(w.online[i - 1]!); });
+    expect(w.online[3]).toBe(2);
+    expect(w.rawOnline[3]).toBe(1);
+    for (let t = 0; t < TURNS.length; t++) for (const a of w.atLeast) if (t > 0) expect(a.noMulligan[t]!).toBeGreaterThanOrEqual(a.noMulligan[t - 1]! - 1e-12);
+  });
+});
+
+describe("a library under 7 cards", () => {
+  test("has no mulligan end (no seven-card hand exists), and the raw end still reads", () => {
+    const deck = [land("Forest 1", ["G"]), land("Forest 2", ["G"]), spell("G1", "{G}", 1), spell("G2", "{G}", 1), spell("G3", "{G}", 1)];
+    const g = colourCurves(deck, []).colours.find((c) => c.colour === "G")!;
+    for (const a of g.atLeast) expect(a.mulligan).toBeUndefined();
+    expect(g.atLeast[0]!.noMulligan[0]).toBe(1);
+    expect(g.demand).toEqual([{ pips: 1, turn: 1, cards: 3, names: ["G1", "G2", "G3"] }]);
   });
 });
 
@@ -140,9 +169,9 @@ describe("C6: read share", () => {
     expect(out.colours.every((c) => !c.demand.some((d) => d.names.includes("Strange Land")))).toBe(true);
   });
 
-  test("a model-read source is named, a grammar-read one is not", () => {
-    const deck = fill(100, [land("Model Forest", ["G"], { clauseSource: "model" }), land("Grammar Forest", ["G"], { clauseSource: "grammar" })]);
-    expect(colourCurves(deck, []).modelReadSources).toEqual(["Model Forest"]);
+  test("the colour sources are named once each, across colours, whole-card names", () => {
+    const deck = fill(100, [land("Forest", ["G"]), land("Forest", ["G"]), land("Island", ["U"]), land("Murmuring Bosk", ["G", "U"])]);
+    expect(colourCurves(deck, []).sourceNames).toEqual(["Forest", "Island", "Murmuring Bosk"]);
   });
 });
 
