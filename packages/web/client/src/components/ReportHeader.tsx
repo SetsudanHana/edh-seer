@@ -170,13 +170,6 @@ export function ReportHeader({ data, diff }: { data: AnalyzeResponse; diff?: Run
             </span>
           </span>
         ) : null}
-        {/* THE NEW REPORT, ONE LINK (#1962), here because this bar is the one thing on screen on every surface
-          *  (chapters and the three /analysis tabs share it). `SurfaceLink` carries the deck hash, so the new
-          *  report opens on the same deck; the query it also carries is only the game state (`speed`,
-          *  `monarch`, ...), which /report/next ignores except to keep it, and never `plan`. */}
-        <SurfaceLink to="/report/next" className="eyebrow text-(--accent) hover:underline underline-offset-2 inline-flex items-center min-h-11">
-          Read this deck in the new report
-        </SurfaceLink>
         {/* THE DECK'S ACTIONS END THE ROW (UI review 2026-09-25), replacing the 70px deck bar that
           *  sat above it on every surface. `ml-auto` pins them right while the row has room and
           *  lets them take their own line when it does not. */}

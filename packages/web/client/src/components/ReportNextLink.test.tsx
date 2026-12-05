@@ -15,14 +15,10 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const NAME = "Read this deck in the new report";
 
-test("the report header links to /report/next with the current deck hash, at 44px, in words the ban list accepts", () => {
-  window.history.replaceState(null, "", "/#deck=Pabc");
+test("the pinned header carries no link to /report/next", () => {
   const data = { report: { cards: [], synergyOverall: 3, buildScore: 4 } } as unknown as AnalyzeResponse;
-  render(<MemoryRouter><ReportHeader data={data} /></MemoryRouter>);
-  const a = screen.getByRole("link", { name: NAME });
-  expect(a.getAttribute("href")).toBe("/report/next#deck=Pabc");
-  expect(a.className).toContain("min-h-11");
-  expect(countBannedWords(a.textContent ?? "")).toEqual({});
+  const { container } = render(<MemoryRouter><ReportHeader data={data} /></MemoryRouter>);
+  expect(container.querySelector('a[href^="/report/next"]')).toBeNull();
 });
 
 test("a plain click opens the new report on the same deck without a second analysis", async () => {
@@ -36,6 +32,9 @@ test("a plain click opens the new report on the same deck without a second analy
   render(<App />);
   const link = await screen.findByRole("link", { name: NAME }, { timeout: 5000 });
   expect(link.getAttribute("href")).toBe(`/report/next#deck=${payload}`);
+  expect(link.closest("header")).toBeNull();
+  expect(link.className).toContain("min-h-11");
+  expect(countBannedWords(link.textContent ?? "")).toEqual({});
   await userEvent.click(link);
   await screen.findByText(/How each card in this deck was read/, undefined, { timeout: 5000 });
   expect(window.location.pathname).toBe("/report/next");
