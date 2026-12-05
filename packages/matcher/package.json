@@ -27,6 +27,7 @@
     "./page-read": "./src/page-read.ts",
     "./record-read": "./src/record-read.ts",
     "./combos-one-short": "./src/combos-one-short.ts",
+    "./colour-curves": "./src/colour-curves.ts",
     "./member-facts": "./src/member-facts.ts",
     "./sentence": "./src/sentence.ts",
     "./role-facts": "./src/role-facts.ts",
