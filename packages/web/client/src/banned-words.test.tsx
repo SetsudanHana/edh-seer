@@ -19,6 +19,8 @@ import { SIM_DECK, SIM_SOURCE } from "./next/similar-in-deck-fixture.js";
 import { BF_HIGH, BF_SOURCE } from "./next/bracket-facts-fixture.js";
 import { CS_DECK, CS_SPECS, CS_SOURCE } from "./next/colour-sources-fixture.js";
 import { SAMPLE } from "./fixtures.js";
+import { SAME_JOB_UNSUPPORTED } from "./next/SameJob.js";
+import { SUGGEST_HEADING, SUGGEST_NOTE, SUGGEST_GLOSSARY } from "./lib/precon-suggestions.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
  *  "upgrades" are judgements. Every hosted surface is RENDERED from a small fixture by the code that
@@ -112,6 +114,18 @@ function assets(files: Record<string, unknown>) {
   };
 }
 
+/** THE WORDS THE SAME-JOB ISSUE BANS (#1958), beyond the shared list (owner ruling 2026-12-02): no comparison of one card with another, and no count of how many it beats. */
+const SAME_JOB_EXTRA = ["better", "beats", "beat", "best", "upgrade", "improve", "should", "add", "stronger"];
+test("the same-job section carries none of the words the ruling bans for it, prints its heading once, and the check does fire on an injected word", async () => {
+  for (const s of ["report-next-ui-same-job", "report-next-ui-same-job-pinned", "report-next-ui-same-job-unavailable", "report-next-ui-same-job-unsupported"]) {
+    const r = await SURFACES[s]!();
+    const text = withoutNames(r.text, r.names);
+    expect(hitsOf(text, SAME_JOB_EXTRA), s).toEqual([]);
+    expect(r.text.split(SUGGEST_HEADING).length - 1 >= 1, s).toBe(true);
+    expect(hitsOf(`${text} Beats 3 of 9.`, SAME_JOB_EXTRA)).toEqual(["beats"]);
+  }
+});
+
 /** THE WORDS THE SUPPLY AND DEMAND ISSUE BANS (#1939), beyond the shared list: no verdict on a count, no ratio, no target. */
 const SUPPLY_EXTRA = ["starved", "overfed", "short", "enough", "available", "ratio", "unmet", "lacks", "missing"];
 test("supply and demand carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
@@ -125,7 +139,8 @@ test("supply and demand carries none of the words the issue bans for it, and the
 const COMBOS_EXTRA = ["should", "add", "missing out", "better", "strong", "weak", "power", "win more"];
 test("the combos section carries none of the words the issue bans for it, and the check does fire on one injected word", async () => {
   const r = await SURFACES["report-next-ui-combos"]!();
-  const text = withoutNames(r.text, r.names);
+  // The same-job section on the same page carries the owner's verbatim glossary ("how strong a card is"): its words are its surface's, counted there.
+  const text = withoutNames(r.text, [...r.names, SUGGEST_GLOSSARY]);
   expect(text).toMatch(/Complete in this deck/);
   expect(text).toMatch(/it completes\s+\d+\s+lines?/);
   expect(hitsOf(text, COMBOS_EXTRA)).toEqual([]);
@@ -454,6 +469,17 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-bracket-facts": () => bracketUi("/report/next"),
   // COLOUR SOURCES BY TURN (#1954): a three-colour deck with a fixer, an unread source and gold costs, every block stepped through turns, every demand list and the gold table opened.
   "report-next-ui-colour-sources": () => colourUi("/report/next"),
+  // SAME-JOB CARDS (#1958): the precon block's rows, in the report -- a job with candidates and a Game Changer, a deck row with no edge, a job with none -- unpinned and pinned.
+  "report-next-ui-same-job": () => sameJobUi("/report/next"),
+  "report-next-ui-same-job-pinned": () => sameJobUi("/report/next?plan=token"),
+  "report-next-ui-same-job-unavailable": () => mounted(<ReportNext data={SD_DECK} source={SD_SOURCE} input={null} />, "/report/next", "/report/next", async () => {
+    await screen.findByText(/same-job cards are listed/);
+    return [wordsOf(document.body)];
+  }).then((r) => withNames(r, SD_DECK.report.cards.map((c) => c.name))),
+  "report-next-ui-same-job-unsupported": () => mounted(<ReportNext data={SD_DECK} source={{ ...SD_SOURCE, nameIndex: async () => [{ name: "Other Commander", slug: "other-commander", commander: true }], suggestionsFor: async () => [] } as typeof SD_SOURCE} input={null} />, "/report/next", "/report/next", async () => {
+    await screen.findByText(SAME_JOB_UNSUPPORTED);
+    return [wordsOf(document.body)];
+  }).then((r) => withNames(r, SD_DECK.report.cards.map((c) => c.name))),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -486,6 +512,31 @@ async function planUi(at: string, expectText?: RegExp): Promise<Rendered> {
   expect(r.text).toMatch(/The plan/);
   return withNames(r, SAMPLE.report.cards.map((c) => c.name));
 }
+
+/** THE SUGGESTION-ROW NAMES THE SAME-JOB SECTION'S FIXTURE DECLARES (#1958), stripped as the precon page's are: a card is not a verdict ("Dead Weight"). */
+const SAME_JOB_GROUPS = [
+  { job: "ramp" as const, total: 9, deck: [{ name: "Pit Altar", e: 3, p: 2 }, { name: "Bone Maker", e: 0, p: 0 }],
+    candidates: [{ name: "Mind Stone", e: 2, p: 2, sharesKey: true, gameChanger: false }, { name: "Gaea's Cradle", e: 1, p: 0, sharesKey: false, gameChanger: true }] },
+  { job: "bounce" as const, total: 0, deck: [{ name: "Raid Singer", e: 1, p: 0 }], candidates: [] },
+];
+const SAME_JOB_NAMES = SAME_JOB_GROUPS.flatMap((g) => [...g.deck.map((r) => r.name), ...g.candidates.map((r) => r.name)]);
+async function sameJobUi(at: string): Promise<Rendered> {
+  const source = {
+    ...SD_SOURCE,
+    nameIndex: async () => [{ name: SD_DECK.report.commanders[0]!, slug: "skull-marshal" }, ...SAME_JOB_NAMES.map((n) => ({ name: n, slug: n.toLowerCase().replace(/[^a-z]+/g, "-") }))],
+    suggestionsFor: async () => SAME_JOB_GROUPS,
+  };
+  const r = await mounted(<ReportNext data={SD_DECK} source={source} input={null} />, at, "/report/next", async () => {
+    await screen.findByTestId("same-job-groups");
+    return [wordsOf(screen.getByRole("region", { name: SAME_JOB_HEADING }))];
+  });
+  expect(r.text).toContain(SUGGEST_GLOSSARY);
+  expect(r.text).toContain(SUGGEST_NOTE);
+  expect(r.text).toContain("Game Changer");
+  expect(r.text).toContain("Not in this deck, with an edge");
+  return withNames(r, [...SD_DECK.report.cards.map((c) => c.name), ...SAME_JOB_NAMES]);
+}
+const SAME_JOB_HEADING = /Cards with an edge to your commander/;
 
 async function supplyUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={SD_DECK} source={SD_SOURCE} input={null} />, at, "/report/next", () => {
@@ -671,7 +722,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-bracket-facts", "report-next-ui-colour-sources", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-bracket-facts", "report-next-ui-colour-sources", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-same-job", "report-next-ui-same-job-pinned", "report-next-ui-same-job-unavailable", "report-next-ui-same-job-unsupported", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
   "*": ["landing-ui", "home-side"],
 };
 
