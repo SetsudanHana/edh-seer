@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
-import { colourCurves, GOLD_ASSUMPTION, type ColourCurve, type ColourCurves, type ConditionalSeries, type DemandGroup } from "@edh-seer/matcher/colour-curves";
+import { colourCurves, GOLD_ASSUMPTION, type ColourCurve, type ColourCurves, type ConditionalSeries, type DemandGroup, type FixerFacts } from "@edh-seer/matcher/colour-curves";
 import { ManaSymbols } from "../components/ManaSymbols.js";
 import { deckReadOf, type DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
@@ -70,11 +70,11 @@ function TurnTable({ curve, turn, fixersOut }: { curve: ColourCurve; turn: numbe
 }
 
 /** One colour: its pip and total, the chart, the turn stepper and detail, the demand marks. The chosen turn is this block's own. */
-function ColourBlock({ curve, conditional, outTurns }: { curve: ColourCurve; conditional: ConditionalSeries | undefined; outTurns: ReadonlyMap<string, number | null> }): React.JSX.Element {
+function ColourBlock({ curve, conditional, fixers }: { curve: ColourCurve; conditional: ConditionalSeries | undefined; fixers: readonly FixerFacts[] }): React.JSX.Element {
   const [turn, setTurn] = useState<number | null>(null);
   const last = curve.online.length;
   const step = (by: number) => setTurn((t) => (t === null ? (by > 0 ? 1 : null) : Math.min(last, Math.max(1, t + by))));
-  const fixersOut = turn === null ? [] : [...outTurns].filter(([, out]) => out !== null && out <= turn).map(([name]) => name).sort();
+  const fixersOut = turn === null ? [] : fixers.filter((f) => f.colours.includes(curve.colour) && f.outTurn !== null && f.outTurn <= turn).map((f) => f.name).sort();
   const dueTurns = [...new Set(curve.demand.map((d) => d.turn))].filter((t) => t <= last);
   const shortLibrary = curve.atLeast.some((a) => !a.mulligan);
   return (
@@ -137,7 +137,7 @@ function GoldTable({ gold }: { gold: Gold }): React.JSX.Element {
         : (
           <table className="relative w-full text-sm text-left">
             <thead className="max-md:sr-only">
-              <tr className="border-b border-(--separator)"><th scope="col" className="py-2 pr-3">Colours</th><th scope="col" className="pr-3">Due turn</th><th scope="col" className="pr-3">Cards</th><th scope="col" className="pr-3">Each colour alone (the lowest)</th><th scope="col">All together</th></tr>
+              <tr className="border-b border-(--separator)"><th scope="col" className="py-2 pr-3">Colours</th><th scope="col" className="pr-3">Due turn</th><th scope="col" className="pr-3">Cards</th><th scope="col" className="pr-3">Each colour alone (the lowest), with a free mulligan</th><th scope="col">All together, with a free mulligan</th></tr>
             </thead>
             <tbody>
               {gold.gold.map((g) => (
@@ -145,8 +145,8 @@ function GoldTable({ gold }: { gold: Gold }): React.JSX.Element {
                   <td className={cell} data-label="Colours"><ManaSymbols cost={goldCost(g.colours, g.pips)} /></td>
                   <td className={cell} data-label="Due turn">{g.turn}</td>
                   <td className={cell} data-label="Cards"><span>{noun(g.cards, "card", "cards")}: {g.names.join(", ")}</span></td>
-                  <td className={`${cell} font-mono`} data-label="Each colour alone (the lowest)">{percent(g.pEach)}</td>
-                  <td className={`${cell} font-mono`} data-label="All together">{percent(g.pJoint)}</td>
+                  <td className={`${cell} font-mono`} data-label="Each colour alone (the lowest), with a free mulligan">{percent(g.pEach)}</td>
+                  <td className={`${cell} font-mono`} data-label="All together, with a free mulligan">{percent(g.pJoint)}</td>
                 </tr>
               ))}
             </tbody>
@@ -213,7 +213,6 @@ export function ColourSources({ data, source, compute = colourCurves }: {
 
   const shown = useMemo(() => (built ? shownColours(built.curves, data.commanderColorIdentity) : []), [built, data]);
   const groups = built ? goldGroupCount(built.curves) : 0;
-  const outTurns = useMemo(() => new Map((built?.curves.fixers ?? []).map((f) => [f.name, f.outTurn] as const)), [built]);
   const conditionalOf = (c: ColourCurve["colour"]) => built?.curves.conditional.find((x) => x.colour === c);
 
   const readShare = !usable
@@ -235,7 +234,7 @@ export function ColourSources({ data, source, compute = colourCurves }: {
       {built && shown.length > 0 && (
         <div className="grid grid-cols-1 min-[130rem]:grid-cols-[minmax(0,7fr)_minmax(0,3fr)] gap-8 items-start" data-colour-layout>
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,18rem),1fr))] gap-4" data-colour-blocks>
-            {shown.map((c) => <ColourBlock key={c.colour} curve={c} conditional={conditionalOf(c.colour)} outTurns={outTurns} />)}
+            {shown.map((c) => <ColourBlock key={c.colour} curve={c} conditional={conditionalOf(c.colour)} fixers={built.curves.fixers} />)}
           </div>
           <div className="flex flex-col gap-6 min-w-0" data-colour-side>
             <Fixers curves={built.curves} />

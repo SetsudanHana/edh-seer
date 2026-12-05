@@ -153,16 +153,82 @@ test("the chart has no hover handler: nothing is reached only by pointing", asyn
 
 test("the table at a turn lists the fixers out by then, and S there is the curve's", async () => {
   await ready();
-  const b = block("G");
+  const b = block("U");
   const curves = colourCurves((await colourInputOf(CS_DECK.report, CS_SOURCE)).deck, ["Prism Warden"], { gold: false });
-  const out = curves.fixers[0]!.outTurn!;
+  const out = curves.fixers.find((f) => f.name === "Pulse Ring")!.outTurn!;
   const next = within(b).getByRole("button", { name: "Next turn" });
   for (let i = 0; i < out - 1; i++) fireEvent.click(next);
   expect(b.querySelector("[data-turn-table]")!.textContent).toMatch(/Fixers outnone/);
   fireEvent.click(next);
   expect(b.querySelector("[data-turn-table]")!.textContent).toMatch(/Fixers outPulse Ring/);
-  const s = curves.colours.find((c) => c.colour === "G")!.online[out - 1];
+  const s = curves.colours.find((c) => c.colour === "U")!.online[out - 1];
   expect(b.querySelector("[data-turn-table] td")!.textContent).toBe(String(s));
+});
+
+const stepTo = (b: HTMLElement, t: number) => fireEvent.click(b.querySelector(`rect[data-turn='${t}']`)!);
+const cellOf = (b: HTMLElement, label: RegExp) => [...b.querySelectorAll("[data-turn-table] tr")].find((r) => label.test(r.querySelector("th")!.textContent!))!.querySelector("td")!.textContent!;
+const curvesOf = async () => colourCurves((await colourInputOf(CS_DECK.report, CS_SOURCE)).deck, ["Prism Warden"], { gold: false });
+/** The first turn at which `series` differs from the turn before it AND from the turn after, so an off-by-one either way shows. Falls back to the first change. */
+const changeBoth = (series: readonly number[]): number => {
+  const k = series.findIndex((v, i) => i > 0 && i < series.length - 1 && v !== series[i - 1] && v !== series[i + 1]);
+  return k >= 0 ? k + 1 : changeTurn(series);
+};
+/** The first turn at which `series` differs from the turn before it. */
+const changeTurn = (series: readonly number[]): number => series.findIndex((v, i) => i > 0 && v !== series[i - 1]) + 1;
+
+test("a colour's Fixers out row lists only the fixers that grant that colour", async () => {
+  await ready();
+  const curves = await curvesOf();
+  const mantle = curves.fixers.find((f) => f.name === "Verdant Mantle")!;
+  expect(mantle.colours).toEqual(["G"]);
+  const turn = Math.max(mantle.outTurn!, curves.fixers.find((f) => f.name === "Pulse Ring")!.outTurn!);
+  for (const c of ["U", "G"]) stepTo(block(c), turn);
+  expect(cellOf(block("G"), /Fixers out/)).toBe("Pulse Ring, Verdant Mantle");
+  expect(cellOf(block("U"), /Fixers out/)).toBe("Pulse Ring");
+});
+
+test("the turn table's S and both ends of P(at least 1, 2, 3) are the module's numbers, at turns where they change", async () => {
+  await ready();
+  const curves = await curvesOf();
+  for (const colour of ["U", "G"] as const) {
+    const c = curves.colours.find((x) => x.colour === colour)!;
+    const sTurn = changeBoth(c.online);
+    expect(sTurn).toBeGreaterThan(1);
+    expect(c.online[sTurn - 1]).not.toBe(c.online[sTurn]);
+    stepTo(block(colour), sTurn);
+    expect(cellOf(block(colour), /Sources \(S\)/)).toBe(String(c.online[sTurn - 1]));
+    expect(c.online[sTurn - 1]).not.toBe(c.online[sTurn - 2]);
+    for (const a of c.atLeast) {
+      const t = changeBoth(a.noMulligan);
+      stepTo(block(colour), t);
+      expect(a.noMulligan[t - 1]).not.toBe(a.noMulligan[t - 2]);
+      expect(cellOf(block(colour), new RegExp(`Holding at least ${a.k}`))).toBe(`${percent(a.noMulligan[t - 1]!)} with no mulligan · ${percent(a.mulligan![t - 1]!)} with a free mulligan`);
+    }
+  }
+});
+
+test("a fixer row's three chances of having seen it are the module's, at turns 3, 5 and 8", async () => {
+  await ready();
+  const f = (await curvesOf()).fixers.find((x) => x.name === "Verdant Mantle")!;
+  expect(new Set([f.pSeen[2], f.pSeen[4], f.pSeen[7]]).size).toBe(3);
+  const row = region().querySelector("[data-fixer='Verdant Mantle']")!;
+  expect(row.textContent).toContain(`Seen by turn 3: ${percent(f.pSeen[2]!)} · Seen by turn 5: ${percent(f.pSeen[4]!)} · Seen by turn 8: ${percent(f.pSeen[7]!)}`);
+});
+
+test("a gold row's two figures are the module's, and are labelled as the free-mulligan end", async () => {
+  await ready();
+  fireEvent.click(screen.getByRole("button", { name: GOLD }));
+  await screen.findByText(/Not computed/);
+  const { deck, commanders } = await colourInputOf(CS_DECK.report, CS_SOURCE);
+  const g = colourCurves(deck, commanders).gold.find((x) => x.names.includes("Gold Trio"))!;
+  expect(g.pEach).not.toBe(g.pJoint);
+  const row = [...region().querySelectorAll("[data-gold-group]")].find((r) => /Gold Trio/.test(r.textContent!))!;
+  expect(row.querySelector("[data-label^='Each colour alone']")!.textContent).toBe(percent(g.pEach));
+  expect(row.querySelector("[data-label^='All together']")!.textContent).toBe(percent(g.pJoint));
+  for (const l of [/Each colour alone \(the lowest\), with a free mulligan/, /All together, with a free mulligan/]) {
+    expect([...region().querySelectorAll("thead th")].some((h) => l.test(h.textContent!))).toBe(true);
+    expect([...row.querySelectorAll("[data-label]")].some((d) => l.test(d.getAttribute("data-label")!))).toBe(true);
+  }
 });
 
 test("the fixer series and the fixer rows appear only with a fixer", async () => {
@@ -174,7 +240,7 @@ test("the fixer series and the fixer rows appear only with a fixer", async () =>
   expect(f.textContent).toMatch(/reaches lands/);
   expect(f.textContent).toMatch(/First out on turn \d+/);
   for (const t of [3, 5, 8]) expect(f.textContent).toContain(`Seen by turn ${t}:`);
-  expect(block("G").textContent).toMatch(/S with Pulse Ring out/);
+  expect(block("U").textContent).toMatch(/S with Pulse Ring out/);
   cleanup();
   await ready({ data: CS_MONO, source: CS_MONO_SOURCE as never });
   expect(region().querySelector("[data-conditional]")).toBeNull();
@@ -202,7 +268,7 @@ test("gold: not read before the button; a loading state, then the groups ordered
   expect(rows).toHaveLength(2);
   expect(rows.map((r) => Number(r.querySelector("[data-label='Due turn']")!.textContent))).toEqual([2, 3]);
   expect(rows[0]!.textContent).toMatch(/Gold Duo/);
-  expect(rows[0]!.querySelector("[data-label='All together']")!.textContent).toMatch(/^\d+\.\d%$/);
+  expect(rows[0]!.querySelector("[data-label^='All together']")!.textContent).toMatch(/^\d+\.\d%$/);
   expect(region().querySelector("[data-gold-not-computed]")!.textContent).toMatch(/Four Hues[\s\S]*four-colour cost/);
   // Pressing again hides it, and pressing once more shows it with no second read.
   fireEvent.click(btn);
@@ -254,7 +320,7 @@ test("the read share: counts, a line naming the sources not read, and the source
   expect(region().querySelector("[data-unread-sources]")!.textContent).toBe("Sources not read: Odd Land, counted as no colour.");
   expect(region().textContent).toMatch(/The read share covers the \d+ cards named as colour sources/);
   const curves = colourCurves((await colourInputOf(CS_DECK.report, CS_SOURCE)).deck, ["Prism Warden"], { gold: false });
-  expect(curves.sourceNames).toEqual(["Blue Signet", "Forest", "Island", "Mountain"]);
+  expect(curves.sourceNames).toEqual(["Azure Rock", "Blue Signet", "Cobalt Rock", "Fern Rock", "Forest", "Island", "Moss Rock", "Mountain"]);
   const n = Number(/covers the (\d+) cards/.exec(region().textContent!)![1]);
   const copies = CS_SPECS.filter((s) => curves.sourceNames.includes(s.name)).reduce((m, s) => m + (s.copies ?? 1), 0);
   expect(n).toBe(copies);

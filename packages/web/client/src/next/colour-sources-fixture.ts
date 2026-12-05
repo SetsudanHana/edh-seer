@@ -25,15 +25,17 @@ interface Spec { name: string; type: string; cost?: string; mv: number; produces
 const land = (name: string, produces: string[], copies: number): Spec => ({ name, type: "Basic Land", mv: 0, produces, tags: manaTags([tapFor(produces)]), copies });
 const rock = (name: string, produces: string[], mv: number): Spec => ({ name, type: "Artifact", cost: `{${mv}}`, mv, produces, tags: manaTags([tapFor(produces)]) });
 const spell = (name: string, cost: string, mv: number, copies = 1): Spec => ({ name, type: "Sorcery", cost, mv, copies });
-const fixer = (name: string, mv: number): Spec => ({ name, type: "Enchantment", cost: `{${mv}}`, mv, tags: { ...manaTags([]), staticFixer: { covers: "lands", colours: ["U", "R", "G"] } } as unknown as CardTags });
+const fixer = (name: string, mv: number, colours: string[] = ["U", "R", "G"]): Spec => ({ name, type: "Enchantment", cost: `{${mv}}`, mv, tags: { ...manaTags([]), staticFixer: { covers: "lands", colours } } as unknown as CardTags });
 
 export const CS_COMMANDER = "Prism Warden";
 const SPECS: Spec[] = [
   { name: CS_COMMANDER, type: "Legendary Creature", cost: "{1}{U}{R}{G}", mv: 4, identity: ["U", "R", "G"] },
   land("Forest", ["G"], 12), land("Island", ["U"], 9), land("Mountain", ["R"], 5),
   rock("Sol Ring", ["C"], 1), rock("Blue Signet", ["U", "G"], 2),
+  // Rocks of rising mana value, so S climbs on consecutive turns (a turn that differs from the one before AND the one after).
+  rock("Azure Rock", ["U"], 3), rock("Cobalt Rock", ["U"], 4), rock("Moss Rock", ["G"], 3), rock("Fern Rock", ["G"], 4),
   { name: "Odd Land", type: "Land", mv: 0, tags: manaTags([mkLine({ unread: true, cost: FREE_TAP })]) },
-  fixer("Pulse Ring", 3),
+  fixer("Pulse Ring", 3), fixer("Verdant Mantle", 2, ["G"]),
   spell("Mind Sculpt", "{U}{U}", 2), spell("Wild Growth", "{2}{G}{G}", 4), spell("Ember Strike", "{1}{R}", 2, 2),
   spell("Gold Duo", "{G}{U}", 2), spell("Gold Trio", "{U}{R}{G}", 3), spell("Four Hues", "{W}{U}{B}{G}", 4),
   ...Array.from({ length: 8 }, (_, i) => spell(`Filler ${i}`, "{1}", 1)),
