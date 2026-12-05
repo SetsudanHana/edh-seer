@@ -12,6 +12,7 @@ import { PlanSection } from "./PlanSection.js";
 import { SimilarInDeck } from "./SimilarInDeck.js";
 import { SupplyDemand } from "./SupplyDemand.js";
 import { Combos } from "./Combos.js";
+import { SameJob } from "./SameJob.js";
 import { ThreeGroups } from "./ThreeGroups.js";
 import { useMapFocus } from "./use-map-focus.js";
 
@@ -68,6 +69,8 @@ export function ReportNext({ data, loading = false, error = null, input, source 
         <DeckMap data={data} source={lookup} focus={focus} />
         <ThreeGroups data={data} source={lookup} focus={focus} />
       </div>
+      {/* LAST, after every section the plan pin moves (the plan table, the map, the groups): its on-plan figures and its order follow the pin, and it is the longest list, so it ends the page. */}
+      <SameJob data={data} source={lookup} />
     </div>
   );
 }
