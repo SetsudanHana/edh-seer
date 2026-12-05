@@ -1869,6 +1869,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         });
         rituals.sort((a, b) => hand[a.i]!.manaValue - hand[b.i]!.manaValue || a.i - b.i);
         const castRituals = new Set<number>();
+        let tempLeft = 0;
         /** The turn's steps with `chain` (hand indices of rituals, in the order cast) paid first, and the board after them. */
         const withRituals = (chain: readonly { i: number; adds: number[] }[]): { steps: PayStep[]; board: PaySource[] } => {
           const steps = ledgerSteps.slice();
@@ -1906,14 +1907,18 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             for (const r of chain) {
               const rc = hand[r.i]!.cost!;
               paidCost(rc.total, rc);
-              pool += r.adds.length - rc.total;
+              pool -= rc.total;
+              tempLeft += r.adds.length;
               r.adds.forEach((colors, k) => temps.push({ key: `t${temps.length}.${r.i}.${k}`, mana: 1, colors }));
               castRituals.add(r.i);
             }
           }
           cast.add(i);
           paid(c);
-          pool -= c.cost!.total;
+          // The ritual's mana pays first (the lands are kept); what is left of it when the step ends is lost, so `pool` only ever holds untapped sources' mana.
+          const fromTemp = Math.min(tempLeft, c.cost!.total);
+          tempLeft -= fromTemp;
+          pool -= c.cost!.total - fromTemp;
           if (fights && c.attack && !fielded.has(c)) {
             fielded.add(c);
             boardOne += c.attack.power;

@@ -469,3 +469,15 @@ describe("a ritual is cast only for a plain spell its mana pays for", () => {
     expect(no.plain[0]).toEqual([6]);
   });
 });
+
+describe("a ritual's leftover mana is lost at the end of the plain step (CR 106.4)", () => {
+  test("Mountain, {R}->{R}{R}{R}, a {2} spell: the ritual's third mana is gone, so a {1} commander is NOT fielded for combat on turn 1", () => {
+    const ritual = { ...withLines(card("Dark", "Instant", 1, "{R}", {}, "Add {R}{R}{R}."), [ritualLine(["R"], 3)]), card: { name: "Dark", typeLine: "Instant", oracleText: "Add {R}{R}{R}.", keywords: [], colors: [], manaValue: 1, manaCost: "{R}" } as never };
+    const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
+    const deck = [land("Mountain", "Mountain", "R"), ritual, card("Two", "Sorcery", 2, "{2}")];
+    const on = sim(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 5, ...NEW } as never);
+    // turn 1: the ritual and the {2} spell are cast; the Mountain is tapped and one ritual mana is left, which does not carry into combat
+    expect(on.plainCast![0]).toEqual([0, 6]);
+    expect(Math.min(...on.killTurns.one)).toBe(2);
+  });
+});
