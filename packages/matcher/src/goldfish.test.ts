@@ -8,7 +8,7 @@ import { FREE_TAP, fetchTags, manaTags, mkLine, ritualLine, tapFor, triggerLine,
 import { cardLines, colourSourceColours, isColourSource, isFetchSource } from "./mana-lines.js";
 import { gateMetBy, gateVerdict } from "./gate.js";
 import { rampWeight } from "./land-count.js";
-import { classifyAccelerant, playableLines, colourMaskOf, tapBonusOf, fetchesLand, ritualAdds, opponentHandSize, keepsHand, colorMask, fetchMaskOf, isEveryLandType, landfallOf, manaAvailability, manaOutput, parseCost, produced, payable, pAtLeastMana, quantiles, rng, simulate, takeRandomLand, pickLand} from "./goldfish.js";
+import { classifyAccelerant, playableLines, colourMaskOf, tapBonusOf, fetchesLand, ritualAdds, opponentHandSize, keepsHand, colorMask, fetchMaskOf, isEveryLandType, landfallOf, manaAvailability, manaOutput, parseCost, produced, payable, pAtLeastMana, quantiles, rng, simulate, takeRandomLand, pickLand, burstReaches} from "./goldfish.js";
 
 const card = (name: string, typeLine: string, manaValue = 0, oracleText = "", producedMana?: string[]): DeckCard => ({
   card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(producedMana ? { producedMana } : {}) } as never,
@@ -2014,4 +2014,46 @@ test("a scaling tap makes its guaranteed floor when the floor beats 1 (#1272)", 
     tapFor(["R"], { amount, cost: { ...FREE_TAP, tap: false, loyalty }, startLoyalty: 3 } as never);
   const walker = withManaLines("Walker", "Legendary Planeswalker", [walkerLine(1, { fixed: 1, scales: null }), walkerLine(-2, { fixed: null, scales: "x", floor: 2, ceiling: null })]);
   expect(manaOutput(walker)).toMatchObject({ amount: 2, turns: 1 });
+});
+
+/** #1960: THE COMMANDER BURST PAYS EXACTLY. A pip with no unit left used to take nothing and still pay, and a ritual was cast whenever it could be, even when
+ *  its cost was the mana the commander needed. A start is a subset of the rituals in hand, in some order, each paid by distinct units, then the commander. */
+describe("burstReaches: the ritual chain in the commander burst", () => {
+  const m = (...c: string[]) => colorMask(c);
+  const cost = (s: string) => parseCost(s)!;
+  const fitsCost = (c: string) => (u: readonly number[]) => payable(u.map((colors) => ({ mana: 1, colors })), cost(c));
+
+  test("a ritual pip that no unit pays is not free: {G}{U} on {G/U},{G/W} takes both units", () => {
+    const units = [m("G", "U"), m("G", "W")];
+    const ritual = { cost: cost("{G}{U}"), adds: [m("R"), m("R"), m("R")] };
+    // The greedy took G/U for {G}, found nothing for {U}, and left G/W to pay the {W}: three mana from two sources.
+    expect(burstReaches(units, [ritual], fitsCost("{W}{R}"))).toBe(false);
+    // Cast, it spends BOTH units (G from G/W, U from G/U) and leaves three red; the commander the two units alone could pay ({W}{G}) is still reached by skipping it.
+    expect(burstReaches(units, [ritual], fitsCost("{R}{R}{R}"))).toBe(true);
+    expect(burstReaches(units, [ritual], fitsCost("{W}{G}"))).toBe(true);
+    // One G/U unit cannot pay {G}{U} at all.
+    expect(burstReaches([m("G", "U")], [ritual], fitsCost("{R}"))).toBe(false);
+  });
+
+  test("skipping a ritual is allowed: casting it would spend the red the commander needs", () => {
+    const ritual = { cost: cost("{R}"), adds: [m("B"), m("B")] };
+    expect(burstReaches([m("R"), m("W")], [ritual], fitsCost("{R}{W}"))).toBe(true);
+    expect(burstReaches([m("R"), m("W")], [ritual], fitsCost("{B}{B}{W}"))).toBe(true);
+    expect(burstReaches([m("R"), m("W")], [ritual], fitsCost("{R}{B}{B}"))).toBe(false);
+  });
+
+  test("a chain: the first ritual's mana pays the second, which reaches the commander", () => {
+    const a = { cost: cost("{R}"), adds: [m("B"), m("B")] };
+    const b = { cost: cost("{B}{B}"), adds: [m("G"), m("G"), m("G")] };
+    expect(burstReaches([m("R")], [a, b], fitsCost("{G}{G}{G}"))).toBe(true);
+    expect(burstReaches([m("R")], [a], fitsCost("{G}{G}{G}"))).toBe(false);
+  });
+
+  test("cheapest-first is not always the order that works: the cheaper ritual needs the dearer one's mana", () => {
+    // Both net mana. B (MV 1) costs {B}, which only A (MV 3, {1}{R}{R}) makes, so a cheapest-first pass skips B and never comes back to it.
+    const b = { cost: cost("{B}"), adds: [m("G"), m("G")] };
+    const a = { cost: cost("{1}{R}{R}"), adds: [m("B"), m("B"), m("B"), m("B")] };
+    expect(burstReaches([m("R"), m("R"), m("R")], [b, a], fitsCost("{G}{G}"))).toBe(true);
+    expect(burstReaches([m("R"), m("R"), m("R")], [a], fitsCost("{G}{G}"))).toBe(false);
+  });
 });
