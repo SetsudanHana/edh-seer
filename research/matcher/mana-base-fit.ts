@@ -62,8 +62,10 @@ interface Row {
 
 const popcount = (m: number): number => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n; };
 
-/** The observer's own greedy spend (it was `goldfish.spendUnits`, deleted by #1960 because the commander burst needs an exact search). Same behaviour as before: this probe's
- *  numbers are not moved. Mutates `units`; false (and untouched) when the cost does not fit. */
+/** The observer's own greedy spend (it was `goldfish.spendUnits`, deleted by #1960 because the commander burst needs an exact search). KEPT BYTE-FOR-BYTE ON PURPOSE:
+ *  the shipped `MANA_BASE_COST.colourMiss` and its rows fixture were fitted with it, so changing it changes the record the constant is pinned to.
+ *  IT OVER-PAYS: a pip with no fitting unit takes nothing and still pays (units G/U and G/W cast {G}{U} and then {W}, three mana from two sources), so `colour` is
+ *  biased. The exact replacement, the refit and the decision on the constant are #1965. Mutates `units`; false (and untouched) when the cost does not fit. */
 function spendUnits(units: number[], cost: Cost): boolean {
   if (!payable(units.map((colors) => ({ mana: 1, colors })), cost)) return false;
   const take = (fits: (u: number) => boolean): void => {
