@@ -37,3 +37,19 @@ export function exactPlain(holdUp: number, turns: number): number[][] {
   return out;
 }
 
+
+/** P(at least k) from a `plainCast` row. */
+export const pAtLeast = (hist: readonly number[], k: number, trials: number): number => hist.slice(k).reduce((s, n) => s + n, 0) / trials;
+
+/** THE CELLS OVER THE LINE: every (T, k >= 1) where the sim's P(at least k plain spells cast by T) is off the exact one by more than `line`. Named `T<t> k<k>`, with both figures. */
+export function cellsOver(plainCast: readonly (readonly number[])[], trials: number, exact: readonly (readonly number[])[], line: number): string[] {
+  const bad: string[] = [];
+  for (let T = 1; T <= exact.length; T++) {
+    const row = plainCast[T - 1] ?? [];
+    for (let k = 1; k < Math.max(exact[T - 1]!.length, row.length); k++) {
+      const e = exact[T - 1]![k] ?? 0, s = pAtLeast(row, k, trials);
+      if (Math.abs(s - e) > line) bad.push(`T${T} k${k}: sim ${s.toFixed(4)} exact ${e.toFixed(4)}`);
+    }
+  }
+  return bad;
+}

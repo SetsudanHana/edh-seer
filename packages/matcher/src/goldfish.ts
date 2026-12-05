@@ -706,6 +706,17 @@ export function payable(sources: readonly { mana: number; colors: number }[], co
   return true;
 }
 
+/** CAN THESE SOURCES PAY ALL OF THESE COSTS AT ONCE, with `generic` more mana held back? ONE joint question, exact: the costs are merged (every pip kept, every total added, the hold-up added as generic) and `payable` asks
+ *  Hall's condition over every subset of the six mana types, which is exact for pips with a colour set each against sources with one (a pip is a vertex, a mana of a source a vertex, the subset test is the whole condition,
+ *  and generic takes whatever is left once `total >= cost.total`). It is NOT sequential: paying {G}{U} then {W} from G/U and G/W sources is refused here, where spending unit by unit (`spendUnits`) takes the wrong one.
+ *  Checked against a brute-force assignment in `goldfish-plain.test.ts`. */
+export function payableTogether(sources: readonly { mana: number; colors: number }[], costs: readonly Cost[], generic = 0): boolean {
+  const pips: number[] = [];
+  let total = generic;
+  for (const c of costs) { pips.push(...c.pips); total += c.total; }
+  return payable(sources, { total, pips });
+}
+
 /** WHICH LAND TO PLAY, once tapped-ness has chosen the candidates: the one that unlocks the most
  *  COLOURS the hand is asking for and the board cannot yet make.
  *
@@ -805,7 +816,7 @@ interface DeckSlot {
   land?: LandCondition;
   accelerant?: Accelerant | null;
   /** AN ANSWER INSTANT OR SORCERY, held all game under the no-opponents preset (`castPlainSpells`; owner 2026-11-29). Absent otherwise. */
-  held?: true;
+  held?: "answer" | "protection";
   /** A STATIC COLOUR FIXER (#1115): while on the battlefield, the lands (or all mana) also make these colours. */
   fixer?: FixerMask;
 }
@@ -825,7 +836,7 @@ function attackOf(dc: DeckCard): { power: number; infect: boolean } | null {
   return { power, infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
 }
 
-interface CardDraw { once: number; upkeep: number; activated?: { mana: number; amount: number; delayed: boolean } }
+interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), for the cleanup discard to come after it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean } }
 
 const TO_GRAVEYARD = /\b(?:it|that card|them|those cards) into your graveyard\b/i;
 
@@ -855,7 +866,10 @@ export function drawOf(dc: DeckCard, gates?: GateWeigher): CardDraw | null {
     if (!r || r.amount <= 0 || !readable || r.extraCost || r.fallback || w <= 0) continue;
     const verbs: readonly string[] = a.trigger?.verbs ?? [];
     if (r.kind === "on-cast" || (r.kind === "triggered" && a.trigger?.subject?.self === true && verbs.includes("enters"))) out.once += r.amount * w;
-    else if (r.kind === "triggered" && a.trigger?.subject?.control !== "opp" && (verbs.includes("upkeep") || verbs.includes("end-step"))) out.upkeep += r.amount * w;
+    else if (r.kind === "triggered" && a.trigger?.subject?.control !== "opp" && (verbs.includes("upkeep") || verbs.includes("end-step"))) {
+      out.upkeep += r.amount * w;
+      if (verbs.includes("end-step") && !verbs.includes("upkeep")) out.endStep = (out.endStep ?? 0) + r.amount * w;
+    }
     else if (r.kind === "activated" && r.repeats !== "once") out.activated = { mana: r.mana, amount: r.amount * w, delayed: r.delayed === true };
   }
   return out.once > 0 || out.upkeep > 0 || out.activated ? out : null;
@@ -923,6 +937,8 @@ export interface SimulateOptions {
    *  from what the turn's sources have left, less the hold-up. An INSTANT OR SORCERY with an answer kind is never cast (`sim/held-answers.ts`); a permanent with one is cast as the permanent it is. Targets are ignored. The commander is
    *  not cast here (unit 4.5e). A cast card leaves the hand, and a cast permanent is a permanent the engine already reads (`perms`, `fielded`) and does nothing further. Turns pooling off: see `pooled`. */
   castPlainSpells?: boolean;
+  /** The names of the protection spells (`sim/held-answers.ts`; D1 P6), required with `castPlainSpells`: held like an answer, and kept apart from the answers because the do-nothing series count them together but tell them apart. */
+  protection?: ReadonlySet<string>;
   /** The names of the cards that carry an answer kind (`sim/held-answers.ts`'s `answerNames`), required with `castPlainSpells`. Only an instant or a sorcery among them is held; a permanent is cast as a permanent. */
   answers?: ReadonlySet<string>;
   /** Each {X} in a cost is priced, and cast, at X = 1. Off: an X cost is refused (`parseCost`), as the frozen path does. */
@@ -1097,8 +1113,9 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const discardSeven = opts.discardToSeven === true;
   // THE ANSWER KINDS ARE THE CALLER'S, because the module that reads them (`sim/held-answers.ts`: the build roles and the interaction kinds) imports `build.ts`, whose report sorts use `localeCompare`, and the
   // entry's import graph is held free of that (`sim/transcendental.test.ts`, unit 4.1). Asking for plain-spell casting without them would cast every answer silently, so it is refused.
-  if (castPlain && opts.answers === undefined) throw new Error("simulate: castPlainSpells needs `answers`, the names of the cards with an answer kind (sim/held-answers.ts)");
+  if (castPlain && (opts.answers === undefined || opts.protection === undefined)) throw new Error("simulate: castPlainSpells needs `answers` and `protection`, the names of the cards with an answer kind and of the protection spells (sim/held-answers.ts)");
   const heldAnswers: ReadonlySet<string> = opts.answers ?? new Set<string>();
+  const heldProtection: ReadonlySet<string> = opts.protection ?? new Set<string>();
   const slots: DeckSlot[] = deck.map((dc) => {
     const isLand = countsAsLand(dc.card);
     // A land-fetch SPELL searches the library too, so it fixes colours and thins by the same fact.
@@ -1130,7 +1147,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // different costs to one answer.
       cost: isLand ? null : parseCost(castableManaCost(dc.card), xAsOne),
       costKey: castableManaCost(dc.card) ?? "",
-      ...(!isLand && castPlain && heldAnswers.has(dc.card.name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords)) ? { held: true } : {}),
+      ...(!isLand && castPlain && (heldAnswers.has(dc.card.name) || heldProtection.has(dc.card.name)) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))
+        ? { held: heldAnswers.has(dc.card.name) ? "answer" as const : "protection" as const } : {}),
       ...(isLand ? { land: classifyLand(dc.card, dc.tags) } : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
       ...(ritual.length > 0 ? { ritual } : {}),
       ...(oppRitual > 0 ? { ritualPerOppCard: oppRitual } : {}),
@@ -1377,7 +1395,9 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     for (let turn = 1; turn <= playTo; turn++) {
       // CLEANUP OF THE TURN BEFORE (owner 2026-11-29; CR 402.2, 514.1): cut to seven in the mulligan's bottoming order. It is read here, at the top of the next turn, because everything else the previous turn read
       // (its fast start, its castability) was taken before its cleanup. A commander in `hand` for its mana is in the command zone, not the hand.
+      // THE END STEP COMES FIRST (CR 513, then 514.1): the end-step share of an engine's draw lands before the discard, the upkeep share after the draw step. Only under the option: the frozen path draws both after the draw step.
       if (discardSeven && turn > 1) {
+        for (const e of engines) if (e.turn < turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
         const real = hand.filter((c) => c.isExtra !== true);
         while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); }
       }
@@ -1386,7 +1406,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const drewLand = library[0]?.isLand === true;
       drawCards(1);
       // An end-step draw lands before the next turn's decisions, so it is read here with the upkeep's.
-      for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep);
+      for (const e of engines) if (e.turn < turn) drawCards(discardSeven ? e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0) : e.slot.draw!.upkeep);
       if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
 
       // Rule 2: one land per turn, preferring whichever enters UNTAPPED given the board right now —
@@ -1519,6 +1539,12 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       let pool = production();
       // What the draw step spent this turn, which a commander's own burst below does not give up.
       let drawSpent = 0;
+      // WHAT THIS TURN HAS PAID, as the costs it paid (`castPlainSpells` only): the plain step asks one joint question of the sources, so a colour an accelerant, a fixer or a draw spell took is gone (`payableTogether`).
+      const paidCosts: Cost[] = [];
+      const paid = (c: DeckSlot): void => { if (castPlain) paidCosts.push(c.cost ?? { total: c.manaValue, pips: [] }); };
+      const paidGeneric = (n: number): void => { if (castPlain && n > 0) paidCosts.push({ total: n, pips: [] }); };
+      // What the plain step took out of `pool`, which the commander's burst below gives back as it does `drawSpent`.
+      let plainSpent = 0;
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
         for (let i = 0; i < hand.length; i++) {
@@ -1529,6 +1555,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0];
         pool -= cast.manaValue;
+        paid(cast);
         // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card.
         if (cast.draw) {
           drawCards(cast.draw.once);
@@ -1597,6 +1624,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // HOLDING MANA UP BEARS ON A COSTED ACTIVATION ONLY: a free put (Tablet of Compleation's tap) spends none, so it is paid whatever the pool.
         if (inv.mana > 0 && inv.mana > pool - holdUp) continue;
         pool += inv.refund - inv.mana;
+        paidGeneric(inv.mana - inv.refund);
         r.paid++;
         if (r.paid >= inv.activations) r.readyFrom = turn + 1;
       }
@@ -1611,6 +1639,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0]!;
         pool -= cast.manaValue;
+        paid(cast);
         // STILL A CREATURE: Stormtide Leviathan and Dryad of the Ilysian Grove attack, so they are fielded as the
         // accelerant and draw casts do.
         if (fights && cast.attack && !fielded.has(cast)) {
@@ -1657,6 +1686,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (engine) {
           activatedThisTurn.add(engine.slot);
           pool -= engine.slot.draw!.activated!.mana;
+          paidGeneric(engine.slot.draw!.activated!.mana);
           drawSpent += engine.slot.draw!.activated!.mana;
           drawCards(engine.slot.draw!.activated!.amount);
           castAccelerants();
@@ -1665,6 +1695,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0]!;
         pool -= cast.manaValue;
+        paid(cast);
         drawSpent += cast.manaValue;
         if (fights && cast.attack && !fielded.has(cast)) {
           fielded.add(cast);
@@ -1689,31 +1720,33 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         opts.observe({ trial: t, turn, landDrop: idx >= 0, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length });
       }
-      // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, cheapest first, each while its WHOLE cost is payable in colour from what the turn's sources have left less the hold-up.
-      // What is left is the sources' mana as one-mana units, least flexible first (the fast start's own order); what the turn already spent (`made - pool`) came off the least flexible, as a generic cost would, and the hold-up
-      // is kept from the most flexible. A card that cannot be paid is skipped, not a stop: a {U} spell in a Forest deck must not hold up the three-drops behind it. Counted from the turn it is cast; read after `made` and the
-      // castability cells, so a cast changes no mana and no cell of its own turn (the proxies below are timed the same way).
+      // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, cheapest first, each while ONE joint check holds: everything this turn has paid (`paidCosts`: the accelerants, fixers and
+      // draw spells, in their own colours), this card, and the hold-up as generic mana, are payable together by the turn's untapped sources (`payableTogether`, exact). No unit is spent one card at a time, so an earlier payment
+      // never takes the colour a later one needs. A card that cannot be paid is skipped, not a stop: a {U} spell in a Forest deck must not hold up the three-drops behind it. A RITUAL is not a plain spell (the commander's burst
+      // below casts it, from the mana this step leaves alone). Counted from the turn it is cast; read after `made` and the castability cells, so a cast changes no mana and no cell of its own turn (the proxies below are timed the same way).
       if (castPlain) {
-        const units: number[] = [];
-        for (const src of untapped) for (let k = 0; k < src.mana; k++) units.push(src.colors);
-        units.sort((a, b) => popcount(a) - popcount(b));
-        units.splice(0, Math.max(0, made - pool));
-        const avail = units.slice(0, Math.max(0, units.length - holdUp));
         const order: number[] = [];
-        for (let i = 0; i < hand.length; i++) { const c = hand[i]!; if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.held !== true && c.cost !== null) order.push(i); }
+        for (let i = 0; i < hand.length; i++) {
+          const c = hand[i]!;
+          if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.ritual === undefined && c.ritualPerOppCard === undefined && c.held === undefined && c.cost !== null) order.push(i);
+        }
         order.sort((a, b) => hand[a]!.cost!.total - hand[b]!.cost!.total || a - b);
         const cast = new Set<number>();
         for (const i of order) {
           const c = hand[i]!;
-          if (!spendUnits(avail, c.cost!)) continue;
+          if (!payableTogether(untapped, [...paidCosts, c.cost!], holdUp)) continue;
           cast.add(i);
+          paidCosts.push(c.cost!);
           pool -= c.cost!.total;
+          plainSpent += c.cost!.total;
           if (fights && c.attack && !fielded.has(c)) {
             fielded.add(c);
             boardOne += c.attack.power;
             if (!c.attack.infect) boardTable += c.attack.power;
           }
-          if (c.perm) perms.push(c.perm);
+          // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
+          if (c.perm && !proxied.has(c)) perms.push(c.perm);
+          proxied.add(c);
         }
         if (cast.size > 0) { hand = hand.filter((_, i) => !cast.has(i)); plainCount += cast.size; }
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
@@ -1759,7 +1792,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const units: number[] = [];
         for (const src of untapped) for (let k = 0; k < src.mana; k++) units.push(src.colors);
         units.sort((a, b) => popcount(a) - popcount(b));
-        units.splice(0, Math.max(0, made - pool - drawSpent));
+        units.splice(0, Math.max(0, made - pool - drawSpent - plainSpent));
         for (const r of hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null).sort((a, b) => a.manaValue - b.manaValue)) {
           const adds = r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
           if (adds.length <= r.manaValue) continue;

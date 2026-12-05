@@ -10,7 +10,7 @@ const mk = (name: string, typeLine = "Land", manaValue = 0): DeckCard => ({
 const deck = (id: string): DeckInputs => ({
   id, commanders: [mk("Atlas", "Creature", 4)],
   library: [...Array.from({ length: 36 }, () => mk("Forest")), ...Array.from({ length: 6 }, (_, i) => mk(`Spell ${i}`, "Creature", 2 + (i % 4)))],
-  answers: [],
+  answers: [], protection: [],
 });
 let clock = 0;
 const now = (): number => (clock += 5);

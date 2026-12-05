@@ -1,9 +1,11 @@
 import { describe, expect, test } from "vitest";
+import { parseGate } from "@edh-seer/tagger/gate";
 import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
-import { exactPlain } from "./goldfish-plain-dp.js";
-import { bottomingIndex, parseCost, simulate, type SimulateOptions } from "./goldfish.js";
+import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
+import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
+import { bottomingIndex, parseCost, payableTogether, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
  *  and 3.3. Every `simulate` call here is ONE call per test, 20,000 trials at most, T1-T8 (D1 1.3). */
@@ -24,39 +26,21 @@ const answer = (i: number): DeckCard => card(`Answer 2 ${i}`, "Instant", 2, "{2}
 const NEW = { castPlainSpells: true, xAsOne: true, discardToSeven: true } as const;
 type Opts = SimulateOptions & { castPlainSpells?: boolean; xAsOne?: boolean; discardToSeven?: boolean };
 /** `castPlainSpells` needs the deck's answer names: read here, where the build modules may be imported. */
-const sim = (deck: DeckCard[], o: Opts) => simulate(deck, { ...(o.castPlainSpells ? { answers: answerNames(deck) } : {}), ...o } as SimulateOptions);
-const pge = (hist: readonly number[], k: number, trials: number): number => hist.slice(k).reduce((s, n) => s + n, 0) / trials;
+const sim = (deck: DeckCard[], o: Opts) => simulate(deck, { ...(o.castPlainSpells ? answerNames(deck) : {}), ...o } as SimulateOptions);
 
 // ---- (a) the exact DP ------------------------------------------------------------------------------------------------------------------------------------
 
 const LINE = 0.01;
-const S1 = 20261129, S2 = 20261130;
+const S1 = 20261129;
 const SYN_V = [...forests(37), ...many(62, vanilla)];
 
-/** Cells over the line, per D1 1.2: |sim - exact| > 1 pp at 20,000 on S1 AND, re-run once at 80,000 on S2, over again. The confirm run fires only when a cell is over. */
-function over(holdUp: number, hist: readonly (readonly number[])[], trials: number, exact: number[][]): string[] {
-  const bad: string[] = [];
-  for (let T = 1; T <= 8; T++) {
-    for (let k = 1; k < Math.max(exact[T - 1]!.length, hist[T - 1]!.length); k++) {
-      const e = exact[T - 1]![k] ?? 0, s = pge(hist[T - 1]!, k, trials);
-      if (Math.abs(s - e) > LINE) bad.push(`T${T} k${k}: sim ${s.toFixed(4)} exact ${e.toFixed(4)}`);
-    }
-  }
-  return bad;
-}
-
 describe.each([{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }])("(a) SYN-V against the exact DP, $arm", ({ holdUp }) => {
-  test("P(at least k plain spells cast by T), T = 1..8, mulligan off, within 1 pp at 20,000 (confirm at 80,000 on S2)", () => {
+  test("P(at least k plain spells cast by T), T = 1..8, mulligan off, within 1 pp at 20,000 on S1 (a cell over the line is confirmed by `sim-dp-confirm`, an instrument)", () => {
     const exact = exactPlain(holdUp, 8);
     const first = sim(SYN_V, { trials: 20_000, turns: 8, seed: S1, mulligan: false, holdUp, ...NEW });
     expect(first.plainCast).toBeDefined();
-    let bad = over(holdUp, first.plainCast!, 20_000, exact);
-    if (bad.length > 0) {
-      const again = sim(SYN_V, { trials: 80_000, turns: 8, seed: S2, mulligan: false, holdUp, ...NEW });
-      const stillBad = new Set(over(holdUp, again.plainCast!, 80_000, exact).map((s) => s.split(":")[0]));
-      bad = bad.filter((s) => stillBad.has(s.split(":")[0]!));
-    }
-    expect(bad).toEqual([]);
+    // D1 1.3: every confirm run is an instrument, so over the line here is a failure that names it, not a re-run inside `npm test`.
+    expect(cellsOver(first.plainCast!, 20_000, exact, LINE), "over 1 pp on S1 at 20,000: run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure").toEqual([]);
     // The DP must have something to say: spells are cast by T8 in most games.
     expect(exact[7]!.length).toBeGreaterThan(2);
   });
@@ -213,5 +197,130 @@ describe("pooling", () => {
 describe("castPlainSpells without its answers is refused", () => {
   test("a silent cast of every answer is worse than no run", () => {
     expect(() => simulate(SYN_V, { trials: 1, turns: 1, castPlainSpells: true })).toThrow(/answers/);
+  });
+});
+
+// ---- review fixes (4.2 review) ---------------------------------------------------------------------------------------------------------------------------
+
+/** A land by name with the colour it taps for, and a spell with a printed cost. */
+const land = (name: string, type: string, colour: string): DeckCard => ({
+  card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [colour] } as never, tags: null,
+});
+
+describe("payableTogether: one joint, exact check for everything paid in a turn", () => {
+  const GU = colorMask(["G", "U"]), GW = colorMask(["G", "W"]);
+  test("the repro: units G/U and G/W cannot pay {G}{U} and then {W}", () => {
+    const sources = [{ mana: 1, colors: GU }, { mana: 1, colors: GW }];
+    expect(payableTogether(sources, [parseCost("{G}{U}")!])).toBe(true);
+    expect(payableTogether(sources, [parseCost("{G}{U}")!, parseCost("{W}")!])).toBe(false);
+    // the same two costs in the other order, and the hold-up as generic
+    expect(payableTogether(sources, [parseCost("{W}")!, parseCost("{G}{U}")!])).toBe(false);
+    expect(payableTogether(sources, [parseCost("{G}")!], 1)).toBe(true);
+    expect(payableTogether(sources, [parseCost("{G}")!], 2)).toBe(false);
+  });
+  test("exact against brute force on 600 random small instances (hybrid pips and colourless included)", () => {
+    let seed = 12345;
+    const next = (n: number): number => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
+    const MASKS = [colorMask(["W"]), colorMask(["U"]), colorMask(["G"]), colorMask(["C"]), colorMask(["W", "U"]), colorMask(["U", "G"]), colorMask(["G", "W"]), colorMask(["W", "U", "G"])];
+    for (let i = 0; i < 600; i++) {
+      const units = Array.from({ length: 1 + next(6) }, () => MASKS[next(MASKS.length)]!);
+      const pips = Array.from({ length: next(5) }, () => MASKS[next(MASKS.length)]!);
+      const generic = next(3);
+      const brute = (p: number, used: number): boolean => {
+        if (p === pips.length) return units.length - pips.length >= generic;
+        for (let u = 0; u < units.length; u++) if ((used & (1 << u)) === 0 && (units[u]! & pips[p]!) !== 0 && brute(p + 1, used | (1 << u))) return true;
+        return false;
+      };
+      const split = next(pips.length + 1);
+      const costs = [{ total: split, pips: pips.slice(0, split) }, { total: pips.length - split + generic, pips: pips.slice(split) }];
+      expect(payableTogether(units.map((colors) => ({ mana: 1, colors })), costs), `${JSON.stringify({ units, pips, generic })}`).toBe(brute(0, 0));
+    }
+  });
+});
+
+describe("the plain step keeps the colours the earlier steps paid", () => {
+  test("two Islands, a green dork out, Birds cast for the dork's only G: {G} is NOT cast on that turn", () => {
+    // Turn 1: Island, and the dork ({1}, makes {G}) is cast; {G} is unpayable. Turn 2: Island, three mana [U, U, G]; Birds ({1}{G}) takes the only G; then {G} would need a second one.
+    // (Spending the turn's mana off the front of a unit list took the two Islands and left the G for {G}: a cast Birds had already used.)
+    const dork = withTap({ card: { name: "Llanowar", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}" } as never, tags: null }, ["G"], 1);
+    const birds = withTap({ card: { name: "Birds", typeLine: "Creature — Bird", oracleText: "", keywords: [], colors: [], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null }, ["C"], 1);
+    const deck = [land("Island A", "Island", "U"), land("Island B", "Island", "U"), dork, birds, card("Plain G", "Sorcery", 1, "{G}")];
+    const r = sim(deck, { trials: 20, turns: 3, seed: 1, mulligan: false, ...NEW });
+    expect(r.plainCast![0]).toEqual([20]);
+    expect(r.plainCast![1]).toEqual([20]);
+    // turn 3: the G is free again (Birds was paid on turn 2), so the plain spell is cast
+    expect(r.plainCast![2]).toEqual([0, 20]);
+  });
+});
+
+describe("a proxied card cast later counts once", () => {
+  test("an artifact proxied on turn 1 and plain-cast on turn 2 is one artifact toward a two-artifact gate", () => {
+    const art = { card: { name: "Trinket", typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{U}" } as never, tags: null } as DeckCard;
+    const dork = withLines({ card: { name: "Gate Dork", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "{0}" } as never, tags: null },
+      [tapFor(["G"], { gate: parseGate("you control two or more artifacts") })]);
+    const never = { card: { name: "Trinket Two", typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 30, manaCost: "{30}" } as never, tags: null } as DeckCard;
+    const wantsG = card("Wants G", "Sorcery", 4, "{G}{G}{G}{G}");
+    const deck = [land("Forest", "Forest", "G"), land("Island", "Island", "U"), dork, art, never, wantsG];
+    const mana = (o: Opts): number[] => sim(deck, { trials: 5, turns: 6, seed: 2, mulligan: false, ...o }).manaAt.map((c) => c[0]!);
+    // Forest first (the hand wants G), so the {U} artifact is proxied on turn 1 and only payable from turn 2. One artifact is not two: the dork never turns on.
+    expect(mana(NEW)).toEqual(mana({}));
+  });
+});
+
+describe("fastStart is not moved by plain casting, and a ritual is not a plain spell", () => {
+  test("commander {4}: the burst counts the same turns with and without castPlainSpells", () => {
+    const ritual = { ...withLines(card("Ritual", "Instant", 1, "{G}", {}, "Add {G}{G}{G}."), [ritualLine(["G"], 3)]), card: { name: "Ritual", typeLine: "Instant", oracleText: "Add {G}{G}{G}.", keywords: [], colors: [], manaValue: 1, manaCost: "{G}" } as never };
+    const deck = [...Array.from({ length: 5 }, (_, i) => land(`Forest ${i}`, "Forest", "G")), card("Vanilla 2", "Sorcery", 2, "{2}"), ritual];
+    const cmd = card("Commander", "Legendary Creature — Elf", 4, "{4}");
+    const base = { trials: 20, turns: 6, seed: 3, mulligan: false, alsoPrice: [cmd] } as const;
+    const on = sim(deck, { ...base, ...NEW });
+    const off = simulate(deck, base);
+    expect(on.fastStart.get("Commander")).toEqual(off.fastStart.get("Commander"));
+    expect(off.fastStart.get("Commander")!.some((p) => p > 0)).toBe(true);
+    // the vanilla is cast, the ritual is not: no game ever casts two
+    expect(on.plainCast![5]!.length).toBe(2);
+  });
+});
+
+describe("protection is held like an answer, and told apart from one", () => {
+  const PROT: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "keyword-grant", subject: { control: "you", token: null, type: "creature", scope: "target" } }, grants: ["hexproof"], repeats: "once" }] } as never;
+  const protection = (i: number): DeckCard => card(`Protect ${i}`, "Instant", 1, "{1}", { tags: PROT }, "Target creature you control gains hexproof until end of turn.");
+  test("the name sets: protection is in `protection`, a removal instant in `answers`, neither in both", () => {
+    const names = answerNames([protection(0), answer(0), vanilla(0)]);
+    expect([...names.protection]).toEqual(["Protect 0"]);
+    expect([...names.answers]).toEqual(["Answer 2 0"]);
+  });
+  test("a protection instant is never cast", () => {
+    const deck = [...forests(37), ...many(10, protection), ...many(52, vanilla)];
+    const names = answerNames(deck);
+    expect(names.protection.size).toBe(10);
+    const last = new Map<number, number>();
+    const r = sim(deck, { trials: 800, turns: 8, seed: 3, mulligan: false, ...NEW, observe: (v) => { last.set(v.trial, v.hand.filter((c) => c.name.startsWith("Protect")).length); } });
+    expect([...last.values()].filter((n) => n > 0).length).toBeGreaterThan(300);
+    // casting needs both sets
+    expect(() => simulate(deck, { trials: 1, turns: 1, castPlainSpells: true, answers: names.answers } as SimulateOptions)).toThrow(/protection/);
+    expect(r.plainCast).toBeDefined();
+  });
+});
+
+describe("discard comes after the end-step draw (CR 513, then 514.1)", () => {
+  const tagged = (name: string, abilities: unknown[]): DeckCard => ({
+    card: { name, typeLine: "Enchantment", oracleText: "", manaCost: "{0}", keywords: [], colors: [], manaValue: 0 } as never,
+    tags: { abilities, characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never,
+  });
+  const you = { control: "you", token: null };
+  const engine = tagged("End Engine 0", [{ kind: "triggered", trigger: { verbs: ["end-step"], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }]);
+  test("an end-step draw engine with a full hand ends the turn at seven: the hand a turn later, after its one draw, is eight", () => {
+    const deck = [engine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
+    const sizes: number[] = [];
+    sim(deck, { trials: 1, turns: 5, seed: 6, mulligan: false, discardToSeven: true, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
+    // turn 1: eight cards, the engine cast; then from turn 2 on, cleanup leaves seven and the draw step makes eight
+    expect(sizes.slice(1)).toEqual([8, 8, 8, 8]);
+  });
+  test("without the option the end-step draw lands as it always did", () => {
+    const deck = [engine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
+    const sizes: number[] = [];
+    sim(deck, { trials: 1, turns: 3, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
+    expect(sizes).toEqual([7, 9, 11]);
   });
 });

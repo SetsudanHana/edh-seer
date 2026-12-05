@@ -45,7 +45,8 @@ async function load(id: string, decklist: string, commanderBox?: string): Promis
   const cmd = new Set(r.commanderResolved);
   const cards = await buildDeckCards(r.cards, lookup, tagsLookup);
   const library = cards.filter((dc) => !cmd.has(dc.card.name));
-  return { id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library, answers: [...answerNames(cards)].sort() };
+  const held = answerNames(cards);
+  return { id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library, answers: [...held.answers].sort(), protection: [...held.protection].sort() };
 }
 
 const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
