@@ -846,6 +846,8 @@ interface DeckSlot {
   tutor?: Set<DeckSlot>;
   /** A fetchland removes the land it finds from the library. */
   fetches: boolean;
+  /** A land-fetch spell that ALSO puts lands into the hand (`landToHandOf`): counted by `cardsAvailable` and nothing else, since the model moves no card for it. */
+  toHand?: number;
   /** The land this fetch FINDS arrives tapped -- Evolving Wilds and the Landscape cycle. */
   fetchTapped?: boolean;
   /** The land this fetch finds is a BASIC one: its text says "basic" (Rampant Growth, Cultivate). */
@@ -943,6 +945,23 @@ export function drawOf(dc: DeckCard, gates?: GateWeigher): CardDraw | null {
   return out.once > 0 || out.upkeep > 0 || out.activated ? out : null;
 }
 
+/** THE LANDS A LAND-FETCH PUTS INTO THE HAND (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"), read from the derived tags and not the printed text: the library `search` ability's count (read on a land-fetch only; the caller's classification says it is one), less the lands the same
+ *  clause's `enters` events put onto the battlefield. `toZone` may be absent (stored rows often lack it) but never hand, graveyard or another destination; an `enters` with no `fromZone` counts. Zero unless the clause has both, because a search with no `enters` beside it is not known to split (the tags hold the FIRST destination only; see `Ability.toZone`). Counting only: the model moves no card for it. */
+export function landToHandOf(dc: DeckCard): number {
+  const abilities = dc.tags?.abilities ?? [];
+  const a = abilities.find((x) => x.effect?.kind === "search" && x.effect.subject?.control !== "opp" && (x.toZone === undefined || x.toZone === "battlefield"));
+  if (!a) return 0;
+  const searched = a.count?.ceiling ?? a.count?.floor ?? 0;
+  let entered = 0;
+  for (const x of abilities) {
+    if (x === a || x.clause !== a.clause) continue;
+    // A clause that sends cards to the graveyard as well (Elemental Teachings) has no hand remainder.
+    if (x.emits?.some((e) => /^enters-/.test(e.verb))) return 0;
+    for (const e of x.emits ?? []) if (e.verb === "enters" && (e.subject?.fromZone === undefined || e.subject.fromZone === "library")) entered += x.count?.floor ?? 1;
+  }
+  return entered > 0 ? Math.max(0, searched - entered) : 0;
+}
+
 /** A CAST TUTOR'S SEARCH FILTER, or null: an on-cast `search` for a card of yours, priced by `ratesOf`
  *  like a draw. A land tutor is an accelerant already (`classifyAccelerant`) and never reaches here. */
 function tutorFilter(dc: DeckCard): SubjectFilter | null {
@@ -955,6 +974,24 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
   // What the filter says the CARD is; where it is and how it arrives are the search's own business.
   const { zone: _z, fromZone: _f, counter: _c, entersTapped: _t, self: _s, other: _o, prepared: _p, ...want } = a.effect!.subject!;
   return want as SubjectFilter;
+}
+
+/** WHICH OF THE SLOT-LEVEL ABILITIES THAT MOVE A CARD TO THE HAND A DECK CARD CARRIES, read by `simulate`'s own slot logic (spec D1 3.1 F2): a draw (never a land), a tutor (never a land, never an accelerant, which a land tutor is), whether it is an accelerant, and whether a land-fetch also puts a land into the hand (`landToHandOf`). `gateDeck` is the deck the gates are judged against, as in `simulate`. */
+export function handMovers(dc: DeckCard, gateDeck: readonly DeckCard[], gates?: GateWeigher): { draw: boolean; tutor: boolean; accelerant: boolean; toHand: boolean } {
+  if (countsAsLand(dc.card)) return { draw: false, tutor: false, accelerant: false, toHand: false };
+  const accelerant = !!classifyAccelerant(dc, gateDeck, true, true);
+  return { draw: drawOf(dc, gates) !== null, tutor: !accelerant && tutorFilter(dc) !== null, accelerant, toHand: fetchesLand(dc) && landToHandOf(dc) > 0 };
+}
+
+/** EVERYTHING `simulate` reads off a card's tags and text EXCEPT what moves a card to the hand (`drawOf`, `tutorFilter`, `landToHandOf`), as plain data: the accelerant, ritual, static fixer, tap bonus, landfall, mana output, colours, permanent, attack, and the characteristics a tutor's filter is tested against. F2's swap must leave
+ *  it as it was (spec D1 3.1): a swap that moved any of it would measure that and not the draw. Compared as JSON. */
+export function slotReadings(dc: DeckCard, gateDeck: readonly DeckCard[]): unknown {
+  const isLand = countsAsLand(dc.card);
+  return {
+    accelerant: isLand ? null : classifyAccelerant(dc, gateDeck, true, true), ritual: isLand ? [] : ritualUnits(dc), ritualPerOpp: isLand ? 0 : opponentHandRitual(dc), fixer: staticFixer(dc), tapBonus: isLand ? null : tapBonusOf(dc) ?? null,
+    landfall: isLand ? 0 : landfallOf(dc, gateDeck, true), output: manaOutput(dc, gateDeck, true), colours: colourMaskOf(dc, gateDeck, true, true), perm: permOf(dc), attack: attackOf(dc), fetches: fetchesLand(dc),
+    targetOf: dc.tags ? characteristicsSubject(dc.tags, dc.card.name) : null,
+  };
 }
 
 export interface SimulateOptions {
@@ -1013,6 +1050,11 @@ export interface SimulateOptions {
   xAsOne?: boolean;
   /** At cleanup the hand is cut to seven in the mulligan's bottoming order (`bottomingIndex`): a land when the hand holds five or more, else the costliest nonland. The commander is in the command zone and is never counted. Turns pooling off. */
   discardToSeven?: boolean;
+  /** CARDS AVAILABLE PER TURN (rebuild unit 4.3, #1968; spec D1 3.1). COUNTING ONLY: no random number is drawn and nothing in the game changes, so with the option absent the result has neither field and every other output is byte for byte what it was.
+   *  `"histogram"` fills `SimulateResult.cardsAvailable`; `"perGame"` fills it and `cardsAvailableGames` too. */
+  cardsAvailable?: "histogram" | "perGame";
+  /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
+  stripDraws?: boolean;
 }
 
 /** WHAT THE MANA-BASE FIT READS OF ONE TURN OF ONE GAME. `hand` is the live array (cards the fit casts are its own business; the goldfish never casts a plain spell). */
@@ -1108,6 +1150,14 @@ export interface SimulateResult {
   /** PRESENT ONLY WITH `castPlainSpells`. Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
+  /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
+   *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
+   *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */
+  cardsAvailable?: number[][];
+  /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. `[turn - 1][trial]`: the same quantity per game, for a paired comparison. */
+  cardsAvailableGames?: number[][];
+  /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. Per trial: 1 when the game took the second mulligan and bottomed a card (its hand went to six), else 0 -- the `b` of falsifier F1, 7 + T - b. */
+  cardsAvailableBottomed?: number[];
 }
 
 export type SeenKind = "land" | "cheap" | "dear";
@@ -1210,6 +1260,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
       ...(fetches && fetchUntapsOf(dc) ? { fetchUntapsAt: FETCH_UNTAP_LANDS } : {}),
+      ...(fetches && !isLand && opts.stripDraws !== true && landToHandOf(dc) > 0 ? { toHand: landToHandOf(dc) } : {}),
       // A SPLIT CARD'S JOINED COST IS NOT A COST ANYONE PAYS — see `split-cost.ts`. Identical to
       // `manaCost` for every other card, and `costKey` follows it so the memo cannot key two
       // different costs to one answer.
@@ -1222,7 +1273,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       ...(ritual.length > 0 ? { ritual } : {}),
       ...(oppRitual > 0 ? { ritualPerOppCard: oppRitual } : {}),
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
-      ...(!isLand && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
+      ...(!isLand && opts.stripDraws !== true && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
     };
   });
   // WHAT EACH TUTOR MAY FIND, asked once per deck: the card's printed characteristics against the
@@ -1230,7 +1281,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   // found, because nothing says what it is.
   const hierarchy = buildHierarchy(deck.map((dc) => dc.card.typeLine ?? ""));
   deck.forEach((dc, i) => {
-    const want = slots[i]!.isLand || slots[i]!.accelerant ? null : tutorFilter(dc);
+    const want = opts.stripDraws === true || slots[i]!.isLand || slots[i]!.accelerant ? null : tutorFilter(dc);
     if (!want) return;
     slots[i]!.tutor = new Set(slots.filter((s, j) => j !== i && deck[j]!.tags !== null
       && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy)));
@@ -1326,6 +1377,10 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
   // Per priced turn, the histogram of plain spells cast by then (`SimulateResult.plainCast`): holes are zeros, filled in at the end.
   const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  // Per priced turn, the histogram of cards available by its end (`SimulateResult.cardsAvailable`), and per game with "perGame".
+  const availRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const availGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const availBottomed: number[] = [];
   const fights = opts.combatTo !== undefined && opts.forceName === undefined;
   const playTo = fights ? Math.max(turns, opts.combatTo!) : turns;
   const killTurns: { one: number[]; table: number[] } = { one: [], table: [] };
@@ -1396,6 +1451,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // (`mulligan.ts`'s shape, owner 2026-08-23).
     let library = shuffled();
     let hand: DeckSlot[] = library.splice(0, 7);
+    // 1 when this game took the second mulligan and bottomed a card (`cardsAvailableBottomed`).
+    let bottomed = 0;
     if (opts.mulligan !== false && !keeps(hand)) {
       library = shuffled();
       hand = library.splice(0, 7);
@@ -1403,6 +1460,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         library = shuffled();
         hand = library.splice(0, 7);
         library.push(...hand.splice(bottomingIndex(hand), 1));
+        bottomed = 1;
       }
     }
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
@@ -1415,6 +1473,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // Counted per COPY, not per name: forty Mountains share a name.
     const seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     for (const c of hand) seenNow[kindOf(c)]++;
+    // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
+    let avail = hand.length;
+    // The lands earlier fetches in this game sent to the hand (counting only): they never leave `library`, so the next fetch's bound must not count them again.
+    let handLands = 0;
+    if (opts.cardsAvailable === "perGame") availBottomed.push(bottomed);
     // A COMMANDER THAT MAKES MANA STARTS IN HAND, because the command zone is not the library: it is
     // available every game with no draw, which makes it the most reliable accelerant a deck has, and
     // rule 3 was never able to cast it (roadmap O1). 6 of the 71 decks have one and every one was
@@ -1432,7 +1495,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
     const engines: { slot: DeckSlot; turn: number }[] = [];
-    const take = (c: DeckSlot): void => { hand.push(c); drawn.add(c.name); seenNow[kindOf(c)]++; };
+    const take = (c: DeckSlot): void => { hand.push(c); drawn.add(c.name); seenNow[kindOf(c)]++; avail++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -1746,6 +1809,13 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
           perms.push(FETCHED_LAND);
           takeRandomLand(library, turn > turns ? spill : random);
+          // COUNTING ONLY: the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
+          if (cast.toHand) {
+            // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
+            const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
+            avail += got;
+            handLands += got;
+          }
           if (a.fetchTapped !== true || opts.landsUntapped === true) pool += 1;
         }
       } };
@@ -2024,6 +2094,19 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       }
       // PAST THE PRICED TURNS ONLY THE COMBAT RUNS.
       if (turn > turns) continue;
+      if (opts.cardsAvailable !== undefined) {
+        // THE END STEP OF THIS TURN, not yet paid under `discardToSeven` (top of the next turn): peeked, never drawn, so the game is untouched.
+        let pending = 0;
+        if (discardSeven) {
+          let carry = drawCarry;
+          for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
+          pending = Math.min(Math.floor(carry + 1e-9), library.length);
+        }
+        const v = avail + pending;
+        const row = availRows[turn - 1]!;
+        row[v] = (row[v] ?? 0) + 1;
+        if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
+      }
       manaAt[turn - 1].push(made);
       // ONE TURN'S BURST: the board's mana plus the rituals in hand, cheapest first, each cast only if
       // it can be paid for and nets mana. The first turn it covers a commander is that trial's start.
@@ -2152,6 +2235,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const seenShare = Object.fromEntries(kinds.map((k) => [k, seenSum[k].map((n) => copies[k] > 0 ? n / trials / copies[k] : 0)])) as Record<SeenKind, number[]>;
   return {
     trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns,
+    ...(opts.cardsAvailable !== undefined ? { cardsAvailable: availRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
+    ...(opts.cardsAvailable === "perGame" ? { cardsAvailableGames: availGames, cardsAvailableBottomed: availBottomed } : {}),
     ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
   };
 }
