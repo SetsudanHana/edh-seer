@@ -20,6 +20,7 @@ import { createTagsLookup } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
+import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import {
   OWNER_DECKS, PRECON_DECKS, runArms, summarise, TRIALS, TURNS, type DeckInputs, type DeckRun,
 } from "./sim-byte-identity-core.js";
@@ -43,7 +44,9 @@ async function load(id: string, decklist: string, commanderBox?: string): Promis
   if (r.missing.length > 0) throw new Error(`${id}: ${r.missing.length} card(s) did not resolve: ${r.missing.slice(0, 5).join(", ")}`);
   const cmd = new Set(r.commanderResolved);
   const cards = await buildDeckCards(r.cards, lookup, tagsLookup);
-  return { id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) };
+  const library = cards.filter((dc) => !cmd.has(dc.card.name));
+  const held = answerNames(cards);
+  return { id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library, answers: [...held.answers].sort(), protection: [...held.protection].sort() };
 }
 
 const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];

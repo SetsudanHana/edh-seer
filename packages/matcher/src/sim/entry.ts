@@ -54,7 +54,8 @@ export function fnv1a32Utf8(text: string): number {
 
 export const seedOfText = fnv1a32Utf8;
 
-export interface SimEntryOptions { trials: number; turns: number; holdUp?: number }
+/** `answers` and `protection`: the names of the deck's cards that carry an answer kind, and of its protection spells (`sim/held-answers.ts`). They are an input, not read here, because the module that reads it is outside this entry's import graph (`transcendental.test.ts`). */
+export interface SimEntryOptions { trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string> }
 
 /** A `SimulateResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
 export type SimJson = { [K in keyof SimulateResult]: SimulateResult[K] extends Map<infer K2, infer V> ? [K2, V][] : SimulateResult[K] };
@@ -73,6 +74,8 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
   const result = simulate(c.library, {
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
+    // THE NO-OPPONENTS PRESET (unit 4.2): plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
+    castPlainSpells: true, answers: opts.answers, protection: opts.protection, xAsOne: true, discardToSeven: true,
   });
   return { seed, text: c.text, result: toJson(result) };
 }

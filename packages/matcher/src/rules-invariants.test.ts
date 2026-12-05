@@ -112,12 +112,14 @@ const TESTED: Record<string, string> = {
   "202.3": "stats.test.ts — mana value is a whole number, so a mana-value parity test holds and 0 is even (#713)",
   "712.14": "faces.test.ts — a card putting itself back onto the battlefield enters FRONT face up unless transformed (#715)",
   "305.7": "mana-colour-sources.test.ts — a land that makes every land a Swamp or a Forest (Urborg, Yavimaya) is one itself: it taps for that colour (#1169)",
+  "402.2": "goldfish-plain.test.ts — 402.2: the hand is cut to its maximum size, seven, at cleanup, in the mulligan's bottoming order (discardToSeven)",
+  "106.4": "sim/pay-reference.test.ts — 106.4: the mana pool empties at the end of each step and phase; every payment is its own step, so one Sol Ring (two mana) pays one {1} and not two (the owner's model of a turn's payments)",
   "305.6": "land-score.test.ts — a basic land type is a mana ability: a shock land printed with reminder text only makes both its colours (#767)",
 };
 const PROSE: Record<string, string> = {
   "106.1b": "mana colours", "107.4c": "hybrid mana", "107.14": "energy symbol is a counter on a player (subject.test asserts the player-counter gate)", "114.2": "emblem recipient (tagger asserts it)", "118.7": "costs paid once",
   "120.3": "damage to a player", "202.3b": "mana value of a split card", "205.2a": "type line", "205.3": "subtypes", "205.4a": "supertypes",
-  "302.6": "a creature's summoning sickness", "305.1": "land play", "500.5": "unspent mana empties as a step ends", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase",
+  "302.6": "a creature's summoning sickness", "305.1": "land play", "500.5": "unspent mana empties as a step ends", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase", "513": "end step (an end-step draw lands before the cleanup discard: goldfish-plain.test.ts asserts the order)",
   "603.4": "intervening if", "603.6c": "leaves the battlefield", "613": "layers: OPEN", "613.1f": "layer 6: ability-adding and ability-removing effects (edges.ts, a granted ability applies once on the battlefield)", "700.6": "historic",
   "700.8": "party", "700.9": "modified", "701.17": "mill", "701.22": "scry", "701.23a": "search", "701.25": "surveil",
   "701.34": "proliferate", "701.5": "cast (tagger asserts the emit)", "701.6": "counter (verbs.ts: counter-spell reads \"counters a spell\")", "702": "keyword abilities", "702.179": "speed", "702.62": "suspend (goldfish.ts: a suspended card is never cast from hand for its printed cost)", "704.5d": "a token in a graveyard ceases to exist",

@@ -21,9 +21,15 @@ export const ARMS = [{ name: "greedy" }, { name: "holdUp2", holdUp: 2 }] as cons
 export type ArmName = (typeof ARMS)[number]["name"];
 
 /** A deck as the entry takes it: resolved commanders and library, in any order. */
-export interface DeckInputs { id: string; commanders: DeckCard[]; library: DeckCard[] }
+export interface DeckInputs {
+  id: string; commanders: DeckCard[]; library: DeckCard[];
+  /** The names of the deck's cards with an answer kind (`@edh-seer/matcher/sim/held-answers`), read where the build modules are; the entry takes them as an input (unit 4.2). */
+  answers: string[];
+  /** ...and of its protection spells, held the same way (D1 P6). */
+  protection: string[];
+}
 
-export type SimulateFn = (commanders: readonly DeckCard[], library: readonly DeckCard[], opts: { trials: number; turns: number; holdUp?: number }) => unknown;
+export type SimulateFn = (commanders: readonly DeckCard[], library: readonly DeckCard[], opts: { trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string> }) => unknown;
 
 /** One deck's run: the serialised JSON of each arm (the BYTES compared) and the wall time of the two arms. */
 export interface DeckRun { id: string; bytes: Record<ArmName, string>; ms: number }
@@ -32,7 +38,7 @@ export function runArms(simulate: SimulateFn, deck: DeckInputs, now: () => numbe
   const t0 = now();
   const bytes = {} as Record<ArmName, string>;
   for (const arm of ARMS) {
-    bytes[arm.name] = JSON.stringify(simulate(deck.commanders, deck.library, { trials, turns, ...("holdUp" in arm ? { holdUp: arm.holdUp } : {}) }));
+    bytes[arm.name] = JSON.stringify(simulate(deck.commanders, deck.library, { trials, turns, answers: new Set(deck.answers), protection: new Set(deck.protection), ...("holdUp" in arm ? { holdUp: arm.holdUp } : {}) }));
   }
   return { id: deck.id, bytes, ms: now() - t0 };
 }
