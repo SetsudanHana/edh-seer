@@ -2008,7 +2008,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       if (fights) {
         let left = pool;
         // UNDER `castPlainSpells` COMBAT FIELDS NOTHING (round 7 review): a creature attacks only if a ledger-paid cast fielded it (the accelerant, draw and plain steps above), so a creature the plain step refused (unpayable in colour,
-        // held protection, P6) never attacks off a colour-blind `pool`. The commander is not fielded under the options until unit 4.5e (D1 rule P13) casts it. The frozen path keeps its pool-fielding loop exactly.
+        // held protection, P6) never attacks off a colour-blind `pool`. A commander that makes no mana is not fielded under the options until unit 4.5e (D1 rule P13) casts it; a mana-making commander is in the hand and the accelerant step casts and fields it, paid through the ledger. The frozen path keeps its pool-fielding loop exactly.
         // DE-DUPED: a mana-making commander is in the hand AND in `extras` (review).
         if (!castPlain) for (const c of [...new Set([...hand, ...extras])].filter((c) => c.attack && !fielded.has(c)).sort((a, b) => a.manaValue - b.manaValue)) {
           if (c.manaValue > left) break;
