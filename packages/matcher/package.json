@@ -82,6 +82,7 @@
     "./ratings-diff": "./src/ratings-diff.ts",
     "./types": "./src/types.ts",
     "./sim-entry": "./src/sim/entry.ts",
+    "./sim-held-answers": "./src/sim/held-answers.ts",
     "./wincon": "./src/wincon.ts",
     "./verbs": "./src/verbs.ts",
     "./zones": "./src/zones.ts",

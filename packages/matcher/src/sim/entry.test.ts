@@ -57,26 +57,37 @@ describe("seed: FNV-1a 32-bit over UTF-8 bytes", () => {
   });
 });
 
+const NO_ANSWERS: ReadonlySet<string> = new Set();
+
 describe("simulateCanonical", () => {
   const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => mk("Forest"));
   const lib = (): DeckCard[] => [...forests(30), ...Array.from({ length: 20 }, () => mk("Island")), ...Array.from({ length: 5 }, () => mk("Bolt", "Instant", 1)), mk("Ogre", "Creature", 3), mk("Wurm", "Creature", 5), mk("Drake", "Creature", 4)];
   const shuffled = (d: DeckCard[]): DeckCard[] => [...d].reverse().sort((a, b) => (a.card.name.length * 7919) % 13 - (b.card.name.length * 7919) % 13);
   test("the same cards in a shuffled order give the same seed and the same bytes", () => {
     const cmd = [mk("Atlas", "Creature", 4), mk("Zed", "Creature", 3)];
-    const a = simulateCanonical(cmd, lib(), { trials: 40, turns: 6 });
-    const b = simulateCanonical([...cmd].reverse(), shuffled(lib()), { trials: 40, turns: 6 });
+    const a = simulateCanonical(cmd, lib(), { trials: 40, turns: 6, answers: NO_ANSWERS });
+    const b = simulateCanonical([...cmd].reverse(), shuffled(lib()), { trials: 40, turns: 6, answers: NO_ANSWERS });
     expect(b.seed).toBe(a.seed);
     expect(JSON.stringify(b)).toBe(JSON.stringify(a));
     expect(JSON.parse(JSON.stringify(a))).toEqual(a);
   });
   test("both arms share one seed; hold-up changes the figures but not the seed", () => {
-    const g = simulateCanonical([mk("Atlas", "Creature", 4)], lib(), { trials: 40, turns: 6 });
-    const h = simulateCanonical([mk("Atlas", "Creature", 4)], lib(), { trials: 40, turns: 6, holdUp: 2 });
+    const g = simulateCanonical([mk("Atlas", "Creature", 4)], lib(), { trials: 40, turns: 6, answers: NO_ANSWERS });
+    const h = simulateCanonical([mk("Atlas", "Creature", 4)], lib(), { trials: 40, turns: 6, holdUp: 2, answers: NO_ANSWERS });
     expect(h.seed).toBe(g.seed);
   });
   test("a different deck gets a different seed", () => {
-    const a = simulateCanonical([], lib(), { trials: 5, turns: 3 });
-    const b = simulateCanonical([], [...lib(), mk("Extra")], { trials: 5, turns: 3 });
+    const a = simulateCanonical([], lib(), { trials: 5, turns: 3, answers: NO_ANSWERS });
+    const b = simulateCanonical([], [...lib(), mk("Extra")], { trials: 5, turns: 3, answers: NO_ANSWERS });
     expect(b.seed).not.toBe(a.seed);
+  });
+  test("the no-opponents preset is on: plain spells are cast and counted, and a held answer is not", () => {
+    const priced = (d: DeckCard[]): DeckCard[] => d.map((dc) => (dc.card.manaValue ? { ...dc, card: { ...dc.card, manaCost: `{${dc.card.manaValue}}` } } : dc));
+    const r = simulateCanonical([], priced(lib()), { trials: 200, turns: 6, answers: new Set(["Bolt"]) });
+    expect(r.result.plainCast).toBeDefined();
+    expect(r.result.plainCast).toHaveLength(6);
+    expect(r.result.plainCast![5]!.length).toBeGreaterThan(1);
+    const noBolt = simulateCanonical([], priced(lib()), { trials: 200, turns: 6, answers: NO_ANSWERS });
+    expect(JSON.stringify(noBolt.result.plainCast)).not.toBe(JSON.stringify(r.result.plainCast));
   });
 });

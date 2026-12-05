@@ -640,13 +640,15 @@ export function frontTypeLine(typeLine: string | undefined, layout: string | und
  *  reused here: it counts `{B/R}` against BOTH, correct for "does the deck have the sources" and
  *  wrong for "can this hand pay the cost". */
 export interface Cost { total: number; pips: number[] }
-export function parseCost(manaCost: string | undefined): Cost | null {
+export function parseCost(manaCost: string | undefined, xAsOne = false): Cost | null {
   if (!manaCost) return null;
   let total = 0;
   const pips: number[] = [];
   for (const symbol of manaCost.match(/\{[^{}]+\}/g) ?? []) {
     const inner = symbol.slice(1, -1).toUpperCase();
-    if (inner.includes("X")) return null; // an X cost is not a number; `castability.ts` refuses it too
+    // AN X COST IS NOT A NUMBER and the frozen path refuses it (`castability.ts` too). Under `xAsOne` (owner 2026-11-29, the no-opponents preset) each {X} is priced and cast at X = 1.
+    if (inner === "X" && xAsOne) { total += 1; continue; }
+    if (inner.includes("X")) return null;
     const parts = inner.split("/");
     const n = Number(parts.find((x) => /^\d+$/.test(x)));
     if (Number.isFinite(n) && parts.length === 1) { total += n; continue; }
@@ -802,6 +804,8 @@ interface DeckSlot {
   landfall?: number;
   land?: LandCondition;
   accelerant?: Accelerant | null;
+  /** AN ANSWER INSTANT OR SORCERY, held all game under the no-opponents preset (`castPlainSpells`; owner 2026-11-29). Absent otherwise. */
+  held?: true;
   /** A STATIC COLOUR FIXER (#1115): while on the battlefield, the lands (or all mana) also make these colours. */
   fixer?: FixerMask;
 }
@@ -912,6 +916,19 @@ export interface SimulateOptions {
   observe?: (view: TurnView) => void;
   landColours?: number;
   landsUntapped?: boolean;
+  /** THE NO-OPPONENTS PRESET, as three independent opt-ins (rebuild unit 4.2, #1959; owner 2026-11-29; spec D1 P5, P14, P17, P18). Independent so each falsifier can isolate its own mechanism; the one place that
+   *  turns all three on is `sim/entry.ts`. With none set, the random stream and every output are the frozen path's, byte for byte.
+   *
+   *  `castPlainSpells`: after rule 3b the profile casts plain spells -- a nonland that is not an accelerant, a fixer, a draw or a tutor -- cheapest first, each while its whole cost (colours included) is payable
+   *  from what the turn's sources have left, less the hold-up. An INSTANT OR SORCERY with an answer kind is never cast (`sim/held-answers.ts`); a permanent with one is cast as the permanent it is. Targets are ignored. The commander is
+   *  not cast here (unit 4.5e). A cast card leaves the hand, and a cast permanent is a permanent the engine already reads (`perms`, `fielded`) and does nothing further. Turns pooling off: see `pooled`. */
+  castPlainSpells?: boolean;
+  /** The names of the cards that carry an answer kind (`sim/held-answers.ts`'s `answerNames`), required with `castPlainSpells`. Only an instant or a sorcery among them is held; a permanent is cast as a permanent. */
+  answers?: ReadonlySet<string>;
+  /** Each {X} in a cost is priced, and cast, at X = 1. Off: an X cost is refused (`parseCost`), as the frozen path does. */
+  xAsOne?: boolean;
+  /** At cleanup the hand is cut to seven in the mulligan's bottoming order (`bottomingIndex`): a land when the hand holds five or more, else the costliest nonland. The commander is in the command zone and is never counted. Turns pooling off. */
+  discardToSeven?: boolean;
 }
 
 /** WHAT THE MANA-BASE FIT READS OF ONE TURN OF ONE GAME. `hand` is the live array (cards the fit casts are its own business; the goldfish never casts a plain spell). */
@@ -1004,6 +1021,9 @@ export interface SimulateResult {
    *  accelerants, and attacks with all of them: no blocks, no summoning sickness, the expected
    *  curve's own rule (`pressure.ts`). Empty without `combatTo`. */
   killTurns: { one: number[]; table: number[] };
+  /** PRESENT ONLY WITH `castPlainSpells`. Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
+   *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
+  plainCast?: number[][];
 }
 
 export type SeenKind = "land" | "cheap" | "dear";
@@ -1036,6 +1056,18 @@ function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: n
   return { lands: lands.length, basics, types, opponents: opponents(pod) };
 }
 
+/** WHICH CARD LEAVES A HAND, in the mulligan's bottoming order (owner 2026-08-23; the second mulligan's London bottom, and from unit 4.2 the discard to seven at cleanup, owner 2026-11-29; CR 402.2, 514.1): a land when the hand
+ *  holds five or more lands, else the costliest nonland, the first of equals. Never negative: an all-land hand under five does not occur, and index 0 is what the mulligan always took. */
+export function bottomingIndex(hand: readonly { isLand: boolean; manaValue: number }[]): number {
+  let out = hand.filter((c) => c.isLand).length >= 5 ? hand.findIndex((c) => c.isLand) : -1;
+  if (out < 0) {
+    for (let i = 0; i < hand.length; i++) {
+      if (!hand[i]!.isLand && (out < 0 || hand[i]!.manaValue > hand[out]!.manaValue)) out = i;
+    }
+  }
+  return Math.max(0, out);
+}
+
 /** THE KEEP RULE every simulated game plays (owner 2026-10-06): two to four lands AND a play by turn
  *  three -- a nonland costing three or less in hand, or a commander that costs three or less. */
 export function keepsHand(lands: number, cheapestNonland: number, commanderMv = Infinity): boolean {
@@ -1059,6 +1091,14 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const cheapest = Math.min(Infinity, ...deck
     .filter((dc) => !countsAsLand(dc.card))
     .map((dc) => dc.card.manaValue ?? 0));
+  // THE NO-OPPONENTS PRESET'S OPT-INS (rebuild unit 4.2): each defaults off, and off is the frozen path byte for byte.
+  const castPlain = opts.castPlainSpells === true;
+  const xAsOne = opts.xAsOne === true;
+  const discardSeven = opts.discardToSeven === true;
+  // THE ANSWER KINDS ARE THE CALLER'S, because the module that reads them (`sim/held-answers.ts`: the build roles and the interaction kinds) imports `build.ts`, whose report sorts use `localeCompare`, and the
+  // entry's import graph is held free of that (`sim/transcendental.test.ts`, unit 4.1). Asking for plain-spell casting without them would cast every answer silently, so it is refused.
+  if (castPlain && opts.answers === undefined) throw new Error("simulate: castPlainSpells needs `answers`, the names of the cards with an answer kind (sim/held-answers.ts)");
+  const heldAnswers: ReadonlySet<string> = opts.answers ?? new Set<string>();
   const slots: DeckSlot[] = deck.map((dc) => {
     const isLand = countsAsLand(dc.card);
     // A land-fetch SPELL searches the library too, so it fixes colours and thins by the same fact.
@@ -1088,8 +1128,9 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // A SPLIT CARD'S JOINED COST IS NOT A COST ANYONE PAYS — see `split-cost.ts`. Identical to
       // `manaCost` for every other card, and `costKey` follows it so the memo cannot key two
       // different costs to one answer.
-      cost: isLand ? null : parseCost(castableManaCost(dc.card)),
+      cost: isLand ? null : parseCost(castableManaCost(dc.card), xAsOne),
       costKey: castableManaCost(dc.card) ?? "",
+      ...(!isLand && castPlain && heldAnswers.has(dc.card.name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords)) ? { held: true } : {}),
       ...(isLand ? { land: classifyLand(dc.card, dc.tags) } : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
       ...(ritual.length > 0 ? { ritual } : {}),
       ...(oppRitual > 0 ? { ritualPerOppCard: oppRitual } : {}),
@@ -1128,7 +1169,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       ...colourGateFields(dc, gateDeck),
       perm: permOf(dc),
       fetches: false,
-      cost: parseCost(castableManaCost(dc.card)),
+      cost: parseCost(castableManaCost(dc.card), xAsOne),
       costKey: castableManaCost(dc.card) ?? "",
       accelerant: classifyAccelerant(dc, gateDeck, true, true),
       ...(tapBonus ? { tapBonus } : {}),
@@ -1167,7 +1208,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   // less -- so that joins the key below. An accelerant changes the board it is held in, so it stays
   // its own class; an extra (commander)
   // is held in every trial and stays its own class too.
-  const pooled = opts.pooled ?? true;
+  // CASTING AND DISCARD GIVE A NON-ACCELERANT NONLAND A SECOND CHANNEL (rebuild unit 4.2): its whole cost (a cast) and its mana value (a discard) decide when it leaves the hand, and so for how long its pips steer `pickLand`
+  // and what `tutored` reads. Two cards with one pip multiset and one side of the cheap line are no longer exchangeable, so exactness is gone and pooling is OFF under either option, whatever `pooled` says
+  // (`goldfish-plain.test.ts`, "pooling"). The gap itself was measured small -- at 100,000 trials on a two-colour deck with coloured rocks, no cell moved more than the unoptions' own 1.11pp noise -- so this is
+  // a claim about what can be CLAIMED, not a bias seen. The cost is that per-card held samples are trials again, not members x trials.
+  const pooled = castPlain || discardSeven ? false : opts.pooled ?? true;
   // A TUTOR READS MORE THAN PIPS (review, 2026-10-07): which tutors may find a card, its mana value
   // and its power all steer `tutored`, so with a tutor in the deck they join the class. A deck with
   // none keeps the key it had.
@@ -1192,6 +1237,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const copies: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
   for (const sl of slots) copies[kindOf(sl)]++;
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
+  // Per priced turn, the histogram of plain spells cast by then (`SimulateResult.plainCast`): holes are zeros, filled in at the end.
+  const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const fights = opts.combatTo !== undefined && opts.forceName === undefined;
   const playTo = fights ? Math.max(turns, opts.combatTo!) : turns;
   const killTurns: { one: number[]; table: number[] } = { one: [], table: [] };
@@ -1268,13 +1315,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       if (!keeps(hand)) {
         library = shuffled();
         hand = library.splice(0, 7);
-        let out = hand.filter((c) => c.isLand).length >= 5 ? hand.findIndex((c) => c.isLand) : -1;
-        if (out < 0) {
-          for (let i = 0; i < hand.length; i++) {
-            if (!hand[i]!.isLand && (out < 0 || hand[i]!.manaValue > hand[out]!.manaValue)) out = i;
-          }
-        }
-        library.push(...hand.splice(Math.max(0, out), 1));
+        library.push(...hand.splice(bottomingIndex(hand), 1));
       }
     }
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
@@ -1294,6 +1335,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // drawn (CR 903.6, the rule `alsoPrice` already exists for) -- and it keeps its own priced row.
     for (const e of extras) if (e.accelerant) hand.push(e);
     const startedAt = new Set<string>();
+    // The plain spells this game has cast so far (`castPlainSpells`).
+    let plainCount = 0;
     // THE GAME'S OWN BOARD, for the per-game combat. A creature cast here is MARKED, never taken out
     // of the hand: the land policy reads the hand's pips, so taking it out would move the mana.
     const fielded = new Set<DeckSlot>();
@@ -1332,6 +1375,12 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     const statics: { turn: number; fixer: FixerMask }[] = [];
 
     for (let turn = 1; turn <= playTo; turn++) {
+      // CLEANUP OF THE TURN BEFORE (owner 2026-11-29; CR 402.2, 514.1): cut to seven in the mulligan's bottoming order. It is read here, at the top of the next turn, because everything else the previous turn read
+      // (its fast start, its castability) was taken before its cleanup. A commander in `hand` for its mana is in the command zone, not the hand.
+      if (discardSeven && turn > 1) {
+        const real = hand.filter((c) => c.isExtra !== true);
+        while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); }
+      }
       // Rule 1: one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling
       // the draw is the flattering direction by one card and is stated rather than hidden.
       const drewLand = library[0]?.isLand === true;
@@ -1640,6 +1689,35 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         opts.observe({ trial: t, turn, landDrop: idx >= 0, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length });
       }
+      // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, cheapest first, each while its WHOLE cost is payable in colour from what the turn's sources have left less the hold-up.
+      // What is left is the sources' mana as one-mana units, least flexible first (the fast start's own order); what the turn already spent (`made - pool`) came off the least flexible, as a generic cost would, and the hold-up
+      // is kept from the most flexible. A card that cannot be paid is skipped, not a stop: a {U} spell in a Forest deck must not hold up the three-drops behind it. Counted from the turn it is cast; read after `made` and the
+      // castability cells, so a cast changes no mana and no cell of its own turn (the proxies below are timed the same way).
+      if (castPlain) {
+        const units: number[] = [];
+        for (const src of untapped) for (let k = 0; k < src.mana; k++) units.push(src.colors);
+        units.sort((a, b) => popcount(a) - popcount(b));
+        units.splice(0, Math.max(0, made - pool));
+        const avail = units.slice(0, Math.max(0, units.length - holdUp));
+        const order: number[] = [];
+        for (let i = 0; i < hand.length; i++) { const c = hand[i]!; if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.held !== true && c.cost !== null) order.push(i); }
+        order.sort((a, b) => hand[a]!.cost!.total - hand[b]!.cost!.total || a - b);
+        const cast = new Set<number>();
+        for (const i of order) {
+          const c = hand[i]!;
+          if (!spendUnits(avail, c.cost!)) continue;
+          cast.add(i);
+          pool -= c.cost!.total;
+          if (fights && c.attack && !fielded.has(c)) {
+            fielded.add(c);
+            boardOne += c.attack.power;
+            if (!c.attack.infect) boardTable += c.attack.power;
+          }
+          if (c.perm) perms.push(c.perm);
+        }
+        if (cast.size > 0) { hand = hand.filter((_, i) => !cast.has(i)); plainCount += cast.size; }
+        if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
+      }
       // THE PROXIES (see `boardGates`): what the mana left after this turn's plays could have cast, counted from the next turn.
       if (boardGates.length > 0) {
         let room = pool - holdUp;
@@ -1760,7 +1838,10 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     fastStart.set(name, first.map((c) => (n += c) / trials));
   }
   const seenShare = Object.fromEntries(kinds.map((k) => [k, seenSum[k].map((n) => copies[k] > 0 ? n / trials / copies[k] : 0)])) as Record<SeenKind, number[]>;
-  return { trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns };
+  return {
+    trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns,
+    ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
+  };
 }
 
 /** P(at least `m` mana by turn `t`) straight off a run. */
