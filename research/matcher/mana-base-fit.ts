@@ -62,18 +62,32 @@ interface Row {
 
 const popcount = (m: number): number => { let n = 0; for (let x = m; x; x &= x - 1) n++; return n; };
 
-/** The observer's own greedy spend (it was `goldfish.spendUnits`, deleted by #1960 because the commander burst needs an exact search). Same behaviour as before: this probe's
- *  numbers are not moved. Mutates `units`; false (and untouched) when the cost does not fit. */
-function spendUnits(units: number[], cost: Cost): boolean {
-  if (!payable(units.map((colors) => ({ mana: 1, colors })), cost)) return false;
-  const take = (fits: (u: number) => boolean): void => {
-    let best = -1;
-    for (let i = 0; i < units.length; i++) if (fits(units[i]!) && (best < 0 || popcount(units[i]!) < popcount(units[best]!))) best = i;
-    if (best >= 0) units.splice(best, 1);
-  };
-  for (const pip of cost.pips) take((u) => (u & pip) !== 0);
-  for (let i = cost.pips.length; i < cost.total; i++) take(() => true);
-  return true;
+/** EXACT SEQUENTIAL SPEND for the observer (#1960). Every way of paying the spells cast so far is kept as a sorted unit multiset (one unit = one mana; a unit pays at most one
+ *  mana), deduplicated, so a later spell is castable iff SOME exact payment of the earlier ones leaves units that pay it. This replaced a greedy pick (the old
+ *  `goldfish.spendUnits`) that let a pip with no fitting unit take nothing and still pay. Returns the new state set, or null (states untouched) when no state pays `cost`. */
+function spendExact(states: number[][], cost: Cost): number[][] | null {
+  const next = new Map<string, number[]>();
+  for (const units of states) {
+    const masks = [...new Set(units)].sort((a, b) => a - b);
+    const have = masks.map((m) => units.filter((u) => u === m).length);
+    const take = masks.map(() => 0);
+    const walk = (i: number, left: number): void => {
+      if (left === 0) {
+        const paid: number[] = [];
+        masks.forEach((m, j) => { for (let k = 0; k < take[j]!; k++) paid.push(m); });
+        if (!payable(paid.map((colors) => ({ mana: 1, colors })), cost)) return;
+        const rest: number[] = [];
+        masks.forEach((m, j) => { for (let k = take[j]!; k < have[j]!; k++) rest.push(m); });
+        next.set(rest.join(","), rest);
+        return;
+      }
+      if (i === masks.length) return;
+      for (let n = Math.min(have[i]!, left); n >= 0; n--) { take[i] = n; walk(i + 1, left - n); }
+      take[i] = 0;
+    };
+    walk(0, cost.total);
+  }
+  return next.size > 0 ? [...next.values()] : null;
 }
 
 /** The observer: casts the dearest payable spells each turn and counts the three ways a turn is lost. One per run; state resets with each trial. */
@@ -93,10 +107,11 @@ function observer(trials: number): { observe: (v: TurnView) => void; result: () 
       const spells = [...v.hand.filter((c) => !c.isLand && !c.accelerant), ...v.commanders.filter((c) => !c.accelerant)]
         .filter((c) => c.cost !== null && !cast.has(c));
       const held = spells.slice().sort((a, b) => b.manaValue - a.manaValue);
-      for (const s of held) if (spendUnits(units, s.cost!)) cast.add(s);
+      let states: number[][] = [units];
+      for (const s of held) { const after = spendExact(states, s.cost!); if (after) { states = after; cast.add(s); } }
       const stuck = spells.filter((s) => !cast.has(s));
       const screw = !v.landDrop && stuck.some((s) => s.manaValue <= v.turn && s.manaValue > avail);
-      const colour = units.length > 0 && stuck.some((s) => s.cost!.total <= avail && !payable(full.map((colors) => ({ mana: 1, colors })), s.cost!));
+      const colour = Math.max(...states.map((u) => u.length)) > 0 && stuck.some((s) => s.cost!.total <= avail && !payable(full.map((colors) => ({ mana: 1, colors })), s.cost!));
       const handLands = v.hand.filter((c) => c.isLand).length;
       const need = Math.max(0, ...stuck.map((s) => s.manaValue));
       const flood = v.drewLand && v.made + v.tappedNow + handLands - 1 >= need;
