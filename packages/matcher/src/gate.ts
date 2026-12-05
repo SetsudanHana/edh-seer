@@ -30,7 +30,8 @@
  *     counters is NOT counted: it over-claimed).
  *   - `turn-event` (something this turn): see `turnEventProbability`.
  *  CEILING: a gate that names two kinds of thing at once ("an urza's mine and an urza's tower", the tron lands) is `unknown` here: the goldfish prices that pair against the board turn by turn. */
-import { pAtLeast, seen } from "@edh-seer/engine";
+import { pAtLeast, seen } from "@edh-seer/engine/hypergeometric";
+import { expFdlibm } from "./exp-fdlibm.js";
 import type { Ability, ManaGate, ManaLine, TurnEvent } from "@edh-seer/tagger";
 import type { DeckCard } from "./types.js";
 import { CORPUS_MEDIAN_CLOCK, REQUIRED_CONFIDENCE } from "./corpus-clock.js";
@@ -182,7 +183,7 @@ export const estimatedGateByTurn = (gate: ManaGate, deck: readonly DeckCard[]): 
 function poissonAtLeast(need: number, mean: number): number {
   if (need <= 0) return 1;
   if (mean <= 0) return 0;
-  let term = Math.exp(-mean), below = term;
+  let term = expFdlibm(-mean), below = term;
   for (let k = 1; k < need; k++) { term *= mean / k; below += term; }
   return Math.max(0, 1 - below);
 }

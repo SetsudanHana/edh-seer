@@ -1,0 +1,78 @@
+/** THE REBUILT SIMULATION'S ENTRY (rebuild unit 4.1, #1955). Every later sim figure runs through here, so
+ *  every later figure is reproducible byte for byte: the same cards give the same canonical text, the same
+ *  seed and the same array order, whatever order they arrived in.
+ *
+ *  Its import graph is held free of the banned transcendental calls by `transcendental.test.ts`
+ *  (spec D1 §6). It calls `simulate` WITHOUT `combatTo`: the frozen report's own calls (`manaModel`) are
+ *  untouched and still live in goldfish.ts. */
+import { simulate, type SimulateResult } from "../goldfish.js";
+import type { DeckCard } from "../types.js";
+
+/** The resolved corpus name of a deck node: a face node is named by its physical card. */
+const nameOf = (dc: DeckCard): string => dc.parentName ?? dc.card.name;
+
+/** UTF-16 code-unit order. NEVER `localeCompare`, which reads the runtime's locale data. */
+const byCodeUnit = (a: DeckCard, b: DeckCard): number => {
+  const x = nameOf(a), y = nameOf(b);
+  return x < y ? -1 : x > y ? 1 : 0;
+};
+
+export interface CanonicalDeck {
+  /** Commanders sorted: the priced extras (`alsoPrice`). */
+  commanders: DeckCard[];
+  /** Everything else sorted, copies adjacent: the library, in the order `simulate` shuffles from. */
+  library: DeckCard[];
+  /** `C <name>` per commander, then `<count> <name>` per distinct name, `\n`-joined, no trailing newline. */
+  text: string;
+}
+
+export function canonicalDeck(commanders: readonly DeckCard[], library: readonly DeckCard[]): CanonicalDeck {
+  // `Array.prototype.sort` is stable (ES2019), so equal names keep their input order and stay adjacent.
+  const cmd = [...commanders].sort(byCodeUnit);
+  const lib = [...library].sort(byCodeUnit);
+  const lines = cmd.map((dc) => `C ${nameOf(dc)}`);
+  for (let i = 0; i < lib.length;) {
+    const name = nameOf(lib[i]!);
+    let j = i;
+    while (j < lib.length && nameOf(lib[j]!) === name) j++;
+    lines.push(`${j - i} ${name}`);
+    i = j;
+  }
+  return { commanders: cmd, library: lib, text: lines.join("\n") };
+}
+
+/** FNV-1a, 32 bit, over the UTF-8 BYTES of `text`. Same constants as `partnerShardOf`, which hashes
+ *  UTF-16 units and so would hash "é" as one byte (0xE9) where UTF-8 has two (0xC3 0xA9). */
+export function fnv1a32Utf8(text: string): number {
+  let h = 0x811c9dc5;
+  for (const b of new TextEncoder().encode(text)) {
+    h ^= b;
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+export const seedOfText = fnv1a32Utf8;
+
+export interface SimEntryOptions { trials: number; turns: number; holdUp?: number }
+
+/** A `SimulateResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
+export type SimJson = { [K in keyof SimulateResult]: SimulateResult[K] extends Map<infer K2, infer V> ? [K2, V][] : SimulateResult[K] };
+
+function toJson(r: SimulateResult): SimJson {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(r)) out[k] = v instanceof Map ? [...v] : v;
+  return out as SimJson;
+}
+
+export interface SimEntryResult { seed: number; text: string; result: SimJson }
+
+export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): SimEntryResult {
+  const c = canonicalDeck(commanders, library);
+  const seed = seedOfText(c.text);
+  const result = simulate(c.library, {
+    trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
+    ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
+  });
+  return { seed, text: c.text, result: toJson(result) };
+}

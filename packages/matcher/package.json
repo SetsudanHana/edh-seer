@@ -81,6 +81,7 @@
     "./pressure": "./src/pressure.ts",
     "./ratings-diff": "./src/ratings-diff.ts",
     "./types": "./src/types.ts",
+    "./sim-entry": "./src/sim/entry.ts",
     "./wincon": "./src/wincon.ts",
     "./verbs": "./src/verbs.ts",
     "./zones": "./src/zones.ts",

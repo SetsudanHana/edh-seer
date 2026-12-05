@@ -55,7 +55,7 @@ import { orderHeadline, demoteUnrankableHeadline, demoteThinHeadline, headlineFl
 import { rankThemesByLoop } from "./theme-loop.js";
 import { deckThing } from "./thing.js";
 import { deckBracket } from "./brackets.js";
-import { unmetLandConditions } from "./land-conditions.js";
+import { unmetLandConditions } from "./unmet-land-conditions.js";
 import { commanderDamage } from "./commander-damage.js";
 import { manaModel } from "./goldfish.js";
 import { deckLegality, upcomingCards } from "./legality.js";
