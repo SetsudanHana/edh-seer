@@ -6,7 +6,7 @@ import { answerNames } from "./sim/held-answers.js";
 import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
-import { activationCost, bottomingIndex, drawOf, investCost, parseCost, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
+import { activationCost, bottomingIndex, boardMemoCheck, drawOf, investCost, parseCost, colorMask, simulate, type SimulateOptions } from "./goldfish.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
  *  and 3.3. Every `simulate` call here is ONE call per test, 20,000 trials at most, T1-T8 (D1 1.3). */
@@ -223,8 +223,8 @@ describe("the plain step keeps the colours the earlier steps paid", () => {
   });
 });
 
-describe("a proxied card cast later counts once", () => {
-  test("an artifact proxied on turn 1 and plain-cast on turn 2 is one artifact toward a two-artifact gate", () => {
+describe("a card counts on the board once", () => {
+  test("a {U} artifact is cast by the plain step on the turn an Island is down (it is no proxy off a lone Forest: the options have none), and is one artifact toward a two-artifact gate", () => {
     const art = { card: { name: "Trinket", typeLine: "Artifact", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{U}" } as never, tags: null } as DeckCard;
     const dork = withLines({ card: { name: "Gate Dork", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "{0}" } as never, tags: null },
       [tapFor(["G"], { gate: parseGate("you control two or more artifacts") })]);
@@ -232,7 +232,8 @@ describe("a proxied card cast later counts once", () => {
     const wantsG = card("Wants G", "Sorcery", 4, "{G}{G}{G}{G}");
     const deck = [land("Forest", "Forest", "G"), land("Island", "Island", "U"), dork, art, never, wantsG];
     const mana = (o: Opts): number[] => sim(deck, { trials: 5, turns: 6, seed: 2, mulligan: false, ...o }).manaAt.map((c) => c[0]!);
-    // Forest first (the hand wants G), so the {U} artifact is proxied on turn 1 and only payable from turn 2. One artifact is not two: the dork never turns on.
+    // Forest first (the hand wants G): the frozen path proxies the {U} artifact on turn 1 colour-blind; under the options the plain step IS the cast, so it enters on turn 2, when the Island pays {U}, and only then (review of 05a153e7,
+    // BLOCK 2: a proxy is paid outside the ledger and put onto the board what the plain step refused). Either way it is one artifact, which is not two: the dork never turns on, so the mana is the same.
     expect(mana(NEW)).toEqual(mana({}));
   });
 });
@@ -517,5 +518,99 @@ describe("the plain step casts the set that maximises the total mana value of th
     const ev = events(deck, 4).filter((e) => e.lands === 3 && e.hand.includes("Three") && e.hand.includes("Triple") && e.hand.includes("Rite"));
     expect(ev.length).toBeGreaterThan(0);
     for (const e of ev) { expect(e.next).toContain("Rite"); expect(e.next).toContain("Triple"); expect(e.next).not.toContain("Three"); }
+  });
+});
+
+// ---- round 6: the integration around the plain choice (whole-branch review of 05a153e7) ----------------------------------------------------------------------------------
+
+describe("the commander's burst under the options skips a ritual that does not help (BLOCK 1)", () => {
+  const desperate = (): DeckCard => ({ ...withLines(card("Desperate", "Instant", 2, "{1}{R}", {}, "Add {R}{R}{R}."), [ritualLine(["R"], 3)]), card: { name: "Desperate", typeLine: "Instant", oracleText: "Add {R}{R}{R}.", keywords: [], colors: [], manaValue: 2, manaCost: "{1}{R}" } as never });
+  const cmd = card("Cmd", "Legendary Creature — Devil", 2, "{B}{R}");
+  test("a Swamp, a Mountain, Desperate Ritual {1}{R} -> {R}{R}{R} and a {B}{R} commander: the commander starts on turn 2 with the ritual in hand, exactly as with the options off and as with no ritual", () => {
+    const run = (withRitual: boolean) => {
+      const deck = [land("Swamp", "Swamp", "B"), land("Mountain", "Mountain", "R"), ...(withRitual ? [desperate()] : []), ...many(3, (i) => card(`Big${i}`, "Sorcery", 20, "{20}"))];
+      const base = { trials: 20, turns: 4, seed: 3, mulligan: false, alsoPrice: [cmd] } as const;
+      return { on: sim(deck, { ...base, ...NEW }).fastStart.get("Cmd")!, off: simulate(deck, base).fastStart.get("Cmd")! };
+    };
+    const w = run(true), wo = run(false);
+    // casting the ritual would take both lands (its {1}{R}) and leave RRR: no {B} for the commander. Not casting it, the lands pay the commander.
+    expect(w.off).toEqual([0, 1, 1, 1]);
+    expect(wo.on).toEqual(wo.off);
+    expect(w.on).toEqual(w.off);
+  });
+});
+
+describe("no card reaches the board except through a ledger-paid cast (BLOCK 2: no proxies under the options)", () => {
+  const PROTECT: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "keyword-grant", subject: { control: "you", token: null, type: "creature", scope: "target" } }, grants: ["hexproof"], repeats: "once" }] } as never;
+  test("held protection Equipment counts toward no artifact gate: the manaAt of the Equipment deck is the Aura deck's (an Aura is no artifact)", () => {
+    const dork = withLines({ card: { name: "Gate Dork", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "{0}" } as never, tags: null },
+      [tapFor(["G"], { gate: parseGate("you control two or more artifacts") })]);
+    const deckOf = (type: string): DeckCard[] => [land("Forest", "Forest", "G"), land("Forest2", "Forest", "G"), land("Forest3", "Forest", "G"), dork, card("Greaves 0", type, 1, "{1}", { tags: PROTECT }, "Equipped creature has hexproof."), card("Greaves 1", type, 1, "{1}", { tags: PROTECT }, "Equipped creature has hexproof.")];
+    const run = (type: string) => sim(deckOf(type), { trials: 5, turns: 5, seed: 2, mulligan: false, ...NEW });
+    const equip = run("Artifact — Equipment"), aura = run("Enchantment — Aura");
+    expect(answerNames(deckOf("Artifact — Equipment")).protection.size).toBe(2);
+    expect(equip.plainCast![4]).toEqual([5]);
+    expect(equip.manaAt).toEqual(aura.manaAt);
+  });
+});
+
+describe("what is left in the pool after the plain step is what the ledger left (FIX 3)", () => {
+  test("four Mountains, Rite {R}{R}{R} -> GGGG, A {G}{G}{G}, B {R}, a {1} commander of power 40: on the turn the ledger casts all three nothing is left, so the commander is not fielded that turn (kill turn 5, not 4)", () => {
+    const rit = { ...withLines(card("Rite", "Instant", 3, "{R}{R}{R}", {}, "Add {G}{G}{G}{G}."), [ritualLine(["G"], 4)]), card: { name: "Rite", typeLine: "Instant", oracleText: "Add {G}{G}{G}{G}.", keywords: [], colors: [], manaValue: 3, manaCost: "{R}{R}{R}" } as never };
+    const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
+    const deck = [...mountains4(), card("C1", "Sorcery", 1, "{R}"), card("B", "Sorcery", 1, "{R}"), card("C2", "Sorcery", 2, "{R}{R}"), card("C3", "Sorcery", 3, "{R}{R}{R}"), rit, card("A", "Sorcery", 3, "{G}{G}{G}")];
+    const hands = new Map<string, string[]>();
+    const r = sim(deck, { trials: 200, turns: 6, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 8, ...NEW, observe: (v) => hands.set(`${v.trial}.${v.turn}`, [String(v.landsOnBoard), ...v.hand.map((c) => c.name)]) });
+    let n = 0;
+    for (let t = 0; t < 200; t++) {
+      const h4 = hands.get(`${t}.4`)!, h5 = hands.get(`${t}.5`)!;
+      const one = ["B", "C1"].filter((x) => h4.includes(x));
+      // turn 4: four lands, the ritual, A and one {R} spell in hand, and all three gone by turn 5
+      if (h4[0] === "4" && h4.includes("Rite") && h4.includes("A") && one.length === 1 && !h4.includes("C2") && !h4.includes("C3") && !h5.includes("Rite") && !h5.includes("A")) {
+        n++;
+        expect(r.killTurns.one[t], `trial ${t}`).toBe(5);
+      }
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+  function mountains4(): DeckCard[] { return Array.from({ length: 4 }, (_, i) => land(`Mountain ${i}`, "Mountain", "R")); }
+});
+
+describe("an activation is paid in colour, end to end (round 3 finding 5, pinned in the simulation)", () => {
+  test("a {3}{U} draw engine on Mountains is never activated; the same engine at {3}{R} is", () => {
+    const you = { control: "you", token: null };
+    const engine = (colour: string): DeckCard => ({
+      card: { name: "Sailor", typeLine: "Creature — Human", oracleText: "", manaCost: "{1}", keywords: [], colors: [], manaValue: 1 } as never,
+      tags: { abilities: [{ kind: "activated", cost: `{3}{${colour}}`, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "repeatable" }], characteristics: { types: ["creature"], subtypes: [], colors: [], identity: [], cmc: 1, power: null, toughness: null, token: false, keywords: [] } } as never,
+    });
+    // Only the games where the engine is out and four lands are down by turn 4 count (the same games under either engine: the shuffle does not depend on the engine).
+    const handSize = (colour: string): { mean: number; n: number } => {
+      const deck = [...Array.from({ length: 14 }, (_, i) => land(`Mountain ${i}`, "Mountain", "R")), engine(colour), ...many(30, (i) => card(`Big${i}`, "Sorcery", 30, "{30}"))];
+      const ready = new Set<number>();
+      const at8 = new Map<number, number>();
+      sim(deck, { trials: 600, turns: 8, seed: 4, mulligan: false, castPlainSpells: true, xAsOne: true, observe: (v) => {
+        if (v.turn === 4 && v.landsOnBoard === 4 && !v.hand.some((c) => c.name === "Sailor")) ready.add(v.trial);
+        if (v.turn === 8) at8.set(v.trial, v.hand.length);
+      } });
+      const xs = [...ready].filter((t) => at8.has(t)).map((t) => at8.get(t)!);
+      return { mean: xs.reduce((a, b) => a + b, 0) / xs.length, n: xs.length };
+    };
+    const r = handSize("R"), u = handSize("U");
+    expect(r.n).toBeGreaterThan(5);
+    // the control draws extra cards (four Mountains pay {3}{R}); the mean hand a turn-8 game ends with is about a card larger; the blue engine, which they cannot pay, draws none
+    expect(r.mean).toBeGreaterThan(u.mean + 0.5);
+  });
+});
+
+describe("the ledger's board memo is keyed on array lengths, and nothing changes a board in place", () => {
+  test("every real card of the goldfish fixture in decks of 40 cards and 20 lands: with the memo check on (a rebuild on every hit, content compared), 8 seeds of 60 trials never find it stale", () => {
+    const cards = (goldfishCards as unknown as DeckCard[]).filter((c) => !/\bLand\b/.test(c.card.typeLine ?? ""));
+    boardMemoCheck.on = true;
+    try {
+      for (let seed = 1; seed <= 8; seed++) {
+        const deck = [...Array.from({ length: 20 }, (_, i) => land(`Forest ${i}`, i % 2 ? "Forest" : "Island", i % 2 ? "G" : "U")), ...cards.filter((_, i) => i % 8 === seed % 8).slice(0, 40)];
+        expect(() => sim(deck, { trials: 60, turns: 8, seed, mulligan: false, ...NEW })).not.toThrow();
+      }
+    } finally { boardMemoCheck.on = false; }
   });
 });

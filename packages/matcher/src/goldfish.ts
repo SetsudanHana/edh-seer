@@ -797,6 +797,16 @@ export function takeRandomLand(library: { isLand: boolean }[], random: () => num
   library.splice(at[Math.floor(random() * at.length)], 1);
 }
 
+/** A ledger board as a string: what a payment can draw on, source by source. */
+const boardContents = new WeakMap<readonly PaySource[], string>();
+function contentOf(board: readonly PaySource[]): string {
+  let s = boardContents.get(board);
+  if (s === undefined) { s = board.map((x) => `${x.key}:${x.mana}:${x.colors}:${(x.bonus ?? []).map((b) => `${b.colors}${b.ifColourless ? "c" : ""}`).join("+")}`).join(","); boardContents.set(board, s); }
+  return s;
+}
+/** TEST HOOK: when `on`, the ledger's board memo is checked against a fresh build on every hit (see `ledgerBoard`). Off in every product call. */
+export const boardMemoCheck = { on: false };
+
 /** What `untappedSources` says of each entry it returns, when the ledger asks (`castPlainSpells`): the physical source it is the tap of, whether the mana is a trigger's (landfall) and not a tap's, and for a tap bonus the entry it is a bonus of. */
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
 
@@ -1630,10 +1640,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       let boardSig = "";
       let boardMemo: PaySource[] = [];
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
-      const ledgerBoard = (): PaySource[] => {
-        // The board changes only by pushing to these (the land drop, a cast, a refund), so their lengths are its identity.
-        const sig = sigNow();
-        if (sig === boardSig) return boardMemo;
+      const buildBoard = (): PaySource[] => {
         const meta: SourceMeta[] = [];
         const src = untappedSources(meta);
         const out: PaySource[] = [];
@@ -1645,8 +1652,18 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           const target = at.get(m.bonusFor)!;
           target.bonus = [...(target.bonus ?? []), { colors: x.colors, ifColourless: m.ifColourless === true }];
         });
+        return out.concat(refunds, temps);
+      };
+      // THE BOARD IS MEMOISED ON THE LENGTHS OF THE ARRAYS IT READS. That is sound only because a turn changes the board by PUSHING to them (the land drop, a cast, a refund) and never by changing an entry in place; `boardMemoCheck`
+      // (a test turns it on, `goldfish-plain.test.ts`) rebuilds the board on every hit and throws if the memo differs, which pins the assumption. The hypothetical boards of the plain choice reset the memo around themselves.
+      const ledgerBoard = (): PaySource[] => {
+        const sig = sigNow();
+        if (sig === boardSig) {
+          if (boardMemoCheck.on && contentOf(buildBoard()) !== contentOf(boardMemo)) throw new Error(`goldfish: the ledger's board memo is stale at ${sig}: something changed a board in place`);
+          return boardMemo;
+        }
         boardSig = sig;
-        boardMemo = out.concat(refunds, temps);
+        boardMemo = buildBoard();
         return boardMemo;
       };
       const costOf = (mv: number, cost: Cost | null | undefined): Cost => cost ?? { total: mv, pips: [] };
@@ -1656,7 +1673,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (!castPlain) return mv <= pool - holdUp;
         const c = costOf(mv, cost);
         const board = ledgerBoard();
-        const key = `${boardSig}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
+        // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
+        const key = `${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
         let ok = asked.get(key);
         if (ok === undefined) { ok = turnPayable([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: board.filter((x) => !temps.includes(x)), mana: holdUp }); asked.set(key, ok); }
         return ok;
@@ -1857,7 +1875,6 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the smallest hand-index list) and the search. The commander joins this same choice at unit 4.5e.
         const cast = new Set<number>();
         const castRituals = new Set<number>();
-        let tempLeft = 0;
         const plain: number[] = [];
         for (let i = 0; i < hand.length; i++) {
           const c = hand[i]!;
@@ -1870,7 +1887,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
         });
         const addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
-        const helpsOf = (i: number): boolean => hand[i]!.perm != null && !proxied.has(hand[i]!);
+        // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
+        const helpsOf = (i: number): boolean => hand[i]!.perm != null && boardGates.some((g) => permCounts(g, hand[i]!.perm!));
         /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
         // The real board's one-entry memo is keyed by the lengths of the board's arrays, which two different hypothetical casts share, so it is reset around each hypothetical board, and the hypothetical boards are kept apart by what was cast.
         const hypo = new Map<string, PaySource[]>();
@@ -1921,6 +1939,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
         const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - holdUp;
         const witness = new Map<string, { i: number; ritual: boolean }[]>();
+        const choiceMemo = new Map<string, boolean>();
         const kindOf = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean; helps: boolean }[] => [...r.map((i) => ({ i, ritual: true, helps: false })), ...sp.map((i) => ({ i, ritual: false, helps: helpsOf(i) }))];
         // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
         const freeFirst = plain.filter((i) => hand[i]!.cost!.total <= 0);
@@ -1937,9 +1956,13 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - hand[r.i]!.cost!.total })),
           mostMana(),
           (r, sp) => {
+            // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
             const key = `${r.join(",")}|${sp.join(",")}`;
+            const known = choiceMemo.get(key);
+            if (known !== undefined) return known;
             const found = orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
             if (found) witness.set(key, found);
+            choiceMemo.set(key, found !== null);
             return found !== null;
           },
         );
@@ -1950,19 +1973,13 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             if (x.ritual) {
               const rc = c.cost!;
               paidCost(rc.total, rc);
-              pool -= rc.total;
               const adds = addsOf.get(x.i)!;
-              tempLeft += adds.length;
               adds.forEach((colors, k) => temps.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
               castRituals.add(x.i);
               continue;
             }
             cast.add(x.i);
             paid(c);
-            // The ritual's mana pays first (the lands are kept); what is left of it when the step ends is lost, so `pool` only ever holds untapped sources' mana.
-            const fromTemp = Math.min(tempLeft, c.cost!.total);
-            tempLeft -= fromTemp;
-            pool -= c.cost!.total - fromTemp;
             if (fights && c.attack && !fielded.has(c)) {
               fielded.add(c);
               boardOne += c.attack.power;
@@ -1973,11 +1990,22 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             proxied.add(c);
           }
         }
+        // THE POOL AFTER THE PLAIN STEP IS WHAT THE LEDGER LEFT (review of 05a153e7): the most the sources no committed step needs can still make, found by asking the ledger how much it can hold up after every payment of the turn
+        // (the board's untapped sources, the ritual's mana lost with the step, CR 106.4). Counting costs against `pool` would let a ritual's mana pay a pip it cannot, and a ritual's own cost, paid by an earlier ritual, come off twice.
+        // Only the combat reads `pool` from here on (no proxies under the options, no colour-blind burst), so it is asked only when the combat runs.
+        if (fights) {
+          const keep = ledgerBoard().filter((x) => !temps.includes(x));
+          const askLeft = (k: number): boolean => turnPayable(ledgerSteps, { board: keep, mana: k });
+          let lo = 0, hi = keep.reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0);
+          while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (askLeft(mid)) lo = mid; else hi = mid - 1; }
+          pool = lo;
+        }
         if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += cast.size; }
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       }
-      // THE PROXIES (see `boardGates`): what the mana left after this turn's plays could have cast, counted from the next turn.
-      if (boardGates.length > 0) {
+      // THE PROXIES (see `boardGates`): what the mana left after this turn's plays could have cast, counted from the next turn. NOT UNDER `castPlainSpells` (review of 05a153e7): there the plain step IS the cast, so a permanent
+      // reaches `perms` only through a payment of the ledger. A proxy is paid colour-blind from `pool`, outside the ledger, and would put on the board what the plain step refused (held protection, P6) or could not pay in colour.
+      if (boardGates.length > 0 && !castPlain) {
         let room = pool - holdUp;
         const proxies = [...hand, ...extras].filter((c) => !proxied.has(c) && isProxy(c)).sort((x, y) => x.manaValue - y.manaValue);
         for (const c of proxies) {
@@ -2017,24 +2045,48 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const units: number[] = [];
         for (const src of untapped) for (let k = 0; k < src.mana; k++) units.push(src.colors);
         units.sort((a, b) => popcount(a) - popcount(b));
-        // UNDER THE OPTIONS the burst is the turn's own ledger: the payments the turn made before the plain step, then each ritual and the commander as one more step against the board of the plain step's start, the mana a
-        // ritual adds born with it. The colour-blind units above, and `burstReaches`, are the frozen path's.
-        const burst: { steps: PayStep[]; board: PaySource[] } = { steps: burstSteps, board: burstBoard.slice() };
-        const askBurst = (c: Cost): boolean => turnPayable([...burst.steps, { board: burst.board, pips: payPips(c.total, c.pips) }], { board: [], mana: 0 });
+        // UNDER THE OPTIONS the burst is the turn's own ledger: the payments the turn made before the plain step, then SOME of the rituals in hand and the commander as one more step each, against the board of the plain step's start,
+        // the mana a ritual adds born with it. A ritual that does not help is not cast and stays in hand (owner 2026-12-05), as `burstReaches` skips it on the frozen path: every subset of the rituals (smallest first) and the orders
+        // that matter (`orderedPayable`: two rituals, one paid with the other's mana) are asked of the ledger, so the answer is exact and has no cap. The colour-blind units above, and `burstReaches`, are the frozen path's.
+        const burstAdds = castPlain ? burstRituals.map((r) => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!)) : [];
+        const burstSubsets: number[][] = [[]];
+        if (castPlain) {
+          burstRituals.forEach((r, i) => { if (burstAdds[i]!.length > r.manaValue) for (const s of burstSubsets.slice()) burstSubsets.push([...s, i]); });
+          burstSubsets.sort((x, y) => x.length - y.length);
+        }
+        const burstFits = (c: Cost): boolean => {
+          const born = (i: number): PaySource[] => burstAdds[i]!.map((colors, k) => ({ key: `b${i}.${k}`, mana: 1, colors }));
+          const commanderPips = payPips(c.total, c.pips);
+          for (const R of burstSubsets) {
+            const items = R.map((i) => ({ i, ritual: true, helps: false }));
+            const pays = (order: readonly { i: number }[]): boolean => {
+              const steps: PayStep[] = burstSteps.slice();
+              let board: PaySource[] = burstBoard.slice();
+              for (const x of order) {
+                steps.push({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) });
+                board = [...board, ...born(x.i)];
+              }
+              return turnPayable([...steps, { board, pips: commanderPips }], { board: [], mana: 0 });
+            };
+            // The relaxation: every step against the board with every ritual's mana already born; looser than any order.
+            const relaxed = (set: readonly { i: number }[]): boolean => {
+              const board = [...burstBoard, ...set.flatMap((x) => born(x.i))];
+              return turnPayable([...burstSteps, ...set.map((x) => ({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) })), { board, pips: commanderPips }], { board: [], mana: 0 });
+            };
+            if (orderedPayable(items, pays, relaxed) !== null) return true;
+          }
+          return false;
+        };
         if (!castPlain) units.splice(0, Math.max(0, made - pool - drawSpent));
         const rituals: BurstRitual[] = [];
-        for (const r of (castPlain ? burstRituals : hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null)).sort((a, b) => a.manaValue - b.manaValue)) {
+        if (!castPlain) for (const r of hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null).sort((a, b) => a.manaValue - b.manaValue)) {
           const adds = r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
           if (adds.length <= r.manaValue) continue;
-          if (castPlain) {
-            if (!askBurst(r.cost!)) continue;
-            burst.steps = [...burst.steps, { board: burst.board, pips: payPips(r.cost!.total, r.cost!.pips) }];
-            burst.board = [...burst.board, ...adds.map((colors, k) => ({ key: `b${burst.board.length}.${k}`, mana: 1, colors }))];
-          } else rituals.push({ cost: r.cost!, adds });
+          rituals.push({ cost: r.cost!, adds });
         }
         for (const e of extras) {
           if (startedAt.has(e.name)) continue;
-          const fits = castPlain ? askBurst(costOf(e.manaValue, e.cost))
+          const fits = castPlain ? burstFits(costOf(e.manaValue, e.cost))
             : burstReaches(units, rituals, (u) => (e.cost ? payable(u.map((colors) => ({ mana: 1, colors })), e.cost) : u.length >= e.manaValue));
           if (!fits) continue;
           startedAt.add(e.name);
