@@ -313,21 +313,33 @@ export function colourClock(deck: readonly DeckCard[], commanderNames: readonly 
   };
 
   const sourcesByColor = new Map(COLORS.map((color) => [color, byColour.get(color)!]));
-  return { library, basicTypes, sourcesByColor, sourceOnline, availability };
+  // EVERY SOURCE OF ANY MANA, coloured or not: what the deck could hold of one colour if it recoloured its whole mana base without adding a single card to it.
+  const anySources = [...new Set([
+    ...[...sourcesByColor.values()].flat(),
+    ...library.filter((dc) => makesAnyMana(dc, deck)),
+  ])];
+  return { library, basicTypes, sourcesByColor, anySources, sourceOnline, availability };
+}
+
+/** THE FIXER CLOCK, as `manaAuditFull` reads it and the colour-curves facts read it (#1951): a land is out when `landOnlineBy` says it taps, a nonland the turn after its
+ *  mana value (the rock clock). `lands` are the library's lands, the pool a land fixer reaches. */
+export function fixerClock(library: readonly DeckCard[], basicTypes: ReadonlySet<string>) {
+  const fixers = libraryFixers(library);
+  const fixerOut = (dc: DeckCard, turn: number): boolean =>
+    countsAsLand(dc.card) ? landOnlineBy(dc, turn, basicTypes) : dc.card.manaValue < turn;
+  const lands = library.filter((dc) => countsAsLand(dc.card));
+  return { fixers, fixerOut, lands };
 }
 
 export function manaAuditFull(
   deck: readonly DeckCard[],
   opts: { commanderNames?: readonly string[] } = {},
 ): { rows: ManaAuditRow[]; gold?: GoldJoint; unreadSources?: string[] } {
-  const { library, basicTypes, sourcesByColor, sourceOnline, availability } = colourClock(deck, opts.commanderNames ?? []);
+  const { library, basicTypes, sourcesByColor, anySources, sourceOnline, availability } = colourClock(deck, opts.commanderNames ?? []);
 
   // EVERY SOURCE OF ANY MANA, coloured or not: what the deck could hold of one colour if it
   // recoloured its whole mana base without adding a single card to it.
-  const anyAvailableBy = availability([...new Set([
-    ...[...sourcesByColor.values()].flat(),
-    ...library.filter((dc) => makesAnyMana(dc, deck)),
-  ])]);
+  const anyAvailableBy = availability(anySources);
 
   // STATIC COLOUR FIXERS (owner, 2026-10-08, #1115): "after you play cards like Chromatic Lantern your color
   // issues disappear, you are only bounded by the landcount". From the turn a fixer is out, every source it
@@ -335,10 +347,7 @@ export function manaAuditFull(
   // weighted by P(at least one is seen by the deadline) -- the same `seen` and library `minCopies` prices a turn
   // with -- and FLOORED, the direction this audit under-claims in. The fixer comes out on its own clock: a land
   // when `landOnlineBy` says it taps, a nonland the turn after its mana value (the rock clock above).
-  const fixers = libraryFixers(library);
-  const fixerOut = (dc: DeckCard, turn: number): boolean =>
-    countsAsLand(dc.card) ? landOnlineBy(dc, turn, basicTypes) : dc.card.manaValue < turn;
-  const lands = library.filter((dc) => countsAsLand(dc.card));
+  const { fixers, fixerOut, lands } = fixerClock(library, basicTypes);
   const credit = (color: Color, sources: readonly DeckCard[], turn: number, available: number): { extra: number; by: string[] } => {
     if (fixers.length === 0) return { extra: 0, by: [] };
     const have = new Set(sources);
