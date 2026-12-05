@@ -17,6 +17,7 @@ import { SD_DECK, SD_SOURCE } from "./next/supply-demand-fixture.js";
 import { CB_DECK, CB_SOURCE } from "./next/combos-fixture.js";
 import { SIM_DECK, SIM_SOURCE } from "./next/similar-in-deck-fixture.js";
 import { BF_HIGH, BF_SOURCE } from "./next/bracket-facts-fixture.js";
+import { CS_DECK, CS_SPECS, CS_SOURCE } from "./next/colour-sources-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -129,6 +130,21 @@ test("the combos section carries none of the words the issue bans for it, and th
   expect(text).toMatch(/it completes\s+\d+\s+lines?/);
   expect(hitsOf(text, COMBOS_EXTRA)).toEqual([]);
   expect(hitsOf(`${text} You should add it.`, COMBOS_EXTRA)).toEqual(["should", "add"]);
+});
+
+/** THE WORDS THE COLOUR SOURCES ISSUE BANS (#1954), beyond the shared list: no verdict on a count, no target. */
+const COLOUR_EXTRA = ["short of", "short on", "weakest", "enough", "works well", "needs", "should", "missing", "behind", "on curve"];
+test("the colour sources section carries none of the words the issue bans for it, and the check does fire on an injected word", async () => {
+  const r = await SURFACES["report-next-ui-colour-sources"]!();
+  const text = withoutNames(r.text, r.names);
+  expect(text).toMatch(/Gold costs/);
+  expect(text.replace(/\s+/g, " ")).toContain("Holding at least 3");
+  expect(hitsOf(text, COLOUR_EXTRA)).toEqual([]);
+  expect(Object.keys(countBannedWords(text))).toEqual([]);
+  // The injected sentence fires both the shared list and the section's own.
+  expect(Object.keys(countBannedWords(`${text} Short of blue.`))).toEqual(["short of"]);
+  expect(hitsOf(`${text} Short of blue.`, COLOUR_EXTRA)).toEqual(["short of"]);
+  expect(hitsOf(`${text} The deck needs more blue, which should be on curve.`, COLOUR_EXTRA)).toEqual(["needs", "should", "on curve"]);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -436,6 +452,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-similar-in-deck": () => similarUi("/report/next"),
   // BRACKET FACTS (#1946): a deck with Game Changers and every kind of combo, every list opened, so each limit sentence and combo line is counted.
   "report-next-ui-bracket-facts": () => bracketUi("/report/next"),
+  // COLOUR SOURCES BY TURN (#1954): a three-colour deck with a fixer, an unread source and gold costs, every block stepped through turns, every demand list and the gold table opened.
+  "report-next-ui-colour-sources": () => colourUi("/report/next"),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -522,6 +540,26 @@ async function bracketUi(at: string): Promise<Rendered> {
   expect(r.text).toMatch(/Bracket facts/);
   expect(r.text).toMatch(/Bracket 3 allows for up to three Game Changers/);
   return withNames(r, BF_HIGH.report.cards.map((c) => c.name));
+}
+async function colourUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={CS_DECK} source={CS_SOURCE} input={null} />, at, "/report/next", async () => {
+    const region = screen.getByRole("region", { name: "Colour sources by turn" });
+    await waitFor(() => expect(region.querySelector("[data-colour]")).toBeTruthy());
+    // Every block stepped to a turn (each turn's table is words), every demand mark and read-share list opened, then the gold table.
+    const words: string[] = [];
+    for (const b of region.querySelectorAll("[data-colour]")) {
+      for (const t of [1, 3, 8, 15]) { fireEvent.click(b.querySelector(`rect[data-turn='${t}']`)!); words.push(wordsOf(b as Element)); }
+    }
+    for (const b of region.querySelectorAll("button[aria-controls^='colour-']:not([aria-controls='colour-gold'])")) fireEvent.click(b);
+    fireEvent.click(screen.getByRole("button", { name: /^Show the gold costs/ }));
+    await screen.findByText(/Not computed/);
+    words.push(wordsOf(region));
+    return words;
+  });
+  expect(r.text).toMatch(/Colour sources by turn/);
+  expect(r.text).toMatch(/Sources not read:\s+Odd Land/);
+  expect(r.text).toMatch(/four-colour cost/);
+  return withNames(r, CS_SPECS.map((c) => c.name));
 }
 async function groupsUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
@@ -633,7 +671,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-bracket-facts", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-bracket-facts", "report-next-ui-colour-sources", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
   "*": ["landing-ui", "home-side"],
 };
 

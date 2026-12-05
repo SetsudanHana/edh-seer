@@ -132,6 +132,22 @@ describe("C5: gold costs", () => {
     expect(listed).toEqual(["Five C", "Four C", "Gold Four", "Gold Two", "Gold Two Bis", "Tri", "Tri Late"].sort());
   });
 
+  test("with gold on (the default) the output is byte-identical to the call that passes the option, and carries no pending count", () => {
+    const d = goldDeck();
+    const plain = JSON.stringify(colourCurves(d, []));
+    expect(JSON.stringify(colourCurves(d, [], { gold: true }))).toBe(plain);
+    expect("goldPending" in colourCurves(d, [])).toBe(false);
+  });
+
+  test("with gold off, only the joint probabilities are skipped: the rest is equal, the not-computed list stays, and the pending count is the groups gold on would compute", () => {
+    const d = goldDeck();
+    const on = colourCurves(d, []), off = colourCurves(d, [], { gold: false });
+    expect(off.gold).toEqual([]);
+    expect(off.goldPending).toBe(on.gold.length);
+    expect(off.goldPending).toBe(3);
+    expect({ ...off, gold: on.gold, goldPending: undefined }).toEqual({ ...on, goldPending: undefined });
+  });
+
   test("a hybrid-only gold card is not a group, and the assumption is carried as data", () => {
     expect(out(goldDeck()).gold.flatMap((x) => x.names)).not.toContain("Hybrid");
     expect(out(goldDeck()).goldAssumption).toMatch(/hybrid/i);
