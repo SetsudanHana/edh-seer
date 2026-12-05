@@ -44,7 +44,8 @@ describe.each([{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }])("
     expect(cellsOver(first.plainCast!, 20_000, exact, LINE), "over 1 pp on S1 at 20,000: run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure").toEqual([]);
     // The DP must have something to say: spells are cast by T8 in most games.
     expect(exact[7]!.length).toBeGreaterThan(2);
-  });
+    // 20,000 trials is D1's fixed size, so the test is not shrunk; it took 11.7 s on the CI runner (Node 26), past vitest's 5 s default.
+  }, 60_000);
 });
 
 // ---- (b) SYN-OFF ----------------------------------------------------------------------------------------------------------------------------------------
