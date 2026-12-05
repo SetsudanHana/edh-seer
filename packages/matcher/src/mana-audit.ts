@@ -250,11 +250,10 @@ export function plainPips(manaCost: string | undefined): Partial<Record<Color, n
   return out;
 }
 
-export function manaAuditFull(
-  deck: readonly DeckCard[],
-  opts: { commanderNames?: readonly string[] } = {},
-): { rows: ManaAuditRow[]; gold?: GoldJoint; unreadSources?: string[] } {
-  const commanders = new Set(opts.commanderNames ?? []);
+/** THE ONE CLOCK: the library (the deck without its commanders), each colour's sources and when each is online, as `manaAuditFull` reads them.
+ *  Factored out so the colour-curves facts (`colour-curves.ts`) ask the same questions of the same code rather than a copy of it. */
+export function colourClock(deck: readonly DeckCard[], commanderNames: readonly string[] = []) {
+  const commanders = new Set(commanderNames);
   const library = deck.filter((dc) => !commanders.has(dc.card.name));
   const basicTypes = deckBasicTypes(library);
 
@@ -265,7 +264,7 @@ export function manaAuditFull(
   // A one-shot (Dark Ritual), a Treasure maker, a sacrifice outlet, a trigger and restricted mana are lines that are not colour
   // sources at all (`isColourSource`), so none of them needs a card-type gate here; a GATED line is one only where the deck meets its gate, by the turn it does
   // (`colourSourceLine`, owner 2026-10-13).
-  const identity = deckIdentity(deck, opts.commanderNames ?? []);
+  const identity = deckIdentity(deck, commanderNames);
   const byColour = colourSourceCards(library, identity, deck);
 
   // WHAT COULD BE PRODUCING BY TURN N, for one set of sources, asked once per deadline and cached,
@@ -314,6 +313,15 @@ export function manaAuditFull(
   };
 
   const sourcesByColor = new Map(COLORS.map((color) => [color, byColour.get(color)!]));
+  return { library, basicTypes, sourcesByColor, sourceOnline, availability };
+}
+
+export function manaAuditFull(
+  deck: readonly DeckCard[],
+  opts: { commanderNames?: readonly string[] } = {},
+): { rows: ManaAuditRow[]; gold?: GoldJoint; unreadSources?: string[] } {
+  const { library, basicTypes, sourcesByColor, sourceOnline, availability } = colourClock(deck, opts.commanderNames ?? []);
+
   // EVERY SOURCE OF ANY MANA, coloured or not: what the deck could hold of one colour if it
   // recoloured its whole mana base without adding a single card to it.
   const anyAvailableBy = availability([...new Set([
