@@ -130,6 +130,8 @@ function Fixers({ curves }: { curves: ColourCurves }): React.JSX.Element | null 
 /** The gold groups: stacked cards on a phone, a table from a wide screen. One DOM, restyled. */
 function GoldTable({ gold }: { gold: Gold }): React.JSX.Element {
   const cell = "max-md:flex max-md:justify-between max-md:gap-3 md:py-2 md:pr-3 align-top max-md:before:content-[attr(data-label)] max-md:before:text-(--muted) max-md:before:shrink-0";
+  // The two probability labels are long on a phone: they wrap beside the figure instead of pushing it out of the card.
+  const figure = cell.replace("max-md:before:shrink-0", "max-md:before:min-w-0");
   return (
     <div className="flex flex-col gap-3" data-gold-table>
       {gold.gold.length === 0
@@ -145,8 +147,8 @@ function GoldTable({ gold }: { gold: Gold }): React.JSX.Element {
                   <td className={cell} data-label="Colours"><ManaSymbols cost={goldCost(g.colours, g.pips)} /></td>
                   <td className={cell} data-label="Due turn">{g.turn}</td>
                   <td className={cell} data-label="Cards"><span>{noun(g.cards, "card", "cards")}: {g.names.join(", ")}</span></td>
-                  <td className={`${cell} font-mono`} data-label="Each colour alone (the lowest), with a free mulligan">{percent(g.pEach)}</td>
-                  <td className={`${cell} font-mono`} data-label="All together, with a free mulligan">{percent(g.pJoint)}</td>
+                  <td className={`${figure} font-mono`} data-label="Each colour alone (the lowest), with a free mulligan">{percent(g.pEach)}</td>
+                  <td className={`${figure} font-mono`} data-label="All together, with a free mulligan">{percent(g.pJoint)}</td>
                 </tr>
               ))}
             </tbody>
