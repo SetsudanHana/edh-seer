@@ -1176,8 +1176,11 @@ export interface SimulateResult {
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
 export const HELD_PAYS_FROM_RESERVE = true;
-/** A RITUAL IS NOT PAYABLE BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Exact: on a turn that cast nothing, no ritual's mana could have paid for anything non-held, or the plain step would have cast that thing; so a ritual that sat in hand paid for nothing.
- *  A ritual that WAS cast is a play, and `doNothingPayable` still counts it payable on that turn (it was payable alone, or it could not have been cast). Set to `false` to count a ritual in hand as payable (it then lands in the residual). */
+/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor and engine steps, and the commander, are paid from board mana alone.
+ *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation the sim reads, or the commander, which the sim
+ *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" (the commander is counted in `residualCommander`). That test pays the ritual from the board, then the target from the board plus the ritual's net mana, colours included, through the ledger, and leaves the hold-up as for any non-held card.
+ *  ONE RITUAL AT A TIME: chains of several rituals are not searched. That only lowers the count: a turn that only a chain would have made payable is filed under (a), never the reverse; it cannot put a turn into (c) that does not belong there.
+ *  A ritual that was CAST is a play and was payable alone, so `doNothingPayable` counts it payable on that turn. Set the flag to `false` to count every ritual in hand as payable alone (it then lands in the residual). */
 export const RITUAL_NOT_PAYABLE_ALONE = true;
 
 export type SeenKind = "land" | "cheap" | "dear";
@@ -1818,7 +1821,42 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (inv.mana <= 0 || alone(costOf(inv.mana, r.out!.estimated!.investCost), holdUp)) other.push("an investment (activation)");
         }
         let commander = false;
-        for (const e of extras) if (!(e.accelerant && !hand.includes(e)) && alone(e.cost, holdUp)) commander = true;
+        const cmds = extras.filter((e) => !(e.accelerant && !hand.includes(e)));
+        for (const e of cmds) if (alone(e.cost, holdUp)) commander = true;
+        // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): one ritual at a time, the ritual paid from the board, the target from the board plus what the ritual adds.
+        if (RITUAL_NOT_PAYABLE_ALONE) {
+          const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
+            && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
+          const withRitual = (r: DeckSlot, target: Cost): boolean => {
+            const adds = r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
+            const rc = r.cost!;
+            const key = `${key0}|R|${rc.total},${rc.pips.join(",")}|${adds.join(",")}|${holdUp}|${target.total},${target.pips.join(",")}`;
+            let ok = dnMemo.get(key);
+            if (ok === undefined) {
+              if (dnMemo.size > 20_000) dnMemo.clear();
+              const born = adds.map((colors, k) => ({ key: `dn${k}`, mana: 1, colors }));
+              ok = turnPayable([{ board, pips: payPips(rc.total, rc.pips) }, { board: [...board, ...born], pips: payPips(target.total, target.pips) }], { board, mana: holdUp });
+              dnMemo.set(key, ok);
+            }
+            return ok;
+          };
+          const reaches = (target: Cost | null | undefined): DeckSlot | undefined => (target ? rits.find((r) => withRitual(r, target)) : undefined);
+          if (rits.length > 0) {
+            for (const c of hand) {
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined) continue;
+              if (!(c.accelerant || c.draw || c.tutor || c.fixer) || alone(c.cost, holdUp)) continue;
+              const r = reaches(c.cost);
+              if (r) other.push(`${r.name} -> ${c.name}`);
+            }
+            for (const e of engines) {
+              const act = e.slot.draw!.activated;
+              if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.mana, act.cost), holdUp)) continue;
+              const r = reaches(costOf(act.mana, act.cost));
+              if (r) other.push(`${r.name} -> ${e.slot.name} (activation)`);
+            }
+            if (!commander) for (const e of cmds) if (reaches(e.cost)) commander = true;
+          }
+        }
         return { any: held || other.length > 0 || commander, held, other, commander, ritual: ritualPayable };
       };
       const castAccelerants = (): void => { for (;;) {

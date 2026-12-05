@@ -194,6 +194,47 @@ describe("a ritual is not payable by itself (owner 2026-12-05: a ritual is used 
   });
 });
 
+describe("a ritual that pays for something the plain step does not buy (spec D1 3.4, review of c88a1a8f)", () => {
+  const you = { control: "you", token: null };
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+  const draw3 = (i: number): DeckCard => ({
+    card: { name: `Draw3 ${i}`, typeLine: "Sorcery", oracleText: "", manaCost: "{3}", keywords: [], colors: [], manaValue: 3 } as never,
+    tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never,
+  });
+  const views = (deck: DeckCard[], commanders?: DeckCard[]) => {
+    const seen: { trial: number; turn: number; made: number; hand: string[] }[] = [];
+    const r = sim(deck, { trials: 600, turns: 4, seed: 7, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name) }) });
+    return { r, seen };
+  };
+  test("Dark Ritual and a {3} draw spell with one land: nothing is cast, the draw step does not use ritual mana, so the turn is (c) and names the pair", () => {
+    const { r, seen } = views([...forests(37), ...many(31, ritual), ...many(31, draw3)]);
+    let n = 0;
+    for (const v of seen) {
+      if (v.made < 1 || v.made >= 3 || !v.hand.some((x) => x.startsWith("Dark Ritual")) || !v.hand.some((x) => x.startsWith("Draw3"))) continue;
+      n++;
+      expect(r.doNothingGames![v.turn - 1]![v.trial], `game ${v.trial} T${v.turn}`).toBe(3);
+      expect(r.doNothingOther!.find((o) => o.trial === v.trial && o.turn === v.turn)!.cards.some((c) => /^Dark Ritual \d+ -> Draw3 \d+$/.test(c))).toBe(true);
+    }
+    expect(n).toBeGreaterThan(30);
+    expect(identity(r, 600, 4)).toEqual([]);
+  });
+  test("Dark Ritual and a {4} commander with two lands: (c), and the commander's own", () => {
+    const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
+    const { r, seen } = views([...forests(37), ...many(31, ritual), ...many(31, blank16)], [cmd]);
+    let withR = 0, without = 0;
+    for (const v of seen) {
+      if (v.turn !== 2 || v.made !== 2) continue;
+      const code = r.doNothingGames![1]![v.trial]!;
+      if (v.hand.some((x) => x.startsWith("Dark Ritual"))) { withR++; expect(code).toBe(3); } else { without++; expect(code).toBe(1); }
+    }
+    expect(withR).toBeGreaterThan(20);
+    expect(without).toBeGreaterThan(5);
+    expect(r.doNothing!.residualCommander[1]).toBe(r.doNothing!.residual[1]);
+    expect(r.doNothingOther!.filter((o) => o.turn === 2)).toEqual([]);
+    expect(identity(r, 600, 4)).toEqual([]);
+  });
+});
+
 describe("a card that costs nothing", () => {
   test("a free plain spell is payable whatever the reserve (it spends nothing) and is cast: no violation under hold-up 2", () => {
     const free = (i: number): DeckCard => card(`Free 0 ${i}`, "Artifact", 0, "{0}");
