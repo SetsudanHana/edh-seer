@@ -59,17 +59,21 @@ export interface SimEntryOptions {
   trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string>;
   /** `"perGame"` also returns `cardsAvailableGames` (spec D1 3.1 F2's paired SE). Default: the histogram only. */
   cardsAvailable?: "histogram" | "perGame";
+  /** `"perGame"` also returns the per-game do-nothing codes (spec D1 3.4 F3). Default: the counts only. */
+  doNothing?: "histogram" | "perGame";
   /** Falsifier F1's hook (`SimulateOptions.stripDraws`): off in every product call. */
   stripDraws?: boolean;
 }
 
-/** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "stripDraws">): SimulateOptions {
+/** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) and the do-nothing counter (unit 4.4), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "stripDraws">): SimulateOptions {
   return {
     // plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
     castPlainSpells: true, answers: o.answers, protection: o.protection, xAsOne: true, discardToSeven: true,
     // CARDS AVAILABLE PER TURN (unit 4.3): counting only, no effect on any other output.
     cardsAvailable: o.cardsAvailable ?? "histogram",
+    // DO-NOTHING TURNS (unit 4.4): counting only, no effect on any other output.
+    doNothing: o.doNothing ?? "histogram",
     ...(o.stripDraws ? { stripDraws: true } : {}),
   };
 }

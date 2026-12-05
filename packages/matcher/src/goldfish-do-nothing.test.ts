@@ -1,0 +1,236 @@
+import { describe, expect, test } from "vitest";
+import type { CardTags } from "@edh-seer/tagger";
+import type { DeckCard } from "./types.js";
+import { answerNames } from "./sim/held-answers.js";
+import { exactDoNothing, doNothingCellsOver } from "./goldfish-plain-dp.js";
+import { noOpponentsOptions } from "./sim/entry.js";
+import { ritualLine, withLines, withTap } from "./mana-test-support.js";
+import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+
+/** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
+
+const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, extra: Partial<DeckCard> = {}, oracleText = ""): DeckCard => ({
+  card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never,
+  tags: null,
+  ...extra,
+});
+const forests = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0));
+const many = (n: number, make: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => make(i));
+const vanilla = (i: number): DeckCard => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}");
+const blank16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
+const REMOVAL: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" }] } as never;
+const answer = (i: number): DeckCard => card(`Answer 2 ${i}`, "Instant", 2, "{2}", { tags: REMOVAL }, "Exile target creature.");
+
+const S1 = 20261129;
+const LINE = 0.01;
+const SYN_V = [...forests(37), ...many(62, vanilla)];
+const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
+
+/** The no-opponents preset the entry turns on (`noOpponentsOptions`), with the do-nothing counter; the answer kinds are read from the deck as the entry's caller reads them. */
+const sim = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] }): SimulateResult => {
+  const { commanders, ...rest } = o;
+  const h = answerNames([...(commanders ?? []), ...deck]);
+  const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+  return simulate(deck, { ...preset, doNothing: "histogram", ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as SimulateOptions);
+};
+
+// ---- F1 and F2: the exact DP ----------------------------------------------------------------------------------------------------------------------------
+
+const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure";
+const ARMS = [{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }];
+
+describe.each(ARMS)("F1: SYN-V series (a) against the exact DP, $arm", ({ holdUp }) => {
+  test.each([{ mulligan: false }, { mulligan: true }])("do-nothing share T1..T8, mulligan $mulligan, within 1 pp at 20,000 on S1", ({ mulligan }) => {
+    const exact = exactDoNothing({ holdUp, turns: 8, answers: false, mulligan });
+    const r = sim(SYN_V, { trials: 20_000, turns: 8, seed: S1, holdUp, ...(mulligan ? {} : { mulligan: false }) });
+    expect(r.doNothing).toBeDefined();
+    expect(doNothingCellsOver(r.doNothing!, 20_000, exact, LINE), `over 1 pp on S1 at 20,000: ${CONFIRM}`).toEqual([]);
+    // SYN-V has nothing held: series (b) is empty and nothing is residual.
+    expect(r.doNothing!.onlyHeldPayable.every((n) => n === 0)).toBe(true);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    // The DP has something to say: T1 is a do-nothing turn in every game, and T8 in a fair share.
+    expect(exact.nothingPayable[0]).toBeCloseTo(1, 10);
+    expect(exact.nothingPayable[7]!).toBeGreaterThan(0.05);
+  }, 60_000);
+});
+
+describe.each(ARMS)("F2: SYN-VA series (a) and (b) against the exact DP, $arm", ({ holdUp }) => {
+  test("mulligan off, T1..T8, within 1 pp at 20,000 on S1", () => {
+    const exact = exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false });
+    const r = sim(SYN_VA, { trials: 20_000, turns: 8, seed: S1, holdUp, mulligan: false });
+    expect(doNothingCellsOver(r.doNothing!, 20_000, exact, LINE), `over 1 pp on S1 at 20,000: ${CONFIRM}`).toEqual([]);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    expect(Math.max(...exact.onlyHeldPayable)).toBeGreaterThan(0.05);
+  }, 60_000);
+});
+
+describe("the DP is a distribution", () => {
+  test("a + b never exceeds 1, and the series are monotone where they must be", () => {
+    for (const holdUp of [0, 2]) for (const answers of [false, true]) for (const mulligan of [false, true]) {
+      if (answers && mulligan) continue;
+      const e = exactDoNothing({ holdUp, turns: 8, answers, mulligan });
+      e.nothingPayable.forEach((a, i) => { expect(a).toBeGreaterThanOrEqual(0); expect(a + e.onlyHeldPayable[i]!).toBeLessThanOrEqual(1 + 1e-9); });
+      if (!answers) expect(e.onlyHeldPayable.every((p) => p === 0)).toBe(true);
+    }
+  });
+});
+
+// ---- F3: identity, per game ---------------------------------------------------------------------------------------------------------------------------------
+
+/** The identity checks of D1 3.4 F3, on one result with per-game codes. Returns the violations. */
+function identity(r: SimulateResult, trials: number, turns: number): string[] {
+  const out: string[] = [];
+  const dn = r.doNothing!, codes = r.doNothingGames!, pay = r.doNothingPayable!;
+  for (let T = 1; T <= turns; T++) {
+    let a = 0, b = 0, c = 0, played = 0, anyPay = 0;
+    for (let k = 0; k < trials; k++) {
+      const code = codes[T - 1]![k]!, p = pay[T - 1]![k]!;
+      if (![0, 1, 2, 3].includes(code)) out.push(`T${T} game ${k}: code ${code}`);
+      if (p === 0 && code === 0) out.push(`T${T} game ${k}: nothing payable but a play was made`);
+      if (p === 0 && code !== 1 && code !== 0) out.push(`T${T} game ${k}: nothing payable but code ${code}`);
+      if (p === 1 && code === 1) out.push(`T${T} game ${k}: something payable but code 1`);
+      if (code === 1) a++; else if (code === 2) b++; else if (code === 3) c++; else played++;
+      anyPay += p;
+    }
+    if (a !== dn.nothingPayable[T - 1] || b !== dn.onlyHeldPayable[T - 1] || c !== dn.residual[T - 1]) out.push(`T${T}: histogram ${dn.nothingPayable[T - 1]}/${dn.onlyHeldPayable[T - 1]}/${dn.residual[T - 1]} against the codes ${a}/${b}/${c}`);
+    if (a + b + c !== trials - played) out.push(`T${T}: a+b+c ${a + b + c} is not the do-nothing count ${trials - played}`);
+    if ((trials - played) / trials < 1 - anyPay / trials - 1e-12) out.push(`T${T}: do-nothing ${trials - played} below 1 - P(any payable)`);
+  }
+  return out;
+}
+
+describe("F3: identity per game on small decks", () => {
+  const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
+  const prot = card("Ward 1", "Instant", 1, "{1}");
+  const decks: { name: string; deck: DeckCard[]; commanders?: DeckCard[]; extra?: SimulateOptions }[] = [
+    { name: "SYN-V", deck: SYN_V },
+    { name: "SYN-VA", deck: SYN_VA },
+    { name: "SYN-CMD", deck: [...forests(37), ...many(62, blank16)], commanders: [cmd] },
+    { name: "protection", deck: [...forests(37), ...many(4, (i) => ({ ...prot, card: { ...prot.card, name: `Ward 1 ${i}` } })), ...many(58, vanilla)], extra: { protection: new Set(Array.from({ length: 4 }, (_, i) => `Ward 1 ${i}`)) } },
+  ];
+  test.each(decks.flatMap((d) => [0, 2].flatMap((holdUp) => [true, false].map((mulligan) => ({ ...d, holdUp, mulligan })))))("$name holdUp $holdUp mulligan $mulligan: 600 games, T1-T15", ({ deck, commanders, extra, holdUp, mulligan }) => {
+    const h = answerNames([...(commanders ?? []), ...deck]);
+    const r = sim(deck, { trials: 600, turns: 15, seed: 5, holdUp, ...(mulligan ? {} : { mulligan: false }), doNothing: "perGame", ...(commanders ? { commanders } : {}), ...(extra ?? {}), ...(extra?.protection ? { answers: h.answers } : {}) });
+    expect(identity(r, 600, 15)).toEqual([]);
+  });
+});
+
+describe("what a turn is, read from the game's own hand", () => {
+  /** After the land drop and the accelerants, `observe` sees the hand and the untapped mana; with no accelerant in these decks that is the board the turn opened with, and a turn that casts nothing leaves it alone. */
+  const codesOf = (deck: DeckCard[], holdUp: number, expected: (v: { made: number; hand: readonly { name: string; isLand: boolean }[] }, T: number) => number, o: { commanders?: DeckCard[]; extra?: SimulateOptions } = {}): { wrong: string[]; seen: number[] } => {
+    const views: { trial: number; turn: number; made: number; hand: { name: string; isLand: boolean }[] }[] = [];
+    const r = sim(deck, {
+      trials: 800, turns: 10, seed: 41, holdUp, mulligan: false, doNothing: "perGame", ...(o.commanders ? { commanders: o.commanders } : {}), ...(o.extra ?? {}),
+      observe: (v) => views.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => ({ name: c.name, isLand: c.isLand })) }),
+    });
+    const wrong: string[] = [];
+    const seen = [0, 0, 0, 0];
+    for (const v of views) {
+      const code = r.doNothingGames![v.turn - 1]![v.trial]!;
+      seen[code]!++;
+      const want = expected(v, v.turn);
+      if (code !== want) wrong.push(`game ${v.trial} T${v.turn}: code ${code}, expected ${want}`);
+    }
+    return { wrong, seen };
+  };
+  const count = (v: { hand: readonly { name: string }[] }, prefix: string): number => v.hand.filter((c) => c.name.startsWith(prefix)).length;
+
+  test.each([0, 2])("hold-up-2 reading (owner 2026-11-29): a Vanilla 3 payable only by spending the reserve is NOT payable, the turn is series (a); an Answer 2 is payable from the reserve (holdUp %i)", (holdUp) => {
+    const { wrong, seen } = codesOf(SYN_VA, holdUp, (v) => {
+      if (count(v, "Vanilla 3") > 0 && v.made - holdUp >= 3) return 0;
+      if (count(v, "Answer 2") > 0 && v.made >= 2) return 2;
+      return 1;
+    });
+    expect(wrong).toEqual([]);
+    // the cases that tell the readings apart are in the sample
+    expect(seen[1]).toBeGreaterThan(0); expect(seen[2]).toBeGreaterThan(0); expect(seen[0]).toBeGreaterThan(0);
+  });
+
+  test("the commander alone payable: residual (c), and counted as the commander's own", () => {
+    const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
+    const deck = [...forests(37), ...many(62, blank16)];
+    const { wrong, seen } = codesOf(deck, 0, (v) => (v.made >= 4 ? 3 : 1), { commanders: [cmd] });
+    expect(wrong).toEqual([]);
+    expect(seen[3]).toBeGreaterThan(0);
+    const r = sim(deck, { trials: 500, turns: 10, seed: 3, mulligan: false, commanders: [cmd] });
+    expect(r.doNothing!.residualCommander).toEqual(r.doNothing!.residual);
+    expect(r.doNothing!.residual[9]!).toBeGreaterThan(0);
+    expect(r.doNothing!.residual[2]).toBe(0);
+  });
+
+  test("protection is held whatever its type, and counted with the answers", () => {
+    const equip = (i: number): DeckCard => card(`Ward 1 ${i}`, "Artifact — Equipment", 1, "{1}");
+    const deck = [...forests(37), ...many(4, equip), ...many(58, blank16)];
+    const names = new Set(Array.from({ length: 4 }, (_, i) => `Ward 1 ${i}`));
+    const { wrong, seen } = codesOf(deck, 2, (v) => (count(v, "Ward 1") > 0 && v.made >= 1 ? 2 : 1), { extra: { protection: names, answers: new Set() } });
+    expect(wrong).toEqual([]);
+    expect(seen[2]).toBeGreaterThan(0);
+  });
+
+  test("a card whose cost is null is not payable", () => {
+    const noCost = (i: number): DeckCard => card(`Nocost ${i}`, "Sorcery", 0);
+    const { wrong, seen } = codesOf([...forests(37), ...many(62, noCost)], 0, () => 1);
+    expect(wrong).toEqual([]);
+    expect(seen[1]).toBeGreaterThan(0);
+  });
+});
+
+describe("a ritual that nothing can use is payable, never cast, and lands in the residual with its name", () => {
+  test("Dark-Ritual shaped: {G} for {G}{G}{G} is cast only for a spell it makes payable; with no other spell in the deck it stays in hand", () => {
+    const ritualLand = (i: number): DeckCard => withLines(card(`Fizzle ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+    const deck = [...forests(37), ...many(62, ritualLand)];
+    const r = sim(deck, { trials: 400, turns: 8, seed: 9, mulligan: false, doNothing: "perGame" });
+    expect(identity(r, 400, 8)).toEqual([]);
+    // a payable card nothing casts is in neither (a) nor (b): it is the residual, named
+    expect(r.doNothing!.residual[7]!).toBeGreaterThan(0);
+    expect(r.doNothingOther!.length).toBeGreaterThan(0);
+    expect(r.doNothingOther![0]!.cards.every((n) => n.startsWith("Fizzle"))).toBe(true);
+  });
+});
+
+describe("a card that costs nothing", () => {
+  test("a free plain spell is payable whatever the reserve (it spends nothing) and is cast: no violation under hold-up 2", () => {
+    const free = (i: number): DeckCard => card(`Free 0 ${i}`, "Artifact", 0, "{0}");
+    const r = sim([...forests(37), ...many(62, free)], { trials: 300, turns: 6, seed: 4, mulligan: false, holdUp: 2, doNothing: "perGame" });
+    expect(identity(r, 300, 6)).toEqual([]);
+    expect(r.doNothing!.nothingPayable[5]!, "a game that drew a land and holds no free spell has nothing to pay, the rest cast one").toBeLessThan(200);
+  });
+  test("a free ACCELERANT is payable but the ledger asks the board for the hold-up too, so under hold-up 2 it is not cast until two mana are there: a policy gap, named", () => {
+    const mox = (i: number): DeckCard => withTap(card(`Mox ${i}`, "Artifact", 0, "{0}"), ["G"]);
+    const r = sim([...forests(37), ...many(62, mox)], { trials: 300, turns: 4, seed: 4, mulligan: false, holdUp: 2, doNothing: "perGame" });
+    expect(identity(r, 300, 4)).toEqual([]);
+    expect(r.doNothingOther!.some((o) => o.turn === 1 && o.cards[0]!.startsWith("Mox"))).toBe(true);
+    const greedy = sim([...forests(37), ...many(62, mox)], { trials: 300, turns: 4, seed: 4, mulligan: false, holdUp: 0, doNothing: "perGame" });
+    expect(greedy.doNothingOther).toEqual([]);
+  });
+});
+
+// ---- byte identity ------------------------------------------------------------------------------------------------------------------------------------------------
+
+describe("byte identity: the option only counts", () => {
+  const cmd = card("Atlas", "Legendary Creature — Cat", 3, "{3}");
+  const DECK = [...forests(36), ...many(20, (i) => card(`Bear ${i}`, "Creature — Bear", 2, "{1}{G}")), ...many(5, answer), ...many(20, blank16)];
+  const flat = (r: SimulateResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
+  const strip = (r: SimulateResult): SimulateResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingOther: _d, ...rest } = r; return rest as SimulateResult; };
+  test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name, with combatTo: on against off, every other field identical", ({ holdUp }) => {
+    const h = answerNames(DECK);
+    const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+    const call = (extra: SimulateOptions) => simulate(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], ...(holdUp ? { holdUp } : {}), ...preset, combatTo: 12, ...extra });
+    const off = call({});
+    expect("doNothing" in off).toBe(false);
+    for (const mode of ["histogram", "perGame"] as const) {
+      const on = call({ doNothing: mode });
+      expect(on.doNothing).toBeDefined();
+      expect(("doNothingGames" in on)).toBe(mode === "perGame");
+      expect(flat(strip(on))).toBe(flat(off));
+    }
+  });
+  test("every option off with combatTo: the option is refused without castPlainSpells (it reads the ledger)", () => {
+    expect(() => simulate(DECK, { trials: 5, turns: 3, seed: 1, doNothing: "histogram" })).toThrow(/castPlainSpells/);
+  });
+  test("the entry turns it on with the preset", () => {
+    const h = answerNames(DECK);
+    expect(noOpponentsOptions({ answers: h.answers, protection: h.protection })).toMatchObject({ doNothing: "histogram" });
+    expect(noOpponentsOptions({ answers: h.answers, protection: h.protection, doNothing: "perGame" })).toMatchObject({ doNothing: "perGame" });
+  });
+});
