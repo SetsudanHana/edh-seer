@@ -1,4 +1,4 @@
-import { minCopies } from "@edh-seer/engine";
+import { minCopies } from "@edh-seer/engine/hypergeometric";
 import { castableManaCost, convertedTotal, type SplitCostCard } from "./split-cost.js";
 import { minSources, pCanPayByTurn } from "./mulligan.js";
 import { classifyLand, entersTapped } from "./land-conditions.js";

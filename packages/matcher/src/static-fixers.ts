@@ -30,7 +30,7 @@
  *  land's own colours, and a CHOSEN type (Realmwright) names no colour here.
  *  CEILING: the BACK face (Mystic Skull // Mystic Monstrosity) is another card on another turn.
  *  CEILING: a one-turn or one-spell effect (Divergent Growth, North Star, Five-Finger Discount) is not a board. */
-import { pAtLeast, seen } from "@edh-seer/engine";
+import { pAtLeast, seen } from "@edh-seer/engine/hypergeometric";
 import { parseTypeLine } from "./typeline.js";
 import type { DeckCard } from "./types.js";
 

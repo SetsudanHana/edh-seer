@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { mkLine, tapFor } from "./mana-test-support.js";
-import { basicTypeDemand, classifyLand, entersTapped, type LandBoard, unmetLandConditions } from "./land-conditions.js";
+import { basicTypeDemand, classifyLand, entersTapped, type LandBoard } from "./land-conditions.js";
+import { unmetLandConditions } from "./unmet-land-conditions.js";
 
 const bare = (cs: { name: string; typeLine: string; oracleText: string }[]) => cs.map((card) => ({ card, tags: null }));
 

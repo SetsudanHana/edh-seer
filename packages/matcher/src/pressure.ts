@@ -1,4 +1,4 @@
-import { seen } from "@edh-seer/engine";
+import { seen } from "@edh-seer/engine/hypergeometric";
 import { COMMANDER_OPPONENTS } from "@edh-seer/tagger/table";
 import type { DeckCard } from "./types.js";
 import { countsAsLand } from "./typeline.js";

@@ -1830,7 +1830,7 @@ export const REPORT_TRIALS = 2_000;
  *  IT LIVES HERE, NEXT TO THE TRIAL COUNT IT IS IN TENSION WITH, and `castability.ts` imports it to
  *  do the refusing. Both directions are load-bearing: the gate refuses a cell the sampler left thin,
  *  and `manaModel`'s forced top-up below is floored at this number so the sampler never leaves one. */
-export const MIN_HELD_TRIALS = Math.ceil((1.96 / POLICY_COLLAPSE) ** 2);
+export const MIN_HELD_TRIALS = Math.ceil((1.96 / POLICY_COLLAPSE) * (1.96 / POLICY_COLLAPSE));
 
 /** The availability TABLE is eight rows. The simulation may run longer to price a big card. */
 const ROW_TURNS = 8;
