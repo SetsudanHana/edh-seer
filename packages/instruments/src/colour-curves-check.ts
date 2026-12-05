@@ -47,6 +47,12 @@ function goldParity(deckCards: DeckCard[], commanders: readonly string[], curves
   }));
   const key = (g: { colours: readonly string[]; pips: readonly number[]; turn: number }) => `${g.colours.map((c, i) => c + g.pips[i]).join("")}:${g.turn}`;
   const moduleP = goldProbabilities(newSets, frozen.pips, due, size);
+  // EACH ALONE, INDEPENDENTLY: the full class table of the module's sets through `pCanPayByTurn`, the other colours' pips at 0. Not
+  // `goldProbabilities` again, which would share `pCanPayByTurnEach` with the module and could not see a fault inside it.
+  const table = new Array<number>(1 << colours.length).fill(0);
+  for (const dc of new Set(newSets.flatMap((s) => [...s]))) table[newSets.reduce((m, s, i) => (s.has(dc) ? m | (1 << i) : m), 0)]!++;
+  table[0] = size - table.slice(1).reduce((a, b) => a + b, 0);
+  const independentPEach = Math.min(...frozen.pips.map((_, i) => pCanPayByTurn(table, frozen.pips.map((p, j) => (j === i ? p : 0)), due)));
   return {
     frozen,
     oldRecomputed: {
@@ -56,7 +62,7 @@ function goldParity(deckCards: DeckCard[], commanders: readonly string[], curves
     diffs,
     module: curves.gold.find((g) => key(g) === key(frozen)),
     moduleSetsPJoint: moduleP.pJoint,
-    moduleSetsPEach: moduleP.pEach,
+    moduleSetsPEach: independentPEach,
   };
 }
 

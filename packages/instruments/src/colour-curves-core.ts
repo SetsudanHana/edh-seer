@@ -31,7 +31,8 @@ export interface GoldParityInput {
   /** The module's group for the frozen row's key, and `pJoint` recomputed from the module-side sets the diffs were taken against. */
   module?: { pJoint: number; pEach: number };
   moduleSetsPJoint: number;
-  /** `pEach` from the same module-side sets, which must be the module group's own: it catches an each-alone built against the wrong colour's pips. */
+  /** `pEach` from the same module-side sets, computed independently of the module (the full class table through `pCanPayByTurn`, the other
+   *  colours' pips at 0): it catches an each-alone built against the wrong colour's pips or a wrong pool count in `pCanPayByTurnEach`. */
   moduleSetsPEach: number;
 }
 export interface GoldResult {
