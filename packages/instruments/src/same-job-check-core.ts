@@ -57,13 +57,15 @@ export function pinViolations(base: readonly GroupView[], pinned: readonly Group
   return { violations, swapped };
 }
 
-export interface DeckResult { id: string; difference: string | null }
+/** `empty`: both blocks are empty, which compares nothing (an artifact with no facts file gives exactly that for every deck). */
+export interface DeckResult { id: string; difference: string | null; empty?: boolean }
 export interface Tally { compared: number; identical: number; different: number; first: string[] }
 
 /** Decks compared, identical and different, with the first `show` differences. */
 export function tally(rows: readonly DeckResult[], show = 5): Tally {
-  const diff = rows.filter((r) => r.difference !== null);
-  return { compared: rows.length, identical: rows.length - diff.length, different: diff.length, first: diff.slice(0, show).map((r) => `${r.id}: ${r.difference}`) };
+  const counted = rows.filter((r) => r.empty !== true);
+  const diff = counted.filter((r) => r.difference !== null);
+  return { compared: counted.length, identical: counted.length - diff.length, different: diff.length, first: diff.slice(0, show).map((r) => `${r.id}: ${r.difference}`) };
 }
 
 /** Median, p90 and max of a list of milliseconds (nearest rank). */
@@ -72,4 +74,15 @@ export function spread(ms: readonly number[]): { n: number; median: number; p90:
   const s = [...ms].sort((a, b) => a - b);
   const at = (q: number) => s[Math.min(s.length - 1, Math.max(0, Math.ceil(q * s.length) - 1))]!;
   return { n: s.length, median: at(0.5), p90: at(0.9), max: s[s.length - 1]! };
+}
+
+/** WHY THE CHECK FAILS, in words: no run passes on empty input. Nothing compared, a precon with no block on the page, a report that could not give one, an error, or any difference. */
+export function gateFailures(r: { compared: number; different: number; noBlock: number; unavailable: number; errors: number }): string[] {
+  const out: string[] = [];
+  if (r.compared === 0) out.push("nothing was compared");
+  if (r.noBlock > 0) out.push(`${r.noBlock} precons have no block on the page`);
+  if (r.unavailable > 0) out.push(`${r.unavailable} reports were unavailable`);
+  if (r.errors > 0) out.push(`${r.errors} errors`);
+  if (r.different > 0) out.push(`${r.different} decks differ`);
+  return out;
 }

@@ -5,7 +5,7 @@ import type { NamedGroup } from "@edh-seer/matcher/suggestions";
 import { reportPlan } from "@edh-seer/matcher/on-plan";
 import type { AnalyzeResponse } from "../types.js";
 import { suggestionBlock, suggestionViews } from "../lib/precon-suggestions.js";
-import { SameJob, SAME_JOB_UNAVAILABLE, SAME_JOB_EMPTY } from "./SameJob.js";
+import { SameJob, SAME_JOB_UNAVAILABLE, SAME_JOB_UNSUPPORTED, SAME_JOB_EMPTY } from "./SameJob.js";
 import { canGiveSameJob, deckNamesOf, onPlanOf, sameJobOf, type SameJobSource } from "./same-job.js";
 
 afterEach(cleanup);
@@ -120,7 +120,7 @@ test("a deck with groups none of which lists anything says so, and a commander t
   expect((await screen.findByText(SAME_JOB_EMPTY))).toBeTruthy();
   cleanup();
   const r = await sameJobOf({ nameIndex: async () => [], suggestionsFor: async () => [] }, DECK, null);
-  expect(r).toEqual({ status: "unavailable" });
+  expect(r).toEqual({ status: "unsupported" });
   expect(canGiveSameJob({ nameIndex: 1 })).toBe(false);
 });
 
@@ -129,4 +129,36 @@ test("an empty pin counts no edge on plan", async () => {
   mount(fake(asks), "/report/next?plan=");
   await screen.findByTestId("same-job-groups");
   expect(asks[0]!.plan).toEqual([]);
+});
+
+const PAIR = { ...DECK, report: { ...DECK.report, commanders: ["Cmdr", "Partner"] } } as unknown as AnalyzeResponse;
+const GROUP = [{ job: "ramp" as const, deck: [{ name: "Sol Ring", e: 1, p: 0 }], total: 0, candidates: [] }] satisfies NamedGroup[];
+const INDEX = [{ name: "Cmdr", slug: "cmdr", commander: true }, { name: "Partner", slug: "partner", commander: true }];
+const readState = { readStateOf: () => "unread" as const };
+
+test("a commander the site's index does not hold, or one it marks as no commander, gets its own sentence, not the data-failure one", async () => {
+  mount({ ...readState, nameIndex: async () => [], suggestionsFor: async () => GROUP });
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
+  cleanup();
+  mount({ ...readState, nameIndex: async () => [{ name: "Cmdr", slug: "cmdr", commander: false }], suggestionsFor: async () => GROUP });
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
+  expect(SAME_JOB_UNSUPPORTED).not.toBe(SAME_JOB_UNAVAILABLE);
+});
+
+test("a pairing the site refuses, with the data read, says so; with the data unread it is the data-failure sentence", async () => {
+  // The pair is refused (null) but the first commander alone is answered: the data was read.
+  mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async (d: { commanders: readonly string[] }) => (d.commanders.length > 1 ? null : GROUP) }, "/report/next", PAIR);
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
+  cleanup();
+  // Null for the pair and for the lone commander: the facts file did not load.
+  mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => null }, "/report/next", PAIR);
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
+  cleanup();
+  // A single commander answered null is the data too.
+  mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => null });
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
+  cleanup();
+  // A fetch that throws.
+  mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => { throw new Error("offline"); } });
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
 });

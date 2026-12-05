@@ -14,6 +14,7 @@ import { usePlanPin } from "./use-plan-pin.js";
 export const SAME_JOB_TITLE = "Cards with an edge to your commander, by job";
 export const SAME_JOB_GLOSSARY = `${SUGGEST_GLOSSARY} ${SUGGEST_NOTE}`;
 export const SAME_JOB_UNAVAILABLE = "The site's suggestion data could not be read for this deck, so no same-job cards are listed.";
+export const SAME_JOB_UNSUPPORTED = "The site has no same-job cards for this commander or pairing, so none are listed.";
 export const SAME_JOB_EMPTY = "No job the deck holds a card for has a card with an edge to the commander outside it.";
 
 type State = { status: "loading" } | SameJob;
@@ -85,6 +86,7 @@ export function SameJob({ data, source }: { data: AnalyzeResponse; source: Recor
     <NextSection id="same-job" title={SAME_JOB_TITLE} glossary={SAME_JOB_GLOSSARY} readShare={readShare} wide>
       {state.status === "loading" && <p className="text-sm text-(--muted)" role="status">Reading the cards that share a job.</p>}
       {state.status === "unavailable" && <p className="text-sm" role="alert">{SAME_JOB_UNAVAILABLE}</p>}
+      {state.status === "unsupported" && <p className="text-sm" role="alert">{SAME_JOB_UNSUPPORTED}</p>}
       {state.status === "ready" && (state.groups.length === 0
         ? <p className="text-sm text-(--muted)">{SAME_JOB_EMPTY}</p>
         : <div className="flex flex-col gap-4 min-w-0" data-testid="same-job-groups">{state.groups.map((g) => <Group key={g.id} g={g} />)}</div>)}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { deckCardCandidates, firstDifference, pinViolations, spread, tally, type GroupView, type RowView } from "./same-job-check-core.js";
+import { deckCardCandidates, firstDifference, gateFailures, pinViolations, spread, tally, type GroupView, type RowView } from "./same-job-check-core.js";
 
 const row = (name: string, e = 1, p = 0, note: string | null = null): RowView => ({ name, slug: name.toLowerCase(), text: `${e} ${e === 1 ? "edge" : "edges"}, ${p} on plan`, note, linked: true });
 const group = (over: Partial<GroupView> = {}): GroupView => ({
@@ -56,4 +56,22 @@ test("spread gives the median, the 90th percentile and the max by nearest rank",
   expect(spread([])).toEqual({ n: 0, median: 0, p90: 0, max: 0 });
   expect(spread([5, 1, 3, 2, 4, 6, 7, 8, 9, 10])).toEqual({ n: 10, median: 5, p90: 9, max: 10 });
   expect(spread([7])).toEqual({ n: 1, median: 7, p90: 7, max: 7 });
+});
+
+test("a deck whose two blocks are both empty is not compared, so it cannot count as identical", () => {
+  const t = tally([{ id: "a", difference: null }, { id: "b", difference: null, empty: true }, { id: "c", difference: "x" }]);
+  expect(t).toEqual({ compared: 2, identical: 1, different: 1, first: ["c: x"] });
+  expect(tally([{ id: "b", difference: null, empty: true }])).toEqual({ compared: 0, identical: 0, different: 0, first: [] });
+});
+
+test("the gate fails on no block, an unavailable report, errors, nothing compared or any difference, and passes only on none of them", () => {
+  const ok = { compared: 206, different: 0, noBlock: 0, unavailable: 0, errors: 0 };
+  expect(gateFailures(ok)).toEqual([]);
+  expect(gateFailures({ ...ok, noBlock: 2 })[0]).toMatch(/2 precons.*no block/);
+  expect(gateFailures({ ...ok, unavailable: 1 })[0]).toMatch(/1 .*unavailable/);
+  expect(gateFailures({ ...ok, compared: 0 })[0]).toMatch(/nothing was compared/);
+  expect(gateFailures({ ...ok, different: 3 })[0]).toMatch(/3 .*differ/);
+  expect(gateFailures({ ...ok, errors: 1 })[0]).toMatch(/1 .*error/);
+  // An artifact with no facts file: every deck empty, so nothing compared and every deck without a block.
+  expect(gateFailures({ compared: 0, different: 0, noBlock: 206, unavailable: 206, errors: 0 }).length).toBe(3);
 });

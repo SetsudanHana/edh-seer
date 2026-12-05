@@ -1,5 +1,5 @@
 /** THE SUGGESTIONS' FACTS FILE (#1921): what `suggestions.ts` needs of a card and the name index lacks, in one compact file the static build writes (`suggest-facts.json`) and
- *  `StaticLookup.suggestionsFor` reads. The browser's report never fetches it; the precon build does.
+ *  `StaticLookup.suggestionsFor` reads. The precon build and the browser's report both fetch it: the report's same-job section (#1958) through `StaticLookup.suggestionsFor`.
  *
  *  A LEAF, like `suggestions.ts`: no engine import, so `static-lookup.ts` can take it. The heavy half (the same-job keys, read off `DeckCard`s) is `suggest-facts-build.ts`; the
  *  falsifier and `build-static` both call it, so the file and the falsifier's inputs are one computation.

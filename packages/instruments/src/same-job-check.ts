@@ -20,7 +20,7 @@ import { encodePlanPin } from "@edh-seer/matcher/on-plan";
 import { slugOf } from "@edh-seer/matcher/slug";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
 import { STATIC_BASE, staticFetch } from "./static-deck.js";
-import { deckCardCandidates, firstDifference, pinViolations, spread, tally, type DeckResult, type GroupView } from "./same-job-check-core.js";
+import { deckCardCandidates, firstDifference, pinViolations, spread, tally, gateFailures, type DeckResult, type GroupView } from "./same-job-check-core.js";
 
 const { values } = parseArgs({ options: { static: { type: "string" }, only: { type: "string" }, show: { type: "string" } } });
 const root = resolve(import.meta.dirname, "..", "..", "..");
@@ -63,9 +63,9 @@ for (const p of precons) {
     let t = performance.now();
     const base = await sameJobOf(used, data, unpinned.plan);
     cold.push(performance.now() - t);
-    if (base.status === "unavailable") unavailable++;
+    if (base.status !== "ready") unavailable++;
     const reportViews = base.status === "ready" ? base.groups : [];
-    f1.push({ id, difference: firstDifference(precon, reportViews) });
+    f1.push({ id, difference: firstDifference(precon, reportViews), empty: precon.length === 0 && reportViews.length === 0 });
     // F2 and F3 over two pins.
     const top = [...(data.report.axis ?? [])].filter((a) => a.weight > 0).sort((a, b) => b.weight - a.weight || (a.tag < b.tag ? -1 : 1))[0]?.tag;
     const deck = new Set(deckNamesOf(data));
@@ -103,17 +103,16 @@ const line = (name: string, rows: DeckResult[]) => {
   const t = tally(rows, show);
   console.log(`${name}: compared ${t.compared}, identical ${t.identical}, different ${t.different}`);
   for (const d of t.first) console.log(`  ${d}`);
-  return t.different === 0 && t.compared > 0;
+  return t;
 };
 console.log(`same-job check over ${precons.length} precons, ${staticDir}; precons with no block on the page ${noBlock}, report unavailable ${unavailable}, errors ${failed}`);
-const ok = [
-  line("F1 report block (no pin) equals the precon page's block", f1),
-  line("F2 a pin moves only the on-plan figure and the order", f2),
-  line("F3 no candidate is a deck card or a commander", f3),
-];
+const t1 = line("F1 report block (no pin) equals the precon page's block", f1);
+const t2 = line("F2 a pin moves only the on-plan figure and the order", f2);
+const t3 = line("F3 no candidate is a deck card or a commander", f3);
 console.log(`  (the cap let ${swapped} candidates in or out across the pins: counted, the order's consequence)`);
 const c = spread(cold), w = spread(warm);
 console.log(`browser time per deck, cold (fresh lookup, files not network): n ${c.n}, median ${ms(c.median)}, p90 ${ms(c.p90)}, max ${ms(c.max)}`);
 console.log(`browser time per pin change, warm (same lookup): n ${w.n}, median ${ms(w.median)}, p90 ${ms(w.p90)}, max ${ms(w.max)}`);
-console.log(ok.every(Boolean) && failed === 0 ? "PASS" : "FAIL");
-process.exit(ok.every(Boolean) && failed === 0 ? 0 : 1);
+const why = gateFailures({ compared: t1.compared, different: t1.different + t2.different + t3.different, noBlock, unavailable, errors: failed });
+console.log(why.length === 0 ? "PASS" : `FAIL: ${why.join("; ")}`);
+process.exit(why.length === 0 ? 0 : 1);
