@@ -31,7 +31,7 @@ export interface ColourCurve {
    *  earlier turn stays online, so S never falls, and a source that drops on the turn another arrives is not lost. The clock alone dips where a fast land (Seachrome Coast: "unless you control two or fewer other lands") is untapped
    *  on turn 3 and tapped on turn 4. */
   online: number[];
-  /** The clock's own count each turn, before the running maximum: what `manaAuditFull` reads as `available`. */
+  /** The clock's own count each turn, before a source online on an earlier turn is kept: what `manaAuditFull` reads as `available`. */
   rawOnline: number[];
   atLeast: AtLeast[];
   demand: DemandGroup[];

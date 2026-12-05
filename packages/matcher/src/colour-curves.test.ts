@@ -104,7 +104,7 @@ describe("C2: the distribution", () => {
   });
 });
 
-describe("running maximum (owner 2026-12-05)", () => {
+describe("a source online on an earlier turn stays online (owner 2026-12-05)", () => {
   // A fast land taps on turns 1 to 3 and enters tapped from turn 4 on the audit's optimistic board; the clock alone dips there, S(t) does not.
   const fastLand = (name: string, colours: string[]): DeckCard => ({
     card: { name, typeLine: "Land", oracleText: "This land enters tapped unless you control two or fewer other lands.", keywords: [], colors: [], manaValue: 0, producedMana: colours } as Card,

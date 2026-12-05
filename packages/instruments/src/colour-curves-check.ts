@@ -47,7 +47,7 @@ await store.close();
 
 for (const r of rows) {
   for (const d of r.frozen.disagreements) console.log(`DISAGREES ${r.id} ${d.colour}${d.turn ? ` turn ${d.turn}` : ""} ${d.check}: colour-curves ${d.curves}, deckMath ${d.frozen}`);
-  for (const l of r.frozen.lifted) console.log(`LIFTED ${r.id} ${l.colour} turn ${l.turn}: S ${l.curves} (running max), deckMath available ${l.frozen}`);
+  for (const l of r.frozen.lifted) console.log(`LIFTED ${r.id} ${l.colour} turn ${l.turn}: S ${l.curves} (a source online on an earlier turn), deckMath available ${l.frozen}`);
   for (const v of r.violations) console.log(`VIOLATES ${r.id} ${v.colour}${v.turn ? ` turn ${v.turn}` : ""} ${v.check}: ${v.detail}`);
 }
 const count = (check: string) => rows.reduce((n, r) => n + r.frozen.disagreements.filter((d) => d.check === check).length, 0);
@@ -58,7 +58,7 @@ console.log(
   `colour-curves: ${rows.length} decks, ${sum((r) => r.frozenColours)} frozen colour rows; ` +
   `ran: supplied ${sum((r) => r.frozen.ran.supplied)}, worst unfixed ${sum((r) => r.frozen.ran.unfixed)}, worst fixed ${sum((r) => r.frozen.ran.fixed)}, lifted ${sum((r) => r.frozen.ran.lifted)}; ` +
   `skipped: missing colour ${sum((r) => r.frozen.skipped.missingColour)}, worst.turn > 15 ${sum((r) => r.frozen.skipped.beyondTurn15)}; ` +
-  `disagreements: supplied ${count("supplied")}, worst unfixed ${count("worst-unfixed")}, worst fixed ${count("worst-fixed")}; lifted by running max: ${lifted}; ` +
+  `disagreements: supplied ${count("supplied")}, worst unfixed ${count("worst-unfixed")}, worst fixed ${count("worst-fixed")}; lifted (a source online on an earlier turn): ${lifted}; ` +
   `shape violations ${violations}; no-mulligan above mulligan (not a failure) ${breaches} cells; ` +
   `compute time median ${median(rows.map((r) => r.ms)).toFixed(1)} ms, max ${Math.max(...rows.map((r) => r.ms)).toFixed(1)} ms per deck`,
 );

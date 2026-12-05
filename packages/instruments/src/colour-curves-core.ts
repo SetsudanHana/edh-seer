@@ -5,7 +5,7 @@ import type { ColourCurves } from "@edh-seer/matcher/colour-curves";
 export interface FrozenColour { color: string; supplied: number; worst?: { turn: number; available: number; fixedBy?: readonly string[] } }
 
 export interface Disagreement { check: "supplied" | "worst-unfixed" | "worst-fixed"; colour: string; turn?: number; curves: number; frozen: number }
-/** A turn where S(t), the per-source running maximum, sits above the frozen `available` because a source online on an earlier turn is not online on that one (owner 2026-12-05): not a disagreement. */
+/** A turn where S(t), which counts each source from its first online turn, sits above the frozen `available` because a source online on an earlier turn is not online on that one (owner 2026-12-05): not a disagreement. */
 export interface Lifted { colour: string; turn: number; curves: number; frozen: number }
 export interface Violation { check: "online-decreasing" | "online-above-supplied" | "p-decreasing-in-turn" | "p-increasing-in-k"; colour: string; turn?: number; detail: string }
 export interface FrozenResult {
@@ -21,7 +21,7 @@ export function median(xs: readonly number[]): number {
 }
 
 /** The frozen consistency check: `supplied` equals; a `worst` without `fixedBy` has S(worst.turn) equal to `worst.available`; with it, S(worst.turn) at most `worst.available`.
- *  Where S differs only because the running maximum lifted that turn (the clock's own count there equals `available`, or is within it when fixed), it is `lifted`. */
+ *  Where S differs only because a source online on an earlier turn lifted that turn (the clock's own count there equals `available`, or is within it when fixed), it is `lifted`. */
 export function compareToFrozen(curves: ColourCurves, frozen: readonly FrozenColour[]): FrozenResult {
   const r: FrozenResult = { disagreements: [], lifted: [], ran: { supplied: 0, unfixed: 0, fixed: 0, lifted: 0 }, skipped: { missingColour: 0, beyondTurn15: 0 } };
   for (const f of frozen) {

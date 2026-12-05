@@ -23,7 +23,7 @@ describe("compareToFrozen", () => {
     expect(compareToFrozen(curves(), [{ color: "G", supplied: 10, worst: { turn: 2, available: 7 } }]).disagreements)
       .toEqual([{ check: "worst-unfixed", colour: "G", turn: 2, curves: 8, frozen: 7 }]);
   });
-  test("a turn the running maximum lifted is reported as lifted, not a disagreement", () => {
+  test("a turn lifted by a source online on an earlier turn is reported as lifted, not a disagreement", () => {
     const lifted = curves({ online: [2, 2, 2, 2, ...flat(11, 2)], rawOnline: [2, 2, 2, 1, ...flat(11, 1)] });
     const r = compareToFrozen(lifted, [{ color: "G", supplied: 10, worst: { turn: 4, available: 1 } }]);
     expect(r.disagreements).toEqual([]);
