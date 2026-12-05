@@ -10,8 +10,9 @@
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 
-/** IEEE 754 basic operations agree across engines; these are left implementation-approximated. */
-export const BANNED_MATH = ["sin", "cos", "tan", "asin", "acos", "atan", "atan2", "sinh", "cosh", "tanh", "asinh", "acosh", "atanh", "exp", "expm1", "log", "log1p", "log2", "log10", "pow", "cbrt", "hypot", "random"] as const;
+/** IEEE 754 basic operations agree across engines, and so do these: each is exact or correctly rounded. Every OTHER use of the `Math`
+ *  identifier is flagged, which also catches aliases (`const { exp } = Math`, `const M = Math`) and `Math["exp"]`. */
+export const ALLOWED_MATH = ["imul", "floor", "ceil", "round", "min", "max", "abs", "sqrt"] as const;
 
 export interface Hit { line: number; what: string; text: string }
 
@@ -86,8 +87,7 @@ export function stripComments(src: string): string {
 
 const BANNED = new RegExp(
   [
-    String.raw`\bMath\s*\.\s*(?:${BANNED_MATH.join("|")})\b`,
-    String.raw`\bMath\s*\[`, // a computed Math member can name any of them
+    String.raw`\bMath\b(?!\s*\.\s*(?:${ALLOWED_MATH.join("|")})\b)(?:\s*\.\s*\w+)?`, // any other use of `Math`, bare, aliased, computed or a banned member
     String.raw`\*\*`, // the exponent operator, and `**=`
     String.raw`\blocaleCompare\b`,
     String.raw`\bIntl\b`,

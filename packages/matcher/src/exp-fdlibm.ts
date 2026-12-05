@@ -3,7 +3,9 @@
  *  WHY: `Math.exp` is allowed by the language to differ between engines in the last bit, so the sim's import graph may not call
  *  it (spec D1 §6). This is the routine V8 itself runs for `Math.exp`, so on V8 it returns THE SAME BITS (`exp-fdlibm.test.ts`
  *  holds that against `Math.exp` over a million draws and the edge cases), while on any engine it returns the same bits as on V8:
- *  the one place the sim reaches an exponential is `poissonAtLeast` in gate.ts, whose result only ever feeds a `>= 0.5` verdict.
+ *  the one place the sim reaches an exponential is `poissonAtLeast` in gate.ts. Its result is read as a `>= 0.5` verdict AND, through
+ *  `gateProbability`'s threshold branch, as a CONTINUOUS weight by `makeGateWeigher` (effect-gate-weight.ts), which reaches frozen report
+ *  figures. So bit-identity with `Math.exp` is what keeps the frozen report unchanged, and `exp-fdlibm.test.ts` must not be relaxed.
  *
  *  The bits of a double are read and written through one shared Float64Array / Uint32Array pair (little-endian is assumed by index
  *  and checked at load); no `Math` member beyond floor and ceil is used. */

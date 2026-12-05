@@ -12,11 +12,12 @@ describe("scanner", () => {
     "Math.sin(x)", "Math.cos(x)", "Math.tan(x)", "Math.asin(x)", "Math.acos(x)", "Math.atan(x)", "Math.atan2(y, x)", "Math.sinh(x)", "Math.cosh(x)",
     "Math.tanh(x)", "Math.asinh(x)", "Math.acosh(x)", "Math.atanh(x)", "Math.exp(x)", "Math.expm1(x)", "Math.log(x)", "Math.log1p(x)", "Math.log2(x)",
     "Math.log10(x)", "Math.pow(x, 2)", "Math.cbrt(x)", "Math.hypot(x, y)", "Math.random()", "Math [ 'log' ](x)", "x ** 2", "x **= 2",
+    "(() => { const { exp } = Math; return exp(x); })()", "(() => { const M = Math; return M.log(x); })()", 'Math["exp"](x)', "Math.trunc(x)", "Math.LN2",
     "a.localeCompare(b)", "new Intl.Collator()", "new Date()", "Date.now()",
   ])("flags %s", (src) => expect(scanSource(`const y = ${src};`)).not.toEqual([]));
   test.each([
     "Math.imul(a, b)", "Math.floor(x)", "Math.ceil(x)", "Math.round(x)", "Math.min(a, b)", "Math.max(a, b)", "Math.abs(x)", "Math.sqrt(x)",
-    "a + b - c * d / e", "a < b ? -1 : 1",
+    "a + b - c * d / e", "Math . floor(x)", "a < b ? -1 : 1",
   ])("allows %s", (src) => expect(scanSource(`const y = ${src};`)).toEqual([]));
   test("comments are not scanned; a banned call after a comment is", () => {
     expect(scanSource("// Math.log(x)\n/* Math.exp(x)\n ** 2 */ const a = 1;")).toEqual([]);
