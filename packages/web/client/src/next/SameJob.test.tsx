@@ -115,11 +115,11 @@ test("a lookup with no suggestion data says so plainly, and lists nothing", asyn
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
 });
 
-test("a deck with groups none of which lists anything says so, and a commander the index lacks is unavailable", async () => {
+test("a deck with groups none of which lists anything says so, and a commander a non-empty index lacks is unsupported", async () => {
   mount({ readStateOf: () => "unread", nameIndex: async () => [{ name: "Cmdr", slug: "cmdr" }], suggestionsFor: async () => [] });
   expect((await screen.findByText(SAME_JOB_EMPTY))).toBeTruthy();
   cleanup();
-  const r = await sameJobOf({ nameIndex: async () => [], suggestionsFor: async () => [] }, DECK, null);
+  const r = await sameJobOf({ nameIndex: async () => [{ name: "Other", slug: "other", commander: true }], suggestionsFor: async () => [] }, DECK, null);
   expect(r).toEqual({ status: "unsupported" });
   expect(canGiveSameJob({ nameIndex: 1 })).toBe(false);
 });
@@ -136,29 +136,52 @@ const GROUP = [{ job: "ramp" as const, deck: [{ name: "Sol Ring", e: 1, p: 0 }],
 const INDEX = [{ name: "Cmdr", slug: "cmdr", commander: true }, { name: "Partner", slug: "partner", commander: true }];
 const readState = { readStateOf: () => "unread" as const };
 
-test("a commander the site's index does not hold, or one it marks as no commander, gets its own sentence, not the data-failure one", async () => {
-  mount({ ...readState, nameIndex: async () => [], suggestionsFor: async () => GROUP });
+test("a non-empty index without the commander, or marking it as no commander, is unsupported; an EMPTY index is a failed read, so unavailable", async () => {
+  const other = { name: "Other", slug: "other", commander: true };
+  mount({ ...readState, nameIndex: async () => [other], suggestionsFor: async () => GROUP });
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
   cleanup();
   mount({ ...readState, nameIndex: async () => [{ name: "Cmdr", slug: "cmdr", commander: false }], suggestionsFor: async () => GROUP });
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
+  cleanup();
+  mount({ ...readState, nameIndex: async () => [], suggestionsFor: async () => GROUP });
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
   expect(SAME_JOB_UNSUPPORTED).not.toBe(SAME_JOB_UNAVAILABLE);
 });
 
-test("a pairing the site refuses, with the data read, says so; with the data unread it is the data-failure sentence", async () => {
-  // The pair is refused (null) but the first commander alone is answered: the data was read.
-  mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async (d: { commanders: readonly string[] }) => (d.commanders.length > 1 ? null : GROUP) }, "/report/next", PAIR);
+/** A source whose suggestionsFor refuses a pair and whose commander records come from `pages` (null: the shard did not load). */
+const pairSource = (pages: Record<string, { pairsWith?: { slug: string }[] } | null>, counter?: { calls: number }) => ({
+  ...readState, nameIndex: async () => INDEX,
+  cardPage: async (slug: string) => pages[slug] ?? null,
+  suggestionsFor: async () => { if (counter) counter.calls++; return null; },
+});
+
+test("a pair is unsupported only when both commanders' records were read and the first does not license the second; a record that did not load is unavailable", async () => {
+  const counter = { calls: 0 };
+  mount(pairSource({ cmdr: {}, partner: {} }, counter), "/report/next", PAIR);
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
+  // No second answer is asked for: the refusal is read from the records.
+  expect(counter.calls).toBe(1);
+  cleanup();
+  mount(pairSource({ cmdr: { pairsWith: [{ slug: "other" }] }, partner: {} }), "/report/next", PAIR);
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNSUPPORTED);
   cleanup();
-  // Null for the pair and for the lone commander: the facts file did not load.
+  // The second commander's shard failed: not a refusal.
+  mount(pairSource({ cmdr: {}, partner: null }), "/report/next", PAIR);
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
+  cleanup();
+  // The pair is licensed, so the null is the data's failure.
+  mount(pairSource({ cmdr: { pairsWith: [{ slug: "partner" }] }, partner: {} }), "/report/next", PAIR);
+  expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
+  cleanup();
+  // A source that cannot read records cannot say it was refused.
   mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => null }, "/report/next", PAIR);
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
   cleanup();
-  // A single commander answered null is the data too.
+  // A single commander, or a fetch that throws, is the data.
   mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => null });
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
   cleanup();
-  // A fetch that throws.
   mount({ ...readState, nameIndex: async () => INDEX, suggestionsFor: async () => { throw new Error("offline"); } });
   expect((await screen.findByRole("alert")).textContent).toBe(SAME_JOB_UNAVAILABLE);
 });

@@ -1,4 +1,5 @@
 import { reportPlan, tagSummary, type Plan } from "@edh-seer/matcher/on-plan";
+import { actualIdentity } from "@edh-seer/matcher/matrix-store";
 import { slugOf } from "@edh-seer/matcher/slug";
 import type { NamedGroup } from "@edh-seer/matcher/suggestions";
 import type { AnalyzeResponse } from "../types.js";
@@ -11,6 +12,8 @@ import { suggestionBlock, suggestionViews, type SuggestGroupView } from "../lib/
 /** What the block needs of a lookup: `StaticLookup`'s two methods, so a test can hand in a fake. */
 export interface SameJobSource {
   nameIndex(): Promise<{ name: string; slug: string; commander?: boolean }[]>;
+  /** A commander's page record (`StaticLookup.cardPage`): `null` for no such card and for a shard that did not load. Optional: a source without it cannot tell a refused pair from a failed read. */
+  cardPage?(slug: string): Promise<{ choosesColour?: boolean; pairsWith?: { slug: string; choosesColour?: true }[] } | null>;
   suggestionsFor(deck: { names: readonly string[]; commanders: readonly string[]; onPlan: (tag: string) => boolean; identity?: readonly string[] }): Promise<NamedGroup[] | null>;
 }
 
@@ -25,18 +28,31 @@ export type SameJob = { status: "unavailable" } | { status: "unsupported" } | { 
 export const deckNamesOf = (data: AnalyzeResponse): string[] =>
   [...new Set(data.report.cards.filter((c) => !c.isCommander && c.isCompanion !== true).map((c) => c.cardName ?? c.name))].sort();
 
-/** The commanders' slugs in the name index, by the whole name, the front face, then the slug; `null` when one is not there. */
-async function commanderSlugs(source: SameJobSource, names: readonly string[]): Promise<string[] | null> {
+/** The commanders' slugs in the name index, by the whole name, the front face, then the slug. `"empty"` for an empty index: `StaticLookup.nameIndex()` answers `[]` for a failed read, so it says nothing
+ *  about the commander. `"unsupported"` only for a NON-empty index that lacks a commander or marks it as no commander. */
+async function commanderSlugs(source: SameJobSource, names: readonly string[]): Promise<string[] | "empty" | "unsupported"> {
   const index = await source.nameIndex();
+  if (index.length === 0) return "empty";
   const slugs: string[] = [];
   for (const name of names) {
     const front = name.split(" // ")[0]!;
     const hit = index.find((e) => e.name === name) ?? index.find((e) => e.name === front) ?? index.find((e) => e.slug === slugOf(name));
     // `commander === false` is what `StaticLookup` refuses; an index without the field (a fixture) is not refused here.
-    if (!hit || hit.commander === false) return null;
+    if (!hit || hit.commander === false) return "unsupported";
     slugs.push(hit.slug);
   }
   return slugs;
+}
+
+/** WHETHER THE SITE REFUSES THE COMMANDER LIST ITSELF, from records that were read: more than two commanders, or a pair whose first record does not license the second (`actualIdentity`'s own rule,
+ *  which `StaticLookup.deckOf` applies). A record that did not load (`cardPage` answers null for a failed shard as for a missing card), or a source that cannot read one, is not a refusal. */
+async function refusesPair(source: SameJobSource, slugs: readonly string[]): Promise<boolean> {
+  if (slugs.length > 2) return true;
+  if (slugs.length < 2 || typeof source.cardPage !== "function") return false;
+  const recs = await Promise.all(slugs.map((slug) => source.cardPage!(slug)));
+  if (recs.some((r) => !r)) return false;
+  const sides = slugs.map((slug, i) => ({ slug, identity: [] as string[], commander: true, choosesColour: recs[i]!.choosesColour === true, pairsWith: recs[i]!.pairsWith }));
+  return actualIdentity(sides) === null;
 }
 
 /** A tag is on plan when the plan counts it once; no plan (an empty pin) counts none. */
@@ -53,16 +69,13 @@ export const inferredPlan = (data: AnalyzeResponse): Plan => reportPlan((data.re
 export async function sameJobOf(source: SameJobSource, data: AnalyzeResponse, plan: Plan | null): Promise<SameJob> {
   const commanders = data.report.commanders;
   const slugs = await commanderSlugs(source, commanders);
-  if (!slugs) return { status: "unsupported" };
+  if (slugs === "empty") return { status: "unavailable" };
+  if (slugs === "unsupported") return { status: "unsupported" };
   const names = deckNamesOf(data);
   const ask = { names, onPlan: onPlanOf(plan), identity: [...(data.commanderColorIdentity ?? [])].sort() };
   const groups = await source.suggestionsFor({ ...ask, commanders: slugs });
-  if (!groups) {
-    // `suggestionsFor` answers null alike for unread data and for an ask it refuses (a pair not licensed, more than two commanders). The first commander alone is an ask it takes whenever the data
-    // is there, so an answer for that one means the data was read and the refusal is the pairing's.
-    const alone = slugs.length > 1 ? await source.suggestionsFor({ ...ask, commanders: slugs.slice(0, 1) }) : null;
-    return { status: alone ? "unsupported" : "unavailable" };
-  }
+  // `suggestionsFor` answers null alike for unread data and for a refused ask; the refusal is read from the commanders' own records, never inferred from a second answer.
+  if (!groups) return { status: (await refusesPair(source, slugs)) ? "unsupported" : "unavailable" };
   const block = suggestionBlock(groups, { deck: names, commanders });
   // A name with no card page is text, not a link: the rule the precon build applies, over the names the block prints.
   const index = await source.nameIndex();

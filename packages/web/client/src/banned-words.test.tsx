@@ -476,7 +476,7 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
     await screen.findByText(/same-job cards are listed/);
     return [wordsOf(document.body)];
   }).then((r) => withNames(r, SD_DECK.report.cards.map((c) => c.name))),
-  "report-next-ui-same-job-unsupported": () => mounted(<ReportNext data={SD_DECK} source={{ ...SD_SOURCE, nameIndex: async () => [], suggestionsFor: async () => [] } as typeof SD_SOURCE} input={null} />, "/report/next", "/report/next", async () => {
+  "report-next-ui-same-job-unsupported": () => mounted(<ReportNext data={SD_DECK} source={{ ...SD_SOURCE, nameIndex: async () => [{ name: "Other Commander", slug: "other-commander", commander: true }], suggestionsFor: async () => [] } as typeof SD_SOURCE} input={null} />, "/report/next", "/report/next", async () => {
     await screen.findByText(SAME_JOB_UNSUPPORTED);
     return [wordsOf(document.body)];
   }).then((r) => withNames(r, SD_DECK.report.cards.map((c) => c.name))),
