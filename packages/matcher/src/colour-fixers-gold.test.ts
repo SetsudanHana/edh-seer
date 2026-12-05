@@ -174,6 +174,17 @@ describe("C5: gold costs", () => {
     expect(r.pEach).toBeCloseTo(Math.min(pCanPayByTurn(table, [1, 0], 3), pCanPayByTurn(table, [0, 1], 3)), 12);
   });
 
+  // The colour index is easy to get wrong in a group with unequal pips: each colour alone must ask for ITS OWN pips.
+  test("P(each alone) asks each colour for its own pips: unequal pips [1, 3] on unequal source sets", () => {
+    const duals = many(4, ["U", "G"], "Dual", "Land");
+    const blue = new Set([...duals, ...many(9, ["U"], "Island")]), green = new Set([...duals, ...many(15, ["G"], "Forest")]);
+    const table = [99 - 28, 9, 15, 4];
+    const right = Math.min(pCanPayByTurn(table, [1, 0], 5), pCanPayByTurn(table, [0, 3], 5));
+    const swapped = Math.min(pCanPayByTurn(table, [3, 0], 5), pCanPayByTurn(table, [0, 1], 5));
+    expect(Math.abs(right - swapped)).toBeGreaterThan(1e-3);
+    expect(goldProbabilities([blue, green], [1, 3], 5, 99).pEach).toBeCloseTo(right, 12);
+  });
+
   test("a library under 7 cards lists its gold cost as not computed rather than reading a hand that does not exist", () => {
     const c = out([land("Forest", ["G"]), land("Island", ["U"]), spell("Gold", "{G}{U}", 2)]);
     expect(c.gold).toEqual([]);

@@ -179,3 +179,72 @@ export function pCanPayByTurn(
   }
   return Math.min(stage, 1);
 }
+
+/** THE JOINT AND EACH COLOUR ALONE, ONE WALK OF THE HANDS (#1951, owner 2026-12-05): `joint` is `pCanPayByTurn(classSizes, need, turn, keep)` itself, and `each[i]` is
+ *  `pCanPayByTurn(classSizes, need with every pip but colour i's at 0, turn, keep)`, on the same keep rule and the same forced-six bottoming. Those do not depend on the need, so the hands are walked once.
+ *  Only the payment step differs. With the other colours' pips at 0 the Hall condition `pCanPay` checks reduces to colour i alone (every subset holding i asks for need[i] of a superset of
+ *  the cards that have bit i, so `{i}` is the binding one): the cards drawn plus those in hand whose class has bit i must number at least need[i]. That is a two-class draw (bit i set, clear),
+ *  a hypergeometric tail, instead of a walk of the whole table. */
+export function pCanPayByTurnEach(
+  classSizes: readonly number[], need: readonly number[], turn: number, keep: ReadonlySet<number> = STANDARD_KEEP,
+): { joint: number; each: number[] } {
+  const L = classSizes.reduce((a, b) => a + b, 0);
+  const draws = seen(turn) - HAND;
+  const classes = classSizes.length;
+  const bits = (m: number): number => { let c = 0; for (; m; m >>= 1) c += m & 1; return c; };
+  const colours = need.length;
+  const hands: { weight: number; keepJoint: number; forcedJoint: number; keepEach: number[]; forcedEach: number[] }[] = [];
+  const hand = new Array<number>(classes).fill(0);
+  const payJoint = (h: readonly number[], bottom: number): number => {
+    const inHand = h.slice();
+    if (bottom >= 0) inHand[bottom]!--;
+    const pool = classSizes.map((s, m) => s - h[m]!);
+    return pCanPay(pool, need, draws, L - HAND, inHand);
+  };
+  const payEach = (h: readonly number[], bottom: number, i: number): number => {
+    const inHand = h.slice();
+    if (bottom >= 0) inHand[bottom]!--;
+    let have = 0, withI = 0;
+    for (let m = 1; m < classes; m++) if (m & (1 << i)) { have += inHand[m]!; withI += classSizes[m]! - h[m]!; }
+    const missing = need[i]! - have;
+    return missing <= 0 ? 1 : pAtLeast(missing, withI, draws, L - HAND);
+  };
+  const walk = (m: number, left: number, weight: number): void => {
+    if (m === classes - 1) {
+      if (left > classSizes[m]!) return;
+      hand[m] = left;
+      const w = (weight * comb(classSizes[m]!, left)) / comb(L, HAND);
+      const sources = hand.reduce((a, x, i) => (i > 0 ? a + x : a), 0);
+      let bottom = 0;
+      if (sources >= 5) {
+        bottom = -1;
+        for (let i = 1; i < classes; i++) {
+          if (hand[i]! > 0 && (bottom < 0 || hand[i]! > hand[bottom]! || (hand[i]! === hand[bottom]! && bits(i) < bits(bottom)))) bottom = i;
+        }
+      }
+      const kept = keep.has(sources);
+      hands.push({
+        weight: w,
+        keepJoint: kept ? payJoint(hand, -1) : -1,
+        forcedJoint: payJoint(hand, bottom),
+        keepEach: Array.from({ length: colours }, (_, i) => (kept ? payEach(hand, -1, i) : -1)),
+        forcedEach: Array.from({ length: colours }, (_, i) => payEach(hand, bottom, i)),
+      });
+      return;
+    }
+    for (let x = 0; x <= Math.min(left, classSizes[m]!); x++) {
+      hand[m] = x;
+      walk(m + 1, left - x, weight * comb(classSizes[m]!, x));
+    }
+  };
+  walk(0, HAND, 1);
+  const settle = (forced: (h: (typeof hands)[number]) => number, kept: (h: (typeof hands)[number]) => number): number => {
+    let stage = hands.reduce((a, h) => a + h.weight * forced(h), 0);
+    for (let round = 0; round < 2; round++) stage = hands.reduce((a, h) => a + h.weight * (kept(h) >= 0 ? kept(h) : stage), 0);
+    return Math.min(stage, 1);
+  };
+  return {
+    joint: settle((h) => h.forcedJoint, (h) => h.keepJoint),
+    each: Array.from({ length: colours }, (_, i) => settle((h) => h.forcedEach[i]!, (h) => h.keepEach[i]!)),
+  };
+}

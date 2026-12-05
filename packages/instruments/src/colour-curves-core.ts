@@ -16,7 +16,7 @@ export interface FrozenResult {
 
 /** What the check reads of the frozen `deckMath.gold` row (the worst gold group the old report shows). */
 export interface FrozenGold { colours: readonly string[]; pips: readonly number[]; turn: number; pJoint: number; pEach: number }
-export interface GoldDisagreement { check: "missing-group" | "old-recompute-pJoint" | "old-recompute-pEach" | "dropped-other" | "added-other" | "module-sets"; key: string; curves?: number; frozen?: number; detail?: string }
+export interface GoldDisagreement { check: "missing-group" | "old-recompute-pJoint" | "old-recompute-pEach" | "dropped-other" | "added-other" | "module-sets" | "module-sets-pEach"; key: string; curves?: number; frozen?: number; detail?: string }
 /** One colour's source sets at the due turn, old rule against the module's, differenced per card. `dropped`: in the old set, not the module's. `added`: in the module's, not the old. */
 export interface GoldSourceDiff {
   colour: string;
@@ -29,8 +29,10 @@ export interface GoldParityInput {
   oldRecomputed: { pJoint: number; pEach: number };
   diffs: GoldSourceDiff[];
   /** The module's group for the frozen row's key, and `pJoint` recomputed from the module-side sets the diffs were taken against. */
-  module?: { pJoint: number };
+  module?: { pJoint: number; pEach: number };
   moduleSetsPJoint: number;
+  /** `pEach` from the same module-side sets, which must be the module group's own: it catches an each-alone built against the wrong colour's pips. */
+  moduleSetsPEach: number;
 }
 export interface GoldResult {
   ran: boolean;
@@ -65,7 +67,10 @@ export function compareGold(input: GoldParityInput | undefined): GoldResult {
     }
   }
   if (!input.module) r.disagreements.push({ check: "missing-group", key, frozen: frozen.pJoint });
-  else if (Math.abs(input.module.pJoint - input.moduleSetsPJoint) > EPS) r.disagreements.push({ check: "module-sets", key, curves: input.module.pJoint, frozen: input.moduleSetsPJoint });
+  else {
+    if (Math.abs(input.module.pJoint - input.moduleSetsPJoint) > EPS) r.disagreements.push({ check: "module-sets", key, curves: input.module.pJoint, frozen: input.moduleSetsPJoint });
+    if (Math.abs(input.module.pEach - input.moduleSetsPEach) > EPS) r.disagreements.push({ check: "module-sets-pEach", key, curves: input.module.pEach, frozen: input.moduleSetsPEach });
+  }
   return r;
 }
 

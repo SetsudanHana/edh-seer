@@ -46,6 +46,7 @@ function goldParity(deckCards: DeckCard[], commanders: readonly string[], curves
     added: [...newSets[i]!].filter((dc) => !oldSets[i]!.has(dc)).map((dc) => ({ name: dc.card.name, lifted: !clock.sourceOnline(dc, due) && firstOnline(dc, c) < due })),
   }));
   const key = (g: { colours: readonly string[]; pips: readonly number[]; turn: number }) => `${g.colours.map((c, i) => c + g.pips[i]).join("")}:${g.turn}`;
+  const moduleP = goldProbabilities(newSets, frozen.pips, due, size);
   return {
     frozen,
     oldRecomputed: {
@@ -54,7 +55,8 @@ function goldParity(deckCards: DeckCard[], commanders: readonly string[], curves
     },
     diffs,
     module: curves.gold.find((g) => key(g) === key(frozen)),
-    moduleSetsPJoint: goldProbabilities(newSets, frozen.pips, due, size).pJoint,
+    moduleSetsPJoint: moduleP.pJoint,
+    moduleSetsPEach: moduleP.pEach,
   };
 }
 

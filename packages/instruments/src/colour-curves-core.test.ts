@@ -74,7 +74,7 @@ test("median", () => { expect(median([3, 1, 2])).toBe(2); expect(median([1, 2, 3
 describe("compareGold", () => {
   const frozen = { colours: ["U", "G"], pips: [1, 1], turn: 2, pJoint: 0.7, pEach: 0.9 };
   const input = (over: Partial<Parameters<typeof compareGold>[0] & object> = {}) => ({
-    frozen, oldRecomputed: { pJoint: 0.7, pEach: 0.9 }, diffs: [], module: { pJoint: 0.7 }, moduleSetsPJoint: 0.7, ...over,
+    frozen, oldRecomputed: { pJoint: 0.7, pEach: 0.9 }, diffs: [], module: { pJoint: 0.7, pEach: 0.9 }, moduleSetsPJoint: 0.7, moduleSetsPEach: 0.9, ...over,
   });
   test("no frozen row is not run; equal sets and numbers agree with no category", () => {
     expect(compareGold(undefined).ran).toBe(false);
@@ -98,6 +98,8 @@ describe("compareGold", () => {
     const r = compareGold(input({ diffs: [{ colour: "U", dropped: [{ name: "Odd", ignoresGate: false }], added: [{ name: "Odd2", lifted: false }] }], module: undefined }));
     expect(r.disagreements.map((d) => d.check)).toEqual(["dropped-other", "added-other", "missing-group"]);
     expect(compareGold(input({ moduleSetsPJoint: 0.5 })).disagreements.map((d) => d.check)).toEqual(["module-sets"]);
+    // pEach built against the wrong colour index in a group with unequal pips shows here: the module's pEach is not the one its own sets give.
+    expect(compareGold(input({ moduleSetsPEach: 0.8 })).disagreements).toEqual([{ check: "module-sets-pEach", key: "U1G1:2", curves: 0.9, frozen: 0.8 }]);
   });
 });
 
