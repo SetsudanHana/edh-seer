@@ -175,16 +175,22 @@ describe("what a turn is, read from the game's own hand", () => {
   });
 });
 
-describe("a ritual that nothing can use is payable, never cast, and lands in the residual with its name", () => {
-  test("Dark-Ritual shaped: {G} for {G}{G}{G} is cast only for a spell it makes payable; with no other spell in the deck it stays in hand", () => {
-    const ritualLand = (i: number): DeckCard => withLines(card(`Fizzle ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
-    const deck = [...forests(37), ...many(62, ritualLand)];
+describe("a ritual is not payable by itself (owner 2026-12-05: a ritual is used only when its mana is used)", () => {
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+  test("Dark Ritual alone in hand with lands on the board: series (a), never (c), and no policy gap named", () => {
+    const deck = [...forests(37), ...many(62, ritual)];
     const r = sim(deck, { trials: 400, turns: 8, seed: 9, mulligan: false, doNothing: "perGame" });
     expect(identity(r, 400, 8)).toEqual([]);
-    // a payable card nothing casts is in neither (a) nor (b): it is the residual, named
-    expect(r.doNothing!.residual[7]!).toBeGreaterThan(0);
-    expect(r.doNothingOther!.length).toBeGreaterThan(0);
-    expect(r.doNothingOther![0]!.cards.every((n) => n.startsWith("Fizzle"))).toBe(true);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    expect(r.doNothingOther).toEqual([]);
+    expect(r.doNothing!.nothingPayable[7]!).toBeGreaterThan(300);
+  });
+  test("a ritual that IS cast (it makes a spell payable) is a play, and the turn is not a violation", () => {
+    // {G} for GGG, then a {3} spell with one land: payable only through the ritual
+    const deck = [...forests(37), ...many(20, ritual), ...many(42, (i) => card(`Vanilla 4 ${i}`, "Sorcery", 4, "{4}"))];
+    const r = sim(deck, { trials: 600, turns: 8, seed: 9, mulligan: false, doNothing: "perGame" });
+    expect(identity(r, 600, 8)).toEqual([]);
+    expect(r.plainCast![7]!.length).toBeGreaterThan(1);
   });
 });
 
@@ -195,13 +201,15 @@ describe("a card that costs nothing", () => {
     expect(identity(r, 300, 6)).toEqual([]);
     expect(r.doNothing!.nothingPayable[5]!, "a game that drew a land and holds no free spell has nothing to pay, the rest cast one").toBeLessThan(200);
   });
-  test("a free ACCELERANT is payable but the ledger asks the board for the hold-up too, so under hold-up 2 it is not cast until two mana are there: a policy gap, named", () => {
+  test("a free ACCELERANT is cast under hold-up 2 on turn 1, like the plain step's free spell: the reserve cannot stop a cost of nothing", () => {
     const mox = (i: number): DeckCard => withTap(card(`Mox ${i}`, "Artifact", 0, "{0}"), ["G"]);
-    const r = sim([...forests(37), ...many(62, mox)], { trials: 300, turns: 4, seed: 4, mulligan: false, holdUp: 2, doNothing: "perGame" });
+    const deck = [...forests(37), ...many(62, mox)];
+    const r = sim(deck, { trials: 300, turns: 4, seed: 4, mulligan: false, holdUp: 2, doNothing: "perGame" });
     expect(identity(r, 300, 4)).toEqual([]);
-    expect(r.doNothingOther!.some((o) => o.turn === 1 && o.cards[0]!.startsWith("Mox"))).toBe(true);
-    const greedy = sim([...forests(37), ...many(62, mox)], { trials: 300, turns: 4, seed: 4, mulligan: false, holdUp: 0, doNothing: "perGame" });
-    expect(greedy.doNothingOther).toEqual([]);
+    expect(r.doNothingOther).toEqual([]);
+    // a Mox in hand on T1 is cast: its mana is in T1's board (a land and at least one Mox), and the turn is a play
+    expect(r.manaAt[0]!.filter((m) => m >= 2).length).toBeGreaterThan(100);
+    for (let k = 0; k < 300; k++) if (r.manaAt[0]![k]! >= 2) expect(r.doNothingGames![0]![k]).toBe(0);
   });
 });
 

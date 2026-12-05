@@ -1173,9 +1173,12 @@ export interface SimulateResult {
   doNothingOther?: { trial: number; turn: number; cards: string[] }[];
 }
 
-/** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A, as the controller reads it): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
+/** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
 export const HELD_PAYS_FROM_RESERVE = true;
+/** A RITUAL IS NOT PAYABLE BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Exact: on a turn that cast nothing, no ritual's mana could have paid for anything non-held, or the plain step would have cast that thing; so a ritual that sat in hand paid for nothing.
+ *  A ritual that WAS cast is a play, and `doNothingPayable` still counts it payable on that turn (it was payable alone, or it could not have been cast). Set to `false` to count a ritual in hand as payable (it then lands in the residual). */
+export const RITUAL_NOT_PAYABLE_ALONE = true;
 
 export type SeenKind = "land" | "cheap" | "dear";
 /** Which `seenShare` a card reads. */
@@ -1762,6 +1765,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
         if (!castPlain) return mv <= pool - holdUp;
         const c = costOf(mv, cost);
+        // A COST OF NOTHING SPENDS NO MANA, so the hold-up cannot stop it (owner 2026-12-05; the plain step's `freeFirst` casts it the same way). Under the options only: `castPlain` returned above for the frozen path.
+        if (c.total <= 0 && c.pips.length === 0) return true;
         const board = ledgerBoard();
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
         const key = `${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
@@ -1777,7 +1782,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
       // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
-      const payableAtOpen = (): { any: boolean; held: boolean; other: string[]; commander: boolean } => {
+      const payableAtOpen = (): { any: boolean; held: boolean; other: string[]; commander: boolean; ritual: boolean } => {
         const board = ledgerBoard();
         const key0 = contentOf(board);
         const alone = (c: Cost | null | undefined, reserve: number): boolean => {
@@ -1794,10 +1799,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           return ok;
         };
         const heldReserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
-        let held = false;
+        let held = false, ritualPayable = false;
         const other: string[] = [];
         for (const c of hand) {
           if (c.isLand || c.isExtra === true) continue;
+          if (RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) held = true; }
           else if (alone(c.cost, holdUp)) other.push(c.name);
         }
@@ -1813,7 +1819,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         }
         let commander = false;
         for (const e of extras) if (!(e.accelerant && !hand.includes(e)) && alone(e.cost, holdUp)) commander = true;
-        return { any: held || other.length > 0 || commander, held, other, commander };
+        return { any: held || other.length > 0 || commander, held, other, commander, ritual: ritualPayable };
       };
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
@@ -2170,6 +2176,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // PAST THE PRICED TURNS ONLY THE COMBAT RUNS.
       if (turn > turns) continue;
       if (dnSnap) {
+        // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then).
+        const anyPayable = dnSnap.any || (plays > 0 && dnSnap.ritual);
         // A turn that played nothing is in exactly one series: (a) nothing was payable, (b) something was and all of it held, (c) the rest.
         const code = plays > 0 ? 0 : !dnSnap.any ? 1 : dnSnap.other.length === 0 && !dnSnap.commander ? 2 : 3;
         if (code === 1) dnRows.a[turn - 1]!++; else if (code === 2) dnRows.b[turn - 1]!++;
@@ -2178,7 +2186,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (dnSnap.other.length === 0) dnRows.cmd[turn - 1]!++;
           else if (opts.doNothing === "perGame") dnOther.push({ trial: t, turn, cards: dnSnap.other });
         }
-        if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(dnSnap.any ? 1 : 0); }
+        if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); }
       }
       if (opts.cardsAvailable !== undefined) {
         // THE END STEP OF THIS TURN, not yet paid under `discardToSeven` (top of the next turn): peeked, never drawn, so the game is untouched.
