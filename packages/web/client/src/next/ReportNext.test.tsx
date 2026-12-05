@@ -7,6 +7,7 @@ import type { AnalyzeResponse } from "../types.js";
 import type { RecordSource } from "../lib/analysis-lookup.js";
 import { rememberLookup } from "../lib/analysis-lookup.js";
 import { NEEDS_DECK, ReportNext } from "./ReportNext.js";
+import { BF_HIGH, BF_SOURCE } from "./bracket-facts-fixture.js";
 import { SD_DECK, SD_SOURCE } from "./supply-demand-fixture.js";
 
 afterEach(cleanup);
@@ -104,4 +105,15 @@ test("the supply and demand section sits after the plan and before the map grid"
   const grid = document.querySelector("[data-map-columns]")!;
   expect(plan.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(section.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test("the bracket facts section sits after combos (itself after similar in this deck) and before the map grid", async () => {
+  mount(<ReportNext data={BF_HIGH} source={BF_SOURCE} input={null} />);
+  const facts = await screen.findByRole("region", { name: "Bracket facts" });
+  const similar = screen.getByRole("region", { name: "Similar in this deck" });
+  const combos = screen.getByRole("region", { name: "Combos" });
+  const grid = document.querySelector("[data-map-columns]")!;
+  expect(similar.compareDocumentPosition(combos) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(combos.compareDocumentPosition(facts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(facts.compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
