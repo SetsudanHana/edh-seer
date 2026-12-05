@@ -11,8 +11,9 @@ const KEEP = 50;
 
 /** The paths whose page is the deck tool: ReportShell is mounted there, and its `useScrollMemory` saves the offset on
  *  the way out of "/" and writes it back on the way in. The card, commander, precon and browse pages are a SEPARATE
- *  `<Routes>` that unmounts ReportShell, so a move between one of them and the report has no other memory at all. */
-const inShell = (path: string) => !/^\/(cards|commanders|precons|browse)(\/|$)/.test(path);
+ *  `<Routes>` that unmounts ReportShell, so a move between one of them and the report has no other memory at all.
+ *  `/report/next` is its own route too and mounts no ReportShell, so it is outside the shell as well. */
+const inShell = (path: string) => !/^\/(cards|commanders|precons|browse)(\/|$)/.test(path) && path !== "/report/next";
 
 /** A NEW PAGE OPENS AT ITS TOP, AND BACK RETURNS YOU TO WHERE YOU WERE (#1405). React Router changes the DOM
  *  without touching scroll, so a click on a similar card opened the next card page at the old offset.
@@ -27,7 +28,8 @@ const inShell = (path: string) => !/^\/(cards|commanders|precons|browse)(\/|$)/.
  *  paint and scroll anchoring follows them). The reader's own input ends it.
  *
  *  The report ("/") and /analysis/* both have ReportShell, whose `useScrollMemory` owns moves between them; every
- *  other move is ours.
+ *  other move is ours, /report/next included (a push to it opens at the top; Back to "/" restores the offset
+ *  left, from the per-entry memory below).
  *
  *  THE LANDING ENTRY gets a key of its own. The router names the document's first entry "default", as it does every
  *  entry without keyed state, so it could not be told from its siblings; on mount a same-URL replace mints it a real
