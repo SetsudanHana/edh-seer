@@ -46,6 +46,7 @@
     "./staples": "./src/staples.ts",
     "./archetypes": "./src/archetypes.ts",
     "./brackets": "./src/brackets.ts",
+    "./bracket-facts": "./src/bracket-facts.ts",
     "./edges": "./src/edges.ts",
     "./matrix-oracle": "./src/matrix-oracle.ts",
     "./matrix-store": "./src/matrix-store.ts",

@@ -16,6 +16,7 @@ import { GROUPS_DECK, GROUPS_SOURCE, MAP_DECK } from "./next/three-groups-fixtur
 import { SD_DECK, SD_SOURCE } from "./next/supply-demand-fixture.js";
 import { CB_DECK, CB_SOURCE } from "./next/combos-fixture.js";
 import { SIM_DECK, SIM_SOURCE } from "./next/similar-in-deck-fixture.js";
+import { BF_HIGH, BF_SOURCE } from "./next/bracket-facts-fixture.js";
 import { SAMPLE } from "./fixtures.js";
 
 /** THE VERDICT-WORD BAN (#1858). The hosted pages show distributions and facts; "dead", "starved",
@@ -433,6 +434,8 @@ const SURFACES: Record<string, () => Promise<Rendered>> = {
   "report-next-ui-combos": () => combosUi("/report/next"),
   // SIMILAR IN THIS DECK (#1941): a deck the analysis really ran on, every row opened, so every tier heading and chip a hit can carry is counted.
   "report-next-ui-similar-in-deck": () => similarUi("/report/next"),
+  // BRACKET FACTS (#1946): a deck with Game Changers and every kind of combo, every list opened, so each limit sentence and combo line is counted.
+  "report-next-ui-bracket-facts": () => bracketUi("/report/next"),
   "report-next-ui-no-deck": () => mounted(<ReportNext data={null} input={<p>Paste a deck here, then analyse it.</p>} />, "/report/next", "/report/next"),
   "landing-ui": async () => { window.history.pushState({}, "", "/"); const r = await mounted(<App />, "/", "*", undefined, true); return withNames(r, preconNames(PAGE)); },
   // Static files, read from disk.
@@ -508,6 +511,17 @@ async function similarUi(at: string): Promise<Rendered> {
   expect(r.text).toMatch(/Similar in this deck/);
   expect(r.text).toMatch(/Same result, different trigger|Close variants|Same result by damage or life loss/);
   return withNames(r, SIM_DECK.report.cards.map((c) => c.name));
+}
+async function bracketUi(at: string): Promise<Rendered> {
+  const r = await mounted(<ReportNext data={BF_HIGH} source={BF_SOURCE} input={null} />, at, "/report/next", () => {
+    const region = screen.getByRole("region", { name: "Bracket facts" });
+    for (const b of region.querySelectorAll("button[aria-controls^='bracket-']:not([aria-controls^='bracket-read'])")) fireEvent.click(b);
+    for (const b of region.querySelectorAll("button")) if (/Show all/.test(b.textContent ?? "")) fireEvent.click(b);
+    return [wordsOf(region)];
+  });
+  expect(r.text).toMatch(/Bracket facts/);
+  expect(r.text).toMatch(/Bracket 3 allows for up to three Game Changers/);
+  return withNames(r, BF_HIGH.report.cards.map((c) => c.name));
 }
 async function groupsUi(at: string): Promise<Rendered> {
   const r = await mounted(<ReportNext data={GROUPS_DECK} source={GROUPS_SOURCE} input={null} />, at, "/report/next", () => {
@@ -619,7 +633,7 @@ const ROUTES: Record<string, Cover> = {
   "/commanders": ["commander-search"], "/commanders/:slug": ["commander-page-ui", "commander-page-ui-map", "commander-page-ui-cannot-lead", "commander-page-ui-404"],
   "/precons": ["precons-index-ui"], "/precons/:slug": ["precon-page-ui", "precon-page-b-ui", "precon-page-ui-404"],
   "/browse/:kind/:letter": ["browse-letter", "browse-letter-commanders"],
-  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
+  "/report/next": ["report-next-ui", "report-next-ui-groups", "report-next-ui-groups-empty-pin", "report-next-ui-deck-map", "report-next-ui-deck-map-empty-pin", "report-next-ui-supply-demand", "report-next-ui-combos", "report-next-ui-bracket-facts", "report-next-ui-plan", "report-next-ui-plan-pinned", "report-next-ui-plan-empty-pin", "report-next-ui-no-deck", "report-next-ui-similar-in-deck"],
   "*": ["landing-ui", "home-side"],
 };
 
