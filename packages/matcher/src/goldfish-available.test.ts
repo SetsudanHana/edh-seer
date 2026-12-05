@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { handMovers, simulate, type SimulateOptions } from "./goldfish.js";
-import { withTap } from "./mana-test-support.js";
+import { fetchTags, withTap } from "./mana-test-support.js";
 import { noOpponentsOptions, simulateCanonical } from "./sim/entry.js";
 
 /** REBUILD UNIT 4.3 (#1968; spec D1 3.1): cards available per turn, and falsifier F1's strip hook. */
@@ -90,12 +90,73 @@ describe("the counter sees draws and tutors", () => {
   });
 });
 
+/** CULTIVATE AS THE CORPUS STORES IT: one library search of two (`toZone: battlefield`), one `enters` of one; Rampant Growth's shape has a search of one. */
+const fetchSpell = (name: string, searched: number, entered: number): DeckCard => {
+  const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
+  const land = { control: "you", token: null, type: "land", basic: true };
+  const abilities = [
+    { kind: "on-cast", effect: { kind: "search", subject: land }, amount: String(searched), emits: [{ verb: "search", subject: { ...land, fromZone: "library" } }], librarySearch: "yours", toZone: "battlefield", clause: 1, repeats: "once", count: { floor: searched, ceiling: searched } },
+    { kind: "on-cast", effect: { kind: "" }, amount: String(entered), emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: entered, ceiling: entered } },
+    { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
+  ];
+  return { card: { name, typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: "{0}", keywords: [], colors: [], manaValue: 0 } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never };
+};
+
+describe("a land-fetch that puts a land into the hand (Cultivate, Kodama's Reach)", () => {
+  const FORCED = { trials: 1, turns: 4, seed: 6, mulligan: false, forceName: "Fetch 0", forceTurn: 1, cardsAvailable: "perGame" } as const;
+  const run = (fetch: DeckCard, rest: DeckCard[], o: SimulateOptions = {}) => simulate([fetch, ...rest], { ...FORCED, ...o });
+  const rest = [...many(40, forest), ...many(30, blank)];
+  test("handMovers sees the to-hand land and not the battlefield-only fetch; the swap target list includes it", () => {
+    expect(handMovers(fetchSpell("Fetch 0", 2, 1), [])).toMatchObject({ toHand: true, accelerant: true, draw: false, tutor: false });
+    expect(handMovers(fetchSpell("Fetch 0", 1, 1), []).toHand).toBe(false);
+  });
+  test("it adds exactly one card on the turn it is cast, and nothing else in the result moves", () => {
+    const withHand = run(fetchSpell("Fetch 0", 2, 1), rest), battlefieldOnly = run(fetchSpell("Fetch 0", 1, 1), rest);
+    const a = withHand.cardsAvailableGames!.map((r) => r[0]!), b = battlefieldOnly.cardsAvailableGames!.map((r) => r[0]!);
+    expect(a.map((v, i) => v - b[i]!)).toEqual([1, 1, 1, 1]);
+    const strip = (r: ReturnType<typeof simulate>) => JSON.stringify(Object.entries(r).filter(([k]) => !k.startsWith("cardsAvailable")).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
+    expect(strip(withHand)).toBe(strip(battlefieldOnly));
+  });
+  test("stripDraws takes it out (F1's identity), and a library with no land left supplies none", () => {
+    expect(run(fetchSpell("Fetch 0", 2, 1), rest, { stripDraws: true }).cardsAvailableGames!.map((r) => r[0])).toEqual([8, 9, 10, 11]);
+    const none = [...many(30, blank)];
+    expect(run(fetchSpell("Fetch 0", 2, 1), none).cardsAvailableGames).toEqual(run(fetchSpell("Fetch 0", 1, 1), none).cardsAvailableGames);
+  });
+});
+
+describe("the end-step peek", () => {
+  const gated = (i: number): DeckCard => { const d = endEngine(i); (d.tags as never as { abilities: { gate?: unknown }[] }).abilities[0]!.gate = { kind: "unknown" }; return d; };
+  const half = { of: () => ({ weight: 0.5, conditional: false, basis: "test" }) } as never;
+  test("a fractional carry: a half-weight end-step draw counts floor(0.5 + 0.5 T) cards by the end of turn T, as the later real draws pay them", () => {
+    const deck = [gated(0), ...many(60, blank)];
+    const r = simulate(deck, { trials: 1, turns: 6, seed: 6, mulligan: false, discardToSeven: true, gates: half, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
+    expect(r.cardsAvailableGames!.map((x) => x[0])).toEqual([1, 2, 3, 4, 5, 6].map((T) => 7 + T + Math.floor(0.5 + 0.5 * T + 1e-9)));
+  });
+  test("near the end of the library: never more cards than the deck holds, and the peek stops where the draws stop", () => {
+    const deck = [endEngine(0), ...many(9, blank)];
+    const r = simulate(deck, { trials: 1, turns: 4, seed: 6, mulligan: false, discardToSeven: true, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
+    expect(r.cardsAvailableGames!.map((x) => x[0])).toEqual([9, 10, 10, 10]);
+  });
+});
+
+describe("the second mulligan is reported per game", () => {
+  test("cardsAvailableBottomed is 1 exactly where the hand went to six, and the stripped value is 7 + T - b", () => {
+    const r = simulate(DECK, { trials: 800, turns: 5, seed: 11, ...PRESET(DECK), stripDraws: true, cardsAvailable: "perGame" });
+    const b = r.cardsAvailableBottomed!;
+    expect(b).toHaveLength(800);
+    expect(b.some((x) => x === 1) && b.some((x) => x === 0)).toBe(true);
+    for (let k = 0; k < 800; k++) for (let T = 1; T <= 5; T++) expect(r.cardsAvailableGames![T - 1]![k]).toBe(7 + T - b[k]!);
+    expect(simulate(DECK, { trials: 5, turns: 2, seed: 11, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableBottomed).toEqual([0, 0, 0, 0, 0]);
+    expect(simulate(DECK, { trials: 5, turns: 2, seed: 11, cardsAvailable: "histogram" }).cardsAvailableBottomed).toBeUndefined();
+  });
+});
+
 describe("handMovers reads the simulation's own slot logic", () => {
   test("draw, tutor and neither", () => {
-    expect(handMovers(drawTwo(0), DECK)).toEqual({ draw: true, tutor: false, accelerant: false });
+    expect(handMovers(drawTwo(0), DECK)).toEqual({ draw: true, tutor: false, accelerant: false, toHand: false });
     expect(handMovers(tutor(0), DECK).tutor).toBe(true);
-    expect(handMovers({ ...drawTwo(0), tags: null }, DECK)).toEqual({ draw: false, tutor: false, accelerant: false });
-    expect(handMovers(forest(0), DECK)).toEqual({ draw: false, tutor: false, accelerant: false });
+    expect(handMovers({ ...drawTwo(0), tags: null }, DECK)).toEqual({ draw: false, tutor: false, accelerant: false, toHand: false });
+    expect(handMovers(forest(0), DECK)).toEqual({ draw: false, tutor: false, accelerant: false, toHand: false });
   });
 });
 
@@ -105,10 +166,11 @@ describe("byte identity: the option only counts", () => {
     const off = call({});
     expect("cardsAvailable" in off).toBe(false);
     expect("cardsAvailableGames" in off).toBe(false);
+    expect("cardsAvailableBottomed" in off).toBe(false);
     for (const mode of ["histogram", "perGame"] as const) {
       const on = call({ cardsAvailable: mode });
       expect(on.cardsAvailable).toBeDefined();
-      const { cardsAvailable: _a, cardsAvailableGames: _g, ...rest } = on;
+      const { cardsAvailable: _a, cardsAvailableGames: _g, cardsAvailableBottomed: _b, ...rest } = on;
       expect(JSON.stringify([...Object.entries(rest)].map(([k, v]) => [k, v instanceof Map ? [...v] : v]))).toBe(JSON.stringify([...Object.entries(off)].map(([k, v]) => [k, v instanceof Map ? [...v] : v])));
     }
   });
