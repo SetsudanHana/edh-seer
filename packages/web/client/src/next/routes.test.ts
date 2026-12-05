@@ -1,11 +1,9 @@
 import { expect, test } from "vitest";
-import { isAppRoute, isNoindexRoute } from "../lib/app-routes.js";
+import { isAppRoute } from "../lib/app-routes.js";
 import { shareUrl } from "../lib/share-link.js";
 
-test("/report/next is an app route and the only noindex one", () => {
+test("/report/next is an app route, and only the exact path", () => {
   expect(isAppRoute("/report/next")).toBe(true);
-  expect(isNoindexRoute("/report/next")).toBe(true);
-  for (const p of ["/", "/analysis", "/cards", "/precons", "/report", "/report/next/", "/report/nextx"]) expect(isNoindexRoute(p), p).toBe(false);
   expect(isAppRoute("/report/next/")).toBe(false);
 });
 
@@ -18,9 +16,8 @@ async function served(path: string): Promise<Response> {
   return (onRequestGet as (c: unknown) => Promise<Response>)({ request: new Request(`https://edhseer.cards${path}`), env });
 }
 
-test("the shell served for /report/next carries X-Robots-Tag: noindex, and no other app route does", async () => {
-  expect((await served("/report/next")).headers.get("x-robots-tag")).toBe("noindex");
-  for (const p of ["/", "/analysis", "/cards", "/precons"]) {
+test("no app route, /report/next included, is served with X-Robots-Tag", async () => {
+  for (const p of ["/report/next", "/", "/analysis", "/cards", "/precons"]) {
     const res = await served(p);
     expect(res.status).toBe(200);
     expect(res.headers.get("x-robots-tag"), p).toBeNull();

@@ -129,6 +129,14 @@ export function ReportShell({ data, diff, state, onState, stateBusy = false }: {
           *  is the one failure the reader can fix by editing their paste. It stayed visible across
           *  every tab before the tabs died; it stays visible across every route now. */}
         {data.missing.length > 0 ? <div className="pt-4"><MissingCards missing={data.missing} /></div> : null}
+        {/* THE NEW REPORT, ONE LINK (#1962): top of the body, in normal flow, on every surface. It cannot live in
+          *  the pinned bar: there it wrapped the deck actions onto a second line at 768-1279px and the bar grew 48px.
+          *  The query it carries is only the game state, which /report/next keeps and never reads as `plan`. */}
+        <div className="pt-2">
+          <SurfaceLink to="/report/next" className="eyebrow text-(--accent) hover:underline underline-offset-2 inline-flex items-center min-h-11">
+            Read this deck in the new report
+          </SurfaceLink>
+        </div>
         {/* NESTED UNDER `/analysis` (2026-09-03). The child paths are UNCHANGED -- `graph`,
           *  `cards`, `combos` are relative, so moving the parent moves all three and the
           *  `<Route path="*">` fallback inside keeps meaning "a path under /analysis this app
