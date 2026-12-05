@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
-import { handMovers, simulate, type SimulateOptions } from "./goldfish.js";
+import { handMovers, landToHandOf, simulate, type SimulateOptions } from "./goldfish.js";
 import { fetchTags, withTap } from "./mana-test-support.js";
 import { noOpponentsOptions, simulateCanonical } from "./sim/entry.js";
 
@@ -121,6 +121,42 @@ describe("a land-fetch that puts a land into the hand (Cultivate, Kodama's Reach
     expect(run(fetchSpell("Fetch 0", 2, 1), rest, { stripDraws: true }).cardsAvailableGames!.map((r) => r[0])).toEqual([8, 9, 10, 11]);
     const none = [...many(30, blank)];
     expect(run(fetchSpell("Fetch 0", 2, 1), none).cardsAvailableGames).toEqual(run(fetchSpell("Fetch 0", 1, 1), none).cardsAvailableGames);
+  });
+});
+
+/** Rows as the corpus stores them WITHOUT a `toZone` on the search: Peregrination (enters from library, typed), Viewpoint Synchronization (enters with no fromZone), Verdant Mastery (two enters, 1 and 2). */
+describe("landToHandOf on toZone-less rows", () => {
+  const row = (searched: number, enters: { n: number; from?: string }[], over: Record<string, unknown> = {}): DeckCard => ({
+    card: { name: "X", typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 0 } as never,
+    tags: { abilities: [
+      { kind: "on-cast", effect: { kind: "search", subject: { control: "you", token: null } }, amount: String(searched), emits: [{ verb: "search", subject: { fromZone: "library" } }], clause: 1, repeats: "once", count: { floor: searched, ceiling: searched }, ...over },
+      ...enters.map((e) => ({ kind: "on-cast", effect: { kind: "" }, amount: String(e.n), emits: [{ verb: "enters", subject: { ...(e.from ? { fromZone: e.from } : {}) } }], clause: 1, repeats: "once", count: { floor: e.n, ceiling: e.n } })),
+    ] } as never,
+  });
+  test("Peregrination: search 2, enters 1 from the library -> 1", () => expect(landToHandOf(row(2, [{ n: 1, from: "library" }]))).toBe(1));
+  test("Viewpoint Synchronization: search 3, enters 2 with no fromZone -> 1", () => expect(landToHandOf(row(3, [{ n: 2 }]))).toBe(1));
+  test("Verdant Mastery: search 4, enters 1 and 2 -> 1", () => expect(landToHandOf(row(4, [{ n: 1, from: "library" }, { n: 2, from: "library" }]))).toBe(1));
+  test("an explicit hand or graveyard destination on the search is refused, and a search with no enters beside it is 0", () => {
+    expect(landToHandOf(row(2, [{ n: 1 }], { toZone: "hand" }))).toBe(0);
+    expect(landToHandOf(row(2, [{ n: 1 }], { toZone: "graveyard" }))).toBe(0);
+    expect(landToHandOf(row(2, [{ n: 1 }], { toZone: "battlefield" }))).toBe(1);
+    expect(landToHandOf(row(2, []))).toBe(0);
+  });
+  test("a clause that also sends cards to the graveyard (Elemental Teachings) has no hand remainder", () => {
+    const d = row(4, [{ n: 1 }]);
+    (d.tags!.abilities as unknown[]).push({ kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "enters-graveyard", subject: { fromZone: "library" } }], clause: 1, repeats: "once", count: { floor: 0, ceiling: 4 } });
+    expect(landToHandOf(d)).toBe(0);
+  });
+});
+
+describe("two split fetches in one game never send more lands to the hand than the library holds", () => {
+  test("exactly three basics: Cultivate then Kodama's Reach count one hand land in total", () => {
+    const rest = [...many(3, forest), ...many(15, blank)];
+    const run = (a: number, b: number) => simulate([fetchSpell("Fetch 0", a, 1), fetchSpell("Fetch 1", b, 1), ...rest], { trials: 2000, turns: 3, seed: 5, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableGames![2]!;
+    const both = run(2, 2), none = run(1, 1);
+    const diff = both.map((v, i) => v - none[i]!);
+    expect(Math.max(...diff)).toBe(1);
+    expect(diff.some((d) => d === 1)).toBe(true);
   });
 });
 

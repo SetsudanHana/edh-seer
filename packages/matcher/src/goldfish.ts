@@ -946,16 +946,18 @@ export function drawOf(dc: DeckCard, gates?: GateWeigher): CardDraw | null {
 }
 
 /** THE LANDS A LAND-FETCH PUTS INTO THE HAND (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"), read from the derived tags and not the printed text: the library `search` ability's count (read on a land-fetch only; the caller's classification says it is one), less the lands the same
- *  clause's `enters` events put onto the battlefield. Zero unless the clause has both, because a search with no `enters` beside it is not known to split (the tags hold the FIRST destination only; see `Ability.toZone`). Counting only: the model moves no card for it. */
+ *  clause's `enters` events put onto the battlefield. `toZone` may be absent (stored rows often lack it) but never hand, graveyard or another destination; an `enters` with no `fromZone` counts. Zero unless the clause has both, because a search with no `enters` beside it is not known to split (the tags hold the FIRST destination only; see `Ability.toZone`). Counting only: the model moves no card for it. */
 export function landToHandOf(dc: DeckCard): number {
   const abilities = dc.tags?.abilities ?? [];
-  const a = abilities.find((x) => x.effect?.kind === "search" && x.effect.subject?.control !== "opp" && x.toZone === "battlefield");
+  const a = abilities.find((x) => x.effect?.kind === "search" && x.effect.subject?.control !== "opp" && (x.toZone === undefined || x.toZone === "battlefield"));
   if (!a) return 0;
   const searched = a.count?.ceiling ?? a.count?.floor ?? 0;
   let entered = 0;
   for (const x of abilities) {
     if (x === a || x.clause !== a.clause) continue;
-    for (const e of x.emits ?? []) if (e.verb === "enters" && e.subject?.fromZone === "library") entered += x.count?.floor ?? 1;
+    // A clause that sends cards to the graveyard as well (Elemental Teachings) has no hand remainder.
+    if (x.emits?.some((e) => /^enters-/.test(e.verb))) return 0;
+    for (const e of x.emits ?? []) if (e.verb === "enters" && (e.subject?.fromZone === undefined || e.subject.fromZone === "library")) entered += x.count?.floor ?? 1;
   }
   return entered > 0 ? Math.max(0, searched - entered) : 0;
 }
@@ -1473,6 +1475,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     for (const c of hand) seenNow[kindOf(c)]++;
     // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
     let avail = hand.length;
+    // The lands earlier fetches in this game sent to the hand (counting only): they never leave `library`, so the next fetch's bound must not count them again.
+    let handLands = 0;
     if (opts.cardsAvailable === "perGame") availBottomed.push(bottomed);
     // A COMMANDER THAT MAKES MANA STARTS IN HAND, because the command zone is not the library: it is
     // available every game with no draw, which makes it the most reliable accelerant a deck has, and
@@ -1806,7 +1810,12 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           perms.push(FETCHED_LAND);
           takeRandomLand(library, turn > turns ? spill : random);
           // COUNTING ONLY: the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
-          if (cast.toHand) avail += Math.min(cast.toHand, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length);
+          if (cast.toHand) {
+            // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
+            const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
+            avail += got;
+            handLands += got;
+          }
           if (a.fetchTapped !== true || opts.landsUntapped === true) pool += 1;
         }
       } };
