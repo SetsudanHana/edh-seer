@@ -265,8 +265,6 @@ export interface ManaOutput {
   /** A PLANESWALKER'S MINUS ABILITY RUNS OUT: it can be activated this many turns, from the turn the walker is cast (`loyaltyActivations`: loyalty / cost, rounded
    *  down, CR 606.6). Absent for a source that never does (every tap, and a "+N" or "0" loyalty ability). */
   turns?: number;
-  /** THE MANA IS A PLANESWALKER'S LOYALTY ABILITY (every ability that pays is one): activated only in a main phase of its controller's turn (CR 606.3), so it floats and is gone at the end of the turn (CR 106.4). Read by `heldManaUp` only. */
-  loyalty?: true;
   /** A BOARD-COUNT GATE ON A BETTER AMOUNT (owner 2026-10-13: timed turn by turn): "If you control four or more creatures, add {G}{G} instead" (Leafkin Druid), "Activate only if you
    *  control a Dragon" (Mox Jasper, `amount` 0 until then). The source taps for `gated.amount` on the turns its controller has `gate.need` of the permanents the gate names on the
    *  battlefield, and for `amount` otherwise. Present even when it adds nothing to the mana (Tainted Peak's {B}/{R} line makes one, as its {C} does): the COLOURS wait on it too. */
@@ -519,10 +517,16 @@ export function manaOutput(dc: DeckCard, deck?: readonly DeckCard[], perGame = f
     const price = (l: ManaLine): number => perUse(l);
     const best = pays.reduce((b, l) => price(l) > price(b) || (price(l) === price(b) && loyaltyActivations(l) > loyaltyActivations(b)) ? l : b);
     const n = loyaltyActivations(best);
-    // A LOYALTY ABILITY'S MANA IS MADE AT SORCERY TIMING (CR 606.3), so it is in the pool in a main phase and gone by the end of the turn (CR 106.4): `loyalty` marks it for the end-of-turn count (`heldManaUp`).
-    out = { ...out, loyalty: true, ...(n !== Infinity ? { turns: n } : {}) };
+    if (n !== Infinity) out = { ...out, turns: n };
   }
   return out;
+}
+
+/** MANA THAT FLOATS: the card's paying lines are a planeswalker's loyalty abilities (main phase only, CR 606.3) or include a phase trigger (made at the beginning of a main phase, upkeep or end step: Hulking Raptor, Coalition Relic's charge, Chaos Moon, Go-Shintai), so the mana empties at the end of that step or phase (CR 106.4) and is never held up.
+ *  Read by `heldManaUp` only (it marks the slot `floats`, under `castPlainSpells` only); `manaOutput` and every frozen reader are untouched. A source with a phase line AND a tap line counts as floating: the model prices one amount per source, and under-claiming the mana held up is the direction this module takes where it cannot tell. */
+export function manaFloats(dc: DeckCard, deck?: readonly DeckCard[], perGame = false): boolean {
+  const pays = playableLines(dc, deck, perGame).filter((l) => l.source === "activated" || l.source === "static-grant" || l.source === "aura-trigger" || isPhaseTrigger(l));
+  return pays.length > 0 && (pays.every(isLoyaltyAbility) || pays.some(isPhaseTrigger));
 }
 
 /** Mana a card adds per LAND ENTERING, or 0: the best ungated landfall line it plays. Restricted mana is refused (`playableLines`), for the same
@@ -817,6 +821,8 @@ interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifCo
 
 interface DeckSlot {
   name: string;
+  /** Its mana floats (`manaFloats`); set only under `castPlainSpells`. */
+  floats?: true;
   manaValue: number;
   typeLine: string;
   isLand: boolean;
@@ -1293,6 +1299,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       typeLine: dc.card.typeLine ?? "",
       isLand,
       output,
+      ...(castPlain && manaFloats(dc, gateDeck, true) ? { floats: true as const } : {}),
       everyLandType: isEveryLandType(dc.card.typeLine, dc.card.oracleText),
       colors: isLand && opts.landColours !== undefined ? opts.landColours : fetches ? fetchMaskOf(dc, deck) : colourMaskOf(dc, gateDeck, true, true),
       ...(!fetches && !(isLand && opts.landColours !== undefined) ? colourGateFields(dc, gateDeck) : {}),
@@ -1346,6 +1353,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       typeLine: dc.card.typeLine ?? "",
       isLand: false,
       output,
+      ...(castPlain && manaFloats(dc, gateDeck, true) ? { floats: true as const } : {}),
       everyLandType: false,
       colors: colourMaskOf(dc, gateDeck, true, true),
       ...colourGateFields(dc, gateDeck),
@@ -1569,7 +1577,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     const proxied = new Set<DeckSlot>();
     // the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
     // output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`
-    type Mana = { name?: string; loyalty?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+    type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
     const rocks: Mana[] = [];
     const dorks: Mana[] = [];
     // A PER-SOURCE BONUS, kept beside the sources rather than among them: it makes OTHER permanents
@@ -1766,9 +1774,10 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const refunds: PaySource[] = [];
       // Mana a RITUAL cast this turn added (owner 2026-12-05): one source per mana, born with the ritual's payment, usable by every payment after it. Temporary: it is not on the hold-up's board, for it is gone by the time the turn ends.
       const temps: PaySource[] = [];
-      // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase): a ritual's mana (`temps`), an investment's refund (`refunds`), a landfall trigger's mana (`f<n>:<n>`, born when a land entered this turn) and a planeswalker's loyalty ability (`ManaOutput.loyalty`: CR 606.3 allows it in a main phase only).
-      // Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end. The loyalty ability is the only main-phase-only mana ability the model reads (`ManaLine` carries no other sorcery-speed restriction).
-      const isFloating = (x: PaySource): boolean => temps.includes(x) || refunds.includes(x) || /^f\d+:\d+$/.test(x.key) || (/^[rd]\d+$/.test(x.key) && (x.key[0] === "r" ? rocks : dorks)[Number(x.key.slice(1))]?.loyalty === true);
+      // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase), each kind and why: a ritual's mana (`temps`, spent in the step it was made); an investment's refund (`refunds`, the same); a landfall trigger's mana (`f<n>:<n>`, made when a land entered this turn);
+      // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
+      // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
+      const isFloating = (x: PaySource): boolean => temps.includes(x) || refunds.includes(x) || /^f\d+:\d+$/.test(x.key) || (/^[rd]\d+$/.test(x.key) && (x.key[0] === "r" ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true);
       let boardSig = "";
       let boardMemo: PaySource[] = [];
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
@@ -1988,8 +1997,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") { rocks.push({ name: cast.name, ...(cast.output.loyalty ? { loyalty: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
-        else if (a.kind === "dork") dorks.push({ name: cast.name, ...(cast.output.loyalty ? { loyalty: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
+        else if (a.kind === "rock") { rocks.push({ name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
+        else if (a.kind === "dork") dorks.push({ name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
         else {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
           // played — and it follows its own tapped state, which the spell's text states.
@@ -2364,11 +2373,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (ok) {
             if (c.held === "answer") aPay++; else pPay++;
             if (heldUpCheck.on && cost.total > 0) {
-              // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): a loyalty ability's mana floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
+              // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
               let standing = 0;
               for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
-              for (const r of rocks) if (r.loyalty !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
-              for (const d of dorks) if (d.loyalty !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
+              for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
+              for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
               if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);
               heldUpCheck.checked++;
             }

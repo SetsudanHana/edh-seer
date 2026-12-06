@@ -288,6 +288,15 @@ describe("floating mana pays no answer at the end of the turn", () => {
     expect(identity(w.r, 1500, 8)).toEqual([]);
   });
 
+  test("a phase trigger's mana pays no {6} answer: no game flags one with fewer than 6 lands (Hulking Raptor: at the beginning of your first main phase, add {G}{G})", () => {
+    const deck = [...forests(37), ...named(real("Hulking Raptor"), 12), ...many(10, answerN(6)), ...many(40, blank16)];
+    const w = watch(deck), ts = turnsOf(w);
+    expect(ts.filter((x) => x.flag === 1 && x.row.lands < 6)).toEqual([]);
+    expect(ts.filter((x) => x.inHand > 0 && x.row.lands < 6 && x.row.made >= 6).length, "the Raptor made the pool reach 6 with fewer than 6 lands").toBeGreaterThan(30);
+    expect(ts.filter((x) => x.flag === 1).length).toBeGreaterThan(50);
+    expect(identity(w.r, 1500, 8)).toEqual([]);
+  });
+
   test("a ritual's leftover mana pays no {1} answer: on turn 1 one land, a Ritual ({G}: GGG) and a {2} plain spell leave one mana floating, which is gone", () => {
     const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
     const two = (i: number): DeckCard => card(`Vanilla 2 ${i}`, "Sorcery", 2, "{2}");
