@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { turnPayable, type PayBonus, type PaySource, type PayStep } from "./pay-ledger.js";
+import { turnPayable, type PayBonus, type PayOpts, type PaySource, type PayStep } from "./pay-ledger.js";
 import { referenceBestPlain, referencePayable, type Mana, type RefCost, type RefHandCard, type RefPermanent, type RefSource, type RefStep, type RefTurn } from "./pay-reference.js";
 import { choosePlain, orderedPayable } from "./plain-choice.js";
 import { colorMask } from "../goldfish.js";
@@ -40,9 +40,9 @@ export function toLedger(t: RefTurn): { steps: PayStep[]; hold: { board: PaySour
   };
 }
 
-const agree = (t: RefTurn): { ref: boolean; led: boolean } => {
+const agree = (t: RefTurn, opts?: PayOpts): { ref: boolean; led: boolean } => {
   const l = toLedger(t);
-  return { ref: referencePayable(t), led: turnPayable(l.steps, l.hold) };
+  return { ref: referencePayable(t), led: turnPayable(l.steps, l.hold, opts) };
 };
 
 function rng(seed: number): () => number {
@@ -54,7 +54,7 @@ const MANAS: readonly Mana[] = ["W", "U", "B", "R", "G", "C"];
 const KINDS = ["creature", "artifact", "land"] as const;
 
 /** A random turn: up to ~8 sources of one to three mana in mixed colour sets, with bonuses, board-count gates, sources made by earlier steps, fetched lands, a hold-up, and one to five payments. */
-export function randomTurn(r: () => number): RefTurn {
+export function randomTurn(r: () => number, widePips = false): RefTurn {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const colours = (maxN: number): Mana[] => {
     const n = 1 + (r() < 0.35 ? Math.floor(r() * maxN) : 0);
@@ -84,7 +84,7 @@ export function randomTurn(r: () => number): RefTurn {
   const nSteps = 1 + Math.floor(r() * 4) + (r() < 0.2 ? 1 : 0);
   for (let i = 0; i < nSteps; i++) {
     const generic = Math.floor(r() * 3);
-    const pips = Array.from({ length: r() < 0.5 ? 0 : 1 + Math.floor(r() * 2) }, () => colours(1));
+    const pips = Array.from({ length: r() < 0.5 ? 0 : 1 + Math.floor(r() * 2) }, () => colours(widePips ? 2 : 1));
     // A step is a ritual now and then: it adds temporary mana, one source per mana, which is no tap.
     const ritual = r() < 0.12;
     const creates = ritual ? Array.from({ length: 2 + Math.floor(r() * 2) }, (): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [pick(MANAS)], amount: 1, triggered: true } }))
@@ -117,6 +117,28 @@ describe("the ledger agrees with the reference model", () => {
       expect(bad.slice(0, 2)).toEqual([]);
       // The instances are neither all payable nor all not: the agreement means something.
       expect(yes).toBeGreaterThan(N * 0.2);
+      expect(yes).toBeLessThan(N * 0.95);
+    }, 120_000);
+  }
+});
+
+// THE LEDGER'S OTHER DECIDERS, forced: with no search budget the exact DP decides every multi-unit turn; with the DP's cap at 0 as well, the count check and the last-resort (unbounded) search decide. Pips here take up to three colours.
+describe("the ledger's fallbacks agree with the reference model", () => {
+  const N = 1500;
+  const modes: [string, PayOpts][] = [["budget 0 (exact DP)", { budget: 0 }], ["budget 0, DP cap 0 (count check, last-resort search)", { budget: 0, dpMaxStates: 0 }]];
+  for (const [name, opts] of modes) for (let part = 0; part < 2; part++) {
+    test(`${name}, part ${part + 1} of 2 (${N} instances)`, () => {
+      const r = rng(0xfa11 + part * 104729);
+      const bad: string[] = [];
+      let yes = 0;
+      for (let i = 0; i < N; i++) {
+        const t = randomTurn(r, true);
+        const { ref, led } = agree(t, opts);
+        if (ref) yes++;
+        if (ref !== led) bad.push(JSON.stringify({ ref, led, t }));
+      }
+      expect(bad.slice(0, 2)).toEqual([]);
+      expect(yes).toBeGreaterThan(N * 0.1);
       expect(yes).toBeLessThan(N * 0.95);
     }, 120_000);
   }

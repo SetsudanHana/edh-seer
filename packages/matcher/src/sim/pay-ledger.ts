@@ -166,7 +166,10 @@ function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (
 interface Unit { maskAt: Int32Array }
 interface Pip { mask: number | "any"; at: number }
 
-export function turnPayable(steps: readonly PayStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+/** TEST-ONLY knobs (the sim never passes them): the search's work budget, the DP's state cap, and a counter of the relaxations the search ran (the work a regression would show in). Defaults are the production values. */
+export interface PayOpts { budget?: number; dpMaxStates?: number; stats?: { relaxations: number } }
+
+export function turnPayable(steps: readonly PayStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PayOpts): boolean {
   const nb = steps.length;
   const boards: readonly (readonly PaySource[])[] = [...steps.map((s) => s.board), hold.board];
   const pips: Pip[] = [];
@@ -250,9 +253,10 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
   const used = new Array<number>(nb + 1).fill(0);
   const chosen: Unit[] = [];
   // A WORK BUDGET: a turn the relaxation does not rule out near the root can cost minutes (one took 269 s), so the search gives up after `budget` relaxations and the exact DP and the count check decide instead.
-  let budget = 400;
+  let budget = opts?.budget ?? 400;
   let blown = false;
   const loose = (ci: number, from: number, left: number): boolean => {
+    if (opts?.stats && !blown) opts.stats.relaxations++;
     if (--budget < 0) blown = true;
     const units: Unit[] = [...singleUnits, ...chosen];
     if (ci < list.length) relaxedOf(ci, from, left, units);
@@ -283,7 +287,7 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
   if (!blown) return first;
   const need0 = new Array<number>(nb + 1).fill(0);
   for (const p of pips) need0[p.at]!++;
-  const verdict = exactDp(nb, pips, keys.map((k) => at.get(k)!.map((v, i) => (need0[i]! > 0 ? v : null))), 300_000);
+  const verdict = exactDp(nb, pips, keys.map((k) => at.get(k)!.map((v, i) => (need0[i]! > 0 ? v : null))), opts?.dpMaxStates ?? 300_000);
   if (verdict !== undefined) return verdict;
   {
     const need = need0;
