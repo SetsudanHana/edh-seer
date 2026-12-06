@@ -6,6 +6,7 @@ import { exactDoNothing, doNothingCellsOver } from "./goldfish-plain-dp.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
+import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
@@ -250,6 +251,40 @@ describe("a creature that turns a gated source on is payable under the hold-up (
     let n = 0;
     for (const v of seen) if (v.made >= 2 && v.made <= 3 && v.hand.some((x) => x.startsWith("Frostkite")) && r.doNothingGames![v.turn - 1]![v.trial] === 0) n++;
     expect(n, "a game where hold-up 2 was met by the gate the creature opens").toBeGreaterThan(0);
+  });
+});
+
+describe("a ritual's mana for an investment, and chains of rituals (review of 73b2ccf5)", () => {
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+  const you = { control: "you", token: null };
+  const drawN = (i: number): DeckCard => ({
+    card: { name: `Draw5 ${i}`, typeLine: "Sorcery", oracleText: "", manaCost: "{5}", keywords: [], colors: [], manaValue: 5 } as never,
+    tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 5, power: null, toughness: null, token: false, keywords: [] } } as never,
+  });
+  test("Incubation Druid's Adapt ({3}{G}{G}) is one mana short on a board of three Forests and the Druid; a net-gain ritual of the right colour would pay it, the investment step pays from the board alone: (c), named", () => {
+    const hit = (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Incubation Druid");
+    expect(hit).toBeDefined();
+    const druid = (i: number): DeckCard => { const d = structuredClone(hit!); d.card.name = `Incubation Druid ${i}`; return d; };
+    const deck = [...forests(40), ...many(12, druid), ...many(10, ritual), ...many(37, blank16)];
+    const r = sim(deck, { trials: 2500, turns: 8, seed: 21, mulligan: false, doNothing: "perGame" });
+    expect(identity(r, 2500, 8)).toEqual([]);
+    const named = r.doNothingOther!.flatMap((o) => o.cards).filter((c) => /^Dark Ritual \d+ -> Incubation Druid \d+ \(investment\)$/.test(c));
+    expect(named.length).toBeGreaterThan(0);
+  });
+  test("two Dark Rituals and a {5} draw spell with one Swamp: neither ritual alone pays {5}, the two together do (a chain the plain step would also search): (c), both named", () => {
+    const swamp = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land — Forest", 0);
+    const deck = [...many(37, swamp), ...many(31, ritual), ...many(31, drawN)];
+    const seen: { trial: number; turn: number; made: number; rit: number; draw: number }[] = [];
+    const r = sim(deck, { trials: 1500, turns: 2, seed: 7, mulligan: false, doNothing: "perGame", observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, rit: v.hand.filter((c) => c.name.startsWith("Dark Ritual")).length, draw: v.hand.filter((c) => c.name.startsWith("Draw5")).length }) });
+    let two = 0;
+    for (const v of seen) {
+      if (v.turn !== 1 || v.made !== 1 || v.rit < 2 || v.draw < 1) continue;
+      two++;
+      expect(r.doNothingGames![0]![v.trial], `game ${v.trial}`).toBe(3);
+      expect(r.doNothingOther!.find((o) => o.trial === v.trial && o.turn === 1)!.cards.some((c) => /^Dark Ritual \d+ \+ Dark Ritual \d+ -> Draw5 \d+$/.test(c))).toBe(true);
+    }
+    expect(two).toBeGreaterThan(3);
+    expect(identity(r, 1500, 2)).toEqual([]);
   });
 });
 

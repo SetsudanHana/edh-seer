@@ -1176,10 +1176,11 @@ export interface SimulateResult {
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
 export const HELD_PAYS_FROM_RESERVE = true;
-/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor and engine steps, and the commander, are paid from board mana alone.
- *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation the sim reads, or the commander, which the sim
- *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" (the commander is counted in `residualCommander`). That test pays the ritual from the board, then the target from the board plus the ritual's net mana, colours included, through the ledger, and leaves the hold-up as for any non-held card.
- *  ONE RITUAL AT A TIME: chains of several rituals are not searched. That only lowers the count: a turn that only a chain would have made payable is filed under (a), never the reverse; it cannot put a turn into (c) that does not belong there.
+/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor, engine and investment steps, and the commander, are paid from board mana alone.
+ *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation or investment the sim reads, or the commander, which the sim
+ *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" ("A + B -> card" for a chain; the commander is counted in `residualCommander`).
+ *  THE SEARCH MATCHES THE PLAIN STEP'S: every set of the net-gain rituals in hand (smallest first) and, through `orderedPayable`, every order of a set -- each ritual paid from the board and the mana the ones before it made, the target last against the board and all it made, the hold-up left as for any non-held card --
+ *  which is how `burstFits` asks it of the commander and how the plain step prices several rituals. Rituals in hand are few, and the plain step's own subset enumeration has no other bound.
  *  A ritual that was CAST is a play and was payable alone, so `doNothingPayable` counts it payable on that turn. Set the flag to `false` to count every ritual in hand as payable alone (it then lands in the residual). */
 export const RITUAL_NOT_PAYABLE_ALONE = true;
 
@@ -1543,7 +1544,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     const proxied = new Set<DeckSlot>();
     // the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
     // output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`
-    type Mana = { turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+    type Mana = { name?: string; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
     const rocks: Mana[] = [];
     const dorks: Mana[] = [];
     // A PER-SOURCE BONUS, kept beside the sources rather than among them: it makes OTHER permanents
@@ -1836,36 +1837,66 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         let commander = false;
         const cmds = extras.filter((e) => !(e.accelerant && !hand.includes(e)));
         for (const e of cmds) if (alone(e.cost, holdUp)) commander = true;
-        // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): one ritual at a time, the ritual paid from the board, the target from the board plus what the ritual adds.
+        // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
+        // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         if (RITUAL_NOT_PAYABLE_ALONE) {
           const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
             && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
-          const withRitual = (r: DeckSlot, target: Cost): boolean => {
-            const adds = r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
-            const rc = r.cost!;
-            const key = `${key0}|R|${rc.total},${rc.pips.join(",")}|${adds.join(",")}|${holdUp}|${target.total},${target.pips.join(",")}`;
-            let ok = dnMemo.get(key);
-            if (ok === undefined) {
-              if (dnMemo.size > 20_000) dnMemo.clear();
-              const born = adds.map((colors, k) => ({ key: `dn${k}`, mana: 1, colors }));
-              ok = turnPayable([{ board, pips: payPips(rc.total, rc.pips) }, { board: [...board, ...born], pips: payPips(target.total, target.pips) }], { board, mana: holdUp });
-              dnMemo.set(key, ok);
+          const addsOf = (r: DeckSlot): number[] => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
+          const subsets: number[][] = [[]];
+          for (let i = 0; i < rits.length; i++) for (const sub of subsets.slice()) subsets.push([...sub, i]);
+          subsets.sort((x, y) => x.length - y.length);
+          const reached = new Map<string, DeckSlot[] | null>();
+          /** The rituals (in the order found) whose mana pays `target`, or null. */
+          const reaches = (target: Cost | null | undefined): DeckSlot[] | null => {
+            if (!target || rits.length === 0) return null;
+            const key = `${key0}|RR|${holdUp}|${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
+            const known = reached.get(key);
+            if (known !== undefined) return known;
+            const born = (i: number): PaySource[] => addsOf(rits[i]!).map((colors, k) => ({ key: `dn${i}.${k}`, mana: 1, colors }));
+            const tp = payPips(target.total, target.pips);
+            let out: DeckSlot[] | null = null;
+            for (const R of subsets) {
+              if (R.length === 0) continue;
+              const items = R.map((i) => ({ i, ritual: true, helps: false }));
+              const pays = (order: readonly { i: number }[]): boolean => {
+                const steps: PayStep[] = [];
+                let b: PaySource[] = board;
+                for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
+                return turnPayable([...steps, { board: b, pips: tp }], { board, mana: holdUp });
+              };
+              const relaxed = (set: readonly { i: number }[]): boolean => {
+                const b = [...board, ...set.flatMap((x) => born(x.i))];
+                return turnPayable([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board, mana: holdUp });
+              };
+              const found = orderedPayable(items, pays, relaxed);
+              if (found) { out = found.map((x) => rits[x.i]!); break; }
             }
-            return ok;
+            reached.set(key, out);
+            return out;
           };
-          const reaches = (target: Cost | null | undefined): DeckSlot | undefined => (target ? rits.find((r) => withRitual(r, target)) : undefined);
+          const label = (rs: DeckSlot[]): string => rs.map((r) => r.name).join(" + ");
           if (rits.length > 0) {
             for (const c of hand) {
               if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined) continue;
               if (!(c.accelerant || c.draw || c.tutor || c.fixer) || alone(c.cost, holdUp)) continue;
               const r = reaches(c.cost);
-              if (r) other.push(`${r.name} -> ${c.name}`);
+              if (r) other.push(`${label(r)} -> ${c.name}`);
             }
             for (const e of engines) {
               const act = e.slot.draw!.activated;
               if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.mana, act.cost), holdUp)) continue;
               const r = reaches(costOf(act.mana, act.cost));
-              if (r) other.push(`${r.name} -> ${e.slot.name} (activation)`);
+              if (r) other.push(`${label(r)} -> ${e.slot.name} (activation)`);
+            }
+            for (const x of [...rocks, ...dorks]) {
+              const inv = x.out?.estimated?.invest;
+              if (!inv || x.paid === undefined || x.paid >= inv.activations || x.turn > turn || inv.mana <= 0) continue;
+              if (inv.taps && x.turn >= turn && dorks.includes(x)) continue;
+              const c = costOf(inv.mana, x.out!.estimated!.investCost);
+              if (alone(c, holdUp)) continue;
+              const r = reaches(c);
+              if (r) other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`);
             }
             if (!commander) for (const e of cmds) if (reaches(e.cost)) commander = true;
           }
@@ -1917,8 +1948,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") { rocks.push({ turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
-        else if (a.kind === "dork") dorks.push({ turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
+        else if (a.kind === "rock") { rocks.push({ name: cast.name, turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
+        else if (a.kind === "dork") dorks.push({ name: cast.name, turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
         else {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
           // played — and it follows its own tapped state, which the spell's text states.
