@@ -1819,7 +1819,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const other: string[] = [];
         for (const c of hand) {
           if (c.isLand || c.isExtra === true) continue;
-          if (RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
+          if (c.held === undefined && RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) held = true; }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
           else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !c.fixer ? c.perm : undefined)) other.push(c.name);
@@ -1840,7 +1840,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         if (RITUAL_NOT_PAYABLE_ALONE) {
-          const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
+          const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.held === undefined && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
             && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
           const addsOf = (r: DeckSlot): number[] => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
           const subsets: number[][] = [[]];
@@ -1907,7 +1907,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         let best = -1;
         for (let i = 0; i < hand.length; i++) {
           const a = hand[i].accelerant;
-          if (!a || !canAfford(hand[i].manaValue, hand[i].cost)) continue;
+          // A HELD CARD IS NEVER CAST (#1973, D1 P5, P6), whatever else it does; `held` is set only under the options, so the frozen path never sees it.
+          if (!a || hand[i].held !== undefined || !canAfford(hand[i].manaValue, hand[i].cost)) continue;
           if (best < 0 || hand[i].manaValue < hand[best].manaValue) best = i;
         }
         if (best < 0) break;
@@ -2004,7 +2005,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         let best = -1;
         for (let i = 0; i < hand.length; i++) {
           const c = hand[i]!;
-          if (!c.fixer || c.accelerant || c.isLand || !canAfford(c.manaValue, c.cost)) continue;
+          if (!c.fixer || c.accelerant || c.isLand || c.held !== undefined || !canAfford(c.manaValue, c.cost)) continue;
           if (best < 0 || c.manaValue < hand[best]!.manaValue) best = i;
         }
         if (best < 0) break;
@@ -2047,7 +2048,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         let best = -1;
         for (let i = 0; i < hand.length; i++) {
           const c = hand[i]!;
-          if ((!c.draw && !c.tutor) || !canAfford(c.manaValue, c.cost)) continue;
+          if ((!c.draw && !c.tutor) || c.held !== undefined || !canAfford(c.manaValue, c.cost)) continue;
           if (best < 0 || c.manaValue < hand[best]!.manaValue) best = i;
         }
         const engine = engines.find((e) => {
@@ -2114,7 +2115,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         }
         const ritualsIn: { i: number; adds: number[] }[] = [];
         hand.forEach((c, i) => {
-          if (c.cost === null || (c.ritual === undefined && c.ritualPerOppCard === undefined)) return;
+          if (c.cost === null || c.held !== undefined || (c.ritual === undefined && c.ritualPerOppCard === undefined)) return;
           const adds = c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!);
           if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
         });

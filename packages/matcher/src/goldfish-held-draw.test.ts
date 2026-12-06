@@ -1,0 +1,54 @@
+import { describe, expect, test } from "vitest";
+import type { DeckCard } from "./types.js";
+import { simulate, type SimulateOptions } from "./goldfish.js";
+
+/** #1973: under the no-opponents options a held answer is never cast, whatever else it does. The draw and tutor step, the accelerant and fixer steps and the ritual search all read a card by what it DOES, so each must also ask whether it is held (P5, P6). */
+const you = { control: "you", token: null };
+const tagged = (name: string, typeLine: string, manaCost: string, manaValue: number, abilities: unknown[]): DeckCard => ({
+  card: { name, typeLine, oracleText: "", manaCost, keywords: [], colors: [], manaValue } as never,
+  tags: { abilities, characteristics: { types: [typeLine.split(" ")[0]!.toLowerCase()], subtypes: [], colors: [], identity: [], cmc: manaValue, power: null, toughness: null, token: false, keywords: [] } } as never,
+});
+const plain = (name: string, typeLine: string, manaCost: string, manaValue: number): DeckCard => ({ card: { name, typeLine, oracleText: "", manaCost, keywords: [], colors: [], manaValue } as never, tags: null });
+const forest = (i: number): DeckCard => ({ card: { name: `Forest ${i}`, typeLine: "Basic Land — Forest", oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: ["G"] } as never, tags: null });
+const many = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
+const drawOne = { kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "once" };
+/** A removal spell that draws, and a counterspell that cantrips: both instants with an answer kind, both with a draw. */
+const cantripRemoval = (i: number): DeckCard => tagged(`Cantrip Removal ${i}`, "Instant", "{1}", 1, [drawOne]);
+const cantripCounter = (i: number): DeckCard => tagged(`Cantrip Counter ${i}`, "Instant", "{1}{1}", 2, [drawOne]);
+/** A protection instant that draws. */
+const cantripWard = (i: number): DeckCard => tagged(`Cantrip Ward ${i}`, "Instant", "{1}", 1, [drawOne]);
+const blank = (i: number): DeckCard => plain(`Blank 16 ${i}`, "Sorcery", "{16}", 16);
+
+const DECK = [...many(37, forest), ...many(8, cantripRemoval), ...many(8, cantripCounter), ...many(6, cantripWard), ...many(40, blank)];
+const answers = new Set(DECK.filter((c) => /^Cantrip (Removal|Counter)/.test(c.card.name)).map((c) => c.card.name));
+const protection = new Set(DECK.filter((c) => c.card.name.startsWith("Cantrip Ward")).map((c) => c.card.name));
+const PRESET: SimulateOptions = { castPlainSpells: true, answers, protection, xAsOne: true, discardToSeven: true };
+
+describe("#1973: a held card that draws is not cast", () => {
+  test.each([0, 2])("with plenty of mana a removal cantrip, a counterspell cantrip and a protection cantrip stay in hand: nothing is ever drawn but the draw step (holdUp %i)", (holdUp) => {
+    const r = simulate(DECK, { trials: 400, turns: 10, seed: 7, holdUp, mulligan: false, ...PRESET, cardsAvailable: "perGame", doNothing: "perGame" });
+    for (let T = 1; T <= 10; T++) for (const v of r.cardsAvailableGames![T - 1]!) expect(v, `T${T}`).toBe(7 + T);
+    // and nothing is a play: every turn is a do-nothing turn
+    for (let T = 1; T <= 10; T++) expect(r.doNothingGames![T - 1]!.every((c) => c !== 0), `T${T}`).toBe(true);
+  });
+
+  test("a turn whose only payable thing is such a card is series (b), not a play", () => {
+    const hands: { trial: number; turn: number; made: number; names: string[] }[] = [];
+    const r = simulate(DECK, { trials: 300, turns: 8, seed: 3, holdUp: 0, mulligan: false, ...PRESET, doNothing: "perGame", observe: (v) => hands.push({ trial: v.trial, turn: v.turn, made: v.made, names: v.hand.map((c) => c.name) }) });
+    let b = 0;
+    for (const v of hands) {
+      const has = (p: string): boolean => v.names.some((n) => n.startsWith(p));
+      const payable = (has("Cantrip Removal") && v.made >= 1) || (has("Cantrip Ward") && v.made >= 1) || (has("Cantrip Counter") && v.made >= 2);
+      const code = r.doNothingGames![v.turn - 1]![v.trial]!;
+      expect(code, `game ${v.trial} T${v.turn}`).toBe(payable ? 2 : 1);
+      if (code === 2) b++;
+    }
+    expect(b).toBeGreaterThan(100);
+  });
+
+  test("the frozen path is untouched: without the options a draw instant is cast", () => {
+    const r = simulate(DECK, { trials: 200, turns: 6, seed: 7, mulligan: false, cardsAvailable: "histogram" });
+    // some game draws beyond 7 + T, because nothing is held there
+    expect(r.cardsAvailable![5]!.length).toBeGreaterThan(7 + 6 + 1);
+  });
+});
