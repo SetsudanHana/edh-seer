@@ -4,7 +4,8 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { exactDoNothing, doNothingCellsOver } from "./goldfish-plain-dp.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { ritualLine, withLines, withTap } from "./mana-test-support.js";
+import { parseGate } from "@edh-seer/tagger/gate";
+import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
@@ -232,6 +233,23 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     expect(r.doNothing!.residualCommander[1]).toBe(r.doNothing!.residual[1]);
     expect(r.doNothingOther!.filter((o) => o.turn === 2)).toEqual([]);
     expect(identity(r, 600, 4)).toEqual([]);
+  });
+});
+
+describe("a creature that turns a gated source on is payable under the hold-up (calibration/draguns, game 295 T3)", () => {
+  /** Deceptive Frostkite shape: {U}{U}, a creature. Under hold-up 2 and three Islands it is cast, because the hold-up is asked of the board AFTER it enters, where two sources gated on "a creature" make their mana. */
+  const island = (i: number): DeckCard => card(`Island ${i}`, "Basic Land — Island", 0, undefined, {}, "");
+  const gateRock = (i: number): DeckCard => withLines(card(`Gate Rock ${i}`, "Artifact", 0, "{0}"), [tapFor(["C"], { gate: parseGate("you control a creature") })]);
+  const kite = (i: number): DeckCard => card(`Frostkite ${i}`, "Creature — Bird", 2, "{U}{U}");
+  test("the plain step casts it with the hold-up met only by the gated sources it turns on, and the counter reads it payable: no violation", () => {
+    const deck = [...many(24, (i) => ({ ...island(i), card: { ...island(i).card, producedMana: ["U"] } as never })), ...many(2, gateRock), ...many(8, kite), ...many(65, blank16)];
+    const seen: { trial: number; turn: number; made: number; hand: string[] }[] = [];
+    const r = sim(deck, { trials: 1500, turns: 6, seed: 12, mulligan: false, holdUp: 2, doNothing: "perGame", observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name) }) });
+    expect(identity(r, 1500, 6)).toEqual([]);
+    // the case itself: a Frostkite in hand with only the Islands' two or three mana, cast anyway
+    let n = 0;
+    for (const v of seen) if (v.made >= 2 && v.made <= 3 && v.hand.some((x) => x.startsWith("Frostkite")) && r.doNothingGames![v.turn - 1]![v.trial] === 0) n++;
+    expect(n, "a game where hold-up 2 was met by the gate the creature opens").toBeGreaterThan(0);
   });
 });
 

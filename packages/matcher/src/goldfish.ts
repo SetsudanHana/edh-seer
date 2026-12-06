@@ -1788,15 +1788,27 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const payableAtOpen = (): { any: boolean; held: boolean; other: string[]; commander: boolean; ritual: boolean } => {
         const board = ledgerBoard();
         const key0 = contentOf(board);
-        const alone = (c: Cost | null | undefined, reserve: number): boolean => {
+        /** The board as it stands with `perm` on it, as the plain step's `boardAfter` builds it: the hold-up of a PLAIN spell is asked of the board AFTER the spell enters, so a permanent a board gate counts can turn a gated source on and pay the reserve. The real `perms` and board memo are left as they were. */
+        const boardWith = (perm: Perm): PaySource[] => {
+          if (!boardGates.some((g) => permCounts(g, perm))) return board;
+          const n = perms.length;
+          perms.push(perm);
+          boardSig = "";
+          const out = ledgerBoard().slice();
+          perms.length = n;
+          boardSig = "";
+          return out;
+        };
+        const alone = (c: Cost | null | undefined, reserve: number, enters?: Perm | null): boolean => {
           if (!c) return false;
           // A COST OF NOTHING spends nothing, so the reserve is not touched: payable whatever the board (the plain step casts it the same way, `freeFirst`; the ledger would ask the board for the hold-up even so).
           if (c.total <= 0 && c.pips.length === 0) return true;
-          const key = `${key0}|${reserve}|${c.total}|${c.pips.join(",")}`;
+          const holdBoard = enters ? boardWith(enters) : board;
+          const key = `${key0}|${reserve}|${c.total}|${c.pips.join(",")}${holdBoard === board ? "" : `|h${contentOf(holdBoard)}`}`;
           let ok = dnMemo.get(key);
           if (ok === undefined) {
             if (dnMemo.size > 20_000) dnMemo.clear();
-            ok = turnPayable([{ board, pips: payPips(c.total, c.pips) }], { board, mana: reserve });
+            ok = turnPayable([{ board, pips: payPips(c.total, c.pips) }], { board: holdBoard, mana: reserve });
             dnMemo.set(key, ok);
           }
           return ok;
@@ -1808,7 +1820,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (c.isLand || c.isExtra === true) continue;
           if (RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) held = true; }
-          else if (alone(c.cost, holdUp)) other.push(c.name);
+          // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
+          else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !c.fixer ? c.perm : undefined)) other.push(c.name);
         }
         for (const e of engines) {
           const act = e.slot.draw!.activated;
