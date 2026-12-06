@@ -522,11 +522,18 @@ export function manaOutput(dc: DeckCard, deck?: readonly DeckCard[], perGame = f
   return out;
 }
 
-/** MANA THAT FLOATS: the card's paying lines are a planeswalker's loyalty abilities (main phase only, CR 606.3) or include a phase trigger (made at the beginning of a main phase, upkeep or end step: Hulking Raptor, Coalition Relic's charge, Chaos Moon, Go-Shintai), so the mana empties at the end of that step or phase (CR 106.4) and is never held up.
- *  Read by `heldManaUp` only (it marks the slot `floats`, under `castPlainSpells` only); `manaOutput` and every frozen reader are untouched. A source with a phase line AND a tap line counts as floating: the model prices one amount per source, and under-claiming the mana held up is the direction this module takes where it cannot tell. */
+/** MANA THAT FLOATS: the line that sets the source's priced amount is a planeswalker's loyalty ability (main phase only, CR 606.3) or a phase trigger (made at the beginning of a main phase, upkeep or end step: Hulking Raptor, Chaos Moon, Go-Shintai), so the mana empties at the end of that step or phase (CR 106.4) and is never held up.
+ *  MIRRORS `manaOutput`'S PRICING, not a new rule: the lines it prices are the paying lines that are tap-only and have a fixed amount above 0 (or a scaling floor of 2 or more), and the amount is the best of them. The source floats if every paying line is floating, or if the best priced FLOATING line beats the best priced line that is not
+ *  (a tie goes to the tap, which stands). Coalition Relic prices at 1 from its {T} line (its charge line has no fixed amount), so it does not float; Hulking Raptor has only a phase line, so it does.
+ *  Read by `heldManaUp` only (it marks the slot `floats`, under `castPlainSpells` only); `manaOutput` and every frozen reader are untouched. */
 export function manaFloats(dc: DeckCard, deck?: readonly DeckCard[], perGame = false): boolean {
   const pays = playableLines(dc, deck, perGame).filter((l) => l.source === "activated" || l.source === "static-grant" || l.source === "aura-trigger" || isPhaseTrigger(l));
-  return pays.length > 0 && (pays.every(isLoyaltyAbility) || pays.some(isPhaseTrigger));
+  if (pays.length === 0) return false;
+  const floating = (l: ManaLine): boolean => isLoyaltyAbility(l) || isPhaseTrigger(l);
+  if (pays.every(floating)) return true;
+  const priced = pays.filter((l) => tapOnly(l) && (l.amount.fixed !== null ? l.amount.fixed > 0 : perUse(l) >= 2));
+  const best = (xs: ManaLine[]): number => Math.max(0, ...xs.map(perUse));
+  return best(priced.filter(floating)) > best(priced.filter((l) => !floating(l)));
 }
 
 /** Mana a card adds per LAND ENTERING, or 0: the best ungated landfall line it plays. Restricted mana is refused (`playableLines`), for the same

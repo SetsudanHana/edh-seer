@@ -297,6 +297,15 @@ describe("floating mana pays no answer at the end of the turn", () => {
     expect(identity(w.r, 1500, 8)).toEqual([]);
   });
 
+  test("a phase line beside a tap line does not hide the tap: Coalition Relic prices at its {T} mana (1), which stands; its charge line is not what sets the amount", () => {
+    const deck = [...forests(37), ...named(real("Coalition Relic"), 12), ...many(10, answerN(4)), ...many(40, blank16)];
+    const w = watch(deck), ts = turnsOf(w);
+    // a flag with fewer than 4 lands needs the Relic's tap mana (one Relic on three lands makes four): it must be counted
+    expect(ts.filter((x) => x.flag === 1 && x.row.lands < 4).length, "the Relic's tap mana pays an answer").toBeGreaterThan(30);
+    expect(ts.filter((x) => x.flag === 1 && x.row.lands < 3)).toEqual([]);
+    expect(identity(w.r, 1500, 8)).toEqual([]);
+  });
+
   test("a ritual's leftover mana pays no {1} answer: on turn 1 one land, a Ritual ({G}: GGG) and a {2} plain spell leave one mana floating, which is gone", () => {
     const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
     const two = (i: number): DeckCard => card(`Vanilla 2 ${i}`, "Sorcery", 2, "{2}");
