@@ -2102,7 +2102,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // THE BURST'S BOARD AND STEPS (below) are the turn as it stood before the plain step: the commander's start is not moved by what plain casting does.
       const burstBoard = castPlain ? ledgerBoard() : [];
       const burstSteps = castPlain ? ledgerSteps.slice() : [];
-      const burstRituals = castPlain ? hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null) : [];
+      // A HELD ritual is never cast (#1973), so its mana is not the commander's fast start either; `held` is set only under the options.
+      const burstRituals = castPlain ? hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null && c.held === undefined) : [];
       if (castPlain) {
         // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
         // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the smallest hand-index list) and the search. The commander joins this same choice at unit 4.5e.

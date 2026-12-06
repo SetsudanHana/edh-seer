@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
+import { ritualLine, withLines } from "./mana-test-support.js";
 import { simulate, type SimulateOptions } from "./goldfish.js";
 
 /** #1973: under the no-opponents options a held answer is never cast, whatever else it does. The draw and tutor step, the accelerant and fixer steps and the ritual search all read a card by what it DOES, so each must also ask whether it is held (P5, P6). */
@@ -50,5 +51,20 @@ describe("#1973: a held card that draws is not cast", () => {
     const r = simulate(DECK, { trials: 200, turns: 6, seed: 7, mulligan: false, cardsAvailable: "histogram" });
     // some game draws beyond 7 + T, because nothing is held there
     expect(r.cardsAvailable![5]!.length).toBeGreaterThan(7 + 6 + 1);
+  });
+
+  test("a held ritual is no mana for the commander's fast start", () => {
+    const cmd = plain("Cmd 4", "Legendary Creature — Cat", "{4}", 4);
+    const ritual = (i: number): DeckCard => withLines(tagged(`Ritual Ward ${i}`, "Instant", "{G}", 1, []), [ritualLine(["G"], 3)]);
+    const rituals = many(12, ritual);
+    const names = new Set(rituals.map((c) => c.card.name));
+    const run = (deck: DeckCard[], held: boolean) => simulate(deck, { trials: 2000, turns: 4, seed: 5, mulligan: false, alsoPrice: [cmd], ...PRESET, answers: new Set(), protection: held ? names : new Set() });
+    const held = run([...many(37, forest), ...rituals, ...many(50, blank)], true);
+    // the same ritual cards, not held, are mana for the burst; held, they are as good as blanks
+    const free = run([...many(37, forest), ...rituals, ...many(50, blank)], false);
+    const blanks = run([...many(37, forest), ...many(12, (i) => blank(100 + i)), ...many(50, blank)], true);
+    const at = (r: ReturnType<typeof run>): number[] => r.fastStart.get("Cmd 4")!;
+    expect(at(held)).toEqual(at(blanks));
+    expect(at(free).at(-1)!).toBeGreaterThan(at(held).at(-1)!);
   });
 });
