@@ -3,8 +3,9 @@ import { pAtLeast } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { fetchTags, ritualLine, withLines } from "./mana-test-support.js";
-import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { fetchTags, ritualLine, tapFor, withLines } from "./mana-test-support.js";
+import { parseGate } from "@edh-seer/tagger/gate";
+import { colourMaskOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5c (#1979; spec D1 3.7 and 3.8): lands in hand against castable spells, and cards never castable by T15. Every `simulate` call is ONE call per test, 20,000 trials at most (2,000 for 3.8's F1), T1-T8. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
@@ -154,7 +155,7 @@ describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owne
 });
 
 /** CULTIVATE, with the oracle text the corpus holds (read from Mongo 2026-12-06): "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}, and the tags as the corpus stores it (one search of two, one `enters`). */
-const cultivate = (): DeckCard => {
+const cultivate = (cost = "{2}{G}", mv = 3): DeckCard => {
   const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
   const land = { control: "you", token: null, type: "land", basic: true };
   const abilities = [
@@ -162,7 +163,7 @@ const cultivate = (): DeckCard => {
     { kind: "on-cast", effect: { kind: "" }, amount: "1", emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: 1, ceiling: 1 } },
     { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
   ];
-  return { card: { name: "Cultivate", typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: "{2}{G}", keywords: [], colors: [], manaValue: 3 } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never };
+  return { card: { name: "Cultivate", typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
 };
 const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
 
@@ -179,23 +180,76 @@ describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spe
     }, ...o });
     return { r, castAt, turnView, lastHad: had };
   };
-  test("Cultivate cast with no land left in hand, and no land drawn the next turn: the fetched land is played the next turn, L(T) stays 0, and the board gains a land (the count-only model made no drop)", () => {
+  test("a land fetched to the hand is played the turn it arrives when that turn's drop was unused (CR 305.1: any time in your main phase), else the next turn: either way the board gains the drop and the fetch, and L(T) stays 0", () => {
     const deck = [cultivate(), ...forests(9), ...many(30, big16)];
-    const { r, castAt, turnView } = trackCast(deck, 800, 8);
+    const { r, castAt, turnView } = trackCast(deck, 6000, 8);
     const g = r.landsInHandGames!;
-    let hit = 0;
+    let used = 0;
     for (const [k, Tc] of castAt) {
-      if (Tc >= 8 || g.lands[Tc - 1]![k] !== 0) continue;
-      const next = turnView.get(`${Tc + 1}:${k}`)!;
+      if (Tc < 2 || Tc >= 8 || g.lands[Tc - 1]![k] !== 0) continue;
+      const now = turnView.get(`${Tc}:${k}`)!, before = turnView.get(`${Tc - 1}:${k}`)!, next = turnView.get(`${Tc + 1}:${k}`)!;
       if (next.drewLand) continue;
-      hit++;
-      expect(next.landDrop, `game ${k}: the fetched land is played on T${Tc + 1}`).toBe(true);
+      // the board gains the battlefield land and one drop (the opening one, or the late one) on T(c)
+      expect(now.landsOnBoard - before.landsOnBoard, `game ${k} T${Tc}`).toBe(2);
+      // opening drop used: the fetched land waits for T(c+1); unused: it was played on T(c), so T(c+1) has nothing to drop
+      expect(next.landDrop, `game ${k}: the fetched land is played on T${now.landDrop ? Tc + 1 : Tc}`).toBe(now.landDrop);
       expect(g.lands[Tc]![k], `game ${k} L(T${Tc + 1})`).toBe(0);
-      expect(g.played[Tc]![k]! - g.played[Tc - 1]![k]!).toBe(1);
-      expect(next.landsOnBoard).toBe(turnView.get(`${Tc}:${k}`)!.landsOnBoard + 1);
-      expect(next.made, "every land is an untapped Forest by then").toBe(next.landsOnBoard);
+      expect(g.played[Tc]![k]! - g.played[Tc - 1]![k]!, "one drop between the two counts").toBe(1);
+      if (now.landDrop) used++;
     }
-    expect(hit, "the case occurs").toBeGreaterThan(5);
+    expect(used, "the opening drop was used").toBeGreaterThan(3);
+  }, 60_000);
+  test("a turn with no land to play at its opening plays the land a free Cultivate fetches to the hand on that same turn (CR 305.1)", () => {
+    const deck = [cultivate("{0}", 0), ...forests(9), ...many(30, big16)];
+    const views: { first: boolean; landsOnBoard: number; handLands: number }[] = [];
+    sim(deck, { trials: 800, turns: 1, seed: 4, mulligan: false, forceName: "Cultivate", forceTurn: 1, observe: (v) => {
+      views.push({ first: v.landDrop, landsOnBoard: v.landsOnBoard, handLands: v.hand.filter((c) => c.isLand).length });
+    } });
+    const noLand = views.filter((x) => !x.first), landed = views.filter((x) => x.first);
+    expect(noLand.length, "some opening hands hold no land").toBeGreaterThan(10);
+    // no opening land: the fetch puts one on the battlefield (tapped) and one in the hand, which is played at once: two lands, none left in hand
+    for (const x of noLand) { expect(x.landsOnBoard).toBe(2); expect(x.handLands).toBe(0); }
+    // an opening land used: the fetched land waits in the hand for the next turn
+    for (const x of landed) { expect(x.landsOnBoard).toBe(2); expect(x.handLands).toBeGreaterThanOrEqual(1); }
+  }, 60_000);
+  test("a split fetch finds from ONE pool, the lands the text allows: a library with one basic and many nonbasics yields exactly one land, and never a nonbasic", () => {
+    const wastes = (i: number): DeckCard => ({ ...card(`Wastes ${i}`, "Land", 0), card: { name: `Wastes ${i}`, typeLine: "Land", oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: ["G"] } as never });
+    const deck = [cultivate("{0}", 0), card("Forest", "Basic Land — Forest", 0), ...many(8, wastes), ...many(10, big16)];
+    deck[1] = { ...deck[1]!, card: { ...deck[1]!.card, producedMana: ["G"] } };
+    const views: { found: number; handForest: boolean }[] = [];
+    sim(deck, { trials: 600, turns: 2, seed: 5, mulligan: false, forceName: "Cultivate", forceTurn: 1, landsInHand: "histogram", observe: (v) => {
+      if (v.turn === 1) views.push({ found: v.landsOnBoard - (v.landDrop ? 1 : 0), handForest: v.hand.some((c) => c.name === "Forest") });
+    } });
+    expect(views.filter((x) => x.found === 1).length, "the Forest was in the library in some games").toBeGreaterThan(50);
+    for (const [i, x] of views.entries()) {
+      expect(x.found, `game ${i}`).toBeLessThanOrEqual(1);
+      expect(x.found === 1 && x.handForest, `game ${i}: found the only basic AND holds it`).toBe(false);
+    }
+  }, 60_000);
+  test("the hand land is chosen by need: 30 Forests, 5 Islands and blue spells in hand, the hand land is an Island whenever the board has no blue", () => {
+    const island = (i: number): DeckCard => card(`Island ${i}`, "Basic Land — Island", 0);
+    const islandCard = { ...island(0), card: { ...island(0).card, producedMana: ["U"] } };
+    const blue = (i: number): DeckCard => card(`Blue 2 ${i}`, "Sorcery", 2, "{1}{U}");
+    const isl = (i: number): DeckCard => ({ ...island(i), card: { ...island(i).card, producedMana: ["U"] } });
+    const U = colourMaskOf(islandCard);
+    const mk = (first: DeckCard): DeckCard[] => [first, ...forests(30), ...many(5, isl), ...many(8, blue), ...many(10, big16)];
+    const run = (first: DeckCard) => {
+      const out: { dropped: number; hand: string[]; blueInHand: boolean }[] = [];
+      sim(mk(first), { trials: 800, turns: 1, seed: 9, mulligan: false, forceName: first.card.name, forceTurn: 1, observe: (v) => {
+        out.push({ dropped: v.sources.length > 0 ? v.sources[0]!.colors : 0, hand: v.hand.map((c) => c.name), blueInHand: v.hand.some((c) => c.name.startsWith("Blue 2")) });
+      } });
+      return out;
+    };
+    const withFetch = run(cultivate("{0}", 0));
+    let hit = 0;
+    for (let k = 0; k < withFetch.length; k++) {
+      const f = withFetch[k]!;
+      // `sources` at T1 is the opening drop alone (the fetched land enters tapped). A blue spell in hand and a Forest dropped: no Island was in the hand (the drop would have been one), so all five are still in the library.
+      if (!f.blueInHand || f.dropped === 0 || (f.dropped & U) !== 0) continue;
+      hit++;
+      expect(f.hand.some((n) => n.startsWith("Island")), `game ${k}: the hand land is an Island: ${JSON.stringify(f)}`).toBe(true);
+    }
+    expect(hit).toBeGreaterThan(30);
   }, 60_000);
   test("the fetched land leaves the library: drawing it later does not count it twice (9 Forests, one to the battlefield and one to the hand, 8 are ever seen)", () => {
     const deck = [cultivate(), ...forests(9), ...many(10, big16)];
@@ -210,6 +264,32 @@ describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spe
       expect(seen).toBe(g.lands[15]![k]! + g.played[15]![k]! + g.discarded[15]![k]!);
     }
     expect(eight, "the fetch took a land out of the library in most games").toBeGreaterThan(100);
+  }, 60_000);
+});
+
+describe("the ritual count asks the reserve of the board the spell makes (the plain step's boardAfter)", () => {
+  test("hold-up 2, a land that taps for {G} once an artifact is out, Dark Ritual and a {2} artifact: the artifact is payable only through the ritual and its reserve only with the artifact on the board, and C(T) counts both", () => {
+    const gateLand = (i: number): DeckCard => withLines(card(`Gate Land ${i}`, "Land", 0), [tapFor(["G"], { gate: parseGate("you control an artifact") })]);
+    const trinket = card("Trinket", "Artifact", 2, "{2}");
+    const ritual = withLines(card("Dark Ritual", "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+    const deck = [...forests(6), ...many(3, gateLand), trinket, ritual, ...many(20, big16)];
+    const spot: string[] = [];
+    const r = sim(deck, { trials: 4000, turns: 5, seed: 3, holdUp: 2, mulligan: false, landsInHand: "perGame", doNothing: "perGame", observe: (v) => {
+      const names = v.hand.map((c) => c.name);
+      // two Forests and a gated land that is off: two mana, three lands
+      if (names.includes("Trinket") && names.includes("Dark Ritual") && v.landsOnBoard === 3 && v.made === 2) spot.push(`${v.turn}:${v.trial}`);
+    } });
+    expect(spot.length, "the case occurs").toBeGreaterThan(10);
+    const g = r.landsInHandGames!, codes = r.doNothingGames!;
+    let plays = 0;
+    for (const key of spot) {
+      const [T, k] = key.split(":").map(Number) as [number, number];
+      // nothing else in hand can be cast (a {16} blank): a turn that played at all played the ritual and the artifact, and C(T) must count both
+      if (codes[T - 1]![k] !== 0) continue;
+      plays++;
+      expect(g.castable[T - 1]![k]!, `T${T} game ${k}`).toBeGreaterThanOrEqual(2);
+    }
+    expect(plays, "the plain step cast the pair on the board the artifact makes").toBeGreaterThan(3);
   }, 60_000);
 });
 

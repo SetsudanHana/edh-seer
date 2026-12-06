@@ -1204,7 +1204,7 @@ export interface SimulateResult {
   heldManaUp?: { answer: number[]; protection: number[]; answerCount: number[][]; protectionCount: number[][] };
   /** PRESENT ONLY WITH `heldManaUp: "perGame"`. `[turn - 1][trial]`: `answer` and `protection` the flags (0/1), `answerCount` and `protectionCount` the counts, `answerInHand` and `protectionInHand` the held cards of that kind in the end-of-turn hand whether payable or not (the identity: held with mana up implies in hand), `standingKept` (needs `doNothing`, else 0) bit 1 / bit 2: an answer / a protection card that was payable at the turn's open on standing mana is still in the hand after the cleanup (a do-nothing turn spent nothing, so it must then be counted: the identity of 3.5). */
   heldManaUpGames?: { answer: number[][]; protection: number[][]; answerCount: number[][]; protectionCount: number[][]; answerInHand: number[][]; protectionInHand: number[][]; standingKept: number[][] };
-  /** PRESENT ONLY WITH `landsInHand` (spec D1 3.7). Per priced turn (`[turn - 1]`), counted AFTER the land drop and BEFORE anything is cast, over games: `lands[T][j]` the games with j lands in hand (a land a land-to-hand spell fetched is a real card of the hand, owner 2026-12-06); `castable[T][c]` the games with c payable cards -- nonland hand cards (a held card too, priced like any), plus each commander in the command zone -- by `payableAtOpen`, the SAME test series (a) of `doNothing` reads, so a ritual that is not payable alone and an activation are not cards of it; `joint[T][j][c]` both. JSON-safe. */
+  /** PRESENT ONLY WITH `landsInHand` (spec D1 3.7). Per priced turn (`[turn - 1]`), counted AFTER the opening land drop and BEFORE anything is cast (under plain casting a turn whose drop was unused plays a land that reaches the hand later in the turn -- `lateDrop`, CR 305.1 -- and that land is on the board for the NEXT turn's count, not in this one's), over games: `lands[T][j]` the games with j lands in hand (a land a land-to-hand spell fetched is a real card of the hand, owner 2026-12-06); `castable[T][c]` the games with c payable cards -- nonland hand cards (a held card too, priced like any), plus each commander in the command zone -- by `payableAtOpen`, the SAME test series (a) of `doNothing` reads, so a ritual that is not payable alone and an activation are not cards of it; `joint[T][j][c]` both. JSON-safe. */
   landsInHand?: { lands: number[][]; castable: number[][]; joint: number[][][] };
   /** PRESENT ONLY WITH `landsInHand: "perGame"`. `[turn - 1][trial]`: `lands` and `castable` as above; `activations` the engine and investment activations `payableAtOpen` calls payable (they are not cards, so series (a) is `castable + activations = 0` and no play); and the conservation ledger of falsifier F2 at the same moment -- `seen` every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells; a land put straight onto the battlefield, and a mulligan's bottomed card, never), `played` the land drops, `discarded` the lands the cleanup cut: seen = lands + played + discarded. */
   landsInHandGames?: { lands: number[][]; castable: number[][]; activations: number[][]; seen: number[][]; played: number[][]; discarded: number[][] };
@@ -1659,64 +1659,68 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // gate counts the land itself, hence `lands.length + 1`.
       // GREEDY AND OCCASIONALLY WRONG BEYOND THAT — a player with spare mana banks the untapped land
       // and plays the tapped one first. Direction pessimistic, and small.
-      const board = boardFor(lands, pod);
-      const blank = (c: DeckSlot): boolean =>
-        c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
-      const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
-      // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and
-      // whose own gate is met, the one that covers the most colours the hand wants and the board
-      // cannot make wins; ties keep hand order, so a deck with no colour tension is unchanged.
-      const untappedIdx: number[] = [];
-      for (let i = 0; i < hand.length; i++) {
-        if (live(hand[i]) && hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(hand[i].land!, board))) untappedIdx.push(i);
-      }
       // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land
       // knows it -- a land whose colour is not yet there is not the colour it was credited for.
       const nowColors = (x: { colors: number; baseColors?: number; colourGate?: BoardGate }): number => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors);
-      let boardColors = 0;
-      for (const l of lands) boardColors |= nowColors(l);
-      const demandPips: number[] = [];
-      for (const c of hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
-      const idx = [
-        untappedIdx.length > 0
-          ? untappedIdx[pickLand(untappedIdx.map((i) => ({ colors: nowColors(hand[i]!) })), boardColors, demandPips)]
-          : -1,
-        hand.findIndex(live),
-        hand.findIndex((c) => c.isLand),
-      ].find((i) => i >= 0) ?? -1;
-      const landDropped = idx >= 0;
-      if (idx >= 0) {
-        const played = hand.splice(idx, 1)[0];
-        landsPlayed++;
-        lands.push({
-          name: played.name,
-          cond: played.land!,
-          enteredTurn: turn,
-          // WHAT IS STANDING THERE IS THE FETCHED LAND, so its tapped state is the one that counts --
-          // the fetch itself is sacrificed. Fabled Passage untaps it at four lands, which is measured
-          // against the board BEFORE this drop, hence three (roadmap N12).
-          enteredTapped: played.fetches
-            ? played.fetchTapped === true
-              && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
-            : opts.landsUntapped !== true && entersTapped(played.land!, board),
-          typeLine: played.typeLine,
-          basic: /\bbasic\b/i.test(played.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
-          output: played.output,
-          everyLandType: played.everyLandType,
-          colors: played.colors,
-          baseColors: played.baseColors,
-          colourGate: played.colourGate,
-          fixer: played.fixer,
-        });
-        if (played.perm) perms.push(played.perm);
-        // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
-        // land, which is what cracking one actually does -- the fetch itself taps for nothing and
-        // the land it finds is what is standing there.
-        if (played.fetches) {
-          takeRandomLand(library, turn > turns ? spill : random);
+      let landDropped = false;
+      const dropLand = (): boolean => {
+        const board = boardFor(lands, pod);
+        const blank = (c: DeckSlot): boolean =>
+          c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
+        const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
+        // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and
+        // whose own gate is met, the one that covers the most colours the hand wants and the board
+        // cannot make wins; ties keep hand order, so a deck with no colour tension is unchanged.
+        const untappedIdx: number[] = [];
+        for (let i = 0; i < hand.length; i++) {
+          if (live(hand[i]) && hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(hand[i].land!, board))) untappedIdx.push(i);
         }
-      }
-
+        let boardColors = 0;
+        for (const l of lands) boardColors |= nowColors(l);
+        const demandPips: number[] = [];
+        for (const c of hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
+        const idx = [
+          untappedIdx.length > 0
+            ? untappedIdx[pickLand(untappedIdx.map((i) => ({ colors: nowColors(hand[i]!) })), boardColors, demandPips)]
+            : -1,
+          hand.findIndex(live),
+          hand.findIndex((c) => c.isLand),
+        ].find((i) => i >= 0) ?? -1;
+        if (idx >= 0) {
+          const played = hand.splice(idx, 1)[0];
+          landsPlayed++;
+          lands.push({
+            name: played.name,
+            cond: played.land!,
+            enteredTurn: turn,
+            // WHAT IS STANDING THERE IS THE FETCHED LAND, so its tapped state is the one that counts --
+            // the fetch itself is sacrificed. Fabled Passage untaps it at four lands, which is measured
+            // against the board BEFORE this drop, hence three (roadmap N12).
+            enteredTapped: played.fetches
+              ? played.fetchTapped === true
+                && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
+              : opts.landsUntapped !== true && entersTapped(played.land!, board),
+            typeLine: played.typeLine,
+            basic: /\bbasic\b/i.test(played.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
+            output: played.output,
+            everyLandType: played.everyLandType,
+            colors: played.colors,
+            baseColors: played.baseColors,
+            colourGate: played.colourGate,
+            fixer: played.fixer,
+          });
+          if (played.perm) perms.push(played.perm);
+          // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
+          // land, which is what cracking one actually does -- the fetch itself taps for nothing and
+          // the land it finds is what is standing there.
+          if (played.fetches) {
+            takeRandomLand(library, turn > turns ? spill : random);
+          }
+        }
+        return idx >= 0;
+      };
+      const firstDrop = dropLand();
+      landDropped = firstDrop;
       // A land contributes unless it entered TAPPED this very turn. A rock pays the turn it lands
       // (CR 302.6); a dork waits one.
       // `meta` (the ledger, `castPlainSpells` only) is filled parallel to the result: the physical source each entry is the tap of (`key`, stable across a turn's boards), and for a tap bonus the entry it is a bonus of
@@ -1939,9 +1943,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           subsets.sort((x, y) => x.length - y.length);
           const reached = new Map<string, DeckSlot[] | null>();
           /** The rituals (in the order found) whose mana pays `target`, or null. */
-          const reaches = (target: Cost | null | undefined): DeckSlot[] | null => {
+          const reaches = (target: Cost | null | undefined, enters?: Perm | null): DeckSlot[] | null => {
             if (!target || rits.length === 0) return null;
-            const key = `${key0}|RR|${holdUp}|${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
+            // The hold-up of a PLAIN spell is asked of the board AFTER the spell enters (as `alone` and the plain step's `boardAfter` do); every other target is asked of the board as it stands.
+            const holdBoard = enters ? boardWith(enters) : board;
+            const key = `${key0}|RR|${holdUp}|${holdBoard === board ? "" : `h${contentOf(holdBoard)}|`}${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
             const known = reached.get(key);
             if (known !== undefined) return known;
             const born = (i: number): PaySource[] => addsOf(rits[i]!).map((colors, k) => ({ key: `dn${i}.${k}`, mana: 1, colors }));
@@ -1954,11 +1960,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
                 const steps: PayStep[] = [];
                 let b: PaySource[] = board;
                 for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
-                return turnPayable([...steps, { board: b, pips: tp }], { board, mana: holdUp });
+                return turnPayable([...steps, { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
               };
               const relaxed = (set: readonly { i: number }[]): boolean => {
                 const b = [...board, ...set.flatMap((x) => born(x.i))];
-                return turnPayable([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board, mana: holdUp });
+                return turnPayable([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
               };
               const found = orderedPayable(items, pays, relaxed);
               if (found) { out = found.map((x) => rits[x.i]!); break; }
@@ -1979,7 +1985,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             for (const c of hand) {
               if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined || c.accelerant || c.draw || c.tutor || c.fixer) continue;
               if (alone(c.cost, holdUp, c.perm)) continue;
-              const r = reaches(c.cost);
+              const r = reaches(c.cost, c.perm);
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
             }
             nRitSpells += ritCards.size;
@@ -2002,6 +2008,16 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           }
         }
         return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
+      };
+      // A LAND MAY BE PLAYED ANY TIME IN YOUR MAIN PHASE (CR 305.1, 505.6b), so under `castPlainSpells` a turn whose land drop was unused (nothing to play when it opened) plays a land that reaches the hand later in the turn -- a land-to-hand spell's, a draw's --
+      // as soon as the cards that can put one there have been cast, with the same chooser as the opening drop. It follows the opening drop and the count point of `landsInHand` / `doNothing` (the hand as the turn opened, after the opening drop): a land dropped here is on the board
+      // before the next turn's count and is not in this turn's. The frozen path has one drop, at the top.
+      const lateDrop = (): void => {
+        if (!castPlain || landDropped || !hand.some((c) => c.isLand)) return;
+        const before = production();
+        if (!dropLand()) return;
+        landDropped = true;
+        pool += production() - before;
       };
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
@@ -2063,31 +2079,43 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
           // A FETCHED LAND'S IDENTITY IS UNKNOWN, but its COLOUR is not: the spell names what it may
           // find, and `fetchMaskOf` reads that against the lands this deck actually holds.
-          lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
-          perms.push(FETCHED_LAND);
-          takeRandomLand(library, turn > turns ? spill : random);
-          if (cast.toHand) {
-            if (castPlain) {
-              // OWNER RULING 2026-12-06: under plain casting the land the spell puts into the hand is a REAL card. It leaves the library (a uniformly random land, basic when the text says "basic": the same filter the count used) and enters the hand through `take`, so a later land drop can
-              // play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`), and it is out of the library for every later draw.
-              for (let k = 0; k < cast.toHand; k++) {
-                const eligible: number[] = [];
-                for (let i = 0; i < library.length; i++) if (library[i]!.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(library[i]!.typeLine))) eligible.push(i);
-                if (eligible.length === 0) break;
-                const [land] = library.splice(eligible[Math.floor((turn > turns ? spill : random)() * eligible.length)]!, 1);
-                take(land!);
-              }
-            } else {
-              // COUNTING ONLY (the frozen path): the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
-              // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
-              const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
-              avail += got;
-              handLands += got;
-            }
+          // A SPLIT FETCH UNDER PLAIN CASTING (Cultivate, Kodama's Reach: one land onto the battlefield, the others into the hand; owner rulings 2026-12-06): every land it finds is a real card taken out of the library, from ONE pool -- the lands the text allows
+          // (basic ones when it says "basic") -- and the player CHOOSES them: the hand land first, by need, with `pickLand` against the hand's unmet colour pips and the board's colours (the chooser of the land drop); then the battlefield land the same way, against the board
+          // and the hand land, so two different basics when that serves the hand. Ties are broken uniformly at random (the pool is rotated by a random offset). A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
+          let split: { bf: DeckSlot | undefined; hand: DeckSlot[] } | null = null;
+          if (castPlain && cast.toHand) {
+            const pool0 = library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine)));
+            const rot = pool0.length > 0 ? Math.floor((turn > turns ? spill : random)() * pool0.length) : 0;
+            const cands = [...pool0.slice(rot), ...pool0.slice(0, rot)];
+            let bc = 0;
+            for (const l of lands) bc |= nowColors(l);
+            const demand: number[] = [];
+            for (const c of hand) if (!c.isLand && c.cost) demand.push(...c.cost.pips);
+            const choose = (): DeckSlot => { const j = pickLand(cands.map((x) => ({ colors: x.colors })), bc, demand); const [x] = cands.splice(j, 1); bc |= x!.colors; return x!; };
+            const toHand: DeckSlot[] = [];
+            for (let k = 0; k < Math.min(cast.toHand, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
+            split = { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
           }
-          if (a.fetchTapped !== true || opts.landsUntapped === true) pool += 1;
+          if (split === null || split.bf !== undefined) {
+            lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
+            perms.push(FETCHED_LAND);
+            if (split === null) takeRandomLand(library, turn > turns ? spill : random);
+          }
+          if (split !== null) {
+            // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
+            // and it is out of the library for every later draw.
+            for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) library.splice(library.indexOf(x), 1);
+            for (const x of split.hand) take(x);
+          } else if (cast.toHand) {
+            // COUNTING ONLY (the frozen path): the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
+            // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
+            const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
+            avail += got;
+            handLands += got;
+          }
+          if ((split === null || split.bf !== undefined) && (a.fetchTapped !== true || opts.landsUntapped === true)) pool += 1;
         }
-      } };
+      } lateDrop(); };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
       const openSnap = (dnOn || liOn) && turn <= turns ? payableAtOpen() : undefined;
       // Only `doNothing` reads the series from it: `landsInHand` alone changes nothing else (`heldManaUp`'s `standingKept` reads it too, and needs `doNothing`).
@@ -2219,7 +2247,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const untapped = untappedSources();
       const made = untapped.reduce((n, x) => n + x.mana, 0);
       if (opts.observe && turn <= turns) {
-        opts.observe({ trial: t, turn, landDrop: idx >= 0, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
+        opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length });
       }
       // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, the set of plain spells (and the rituals that raise the total) with the most mana value, every step one the turn's ledger allows (`turnPayable`: one exact, time-ordered matching of every
