@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
-import { ritualLine, withLines } from "./mana-test-support.js";
+import { ritualLine, withLines, withTap } from "./mana-test-support.js";
 import { simulate, type SimulateOptions } from "./goldfish.js";
 
 /** #1973: under the no-opponents options a held answer is never cast, whatever else it does. The draw and tutor step, the accelerant and fixer steps and the ritual search all read a card by what it DOES, so each must also ask whether it is held (P5, P6). */
@@ -66,5 +66,30 @@ describe("#1973: a held card that draws is not cast", () => {
     const at = (r: ReturnType<typeof run>): number[] => r.fastStart.get("Cmd 4")!;
     expect(at(held)).toEqual(at(blanks));
     expect(at(free).at(-1)!).toBeGreaterThan(at(held).at(-1)!);
+  });
+
+  /** The observed turns (after the draw step, the land drop and the accelerant, fixer and draw steps) on which a card with this name prefix is STILL in hand with the cost of it in the pool: a card the sim may cast and did not. A card that is not held is cast at once, so this is 0 for it. */
+  const stuck = (deck: DeckCard[], prefix: string, cost: number, held: boolean): { stuck: number; seen: number } => {
+    const names = new Set(deck.filter((c) => c.card.name.startsWith(prefix)).map((c) => c.card.name));
+    let stuckN = 0, seen = 0;
+    simulate(deck, { trials: 300, turns: 8, seed: 11, mulligan: false, ...PRESET, answers: new Set(), protection: held ? names : new Set(),
+      observe: (v) => { if (v.hand.some((c) => c.name.startsWith(prefix))) { seen++; if (v.pool >= cost) stuckN++; } } });
+    return { stuck: stuckN, seen };
+  };
+
+  test("a held card that is also an accelerant is never cast: a protection rock stays in hand, the same rock not held is cast", () => {
+    const rock = (i: number): DeckCard => withTap({ ...plain(`Held Rock ${i}`, "Artifact", "{1}", 1), tags: null }, ["G"]);
+    const deck = [...many(30, forest), ...many(10, rock), ...many(59, blank)];
+    const heldRun = stuck(deck, "Held Rock", 1, true), control = stuck(deck, "Held Rock", 1, false);
+    expect(heldRun.stuck, "held: affordable and still in hand").toBeGreaterThan(200);
+    expect(control.stuck, "the control casts it").toBe(0);
+  });
+
+  test("a held card that is also a fixer is never cast: a protection fixer stays in hand, the same one not held is cast", () => {
+    const fixer = (i: number): DeckCard => ({ card: { name: `Held Fixer ${i}`, typeLine: "Enchantment", oracleText: "", keywords: [], colors: ["G"], manaCost: "{1}{G}", manaValue: 2 } as never, tags: { staticFixer: { covers: "basics", colours: ["W", "U", "B", "R", "G"] } } as never });
+    const deck = [...many(30, forest), ...many(10, fixer), ...many(59, blank)];
+    const heldRun = stuck(deck, "Held Fixer", 2, true), control = stuck(deck, "Held Fixer", 2, false);
+    expect(heldRun.stuck, "held: affordable and still in hand").toBeGreaterThan(200);
+    expect(control.stuck, "the control casts it").toBe(0);
   });
 });
