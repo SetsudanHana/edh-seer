@@ -10,12 +10,16 @@ import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-se
 import { parseCommanderBox } from "@edh-seer/data/sections";
 import { createPool } from "@edh-seer/data/parallel";
 import type { Precon } from "@edh-seer/data/precons";
-import { createTagsLookup } from "@edh-seer/tagger";
+import { execFileSync } from "node:child_process";
+import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks, type DeckInput } from "./frozen-snapshot-decks.js";
 import { OWN_TRIALS, PRE_TRIALS, summariseSpread, type DeckInputs } from "./sim-mana-spread-core.js";
 import type { Item, Reply } from "./sim-mana-spread-worker.js";
+
+/** D1 1.1: every result states the DERIVE_VERSION and the commit it was measured on. */
+const COMMIT = (() => { try { return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim(); } catch { return "unknown"; } })();
 
 const { values } = parseArgs({ options: { set: { type: "string" }, trials: { type: "string" }, only: { type: "string" }, workers: { type: "string" } }, strict: true });
 const which = values.set ?? "both";
@@ -51,7 +55,7 @@ if (loaded.length === 0) { console.error("no deck matched --only"); process.exit
 
 for (const s of loaded) {
   const shrunk = s.trials !== s.full || values.only !== undefined;
-  console.log(`mana spread ${s.label}: ${s.decks.length} decks resolved; trials ${s.trials}; workers ${workers}${shrunk ? "  (NOT the default run)" : ""}`);
+  console.log(`mana spread ${s.label}: ${s.decks.length} decks resolved; trials ${s.trials}; workers ${workers}; DERIVE_VERSION ${DERIVE_VERSION}; commit ${COMMIT}${shrunk ? "  (NOT the default run)" : ""}`);
   const items: Item[] = s.decks.map((_, deck) => ({ deck, trials: s.trials }));
   const pool = createPool<Item, Reply>(new URL("./sim-mana-spread-worker.ts", import.meta.url), { workers });
   const t0 = performance.now();
