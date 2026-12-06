@@ -3,7 +3,7 @@ import { pAtLeast } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines } from "./mana-test-support.js";
+import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { colourMaskOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
@@ -392,6 +392,70 @@ describe("OWNER RULING 2026-12-06, extended to a land that is itself the fetch (
     const g = r.landsInHandGames!;
     for (let k = 0; k < 2000; k++) for (let T = 0; T < 3; T++) expect(g.seen[T]![k], `T${T + 1} game ${k}`).toBe(g.lands[T]![k]! + g.played[T]![k]! + g.discarded[T]![k]!);
   }, 60_000);
+});
+
+describe("a fetched card's OWN entry counts: a Triome found by an untapped fetch enters tapped", () => {
+  const triome = (): DeckCard => ({ card: { name: "Ketria Triome", typeLine: "Land — Forest Island Mountain", oracleText: "({T}: Add {G}, {U}, or {R}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)", keywords: [], colors: [], manaValue: 0, producedMana: ["G", "U", "R"] } as never, tags: null });
+  const delta = (): DeckCard => ({ card: { name: "Polluted Delta", typeLine: "Land", oracleText: "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: 0 } as never, tags: fetchTags({ kind: "permanent", tapped: false, reach: ["U", "B"] }, { cost: { ...FREE_TAP, sacrificeSelf: true } }) });
+  const untappedSpell = (name: string, text: string): DeckCard => {
+    const c = cultivate("{0}", 0, name, 1, 1);
+    const ft = fetchTags({ kind: "spell", tapped: false, reach: ["G"] });
+    return { card: { ...c.card, oracleText: text } as never, tags: { ...c.tags, landFetch: ft.landFetch, manaLines: ft.manaLines } as never };
+  };
+  const one = (i: number): DeckCard => card(`One ${i}`, "Sorcery", 1, "{1}");
+  /** T1 games with the fetch and nothing else to play: the Triome is the only land the fetch can find. */
+  const run = (fetch: DeckCard, afterDrop: boolean): { n: number } => {
+    let n = 0;
+    const deck = [fetch, triome(), ...many(4, one), ...many(12, big16)];
+    const r = sim(deck, { trials: 4000, turns: 1, seed: 7, mulligan: false, forceName: fetch.card.name, forceTurn: 1, landsInHand: "perGame", observe: (v) => {
+      if (v.turn !== 1 || v.landsOnBoard !== 1 || v.hand.some((c) => c.name === "Ketria Triome")) return;
+      n++;
+      expect(v.sources.length, "the Triome entered tapped: nothing taps for mana this turn").toBe(0);
+      expect(v.pool).toBe(0);
+    } });
+    expect(n, "the case occurs").toBeGreaterThan(50);
+    // a land drop is made before the turn's count, so a one-drop is judged on the board it leaves; a fetch SPELL is cast after it, and is judged by the observed sources and pool above
+    if (!afterDrop) return { n };
+    const g = r.landsInHandGames!.castable[0]!;
+    // a one-drop is not payable from a land that has not untapped: no game with the Triome fetched has anything castable
+    let zero = 0;
+    for (const c of g) if (c === 0) zero++;
+    expect(zero).toBeGreaterThan(n - 1);
+    return { n };
+  };
+  test("Polluted Delta (untapped fetchland) finds the Triome tapped", () => { run(delta(), true); }, 60_000);
+  test.each([["Nature's Lore", "Search your library for a Forest card, put that card onto the battlefield, then shuffle."], ["Three Visits", "Search your library for a Forest card, put it onto the battlefield, then shuffle."]])("%s (untapped fetch spell) finds the Triome tapped", (name, text) => { run(untappedSpell(name, text), false); }, 60_000);
+});
+
+describe("needPips reads what payableAtOpen reads: an accelerant commander already cast demands nothing", () => {
+  const land = (name: string, type: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null });
+  const U = colourMaskOf(land("I", "Island", "U"));
+  test("a {B}{B} dork commander already cast (from a rock, the lands make no black), a blue-heavy deck, a later fetch with no other need: an Island", () => {
+    const cmd = withTap(card("Black Dork", "Legendary Creature — Elf", 2, "{B}{B}"), ["R"]);
+    const rock = withTap(card("Black Rock", "Artifact", 0, "{0}"), ["B"], 2);
+    const fetchSpell = cultivate("{0}", 0, "Rampant 0", 1, 1);
+    const forest = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land — Forest", 0);
+    const pool = [...many(3, (i) => land(`Island ${i}`, "Island", "U")), ...many(3, (i) => land(`Swamp ${i}`, "Swamp", "B"))];
+    const deck = [fetchSpell, rock, ...many(6, forest), ...pool, card("Blue 6", "Sorcery", 6, "{U}".repeat(6)), card("Blue 6b", "Sorcery", 6, "{U}".repeat(6)), ...many(10, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    const B = colourMaskOf(land("S", "Swamp", "B")), R = colourMaskOf(card("Mtn", "Basic Land — Mountain", 0));
+    const cand: { trial: number; colors: number; lands: number }[] = [];
+    const early = new Set<number>();
+    const r = sim(deck, { trials: 100000, turns: 4, seed: 9, landsInHand: "perGame", mulligan: false, commanders: [cmd], forceName: "Rampant 0", forceTurn: 3, observe: (v) => {
+      // the commander is out BEFORE the fetch turn: by turn 2 its tap (red) is already a source (a source of a card cast this turn shows too), so it was cast by turn 2, before the fetch of turn 3
+      if (v.turn === 2 && v.sources.some((x) => x.colors === R && x.mana === 1)) early.add(v.trial);
+      // a pool land drawn and played before the fetch would be a pool source before the fetched land stands
+      if (v.turn <= 3 && v.sources.some((x) => x.mana === 1 && (x.colors === U || x.colors === B))) early.delete(v.trial);
+      if (v.turn !== 4 || !early.has(v.trial)) return;
+      // exactly one pool-coloured source: a pool land drawn and played would be a second one, so this one is the fetched land
+      const pl = v.sources.filter((x) => x.mana === 1 && (x.colors === U || x.colors === B));
+      if (pl.length === 1) cand.push({ trial: v.trial, colors: pl[0]!.colors, lands: v.landsOnBoard });
+    } });
+    // the fetch was cast: one land stands on the board that was never played from the hand (the ledger counts the plays)
+    const played = r.landsInHandGames!.played[3]!;
+    const got = cand.filter((c) => c.lands - played[c.trial]! === 1).map((c) => c.colors);
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([U]));
+  }, 120_000);
 });
 
 describe("the ritual count asks the reserve of the board the spell makes (the plain step's boardAfter)", () => {

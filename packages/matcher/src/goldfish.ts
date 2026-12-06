@@ -1675,12 +1675,28 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const costOf = (mv: number, cost: Cost | null | undefined): Cost => cost ?? { total: mv, pips: [] };
       // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
       // costed as `payableAtOpen` costs them.
+      // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
+      // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
+      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !hand.includes(e)));
+      const liveActivations = (): { label: string; cost: Cost }[] => {
+        const out: { label: string; cost: Cost }[] = [];
+        for (const e of engines) {
+          const act = e.slot.draw!.activated;
+          if (act !== undefined && (!act.delayed || e.turn < turn)) out.push({ label: `${e.slot.name} (activation)`, cost: costOf(act.mana, act.cost) });
+        }
+        for (const r of [...rocks, ...dorks]) {
+          const inv = r.out?.estimated?.invest;
+          if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > turn) continue;
+          if (inv.taps && r.turn >= turn && dorks.includes(r)) continue;
+          out.push({ label: "an investment (activation)", cost: costOf(inv.mana, r.out!.estimated!.investCost) });
+        }
+        return out;
+      };
       const needPips = (): number[] => {
         const out: number[] = [];
         for (const c of hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
-        for (const e of extras) if (!hand.includes(e) && e.cost) out.push(...e.cost.pips);
-        for (const e of engines) { const act = e.slot.draw!.activated; if (act !== undefined) out.push(...costOf(act.mana, act.cost).pips); }
-        for (const r of [...rocks, ...dorks]) { const inv = r.out?.estimated?.invest; if (inv && r.paid !== undefined && r.paid < inv.activations && inv.mana > 0) out.push(...costOf(inv.mana, r.out!.estimated!.investCost).pips); }
+        for (const e of liveCommanders()) if (!hand.includes(e) && e.cost) out.push(...e.cost.pips);
+        for (const x of liveActivations()) out.push(...x.cost.pips);
         return out;
       };
       // THE CHOICE OF A FETCH (owner rulings 2026-12-06): see the comment where a fetch spell is cast. The pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land
@@ -1735,7 +1751,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
                 name: f.name,
                 cond: f.land ?? { template: "none", subtypes: [], bounces: false },
                 enteredTurn: turn,
-                enteredTapped: played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt),
+                // THE FETCHED CARD'S OWN ENTRY COUNTS TOO: a tapped fetch taps it, and a land that says it enters tapped (a Triome) enters tapped whatever fetched it, on the board as it stands (the fetchland is sacrificed, so it is not on it).
+                enteredTapped: (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board)),
                 typeLine: f.typeLine,
                 basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
                 output: f.output,
@@ -1977,18 +1994,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
           else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !c.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
         }
-        for (const e of engines) {
-          const act = e.slot.draw!.activated;
-          if (act !== undefined && (!act.delayed || e.turn < turn) && alone(costOf(act.mana, act.cost), holdUp)) { other.push(`${e.slot.name} (activation)`); nActs++; }
-        }
-        for (const r of [...rocks, ...dorks]) {
-          const inv = r.out?.estimated?.invest;
-          if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > turn) continue;
-          if (inv.taps && r.turn >= turn && dorks.includes(r)) continue;
-          if (inv.mana <= 0 || alone(costOf(inv.mana, r.out!.estimated!.investCost), holdUp)) { other.push("an investment (activation)"); nActs++; }
+        for (const x of liveActivations()) {
+          if (alone(x.cost, holdUp)) { other.push(x.label); nActs++; }
         }
         let commander = false;
-        const cmds = extras.filter((e) => !(e.accelerant && !hand.includes(e)));
+        const cmds = liveCommanders();
         let nCmd = 0;
         for (const e of cmds) if (alone(e.cost, holdUp)) { commander = true; nCmd++; }
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
@@ -2147,11 +2157,14 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
           let split: { bf: DeckSlot | undefined; hand: DeckSlot[] } | null = null;
           if (castPlain && cast.fetchNames !== undefined) split = chooseFetched(cast.fetchNames, cast.toHand ?? 0);
+          let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
           if (split === null || split.bf !== undefined) {
             // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD (`split.bf`): its own colours, type line and basic-ness, as the land drop reads them, and the fetch's tapped entry. The placeholder below is for a fetch that names no card (every other fetch, and the frozen path).
             if (split?.bf) {
               const f = split.bf;
-              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: f.typeLine, basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
+              // The fetched card's own entry counts as well as the fetch's: a Triome found by an untapped fetch enters tapped.
+              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, boardFor(lands, pod)));
+              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
             } else {
               lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
             }
@@ -2170,7 +2183,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             avail += got;
             handLands += got;
           }
-          if ((split === null || split.bf !== undefined) && (a.fetchTapped !== true || opts.landsUntapped === true)) pool += 1;
+          if ((split === null || split.bf !== undefined) && !fetchedTapped) pool += 1;
         }
       } };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
