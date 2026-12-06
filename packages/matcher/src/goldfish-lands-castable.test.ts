@@ -3,7 +3,7 @@ import { pAtLeast } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { fetchTags, ritualLine, tapFor, withLines } from "./mana-test-support.js";
+import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines } from "./mana-test-support.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { colourMaskOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
@@ -347,6 +347,50 @@ describe("OWNER RULING 2026-12-06: a fetch chooses its land by need now, then by
       for (const x of v.sources) { seen++; expect(x.colors === U || x.colors === B, `a source of colours ${x.colors}`).toBe(true); }
     } });
     expect(seen).toBeGreaterThan(500);
+  }, 60_000);
+});
+
+describe("OWNER RULING 2026-12-06, extended to a land that is itself the fetch (Evolving Wilds): a real chosen card, or nothing", () => {
+  const land = (name: string, type: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null });
+  const pips = (n: number, c: string): string => `{${c}}`.repeat(n);
+  const wilds = (): DeckCard => ({ card: { name: "Evolving Wilds", typeLine: "Land", oracleText: "{T}, Sacrifice this land: Search your library for a basic land card, put it onto the battlefield tapped, then shuffle.", keywords: [], colors: [], manaValue: 0 } as never, tags: fetchTags({ kind: "permanent", tapped: true, reach: ["W", "U", "B", "R", "G"] }, { cost: { ...FREE_TAP, sacrificeSelf: true } }) });
+  const pool = (): DeckCard[] => [...many(3, (i) => land(`Island ${i}`, "Island", "U")), ...many(3, (i) => land(`Swamp ${i}`, "Swamp", "B"))];
+  const U = colourMaskOf(land("I", "Island", "U")), B = colourMaskOf(land("S", "Swamp", "B"));
+  const spells = (): DeckCard[] => [card("Blue 6", "Sorcery", 6, pips(6, "U")), card("Blue 6b", "Sorcery", 6, pips(6, "U")), card("Black 4", "Sorcery", 4, pips(4, "B")), card("Black 4b", "Sorcery", 4, pips(4, "B")), ...many(14, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+  /** Games whose only land is the Wilds, played at T1 (it is gone from the T1 hand, and no land is left there), and nothing else by T2: the one source standing on T2 is the land it found. */
+  const found = (deck: DeckCard[], keepHand: (hand: string[]) => boolean): number[] => {
+    const out: number[] = [];
+    const t1 = new Map<number, string[]>();
+    sim(deck, { trials: 30000, turns: 2, seed: 12, mulligan: false, forceName: "Evolving Wilds", forceTurn: 1, observe: (v) => {
+      if (v.turn === 1) t1.set(v.trial, v.hand.map((c) => c.name));
+      else if (v.landsOnBoard === 1 && v.sources.length === 1 && keepHand(t1.get(v.trial) ?? ["Blue 6"]) && !(t1.get(v.trial) ?? []).some((n) => /^(Evolving|Island|Swamp)/.test(n))) out.push(v.sources[0]!.colors);
+    } });
+    return out;
+  };
+  test("no unmet need, 60 blue pips against 40 black: the Wilds finds an Island", () => {
+    const got = found([wilds(), ...pool(), ...spells()], (h) => !h.some((n) => /^(Blue|Black)/.test(n)));
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([U]));
+  }, 120_000);
+  test("a black spell in hand and no black on the board: the Wilds finds a Swamp, whatever the deck's weight", () => {
+    const got = found([wilds(), ...pool(), ...spells()], (h) => h.includes("Black 4") && !h.some((n) => n.startsWith("Blue")));
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([B]));
+  }, 120_000);
+  test("the land enters as its own colours (one of the two), never the wildcard of every colour the deck's lands make", () => {
+    const got = found([wilds(), ...pool(), ...spells()], () => true);
+    expect(got.length).toBeGreaterThan(8);
+    for (const c of got) expect(c === U || c === B, `colours ${c}`).toBe(true);
+  }, 120_000);
+  test("a library with no land the text can find: the Wilds is sacrificed and no land enters, and the drop is used", () => {
+    const deck = [wilds(), ...spells()];
+    let seen = 0;
+    const r = sim(deck, { trials: 2000, turns: 3, seed: 5, mulligan: false, forceName: "Evolving Wilds", forceTurn: 1, landsInHand: "perGame", observe: (v) => {
+      if (v.turn === 1 && v.landDrop) { seen++; expect(v.landsOnBoard).toBe(0); expect(v.sources.length).toBe(0); }
+    } });
+    expect(seen, "the Wilds was played").toBeGreaterThan(500);
+    const g = r.landsInHandGames!;
+    for (let k = 0; k < 2000; k++) for (let T = 0; T < 3; T++) expect(g.seen[T]![k], `T${T + 1} game ${k}`).toBe(g.lands[T]![k]! + g.played[T]![k]! + g.discarded[T]![k]!);
   }, 60_000);
 });
 
