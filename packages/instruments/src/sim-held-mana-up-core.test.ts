@@ -13,12 +13,12 @@ const deck: DeckInputs = {
 };
 
 /** A fabricated run of `n` games and one turn. */
-const run = (o: { fa: number[]; na: number[]; ia: number[]; codes?: number[]; bits?: number[] }): Parameters<typeof identityViolations>[0] => {
+const run = (o: { fa: number[]; na: number[]; ia: number[]; codes?: number[]; bits?: number[]; cut?: number[] }): Parameters<typeof identityViolations>[0] => {
   const n = o.fa.length, zeros = Array<number>(n).fill(0);
   const hist = (xs: number[]): number[] => { const h: number[] = []; for (const x of xs) h[x] = (h[x] ?? 0) + 1; return Array.from(h, (c) => c ?? 0); };
   return {
     heldManaUp: { answer: [o.fa.reduce((s, x) => s + x, 0)], protection: [0], answerCount: [hist(o.na)], protectionCount: [hist(zeros)] },
-    heldManaUpGames: { answer: [o.fa], protection: [zeros], answerCount: [o.na], protectionCount: [zeros], answerInHand: [o.ia], protectionInHand: [zeros] },
+    heldManaUpGames: { answer: [o.fa], protection: [zeros], answerCount: [o.na], protectionCount: [zeros], answerInHand: [o.ia], protectionInHand: [zeros], answerCut: [o.cut ?? zeros], protectionCut: [zeros] },
     doNothingGames: [o.codes ?? zeros], doNothingHeld: [o.bits ?? zeros],
   } as never;
 };
@@ -35,6 +35,8 @@ describe("identityViolations", () => {
   test("series (b): nothing payable at open, or an answer payable at open and not held with mana up", () => {
     expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [0] }), 1, 1).first).toContain("nothing held payable at open");
     expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [5] }), 1, 1).first).toContain("not held with mana up");
+    // the answer was cut by the cleanup discard: not a violation
+    expect(identityViolations(run({ fa: [0], na: [0], ia: [0], codes: [2], bits: [5], cut: [1] }), 1, 1).violations).toBe(0);
     // payable at open on landfall mana only (bit 1 without bit 4): not a violation
     expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [1] }), 1, 1).violations).toBe(0);
   });

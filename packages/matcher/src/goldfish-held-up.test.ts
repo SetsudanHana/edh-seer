@@ -92,8 +92,9 @@ function identity(r: SimulateResult, trials: number, turns: number): string[] {
       if (code === 2) {
         if (b === 0) out.push(`T${T} game ${k}: series (b) with nothing held payable at open`);
         // bits 4 and 8: payable at open on the untapped permanents alone (landfall mana floats and is gone by the end); bits 1 and 2 count it
-        if ((b & 4) !== 0 && fa !== 1) out.push(`T${T} game ${k}: series (b) with an answer payable at open on standing mana, not held with mana up`);
-        if ((b & 8) !== 0 && fp !== 1) out.push(`T${T} game ${k}: series (b) with protection payable at open on standing mana, not held with mana up`);
+        // a held card is lost only to the cleanup discard (the count is after it), which `answerCut` names
+        if ((b & 4) !== 0 && fa !== 1 && g.answerCut[T - 1]![k]! === 0) out.push(`T${T} game ${k}: series (b) with an answer payable at open on standing mana, not held with mana up and not cut`);
+        if ((b & 8) !== 0 && fp !== 1 && g.protectionCut[T - 1]![k]! === 0) out.push(`T${T} game ${k}: series (b) with protection payable at open on standing mana, not held with mana up and not cut`);
       }
       a += fa; p += fp;
       ac[na] = (ac[na] ?? 0) + 1; pc[np] = (pc[np] ?? 0) + 1;
@@ -121,6 +122,15 @@ describe("identity per game on small decks", () => {
     expect(identity(r, 600, 15)).toEqual([]);
     // the deck has something to say
     if (deck !== decks[2]!.deck) expect(r.heldManaUp!.answer.some((n) => n > 0) || r.heldManaUp!.protection.some((n) => n > 0)).toBe(true);
+  });
+  test("a held answer the cleanup cuts is gone: an answer that is the costliest nonland is cut first, series (b) is not a violation, and the cut is counted", () => {
+    const a3 = (i: number): DeckCard => card(`Answer 3 ${i}`, "Instant", 3, "{3}", { tags: REMOVAL }, "Exile target creature.");
+    const white = (i: number): DeckCard => card(`White 2 ${i}`, "Sorcery", 2, "{1}{W}");
+    const deck = [...forests(12), ...many(14, a3), ...many(73, white)];
+    const r = sim(deck, { trials: 600, turns: 14, seed: 5, holdUp: 0, mulligan: false, heldManaUp: "perGame", doNothing: "perGame" });
+    expect(identity(r, 600, 14)).toEqual([]);
+    expect(r.heldManaUpGames!.answerCut.some((row) => row.some((n) => n > 0)), "the cleanup cut an answer").toBe(true);
+    for (let T = 1; T <= 14; T++) for (const n of r.heldManaUpGames!.answerInHand[T - 1]!) expect(n).toBeLessThanOrEqual(7);
   });
   test("the protection series is separate: a protection-only deck has answer 0 everywhere", () => {
     const d = decks[3]!;

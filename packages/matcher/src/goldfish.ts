@@ -1180,8 +1180,8 @@ export interface SimulateResult {
    *  `answer` = games whose hand holds at least one ANSWER (an instant or sorcery in `answers`; a permanent in `answers` is cast as a permanent and is not held) whose whole cost, colours included, is payable from the mana still untapped; `answerCount[turn - 1][k]` = games with exactly k such answers, each priced alone (the shape of `plainCast`).
    *  `protection` and `protectionCount`: the same for protection, its own group (P6). PAYABLE is exact: the turn's own ledger (`turnPayable`) accepts the turn's actual paid steps, in order, with the card as one more step on the board as it stands; the reserve counts for it (`HELD_PAYS_FROM_RESERVE`); floating mana is gone (CR 106.4): ritual mana, an investment's refund and landfall mana pay nothing. Speed-blind and target-ignored. JSON-safe. */
   heldManaUp?: { answer: number[]; protection: number[]; answerCount: number[][]; protectionCount: number[][] };
-  /** PRESENT ONLY WITH `heldManaUp: "perGame"`. `[turn - 1][trial]`: `answer` and `protection` the flags (0/1), `answerCount` and `protectionCount` the counts, `answerInHand` and `protectionInHand` the held cards of that kind in the end-of-turn hand whether payable or not (the identity: held with mana up implies in hand). */
-  heldManaUpGames?: { answer: number[][]; protection: number[][]; answerCount: number[][]; protectionCount: number[][]; answerInHand: number[][]; protectionInHand: number[][] };
+  /** PRESENT ONLY WITH `heldManaUp: "perGame"`. `[turn - 1][trial]`: `answer` and `protection` the flags (0/1), `answerCount` and `protectionCount` the counts, `answerInHand` and `protectionInHand` the held cards of that kind in the end-of-turn hand whether payable or not (the identity: held with mana up implies in hand), `answerCut` and `protectionCut` the held cards of that kind the cleanup discard cut (a held card payable at open and not counted at the end must have been cut). */
+  heldManaUpGames?: { answer: number[][]; protection: number[][]; answerCount: number[][]; protectionCount: number[][]; answerInHand: number[][]; protectionInHand: number[][]; answerCut: number[][]; protectionCut: number[][] };
   /** PRESENT ONLY WITH `doNothing: "perGame"`. Every do-nothing turn of series (c) in which something OTHER than the commander was payable and not held, a policy gap: the trial, the turn and the cards (an activation is `Name (activation)`). */
   doNothingOther?: { trial: number; turn: number; cards: string[] }[];
 }
@@ -1431,7 +1431,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const dnHeld: number[][] = Array.from({ length: turns }, () => [] as number[]);
   // INTERACTION HELD WITH MANA UP (`SimulateResult.heldManaUp`): the games per priced turn, the count histograms, the per-game values with "perGame", and the memo of "is this one cost payable after the turn's steps on this board".
   const hmRows = { answer: Array<number>(turns).fill(0), protection: Array<number>(turns).fill(0), answerCount: Array.from({ length: turns }, () => [] as number[]), protectionCount: Array.from({ length: turns }, () => [] as number[]) };
-  const hmGames = { answer: [] as number[][], protection: [] as number[][], answerCount: [] as number[][], protectionCount: [] as number[][], answerInHand: [] as number[][], protectionInHand: [] as number[][] };
+  const hmGames = { answer: [] as number[][], protection: [] as number[][], answerCount: [] as number[][], protectionCount: [] as number[][], answerInHand: [] as number[][], protectionInHand: [] as number[][], answerCut: [] as number[][], protectionCut: [] as number[][] };
   for (const k of Object.keys(hmGames) as (keyof typeof hmGames)[]) for (let i = 0; i < turns; i++) hmGames[k].push([]);
   const hmMemo = new Map<string, boolean>();
   const fights = opts.combatTo !== undefined && opts.forceName === undefined;
@@ -2323,13 +2323,15 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const boardKey = contentOf(board);
         const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
         const memoAt = new Map<string, boolean>();
-        let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
+        let aIn = 0, pIn = 0, aPay = 0, pPay = 0, aCut = 0, pCut = 0;
         // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; nothing is moved here.
-        const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
+        const pre: DeckSlot[] = [...hand, ...library.slice(0, pending)];
+        const post: DeckSlot[] = pre.slice();
         if (discardSeven) {
           const real = post.filter((c) => c.isExtra !== true);
           while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
         }
+        for (const c of pre) if (c.held !== undefined && c.isExtra !== true && !post.includes(c)) { if (c.held === "answer") aCut++; else pCut++; }
         if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += hand.length + pending - post.length; }
         for (const c of post) {
           if (c.held === undefined || c.isExtra === true) continue;
@@ -2373,6 +2375,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           hmGames.answer[turn - 1]!.push(aPay > 0 ? 1 : 0); hmGames.protection[turn - 1]!.push(pPay > 0 ? 1 : 0);
           hmGames.answerCount[turn - 1]!.push(aPay); hmGames.protectionCount[turn - 1]!.push(pPay);
           hmGames.answerInHand[turn - 1]!.push(aIn); hmGames.protectionInHand[turn - 1]!.push(pIn);
+          hmGames.answerCut[turn - 1]!.push(aCut); hmGames.protectionCut[turn - 1]!.push(pCut);
         }
       }
       if (opts.cardsAvailable !== undefined) {

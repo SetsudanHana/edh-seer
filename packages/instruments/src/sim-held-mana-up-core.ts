@@ -50,8 +50,9 @@ export function identityViolations(r: SimEntryResult["result"], trials: number, 
         const b = bits[T - 1]![k]!;
         if (b === 0) bad(`game ${k} T${T}: series (b) with nothing held payable at open`);
         // bits 4 and 8: payable at open on the untapped permanents alone. Landfall mana floats and is gone by the end of the turn (CR 106.4), so a turn whose only way to pay was landfall mana is rightly not held with mana up; bits 1 and 2 count it.
-        if ((b & 4) !== 0 && fa !== 1) bad(`game ${k} T${T}: series (b), an answer payable at open on standing mana, not held with mana up`);
-        if ((b & 8) !== 0 && fp !== 1) bad(`game ${k} T${T}: series (b), protection payable at open on standing mana, not held with mana up`);
+        // The count is after the cleanup discard (CR 514.1), so a held card the cut took (`answerCut`, `protectionCut`) is rightly gone.
+        if ((b & 4) !== 0 && fa !== 1 && row(g.answerCut)[k] === 0) bad(`game ${k} T${T}: series (b), an answer payable at open on standing mana, not held with mana up and not cut`);
+        if ((b & 8) !== 0 && fp !== 1 && row(g.protectionCut)[k] === 0) bad(`game ${k} T${T}: series (b), protection payable at open on standing mana, not held with mana up and not cut`);
       }
       a += fa; p += fp;
       ac[na] = (ac[na] ?? 0) + 1; pc[np] = (pc[np] ?? 0) + 1;
