@@ -4,7 +4,9 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { exactDoNothing, heldUpCellsOver, heldUpClosedForm } from "./goldfish-plain-dp.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { ritualLine, withLines } from "./mana-test-support.js";
+import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
+import { heldUpCheck, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5 (#1975; spec D1 3.5): interaction held with mana up at the end of your own turn. F1 is a closed form and F2 an exact dynamic programme (spec D1 1.2, 1.3); every `simulate` call of F1 and F2 is ONE call per test, 20,000 trials, T1-T8. */
 
@@ -89,8 +91,9 @@ function identity(r: SimulateResult, trials: number, turns: number): string[] {
       const code = codes[T - 1]![k]!, b = bits[T - 1]![k]!;
       if (code === 2) {
         if (b === 0) out.push(`T${T} game ${k}: series (b) with nothing held payable at open`);
-        if ((b & 1) !== 0 && fa !== 1) out.push(`T${T} game ${k}: series (b) with an answer payable at open, not held with mana up`);
-        if ((b & 2) !== 0 && fp !== 1) out.push(`T${T} game ${k}: series (b) with protection payable at open, not held with mana up`);
+        // bits 4 and 8: payable at open on the untapped permanents alone (landfall mana floats and is gone by the end); bits 1 and 2 count it
+        if ((b & 4) !== 0 && fa !== 1) out.push(`T${T} game ${k}: series (b) with an answer payable at open on standing mana, not held with mana up`);
+        if ((b & 8) !== 0 && fp !== 1) out.push(`T${T} game ${k}: series (b) with protection payable at open on standing mana, not held with mana up`);
       }
       a += fa; p += fp;
       ac[na] = (ac[na] ?? 0) + 1; pc[np] = (pc[np] ?? 0) + 1;
@@ -213,5 +216,46 @@ describe("byte identity: the option only counts", () => {
     const h = answerNames(DECK);
     expect(noOpponentsOptions({ answers: h.answers, protection: h.protection })).toMatchObject({ heldManaUp: "histogram" });
     expect(noOpponentsOptions({ answers: h.answers, protection: h.protection, heldManaUp: "perGame" })).toMatchObject({ heldManaUp: "perGame" });
+  });
+});
+
+// ---- floating mana is gone at the end of the turn (CR 106.4) -----------------------------------------------------------------------------------------------------
+
+describe("floating mana pays no answer at the end of the turn", () => {
+  const real = (name: string): DeckCard => (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === name)!;
+  const answerN = (cost: number) => (i: number): DeckCard => card(`Answer ${cost} ${i}`, "Instant", cost, `{${cost}}`, { tags: REMOVAL }, "Exile target creature.");
+  /** One call with the hook on: it throws if a held card is counted payable with more cost than the untapped permanents make. */
+  const checked = (deck: DeckCard[], o: SimulateOptions = {}): { r: SimulateResult; checked: number; floating: number } => {
+    heldUpCheck.on = true; heldUpCheck.checked = 0; heldUpCheck.floating = 0;
+    try {
+      const r = sim(deck, { trials: 1500, turns: 8, seed: 5, mulligan: false, holdUp: 0, heldManaUp: "perGame", doNothing: "perGame", ...o });
+      return { r, checked: heldUpCheck.checked, floating: heldUpCheck.floating };
+    } finally { heldUpCheck.on = false; }
+  };
+
+  test("landfall mana (Lotus Cobra) pays no {4} answer: no game flags one with fewer than 4 mana of permanents, and the identity holds", () => {
+    const cobra = real("Lotus Cobra");
+    const deck = [...forests(37), ...many(12, (i) => ({ ...structuredClone(cobra), card: { ...cobra.card, name: `Lotus Cobra ${i}` } })), ...many(10, answerN(4)), ...many(40, blank16)];
+    const c = checked(deck);
+    expect(c.floating, "the deck reaches a turn with landfall mana and an answer in hand").toBeGreaterThan(100);
+    expect(c.checked).toBeGreaterThan(100);
+    expect(identity(c.r, 1500, 8)).toEqual([]);
+  });
+
+  test("a ritual's leftover mana pays no {1} answer: one land, a Ritual ({G}: GGG) and a {2} plain spell leave one mana floating, which is gone", () => {
+    const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+    const two = (i: number): DeckCard => card(`Vanilla 2 ${i}`, "Sorcery", 2, "{2}");
+    const deck = [...forests(30), ...many(8, ritual), ...many(14, two), ...many(8, answerN(1)), ...many(39, blank16)];
+    const c = checked(deck);
+    expect(c.floating, "a ritual was cast with an answer in hand").toBeGreaterThan(20);
+    expect(identity(c.r, 1500, 8)).toEqual([]);
+  });
+
+  test("an investment's refund pays no answer (Pyramid of the Pantheon: pay {2}, get {1} back)", () => {
+    const pyr = real("Pyramid of the Pantheon");
+    const deck = [...forests(37), ...many(6, (i) => ({ ...structuredClone(pyr), card: { ...pyr.card, name: `Pyramid ${i}` } })), ...many(10, answerN(3)), ...many(46, blank16)];
+    const c = checked(deck);
+    expect(c.floating, "a refund floated with an answer in hand").toBeGreaterThan(20);
+    expect(identity(c.r, 1500, 8)).toEqual([]);
   });
 });

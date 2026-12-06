@@ -1,7 +1,7 @@
 /** THE HELD-WITH-MANA-UP INSTRUMENT'S PURE HALF (rebuild unit 4.5, #1975; spec D1 3.5). No Mongo, no Node import except in the instrument itself.
  *
  *  The identity, per game-turn, zero tolerance: (1) held with mana up (answer, or protection) implies a card of that kind in the end-of-turn hand; (2) the payable count is at least 1 if and only if the flag is set, and never above the held cards in hand; (3) the histograms are the per-game values;
- *  (4) a do-nothing turn in series (b) (unit 4.4) has a held card payable at open, and a turn that had an ANSWER payable at open is held with mana up for an answer at its end (a turn that did nothing spent nothing, so the same mana is still untapped), protection likewise for its own series.
+ *  (4) a do-nothing turn in series (b) (unit 4.4) has a held card payable at open, and a turn that had an ANSWER payable at open on the untapped permanents is held with mana up for an answer at its end (a turn that did nothing spent nothing, so the same mana is still untapped), protection likewise for its own series.
  *  Beside it: the mean answer and protection shares at T4 and T8 as context. */
 import { simulateCanonical, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
@@ -49,8 +49,9 @@ export function identityViolations(r: SimEntryResult["result"], trials: number, 
       if (codes[T - 1]![k] === 2) {
         const b = bits[T - 1]![k]!;
         if (b === 0) bad(`game ${k} T${T}: series (b) with nothing held payable at open`);
-        if ((b & 1) !== 0 && fa !== 1) bad(`game ${k} T${T}: series (b), an answer payable at open, not held with mana up`);
-        if ((b & 2) !== 0 && fp !== 1) bad(`game ${k} T${T}: series (b), protection payable at open, not held with mana up`);
+        // bits 4 and 8: payable at open on the untapped permanents alone. Landfall mana floats and is gone by the end of the turn (CR 106.4), so a turn whose only way to pay was landfall mana is rightly not held with mana up; bits 1 and 2 count it.
+        if ((b & 4) !== 0 && fa !== 1) bad(`game ${k} T${T}: series (b), an answer payable at open on standing mana, not held with mana up`);
+        if ((b & 8) !== 0 && fp !== 1) bad(`game ${k} T${T}: series (b), protection payable at open on standing mana, not held with mana up`);
       }
       a += fa; p += fp;
       ac[na] = (ac[na] ?? 0) + 1; pc[np] = (pc[np] ?? 0) + 1;

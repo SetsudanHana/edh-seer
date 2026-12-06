@@ -25,7 +25,7 @@ const run = (o: { fa: number[]; na: number[]; ia: number[]; codes?: number[]; bi
 
 describe("identityViolations", () => {
   test("a consistent run has none", () => {
-    expect(identityViolations(run({ fa: [1, 0, 1], na: [2, 0, 1], ia: [3, 1, 1], codes: [2, 1, 0], bits: [1, 0, 0] }), 3, 1).violations).toBe(0);
+    expect(identityViolations(run({ fa: [1, 0, 1], na: [2, 0, 1], ia: [3, 1, 1], codes: [2, 1, 0], bits: [5, 0, 0] }), 3, 1).violations).toBe(0);
   });
   test("a flag with no card in hand, a count without its flag, a count above the hand", () => {
     expect(identityViolations(run({ fa: [1], na: [1], ia: [0] }), 1, 1).first).toContain("no answer in hand");
@@ -34,7 +34,9 @@ describe("identityViolations", () => {
   });
   test("series (b): nothing payable at open, or an answer payable at open and not held with mana up", () => {
     expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [0] }), 1, 1).first).toContain("nothing held payable at open");
-    expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [1] }), 1, 1).first).toContain("not held with mana up");
+    expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [5] }), 1, 1).first).toContain("not held with mana up");
+    // payable at open on landfall mana only (bit 1 without bit 4): not a violation
+    expect(identityViolations(run({ fa: [0], na: [0], ia: [1], codes: [2], bits: [1] }), 1, 1).violations).toBe(0);
   });
   test("a histogram that is not the games' is caught", () => {
     const r = run({ fa: [1, 0], na: [1, 0], ia: [1, 0] });
