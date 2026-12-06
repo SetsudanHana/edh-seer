@@ -806,8 +806,8 @@ function contentOf(board: readonly PaySource[]): string {
 }
 /** TEST HOOK: when `on`, the ledger's board memo is checked against a fresh build on every hit (see `ledgerBoard`). Off in every product call. */
 export const boardMemoCheck = { on: false };
-/** TEST HOOK (`heldManaUp`): when `on`, every held card the end-of-turn count calls payable is checked against the mana of the untapped permanents alone (its total cost may not exceed it) and the game throws if not; `checked` counts the payable cards seen, `floating` the game-turns that held a held card while floating mana (ritual, refund, landfall) existed, so a test can show its deck reached the case. Off in every product call. */
-export const heldUpCheck = { on: false, checked: 0, floating: 0 };
+/** TEST HOOK (`heldManaUp`): when `on`, the hand it counts is checked against the hand the next cleanup makes (it throws on a difference), and every held card the end-of-turn count calls payable is checked against the mana of the untapped permanents alone (its total cost may not exceed it) and the game throws if not; `checked` counts the payable cards seen, `floating` the game-turns that held a held card while floating mana (ritual, refund, landfall) existed, `cleanups` the hands compared with the next cleanup's, `peeked` the end-step cards counted and `discarded` the cards the cleanup cut, so a test can show its deck reached the case. Off in every product call. */
+export const heldUpCheck = { on: false, checked: 0, floating: 0, cleanups: 0, peeked: 0, discarded: 0 };
 
 /** What `untappedSources` says of each entry it returns, when the ledger asks (`castPlainSpells`): the physical source it is the tap of, whether the mana is a trigger's (landfall) and not a tap's, and for a tap bonus the entry it is a bonus of. */
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
@@ -1176,7 +1176,7 @@ export interface SimulateResult {
   doNothingPayable?: number[][];
   /** PRESENT ONLY WITH `doNothing: "perGame"`. `[turn - 1][trial]`: what a HELD card was payable at the turn's open, alone (the same test as series (b)): bit 1 = an answer, bit 2 = protection, bits 4 and 8 the same on the untapped permanents alone (landfall mana floats and is gone by the end of the turn). Splits series (b) by kind for the identity of 3.5. */
   doNothingHeld?: number[][];
-  /** PRESENT ONLY WITH `heldManaUp` (spec D1 3.5). Per priced turn (`[turn - 1]`), at the END of your own turn -- after every cast of the turn, the end-step draw counted in the hand, before cleanup's discard -- over games:
+  /** PRESENT ONLY WITH `heldManaUp` (spec D1 3.5). Per priced turn (`[turn - 1]`), at the END of your own turn -- after every cast of the turn, in the hand the cleanup leaves (CR 514.1: the end-step draw first, then the cut to seven) -- over games:
    *  `answer` = games whose hand holds at least one ANSWER (an instant or sorcery in `answers`; a permanent in `answers` is cast as a permanent and is not held) whose whole cost, colours included, is payable from the mana still untapped; `answerCount[turn - 1][k]` = games with exactly k such answers, each priced alone (the shape of `plainCast`).
    *  `protection` and `protectionCount`: the same for protection, its own group (P6). PAYABLE is exact: the turn's own ledger (`turnPayable`) accepts the turn's actual paid steps, in order, with the card as one more step on the board as it stands; the reserve counts for it (`HELD_PAYS_FROM_RESERVE`); floating mana is gone (CR 106.4): ritual mana, an investment's refund and landfall mana pay nothing. Speed-blind and target-ignored. JSON-safe. */
   heldManaUp?: { answer: number[]; protection: number[]; answerCount: number[][]; protectionCount: number[][] };
@@ -1553,6 +1553,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
     let drawCarry = (t + 0.5) / trials;
+    let hmPredicted: DeckSlot[] | null = null;
     const drawCards = (n: number): void => {
       drawCarry += n;
       const whole = Math.floor(drawCarry + 1e-9);
@@ -1585,6 +1586,13 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         for (const e of engines) if (e.turn < turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
         const real = hand.filter((c) => c.isExtra !== true);
         while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); }
+        // TEST HOOK: the hand `heldManaUp` counted at the end of the last turn is the hand this cleanup has just made.
+        if (hmPredicted) {
+          const now = hand.filter((c) => c.isExtra !== true);
+          if (now.length !== hmPredicted.length || now.some((c, i) => c !== hmPredicted![i])) throw new Error(`goldfish: heldManaUp counted ${hmPredicted.map((c) => c.name).join(", ")} but the cleanup left ${now.map((c) => c.name).join(", ")}`);
+          hmPredicted = null;
+          heldUpCheck.cleanups++;
+        }
       }
       // Rule 1: one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling
       // the draw is the flattering direction by one card and is stated rather than hidden.
@@ -2300,8 +2308,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
       }
       if (hmOn) {
-        // THE END OF YOUR OWN TURN: after every cast of the turn, with the END-STEP DRAW in the hand (CR 513 comes before the cleanup discard of 514.1, which is read at the top of the next turn): peeked, never drawn, so the game is untouched.
-        // Counted as in hand because the spec's moment is the end of your own turn and the draw lands before cleanup; it is an instant-speed question (speed-blind), and a card that arrives in the end step is a card you hold when the turn ends.
+        // THE END OF YOUR OWN TURN: after every cast of the turn, with the END-STEP DRAW in the hand (CR 513) and then the CLEANUP DISCARD (CR 514.1, below): peeked, never drawn or discarded, so the game is untouched.
+        // Counted after the cleanup because what you hold up through the opponents' turns is the hand it leaves, with the untapped permanents still untapped; the speed-blind question is asked of that hand.
         let pending = 0;
         if (discardSeven) {
           let carry = drawCarry;
@@ -2316,7 +2324,14 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
         const memoAt = new Map<string, boolean>();
         let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
-        for (const c of [...hand, ...library.slice(0, pending)]) {
+        // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; nothing is moved here.
+        const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
+        if (discardSeven) {
+          const real = post.filter((c) => c.isExtra !== true);
+          while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
+        }
+        if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += hand.length + pending - post.length; }
+        for (const c of post) {
           if (c.held === undefined || c.isExtra === true) continue;
           if (c.held === "answer") aIn++; else pIn++;
           // A cost that is null is never payable; a cost of nothing is payable whatever the board.

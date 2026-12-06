@@ -172,17 +172,6 @@ describe("the edge cases", () => {
     for (let k = 0; k < 300; k++) expect(g.answer[0]![k]).toBe(g.answerInHand[0]![k]! > 0 ? 1 : 0);
     expect(r.heldManaUp!.answer[0]).toBeGreaterThan(200);
   });
-  test("the end-step draw is in the hand at the end of the turn, before the cleanup discard", () => {
-    const you = { control: "you", token: null };
-    const engine = card("End Engine 0", "Enchantment", 0, "{0}", { tags: { abilities: [{ kind: "triggered", trigger: { verbs: ["end-step"], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never });
-    const free = (i: number): DeckCard => card(`Answer 0 ${i}`, "Instant", 0, "{0}", { tags: REMOVAL });
-    // the engine is cast (cost 0) the turn it is drawn; with the draw peeked, the answers in the hand at its end are those of seven + T + 1 cards
-    const deck = [engine, ...forests(30), ...many(20, free), ...many(48, blank16)];
-    const withEngine = countOf(deck, { trials: 600 });
-    const base = countOf(deck.filter((c) => c !== engine), { trials: 600 });
-    const mean = (r: SimulateResult): number => r.heldManaUpGames!.answerInHand[5]!.reduce((s, n) => s + n, 0) / 600;
-    expect(mean(withEngine)).toBeGreaterThan(mean(base));
-  });
 });
 
 // ---- byte identity ------------------------------------------------------------------------------------------------------------------------------------------------
@@ -216,6 +205,30 @@ describe("byte identity: the option only counts", () => {
     const h = answerNames(DECK);
     expect(noOpponentsOptions({ answers: h.answers, protection: h.protection })).toMatchObject({ heldManaUp: "histogram" });
     expect(noOpponentsOptions({ answers: h.answers, protection: h.protection, heldManaUp: "perGame" })).toMatchObject({ heldManaUp: "perGame" });
+  });
+});
+
+// ---- the hand the turn ends with: the end-step draw, then the cleanup discard ------------------------------------------------------------------------------------
+
+describe("the hand counted is the hand the next cleanup makes (CR 513, 514.1)", () => {
+  const you = { control: "you", token: null };
+  const endEngine = (i: number): DeckCard => card(`End Engine ${i}`, "Enchantment", 0, "{0}", { tags: { abilities: [{ kind: "triggered", trigger: { verbs: ["end-step"], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never });
+  /** Few lands and many cards that are never cast, so the hand outgrows seven; end-step engines, so cards arrive in the end step. The hook compares, in the game itself, the counted hand with the one the next cleanup leaves, and throws on any difference. */
+  const DECK = [...forests(16), ...many(3, endEngine), ...many(10, answer), ...many(71, blank16)];
+  const run = (): { cleanups: number; peeked: number; discarded: number } => {
+    heldUpCheck.on = true; heldUpCheck.cleanups = 0; heldUpCheck.peeked = 0; heldUpCheck.discarded = 0;
+    try { sim(DECK, { trials: 400, turns: 12, seed: 8, mulligan: false, holdUp: 0, heldManaUp: "perGame" }); return { cleanups: heldUpCheck.cleanups, peeked: heldUpCheck.peeked, discarded: heldUpCheck.discarded }; } finally { heldUpCheck.on = false; }
+  };
+  test("the counted hand is, card for card, the real hand after the next cleanup, in games that draw in the end step and discard", () => {
+    const r = run();
+    expect(r.cleanups).toBeGreaterThan(1000);
+    expect(r.peeked, "end-step cards were counted").toBeGreaterThan(300);
+    expect(r.discarded, "the cut to seven removed cards the count must not see").toBeGreaterThan(300);
+  });
+  test("the count reads the hand after the cut to seven: never more than seven held cards in a hand of answers and vanillas", () => {
+    const deck = [...forests(8), ...many(40, answer), ...many(51, vanilla)];
+    const r = sim(deck, { trials: 300, turns: 10, seed: 2, mulligan: false, holdUp: 0, heldManaUp: "perGame" });
+    for (let T = 1; T <= 10; T++) for (const n of r.heldManaUpGames!.answerInHand[T - 1]!) expect(n).toBeLessThanOrEqual(7);
   });
 });
 

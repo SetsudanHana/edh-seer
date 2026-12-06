@@ -64,7 +64,7 @@ export interface DoNothingExact { nothingPayable: number[]; onlyHeldPayable: num
  *  STATE per turn, after the draw: (lands seen `lc`, answers seen `ac`, lands played `lp`, lands in hand `lh`, Vanillas in hand `vh`, answers in hand `ah`). `lc` and `ac` fix what the library still holds (vanillas seen = cards seen - lc - ac); the hand's own counts are apart,
  *  because a card can leave the hand without being seen again (cast, played, discarded, bottomed). One land is played a turn if one is in hand; a Vanilla is payable if `lp - holdUp >= 3` and one is in hand, and then floor((lp - holdUp) / 3) of them are cast, as many as the hand has.
  *  An Answer 2 is HELD and payable from ALL the lands in play (`HELD_PAYS_FROM_RESERVE`, the reserve is held for it): lp >= 2. A turn with no Vanilla payable casts nothing; it is series (a) if no answer is payable either, else (b).
- *  HELD WITH MANA UP (unit 4.5, F2), read at the end of the turn before cleanup: an answer in hand (it is never cast) and lp - 3 * (Vanillas cast) >= 2, the reserve counting for the answer.
+ *  HELD WITH MANA UP (unit 4.5, F2), read at the end of the turn after the cleanup discard: an answer in hand (it is never cast) and lp - 3 * (Vanillas cast) >= 2, the reserve counting for the answer.
  *
  *  DISCARD TO SEVEN (the preset has it on) is modelled, not proved away: it CAN change the game inside T8. A hand over seven at cleanup (a missed land drop with every other card kept) loses cards in `bottomingIndex`'s order -- a land if five or more lands are in hand, else the costliest nonland: a Vanilla (MV 3) before an Answer (MV 2).
  *  A land discard shortens the later land drops, a Vanilla discard the later casts.
@@ -104,11 +104,11 @@ export function exactDoNothing(o: { holdUp: number; turns: number; answers: bool
       const spend = lp - o.holdUp;
       let cast = 0;
       if (vh > 0 && spend >= 3) { cast = Math.min(Math.floor(spend / 3), vh); vh -= cast; }
-      // END OF THE TURN, before cleanup (unit 4.5, F2): an answer in hand (never cast) and the lands the Vanillas did not tap, 3 apiece, the reserve counting for the answer.
-      if (ah > 0 && lp - 3 * cast >= 2) pu += p;
       if (cast === 0) { if (ah > 0 && lp >= 2) pb += p; else pa += p; }
       // cleanup: cut to seven in `bottomingIndex`'s order
       while (lh + vh + ah > HAND) { if (lh >= 5) lh--; else if (vh > 0) vh--; else if (ah > 0) ah--; else lh--; }
+      // END OF THE TURN, after cleanup (unit 4.5, F2; CR 514.1): an answer in the hand the cut leaves (never cast) and the lands the Vanillas did not tap, 3 apiece, the reserve counting for the answer.
+      if (ah > 0 && lp - 3 * cast >= 2) pu += p;
       put(next, [lc, ac, lp, lh, vh, ah], p);
     };
     for (const [key, p] of dist) {
@@ -146,7 +146,8 @@ export function doNothingCellsOver(sim: { nothingPayable: readonly number[]; onl
  *  WHY THE SIM'S GAME IS THIS EVENT. (1) Lands in play after T turns = min(T, lands seen): one land is played a turn whenever one is in hand, so by induction played_T = played_(T-1) + [seen_T > played_(T-1)], which is min(T, seen_T) as seen grows by at most one a turn. So lands in play >= 2 at T >= 2 iff 2 lands were seen, and at T = 1 there is one land at most (H(1) = 0).
  *  (2) Nothing is cast but lands: a Blank 16 is never payable and an Answer 2 is held. So an Answer 2 seen is an Answer 2 in hand, and the board holds only Forests, all untapped: an answer is payable iff lands in play >= 2, the reserve counting for it.
  *  (3) DISCARD TO SEVEN cannot touch the event. Lands in hand after the land drop = max(0, seen_t - t), and the hand then holds 7 + t - min(t, seen_t) cards, which exceeds seven only when seen_t < t, when no land is in hand: so no LAND is ever discarded (nor is one played away that was needed). What is discarded is the costliest nonland, a Blank 16 before an Answer 2, and an
- *  Answer 2 only when the hand holds no Blank at all, i.e. when at least 8 nonlands in hand are all answers; then at least 7 answers remain, so "an answer in hand" is untouched. */
+ *  Answer 2 only when the hand holds no Blank at all, i.e. when at least 8 nonlands in hand are all answers; then at least 7 answers remain, so "an answer in hand" is untouched. The count is read AFTER the cleanup discard (CR 514.1), and by that argument the discard leaves it as it was,
+ *  so H(T) is the same read before or after it (the DP, which models the discard, reads it after). */
 export function heldUpClosedForm(turns: number): number[] {
   const A = 10, B = DECK - FOREST - A;
   const choose = (n: number, k: number): number => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
