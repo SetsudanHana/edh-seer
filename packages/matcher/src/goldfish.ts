@@ -2012,12 +2012,13 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // A LAND MAY BE PLAYED ANY TIME IN YOUR MAIN PHASE (CR 305.1, 505.6b), so under `castPlainSpells` a turn whose land drop was unused (nothing to play when it opened) plays a land that reaches the hand later in the turn -- a land-to-hand spell's, a draw's --
       // as soon as the cards that can put one there have been cast, with the same chooser as the opening drop. It follows the opening drop and the count point of `landsInHand` / `doNothing` (the hand as the turn opened, after the opening drop): a land dropped here is on the board
       // before the next turn's count and is not in this turn's. The frozen path has one drop, at the top.
-      const lateDrop = (): void => {
-        if (!castPlain || landDropped || !hand.some((c) => c.isLand)) return;
+      const lateDrop = (): boolean => {
+        if (!castPlain || landDropped || !hand.some((c) => c.isLand)) return false;
         const before = production();
-        if (!dropLand()) return;
+        if (!dropLand()) return false;
         landDropped = true;
         pool += production() - before;
+        return true;
       };
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
@@ -2027,7 +2028,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (!a || hand[i].held !== undefined || !canAfford(hand[i].manaValue, hand[i].cost)) continue;
           if (best < 0 || hand[i].manaValue < hand[best].manaValue) best = i;
         }
-        if (best < 0) break;
+        // NOTHING MORE IS AFFORDABLE: a land that reached the hand this turn may be played now (once: `lateDrop` has its own guard), and it may make an accelerant payable that the loop has already passed over.
+        if (best < 0) { if (lateDrop()) continue; break; }
         const cast = hand.splice(best, 1)[0];
         plays++;
         pool -= cast.manaValue;
@@ -2079,6 +2081,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
           // A FETCHED LAND'S IDENTITY IS UNKNOWN, but its COLOUR is not: the spell names what it may
           // find, and `fetchMaskOf` reads that against the lands this deck actually holds.
+          // (ALL OF THE ABOVE IS FOR A FETCH THAT NAMES NO CARD. A split fetch under plain casting chooses real cards, below, and its battlefield land is the chosen card with its own colours and type line.)
           // A SPLIT FETCH UNDER PLAIN CASTING (Cultivate, Kodama's Reach: one land onto the battlefield, the others into the hand; owner rulings 2026-12-06): every land it finds is a real card taken out of the library, from ONE pool -- the lands the text allows
           // (basic ones when it says "basic") -- and the player CHOOSES them: the hand land first, by need, with `pickLand` against the hand's unmet colour pips and the board's colours (the chooser of the land drop); then the battlefield land the same way, against the board
           // and the hand land, so two different basics when that serves the hand. Ties are broken uniformly at random (the pool is rotated by a random offset). A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
@@ -2097,8 +2100,14 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             split = { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
           }
           if (split === null || split.bf !== undefined) {
-            lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
-            perms.push(FETCHED_LAND);
+            // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD (`split.bf`): its own colours, type line and basic-ness, as the land drop reads them, and the fetch's tapped entry. The placeholder below is for a fetch that names no card (every other fetch, and the frozen path).
+            if (split?.bf) {
+              const f = split.bf;
+              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: f.typeLine, basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
+            } else {
+              lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
+            }
+            perms.push(split?.bf?.perm ?? FETCHED_LAND);
             if (split === null) takeRandomLand(library, turn > turns ? spill : random);
           }
           if (split !== null) {
@@ -2115,7 +2124,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           }
           if ((split === null || split.bf !== undefined) && (a.fetchTapped !== true || opts.landsUntapped === true)) pool += 1;
         }
-      } lateDrop(); };
+      } };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
       const openSnap = (dnOn || liOn) && turn <= turns ? payableAtOpen() : undefined;
       // Only `doNothing` reads the series from it: `landsInHand` alone changes nothing else (`heldManaUp`'s `standingKept` reads it too, and needs `doNothing`).

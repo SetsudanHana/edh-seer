@@ -155,7 +155,7 @@ describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owne
 });
 
 /** CULTIVATE, with the oracle text the corpus holds (read from Mongo 2026-12-06): "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}, and the tags as the corpus stores it (one search of two, one `enters`). */
-const cultivate = (cost = "{2}{G}", mv = 3): DeckCard => {
+const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate"): DeckCard => {
   const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
   const land = { control: "you", token: null, type: "land", basic: true };
   const abilities = [
@@ -163,7 +163,7 @@ const cultivate = (cost = "{2}{G}", mv = 3): DeckCard => {
     { kind: "on-cast", effect: { kind: "" }, amount: "1", emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: 1, ceiling: 1 } },
     { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
   ];
-  return { card: { name: "Cultivate", typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
+  return { card: { name, typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
 };
 const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
 
@@ -225,6 +225,42 @@ describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spe
       expect(x.found, `game ${i}`).toBeLessThanOrEqual(1);
       expect(x.found === 1 && x.handForest, `game ${i}: found the only basic AND holds it`).toBe(false);
     }
+  }, 60_000);
+  test("the battlefield half of a split fetch is the real card, not the deck-wide colour union: one Island in the deck goes to the hand, the battlefield land is a Forest, and {U}{U} is not payable the next turn on one blue source", () => {
+    const island = { ...card("Island 0", "Basic Land — Island", 0), card: { name: "Island 0", typeLine: "Basic Land — Island", oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: ["U"] } as never } as DeckCard;
+    const uu = (i: number): DeckCard => card(`UU 2 ${i}`, "Sorcery", 2, "{U}{U}");
+    const deck = [cultivate("{0}", 0), ...forests(30), island, ...many(8, uu), ...many(10, big16)];
+    const U = colourMaskOf(island);
+    const at1: { handIsland: boolean }[] = [], at2: { uSources: number; uuInHand: number }[] = [];
+    const r = sim(deck, { trials: 1500, turns: 2, seed: 8, mulligan: false, forceName: "Cultivate", forceTurn: 1, landsInHand: "perGame", observe: (v) => {
+      if (v.turn === 1) at1.push({ handIsland: v.hand.some((c) => c.name === "Island 0") });
+      else at2.push({ uSources: v.sources.filter((x) => (x.colors & U) !== 0).length, uuInHand: v.hand.filter((c) => c.name.startsWith("UU 2")).length });
+    } });
+    let scenario = 0, withUU = 0;
+    for (let k = 0; k < at2.length; k++) {
+      // the deck has ONE blue land: no board can have two blue sources
+      expect(at2[k]!.uSources, `game ${k}`).toBeLessThanOrEqual(1);
+      if (at1[k]!.handIsland) scenario++;
+      if (at2[k]!.uuInHand > 0) { withUU++; expect(r.landsInHandGames!.castable[1]![k], `game ${k}: {U}{U} on one blue source`).toBe(0); }
+    }
+    expect(scenario, "the Island went to the hand in some games").toBeGreaterThan(50);
+    expect(withUU, "a {U}{U} spell was in hand on T2").toBeGreaterThan(50);
+  }, 60_000);
+  test("an accelerant that the late land makes affordable is cast the same turn: no opening land, a free Cultivate, then a {1} Reach (the fetched land is played, then Reach is cast)", () => {
+    const reach = cultivate("{1}", 1, "Reach One");
+    const deck = [cultivate("{0}", 0), reach, ...forests(4), ...many(22, big16)];
+    const views: { first: boolean; landsOnBoard: number; reachInHand: boolean; handLands: number }[] = [];
+    sim(deck, { trials: 1500, turns: 1, seed: 6, mulligan: false, forceName: "Cultivate", forceTurn: 1, observe: (v) => {
+      views.push({ first: v.landDrop, landsOnBoard: v.landsOnBoard, reachInHand: v.hand.some((c) => c.name === "Reach One"), handLands: v.hand.filter((c) => c.isLand).length });
+    } });
+    const noLand = views.filter((x) => !x.first);
+    expect(noLand.length).toBeGreaterThan(20);
+    // Cultivate: battlefield land + the late drop = 2; then Reach is payable from the late land and is cast: a second battlefield land = 3, its own hand land waiting
+    for (const x of noLand) expect(x.reachInHand, "Reach is never left uncast with a land to pay it").toBe(false);
+    const cast = noLand.filter((x) => x.landsOnBoard === 3);
+    expect(cast.length, "Reach was in the opening hand in some games").toBeGreaterThan(3);
+    for (const x of cast) expect(x.handLands).toBe(1);
+    for (const x of noLand) expect(x.landsOnBoard === 2 || x.landsOnBoard === 3).toBe(true);
   }, 60_000);
   test("the hand land is chosen by need: 30 Forests, 5 Islands and blue spells in hand, the hand land is an Island whenever the board has no blue", () => {
     const island = (i: number): DeckCard => card(`Island ${i}`, "Basic Land — Island", 0);
