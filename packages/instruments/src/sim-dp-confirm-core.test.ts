@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { exactPlain } from "@edh-seer/matcher/goldfish-plain-dp";
 import { CONFIRM_TRIALS, confirmArm, FIRST_TRIALS, S1, S2, summarise, synV, type RunFn } from "./sim-dp-confirm-core.js";
 
@@ -35,4 +35,38 @@ test("a cell over on S1 only is confirmed away by S2; a cell over on both fails"
   expect(s.ok).toBe(false);
   expect(s.lines.join("\n")).toContain("FAIL T8");
   expect(summarise([]).ok).toBe(false);
+});
+
+// ---- do-nothing curves (unit 4.4) -----------------------------------------------------------------------------------------------------------------------------
+
+import { exactDoNothing } from "@edh-seer/matcher/goldfish-plain-dp";
+import { confirmDn, DN_CURVES, synVA, type DnRunFn } from "./sim-dp-confirm-core.js";
+
+describe("the do-nothing curves", () => {
+  test("SYN-V with the mulligan off and on, SYN-VA with it off, each greedy and hold-up-2; SYN-VA has its ten answers", () => {
+    expect(DN_CURVES.map((c) => c.name)).toEqual([
+      "SYN-V mulligan off hold-up 0", "SYN-V mulligan off hold-up 2", "SYN-V mulligan on hold-up 0", "SYN-V mulligan on hold-up 2",
+      "SYN-VA mulligan off hold-up 0", "SYN-VA mulligan off hold-up 2",
+    ]);
+    const d = synVA();
+    expect(d).toHaveLength(99);
+    expect(d.filter((c) => c.card.name.startsWith("Answer 2"))).toHaveLength(10);
+  });
+  const curve = DN_CURVES[5]!;
+  const exact = exactDoNothing({ holdUp: curve.holdUp, turns: 8, answers: true, mulligan: false });
+  const exactRun: DnRunFn = (trials) => ({ nothingPayable: exact.nothingPayable.map((p) => Math.round(trials * p)), onlyHeldPayable: exact.onlyHeldPayable.map((p) => Math.round(trials * p)) });
+  test("a run on the line needs no confirm run; an off cell in series (b) on both seeds fails and is named", () => {
+    const seeds: number[] = [];
+    const a = confirmDn(curve, (t, s) => { seeds.push(s); return exactRun(t, s); }, exact);
+    expect(seeds).toEqual([S1]);
+    expect(a.ranConfirm).toBe(false);
+    const off: DnRunFn = (t, s) => { const r = exactRun(t, s); return { nothingPayable: r.nothingPayable, onlyHeldPayable: r.onlyHeldPayable.map((n, i) => (i === 6 ? n + Math.round(t * 0.03) : n)) }; };
+    const b = confirmDn(curve, off, exact);
+    expect(b.ranConfirm).toBe(true);
+    expect(b.failing).toHaveLength(1);
+    const s = summarise([a, b]);
+    expect(s.ok).toBe(false);
+    expect(s.lines.join("\n")).toContain("FAIL T7 b");
+    expect(s.lines[0]).toContain("SYN-VA mulligan off hold-up 2");
+  });
 });

@@ -1053,6 +1053,9 @@ export interface SimulateOptions {
   /** CARDS AVAILABLE PER TURN (rebuild unit 4.3, #1968; spec D1 3.1). COUNTING ONLY: no random number is drawn and nothing in the game changes, so with the option absent the result has neither field and every other output is byte for byte what it was.
    *  `"histogram"` fills `SimulateResult.cardsAvailable`; `"perGame"` fills it and `cardsAvailableGames` too. */
   cardsAvailable?: "histogram" | "perGame";
+  /** DO-NOTHING TURNS (rebuild unit 4.4, #1971; spec D1 3.4). COUNTING ONLY, like `cardsAvailable`: no random number is drawn and nothing in the game changes, so with the option absent the result has none of its fields and every other output is byte for byte what it was.
+   *  Needs `castPlainSpells` (it asks the turn's ledger what is payable). `"histogram"` fills `SimulateResult.doNothing`; `"perGame"` fills it and the per-game fields too. */
+  doNothing?: "histogram" | "perGame";
   /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
   stripDraws?: boolean;
 }
@@ -1158,7 +1161,28 @@ export interface SimulateResult {
   cardsAvailableGames?: number[][];
   /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. Per trial: 1 when the game took the second mulligan and bottomed a card (its hand went to six), else 0 -- the `b` of falsifier F1, 7 + T - b. */
   cardsAvailableBottomed?: number[];
+  /** PRESENT ONLY WITH `doNothing` (spec D1 3.4). Per priced turn (`[turn - 1]`), the GAMES in which the profile did nothing that turn -- cast no spell (accelerant, ritual, fixer, draw or tutor, plain, investment) and activated nothing the sim reads; tapping for mana is not an activation and the land drop is not a play -- in exactly one of three disjoint series.
+   *  `nothingPayable` (a): after the land drop and before anything was cast, no card in hand (lands excluded), no commander and no activation was payable. `onlyHeldPayable` (b): something was payable and every payable thing was a held answer or protection. `residual` (c): the rest -- the commander payable and not cast (until unit 4.5e), or a policy gap, which `doNothingOther` names.
+   *  `residualCommander` is the part of `residual` where the commander is the ONLY payable thing that is not held. PAYABLE is the whole cost, colours included, from the turn's untapped sources through the ledger, each thing read alone; a NON-held thing only from the mana the profile may spend (hold-up-2, owner 2026-11-29); a held thing per `HELD_PAYS_FROM_RESERVE`. JSON-safe. */
+  doNothing?: { nothingPayable: number[]; onlyHeldPayable: number[]; residual: number[]; residualCommander: number[] };
+  /** PRESENT ONLY WITH `doNothing: "perGame"`. `[turn - 1][trial]`: 0 = played (not a do-nothing turn), 1 = series (a), 2 = (b), 3 = (c). */
+  doNothingGames?: number[][];
+  /** PRESENT ONLY WITH `doNothing: "perGame"`. `[turn - 1][trial]`: 1 when anything at all was payable by the definition above (a card, the commander, an activation; a held card counts), else 0: the figure of 3.7's "P(any payable)" and of F3. */
+  doNothingPayable?: number[][];
+  /** PRESENT ONLY WITH `doNothing: "perGame"`. Every do-nothing turn of series (c) in which something OTHER than the commander was payable and not held, a policy gap: the trial, the turn and the cards (an activation is `Name (activation)`). */
+  doNothingOther?: { trial: number; turn: number; cards: string[] }[];
 }
+
+/** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
+ *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
+export const HELD_PAYS_FROM_RESERVE = true;
+/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor, engine and investment steps, and the commander, are paid from board mana alone.
+ *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation or investment the sim reads, or the commander, which the sim
+ *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" ("A + B -> card" for a chain; the commander is counted in `residualCommander`).
+ *  THE SEARCH MATCHES THE PLAIN STEP'S: every set of the net-gain rituals in hand (smallest first) and, through `orderedPayable`, every order of a set -- each ritual paid from the board and the mana the ones before it made, the target last against the board and all it made, the hold-up left as for any non-held card --
+ *  which is how `burstFits` asks it of the commander and how the plain step prices several rituals. Rituals in hand are few, and the plain step's own subset enumeration has no other bound.
+ *  A ritual that was CAST is a play and was payable alone, so `doNothingPayable` counts it payable on that turn. Set the flag to `false` to count every ritual in hand as payable alone (it then lands in the residual). */
+export const RITUAL_NOT_PAYABLE_ALONE = true;
 
 export type SeenKind = "land" | "cheap" | "dear";
 /** Which `seenShare` a card reads. */
@@ -1232,6 +1256,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   // THE ANSWER KINDS ARE THE CALLER'S, because the module that reads them (`sim/held-answers.ts`: the build roles and the interaction kinds) imports `build.ts`, whose report sorts use `localeCompare`, and the
   // entry's import graph is held free of that (`sim/transcendental.test.ts`, unit 4.1). Asking for plain-spell casting without them would cast every answer silently, so it is refused.
   if (castPlain && (opts.answers === undefined || opts.protection === undefined)) throw new Error("simulate: castPlainSpells needs `answers` and `protection`, the names of the cards with an answer kind and of the protection spells (sim/held-answers.ts)");
+  const dnOn = opts.doNothing !== undefined;
+  if (dnOn && !castPlain) throw new Error("simulate: doNothing needs castPlainSpells (it asks the turn's ledger what is payable)");
   const heldAnswers: ReadonlySet<string> = opts.answers ?? new Set<string>();
   const heldProtection: ReadonlySet<string> = opts.protection ?? new Set<string>();
   const slots: DeckSlot[] = deck.map((dc) => {
@@ -1381,6 +1407,12 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
   const availRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const availGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const availBottomed: number[] = [];
+  // DO-NOTHING TURNS (`SimulateResult.doNothing`): the games per series and priced turn, the per-game codes with "perGame", and the memo of "is this one cost payable alone on this board" (a pure function of the board's content, kept across games).
+  const dnRows = { a: Array<number>(turns).fill(0), b: Array<number>(turns).fill(0), c: Array<number>(turns).fill(0), cmd: Array<number>(turns).fill(0) };
+  const dnGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const dnPay: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const dnOther: { trial: number; turn: number; cards: string[] }[] = [];
+  const dnMemo = new Map<string, boolean>();
   const fights = opts.combatTo !== undefined && opts.forceName === undefined;
   const playTo = fights ? Math.max(turns, opts.combatTo!) : turns;
   const killTurns: { one: number[]; table: number[] } = { one: [], table: [] };
@@ -1512,7 +1544,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     const proxied = new Set<DeckSlot>();
     // the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
     // output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`
-    type Mana = { turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+    type Mana = { name?: string; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
     const rocks: Mana[] = [];
     const dorks: Mana[] = [];
     // A PER-SOURCE BONUS, kept beside the sources rather than among them: it makes OTHER permanents
@@ -1688,6 +1720,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // not a defect: the order is uniformly random across trials, so it averages rather than biases,
       // and preferring the rock would be a THIRD policy arm, not a fix.
       let pool = production();
+      // THE PLAYS OF THIS TURN (`doNothing`): every spell cast and every activation the sim reads, counted where it is made.
+      let plays = 0;
       // What the draw step spent this turn, which a commander's own burst below does not give up.
       let drawSpent = 0;
       // THE TURN'S LEDGER (`castPlainSpells`; owner ruling 2026-12-05). Under the options every payment of the turn -- accelerants, fixers, draw and tutor casts, investments, engine activations, plain spells -- is one
@@ -1735,6 +1769,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
         if (!castPlain) return mv <= pool - holdUp;
         const c = costOf(mv, cost);
+        // A COST OF NOTHING SPENDS NO MANA, so the hold-up cannot stop it (owner 2026-12-05; the plain step's `freeFirst` casts it the same way). Under the options only: `castPlain` returned above for the frozen path.
+        if (c.total <= 0 && c.pips.length === 0) return true;
         const board = ledgerBoard();
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
         const key = `${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
@@ -1748,6 +1784,125 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         ledgerSteps.push({ board: ledgerBoard(), pips: payPips(c.total, c.pips) });
       };
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
+      // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
+      // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
+      const payableAtOpen = (): { any: boolean; held: boolean; other: string[]; commander: boolean; ritual: boolean } => {
+        const board = ledgerBoard();
+        const key0 = contentOf(board);
+        /** The board as it stands with `perm` on it, as the plain step's `boardAfter` builds it: the hold-up of a PLAIN spell is asked of the board AFTER the spell enters, so a permanent a board gate counts can turn a gated source on and pay the reserve. The real `perms` and board memo are left as they were. */
+        const boardWith = (perm: Perm): PaySource[] => {
+          if (!boardGates.some((g) => permCounts(g, perm))) return board;
+          const n = perms.length;
+          perms.push(perm);
+          boardSig = "";
+          const out = ledgerBoard().slice();
+          perms.length = n;
+          boardSig = "";
+          return out;
+        };
+        const alone = (c: Cost | null | undefined, reserve: number, enters?: Perm | null): boolean => {
+          if (!c) return false;
+          // A COST OF NOTHING spends nothing, so the reserve is not touched: payable whatever the board (the plain step casts it the same way, `freeFirst`; the ledger would ask the board for the hold-up even so).
+          if (c.total <= 0 && c.pips.length === 0) return true;
+          const holdBoard = enters ? boardWith(enters) : board;
+          const key = `${key0}|${reserve}|${c.total}|${c.pips.join(",")}${holdBoard === board ? "" : `|h${contentOf(holdBoard)}`}`;
+          let ok = dnMemo.get(key);
+          if (ok === undefined) {
+            if (dnMemo.size > 20_000) dnMemo.clear();
+            ok = turnPayable([{ board, pips: payPips(c.total, c.pips) }], { board: holdBoard, mana: reserve });
+            dnMemo.set(key, ok);
+          }
+          return ok;
+        };
+        const heldReserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
+        let held = false, ritualPayable = false;
+        const other: string[] = [];
+        for (const c of hand) {
+          if (c.isLand || c.isExtra === true) continue;
+          if (RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
+          if (c.held !== undefined) { if (alone(c.cost, heldReserve)) held = true; }
+          // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
+          else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !c.fixer ? c.perm : undefined)) other.push(c.name);
+        }
+        for (const e of engines) {
+          const act = e.slot.draw!.activated;
+          if (act !== undefined && (!act.delayed || e.turn < turn) && alone(costOf(act.mana, act.cost), holdUp)) other.push(`${e.slot.name} (activation)`);
+        }
+        for (const r of [...rocks, ...dorks]) {
+          const inv = r.out?.estimated?.invest;
+          if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > turn) continue;
+          if (inv.taps && r.turn >= turn && dorks.includes(r)) continue;
+          if (inv.mana <= 0 || alone(costOf(inv.mana, r.out!.estimated!.investCost), holdUp)) other.push("an investment (activation)");
+        }
+        let commander = false;
+        const cmds = extras.filter((e) => !(e.accelerant && !hand.includes(e)));
+        for (const e of cmds) if (alone(e.cost, holdUp)) commander = true;
+        // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
+        // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
+        if (RITUAL_NOT_PAYABLE_ALONE) {
+          const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
+            && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
+          const addsOf = (r: DeckSlot): number[] => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
+          const subsets: number[][] = [[]];
+          for (let i = 0; i < rits.length; i++) for (const sub of subsets.slice()) subsets.push([...sub, i]);
+          subsets.sort((x, y) => x.length - y.length);
+          const reached = new Map<string, DeckSlot[] | null>();
+          /** The rituals (in the order found) whose mana pays `target`, or null. */
+          const reaches = (target: Cost | null | undefined): DeckSlot[] | null => {
+            if (!target || rits.length === 0) return null;
+            const key = `${key0}|RR|${holdUp}|${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
+            const known = reached.get(key);
+            if (known !== undefined) return known;
+            const born = (i: number): PaySource[] => addsOf(rits[i]!).map((colors, k) => ({ key: `dn${i}.${k}`, mana: 1, colors }));
+            const tp = payPips(target.total, target.pips);
+            let out: DeckSlot[] | null = null;
+            for (const R of subsets) {
+              if (R.length === 0) continue;
+              const items = R.map((i) => ({ i, ritual: true, helps: false }));
+              const pays = (order: readonly { i: number }[]): boolean => {
+                const steps: PayStep[] = [];
+                let b: PaySource[] = board;
+                for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
+                return turnPayable([...steps, { board: b, pips: tp }], { board, mana: holdUp });
+              };
+              const relaxed = (set: readonly { i: number }[]): boolean => {
+                const b = [...board, ...set.flatMap((x) => born(x.i))];
+                return turnPayable([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board, mana: holdUp });
+              };
+              const found = orderedPayable(items, pays, relaxed);
+              if (found) { out = found.map((x) => rits[x.i]!); break; }
+            }
+            reached.set(key, out);
+            return out;
+          };
+          const label = (rs: DeckSlot[]): string => rs.map((r) => r.name).join(" + ");
+          if (rits.length > 0) {
+            for (const c of hand) {
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined) continue;
+              if (!(c.accelerant || c.draw || c.tutor || c.fixer) || alone(c.cost, holdUp)) continue;
+              const r = reaches(c.cost);
+              if (r) other.push(`${label(r)} -> ${c.name}`);
+            }
+            for (const e of engines) {
+              const act = e.slot.draw!.activated;
+              if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.mana, act.cost), holdUp)) continue;
+              const r = reaches(costOf(act.mana, act.cost));
+              if (r) other.push(`${label(r)} -> ${e.slot.name} (activation)`);
+            }
+            for (const x of [...rocks, ...dorks]) {
+              const inv = x.out?.estimated?.invest;
+              if (!inv || x.paid === undefined || x.paid >= inv.activations || x.turn > turn || inv.mana <= 0) continue;
+              if (inv.taps && x.turn >= turn && dorks.includes(x)) continue;
+              const c = costOf(inv.mana, x.out!.estimated!.investCost);
+              if (alone(c, holdUp)) continue;
+              const r = reaches(c);
+              if (r) other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`);
+            }
+            if (!commander) for (const e of cmds) if (reaches(e.cost)) commander = true;
+          }
+        }
+        return { any: held || other.length > 0 || commander, held, other, commander, ritual: ritualPayable };
+      };
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
         for (let i = 0; i < hand.length; i++) {
@@ -1757,6 +1912,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         }
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0];
+        plays++;
         pool -= cast.manaValue;
         paid(cast);
         // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card.
@@ -1792,8 +1948,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") { rocks.push({ turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
-        else if (a.kind === "dork") dorks.push({ turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
+        else if (a.kind === "rock") { rocks.push({ name: cast.name, turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
+        else if (a.kind === "dork") dorks.push({ name: cast.name, turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
         else {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
           // played — and it follows its own tapped state, which the spell's text states.
@@ -1819,6 +1975,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           if (a.fetchTapped !== true || opts.landsUntapped === true) pool += 1;
         }
       } };
+      // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
+      const dnSnap = dnOn && turn <= turns ? payableAtOpen() : undefined;
       castAccelerants();
       // THE INVESTMENT STEP (#1279, owner 2026-10-20): a self-put counter gate (`ManaOutput.estimated.invest`) is paid LIKE AN ACCELERANT CAST -- the first turn the pool covers it (less the hold-up), at most ONE
       // activation per source per turn, in board order (rocks, then dorks). It is stated policy that accelerant cards come first and investments after, once: the pool an investment leaves is not offered to
@@ -1833,6 +1991,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         if (inv.taps && r.turn >= turn && dorks.includes(r)) continue;
         // HOLDING MANA UP BEARS ON A COSTED ACTIVATION ONLY: a free put (Tablet of Compleation's tap) spends none, so it is paid whatever the pool.
         if (inv.mana > 0 && !canAfford(inv.mana, r.out!.estimated!.investCost)) continue;
+        plays++;
         pool += inv.refund - inv.mana;
         // The payment is the activation's cost; what it gives back is mana born after it.
         paidCost(inv.mana, r.out!.estimated!.investCost);
@@ -1850,6 +2009,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         }
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0]!;
+        plays++;
         pool -= cast.manaValue;
         paid(cast);
         // STILL A CREATURE: Stormtide Leviathan and Dryad of the Ilysian Grove attack, so they are fielded as the
@@ -1897,6 +2057,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         });
         if (engine) {
           activatedThisTurn.add(engine.slot);
+          plays++;
           pool -= engine.slot.draw!.activated!.mana;
           paidCost(engine.slot.draw!.activated!.mana, engine.slot.draw!.activated!.cost);
           drawSpent += engine.slot.draw!.activated!.mana;
@@ -1906,6 +2067,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         }
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0]!;
+        plays++;
         pool -= cast.manaValue;
         paid(cast);
         drawSpent += cast.manaValue;
@@ -2060,6 +2222,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             proxied.add(c);
           }
         }
+        plays += cast.size + castRituals.size;
         if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += cast.size; }
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       }
@@ -2094,6 +2257,19 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       }
       // PAST THE PRICED TURNS ONLY THE COMBAT RUNS.
       if (turn > turns) continue;
+      if (dnSnap) {
+        // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then).
+        const anyPayable = dnSnap.any || (plays > 0 && dnSnap.ritual);
+        // A turn that played nothing is in exactly one series: (a) nothing was payable, (b) something was and all of it held, (c) the rest.
+        const code = plays > 0 ? 0 : !dnSnap.any ? 1 : dnSnap.other.length === 0 && !dnSnap.commander ? 2 : 3;
+        if (code === 1) dnRows.a[turn - 1]!++; else if (code === 2) dnRows.b[turn - 1]!++;
+        else if (code === 3) {
+          dnRows.c[turn - 1]!++;
+          if (dnSnap.other.length === 0) dnRows.cmd[turn - 1]!++;
+          else if (opts.doNothing === "perGame") dnOther.push({ trial: t, turn, cards: dnSnap.other });
+        }
+        if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); }
+      }
       if (opts.cardsAvailable !== undefined) {
         // THE END STEP OF THIS TURN, not yet paid under `discardToSeven` (top of the next turn): peeked, never drawn, so the game is untouched.
         let pending = 0;
@@ -2237,6 +2413,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns,
     ...(opts.cardsAvailable !== undefined ? { cardsAvailable: availRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
     ...(opts.cardsAvailable === "perGame" ? { cardsAvailableGames: availGames, cardsAvailableBottomed: availBottomed } : {}),
+    ...(dnOn ? { doNothing: { nothingPayable: dnRows.a, onlyHeldPayable: dnRows.b, residual: dnRows.c, residualCommander: dnRows.cmd } } : {}),
+    ...(opts.doNothing === "perGame" ? { doNothingGames: dnGames, doNothingPayable: dnPay, doNothingOther: dnOther } : {}),
     ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
   };
 }

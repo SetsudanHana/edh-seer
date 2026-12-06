@@ -1,6 +1,8 @@
 /** THE CONFIRM RUN'S PURE HALF (rebuild unit 4.2 review; spec D1 1.2 and 1.3). The DP test in `npm test` checks one seed at 20,000 trials and names this instrument when a cell is over the line; the confirm rule runs here:
  *  a cell fails only if it is over 1 pp on S1 at 20,000 AND over 1 pp on S2 at 80,000. No other seed is ever tried. */
-import { cellsOver, exactPlain } from "@edh-seer/matcher/goldfish-plain-dp";
+import { cellsOver, doNothingCellsOver, exactDoNothing, exactPlain, type DoNothingExact } from "@edh-seer/matcher/goldfish-plain-dp";
+import { noOpponentsOptions } from "@edh-seer/matcher/sim-entry";
+import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import { simulate, type SimulateOptions } from "@edh-seer/matcher/goldfish";
 import type { DeckCard } from "@edh-seer/matcher/types";
 
@@ -21,7 +23,7 @@ export const runSynV = (holdUp: number): RunFn => (trials, seed) => {
   return simulate(synV(), opts).plainCast!;
 };
 
-export interface ArmResult { holdUp: number; overFirst: string[]; overConfirm: string[]; failing: string[]; ranConfirm: boolean }
+export interface ArmResult { holdUp: number; label?: string; overFirst: string[]; overConfirm: string[]; failing: string[]; ranConfirm: boolean }
 
 const keyOf = (cell: string): string => cell.split(":")[0]!;
 
@@ -35,6 +37,46 @@ export function confirmArm(holdUp: number, run: RunFn, exact: readonly (readonly
 }
 
 export function summarise(arms: readonly ArmResult[]): { ok: boolean; lines: string[] } {
-  const lines = arms.map((a) => `hold-up ${a.holdUp}: ${a.overFirst.length} cell(s) over 1 pp on S1 at 20,000${a.ranConfirm ? `; ${a.overConfirm.length} over on S2 at 80,000; ${a.failing.length} over both` : " (no confirm run needed)"}${a.failing.length > 0 ? `\n  FAIL ${a.failing.join("\n  FAIL ")}` : ""}`);
+  const lines = arms.map((a) => `${a.label ?? `hold-up ${a.holdUp}`}: ${a.overFirst.length} cell(s) over 1 pp on S1 at 20,000${a.ranConfirm ? `; ${a.overConfirm.length} over on S2 at 80,000; ${a.failing.length} over both` : " (no confirm run needed)"}${a.failing.length > 0 ? `\n  FAIL ${a.failing.join("\n  FAIL ")}` : ""}`);
   return { ok: arms.length > 0 && arms.every((a) => a.failing.length === 0), lines };
 }
+
+// ---- DO-NOTHING TURNS (rebuild unit 4.4, #1971; spec D1 3.4 F1 and F2) ---------------------------------------------------------------------------------------------
+
+/** SYN-VA: 37 Forest, 10 `Answer 2` (Instant, {2}, removal kind, so in `answers`) and 52 `Vanilla 3`. */
+export function synVA(): DeckCard[] {
+  const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: unknown = null, oracleText = ""): DeckCard => ({
+    card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: tags as never,
+  });
+  const removal = { abilities: [{ kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" }] };
+  return [
+    ...Array.from({ length: 37 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)),
+    ...Array.from({ length: 10 }, (_, i) => card(`Answer 2 ${i}`, "Instant", 2, "{2}", removal, "Exile target creature.")),
+    ...Array.from({ length: 52 }, (_, i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}")),
+  ];
+}
+
+export interface DnCurve { name: string; holdUp: number; answers: boolean; mulligan: boolean }
+/** F1 (SYN-V, both mulligan arms) and F2 (SYN-VA, mulligan off), each for greedy and hold-up-2. */
+export const DN_CURVES: readonly DnCurve[] = [false, true].flatMap((answers) => [false, true].flatMap((mulligan) => [0, 2].map((holdUp) => ({ answers, mulligan, holdUp })))).filter((c) => !(c.answers && c.mulligan))
+  .map((c) => ({ ...c, name: `${c.answers ? "SYN-VA" : "SYN-V"} mulligan ${c.mulligan ? "on" : "off"} hold-up ${c.holdUp}` }));
+
+export type DnRunFn = (trials: number, seed: number) => { nothingPayable: readonly number[]; onlyHeldPayable: readonly number[] };
+/** The entry's own options (`noOpponentsOptions`), the do-nothing counter on. */
+export const runDn = (c: DnCurve): DnRunFn => (trials, seed) => {
+  const deck = c.answers ? synVA() : synV();
+  const h = answerNames(deck);
+  const opts: SimulateOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, ...(c.mulligan ? {} : { mulligan: false }), ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
+  return simulate(deck, opts).doNothing!;
+};
+
+/** One curve: the S1 run, and the S2 run only if a cell is over; a cell fails only if it is over on both. */
+export function confirmDn(c: DnCurve, run: DnRunFn, exact: DoNothingExact = exactDoNothing({ holdUp: c.holdUp, turns: TURNS, answers: c.answers, mulligan: c.mulligan })): ArmResult {
+  const overFirst = doNothingCellsOver(run(FIRST_TRIALS, S1), FIRST_TRIALS, exact, LINE);
+  if (overFirst.length === 0) return { holdUp: c.holdUp, label: c.name, overFirst, overConfirm: [], failing: [], ranConfirm: false };
+  const overConfirm = doNothingCellsOver(run(CONFIRM_TRIALS, S2), CONFIRM_TRIALS, exact, LINE);
+  const again = new Set(overConfirm.map(keyOf2));
+  return { holdUp: c.holdUp, label: c.name, overFirst, overConfirm, failing: overFirst.filter((x) => again.has(keyOf2(x))), ranConfirm: true };
+}
+/** `T4 a: sim ...` names its cell by the part before the colon. */
+const keyOf2 = (cell: string): string => cell.split(":")[0]!;
