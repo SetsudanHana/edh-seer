@@ -155,15 +155,15 @@ describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owne
 });
 
 /** CULTIVATE, with the oracle text the corpus holds (read from Mongo 2026-12-06): "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}, and the tags as the corpus stores it (one search of two, one `enters`). */
-const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate"): DeckCard => {
+const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate", searched = 2, entered = 1): DeckCard => {
   const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
   const land = { control: "you", token: null, type: "land", basic: true };
   const abilities = [
-    { kind: "on-cast", effect: { kind: "search", subject: land }, amount: "2", emits: [{ verb: "search", subject: { ...land, fromZone: "library" } }], librarySearch: "yours", toZone: "battlefield", clause: 1, repeats: "once", count: { floor: 2, ceiling: 2 } },
-    { kind: "on-cast", effect: { kind: "" }, amount: "1", emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: 1, ceiling: 1 } },
+    { kind: "on-cast", effect: { kind: "search", subject: land }, amount: String(searched), emits: [{ verb: "search", subject: { ...land, fromZone: "library" } }], librarySearch: "yours", toZone: "battlefield", clause: 1, repeats: "once", count: { floor: searched, ceiling: searched } },
+    { kind: "on-cast", effect: { kind: "" }, amount: String(entered), emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: entered, ceiling: entered } },
     { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
   ];
-  return { card: { name, typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
+  return { card: { name, typeLine: "Sorcery", oracleText: searched === 2 ? "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." : "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
 };
 const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
 
@@ -300,6 +300,53 @@ describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spe
       expect(seen).toBe(g.lands[15]![k]! + g.played[15]![k]! + g.discarded[15]![k]!);
     }
     expect(eight, "the fetch took a land out of the library in most games").toBeGreaterThan(100);
+  }, 60_000);
+});
+
+describe("OWNER RULING 2026-12-06: a fetch chooses its land by need now, then by the deck's colour weight", () => {
+  const land = (name: string, type: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${type}`, oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: [c] } as never, tags: null });
+  const pips = (n: number, c: string): string => `{${c}}`.repeat(n);
+  // 60 blue pips against 40 black in the deck's costs; an Island / Swamp pool and nothing else
+  const blue6 = card("Blue 6", "Sorcery", 6, pips(6, "U")), blue6b = card("Blue 6b", "Sorcery", 6, pips(6, "U"));
+  const black4 = card("Black 4", "Sorcery", 4, pips(4, "B")), black4b = card("Black 4b", "Sorcery", 4, pips(4, "B"));
+  const pool = (): DeckCard[] => [...many(3, (i) => land(`Island ${i}`, "Island", "U")), ...many(3, (i) => land(`Swamp ${i}`, "Swamp", "B"))];
+  const U = colourMaskOf(land("I", "Island", "U")), B = colourMaskOf(land("S", "Swamp", "B"));
+  /** T1 games with no opening land: the late drop plays a fetched hand land, so the one source at T1 is the land the fetch chose for the hand. */
+  const fetchedColours = (deck: DeckCard[], keep: (hand: string[]) => boolean, o: SimulateOptions & { commanders?: DeckCard[] } = {}): number[] => {
+    const out: number[] = [];
+    sim(deck, { trials: 30000, turns: 1, seed: 12, mulligan: false, forceName: "Cultivate", forceTurn: 1, ...o, observe: (v) => {
+      if (!v.landDrop && keep(v.hand.map((c) => c.name)) && v.sources.length === 1) out.push(v.sources[0]!.colors);
+    } });
+    return out;
+  };
+  test("no unmet need, a deck of 60 blue pips and 40 black: the fetched land is an Island", () => {
+    // 6 + 6 blue pips... scaled to 60 : 40 by the pips of two blue and two black spells below (12 : 8)
+    const deck = [cultivate("{0}", 0), ...pool(), blue6, blue6b, black4, black4b, ...many(14, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    const got = fetchedColours(deck, (h) => !h.some((n) => /^(Blue|Black)/.test(n)));
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([U]));
+  }, 120_000);
+  test("need decides over distribution: a black spell in hand, a blue-heavy deck, no black on the board: the fetched land is a Swamp", () => {
+    const deck = [cultivate("{0}", 0), ...pool(), blue6, blue6b, black4, ...many(14, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    const got = fetchedColours(deck, (h) => h.includes("Black 4") && !h.some((n) => n.startsWith("Blue")));
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([B]));
+  }, 60_000);
+  test("the commander's colour is need: a black commander in the command zone, no coloured spell in hand, a blue-heavy deck: a Swamp", () => {
+    const cmd = card("Black Cmd", "Legendary Creature — Cat", 2, pips(2, "B"));
+    const deck = [cultivate("{0}", 0), ...pool(), blue6, blue6b, ...many(14, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    const got = fetchedColours(deck, (h) => !h.some((n) => n.startsWith("Blue")), { commanders: [cmd] });
+    expect(got.length, "the case occurs").toBeGreaterThan(8);
+    expect(new Set(got)).toEqual(new Set([B]));
+  }, 60_000);
+  test("a battlefield-only fetch (Rampant Growth) puts the real land on the board: no source is two colours (the deck-wide wildcard was)", () => {
+    const deck = [cultivate("{0}", 0, "Rampant 0", 1, 1), ...pool(), blue6, black4, ...many(8, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    let seen = 0;
+    sim(deck, { trials: 2000, turns: 2, seed: 3, mulligan: false, forceName: "Rampant 0", forceTurn: 1, observe: (v) => {
+      if (v.turn !== 2) return;
+      for (const x of v.sources) { seen++; expect(x.colors === U || x.colors === B, `a source of colours ${x.colors}`).toBe(true); }
+    } });
+    expect(seen).toBeGreaterThan(500);
   }, 60_000);
 });
 

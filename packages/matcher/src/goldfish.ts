@@ -785,6 +785,8 @@ export function pickLand(
   candidates: readonly { colors: number }[],
   boardColors: number,
   demandPips: readonly number[],
+  /** OPTIONAL SECOND KEY (a fetch's choice, owner 2026-12-06): among candidates with the best unmet-pip score, the higher weight wins; an exact tie keeps the first. Absent, the rule is exactly as it was. */
+  tieWeight?: readonly number[],
 ): number {
   let best = 0;
   let bestScore = -1;
@@ -793,7 +795,7 @@ export function pickLand(
     for (const pip of demandPips) {
       if ((pip & boardColors) === 0 && (pip & candidates[i].colors) !== 0) score++;
     }
-    if (score > bestScore) { bestScore = score; best = i; }
+    if (score > bestScore || (score === bestScore && tieWeight !== undefined && tieWeight[i]! > tieWeight[best]!)) { bestScore = score; best = i; }
   }
   return best;
 }
@@ -870,6 +872,8 @@ interface DeckSlot {
   fetchTapped?: boolean;
   /** The land this fetch finds is a BASIC one: its text says "basic" (Rampant Growth, Cultivate). */
   fetchesBasic?: boolean;
+  /** UNDER `castPlainSpells` ONLY, on a fetch: the names of the deck's lands its text can find (`fetchableLands`: basic only, a named land type, a shared type), the one filter every fetched land is chosen under (owner 2026-12-06). */
+  fetchNames?: Set<string>;
   /** ...unless you already control this many lands: Fabled Passage's own untap clause. */
   fetchUntapsAt?: number;
   /** A tap-replacement that pays PER QUALIFYING SOURCE rather than once: Forsaken Monument reads
@@ -1333,6 +1337,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       fetches,
       fetchTapped: fetches && fetchTappedOf(dc) && opts.landsUntapped !== true,
       ...(fetches && /\bbasic\b/i.test(dc.card.oracleText ?? "") ? { fetchesBasic: true } : {}),
+      ...(castPlain && fetches && !isLand ? { fetchNames: new Set(fetchableLands(dc.card.oracleText ?? "", deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }))).map((x) => x.name)) } : {}),
       ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
       ...(fetches && fetchUntapsOf(dc) ? { fetchUntapsAt: FETCH_UNTAP_LANDS } : {}),
@@ -1395,6 +1400,11 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     };
   });
   const priced = [...nonlands, ...extras];
+  // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
+  // so a dual land of the two heaviest colours outweighs either basic.
+  const colourWeight = Array<number>(COLORS.length).fill(0);
+  for (const sl of priced) for (const pip of sl.cost?.pips ?? []) for (let i = 0; i < COLORS.length; i++) if ((pip & (1 << i)) !== 0) colourWeight[i]!++;
+  const landWeight = (x: { colors: number }): number => colourWeight.reduce((n, w, i) => n + ((x.colors & (1 << i)) !== 0 ? w : 0), 0);
   // THE BOARD-COUNT GATES IN THIS DECK (owner 2026-10-13: timed turn by turn). The game counts the permanents it puts onto the battlefield -- the lands it plays, the rocks and dorks and
   // draw spells it casts, a fetched land -- and a source's gate holds on a turn when `need` of the permanents the gate names are out. WHAT THE MODEL DOES NOT CAST IS A PROXY: a drawn card
   // that is such a permanent (a Dragon for Mox Jasper, any creature for Leafkin Druid, an artifact for metalcraft) is 'cast' at the END of the first turn whose leftover mana (after the
@@ -1852,6 +1862,16 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         return boardMemo;
       };
       const costOf = (mv: number, cost: Cost | null | undefined): Cost => cost ?? { total: mv, pips: [] };
+      // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
+      // costed as `payableAtOpen` costs them.
+      const needPips = (): number[] => {
+        const out: number[] = [];
+        for (const c of hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
+        for (const e of extras) if (!hand.includes(e) && e.cost) out.push(...e.cost.pips);
+        for (const e of engines) { const act = e.slot.draw!.activated; if (act !== undefined) out.push(...costOf(act.mana, act.cost).pips); }
+        for (const r of [...rocks, ...dorks]) { const inv = r.out?.estimated?.invest; if (inv && r.paid !== undefined && r.paid < inv.activations && inv.mana > 0) out.push(...costOf(inv.mana, r.out!.estimated!.investCost).pips); }
+        return out;
+      };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
       const asked = new Map<string, boolean>();
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
@@ -2081,22 +2101,22 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
           // A FETCHED LAND'S IDENTITY IS UNKNOWN, but its COLOUR is not: the spell names what it may
           // find, and `fetchMaskOf` reads that against the lands this deck actually holds.
-          // (ALL OF THE ABOVE IS FOR A FETCH THAT NAMES NO CARD. A split fetch under plain casting chooses real cards, below, and its battlefield land is the chosen card with its own colours and type line.)
-          // A SPLIT FETCH UNDER PLAIN CASTING (Cultivate, Kodama's Reach: one land onto the battlefield, the others into the hand; owner rulings 2026-12-06): every land it finds is a real card taken out of the library, from ONE pool -- the lands the text allows
-          // (basic ones when it says "basic") -- and the player CHOOSES them: the hand land first, by need, with `pickLand` against the hand's unmet colour pips and the board's colours (the chooser of the land drop); then the battlefield land the same way, against the board
-          // and the hand land, so two different basics when that serves the hand. Ties are broken uniformly at random (the pool is rotated by a random offset). A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
+          // (ALL OF THE ABOVE IS FOR A FETCH THAT NAMES NO CARD: the frozen path. Under plain casting a fetch chooses real cards, below, and its battlefield land is the chosen card with its own colours and type line.)
+          // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (`fetchNames`: basic only, a land type, a shared type) -- and the player CHOOSES them,
+          // by two things in order. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
+          // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken uniformly at random (the pool is rotated by a random offset).
+          // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
           let split: { bf: DeckSlot | undefined; hand: DeckSlot[] } | null = null;
-          if (castPlain && cast.toHand) {
-            const pool0 = library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine)));
+          if (castPlain && cast.fetchNames !== undefined) {
+            const pool0 = library.filter((x) => x.isLand && cast.fetchNames!.has(x.name));
             const rot = pool0.length > 0 ? Math.floor((turn > turns ? spill : random)() * pool0.length) : 0;
             const cands = [...pool0.slice(rot), ...pool0.slice(0, rot)];
             let bc = 0;
             for (const l of lands) bc |= nowColors(l);
-            const demand: number[] = [];
-            for (const c of hand) if (!c.isLand && c.cost) demand.push(...c.cost.pips);
-            const choose = (): DeckSlot => { const j = pickLand(cands.map((x) => ({ colors: x.colors })), bc, demand); const [x] = cands.splice(j, 1); bc |= x!.colors; return x!; };
+            const demand = needPips();
+            const choose = (): DeckSlot => { const j = pickLand(cands.map((x) => ({ colors: x.colors })), bc, demand, cands.map(landWeight)); const [x] = cands.splice(j, 1); bc |= x!.colors; return x!; };
             const toHand: DeckSlot[] = [];
-            for (let k = 0; k < Math.min(cast.toHand, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
+            for (let k = 0; k < Math.min(cast.toHand ?? 0, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
             split = { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
           }
           if (split === null || split.bf !== undefined) {
