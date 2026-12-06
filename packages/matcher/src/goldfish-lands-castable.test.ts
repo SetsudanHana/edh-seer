@@ -3,6 +3,7 @@ import { pAtLeast } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
+import { ritualLine, withLines } from "./mana-test-support.js";
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5c (#1979; spec D1 3.7 and 3.8): lands in hand against castable spells, and cards never castable by T15. Every `simulate` call is ONE call per test, 20,000 trials at most (2,000 for 3.8's F1), T1-T8. */
@@ -131,6 +132,27 @@ describe("the counters", () => {
   });
 });
 
+describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owner 2026-12-05: a ritual counts when its mana is used)", () => {
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
+  test("one Forest, Dark Ritual and a {3} plain spell in hand: C(T) is at least 2 (the spell and the ritual), and no turn plays with no payable card or activation", () => {
+    const deck = [...forests(37), ...many(20, ritual), ...many(42, vanilla3)];
+    const seenAt = new Map<string, number>();
+    const r = sim(deck, { trials: 600, turns: 6, seed: 7, landsInHand: "perGame", doNothing: "perGame", observe: (v) => {
+      if (v.landsOnBoard === 1 && v.made === 1 && v.hand.some((c) => c.name.startsWith("Dark Ritual")) && v.hand.some((c) => c.name.startsWith("Vanilla 3"))) seenAt.set(`${v.turn}:${v.trial}`, 1);
+    } });
+    const g = r.landsInHandGames!;
+    expect(seenAt.size, "the case occurs").toBeGreaterThan(10);
+    for (const key of seenAt.keys()) {
+      const [T, k] = key.split(":").map(Number) as [number, number];
+      expect(g.castable[T - 1]![k]!, `T${T} game ${k}`).toBeGreaterThanOrEqual(2);
+    }
+    const codes = r.doNothingGames!;
+    for (let T = 1; T <= 6; T++) for (let k = 0; k < 600; k++) {
+      if (codes[T - 1]![k] === 0) expect(g.castable[T - 1]![k]! + g.activations[T - 1]![k]!, `T${T} game ${k}: a play with nothing payable`).toBeGreaterThan(0);
+    }
+  }, 60_000);
+});
+
 describe("3.8 F1: SYN-OFF, a card whose colour is never made reads 100%, and a free card 0%", () => {
   test("`Off 1` exactly 100% and `Free 0` exactly 0%, in the games that saw them by T15 (2,000 trials)", () => {
     const r = sim(SYN_OFF, { trials: 2_000, turns: 15, seed: S1, neverCastable: "histogram" });
@@ -144,6 +166,17 @@ describe("3.8 F1: SYN-OFF, a card whose colour is never made reads 100%, and a f
     // the per-deck distribution: its rows sum to the trials, and its mean count is what the per-card cells add up to
     expect(nc.perDeck.reduce((a, b) => a + b, 0)).toBe(2_000);
     expect(nc.perDeck.reduce((s, n, k) => s + k * n, 0)).toBe(nc.never.reduce((a, b) => a + b, 0));
+  }, 60_000);
+  test("a card with no mana cost (Ancestral Vision's suspend) is not priced: left out of the cells and the per-deck count, and named as unpriced", () => {
+    const vision = card("Ancestral Vision", "Sorcery", 0);
+    const deck = [...forests(37), vision, card("Off 1", "Sorcery", 1, "{U}"), ...many(61, vanilla3)];
+    const r = sim(deck, { trials: 1_000, turns: 15, seed: S1, neverCastable: "perGame" });
+    const nc = r.neverCastable!;
+    expect(nc.unpriced).toEqual(["Ancestral Vision"]);
+    expect(nc.names).not.toContain("Ancestral Vision");
+    // the Vision is drawn in some games, yet it adds nothing: the only never-payable card is `Off 1`
+    expect(r.neverCastableGames!.every((n) => n === 0 || n === 1)).toBe(true);
+    expect(r.neverCastableGames!.reduce((a, b) => a + b, 0)).toBe(nc.never[nc.names.indexOf("Off 1")]);
   }, 60_000);
   test("it needs the turn's ledger", () => {
     expect(() => simulate(SYN_OFF, { trials: 1, turns: 2, neverCastable: "histogram" })).toThrow(/castPlainSpells/);

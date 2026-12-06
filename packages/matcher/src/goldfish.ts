@@ -1208,8 +1208,8 @@ export interface SimulateResult {
   landsInHand?: { lands: number[][]; castable: number[][]; joint: number[][][] };
   /** PRESENT ONLY WITH `landsInHand: "perGame"`. `[turn - 1][trial]`: `lands` and `castable` as above; `activations` the engine and investment activations `payableAtOpen` calls payable (they are not cards, so series (a) is `castable + activations = 0` and no play); and the conservation ledger of falsifier F2 at the same moment -- `seen` every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells; a land put straight onto the battlefield, and a mulligan's bottomed card, never), `played` the land drops, `discarded` the lands the cleanup cut: seen = lands + played + discarded. */
   landsInHandGames?: { lands: number[][]; castable: number[][]; activations: number[][]; seen: number[][]; played: number[][]; discarded: number[][] };
-  /** PRESENT ONLY WITH `neverCastable` (spec D1 3.8). Per priced card name (`names[i]`): `seen[i]` the games that saw it by the last priced turn, `never[i]` those in which `byCardCastable`'s cell was a hit on no turn from the one it was seen (a card with no cost never is). A commander is seen from the start. `perDeck[k]` the games that ended with exactly k distinct seen cards in that state. JSON-safe. */
-  neverCastable?: { names: string[]; seen: number[]; never: number[]; perDeck: number[] };
+  /** PRESENT ONLY WITH `neverCastable` (spec D1 3.8). Per priced card name (`names[i]`): `seen[i]` the games that saw it by the last priced turn, `never[i]` those in which `byCardCastable`'s cell was a hit on no turn from the one it was seen (a card with no cost is not counted: see `unpriced`). A commander is seen from the start. `perDeck[k]` the games that ended with exactly k distinct seen cards in that state. A card with NO COST (no mana cost: a suspend or other alternative-cost card, a back face) is not priced by this model, so it is left out of all three and listed in `unpriced` by name: reading it as never castable would be a guess. JSON-safe. */
+  neverCastable?: { names: string[]; seen: number[]; never: number[]; perDeck: number[]; unpriced: string[] };
   /** PRESENT ONLY WITH `neverCastable: "perGame"`. Per trial, the number of distinct seen cards that game ended never-payable (the `perDeck` value). */
   neverCastableGames?: number[];
   /** PRESENT ONLY WITH `doNothing: "perGame"`. Every do-nothing turn of series (c) in which something OTHER than the commander was payable and not held, a policy gap: the trial, the turn and the cards (an activation is `Name (activation)`). */
@@ -1904,7 +1904,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
         const standing = board.some(isFloating) ? board.filter((x) => !isFloating(x)) : board;
         let held = false, ritualPayable = false, heldBits = 0;
         // HOW MANY of the payable things are cards (a held card, a plain or other card, a commander) and how many activations, for `landsInHand` (spec D1 3.7: C(T)); the booleans above are what these add up to.
-        let nCards = 0, nActs = 0;
+        let nCards = 0, nActs = 0, nRitSpells = 0;
         const standingHeld: DeckSlot[] = [];
         const other: string[] = [];
         for (const c of hand) {
@@ -1974,6 +1974,15 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
               const r = reaches(c.cost);
               if (r) { other.push(`${label(r)} -> ${c.name}`); nCards++; }
             }
+            // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
+            const ritCards = new Set<DeckSlot>();
+            for (const c of hand) {
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined || c.accelerant || c.draw || c.tutor || c.fixer) continue;
+              if (alone(c.cost, holdUp, c.perm)) continue;
+              const r = reaches(c.cost);
+              if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
+            }
+            nRitSpells += ritCards.size;
             for (const e of engines) {
               const act = e.slot.draw!.activated;
               if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.mana, act.cost), holdUp)) continue;
@@ -1992,7 +2001,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
             for (const e of cmds) if (!alone(e.cost, holdUp) && reaches(e.cost)) { commander = true; nCmd++; }
           }
         }
-        return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd, activations: nActs };
+        return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
       };
       const castAccelerants = (): void => { for (;;) {
         let best = -1;
@@ -2580,7 +2589,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       let never = 0;
       for (let i = 0; i < priced.length; i++) {
         const s = priced[i]!;
-        if (!countsForByCard[i] || (opts.forceName !== undefined && s.name !== opts.forceName) || !(s.isExtra === true || drawn.has(s.name))) continue;
+        if (!countsForByCard[i] || (opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null || !(s.isExtra === true || drawn.has(s.name))) continue;
         ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
         if (!everPay.has(s.name)) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
       }
@@ -2614,7 +2623,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     ...(opts.heldManaUp === "perGame" ? { heldManaUpGames: hmGames } : {}),
     ...(liOn ? { landsInHand: { lands: liLands.map((r) => Array.from(r, (n) => n ?? 0)), castable: liCast.map((r) => Array.from(r, (n) => n ?? 0)), joint: liJoint.map((rows) => Array.from(rows, (r) => Array.from(r ?? [], (n) => n ?? 0))) } } : {}),
     ...(opts.landsInHand === "perGame" ? { landsInHandGames: liGames } : {}),
-    ...(ncOn ? { neverCastable: { names: [...ncSeen.keys()], seen: [...ncSeen.values()], never: [...ncSeen.keys()].map((n) => ncNever.get(n) ?? 0), perDeck: Array.from(ncPerDeck, (n) => n ?? 0) } } : {}),
+    ...(ncOn ? { neverCastable: { names: [...ncSeen.keys()], seen: [...ncSeen.values()], never: [...ncSeen.keys()].map((n) => ncNever.get(n) ?? 0), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
     ...(opts.neverCastable === "perGame" ? { neverCastableGames: ncGames } : {}),
     ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
   };

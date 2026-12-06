@@ -1,7 +1,7 @@
 /** FREE (Mongo read-only). THE LANDS-IN-HAND FALSIFIERS (rebuild unit 4.5c, #1979; spec D1 3.7 F2 and F3). OWN-71 + PRE-206, both arms (greedy, hold-up-2), T1-T15, through the entry's own call (`simulateCanonical`), with the lands-in-hand, do-nothing and never-castable counters all on.
  *
- *  F2 in every game-turn: lands seen = lands in hand + lands played + lands discarded. F3: series (a) of the do-nothing counter is exactly the game-turns with no payable card, no payable activation and no play. Zero tolerance: exit 1 on any violation.
- *  Prints P(C(T) = 0) split into series (a), ritual plays and activation-only turns, the mean L(T) and C(T) at T4 and T8, and the mean count of seen cards a game ends never payable.
+ *  F2 in every game-turn: lands seen = lands in hand + lands played + lands discarded. F3: series (a) of the do-nothing counter holds exactly when no card (a ritual that pays for a spell counts) and no activation is payable (a recorded correction of D1 3.7 F3's literal form). Zero tolerance: exit 1 on any violation.
+ *  Prints P(C(T) = 0) split into series (a) and turns with a payable activation, the mean L(T) and C(T) at T4 and T8, and the mean count of seen cards a game ends never payable.
  *
  *  Usage: npx tsx packages/instruments/src/sim-lands-castable.ts [--only <deck id substring>] [--trials N] [--workers N]
  *  `--only` and `--trials` shrink a smoke run and are printed; the gate is the default (2,000 trials). Decks are loaded as `sim-frozen-equality.ts` loads them. */

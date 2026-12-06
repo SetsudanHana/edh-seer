@@ -28,10 +28,13 @@ const run = (games: Game[]): Parameters<typeof landsViolations>[0] => {
 const ok: Game[] = [[2, 3, 0, 3, 1, 0, 0, 1], [0, 0, 0, 1, 1, 0, 1, 0], [1, 0, 1, 2, 1, 0, 0, 1]];
 
 describe("landsViolations", () => {
-  test("a consistent run has none, and the C(T) = 0 games are named: series (a), ritual plays, activation only", () => {
-    const v = landsViolations(run([...ok, [1, 0, 0, 2, 1, 0, 0, 1]]), 4, 1);
+  test("a consistent run has none, and the C(T) = 0 games are named: series (a), or an activation payable", () => {
+    const v = landsViolations(run(ok), 3, 1);
     expect(v.violations).toBe(0);
-    expect([v.cZero[0], v.seriesA[0], v.ritualPlay[0], v.activationOnly[0]]).toEqual([3, 1, 1, 1]);
+    expect([v.cZero[0], v.seriesA[0], v.activationOnly[0]]).toEqual([2, 1, 1]);
+  });
+  test("a play with no payable card or activation is a violation (a ritual cast counts in C(T))", () => {
+    expect(landsViolations(run([[1, 0, 0, 2, 1, 0, 0, 1]]), 1, 1).first).toContain("a play (a ritual cast counts in C(T))");
   });
   test("conservation: lands seen not in hand + played + discarded", () => {
     const v = landsViolations(run([[2, 3, 0, 4, 1, 0, 0, 1]]), 1, 1);
@@ -44,7 +47,7 @@ describe("landsViolations", () => {
   });
   test("no payable card or activation, yet not series (a) and no play", () => {
     expect(landsViolations(run([[1, 0, 0, 2, 1, 0, 2, 1]]), 1, 1).first).toContain("series (b)");
-    expect(landsViolations(run([[1, 0, 0, 2, 1, 0, 0, 0]]), 1, 1).first).toContain("payable flag is 0");
+    expect(landsViolations(run([[1, 0, 0, 2, 1, 0, 3, 1]]), 1, 1).first).toContain("series (c)");
   });
   test("a histogram that is not the per-game values', and the wrong number of games", () => {
     const r = run(ok);
@@ -68,7 +71,7 @@ describe("lcCheck on a small deck, through the entry's own call", () => {
     const rep = lcCheck(deck, arm, 100, 8);
     expect(rep.violations, rep.firstViolation).toBe(0);
     expect(rep.cZero).toHaveLength(8);
-    expect(rep.cZero.map((n, i) => n - rep.seriesA[i]! - rep.ritualPlay[i]! - rep.activationOnly[i]!)).toEqual(Array(8).fill(0));
+    expect(rep.cZero.map((n, i) => n - rep.seriesA[i]! - rep.activationOnly[i]!)).toEqual(Array(8).fill(0));
     const s = summarise([rep]);
     expect(s.ok).toBe(true);
     expect(s.lines.join("\n")).toContain("violations: 0");
