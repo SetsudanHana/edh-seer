@@ -70,3 +70,34 @@ describe("the do-nothing curves", () => {
     expect(s.lines[0]).toContain("SYN-VA mulligan off hold-up 2");
   });
 });
+
+// ---- held with mana up (unit 4.5) ------------------------------------------------------------------------------------------------------------------------------
+
+import { confirmHu, HU_CURVES, huExact, synA, type HuRunFn } from "./sim-dp-confirm-core.js";
+
+describe("the held-with-mana-up curves", () => {
+  test("SYN-A against its closed form and SYN-VA against the DP, each greedy and hold-up-2; SYN-A has its ten answers and 52 blanks", () => {
+    expect(HU_CURVES.map((c) => c.name)).toEqual([
+      "SYN-A closed form held with mana up, mulligan off, hold-up 0", "SYN-A closed form held with mana up, mulligan off, hold-up 2",
+      "SYN-VA DP held with mana up, mulligan off, hold-up 0", "SYN-VA DP held with mana up, mulligan off, hold-up 2",
+    ]);
+    const d = synA();
+    expect(d).toHaveLength(99);
+    expect(d.filter((c) => c.card.name.startsWith("Answer 2"))).toHaveLength(10);
+    expect(d.filter((c) => c.card.name.startsWith("Blank 16"))).toHaveLength(52);
+  });
+  const curve = HU_CURVES[3]!;
+  const exact = huExact(curve);
+  const exactRun: HuRunFn = (trials) => exact.map((p) => Math.round(trials * p));
+  test("a run on the line needs no confirm run; an off cell on both seeds fails and is named", () => {
+    const seeds: number[] = [];
+    const a = confirmHu(curve, (t, s) => { seeds.push(s); return exactRun(t, s); });
+    expect(seeds).toEqual([S1]);
+    expect(summarise([a]).ok).toBe(true);
+    const off: HuRunFn = (t, s) => exactRun(t, s).map((n, i) => (i === 6 ? n + Math.round(t * 0.03) : n));
+    const b = confirmHu(curve, off);
+    expect(b.ranConfirm).toBe(true);
+    expect(b.failing.join()).toContain("T7");
+    expect(summarise([b]).ok).toBe(false);
+  });
+});

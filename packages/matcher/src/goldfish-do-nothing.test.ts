@@ -313,7 +313,7 @@ describe("byte identity: the option only counts", () => {
   const cmd = card("Atlas", "Legendary Creature — Cat", 3, "{3}");
   const DECK = [...forests(36), ...many(20, (i) => card(`Bear ${i}`, "Creature — Bear", 2, "{1}{G}")), ...many(5, answer), ...many(20, blank16)];
   const flat = (r: SimulateResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-  const strip = (r: SimulateResult): SimulateResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingOther: _d, ...rest } = r; return rest as SimulateResult; };
+  const strip = (r: SimulateResult): SimulateResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as SimulateResult; };
   test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name, with combatTo: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
     const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
