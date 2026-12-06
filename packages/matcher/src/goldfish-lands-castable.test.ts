@@ -3,7 +3,7 @@ import { pAtLeast } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { ritualLine, withLines } from "./mana-test-support.js";
+import { fetchTags, ritualLine, withLines } from "./mana-test-support.js";
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5c (#1979; spec D1 3.7 and 3.8): lands in hand against castable spells, and cards never castable by T15. Every `simulate` call is ONE call per test, 20,000 trials at most (2,000 for 3.8's F1), T1-T8. */
@@ -150,6 +150,66 @@ describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owne
     for (let T = 1; T <= 6; T++) for (let k = 0; k < 600; k++) {
       if (codes[T - 1]![k] === 0) expect(g.castable[T - 1]![k]! + g.activations[T - 1]![k]!, `T${T} game ${k}: a play with nothing payable`).toBeGreaterThan(0);
     }
+  }, 60_000);
+});
+
+/** CULTIVATE, with the oracle text the corpus holds (read from Mongo 2026-12-06): "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}, and the tags as the corpus stores it (one search of two, one `enters`). */
+const cultivate = (): DeckCard => {
+  const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
+  const land = { control: "you", token: null, type: "land", basic: true };
+  const abilities = [
+    { kind: "on-cast", effect: { kind: "search", subject: land }, amount: "2", emits: [{ verb: "search", subject: { ...land, fromZone: "library" } }], librarySearch: "yours", toZone: "battlefield", clause: 1, repeats: "once", count: { floor: 2, ceiling: 2 } },
+    { kind: "on-cast", effect: { kind: "" }, amount: "1", emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: 1, ceiling: 1 } },
+    { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
+  ];
+  return { card: { name: "Cultivate", typeLine: "Sorcery", oracleText: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.", manaCost: "{2}{G}", keywords: [], colors: [], manaValue: 3 } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never };
+};
+const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
+
+describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spell fetches is a real card of the hand", () => {
+  const trackCast = (deck: DeckCard[], trials: number, turns: number, o: SimulateOptions = {}) => {
+    // Cultivate is an accelerant, cast before `observe` runs: it was cast on the first turn whose observed hand lacks it after a turn that had it.
+    const had = new Map<number, number>(), castAt = new Map<number, number>();
+    const turnView = new Map<string, { drewLand: boolean; landDrop: boolean; landsOnBoard: number; made: number }>();
+    const r = sim(deck, { trials, turns, seed: 11, mulligan: false, landsInHand: "perGame", observe: (v) => {
+      turnView.set(`${v.turn}:${v.trial}`, { drewLand: v.drewLand, landDrop: v.landDrop, landsOnBoard: v.landsOnBoard, made: v.made });
+      const has = v.hand.some((c) => c.name === "Cultivate");
+      if (has) had.set(v.trial, v.turn);
+      else if (had.get(v.trial) === v.turn - 1 && !castAt.has(v.trial)) castAt.set(v.trial, v.turn);
+    }, ...o });
+    return { r, castAt, turnView, lastHad: had };
+  };
+  test("Cultivate cast with no land left in hand, and no land drawn the next turn: the fetched land is played the next turn, L(T) stays 0, and the board gains a land (the count-only model made no drop)", () => {
+    const deck = [cultivate(), ...forests(9), ...many(30, big16)];
+    const { r, castAt, turnView } = trackCast(deck, 800, 8);
+    const g = r.landsInHandGames!;
+    let hit = 0;
+    for (const [k, Tc] of castAt) {
+      if (Tc >= 8 || g.lands[Tc - 1]![k] !== 0) continue;
+      const next = turnView.get(`${Tc + 1}:${k}`)!;
+      if (next.drewLand) continue;
+      hit++;
+      expect(next.landDrop, `game ${k}: the fetched land is played on T${Tc + 1}`).toBe(true);
+      expect(g.lands[Tc]![k], `game ${k} L(T${Tc + 1})`).toBe(0);
+      expect(g.played[Tc]![k]! - g.played[Tc - 1]![k]!).toBe(1);
+      expect(next.landsOnBoard).toBe(turnView.get(`${Tc}:${k}`)!.landsOnBoard + 1);
+      expect(next.made, "every land is an untapped Forest by then").toBe(next.landsOnBoard);
+    }
+    expect(hit, "the case occurs").toBeGreaterThan(5);
+  }, 60_000);
+  test("the fetched land leaves the library: drawing it later does not count it twice (9 Forests, one to the battlefield and one to the hand, 8 are ever seen)", () => {
+    const deck = [cultivate(), ...forests(9), ...many(10, big16)];
+    const { r } = trackCast(deck, 300, 16);
+    const g = r.landsInHandGames!;
+    // 20 cards, 23 seen by T16: every game draws every card. A Cultivate cast while a land is left in the library takes one to the battlefield (never seen) and moves one to the hand (seen once), so 8 of the 9 Forests are ever seen; cast after all nine were drawn, it finds none and 9 are seen. Counting the fetched card AND drawing it would give 10.
+    let eight = 0;
+    for (let k = 0; k < 300; k++) {
+      const seen = g.seen[15]![k]!;
+      expect([8, 9], `game ${k}: ${seen} lands seen`).toContain(seen);
+      if (seen === 8) eight++;
+      expect(seen).toBe(g.lands[15]![k]! + g.played[15]![k]! + g.discarded[15]![k]!);
+    }
+    expect(eight, "the fetch took a land out of the library in most games").toBeGreaterThan(100);
   }, 60_000);
 });
 

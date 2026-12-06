@@ -864,7 +864,7 @@ interface DeckSlot {
   tutor?: Set<DeckSlot>;
   /** A fetchland removes the land it finds from the library. */
   fetches: boolean;
-  /** A land-fetch spell that ALSO puts lands into the hand (`landToHandOf`): counted by `cardsAvailable` and nothing else, since the model moves no card for it. */
+  /** A land-fetch spell that ALSO puts lands into the hand (`landToHandOf`). Under `castPlainSpells` the land is a real card moved from the library to the hand (owner 2026-12-06); otherwise (the frozen path) it is counted by `cardsAvailable` and nothing else. */
   toHand?: number;
   /** The land this fetch FINDS arrives tapped -- Evolving Wilds and the Landscape cycle. */
   fetchTapped?: boolean;
@@ -1204,7 +1204,7 @@ export interface SimulateResult {
   heldManaUp?: { answer: number[]; protection: number[]; answerCount: number[][]; protectionCount: number[][] };
   /** PRESENT ONLY WITH `heldManaUp: "perGame"`. `[turn - 1][trial]`: `answer` and `protection` the flags (0/1), `answerCount` and `protectionCount` the counts, `answerInHand` and `protectionInHand` the held cards of that kind in the end-of-turn hand whether payable or not (the identity: held with mana up implies in hand), `standingKept` (needs `doNothing`, else 0) bit 1 / bit 2: an answer / a protection card that was payable at the turn's open on standing mana is still in the hand after the cleanup (a do-nothing turn spent nothing, so it must then be counted: the identity of 3.5). */
   heldManaUpGames?: { answer: number[][]; protection: number[][]; answerCount: number[][]; protectionCount: number[][]; answerInHand: number[][]; protectionInHand: number[][]; standingKept: number[][] };
-  /** PRESENT ONLY WITH `landsInHand` (spec D1 3.7). Per priced turn (`[turn - 1]`), counted AFTER the land drop and BEFORE anything is cast, over games: `lands[T][j]` the games with j lands in hand (a land a land-to-hand spell put there counts: the model moves no card for it, `landToHandOf`, so it is carried as a count); `castable[T][c]` the games with c payable cards -- nonland hand cards (a held card too, priced like any), plus each commander in the command zone -- by `payableAtOpen`, the SAME test series (a) of `doNothing` reads, so a ritual that is not payable alone and an activation are not cards of it; `joint[T][j][c]` both. JSON-safe. */
+  /** PRESENT ONLY WITH `landsInHand` (spec D1 3.7). Per priced turn (`[turn - 1]`), counted AFTER the land drop and BEFORE anything is cast, over games: `lands[T][j]` the games with j lands in hand (a land a land-to-hand spell fetched is a real card of the hand, owner 2026-12-06); `castable[T][c]` the games with c payable cards -- nonland hand cards (a held card too, priced like any), plus each commander in the command zone -- by `payableAtOpen`, the SAME test series (a) of `doNothing` reads, so a ritual that is not payable alone and an activation are not cards of it; `joint[T][j][c]` both. JSON-safe. */
   landsInHand?: { lands: number[][]; castable: number[][]; joint: number[][][] };
   /** PRESENT ONLY WITH `landsInHand: "perGame"`. `[turn - 1][trial]`: `lands` and `castable` as above; `activations` the engine and investment activations `payableAtOpen` calls payable (they are not cards, so series (a) is `castable + activations = 0` and no play); and the conservation ledger of falsifier F2 at the same moment -- `seen` every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells; a land put straight onto the battlefield, and a mulligan's bottomed card, never), `played` the land drops, `discarded` the lands the cleanup cut: seen = lands + played + discarded. */
   landsInHandGames?: { lands: number[][]; castable: number[][]; activations: number[][]; seen: number[][]; played: number[][]; discarded: number[][] };
@@ -2066,13 +2066,24 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
           lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
           perms.push(FETCHED_LAND);
           takeRandomLand(library, turn > turns ? spill : random);
-          // COUNTING ONLY: the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
           if (cast.toHand) {
-            // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
-            const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
-            avail += got;
-            handLands += got;
-            landsSeen += got;
+            if (castPlain) {
+              // OWNER RULING 2026-12-06: under plain casting the land the spell puts into the hand is a REAL card. It leaves the library (a uniformly random land, basic when the text says "basic": the same filter the count used) and enters the hand through `take`, so a later land drop can
+              // play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`), and it is out of the library for every later draw.
+              for (let k = 0; k < cast.toHand; k++) {
+                const eligible: number[] = [];
+                for (let i = 0; i < library.length; i++) if (library[i]!.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(library[i]!.typeLine))) eligible.push(i);
+                if (eligible.length === 0) break;
+                const [land] = library.splice(eligible[Math.floor((turn > turns ? spill : random)() * eligible.length)]!, 1);
+                take(land!);
+              }
+            } else {
+              // COUNTING ONLY (the frozen path): the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
+              // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
+              const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
+              avail += got;
+              handLands += got;
+            }
           }
           if (a.fetchTapped !== true || opts.landsUntapped === true) pool += 1;
         }
@@ -2082,8 +2093,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // Only `doNothing` reads the series from it: `landsInHand` alone changes nothing else (`heldManaUp`'s `standingKept` reads it too, and needs `doNothing`).
       const dnSnap = dnOn ? openSnap : undefined;
       if (liOn && openSnap) {
-        // LANDS IN HAND (`landsInHand`): the hand after the land drop, the cleanup and the draw, and before anything is cast; a land a land-to-hand spell put there is carried as a count (`handLands`).
-        const nLands = hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0) + handLands;
+        // LANDS IN HAND (`landsInHand`): the hand after the land drop, the cleanup and the draw, and before anything is cast; a land a land-to-hand spell put there is a real card of the hand (owner 2026-12-06).
+        const nLands = hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0);
         const nCast = openSnap.cards;
         (liLands[turn - 1]![nLands] = (liLands[turn - 1]![nLands] ?? 0) + 1);
         (liCast[turn - 1]![nCast] = (liCast[turn - 1]![nCast] ?? 0) + 1);
