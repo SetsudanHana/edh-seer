@@ -92,9 +92,9 @@ function identity(r: SimulateResult, trials: number, turns: number): string[] {
       if (code === 2) {
         if (b === 0) out.push(`T${T} game ${k}: series (b) with nothing held payable at open`);
         // bits 4 and 8: payable at open on the untapped permanents alone (landfall mana floats and is gone by the end); bits 1 and 2 count it
-        // a held card is lost only to the cleanup discard (the count is after it), which `answerCut` names
-        if ((b & 4) !== 0 && fa !== 1 && g.answerCut[T - 1]![k]! === 0) out.push(`T${T} game ${k}: series (b) with an answer payable at open on standing mana, not held with mana up and not cut`);
-        if ((b & 8) !== 0 && fp !== 1 && g.protectionCut[T - 1]![k]! === 0) out.push(`T${T} game ${k}: series (b) with protection payable at open on standing mana, not held with mana up and not cut`);
+        // PER CARD: a card payable at open on standing mana that is still in hand after the cleanup (`standingKept`) must be counted, whatever else the cut took
+        if ((g.standingKept[T - 1]![k]! & 1) !== 0 && fa !== 1) out.push(`T${T} game ${k}: series (b), an answer payable at open on standing mana survived the cleanup, not held with mana up`);
+        if ((g.standingKept[T - 1]![k]! & 2) !== 0 && fp !== 1) out.push(`T${T} game ${k}: series (b), protection payable at open on standing mana survived the cleanup, not held with mana up`);
       }
       a += fa; p += fp;
       ac[na] = (ac[na] ?? 0) + 1; pc[np] = (pc[np] ?? 0) + 1;
@@ -129,7 +129,10 @@ describe("identity per game on small decks", () => {
     const deck = [...forests(12), ...many(14, a3), ...many(73, white)];
     const r = sim(deck, { trials: 600, turns: 14, seed: 5, holdUp: 0, mulligan: false, heldManaUp: "perGame", doNothing: "perGame" });
     expect(identity(r, 600, 14)).toEqual([]);
-    expect(r.heldManaUpGames!.answerCut.some((row) => row.some((n) => n > 0)), "the cleanup cut an answer").toBe(true);
+    // a game-turn where an answer was payable at open on standing mana, the turn did nothing, and the answer did not survive the cut: the case the per-card rule excuses
+    let cutAway = 0;
+    for (let T = 1; T <= 14; T++) for (let k = 0; k < 600; k++) if (r.doNothingGames![T - 1]![k] === 2 && (r.doNothingHeld![T - 1]![k]! & 4) !== 0 && r.heldManaUp!.answer[T - 1] !== undefined && r.heldManaUpGames!.answer[T - 1]![k] === 0) cutAway++;
+    expect(cutAway, "the cleanup cut a payable answer").toBeGreaterThan(0);
     for (let T = 1; T <= 14; T++) for (const n of r.heldManaUpGames!.answerInHand[T - 1]!) expect(n).toBeLessThanOrEqual(7);
   });
   test("the protection series is separate: a protection-only deck has answer 0 everywhere", () => {
@@ -242,43 +245,68 @@ describe("the hand counted is the hand the next cleanup makes (CR 513, 514.1)", 
   });
 });
 
+
 // ---- floating mana is gone at the end of the turn (CR 106.4) -----------------------------------------------------------------------------------------------------
 
 describe("floating mana pays no answer at the end of the turn", () => {
   const real = (name: string): DeckCard => (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === name)!;
   const answerN = (cost: number) => (i: number): DeckCard => card(`Answer ${cost} ${i}`, "Instant", cost, `{${cost}}`, { tags: REMOVAL }, "Exile target creature.");
-  /** One call with the hook on: it throws if a held card is counted payable with more cost than the untapped permanents make. */
-  const checked = (deck: DeckCard[], o: SimulateOptions = {}): { r: SimulateResult; checked: number; floating: number } => {
-    heldUpCheck.on = true; heldUpCheck.checked = 0; heldUpCheck.floating = 0;
+  const named = (c: DeckCard, n: number): DeckCard[] => many(n, (i) => ({ ...structuredClone(c), card: { ...c.card, name: `${c.card.name} ${i}` } }));
+  interface Row { lands: number; pool: number; made: number }
+  type Watched = { r: SimulateResult; rows: Map<string, Row> };
+  /** One call with the independent hook on (`heldUpCheck` sums the standing mana from the game's own lands, rocks and dorks, never from the ledger's board or `isFloating`, and throws if a flagged card costs more), and the per-turn rows `observe` sees, so each test below also asserts directly from them. */
+  const watch = (deck: DeckCard[], o: SimulateOptions = {}): Watched => {
+    const rows = new Map<string, Row>();
+    heldUpCheck.on = true;
     try {
-      const r = sim(deck, { trials: 1500, turns: 8, seed: 5, mulligan: false, holdUp: 0, heldManaUp: "perGame", doNothing: "perGame", ...o });
-      return { r, checked: heldUpCheck.checked, floating: heldUpCheck.floating };
+      const r = sim(deck, { trials: 1500, turns: 8, seed: 5, mulligan: false, holdUp: 0, heldManaUp: "perGame", doNothing: "perGame", ...o, observe: (v) => rows.set(`${v.turn}:${v.trial}`, { lands: v.landsOnBoard, pool: v.pool, made: v.made }) });
+      return { r, rows };
     } finally { heldUpCheck.on = false; }
   };
+  const turnsOf = (w: Watched, turns = 8, trials = 1500): { T: number; k: number; flag: number; inHand: number; row: Row }[] => {
+    const out: { T: number; k: number; flag: number; inHand: number; row: Row }[] = [];
+    for (let T = 1; T <= turns; T++) for (let k = 0; k < trials; k++) out.push({ T, k, flag: w.r.heldManaUpGames!.answer[T - 1]![k]!, inHand: w.r.heldManaUpGames!.answerInHand[T - 1]![k]!, row: w.rows.get(`${T}:${k}`)! });
+    return out;
+  };
 
-  test("landfall mana (Lotus Cobra) pays no {4} answer: no game flags one with fewer than 4 mana of permanents, and the identity holds", () => {
-    const cobra = real("Lotus Cobra");
-    const deck = [...forests(37), ...many(12, (i) => ({ ...structuredClone(cobra), card: { ...cobra.card, name: `Lotus Cobra ${i}` } })), ...many(10, answerN(4)), ...many(40, blank16)];
-    const c = checked(deck);
-    expect(c.floating, "the deck reaches a turn with landfall mana and an answer in hand").toBeGreaterThan(100);
-    expect(c.checked).toBeGreaterThan(100);
-    expect(identity(c.r, 1500, 8)).toEqual([]);
+  test("landfall mana (Lotus Cobra) pays no {4} answer: no game flags one with fewer than 4 lands", () => {
+    const deck = [...forests(37), ...named(real("Lotus Cobra"), 12), ...many(10, answerN(4)), ...many(40, blank16)];
+    const w = watch(deck), ts = turnsOf(w);
+    expect(ts.filter((x) => x.flag === 1 && x.row.lands < 4)).toEqual([]);
+    expect(ts.filter((x) => x.inHand > 0 && x.row.lands < 4 && x.row.made >= 4).length, "landfall made the pool reach 4 with fewer than 4 lands").toBeGreaterThan(30);
+    expect(ts.filter((x) => x.flag === 1).length).toBeGreaterThan(100);
+    expect(identity(w.r, 1500, 8)).toEqual([]);
   });
 
-  test("a ritual's leftover mana pays no {1} answer: one land, a Ritual ({G}: GGG) and a {2} plain spell leave one mana floating, which is gone", () => {
+  test("a planeswalker's loyalty mana pays no {6} answer: no game flags one with fewer than 6 lands (Chandra, Torch of Defiance: +1 adds {R}{R})", () => {
+    const mountain = (i: number): DeckCard => ({ card: { name: `Mountain ${i}`, typeLine: "Basic Land — Mountain", oracleText: "", keywords: [], colors: [], manaValue: 0, producedMana: ["R"] } as never, tags: null });
+    const deck = [...many(37, mountain), ...named(real("Chandra, Torch of Defiance"), 12), ...many(10, answerN(6)), ...many(40, blank16)];
+    const w = watch(deck), ts = turnsOf(w);
+    expect(ts.filter((x) => x.flag === 1 && x.row.lands < 6)).toEqual([]);
+    expect(ts.filter((x) => x.inHand > 0 && x.row.lands < 6 && x.row.made >= 6).length, "the walker made the pool reach 6 with fewer than 6 lands").toBeGreaterThan(30);
+    expect(ts.filter((x) => x.flag === 1).length).toBeGreaterThan(50);
+    expect(identity(w.r, 1500, 8)).toEqual([]);
+  });
+
+  test("a ritual's leftover mana pays no {1} answer: on turn 1 one land, a Ritual ({G}: GGG) and a {2} plain spell leave one mana floating, which is gone", () => {
     const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
     const two = (i: number): DeckCard => card(`Vanilla 2 ${i}`, "Sorcery", 2, "{2}");
     const deck = [...forests(30), ...many(8, ritual), ...many(14, two), ...many(8, answerN(1)), ...many(39, blank16)];
-    const c = checked(deck);
-    expect(c.floating, "a ritual was cast with an answer in hand").toBeGreaterThan(20);
-    expect(identity(c.r, 1500, 8)).toEqual([]);
+    const w = watch(deck, { turns: 1 });
+    // turn 1 has one land at most: a turn that played (code 0: the ritual and the plain spell were cast) spent it, so no answer can be held with mana up
+    const t1 = turnsOf(w, 1);
+    expect(t1.filter((x) => x.flag === 1 && w.r.doNothingGames![0]![x.k] === 0)).toEqual([]);
+    expect(t1.filter((x) => w.r.doNothingGames![0]![x.k] === 0 && x.inHand > 0).length, "turn 1 casts the ritual and the plain spell with an answer in hand").toBeGreaterThan(5);
+    expect(identity(w.r, 1500, 1)).toEqual([]);
   });
 
   test("an investment's refund pays no answer (Pyramid of the Pantheon: pay {2}, get {1} back)", () => {
-    const pyr = real("Pyramid of the Pantheon");
-    const deck = [...forests(37), ...many(6, (i) => ({ ...structuredClone(pyr), card: { ...pyr.card, name: `Pyramid ${i}` } })), ...many(10, answerN(3)), ...many(46, blank16)];
-    const c = checked(deck);
-    expect(c.floating, "a refund floated with an answer in hand").toBeGreaterThan(20);
-    expect(identity(c.r, 1500, 8)).toEqual([]);
+    const deck = [...forests(37), ...named(real("Pyramid of the Pantheon"), 6), ...many(10, answerN(3)), ...many(46, blank16)];
+    const w = watch(deck), ts = turnsOf(w);
+    // Nothing else spends, so a turn with `made > pool` either only cast the Pyramid ({1}: the pool is then under 2 and it cannot activate) or activated it, which leaves exactly one refund floating in `pool`.
+    // A flagged {3} answer has pool >= 3, so it is the second kind, and the pool less that refund must still cover it.
+    expect(ts.filter((x) => x.flag === 1 && x.row.pool - (x.row.made > x.row.pool ? 1 : 0) < 3)).toEqual([]);
+    expect(ts.filter((x) => x.inHand > 0 && x.row.made > x.row.pool && x.row.pool === 3).length, "an activation left a pool of 3 with the refund in it").toBeGreaterThan(5);
+    expect(identity(w.r, 1500, 8)).toEqual([]);
   });
 });
