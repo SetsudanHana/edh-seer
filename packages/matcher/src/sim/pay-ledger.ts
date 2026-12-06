@@ -8,7 +8,7 @@
  *
  *  THE ANSWER is one assignment of sources to steps. A source that makes one unit and no bonus is exactly a unit of a bipartite matching (a pip may take it iff it is on that step's board and its colours fit). A source that
  *  makes several units at some step (Sol Ring, a land with a tap bonus) must give them all to ONE step, so those sources are assigned a step each, by a search over interchangeable classes that cuts a branch the moment its relaxation (every unplaced unit usable alone) fails, with the rest decided by one
- *  matching (Kuhn's augmenting paths). No limit on the sources tied: the search is not exponential in them where the relaxation decides, and over the 277 decks no call took over 71 ms. A tap bonus that fires only on a tap that made {C} (`PayBonus.ifColourless`) makes the tap a choice of two variants: one {C} mana and the bonus, or no {C} and no bonus. */
+ *  matching (Kuhn's augmenting paths). No limit on the sources tied: the search is not exponential in them where the relaxation decides. A work budget bounds the search: past 400 relaxations it stops, and an EXACT DP (`exactDp`: sources one by one, state = coloured pips still open + generic owed per step, dead states cut by what the sources to come can give; decides outright under 300,000 states) and a colour-blind count check (`countsCover`: no assignment of whole sources covers the pips) decide instead, the unbounded search being the last resort. Measured on the precon `EldraziIncursion_M3C` (16 sources on every board, 11 multi-unit): the unbudgeted search alone took 22.5 s on one infeasible turn and 269 s on another (`__fixtures__/`, both now under 0.3 s), and the deck's 2,000-trial arms went from ~570 s to ~27 s each; the gate's 400-trial run from 190 s to 151 s. A tap bonus that fires only on a tap that made {C} (`PayBonus.ifColourless`) makes the tap a choice of two variants: one {C} mana and the bonus, or no {C} and no bonus. */
 
 /** The sixth bit of a colour mask: colourless (`goldfish.ts`'s `COLORLESS`; a test pins them equal). */
 export const PAY_COLORLESS = 32;
@@ -34,10 +34,142 @@ function variantsOf(s: PaySource): number[][] {
   return out;
 }
 
+/** A NECESSARY condition, colours ignored: every source goes whole to ONE step (or is unused) and gives at most `caps[source][step]` units there; can every step's `need` be met? A small DP over sources whose state is the
+ *  remaining need per step. Returns false only when no assignment covers the needs (so the turn is certainly not payable); true when one does, or when the state space is too big to decide (never a guess for false). */
+export function countsCover(need: readonly number[], caps: readonly (readonly number[])[], maxStates = 200_000): boolean {
+  const n = need.length;
+  const radix = need.map((x) => x + 1);
+  let space = 1;
+  for (const r of radix) { space *= r; if (space > Number.MAX_SAFE_INTEGER / 2) return true; }
+  const stride: number[] = [];
+  { let m = 1; for (let i = 0; i < n; i++) { stride.push(m); m *= radix[i]!; } }
+  let states = new Set<number>([need.reduce((a, x, i) => a + x * stride[i]!, 0)]);
+  for (const cap of caps) {
+    const next = new Set(states);
+    for (const st of states) {
+      for (let i = 0; i < n; i++) {
+        const c = cap[i] ?? 0;
+        if (c <= 0) continue;
+        const rem = Math.floor(st / stride[i]!) % radix[i]!;
+        if (rem === 0) continue;
+        next.add(st - (rem - Math.max(0, rem - c)) * stride[i]!);
+      }
+    }
+    states = next;
+    if (states.has(0)) return true;
+    if (states.size > maxStates) return true;
+  }
+  return states.has(0);
+}
+
+/** THE EXACT DP, for turns whose coloured pips are few: every source goes whole to one step (a variant of it), and its units cover coloured pips first (a base of the transversal matroid: covering a coloured pip is never worse than
+ *  spending the unit on a generic one) and the rest generic. State = the coloured pips still open + the generic still owed per step (clamped at 0). Decides the turn exactly where the state space stays under `maxStates`; returns undefined
+ *  (no verdict) where it does not or the turn is too wide to encode. */
+function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (number[][] | null)[])[], maxStates: number): boolean | undefined {
+  const col: Pip[] = [];
+  const generic = new Array<number>(nb + 1).fill(0);
+  for (const p of pips) { if (p.mask === "any") generic[p.at]!++; else col.push(p); }
+  const K = col.length;
+  if (K > 20) return undefined;
+  const stepMask = new Array<number>(nb + 1).fill(0);
+  col.forEach((p, j) => { stepMask[p.at]! |= 1 << j; });
+  const radix = generic.map((g) => g + 1);
+  let gspace = 1;
+  for (const r of radix) gspace *= r;
+  if (gspace * (1 << K) > 1_000_000_000_000_000) return undefined;
+  const encode = (cm: number, g: readonly number[]): number => { let gi = 0; for (let i = nb; i >= 0; i--) gi = gi * radix[i]! + g[i]!; return cm * gspace + gi; };
+  const cache = new Map<string, { clear: number; left: number }[] | undefined>();
+  const covers = (s: number, units: readonly number[], rem: number): { clear: number; left: number }[] | undefined => {
+    const ck = `${s}|${units.join(",")}|${rem}`;
+    if (cache.has(ck)) return cache.get(ck);
+    const bits: number[] = [];
+    for (let j = 0; j < K; j++) if (rem & (1 << j)) bits.push(j);
+    if (bits.length > 14) { cache.set(ck, undefined); return undefined; }
+    const matchable = (sub: number[]): boolean => {
+      const owner = new Array<number>(units.length).fill(-1);
+      const place = (pi: number, tried: boolean[]): boolean => {
+        for (let u = 0; u < units.length; u++) {
+          if (tried[u] || ((units[u]! & (col[sub[pi]!]!.mask as number)) === 0)) continue;
+          tried[u] = true;
+          if (owner[u]! < 0 || place(owner[u]!, tried)) { owner[u] = pi; return true; }
+        }
+        return false;
+      };
+      for (let pi = 0; pi < sub.length; pi++) if (!place(pi, [])) return false;
+      return true;
+    };
+    let best = 0;
+    const found: number[] = [];
+    for (let m = 0; m < 1 << bits.length; m++) {
+      const sub: number[] = [];
+      let bm = 0;
+      for (let b = 0; b < bits.length; b++) if (m & (1 << b)) { sub.push(bits[b]!); bm |= 1 << bits[b]!; }
+      if (sub.length < best || sub.length > units.length) continue;
+      if (!matchable(sub)) continue;
+      if (sub.length > best) { best = sub.length; found.length = 0; }
+      found.push(bm);
+    }
+    const out = found.map((clear) => ({ clear, left: units.length - best }));
+    cache.set(ck, out);
+    return out;
+  };
+  const decode = (st: number): { cm: number; g: number[] } => {
+    const cm = Math.floor(st / gspace);
+    let gi = st - cm * gspace;
+    const g: number[] = [];
+    for (let i = 0; i <= nb; i++) { g.push(gi % radix[i]!); gi = Math.floor(gi / radix[i]!); }
+    return { cm, g };
+  };
+  // What the sources still to come can give at most (colour-blind): per step, and in all. A state needing more than that is dead.
+  const capOf = (src: readonly (number[][] | null)[], s: number): number => (src[s] ?? []).reduce((a, u) => Math.max(a, u.length), 0);
+  const sufStep: number[][] = Array.from({ length: sources.length + 1 }, () => new Array<number>(nb + 1).fill(0));
+  const sufAll = new Array<number>(sources.length + 1).fill(0);
+  for (let i = sources.length - 1; i >= 0; i--) {
+    for (let s = 0; s <= nb; s++) sufStep[i]![s] = sufStep[i + 1]![s]! + capOf(sources[i]!, s);
+    sufAll[i] = sufAll[i + 1]! + Math.max(0, ...Array.from({ length: nb + 1 }, (_, s) => capOf(sources[i]!, s)));
+  }
+  const popcount = (x: number): number => { let c = 0; for (; x; x &= x - 1) c++; return c; };
+  const alive = (cm: number, g: readonly number[], idx: number): boolean => {
+    let total = 0;
+    for (let s = 0; s <= nb; s++) { const need = popcount(cm & stepMask[s]!) + g[s]!; if (need > sufStep[idx]![s]!) return false; total += need; }
+    return total <= sufAll[idx]!;
+  };
+  let states = new Set<number>([encode((1 << K) - 1, generic)]);
+  let idx = 0;
+  for (const src of sources) {
+    idx++;
+    const next = new Set<number>();
+    for (const st of states) { const { cm, g } = decode(st); if (alive(cm, g, idx)) next.add(st); }
+    for (const st of states) {
+      const { cm, g } = decode(st);
+      for (let s = 0; s <= nb; s++) {
+        const vs = src[s];
+        if (!vs || ((stepMask[s]! & cm) === 0 && g[s] === 0)) continue;
+        for (const units of vs) {
+          const cv = covers(s, units, cm & stepMask[s]!);
+          if (cv === undefined) return undefined;
+          for (const { clear, left } of cv) {
+            const g2 = g.slice();
+            g2[s] = Math.max(0, g[s]! - left);
+            if (alive(cm & ~clear, g2, idx)) next.add(encode(cm & ~clear, g2));
+          }
+        }
+      }
+    }
+    states = next;
+    if (states.has(0)) return true;
+    if (states.size > maxStates) return undefined;
+  }
+  return states.has(0);
+}
+
 interface Unit { maskAt: Int32Array }
 interface Pip { mask: number | "any"; at: number }
 
-export function turnPayable(steps: readonly PayStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+/** TEST-ONLY knobs (the sim never passes them): the search's work budget, the DP's state cap, and a counter of the relaxations the search ran (the work a regression would show in). Defaults are the production values. */
+export interface PayOpts { budget?: number; dpMaxStates?: number; stats?: { relaxations: number } }
+
+export function turnPayable(steps: readonly PayStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PayOpts): boolean {
   const nb = steps.length;
   const boards: readonly (readonly PaySource[])[] = [...steps.map((s) => s.board), hold.board];
   const pips: Pip[] = [];
@@ -120,7 +252,12 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
   };
   const used = new Array<number>(nb + 1).fill(0);
   const chosen: Unit[] = [];
+  // A WORK BUDGET: a turn the relaxation does not rule out near the root can cost minutes (one took 269 s), so the search gives up after `budget` relaxations and the exact DP and the count check decide instead.
+  let budget = opts?.budget ?? 400;
+  let blown = false;
   const loose = (ci: number, from: number, left: number): boolean => {
+    if (opts?.stats && !blown) opts.stats.relaxations++;
+    if (--budget < 0) blown = true;
     const units: Unit[] = [...singleUnits, ...chosen];
     if (ci < list.length) relaxedOf(ci, from, left, units);
     for (let cj = ci + 1; cj < list.length; cj++) relaxedOf(cj, 0, list[cj]!.n, units);
@@ -130,7 +267,7 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
     if (ci === list.length) return matches([...singleUnits, ...chosen]);
     const { n, options } = list[ci]!;
     const go = (oi: number, left: number): boolean => {
-      if (!loose(ci, oi, left)) return false;
+      if (!loose(ci, oi, left) || blown) return false;
       if (oi === options.length) return dist(ci + 1);
       const o = options[oi]!;
       for (let c = Math.min(left, pipsAt[o.step]! - used[o.step]!); c >= 0; c--) {
@@ -146,6 +283,19 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
     };
     return go(0, n);
   };
+  const first = dist(0);
+  if (!blown) return first;
+  const need0 = new Array<number>(nb + 1).fill(0);
+  for (const p of pips) need0[p.at]!++;
+  const verdict = exactDp(nb, pips, keys.map((k) => at.get(k)!.map((v, i) => (need0[i]! > 0 ? v : null))), opts?.dpMaxStates ?? 300_000);
+  if (verdict !== undefined) return verdict;
+  {
+    const need = need0;
+    const caps = keys.map((k) => at.get(k)!.map((v, i) => (v && need[i]! > 0 ? v.reduce((a, x) => Math.max(a, x.length), 0) : 0)));
+    if (!countsCover(need, caps)) return false;
+  }
+  budget = Infinity;
+  blown = false;
   return dist(0);
 }
 

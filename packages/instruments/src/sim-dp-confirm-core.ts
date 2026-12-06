@@ -1,6 +1,6 @@
 /** THE CONFIRM RUN'S PURE HALF (rebuild unit 4.2 review; spec D1 1.2 and 1.3). The DP test in `npm test` checks one seed at 20,000 trials and names this instrument when a cell is over the line; the confirm rule runs here:
  *  a cell fails only if it is over 1 pp on S1 at 20,000 AND over 1 pp on S2 at 80,000. No other seed is ever tried. */
-import { cellsOver, doNothingCellsOver, exactDoNothing, exactPlain, type DoNothingExact } from "@edh-seer/matcher/goldfish-plain-dp";
+import { cellsOver, doNothingCellsOver, exactDoNothing, exactPlain, heldUpCellsOver, heldUpClosedForm, type DoNothingExact } from "@edh-seer/matcher/goldfish-plain-dp";
 import { noOpponentsOptions } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import { simulate, type SimulateOptions } from "@edh-seer/matcher/goldfish";
@@ -80,3 +80,36 @@ export function confirmDn(c: DnCurve, run: DnRunFn, exact: DoNothingExact = exac
 }
 /** `T4 a: sim ...` names its cell by the part before the colon. */
 const keyOf2 = (cell: string): string => cell.split(":")[0]!;
+
+// ---- INTERACTION HELD WITH MANA UP (rebuild unit 4.5, #1975; spec D1 3.5 F1 and F2) ------------------------------------------------------------------------------
+
+/** SYN-A: 37 Forest, 10 `Answer 2` (Instant, {2}, removal kind, so in `answers`) and 52 `Blank 16` (Sorcery, {16}, never payable through T15). */
+export function synA(): DeckCard[] {
+  const synva = synVA();
+  const blank = (i: number): DeckCard => ({ card: { name: `Blank 16 ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 16, manaCost: "{16}" } as never, tags: null });
+  return [...synva.slice(0, 47), ...Array.from({ length: 52 }, (_, i) => blank(i))];
+}
+
+/** F1 is its own curve (the closed form, SYN-A), F2 the DP's `heldManaUp` (SYN-VA); each for greedy and hold-up-2, mulligan off. */
+export interface HuCurve { name: string; holdUp: number; closedForm: boolean }
+export const HU_CURVES: readonly HuCurve[] = [true, false].flatMap((closedForm) => [0, 2].map((holdUp) => ({ closedForm, holdUp, name: `${closedForm ? "SYN-A closed form" : "SYN-VA DP"} held with mana up, mulligan off, hold-up ${holdUp}` })));
+
+export type HuRunFn = (trials: number, seed: number) => readonly number[];
+/** The entry's own options (`noOpponentsOptions`), the held-with-mana-up counter on: the games with an answer payable from the mana left, per turn. */
+export const runHu = (c: HuCurve): HuRunFn => (trials, seed) => {
+  const deck = c.closedForm ? synA() : synVA();
+  const h = answerNames(deck);
+  const opts: SimulateOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
+  return simulate(deck, opts).heldManaUp!.answer;
+};
+
+export const huExact = (c: HuCurve): number[] => c.closedForm ? heldUpClosedForm(TURNS) : exactDoNothing({ holdUp: c.holdUp, turns: TURNS, answers: true, mulligan: false }).heldManaUp;
+
+/** One curve: the S1 run, and the S2 run only if a cell is over; a cell fails only if it is over on both. */
+export function confirmHu(c: HuCurve, run: HuRunFn, exact: readonly number[] = huExact(c)): ArmResult {
+  const overFirst = heldUpCellsOver(run(FIRST_TRIALS, S1), FIRST_TRIALS, exact, LINE);
+  if (overFirst.length === 0) return { holdUp: c.holdUp, label: c.name, overFirst, overConfirm: [], failing: [], ranConfirm: false };
+  const overConfirm = heldUpCellsOver(run(CONFIRM_TRIALS, S2), CONFIRM_TRIALS, exact, LINE);
+  const again = new Set(overConfirm.map(keyOf2));
+  return { holdUp: c.holdUp, label: c.name, overFirst, overConfirm, failing: overFirst.filter((x) => again.has(keyOf2(x))), ranConfirm: true };
+}
