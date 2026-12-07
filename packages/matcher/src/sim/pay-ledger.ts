@@ -8,7 +8,7 @@
  *
  *  THE ANSWER is one assignment of sources to steps. A source that makes one unit and no bonus is exactly a unit of a bipartite matching (a pip may take it iff it is on that step's board and its colours fit). A source that
  *  makes several units at some step (Sol Ring, a land with a tap bonus) must give them all to ONE step, so those sources are assigned a step each, by a search over interchangeable classes that cuts a branch the moment its relaxation (every unplaced unit usable alone) fails, with the rest decided by one
- *  matching (Kuhn's augmenting paths). No limit on the sources tied: the search is not exponential in them where the relaxation decides. A work budget bounds the search: past 400 relaxations it stops, and an EXACT DP (`exactDp`: sources one by one, state = coloured pips still open + generic owed per step, dead states cut by what the sources to come can give; decides outright under 300,000 states) and a colour-blind count check (`countsCover`: no assignment of whole sources covers the pips) decide instead, the unbounded search being the last resort. Measured on the precon `EldraziIncursion_M3C` (16 sources on every board, 11 multi-unit): the unbudgeted search alone took 22.5 s on one infeasible turn and 269 s on another (`__fixtures__/`, both now under 0.3 s), and the deck's 2,000-trial arms went from ~570 s to ~27 s each; the gate's 400-trial run from 190 s to 151 s. A tap bonus that fires only on a tap that made {C} (`PayBonus.ifColourless`) makes the tap a choice of two variants: one {C} mana and the bonus, or no {C} and no bonus. */
+ *  matching (Kuhn's augmenting paths). No limit on the sources tied: the search is not exponential in them where the relaxation decides. A work budget bounds the search: past 400 relaxations it stops, and an EXACT DP (`exactDp`: sources one by one, state = coloured pips still open + generic owed per step, dead states cut by what the sources to come can give; decides outright under 300,000 states, dropping every state a neighbour that owes one unit less dominates) and a colour-blind count check (`countsCover`: no assignment of whole sources covers the pips) decide instead, the unbounded search being the last resort. The DP's dominance cut (`pruneDominated`) is what keeps its states under the cap on the hold-up turns of that deck: one infeasible hold-up turn (`__fixtures__/pay-ledger-slow-infeasible-holdup.json`, 20 sources, 7 steps) overflowed the cap, fell to the unbounded search and took 424 s; with the cut the DP decides it in ~1 s. Measured on the precon `EldraziIncursion_M3C` (16 sources on every board, 11 multi-unit): the unbudgeted search alone took 22.5 s on one infeasible turn and 269 s on another (`__fixtures__/`, both now under 0.3 s), and the deck's 2,000-trial arms went from ~570 s to ~27 s each; the gate's 400-trial run from 190 s to 151 s. A tap bonus that fires only on a tap that made {C} (`PayBonus.ifColourless`) makes the tap a choice of two variants: one {C} mana and the bonus, or no {C} and no bonus. */
 
 /** The sixth bit of a colour mask: colourless (`goldfish.ts`'s `COLORLESS`; a test pins them equal). */
 export const PAY_COLORLESS = 32;
@@ -65,7 +65,7 @@ export function countsCover(need: readonly number[], caps: readonly (readonly nu
 /** THE EXACT DP, for turns whose coloured pips are few: every source goes whole to one step (a variant of it), and its units cover coloured pips first (a base of the transversal matroid: covering a coloured pip is never worse than
  *  spending the unit on a generic one) and the rest generic. State = the coloured pips still open + the generic still owed per step (clamped at 0). Decides the turn exactly where the state space stays under `maxStates`; returns undefined
  *  (no verdict) where it does not or the turn is too wide to encode. */
-function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (number[][] | null)[])[], maxStates: number): boolean | undefined {
+function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (number[][] | null)[])[], maxStates: number, pruneFrom: number): boolean | undefined {
   const col: Pip[] = [];
   const generic = new Array<number>(nb + 1).fill(0);
   for (const p of pips) { if (p.mask === "any") generic[p.at]!++; else col.push(p); }
@@ -134,6 +134,25 @@ function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (
     for (let s = 0; s <= nb; s++) { const need = popcount(cm & stepMask[s]!) + g[s]!; if (need > sufStep[idx]![s]!) return false; total += need; }
     return total <= sufAll[idx]!;
   };
+  /** DOMINANCE (exact): a state that owes no more than another, in every step and in every coloured pip, can finish whenever the other can, so the other is dropped. Only states with a neighbour in the set that owes one unit (or one pip) less are dropped (a lookup each, not a pairwise comparison): any subset of the dominated states is sound, and the neighbours are most of them. */
+  const colStride = gspace;
+  const genStride: number[] = [];
+  { let m = 1; for (let i = 0; i <= nb; i++) { genStride.push(m); m *= radix[i]!; } }
+  const pruneDominated = (set: ReadonlySet<number>): Set<number> => {
+    const out = new Set<number>();
+    for (const st of set) {
+      const cm = Math.floor(st / gspace);
+      let gi = st - cm * gspace;
+      let dominated = false;
+      for (let i = 0; i <= nb && !dominated; i++) {
+        const gv = Math.floor(gi / genStride[i]!) % radix[i]!;
+        if (gv > 0 && set.has(st - genStride[i]!)) dominated = true;
+      }
+      for (let j = 0; j < K && !dominated; j++) if ((cm & (1 << j)) !== 0 && set.has(st - colStride * (1 << j))) dominated = true;
+      if (!dominated) out.add(st);
+    }
+    return out;
+  };
   let states = new Set<number>([encode((1 << K) - 1, generic)]);
   let idx = 0;
   for (const src of sources) {
@@ -156,7 +175,7 @@ function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (
         }
       }
     }
-    states = next;
+    states = next.size > pruneFrom ? pruneDominated(next) : next;
     if (states.has(0)) return true;
     if (states.size > maxStates) return undefined;
   }
@@ -166,8 +185,8 @@ function exactDp(nb: number, pips: readonly Pip[], sources: readonly (readonly (
 interface Unit { maskAt: Int32Array }
 interface Pip { mask: number | "any"; at: number }
 
-/** TEST-ONLY knobs (the sim never passes them): the search's work budget, the DP's state cap, and a counter of the relaxations the search ran (the work a regression would show in). Defaults are the production values. */
-export interface PayOpts { budget?: number; dpMaxStates?: number; stats?: { relaxations: number } }
+/** TEST-ONLY knobs (the sim never passes them): the search's work budget, the DP's state cap, a counter of the relaxations the search ran, and of the turns that fell through to the unbounded last-resort search (the work a regression would show in). Defaults are the production values. */
+export interface PayOpts { budget?: number; dpMaxStates?: number; dpPruneFrom?: number; stats?: { relaxations: number; lastResort?: number } }
 
 export function turnPayable(steps: readonly PayStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PayOpts): boolean {
   const nb = steps.length;
@@ -287,13 +306,14 @@ export function turnPayable(steps: readonly PayStep[], hold: { board: readonly P
   if (!blown) return first;
   const need0 = new Array<number>(nb + 1).fill(0);
   for (const p of pips) need0[p.at]!++;
-  const verdict = exactDp(nb, pips, keys.map((k) => at.get(k)!.map((v, i) => (need0[i]! > 0 ? v : null))), opts?.dpMaxStates ?? 300_000);
+  const verdict = exactDp(nb, pips, keys.map((k) => at.get(k)!.map((v, i) => (need0[i]! > 0 ? v : null))), opts?.dpMaxStates ?? 300_000, opts?.dpPruneFrom ?? 2_000);
   if (verdict !== undefined) return verdict;
   {
     const need = need0;
     const caps = keys.map((k) => at.get(k)!.map((v, i) => (v && need[i]! > 0 ? v.reduce((a, x) => Math.max(a, x.length), 0) : 0)));
     if (!countsCover(need, caps)) return false;
   }
+  if (opts?.stats) opts.stats.lastResort = (opts.stats.lastResort ?? 0) + 1;
   budget = Infinity;
   blown = false;
   return dist(0);

@@ -125,7 +125,7 @@ describe("the ledger agrees with the reference model", () => {
 // THE LEDGER'S OTHER DECIDERS, forced: with no search budget the exact DP decides every multi-unit turn; with the DP's cap at 0 as well, the count check and the last-resort (unbounded) search decide. Pips here take up to three colours.
 describe("the ledger's fallbacks agree with the reference model", () => {
   const N = 1500;
-  const modes: [string, PayOpts][] = [["budget 0 (exact DP)", { budget: 0 }], ["budget 0, DP cap 0 (count check, last-resort search)", { budget: 0, dpMaxStates: 0 }]];
+  const modes: [string, PayOpts][] = [["budget 0 (exact DP)", { budget: 0 }], ["budget 0, DP cap 0 (count check, last-resort search)", { budget: 0, dpMaxStates: 0 }], ["budget 0, dominance cut on every DP stage", { budget: 0, dpPruneFrom: 0 }]];
   for (const [name, opts] of modes) for (let part = 0; part < 2; part++) {
     test(`${name}, part ${part + 1} of 2 (${N} instances)`, () => {
       const r = rng(0xfa11 + part * 104729);

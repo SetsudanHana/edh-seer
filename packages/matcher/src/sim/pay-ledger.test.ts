@@ -51,3 +51,13 @@ describe("the captured slow turn that only colours refuse", () => {
     expect(stats.relaxations).toBeLessThanOrEqual(401);
   }, 30_000);
 });
+
+describe("the captured slow hold-up turn (EldraziIncursion_M3C, hold-up 2)", () => {
+  test("the exact DP decides it: it never falls through to the unbounded search (was 424 s there)", () => {
+    const f = JSON.parse(readFileSync(new URL("./__fixtures__/pay-ledger-slow-infeasible-holdup.json", import.meta.url), "utf8")) as { steps: PayStep[]; hold: { board: PaySource[]; mana: number } };
+    const stats = { relaxations: 0, lastResort: 0 };
+    expect(turnPayable(f.steps, f.hold, { stats })).toBe(false);
+    expect(stats.relaxations).toBeLessThanOrEqual(401);
+    expect(stats.lastResort).toBe(0);
+  }, 60_000);
+});
