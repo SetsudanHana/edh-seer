@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import { pAtLeast, seen } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
 import { fetchTags, withTap } from "./mana-test-support.js";
-import { simulate, type SimulateResult } from "./goldfish.js";
+import type { SimulateResult } from "./goldfish.js";
+import { simulateLegacy } from "./sim/engine/legacy.js";
 import { canonicalDeck, noOpponentsOptions } from "./sim/entry.js";
 import { answerNames } from "./sim/held-answers.js";
 import { manaPerTurn, shareAtLeast, type ManaTurn } from "./sim/mana-per-turn.js";
@@ -26,7 +27,7 @@ const fourDrops = (n: number): DeckCard[] => many(n, (i) => card(`Spell ${i}`, "
 /** The entry's own call, one per test. */
 function run(deck: DeckCard[], holdUp: number): { result: SimulateResult; rows: ManaTurn[] } {
   const held = answerNames(deck);
-  const result = simulate(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection }) });
+  const result = simulateLegacy(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection }) });
   return { result, rows: manaPerTurn(result.manaAt) };
 }
 /** The largest |sim - exact| over the cells, for the failure message and the report. */

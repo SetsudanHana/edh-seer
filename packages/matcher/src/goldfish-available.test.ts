@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
-import { handMovers, landToHandOf, simulate, type SimulateOptions } from "./goldfish.js";
+import { handMovers, landToHandOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 import { fetchTags, withTap } from "./mana-test-support.js";
 import { noOpponentsOptions, simulateCanonical } from "./sim/entry.js";
 
@@ -24,13 +25,17 @@ const blank = (i: number) => plain(`Blank 16 ${i}`, "Sorcery", "{16}", 16);
 /** Lands, cheap creatures, draw spells, an upkeep engine, a tutor, an end-step engine, and blanks that are never cast (so discard has something to cut). */
 const DECK = [...many(36, forest), ...many(20, creature), ...many(4, drawTwo), ...many(3, arena), ...many(2, tutor), ...many(2, endEngine), ...many(20, blank)];
 const commander = plain("Atlas", "Legendary Creature — Cat", "{3}", 3);
-const PRESET = (deck: DeckCard[]): SimulateOptions => { const h = answerNames(deck); return { castPlainSpells: true, answers: h.answers, protection: h.protection, xAsOne: true, discardToSeven: true }; };
-const OPTION_SETS: { name: string; opts: (deck: DeckCard[]) => SimulateOptions }[] = [{ name: "the no-opponents preset", opts: PRESET }, { name: "every option off", opts: () => ({}) }];
+const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection }; };
+/** The two paths the counter runs on: the fork (the no-opponents preset, folded in) and the frozen `simulate` (every option off, the only one with `combatTo`). */
+const OPTION_SETS: { name: string; run: (deck: DeckCard[], o: SimulateOptions) => SimulateResult; combat: boolean }[] = [
+  { name: "the no-opponents preset", run: (deck, o) => simulateLegacy(deck, { ...PRESET(deck), ...o } as LegacyOptions), combat: false },
+  { name: "every option off", run: (deck, o) => simulate(deck, o), combat: true },
+];
 
 describe("F1: with draws stripped, seen(T) = 7 + T - b in every game and turn", () => {
-  describe.each(OPTION_SETS)("$name", ({ opts }) => {
+  describe.each(OPTION_SETS)("$name", ({ run: sim }) => {
     test.each([0, 2])("holdUp %i, T1-T15, 600 games: each game's value is 6 + T or 7 + T, one offset per game; mulligan off is exactly 7 + T", (holdUp) => {
-      const r = simulate(DECK, { trials: 600, turns: 15, seed: 11, holdUp, alsoPrice: [commander], ...opts(DECK), cardsAvailable: "perGame", stripDraws: true });
+      const r = sim(DECK, { trials: 600, turns: 15, seed: 11, holdUp, alsoPrice: [commander], cardsAvailable: "perGame", stripDraws: true });
       const g = r.cardsAvailableGames!;
       expect(g).toHaveLength(15);
       let sixes = 0;
@@ -41,12 +46,12 @@ describe("F1: with draws stripped, seen(T) = 7 + T - b in every game and turn", 
         for (let T = 1; T <= 15; T++) expect(g[T - 1]![k]).toBe(7 + T - b);
       }
       expect(sixes, "some game took the second mulligan, so the test sees both offsets").toBeGreaterThan(0);
-      const off = simulate(DECK, { trials: 300, turns: 15, seed: 11, holdUp, mulligan: false, alsoPrice: [commander], ...opts(DECK), cardsAvailable: "perGame", stripDraws: true });
+      const off = sim(DECK, { trials: 300, turns: 15, seed: 11, holdUp, mulligan: false, alsoPrice: [commander], cardsAvailable: "perGame", stripDraws: true });
       for (let T = 1; T <= 15; T++) expect(new Set(off.cardsAvailableGames![T - 1])).toEqual(new Set([7 + T]));
     });
   });
   test("the histogram rows sum to trials and agree with the per-game values", () => {
-    const r = simulate(DECK, { trials: 200, turns: 6, seed: 3, ...PRESET(DECK), cardsAvailable: "perGame" });
+    const r = simulateLegacy(DECK, { trials: 200, turns: 6, seed: 3, ...PRESET(DECK), cardsAvailable: "perGame" });
     r.cardsAvailable!.forEach((row, i) => {
       expect(row.reduce((a, b) => a + b, 0)).toBe(200);
       const h: number[] = [];
@@ -57,8 +62,8 @@ describe("F1: with draws stripped, seen(T) = 7 + T - b in every game and turn", 
 });
 
 describe("the counter sees draws and tutors", () => {
-  test.each(OPTION_SETS)("$name: with draws kept, some game has more than 7 + T by the end of some turn", ({ opts }) => {
-    const r = simulate(DECK, { trials: 400, turns: 8, seed: 11, mulligan: false, ...opts(DECK), cardsAvailable: "perGame" });
+  test.each(OPTION_SETS)("$name: with draws kept, some game has more than 7 + T by the end of some turn", ({ run: sim }) => {
+    const r = sim(DECK, { trials: 400, turns: 8, seed: 11, mulligan: false, cardsAvailable: "perGame" });
     expect(r.cardsAvailableGames!.some((row, i) => row.some((v) => v > 8 + i))).toBe(true);
   });
   test("a tutor alone adds a card: a deck of lands, a free tutor and blanks", () => {
@@ -77,7 +82,7 @@ describe("the counter sees draws and tutors", () => {
   });
   test("a cast card and a discarded card stay counted: more cards available than the hand ever holds", () => {
     const sizes: number[] = [];
-    const r = simulate(DECK, { trials: 1, turns: 8, seed: 4, mulligan: false, ...PRESET(DECK), cardsAvailable: "perGame", stripDraws: true, observe: (v) => { sizes.push(v.hand.length); } });
+    const r = simulateLegacy(DECK, { trials: 1, turns: 8, seed: 4, mulligan: false, ...PRESET(DECK), cardsAvailable: "perGame", stripDraws: true, observe: (v) => { sizes.push(v.hand.length); } });
     const avail = r.cardsAvailableGames!.map((x) => x[0]!);
     expect(avail).toEqual([8, 9, 10, 11, 12, 13, 14, 15]);
     expect(Math.max(...sizes)).toBeLessThanOrEqual(avail[7]! - 1);
@@ -85,7 +90,7 @@ describe("the counter sees draws and tutors", () => {
   });
   test("the commander is never counted, a mana-making one in the hand included", () => {
     const rock = withTap(plain("Cmd Rock", "Legendary Artifact Creature — Golem", "{1}", 1), ["C"], 1);
-    const r = simulate(DECK, { trials: 50, turns: 5, seed: 8, mulligan: false, alsoPrice: [commander, rock], ...PRESET(DECK), cardsAvailable: "perGame", stripDraws: true });
+    const r = simulateLegacy(DECK, { trials: 50, turns: 5, seed: 8, mulligan: false, alsoPrice: [commander, rock], ...PRESET(DECK), cardsAvailable: "perGame", stripDraws: true });
     r.cardsAvailableGames!.forEach((row, i) => expect(new Set(row)).toEqual(new Set([8 + i])));
   });
 });
@@ -177,7 +182,7 @@ describe("the end-step peek", () => {
 
 describe("the second mulligan is reported per game", () => {
   test("cardsAvailableBottomed is 1 exactly where the hand went to six, and the stripped value is 7 + T - b", () => {
-    const r = simulate(DECK, { trials: 800, turns: 5, seed: 11, ...PRESET(DECK), stripDraws: true, cardsAvailable: "perGame" });
+    const r = simulateLegacy(DECK, { trials: 800, turns: 5, seed: 11, ...PRESET(DECK), stripDraws: true, cardsAvailable: "perGame" });
     const b = r.cardsAvailableBottomed!;
     expect(b).toHaveLength(800);
     expect(b.some((x) => x === 1) && b.some((x) => x === 0)).toBe(true);
@@ -197,8 +202,8 @@ describe("handMovers reads the simulation's own slot logic", () => {
 });
 
 describe("byte identity: the option only counts", () => {
-  test.each(OPTION_SETS)("$name: option on against off, every other field and the random stream identical", ({ opts }) => {
-    const call = (extra: SimulateOptions) => simulate(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [commander], ...opts(DECK), combatTo: 12, ...extra });
+  test.each(OPTION_SETS)("$name: option on against off, every other field and the random stream identical", ({ run: sim, combat }) => {
+    const call = (extra: SimulateOptions) => sim(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [commander], ...(combat ? { combatTo: 12 } : {}), ...extra });
     const off = call({});
     expect("cardsAvailable" in off).toBe(false);
     expect("cardsAvailableGames" in off).toBe(false);
@@ -218,7 +223,7 @@ describe("the entry", () => {
     const e = simulateCanonical([commander], DECK, { trials: 50, turns: 4, answers: h.answers, protection: h.protection });
     expect(e.result.cardsAvailable).toHaveLength(4);
     expect(e.result.cardsAvailableGames).toBeUndefined();
-    expect(noOpponentsOptions({ answers: h.answers, protection: h.protection })).toMatchObject({ castPlainSpells: true, xAsOne: true, discardToSeven: true, cardsAvailable: "histogram" });
+    expect(noOpponentsOptions({ answers: h.answers, protection: h.protection })).toMatchObject({ cardsAvailable: "histogram" });
     expect("stripDraws" in noOpponentsOptions({ answers: h.answers, protection: h.protection })).toBe(false);
   });
 });

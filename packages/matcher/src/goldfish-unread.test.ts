@@ -4,7 +4,8 @@ import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
-import { colorMask, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { colorMask, simulate, type SimulateResult } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5d (#1982; spec D1 P16, section 3): UNREAD SEMANTICS. A card whose `DeckCard.tags` is null is UNREAD. Under the no-opponents preset (`castPlainSpells`) it is VANILLA: a plain spell for its printed cost and nothing else, no source of mana whatever its text says; an unread LAND is still a land
  *  drop and taps for exactly one mana of a colour taken from its BASIC LAND TYPES (CR 305.6), enters untapped, and with no basic type makes none. The result names the unread lands read by type line and every unread card.
@@ -25,11 +26,11 @@ const readForest = (i: number): DeckCard => withTap(card(`Forest ${i}`, "Basic L
 const vanilla3 = (i: number): DeckCard => card(`Vanilla 3 ${i}`, "Sorcery", 3, "", "{3}");
 
 /** The no-opponents preset, as `simulateCanonical` calls it, with per-game values. */
-const run = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] } = {}): SimulateResult => {
+const run = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] } = {}): SimulateResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection, landsInHand: "perGame" });
-  return simulate(deck, { trials: 400, turns: 8, seed: 20261207, ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as SimulateOptions);
+  return simulateLegacy(deck, { trials: 400, turns: 8, seed: 20261207, ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 const without = (r: SimulateResult): Omit<SimulateResult, "unread"> => { const { unread: _u, ...rest } = r as SimulateResult & { unread?: unknown }; return rest; };
 
@@ -38,7 +39,7 @@ const synU = (unreadType: string): DeckCard[] => [...many(36, readForest), card(
 function observeSynU(deck: DeckCard[], trials: number): { extra: number; short: number; onBoard: number; notOneMana: number; notGreen: number; first?: string } {
   let extra = 0, short = 0, onBoard = 0, notOneMana = 0, notGreen = 0, first: string | undefined;
   const h = answerNames(deck);
-  const r = simulate(deck, { trials, turns: 8, seed: 20261207, ...noOpponentsOptions({ answers: h.answers, protection: h.protection, landsInHand: "perGame" }), observe: (v) => {
+  const r = simulateLegacy(deck, { trials, turns: 8, seed: 20261207, ...noOpponentsOptions({ answers: h.answers, protection: h.protection, landsInHand: "perGame" }), observe: (v) => {
     if (!v.landNames.includes("Unread Forest")) return;
     onBoard++;
     const src = v.landSources.find((x) => x.name === "Unread Forest");
@@ -193,7 +194,7 @@ describe("observe: a tap bonus riding on a land does not break the land view", (
     const deck = [...many(30, (i) => withTap(card(`Wastes ${i}`, "Basic Land", 0, ""), ["C"])), structuredClone(monument!), ...many(30, vanilla3)];
     const h = answerNames(deck);
     let bonused = 0, views = 0;
-    simulate(deck, { trials: 300, turns: 8, seed: 3, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), observe: (v) => {
+    simulateLegacy(deck, { trials: 300, turns: 8, seed: 3, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), observe: (v) => {
       views++;
       const names = v.landSources.map((x) => x.name);
       expect(new Set(names).size).toBe(names.length);

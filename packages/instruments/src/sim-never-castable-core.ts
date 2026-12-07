@@ -5,7 +5,7 @@
  *  monotone in T; "payable on no turn from the one it was seen through T15" is therefore "not payable at T15", i.e. S_15 < c, where S_15 is the number of lands among the 21 other cards seen (the forced card is no land), drawn from the other 98 cards of which 37 are lands.
  *  Closed form: P(never) = P(Hypergeometric(98, 37, 21) <= c - 1) = 1 - pAtLeast(c, 37, 21, 98). Fail at more than 1 pp, at 20,000 forced games. */
 import { pAtLeast } from "@edh-seer/engine";
-import { simulate } from "@edh-seer/matcher/goldfish";
+import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { noOpponentsOptions } from "@edh-seer/matcher/sim-entry";
 import type { DeckCard } from "@edh-seer/matcher/types";
 
@@ -40,7 +40,7 @@ export interface NeverPoint { cost: number; trials: number; seen: number; never:
 export function neverPoint(cost: number, trials = TRIALS, seed = 20261129): NeverPoint {
   const deck = synLWithForced(cost);
   const preset = noOpponentsOptions({ answers: new Set(), protection: new Set() });
-  const r = simulate(deck, { ...preset, trials, turns: FORCE_TURN, seed, mulligan: false, forceName: `Forced ${cost}`, forceTurn: FORCE_TURN });
+  const r = simulateLegacy(deck, { ...preset, trials, turns: FORCE_TURN, seed, mulligan: false, forceName: `Forced ${cost}`, forceTurn: FORCE_TURN });
   const nc = r.neverCastable!;
   const i = nc.names.indexOf(`Forced ${cost}`);
   const seen = nc.seen[i]!, never = nc.never[i]!;

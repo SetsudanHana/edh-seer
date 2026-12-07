@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -45,5 +45,16 @@ describe("the sim entry's import graph", () => {
     expect(modules).toContain("packages/matcher/src/goldfish.ts");
     expect(modules.length).toBeGreaterThan(30);
     expect(hits.map((h) => `${h.file}:${h.line} ${h.what} | ${h.text}`)).toEqual([]);
+  });
+});
+
+describe("sim/engine/** (spec section 5: the ban extends to the engine, whether or not the entry reaches a file)", () => {
+  const dir = join(ROOT, "packages/matcher/src/sim/engine");
+  const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
+  test("the engine directory holds the fork, so the scan has something to read", () => {
+    expect(files).toContain("legacy.ts");
+  });
+  test.each(files)("%s holds no banned call", (f) => {
+    expect(scanSource(readFileSync(join(dir, f), "utf8")).map((h) => `${f}:${h.line} ${h.what} | ${h.text}`)).toEqual([]);
   });
 });
