@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { ARMS, forkRun, frozenRun, onRun, portDeck, quantile, runEqual, sFix, summarisePort, timeTable, type EqualResult } from "./sim-engine-port-core.js";
+import { ARMS, forkRun, frozenRun, onRun, portDeck, provenanceLine, quantile, runEqual, sFix, summarisePort, timeTable, type EqualResult } from "./sim-engine-port-core.js";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, oracleText = ""): DeckCard =>
@@ -47,6 +47,9 @@ describe("the G-port core: the fork and today's options-on simulate, in one proc
 });
 
 describe("the report", () => {
+  test("the provenance line names the tree and the fork's hash", () => {
+    expect(provenanceLine("ae3ead30-dirty", "ab".repeat(32))).toBe(`code: git ae3ead30-dirty; sim/engine/legacy.ts sha256 ${"ab".repeat(32)}`);
+  });
   const eq = (id: string, equal: boolean, ms: [number, number]): EqualResult => ({ id, equal, arms: [{ arm: "greedy", on: "a", fork: equal ? "a" : "b", onMs: ms[0], forkMs: ms[1] }, { arm: "holdUp2", on: "c", fork: "c", onMs: ms[0], forkMs: ms[1] }] });
   test("exit status and the differing decks are named", () => {
     const ok = summarisePort([eq("a", true, [1, 1]), eq("b", true, [1, 1])], ["x"]);

@@ -142,7 +142,7 @@ describe("(e) discard to seven", () => {
     // No land in the deck: the hand only grows. Costs 1..99, so the costliest is unambiguous.
     const deck = Array.from({ length: 99 }, (_, i) => card(`C${String(i + 1).padStart(2, "0")}`, "Sorcery", i + 1, `{${i + 1}}`));
     const hands = new Map<number, string[]>();
-    simulate(deck, { trials: 1, turns: 4, seed: 9, mulligan: false, discardToSeven: true, observe: (v) => { hands.set(v.turn, v.hand.map((c) => c.name)); } });
+    sim(deck, { trials: 1, turns: 4, seed: 9, mulligan: false, observe: (v) => { hands.set(v.turn, v.hand.map((c) => c.name)); } });
     const h1 = hands.get(1)!, h2 = hands.get(2)!, h3 = hands.get(3)!;
     expect(h1).toHaveLength(8);
     const mv = (n: string): number => Number(n.slice(1));
@@ -294,7 +294,7 @@ describe("discard comes after the end-step draw (CR 513, then 514.1)", () => {
   test("an end-step draw engine with a full hand ends the turn at seven: the hand a turn later, after its one draw, is eight", () => {
     const deck = [engine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
     const sizes: number[] = [];
-    simulate(deck, { trials: 1, turns: 5, seed: 6, mulligan: false, discardToSeven: true, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
+    sim(deck, { trials: 1, turns: 5, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
     // turn 1: eight cards, the engine cast; then from turn 2 on, cleanup leaves seven and the draw step makes eight
     expect(sizes.slice(1)).toEqual([8, 8, 8, 8]);
   });
@@ -475,10 +475,15 @@ describe("a ritual's leftover mana is lost at the end of the plain step (CR 106.
     const ritual = { ...withLines(card("Dark", "Instant", 1, "{R}", {}, "Add {R}{R}{R}."), [ritualLine(["R"], 3)]), card: { name: "Dark", typeLine: "Instant", oracleText: "Add {R}{R}{R}.", keywords: [], colors: [], manaValue: 1, manaCost: "{R}" } as never };
     const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
     const deck = [land("Mountain", "Mountain", "R"), ritual, card("Two", "Sorcery", 2, "{2}")];
-    const on = sim(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd] });
+    const castOn1: boolean[] = [];
+    const cast: string[][] = [];
+    const on = sim(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], observe: (v) => { if (v.turn === 1) cast.push(v.commandersCast); } });
+    for (const c of cast) castOn1.push(c.includes("Cmd"));
     // turn 1: the Mountain pays the ritual, and its three mana pay the {2} spell and the {1} commander (total 3 beats the spell alone, 2). Changed in unit 4.5e: this asserted no kill turn (round 7: the commander was only priced under the options);
     // the commander is now cast from the command zone and fielded, 40 power on turn 1. The plain row counts the hand's spell only (the commander is not a hand card), so it is still [0, 6].
     expect(on.plainCast![0]).toEqual([0, 6]);
+    // the commander is cast on turn 1 in every game (`commandersCast` is filled by the plain step after the observe call, so it is read after the run)
+    expect(castOn1).toEqual(Array(6).fill(true));
   });
 });
 

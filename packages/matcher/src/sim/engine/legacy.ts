@@ -1,6 +1,6 @@
 /** THE FORK (spec section 4 row E1, #1997): a copy of `simulate` (`goldfish.ts`) restricted to the options-on path -- `castPlainSpells`, `xAsOne` and `discardToSeven` folded in as true -- with the frozen-only
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
- *  E1 changes no behaviour: one `rng(opts.seed)` per run, `takeRandomLand` on that stream, so the result is byte-equal to `simulate` with the options on (`sim-engine-port.ts` proves it over the 277 decks).
+ *  E1 changes no behaviour: one `rng(opts.seed)` per run, `takeRandomLand` on that stream, so the result is meant to be byte-equal to `simulate` with the options on; `sim-engine-port.ts` is the instrument that checks it.
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
@@ -729,8 +729,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let pool = production();
       // THE PLAYS OF THIS TURN (`doNothing`): every spell cast and every activation the sim reads, counted where it is made.
       let plays = 0;
-      // What the draw step spent this turn, which a commander's own burst below does not give up.
-      let drawSpent = 0;
       // THE TURN'S LEDGER (`castPlainSpells`; owner ruling 2026-12-05). Under the options every payment of the turn -- accelerants, fixers, draw and tutor casts, investments, engine activations, plain spells -- is one
       // step of ONE exact, time-ordered matching (`ledgerPayable`): a cost may use only mana that existed when it was paid, and its colours, and the hold-up, are asked of the same sources as everything before it.
       // The colour-blind `pool` gate stays on the frozen path only (`canAfford` below); `pool` is still kept, for what reads it after (the burst, the proxies, the combat).
@@ -1119,7 +1117,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           plays++;
           pool -= engine.slot.draw!.activated!.mana;
           paidCost(engine.slot.draw!.activated!.mana, engine.slot.draw!.activated!.cost);
-          drawSpent += engine.slot.draw!.activated!.mana;
           drawCards(engine.slot.draw!.activated!.amount);
           castAccelerants();
           continue;
@@ -1129,7 +1126,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
-        drawSpent += cast.manaValue;
         if (cast.perm) perms.push(cast.perm);
         if (cast.draw) {
           drawCards(cast.draw.once);

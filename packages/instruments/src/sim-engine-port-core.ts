@@ -68,6 +68,9 @@ export function runEqual(deck: PortDeck, trials: number, turns: number, hash: (s
   return { id: deck.id, equal: arms.every((a) => a.on === a.fork), arms };
 }
 
+/** The line that ties a run to the code it ran: `git describe --always --dirty` and the sha256 of the fork's source. */
+export const provenanceLine = (describe: string, legacySha256: string): string => `code: git ${describe}; sim/engine/legacy.ts sha256 ${legacySha256}`;
+
 export interface PortSummary { ok: boolean; lines: string[] }
 export function summarisePort(results: readonly EqualResult[], skipped: readonly string[]): PortSummary {
   const lines: string[] = [];

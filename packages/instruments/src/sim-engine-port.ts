@@ -7,6 +7,7 @@
  *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. Per-deck times under `--workers` share the machine. */
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
@@ -18,7 +19,7 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { ARMS, PORT_TRIALS, formatTimeTable, portDeck, sFix, summarisePort, timeTable, type EqualResult, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
+import { ARMS, PORT_TRIALS, formatTimeTable, portDeck, provenanceLine, sFix, summarisePort, timeTable, type EqualResult, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
 import type { Item, Reply } from "./sim-engine-port-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, skip: { type: "string", multiple: true }, workers: { type: "string" }, "no-time": { type: "boolean" }, "no-equal": { type: "boolean" } }, strict: true });
@@ -28,6 +29,8 @@ const skip = values.skip ?? [];
 
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
 console.log(`sim-engine-port: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}`);
+const describe = execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
+console.log(provenanceLine(describe, createHash("sha256").update(readFileSync("packages/matcher/src/sim/engine/legacy.ts")).digest("hex")));
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);

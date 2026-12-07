@@ -149,6 +149,13 @@ describe("identity per game on small decks", () => {
 describe("the edge cases", () => {
   const countOf = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): SimulateResult => sim(deck, { trials: 300, turns: 6, seed: 9, mulligan: false, holdUp: 0, heldManaUp: "perGame", ...o });
 
+  test("an answer whose cost is null (no mana cost) is never payable, though it is in hand", () => {
+    const free = (i: number): DeckCard => card(`Answer NoCost ${i}`, "Instant", 0, undefined, { tags: REMOVAL });
+    const deck = [...forests(37), ...many(10, free), ...many(52, blank16)];
+    const r = countOf(deck);
+    expect(r.heldManaUp!.answer.every((n) => n === 0)).toBe(true);
+    expect(r.heldManaUpGames!.answerInHand[6 - 1]!.some((n) => n > 0)).toBe(true);
+  });
   test("an {X} answer is priced (the fork folds xAsOne in) at X = 1, in colour: {X}{G} is payable from two Forests, {X}{U} from none", () => {
     const xg = (i: number): DeckCard => card(`Answer XG ${i}`, "Instant", 1, "{X}{G}", { tags: REMOVAL });
     const xu = (i: number): DeckCard => card(`Answer XU ${i}`, "Instant", 1, "{X}{U}", { tags: REMOVAL });
