@@ -30,10 +30,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { parseDecklistSections } from "@edh-seer/data";
 import { normalizeName } from "@edh-seer/data/names";
-import { createPool } from "@edh-seer/data/parallel";
-import { parseCommanderBox } from "@edh-seer/data/sections";
+import { parseCommanderBox, parseDecklistSections } from "@edh-seer/data/sections";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { preconDecklist, type Precon } from "@edh-seer/data/precons";
@@ -44,7 +42,7 @@ import { lookupOf } from "../client/src/lib/analysis-lookup.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
 import { preconSuggestions } from "../client/src/lib/precon-suggest-build.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
-import { defaultCacheDir, preconSimBatch, simGraph, SIM_TRIALS, SIM_TURNS, type SimJob } from "./precon-sim-cache.mts";
+import type { SimJob } from "./precon-sim-cache.mts";
 import type { SimWork } from "./precon-sim-worker.mts";
 
 const arg = (name: string, fallback?: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
@@ -126,6 +124,11 @@ const index: Pick<PreconPage, "slug" | "name" | "setCode" | "setName" | "release
 // THE SIM STEP (unit 4.7, `--sim`): the no-opponents pair of every precon, through the cache. The decks are resolved here the way `analyzeDecklist` resolves them (`resolveDecklist`), from the
 // same lookup, so the records the key hashes are the ones the report reads. The results are held, not written: `<slug>.sim.json` is unit 4.8.
 if (wantSim) {
+  // LOADED BY A VARIABLE SPECIFIER, NOT SEEN BY THE STAMP: esbuild follows a literal `import("./x")` into the page stamp's graph but leaves this one alone, so the sim's 78-module graph and
+  // `@edh-seer/data/parallel` do not make an unrelated edit rebuild the pages. The sim's own bytes are in the cache key (`simGraph`). UNIT 4.8: once a page embeds the pair, these must join the stamp.
+  const cacheModule = "./precon-sim-cache.mts", parallelModule = "@edh-seer/data/parallel";
+  const { defaultCacheDir, preconSimBatch, simGraph, SIM_TRIALS, SIM_TURNS } = await import(cacheModule) as typeof import("./precon-sim-cache.mts");
+  const { createPool } = await import(parallelModule) as typeof import("@edh-seer/data/parallel");
   const t0 = performance.now();
   const cacheDir = resolve(arg("--sim-cache") ?? defaultCacheDir());
   if (!remote && (cacheDir + "/").startsWith(resolve(source) + "/")) throw new Error(`--sim-cache ${cacheDir} is inside ${source}, which build-static wipes`);

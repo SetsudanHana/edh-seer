@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { canonicalJson, preconSimBatch, preconSimCached, readEntry, simGraph, SIM_ENTRIES, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
+import { canonicalJson, preconSimBatch, preconSimCached, readEntry, simGraph, SIM_ENTRIES, SIM_HARNESS, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
 
 /** Mongo-free: a fake deck, a counting fake simulation, a scratch cache directory. */
 const card = (name: string, extra: Record<string, unknown> = {}, tags: Record<string, unknown> | null = { tags: ["ramp"], deriveVersion: 611, normalizeVersion: 3, schemaVersion: 2 }): DeckCard =>
@@ -39,6 +39,12 @@ test("a DERIVE bump with no content change is a HIT; a changed tag is a MISS", a
 
 test("the stripped keys go at any depth", () => {
   expect(canonicalJson({ a: { deriveVersion: 1, b: [{ normalizeVersion: 2, schemaVersion: 3, c: 1 }] }, z: 1 })).toBe(canonicalJson({ z: 1, a: { b: [{ c: 1 }] } }));
+});
+
+test("a commander retagged under the same name is a MISS", async () => {
+  await preconSimCached(job(), base());
+  const retagged = job({ commanders: [card("Cmdr", {}, { tags: ["ramp", "draw"] })] });
+  expect(await misses(retagged, base())).toBe(true);
 });
 
 test("a card's printed content changing is a MISS", async () => {
@@ -110,15 +116,22 @@ test("an import graph's bytes are its hash: a changed module changes it, a touch
     mkdirSync(join(repo, "m"));
     writeFileSync(join(repo, "m", "a.ts"), 'import { b } from "./b.js"; export const a = b + 1;');
     writeFileSync(join(repo, "m", "b.ts"), "export const b = 1;");
-    const one = await simGraph(repo, ["m/a.ts"]);
+    const one = await simGraph(repo, ["m/a.ts"], []);
     writeFileSync(join(repo, "m", "b.ts"), "export const b = 1;");
-    expect((await simGraph(repo, ["m/a.ts"])).hash).toBe(one.hash);
+    expect((await simGraph(repo, ["m/a.ts"], [])).hash).toBe(one.hash);
     writeFileSync(join(repo, "m", "b.ts"), "export const b = 2;");
-    const two = await simGraph(repo, ["m/a.ts"]);
+    const two = await simGraph(repo, ["m/a.ts"], []);
     expect(two.hash).not.toBe(one.hash);
     expect([one.files, two.externals]).toEqual([2, []]);
+    // the harness (the code that builds the call and the bytes around the sim) is in the hash too, though no module imports it
+    writeFileSync(join(repo, "h.ts"), "export const x = 1;");
+    const withH = await simGraph(repo, ["m/a.ts"], ["h.ts"]);
+    expect(withH.hash).not.toBe(two.hash);
+    expect(withH.files).toBe(two.files);
+    writeFileSync(join(repo, "h.ts"), "export const x = 2;");
+    expect((await simGraph(repo, ["m/a.ts"], ["h.ts"])).hash).not.toBe(withH.hash);
     writeFileSync(join(repo, "m", "c.ts"), 'import { readFileSync } from "node:fs"; export const c = () => readFileSync("x");');
-    expect((await simGraph(repo, ["m/c.ts"])).externals).toEqual(["node:fs"]);
+    expect((await simGraph(repo, ["m/c.ts"], [])).externals).toEqual(["node:fs"]);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
@@ -126,6 +139,16 @@ test("THE SIM READS NO FILE AT RUNTIME: its real import graph holds no Node buil
   const g = await simGraph(join(import.meta.dirname, "..", "..", "..", ".."), SIM_ENTRIES);
   expect(g.externals).toEqual([]);
   expect(g.files).toBeGreaterThan(20);
+  expect(g.paths).toContain("packages/matcher/src/sim/entry.ts");
+  expect(g.paths).toContain("packages/matcher/src/sim/held-answers.ts");
+});
+
+test("the real graph hash covers the harness that builds the call: this module and the worker", async () => {
+  const repo = join(import.meta.dirname, "..", "..", "..", "..");
+  expect(SIM_HARNESS).toEqual(["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts"]);
+  const withHarness = await simGraph(repo, SIM_ENTRIES);
+  const without = await simGraph(repo, SIM_ENTRIES, []);
+  expect(withHarness.hash).not.toBe(without.hash);
 });
 
 test("the real simulation is repeatable and the cached bytes are a fresh run's bytes", async () => {

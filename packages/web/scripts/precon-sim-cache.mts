@@ -4,7 +4,7 @@
  *  (`build-static` wipes that directory). `preconSimCached` answers the pair's JSON BYTES and whether they came from the cache; a hit simulates nothing.
  *
  *  THE KEY (sha256, first 32 hex digits) is the canonical JSON of:
- *   (a) `graph`    -- the bytes of every module the sim reaches (`simGraph`: esbuild's import graph from `sim/entry.ts` AND `sim/held-answers.ts`, the module that decides `answers` and
+ *   (a) `graph`    -- the bytes of `SIM_HARNESS` (this module, which builds the call and the bytes, and the worker) and of every module the sim reaches (`simGraph`: esbuild's import graph from `sim/entry.ts` AND `sim/held-answers.ts`, the module that decides `answers` and
  *                     `protection`, which the entry takes as input and so does not import). Static JSON imports are inputs of that graph, so they are in it.
  *   (b) `records`  -- the precon's resolved DeckCards (the card as the sim reads it, with its tags), commanders then library in canonical order, `deriveVersion`, `normalizeVersion` and
  *                     `schemaVersion` stripped at any depth: a DERIVE bump that changes no card's content hits.
@@ -29,6 +29,8 @@ export const SIM_TURNS = 15;
 export const SIM_ARMS: readonly string[] = ["greedy", "holdUp2"];
 /** The modules the sim is built from. `held-answers.ts` is outside `entry.ts`'s own graph (`transcendental.test.ts`) but its output is an input of every run. */
 export const SIM_ENTRIES: readonly string[] = ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"];
+/** The code that is not in the sim's import graph but decides its bytes: `simulateBytes` (the options, the `answerNames` input, the stringify) lives here, and the worker runs it. Their bytes join the graph hash. */
+export const SIM_HARNESS: readonly string[] = ["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts"];
 /** Written by a derive or a normalize, never read by the sim. */
 export const STRIPPED_KEYS: ReadonlySet<string> = new Set(["deriveVersion", "normalizeVersion", "schemaVersion"]);
 /** Bumped when the key's own shape or the entry format changes. */
@@ -51,10 +53,10 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(walk(value));
 }
 
-export interface SimGraph { hash: string; files: number; bytes: number; /** Node builtins or packages the graph leaves external: each is a runtime read the key does not cover. */ externals: string[] }
+export interface SimGraph { hash: string; files: number; /** The graph's modules, repo-relative, sorted. */ paths: string[]; bytes: number; /** Node builtins or packages the graph leaves external: each is a runtime read the key does not cover. */ externals: string[] }
 
-/** The bytes of every module `entries` transitively import, hashed with their repo-relative paths. */
-export async function simGraph(repo: string, entries: readonly string[] = SIM_ENTRIES): Promise<SimGraph> {
+/** The bytes of every module `entries` transitively import, hashed with their repo-relative paths, then the bytes of the `harness` files (`files` and `bytes` count the graph alone). */
+export async function simGraph(repo: string, entries: readonly string[] = SIM_ENTRIES, harness: readonly string[] = SIM_HARNESS): Promise<SimGraph> {
   const { metafile } = await build({
     entryPoints: [...entries], bundle: true, write: false, outdir: "out", metafile: true, platform: "node", format: "esm", logLevel: "silent", absWorkingDir: repo,
   });
@@ -66,8 +68,9 @@ export async function simGraph(repo: string, entries: readonly string[] = SIM_EN
     bytes += buf.length;
     hash.update(p).update("\0").update(String(buf.length)).update("\0").update(buf);
   }
+  for (const p of harness) hash.update("harness\0").update(p).update("\0").update(readFileSync(join(repo, p)));
   const externals = [...new Set(Object.values(metafile.inputs).flatMap((i) => i.imports.filter((x) => x.external).map((x) => x.path)))].sort();
-  return { hash: hash.digest("hex"), files: inputs.length, bytes, externals };
+  return { hash: hash.digest("hex"), files: inputs.length, paths: inputs, bytes, externals };
 }
 
 export interface SimJob { slug: string; commanders: readonly DeckCard[]; library: readonly DeckCard[] }
