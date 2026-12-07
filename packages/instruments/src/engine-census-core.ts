@@ -115,7 +115,7 @@ const EMIT_ACTION: Readonly<Record<string, string>> = { "create-token": "create"
 const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
 const DRAWBACK_VERBS: ReadonlySet<string> = new Set(["discard", "sacrifice", "lose-life"]);
 /** Damage a clause deals to its own controller ("This land deals 1 damage to you", Talisman, Battlefield Forge) is a drawback. */
-const SELF_DAMAGE = /\byou\b|\byour\b/i;
+const SELF_DAMAGE = /(?:^|\bto )(?:you|yourself)\b(?! (?:don't|do not|control|choose))/i;
 /** An object that names another player: a drawback verb aimed there is a benefit to us, a benefit verb is unknown. */
 const OPPONENT_OBJECT = /\b(?:each|target|an?|every) (?:other )?opponents?\b|\bdefending player\b|\bthat player\b|\btarget player\b|\beach other player\b/i;
 
@@ -309,18 +309,20 @@ function actionsOf(seg: Clause, stored: StoredClause | undefined, reading: Readi
 }
 
 /** Per action: its class under the table. Opponent-aimed drawback verbs are benefits to us; damage to ourselves is a drawback. */
-function actionClasses(verbs: readonly string[], objects: readonly string[]): Verdict[] {
+/** The controller doing it themselves ("you may sacrifice"): the drawback stays ours even when another player also acts in the clause (Braids). */
+const OWN_ACT: Readonly<Record<string, RegExp>> = { sacrifice: /\byou (?:may )?sacrifice\b/i, discard: /\byou (?:may )?discard\b/i, "lose-life": /\byou (?:may )?lose\b/i };
+function actionClasses(verbs: readonly string[], objects: readonly string[], otherPerforms: boolean, text: string): Verdict[] {
   return verbs.map((v, i): Verdict => {
     const o = objects[i] ?? "";
     const aimedAway = OPPONENT_OBJECT.test(o);
     if (v === "deal-damage") return SELF_DAMAGE.test(o) && !aimedAway ? "drawback" : "unknown";
-    if (DRAWBACK_VERBS.has(v)) return aimedAway ? "benefit" : "drawback";
+    if (DRAWBACK_VERBS.has(v)) return aimedAway || (otherPerforms && !OWN_ACT[v]?.test(text)) ? "benefit" : "drawback";
     if (BENEFIT_VERBS.has(v)) return aimedAway ? "unknown" : "benefit";
     return "unknown";
   });
 }
-function classOf(verbs: readonly string[], objects: readonly string[], riders: number): { cls: Verdict; holdsDrawback: boolean } {
-  const cls = actionClasses(verbs, objects);
+function classOf(verbs: readonly string[], objects: readonly string[], riders: number, otherPerforms: boolean, text: string): { cls: Verdict; holdsDrawback: boolean } {
+  const cls = actionClasses(verbs, objects, otherPerforms, text);
   if (riders > 0) cls.push("drawback");
   const holdsDrawback = cls.includes("drawback");
   if (cls.length === 0) return { cls: "unknown", holdsDrawback };
@@ -334,11 +336,18 @@ function classOf(verbs: readonly string[], objects: readonly string[], riders: n
 const WHO_RE = /\b(?:each (?:other )?(?:player|opponent)|target (?:player|opponent)|that player|an opponent|defending player|each of your opponents|its controller|their controller|that creature's controller|its owner)(?: who [^,.]*?)? (?:sacrifices|discards|draws|loses|gains|mills|searches|puts|returns|creates|shuffles|exiles|surveils|scries|untaps|reveals)\b/i;
 /** An edict or a per-player choice: the performer chooses what is lost (spec 2.9: "seat choices", CF4: Fleshbag Marauder, Butcher of Malakir, Plaguecrafter, Grave Pact, Archon of Cruelty). */
 const EDICT = /\b(?:each|every) (?:other )?(?:player|opponent) sacrifices\b|\b(?:target|that|defending) (?:player|opponent) sacrifices\b|\bsacrifices? [^.,;]*?\bof (?:their|his or her) choice\b/i;
-function whoStep(seg: Clause, reading: ReadingAction[] | undefined): Step | null {
+const WHO_G = new RegExp(WHO_RE.source, "gi");
+/** The step an action performed by another player needs, or null when none is performed by another or derive already carries it. A drain ("each opponent loses N life") is carried when derive has the
+ *  player-life-loss ability on an opponent or on any player: its subject says who. */
+function whoOf(seg: Clause, reading: ReadingAction[] | undefined, abs: readonly AbilityLike[]): { other: boolean; step: Step | null } {
   const effect = seg.abilityType === "triggered" ? seg.text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : seg.text;
-  const readsOther = reading?.some((a) => a.actor !== undefined && (a.actor.scope === "each" || a.actor.scope === "target" || a.actor.scope === "that" || a.actor.control === "opp")) === true;
-  if (!WHO_RE.test(effect) && !readsOther) return null;
-  return EDICT.test(effect) ? "CF4" : "CF2";
+  const other = reading?.filter((a) => a.actor !== undefined && (a.actor.scope === "each" || a.actor.scope === "target" || a.actor.scope === "that" || a.actor.control === "opp")) ?? [];
+  const textVerbs = [...effect.matchAll(WHO_G)].map((m) => m[0].split(/\s+/).pop()!.toLowerCase());
+  if (textVerbs.length === 0 && other.length === 0) return { other: false, step: null };
+  if (EDICT.test(effect)) return { other: true, step: "CF4" };
+  const drainOnly = textVerbs.every((v) => v === "loses") && other.every((a) => a.verb === "lose-life");
+  const carried = abs.some((a) => a.effect?.kind === "player-life-loss" && (a.effect.subject?.control === "opp" || a.effect.subject?.control === "any"));
+  return { other: true, step: drainOnly && carried ? null : "CF2" };
 }
 
 // ---- the order check
@@ -442,10 +451,10 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
       if (selfLost(seg, reading, abs)) reasons.push({ text: "derive: self on the effect subject", step: "CF1" });
       if (acts.costRepeated) reasons.push({ text: "derive: cost also stored as an action and an ability", step: "CF1" });
       if (acts.tapState && !(card.landFetch?.tapped === true)) reasons.push({ text: "derive: put state (tapped)", step: "grammar" });
-      if (!isModalHeader) { const w = whoStep(seg, reading); if (w) reasons.push({ text: "who: an action performed by another player", step: w }); }
+      if (!isModalHeader) { const w = whoOf(seg, reading, abs).step; if (w) reasons.push({ text: "who: an action performed by another player", step: w }); }
       for (const n of laterNeedsOf(text)) reasons.push({ text: `later: ${n}`, step: "CF3" });
     }
-    if (opts.bundling && abs.length >= 2 && !isModalHeader) reasons.push({ text: `derive: one resolution split over ${abs.length} ability records`, step: "CF1" });
+    if (opts.bundling && !isModalHeader && new Set(abs.map((a) => `${a.kind}|${a.effect?.kind}|${(a.emits ?? []).map((e) => e.verb).sort().join(",")}`)).size >= 2) reasons.push({ text: `derive: one resolution split over ${abs.length} ability records`, step: "CF1" });
     if (!isModalHeader) {
       if (actionsOutside.length > 0) reasons.push({ text: `action: ${actionsOutside.join(", ")}`, step: "list" });
       else if (acts.verbs.length === 0 && !acts.fromRecord) reasons.push({ text: "action: no clause record", step: "list" });
@@ -458,7 +467,7 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
     cf1: rules && worst <= LEVELS.cf1,
     cf12: rules && worst <= LEVELS.cf12,
   };
-  const cls = (() => { const c = classOf(acts.verbs, acts.objects, abs.filter((a) => a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss").length); return { class: c.cls, holdsDrawback: c.holdsDrawback }; })();
+  const cls = (() => { const c = classOf(acts.verbs, acts.objects, abs.filter((a) => a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss").length, !isModalHeader && whoOf(seg, reading, abs).other, seg.text); return { class: c.cls, holdsDrawback: c.holdsDrawback }; })();
   const grammarComplete = card.grammar?.complete === true;
   const blocker = card.grammar?.blocker;
   return {

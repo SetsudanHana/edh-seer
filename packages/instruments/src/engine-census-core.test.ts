@@ -173,6 +173,29 @@ describe("synthetic clauses", () => {
     expect(put().reasons).toEqual([{ text: "derive: put state (tapped)", step: "grammar" }]);
     expect(put({ tapped: true }).reasons).toEqual([]);
   });
+  it("holdsDrawback precision: damage to a creature you don't control is removal; damage to you is a drawback; an edict aimed at another player is a benefit", () => {
+    const dmg = (object: string) => one("Deal damage.", [{ verb: "deal-damage", object, amount: "4" }]);
+    expect(dmg("target creature you don't control").holdsDrawback).toBe(false);
+    expect(dmg("each creature your opponents control").holdsDrawback).toBe(false);
+    expect(dmg("you").holdsDrawback).toBe(true);
+    const edict = one("Each opponent sacrifices a creature.", [{ verb: "sacrifice", object: "a creature" }]);
+    expect(edict.holdsDrawback).toBe(false);
+    expect(edict.class).toBe("benefit");
+    expect(one("Sacrifice a creature.", [{ verb: "sacrifice", object: "a creature" }]).class).toBe("drawback");
+  });
+  it("a drain derive already carries (player-life-loss on an opponent) is not who-gated; without it, it is CF2", () => {
+    const drain = (abilities: AbilityLike[]) => one("Each opponent loses 2 life.", [{ verb: "lose-life", object: "each opponent", amount: "2" }], abilities).reasons.filter((r) => r.text.startsWith("who"));
+    expect(drain([{ clause: 1, effect: { kind: "player-life-loss", subject: { control: "opp" } } }])).toEqual([]);
+    expect(drain([{ clause: 1, effect: { kind: "player-life-loss", subject: { control: "any" } } }])).toEqual([]);
+    expect(drain([])).toEqual([{ text: "who: an action performed by another player", step: "CF2" }]);
+  });
+  it("bundling is charged only when the clause's ability records differ", () => {
+    const rec = (kind: string, emits: string[] = []): AbilityLike => ({ clause: 1, kind: "triggered", effect: { kind }, emits: emits.map((verb) => ({ verb })) });
+    const b = (abilities: AbilityLike[]) => one("Draw a card.", [{ verb: "draw", object: "a card" }], abilities).reasons.filter((r) => r.text.startsWith("derive: one resolution"));
+    expect(b([rec("draw-card"), rec("draw-card")])).toEqual([]);
+    expect(b([rec("draw-card"), rec("")])).toHaveLength(1);
+    expect(b([rec("", ["draw"]), rec("", ["discard"])])).toHaveLength(1);
+  });
   it("the literal definition keeps the cost verbs and the bundle in the picture: Evolving Wilds' tap is outside the list", () => {
     const f = FIXTURE.find((x) => x.name === "Evolving Wilds")!;
     const g = grammarClauseRecords({ name: f.name, oracleText: f.oracleText, keywords: f.keywords, typeLine: f.typeLine });
