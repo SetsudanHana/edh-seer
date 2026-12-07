@@ -6,6 +6,11 @@
  *
  *    npx tsx packages/web/scripts/build-precons.mts [--static static-out] [--precons packages/data/precons.json]
  *
+ *  `--sim` also runs the no-opponents pair for every precon through the SIM CACHE (`precon-sim-cache.mts`, unit 4.7) and prints hits, misses and time. The cache lives OUTSIDE `static-out`
+ *  (`build-static` wipes it): `--sim-cache <dir>`, else `$EDH_SEER_SIM_CACHE`, else `~/.cache/edh-seer/precon-sim`. Nothing is written into the pages yet (`<slug>.sim.json` is unit 4.8), so the
+ *  deploy's file count does not move. `--sim` also skips the "pages are current" shortcut (the stamp does not cover the cache); `--sim-only` runs the step and stops, writing nothing into
+ *  `static-out`. Misses run on worker threads (`--sim-workers N`, default every core but one).
+ *
  *  `--static` may also be a URL (`https://edhseer.cards/static`) with `--out <dir>`, to try the
  *  pages against a deployed corpus. An explicit `--out` writes the files flat into that directory and
  *  nothing else.
@@ -25,6 +30,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import { normalizeName } from "@edh-seer/data/names";
+import { parseCommanderBox, parseDecklistSections } from "@edh-seer/data/sections";
+import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
+import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { preconDecklist, type Precon } from "@edh-seer/data/precons";
 import { slugOf } from "@edh-seer/matcher/slug";
 import { analyzeDeckStatic } from "../client/src/api.static.ts";
@@ -33,12 +42,16 @@ import { lookupOf } from "../client/src/lib/analysis-lookup.ts";
 import { encodeShare, shareUrl } from "../client/src/lib/share-link.ts";
 import { preconSuggestions } from "../client/src/lib/precon-suggest-build.ts";
 import { StaticLookup } from "@edh-seer/matcher/static-lookup";
+import type { SimJob } from "./precon-sim-cache.mts";
+import type { SimWork } from "./precon-sim-worker.mts";
 
 const arg = (name: string, fallback?: string) => { const i = process.argv.indexOf(name); return i >= 0 ? process.argv[i + 1] : fallback; };
 const repo = resolve(import.meta.dirname, "..", "..", "..");
 const source = arg("--static", join(repo, "static-out"))!;
 const preconsPath = arg("--precons", join(repo, "packages", "data", "precons.json"))!;
 const onlyIdx = arg("--only");
+const simOnly = process.argv.includes("--sim-only");
+const wantSim = simOnly || process.argv.includes("--sim");
 
 // A DIRECTORY IS SERVED AS IF IT WERE THE SITE: the same URLs `StaticLookup` asks a host for.
 const remote = /^https?:\/\//.test(source);
@@ -75,7 +88,7 @@ const inputs = Object.keys((await build({
 const hash = createHash("sha256").update(version);
 for (const p of inputs) hash.update(p).update(readFileSync(join(repo, p)));
 const stamp = hash.digest("hex");
-if (!onlyIdx && !process.argv.includes("--force") && existsSync(stampPath)) {
+if (!onlyIdx && !wantSim && !process.argv.includes("--force") && existsSync(stampPath)) {
   const saved = JSON.parse(readFileSync(stampPath, "utf8")) as { stamp?: string; dir?: string };
   const dir = explicitOut ? "" : saved.dir;
   const index = explicitOut ? join(explicitOut, "index.json") : dir && join(preconsRoot, dir, "index.json");
@@ -87,9 +100,11 @@ if (!onlyIdx && !process.argv.includes("--force") && existsSync(stampPath)) {
     process.exit(0);
   }
 }
-rmSync(stampPath, { force: true }); // a run that dies, or an `--only` one, leaves no stamp to trust
-if (!explicitOut) rmSync(stagingDir, { recursive: true, force: true });
-mkdirSync(outDir, { recursive: true });
+if (!simOnly) {
+  rmSync(stampPath, { force: true }); // a run that dies, or an `--only` one, leaves no stamp to trust
+  if (!explicitOut) rmSync(stagingDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+}
 
 // ONE LOOKUP FOR THE WHOLE BUILD: which card names have a page.
 const lookup = new StaticLookup(baseUrl, fetchImpl);
@@ -97,17 +112,63 @@ const precons = (JSON.parse(readFileSync(preconsPath, "utf8")) as Precon[]).filt
 const pagedIndex = await lookup.nameIndex();
 const paged = { names: new Set(pagedIndex.map((e) => e.name)), slugs: new Set(pagedIndex.map((e) => e.slug)) };
 if (paged.names.size === 0) throw new Error("name-index.json is empty: every card would read as having no page");
+/** THE SET IN THE SLUG: a deck name is reprinted across products ("Draconic Domination"). */
+const assignSlug = (p: Precon, taken: Set<string>): string => {
+  let slug = slugOf(`${p.name} ${p.setName}`);
+  for (let n = 2; taken.has(slug); n++) slug = `${slugOf(`${p.name} ${p.setName}`)}-${n}`;
+  taken.add(slug);
+  return slug;
+};
 const taken = new Set<string>();
 const index: Pick<PreconPage, "slug" | "name" | "setCode" | "setName" | "releaseDate" | "commanders" | "identity" | "theme">[] = [];
+// THE SIM STEP (unit 4.7, `--sim`): the no-opponents pair of every precon, through the cache. The decks are resolved here the way `analyzeDecklist` resolves them (`resolveDecklist`), from the
+// same lookup, so the records the key hashes are the ones the report reads. The results are held, not written: `<slug>.sim.json` is unit 4.8.
+if (wantSim) {
+  // LOADED BY A VARIABLE SPECIFIER, NOT SEEN BY THE STAMP: esbuild follows a literal `import("./x")` into the page stamp's graph but leaves this one alone, so the sim's 78-module graph and
+  // `@edh-seer/data/parallel` do not make an unrelated edit rebuild the pages. The sim's own bytes are in the cache key (`simGraph`). UNIT 4.8: once a page embeds the pair, these must join the stamp.
+  const cacheModule = "./precon-sim-cache.mts", parallelModule = "@edh-seer/data/parallel";
+  const { defaultCacheDir, preconSimBatch, simGraph, SIM_TRIALS, SIM_TURNS } = await import(cacheModule) as typeof import("./precon-sim-cache.mts");
+  const { createPool } = await import(parallelModule) as typeof import("@edh-seer/data/parallel");
+  const t0 = performance.now();
+  const cacheDir = resolve(arg("--sim-cache") ?? defaultCacheDir());
+  if (!remote && (cacheDir + "/").startsWith(resolve(source) + "/")) throw new Error(`--sim-cache ${cacheDir} is inside ${source}, which build-static wipes`);
+  const jobs: SimJob[] = [];
+  const slugs = new Set<string>();
+  for (const p of precons) {
+    const sections = parseDecklistSections(preconDecklist(p));
+    const commanderNames = parseCommanderBox(p.commanders.join("\n"));
+    await lookup.prefetch([...commanderNames, ...sections.deck].map(normalizeName));
+    const r = await resolveDeck(commanderNames, sections.deck, lookup, []);
+    if (r.missing.length > 0) throw new Error(`${p.name}: ${r.missing.length} card(s) did not resolve for the sim: ${r.missing.slice(0, 5).join(", ")}`);
+    const cards = await buildDeckCards(r.cards, lookup, lookup);
+    const cmd = new Set(r.commanderResolved);
+    jobs.push({ slug: assignSlug(p, slugs), commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
+  }
+  const graph = await simGraph(repo);
+  if (graph.externals.length > 0) throw new Error(`the sim's import graph reaches ${graph.externals.join(", ")}: a runtime read the cache key does not cover`);
+  const workers = Number(arg("--sim-workers") ?? 0) || undefined;
+  // One pool for the whole step; the misses go to it in chunks, each written to the cache as it lands.
+  let pool: ReturnType<typeof createPool<number, string>> | undefined;
+  const sims = await preconSimBatch(jobs, {
+    cacheDir, graphHash: graph.hash, chunk: 24,
+    computeMisses: async (todo, trials, turns) => {
+      pool ??= createPool<number, string>(new URL("./precon-sim-worker.mts", import.meta.url), { workers });
+      await pool.broadcast({ jobs: todo, trials, turns } satisfies SimWork);
+      return pool.map(todo.map((_, i) => i));
+    },
+    onProgress: (done, total) => console.log(`sim: ${done}/${total} misses written, ${Math.round((performance.now() - t0) / 1000)} s`),
+  });
+  await pool?.close();
+  const hits = sims.filter((o) => o.hit).length;
+  console.log(`sim: ${sims.length} precons at ${SIM_TRIALS} trials, T1-T${SIM_TURNS}, both arms | ${hits} hits, ${sims.length - hits} misses | graph ${graph.files} files, ${graph.bytes} bytes | cache ${cacheDir} | ${Math.round(performance.now() - t0)} ms`);
+}
+if (simOnly) process.exit(0);
 let failed = 0;
 /** Pages written WITHOUT a suggestion block (#1921 review): `preconSuggestions` answers null for a commander outside the name index, a `deckOf` refusal, an artifact
  *  with no or a mismatched `suggest-facts.json`, or no matrix; zero groups also leaves the field off. Said per line and counted at the end, never silent. */
 let noBlock = 0;
 for (const p of precons) {
-  // THE SET IN THE SLUG: a deck name is reprinted across products ("Draconic Domination").
-  let slug = slugOf(`${p.name} ${p.setName}`);
-  for (let n = 2; taken.has(slug); n++) slug = `${slugOf(`${p.name} ${p.setName}`)}-${n}`;
-  taken.add(slug);
+  const slug = assignSlug(p, taken);
   try {
     const data = await analyzeDeckStatic(preconDecklist(p), p.commanders.join("\n"), baseUrl, fetchImpl);
     // THE MAP'S DATA (#1937) comes from the lookup this analysis used. With none there is no page: this precon fails, and nothing is promoted.
