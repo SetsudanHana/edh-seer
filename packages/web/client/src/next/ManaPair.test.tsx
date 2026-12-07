@@ -46,7 +46,7 @@ describe("F5: the mana figures show both arms", () => {
 
   test("whole percents only, and a cell beyond the interval is marked", () => {
     const { container } = render(<ManaPair pair={pair} read={READ} />);
-    const pcts = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
+    const pcts = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace(/\*/g, "").replace(/ \(.*\)$/, ""));
     expect(pcts.every((t) => /^(\d{1,3}%|<1%|>99%)$/.test(t))).toBe(true);
     expect(container.querySelectorAll("[data-mana-figure='at-least'] td").length).toBeGreaterThan(0);
     expect(container.textContent).toMatch(/\*/);
@@ -73,7 +73,7 @@ describe("F5: the mana figures show both arms", () => {
     expect(shareText({ count: 399, pct: 100, p: 0.9975 }, 400)).toBe(">99%");
     expect(shareText({ count: 400, pct: 100, p: 1 }, 400)).toBe("100%");
     const { container } = render(<ManaPair pair={pair} read={READ} />);
-    const cells = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
+    const cells = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace(/\*/g, "").replace(/ \(.*\)$/, ""));
     // every shown cell that says 0% is a cell where no game reached it
     const flat = pair.greedy.turns.flatMap((t) => t.atLeast).concat(pair.holdUp2.turns.flatMap((t) => t.atLeast));
     expect(flat.filter((c) => c.pct === 0 && c.count > 0).length).toBeGreaterThan(0);
