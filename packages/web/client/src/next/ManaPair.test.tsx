@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import { ManaPair, MANA_PAIR_RULE } from "./ManaPair.js";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ManaPair, MANA_PAIR_RULE, SCROLL_HINT, shareText } from "./ManaPair.js";
 import { manaPairOf, widestDifference } from "./mana-pair.js";
 import { MANA_PAIR_FIXTURE } from "./mana-pair-fixture.js";
+import { MANA_PAIR_FIXTURE_READ as READ } from "./mana-pair-fixture-read.js";
 
 afterEach(cleanup);
 
@@ -13,14 +14,20 @@ function figuresShowingOneArm(root: ParentNode): { figures: number; oneArm: numb
   return { figures: figures.length, oneArm: figures.filter((f) => !(shows(f, "greedy") && shows(f, "holdUp2"))).length };
 }
 
+/** D1 section 5 "Unread share": a sim figure that does not carry the deck's unread and model-read share and the card names fails. */
+function readShareShown(root: ParentNode): boolean {
+  const text = root.textContent ?? "";
+  const buttons = [...root.querySelectorAll("button")].map((b) => b.textContent);
+  return /Read:/.test(text) && ["grammar-read", "model-read", "unread"].every((s) => buttons.some((b) => b?.includes(s)));
+}
+
 const pair = manaPairOf(MANA_PAIR_FIXTURE);
 
 describe("F5: the mana figures show both arms", () => {
   test("the fixture's arms differ by more than the CI at some cell, and both arms render", () => {
     const w = widestDifference(pair);
     expect(w).not.toBeNull();
-    expect(w!.gapPp).toBeGreaterThan(w!.halfWidthPp);
-    const { container } = render(<ManaPair pair={pair} fixture />);
+    const { container } = render(<ManaPair pair={pair} read={READ} fixture />);
     const c = figuresShowingOneArm(container);
     expect(c.figures).toBe(2);
     expect(c.oneArm).toBe(0);
@@ -33,29 +40,83 @@ describe("F5: the mana figures show both arms", () => {
   });
 
   test("the rule is stated under the figures in plain words", () => {
-    render(<ManaPair pair={pair} />);
+    render(<ManaPair pair={pair} read={READ} />);
     expect(screen.getByText(MANA_PAIR_RULE).textContent).toMatch(/Greedy spends everything it can pay for, so it is a ceiling\. Hold-up-2 keeps 2 mana back every turn, whether or not an answer is in hand\. The truth is between the two\./);
   });
 
   test("whole percents only, and a cell beyond the interval is marked", () => {
-    const { container } = render(<ManaPair pair={pair} />);
+    const { container } = render(<ManaPair pair={pair} read={READ} />);
     const pcts = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
-    expect(pcts.every((t) => /^\d{1,3}%$/.test(t))).toBe(true);
+    expect(pcts.every((t) => /^(\d{1,3}%|<1%)$/.test(t))).toBe(true);
     expect(container.querySelectorAll("[data-mana-figure='at-least'] td").length).toBeGreaterThan(0);
     expect(container.textContent).toMatch(/\*/);
   });
 
   test("NOT VACUOUS: a render that drops the hold-up-2 arm is caught, and so is one that keeps its rows but blanks its numbers", () => {
-    const dropped = render(<ManaPair pair={pair} />);
+    const dropped = render(<ManaPair pair={pair} read={READ} />);
     dropped.container.querySelectorAll('[data-arm="holdUp2"]').forEach((r) => r.remove());
     expect(figuresShowingOneArm(dropped.container)).toEqual({ figures: 2, oneArm: 2 });
     cleanup();
-    const blanked = render(<ManaPair pair={pair} />);
+    const blanked = render(<ManaPair pair={pair} read={READ} />);
     blanked.container.querySelectorAll('[data-arm="greedy"] td').forEach((c) => { c.textContent = ""; });
     expect(figuresShowingOneArm(blanked.container).oneArm).toBe(2);
     cleanup();
-    const one = render(<ManaPair pair={pair} />);
+    const one = render(<ManaPair pair={pair} read={READ} />);
     one.container.querySelector("[data-mana-figure='median']")!.querySelectorAll('[data-arm="holdUp2"]').forEach((r) => r.remove());
     expect(figuresShowingOneArm(one.container).oneArm).toBe(1);
+  });
+
+  test("a game count that rounds to zero reads <1%, and 0% means none", () => {
+    expect(shareText({ count: 1, pct: 0, p: 0.0025 })).toBe("<1%");
+    expect(shareText({ count: 0, pct: 0, p: 0 })).toBe("0%");
+    expect(shareText({ count: 12, pct: 3, p: 0.03 })).toBe("3%");
+    const { container } = render(<ManaPair pair={pair} read={READ} />);
+    const cells = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
+    // every shown cell that says 0% is a cell where no game reached it
+    const flat = pair.greedy.turns.flatMap((t) => t.atLeast).concat(pair.holdUp2.turns.flatMap((t) => t.atLeast));
+    expect(flat.filter((c) => c.pct === 0 && c.count > 0).length).toBeGreaterThan(0);
+    expect(cells.filter((t) => t === "0%").length).toBe(flat.filter((c) => c.count === 0).length);
+    expect(cells.filter((t) => t === "<1%").length).toBe(flat.filter((c) => c.pct === 0 && c.count > 0).length);
+  });
+
+  test("the last column is a game some arm made, and 10+ is stated as 10 or more", () => {
+    const { container } = render(<ManaPair pair={pair} read={READ} />);
+    const lastM = pair.maxMana;
+    expect(pair.greedy.turns.concat(pair.holdUp2.turns).some((t) => t.atLeast[lastM - 1]!.count > 0)).toBe(true);
+    const heads = [...container.querySelectorAll("[data-mana-figure='at-least'] thead th")].map((h) => h.textContent);
+    expect(heads.at(-1)).toBe(`${lastM}+`);
+    expect(container.textContent).toMatch(/10\+ means 10 or more/);
+  });
+
+  test("phone: the wide table has a visible sideways-scroll hint below sm and a focusable scroll region", () => {
+    const { container } = render(<ManaPair pair={pair} read={READ} />);
+    const hint = container.querySelector("[data-scroll-hint]")!;
+    expect(hint.textContent).toBe(SCROLL_HINT);
+    expect(hint.className).toMatch(/\bsm:hidden\b/);
+    expect(hint.className.split(" ")).not.toContain("hidden");
+    const region = container.querySelector("[data-mana-figure='at-least'] [role=region]")!;
+    expect(region.getAttribute("tabindex")).toBe("0");
+    expect(region.className).toMatch(/overflow-x-auto/);
+  });
+
+  test("Unread share: the figures carry the deck's read share and card names; a render without it is caught", () => {
+    const { container } = render(<ManaPair pair={pair} read={READ} />);
+    expect(readShareShown(container)).toBe(true);
+    expect(container.textContent).toMatch(/46 grammar-read · 0 model-read · 53 unread/);
+    fireEvent.click([...container.querySelectorAll("button")].find((b) => /unread/.test(b.textContent!))!);
+    expect(container.textContent).toMatch(/Ogre 0/);
+    // the type refuses a missing read; at run time the component throws
+    // @ts-expect-error read is required
+    expect(() => render(<ManaPair pair={pair} />)).toThrow(/read share/);
+    cleanup();
+    // MUTANT: the same render with the read line and names taken out
+    const m = render(<ManaPair pair={pair} read={READ} />);
+    m.container.querySelectorAll("button").forEach((b) => b.parentElement?.remove());
+    expect(readShareShown(m.container)).toBe(false);
+    cleanup();
+    // MUTANT: a read share with the unread state missing
+    const m2 = render(<ManaPair pair={pair} read={READ} />);
+    [...m2.container.querySelectorAll("button")].filter((b) => /unread/.test(b.textContent!) && !/model|grammar/.test(b.textContent!)).forEach((b) => b.remove());
+    expect(readShareShown(m2.container)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { wholePercent } from "@edh-seer/matcher/sim-mana-per-turn";
 import { armGap, armsDiffer, halfWidth, manaPairOf, widestDifference, Z95 } from "./mana-pair.js";
 
 /** A run with `manaAt` columns only: the model reads nothing else. */
@@ -16,10 +17,27 @@ describe("mana pair model", () => {
     expect(t.atLeast[7]!.pct).toBe(8); // 1 of 12 = 8.33 -> 8
     expect(t).toMatchObject({ p25: 2, median: 3, p75: 6 });
     expect(Object.values(t.atLeast).every((c) => Number.isInteger(c.pct))).toBe(true);
+    expect(t.atLeast[7]!.count).toBe(1);
   });
   test("rounding: halves go up", () => {
     const col = [...rep(2, 1), ...rep(1, 7)]; // P(>=2) = 1/8 = 12.5 -> 13
     expect(manaPairOf({ seed: 1, greedy: run(col), holdUp2: run(col) }).greedy.turns[0]!.atLeast[1]!.pct).toBe(13);
+  });
+  test("rounding is from the integer count, half up: 570 of 2,000 is 29, not 28", () => {
+    const col = [...rep(2, 570), ...rep(1, 1430)];
+    expect(manaPairOf({ seed: 1, greedy: run(col), holdUp2: run(col) }).greedy.turns[0]!.atLeast[1]!.pct).toBe(29);
+    for (const [c, want] of [[290, 15], [570, 29], [1130, 57], [1150, 58]] as const) {
+      const k = [...rep(2, c), ...rep(1, 2000 - c)];
+      expect(manaPairOf({ seed: 1, greedy: run(k), holdUp2: run(k) }).greedy.turns[0]!.atLeast[1]!.pct, `${c}/2000`).toBe(want);
+    }
+  });
+  test("the model agrees with 4.5b's wholePercent for every count at 400, 1,000 and 2,000 trials", () => {
+    for (const n of [400, 1000, 2000]) for (let c = 1; c <= n; c++) {
+      const k = [...rep(2, c), ...rep(1, n - c)];
+      const cell = manaPairOf({ seed: 1, greedy: run(k), holdUp2: run(k) }).greedy.turns[0]!.atLeast[1]!;
+      expect(cell.count).toBe(c);
+      if (cell.pct !== wholePercent(c, n)) throw new Error(`${c}/${n}: ${cell.pct} vs ${wholePercent(c, n)}`);
+    }
   });
   test("a pair cannot be built from one arm", () => {
     const col = [1, 2, 3];

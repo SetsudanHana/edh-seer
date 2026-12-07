@@ -1,14 +1,18 @@
 import type { SimJson } from "@edh-seer/matcher/sim-entry";
+import { manaPerTurn, wholePercent } from "@edh-seer/matcher/sim-mana-per-turn";
 
 /** THE MANA FIGURE'S MODEL (rebuild unit 4.6, spec D1 row 3.2 and the pair rule P19). From a pair of simulation runs (greedy and hold-up-2, one seed), per turn:
  *  P(at least m mana) for m = 1..maxMana, and the median with quartiles of the mana the board could tap (`manaAt`), for BOTH arms.
  *
- *  ROUNDING: whole percents only, `Math.round(100 * p)` (halves go up). The median and quartiles are whole mana (the sorted trial's value, `quantiles`' own index rule), never interpolated.
+ *  ROUNDING: whole percents only, half up, from the integer COUNT of games (`wholePercent` of unit 4.5b, never a float: 570 of 2,000 is 29, not 28). The counts come from `manaPerTurn` (4.5b), the one summary of a run.
+ *  The median and quartiles are whole mana (the sorted trial's value, `quantiles`' own index rule), never interpolated.
  *
  *  THE PAIR IS ONE VALUE. `ManaPair` has both arms as required fields and `manaPairOf` throws when either is missing, when the arms disagree on the trial count or turn count,
  *  or when an arm has no trials: a figure with one arm is not buildable. */
 export interface ManaCell {
-  /** Whole percent. */
+  /** Games (of `trials`) that made at least m mana. */
+  count: number;
+  /** Whole percent, from the count. 0 can still mean a few games (see `count`). */
   pct: number;
   /** The unrounded share, for the CI. */
   p: number;
@@ -26,25 +30,18 @@ export interface ManaPair { readonly seed: number; readonly maxMana: number; rea
 
 /** The 95% half-width in z of a binomial proportion. */
 export const Z95 = 1.96;
-/** The largest m a figure shows, when the data reaches further. */
+/** The largest m a figure has a column for. A figure this wide fits a page; a column per mana up to the most any game made would not. The last column is P(at least 10), CUMULATIVE: it holds every game with 10 or more, so nothing above 10 is dropped, it is only not split out.
+ *  The page says so ("10+ means 10 or more"). The table ends at the largest m some game reached in either arm, so the last column is never one nobody made. */
 export const MAX_MANA_SHOWN = 10;
 
-const pct = (p: number): number => Math.round(100 * p);
-/** Quartiles by the engine's own rule (`quantiles` in goldfish.ts): sorted, index floor(q * n). */
-function quartiles(values: readonly number[]): { p25: number; median: number; p75: number } {
-  const s = [...values].sort((a, b) => a - b);
-  const at = (q: number): number => s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
-  return { p25: at(0.25), median: at(0.5), p75: at(0.75) };
-}
-
 function armOf(run: Pick<SimJson, "manaAt">, maxMana: number): ManaArm {
-  const cols = run.manaAt;
-  const trials = cols[0]?.length ?? 0;
-  if (cols.length === 0 || trials === 0) throw new Error("a mana arm needs at least one turn and one trial");
-  const turns = cols.map((col, i): ManaTurn => {
-    if (col.length !== trials) throw new Error(`turn ${i + 1} has ${col.length} samples, turn 1 has ${trials}`);
-    const atLeast = Array.from({ length: maxMana }, (_, k): ManaCell => { const p = col.filter((v) => v >= k + 1).length / trials; return { p, pct: pct(p) }; });
-    return { turn: i + 1, atLeast, ...quartiles(col) };
+  const rows = manaPerTurn(run.manaAt);
+  const trials = rows[0]?.trials ?? 0;
+  if (rows.length === 0 || trials === 0) throw new Error("a mana arm needs at least one turn and one trial");
+  const turns = rows.map((r, i): ManaTurn => {
+    if (r.trials !== trials) throw new Error(`turn ${i + 1} has ${r.trials} samples, turn 1 has ${trials}`);
+    const atLeast = Array.from({ length: maxMana }, (_, k): ManaCell => { const count = r.atLeastCount[k + 1] ?? 0; return { count, p: count / trials, pct: wholePercent(count, trials) }; });
+    return { turn: r.turn, atLeast, median: r.median, p25: r.p25, p75: r.p75 };
   });
   return { trials, turns };
 }

@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
-import { armsDiffer, halfWidth, type ArmName, type ManaPair as ManaPairModel } from "./mana-pair.js";
+import { armsDiffer, halfWidth, MAX_MANA_SHOWN, type ArmName, type ManaCell, type ManaPair as ManaPairModel } from "./mana-pair.js";
+import type { DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
+import { ReadShare } from "./ReadShare.js";
 
 /** THE MANA FIGURES, BOTH ARMS TOGETHER (rebuild unit 4.6, spec D1 3.2 and the pair rule P19). Two figures: the chance of at least m mana on each turn, and the median mana with its quartiles.
  *  Every turn is two rows, greedy then hold-up-2, so no figure can show one arm: the model type holds both, and the render test (F5) counts the figures that show one. Whole percents.
@@ -15,23 +17,31 @@ const TD = "px-2 py-1 font-mono tabular-nums";
 const ROW = "border-b border-(--separator)";
 /** Marks a cell whose arms differ beyond the interval. Text, not colour alone. */
 const MARK = "*";
+/** A whole percent, except that a share of at least one game that rounds to 0 reads "<1%": a "0%" here means no game did it. */
+export const shareText = (c: ManaCell): string => (c.pct === 0 && c.count > 0 ? "<1%" : `${c.pct}%`);
+/** The sideways-scroll hint, shown only below the `sm` width (640 px), where the table is wider than the screen. */
+export const SCROLL_HINT = "This table is wider than the screen: scroll sideways for the larger amounts of mana.";
 
 function Cell({ differs, children }: { differs: boolean; children: ReactNode }): React.JSX.Element {
   return <td className={TD}>{children}{differs && <><span aria-hidden="true">{MARK}</span><span className="sr-only"> (the arms differ by more than the interval)</span></>}</td>;
 }
 
-export function ManaPair({ pair, readShare, fixture = false }: { pair: ManaPairModel; readShare?: ReactNode; fixture?: boolean }): React.JSX.Element {
+/** `read` is REQUIRED (#1923; spec D1 section 5 "Unread share"): a sim figure says how much of the deck it rests on, the unread and model-read share and the card names. */
+export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel; read: DeckRead; fixture?: boolean }): React.JSX.Element {
+  if (!read) throw new Error("a mana figure needs the deck's read share");
   const n = pair.greedy.trials;
   const ms = Array.from({ length: pair.maxMana }, (_, k) => k + 1);
   const widest = Math.max(...pair.greedy.turns.flatMap((t) => ms.map((m) => halfWidth(pair, t.turn, m))));
   return (
     <NextSection
       id="mana-pair" title="Mana per turn" glossary={MANA_PAIR_GLOSSARY} wide
-      readShare={readShare ?? <p className="text-sm text-(--muted)">{n.toLocaleString("en-US")} games for each way of spending the mana, from one shuffle seed. {fixture && "These are sample figures, not this deck's."}</p>}
+      readShare={<ReadShare read={read} idPrefix="mana-read-names" />}
     >
+      <p className="text-sm text-(--muted)">{n.toLocaleString("en-US")} games for each way of spending the mana, from one shuffle seed. {fixture && "These are sample figures, not this deck's."}</p>
       <figure data-mana-figure="at-least" className="flex flex-col gap-1">
         <figcaption className="text-sm">Chance of at least this much mana, by turn</figcaption>
-        <div className="overflow-x-auto">
+        <p className="text-sm text-(--muted) sm:hidden" data-scroll-hint>{SCROLL_HINT}</p>
+        <div className="overflow-x-auto" role="region" aria-label="Chance of at least this much mana, by turn" tabIndex={0}>
           <table className="text-sm border-collapse">
             <thead>
               <tr className={ROW}>
@@ -45,7 +55,7 @@ export function ManaPair({ pair, readShare, fixture = false }: { pair: ManaPairM
                 <tr key={`${gt.turn}-${arm}`} data-arm={arm} data-turn={gt.turn} className={arm === "holdUp2" ? ROW : undefined}>
                   <th scope="row" className={`${TH} font-mono`}>{arm === "greedy" ? gt.turn : <span className="sr-only">{gt.turn}</span>}</th>
                   <th scope="row" className={TH}>{ARM_LABEL[arm]}</th>
-                  {ms.map((m) => <Cell key={m} differs={armsDiffer(pair, gt.turn, m)}>{pair[arm].turns[gt.turn - 1]!.atLeast[m - 1]!.pct}%</Cell>)}
+                  {ms.map((m) => <Cell key={m} differs={armsDiffer(pair, gt.turn, m)}>{shareText(pair[arm].turns[gt.turn - 1]!.atLeast[m - 1]!)}</Cell>)}
                 </tr>
               )))}
             </tbody>
@@ -83,7 +93,7 @@ export function ManaPair({ pair, readShare, fixture = false }: { pair: ManaPairM
       <p className="text-sm">{MANA_PAIR_RULE}</p>
       <p className="text-sm text-(--muted)">
         {MARK} The two ways differ by more than the 95% interval at this cell. The interval is 1.96 standard errors of a share at {n.toLocaleString("en-US")} games, at most {(100 * widest).toFixed(1)} points either side.
-        Shares are whole percents.
+        Shares are whole percents; {'"<1%"'} is some games but under one in a hundred, and {'"0%"'} is none. Each column counts the games with that much mana or more, so {MAX_MANA_SHOWN}+ means {MAX_MANA_SHOWN} or more; the table ends at the most mana any game made.
       </p>
     </NextSection>
   );
