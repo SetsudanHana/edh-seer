@@ -116,3 +116,17 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
   });
   return { seed, text: c.text, result: toJson(result) };
 }
+
+/** THE PAIR (rebuild unit 4.6, spec D1 1.4 and P19): greedy (holdUp 0) and hold-up-2 always go out together, from the ONE canonical seed, never as one number and never averaged.
+ *  The greedy arm is a ceiling; hold-up-2 keeps two mana back from every main-phase payment whether or not an answer is in hand; the truth is between them.
+ *  There is no `holdUp` here: the type forbids a single arm. There is no `combatTo` either (it is not an option of the entry at all). */
+export type SimPairOptions = Omit<SimEntryOptions, "holdUp"> & { holdUp?: never };
+/** The arms in a fixed order: `greedy`, then `holdUp2`. */
+export interface SimPairResult { seed: number; text: string; greedy: SimJson; holdUp2: SimJson }
+
+export function simulatePair(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimPairOptions): SimPairResult {
+  if ((opts as { holdUp?: unknown }).holdUp !== undefined) throw new Error("simulatePair runs the pair: it takes no holdUp, a single arm is not an output");
+  const greedy = simulateCanonical(commanders, library, { ...opts, holdUp: 0 });
+  const held = simulateCanonical(commanders, library, { ...opts, holdUp: 2 });
+  return { seed: greedy.seed, text: greedy.text, greedy: greedy.result, holdUp2: held.result };
+}
