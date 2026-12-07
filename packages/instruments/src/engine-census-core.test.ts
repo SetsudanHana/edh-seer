@@ -239,6 +239,16 @@ describe("synthetic clauses", () => {
     const z = laterSizing([cardWith("Draw cards equal to the number of creatures you control."), cardWith("Draw a card. Until end of turn, nothing."), cardWith("Draw a card.")]);
     expect(z.now).toEqual({ countedNoScaling: 1, duration: 1, keywordCards: 3 });
   });
+  it("damage to its own controller is its own verb, deal-damage:self (a drawback with a Step.op); damage to others stays deal-damage", () => {
+    expect(one("This land deals 1 damage to you.", [{ verb: "deal-damage", object: "you", amount: "1" }]).actions).toEqual(["deal-damage:self"]);
+    expect(one("Deal 4 damage to target creature you don't control.", [{ verb: "deal-damage", object: "target creature you don't control", amount: "4" }]).actions).toEqual(["deal-damage"]);
+    expect(one("This land deals 1 damage to you.", [{ verb: "deal-damage", object: "you", amount: "1" }]).reasons).toEqual([{ text: "action: deal-damage:self", step: "action" }]);
+  });
+  it("marginalGains groups: every action verb added, every unit verb added, both", () => {
+    const mk = (id: string, decks: number, verb: string): PopCard => ({ id, name: id, isLand: false, decks, census: classifyCard({ name: id, segments: [{ id: 1, kind: "ability", text: "x", abilityType: "spell" }], stored: [{ id: 1, actions: [{ verb }] }], abilities: [] }) });
+    const g = marginalGains([mk("a", 10, "destroy"), mk("b", 4, "grant-ability"), mk("c", 5, "draw")]).now.groups;
+    expect([g.action.slots, g.unit.slots, g.both.slots]).toEqual([15, 9, 19]);
+  });
   it("the literal definition keeps the cost verbs and the bundle in the picture: Evolving Wilds' tap is outside the list", () => {
     const f = FIXTURE.find((x) => x.name === "Evolving Wilds")!;
     const g = grammarClauseRecords({ name: f.name, oracleText: f.oracleText, keywords: f.keywords, typeLine: f.typeLine });

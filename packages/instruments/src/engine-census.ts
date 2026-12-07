@@ -102,7 +102,7 @@ const pct = (a: number, b: number): string => (b === 0 ? "n/a" : `${((100 * a) /
 const sp = (s: { p25: number; median: number; p75: number; min: number; max: number }): string => `median ${(100 * s.median).toFixed(1)}%, quartiles ${(100 * s.p25).toFixed(1)}% and ${(100 * s.p75).toFixed(1)}%, range ${(100 * s.min).toFixed(1)}%-${(100 * s.max).toFixed(1)}%`;
 
 // How today's options-on path counts a triggered draw that carries a gate: the entry passes no `gates` (sim/entry.ts), so `drawOf` is called with none.
-const gatedDraw = { cards: 0, counted: 0, notCounted: 0, readable: 0, readableCounted: 0, examplesNot: [] as string[] };
+const gatedDraw = { cards: 0, counted: 0, notCounted: 0, readable: 0, readableCounted: 0, examplesNot: [] as string[], readableNotCounted: [] as string[] };
 for (const p of pop) {
   const abs = derived.get(p.id)?.abilities ?? [];
   if (!abs.some((a) => a.kind === "triggered" && a.effect?.kind === "draw-card" && (a as { gate?: unknown }).gate !== undefined)) continue;
@@ -110,8 +110,10 @@ for (const p of pop) {
   if (!dc) continue;
   gatedDraw.cards++;
   const readable = abs.some((a) => a.kind === "triggered" && a.effect?.kind === "draw-card" && (a as { gate?: unknown }).gate !== undefined && ((a.trigger?.subject?.self === true && (a.trigger.verbs ?? []).includes("enters")) || (a.trigger?.subject?.control !== "opp" && ((a.trigger?.verbs ?? []).includes("upkeep") || (a.trigger?.verbs ?? []).includes("end-step")))));
-  if (readable) { gatedDraw.readable++; if (drawOf(dc) !== null) gatedDraw.readableCounted++; }
-  if (drawOf(dc) !== null) gatedDraw.counted++; else { gatedDraw.notCounted++; if (gatedDraw.examplesNot.length < 8) gatedDraw.examplesNot.push(p.name); }
+  const counted = drawOf(dc) !== null;
+  if (readable) { gatedDraw.readable++; if (counted) gatedDraw.readableCounted++; else gatedDraw.readableNotCounted.push(p.name); }
+  else if (gatedDraw.examplesNot.length < 8) gatedDraw.examplesNot.push(p.name);
+  if (counted) gatedDraw.counted++; else gatedDraw.notCounted++;
 }
 
 const ADV = {
@@ -216,7 +218,7 @@ say("per link word: printed clauses | derive carries | stored carries | grammar 
 for (const r of T.linkTable) { const a = ADV.links[r.link] ?? [920, 0, 0, 0]; say(`  ${r.link.padEnd(10)}${String(r.printed).padStart(6)} | ${String(r.derive).padStart(5)} | ${String(r.stored).padStart(5)} | ${String(r.grammar).padStart(5)} | ${String(r.uncarried).padStart(5)}    [${a.join(" | ")}]`); }
 say();
 say("== HOW TODAY'S OPTIONS-ON PATH COUNTS A GATED TRIGGERED DRAW (spec 2.4: [i], goldfish.ts:944-948; the entry passes no `gates`) ==");
-say(`cards holding a triggered draw-card ability with a gate: ${gatedDraw.cards}; of them ${gatedDraw.readable} have a trigger drawOf reads (self-enters, or your upkeep / end step); ${gatedDraw.readableCounted} of those ${gatedDraw.readable} count in full (the entry passes no gates, so w = 1); ${gatedDraw.cards - gatedDraw.readable} are skipped for their trigger event${gatedDraw.examplesNot.length ? ` (e.g. ${gatedDraw.examplesNot.join(", ")})` : ""}`);
+say(`cards holding a triggered draw-card ability with a gate: ${gatedDraw.cards}; of them ${gatedDraw.readable} have a trigger drawOf reads (self-enters, or your upkeep / end step); ${gatedDraw.readableCounted} of those ${gatedDraw.readable} count in full (the entry passes no gates, so w = 1); ${gatedDraw.cards - gatedDraw.readable} are skipped for their trigger event${gatedDraw.examplesNot.length ? ` (e.g. ${gatedDraw.examplesNot.join(", ")})` : ""}; readable but NOT counted: ${gatedDraw.readableNotCounted.join(", ") || "none"}`);
 say();
 say("== ORDER CHECK: examples where stored order differs from printed order ==");
 for (const e of T.order.examples) say(`  ${e}`);
@@ -235,9 +237,11 @@ say("Per level: the base (nothing outside the list added), each outside ACTION v
 for (const [lv, label] of [["now", "now (counterfactual)"], ["cf1", "with CF1 (baseline)"], ["cf12", "with CF1 + CF2"]] as const) {
   const m = MG[lv];
   say(`-- ${label}: base ${gp(m.base, m.totals)}; ALL outside action and trigger verbs added: ${gp(m.all, m.totals)}`);
+  say(`   group totals (clauses | cards | deck slots): every ACTION verb added ${gp(m.groups.action, m.totals)}; every UNIT verb added ${gp(m.groups.unit, m.totals)}; both ${gp(m.groups.both, m.totals)}`);
+  say("   context: destroy, exile and damage include sweepers that hit our own board (Blasphemous Act, Austere Command), so they need a target policy, not a no-op.");
   say("   single verb added alone (sorted by deck-slot gain):");
   for (const r of m.rows.slice(0, 20)) say(`     ${r.verb.padEnd(26)}${(isStepOp(r.verb) ? "[action]" : "[unit]").padEnd(10)}+${r.clauses} clauses  +${r.cards} cards  +${r.slots} slots`);
-  if (lv !== "now") { say("   greedy cumulative (by deck slots):"); for (const g of m.greedy) say(`     + ${g.verb.padEnd(24)} -> ${gp(g, m.totals)}`); }
+  if (lv !== "now") { say("   greedy cumulative (by deck slots):"); for (const g of m.greedy) say(`     + ${g.verb.padEnd(24)}${(isStepOp(g.verb) ? "[action]" : "[unit]").padEnd(10)}-> ${gp(g, m.totals)}`); }
   if (lv !== "now") { say("   one TRIGGER verb outside E5b's list added alone:"); for (const r of m.triggerRows.slice(0, 8)) say(`     ${r.verb.padEnd(26)}+${r.clauses} clauses  +${r.cards} cards  +${r.slots} slots`); }
 }
 say();
@@ -254,7 +258,7 @@ const PRE = /\b(?:treasure|clue|food|blood|map|powerstone|junk|gold|shard|incuba
 for (const lv of ["now", "cf1", "cf12"] as const) {
   let n = 0, pre = 0;
   for (const p of pop) for (const k of p.census.clauses) if (k.rules && k.executable[lv] && k.actions.includes("create")) { n++; if (PRE.test(k.text)) pre++; }
-  say(`  executable ${lv} clauses with \`create\`: ${n}, of which name a predefined token (waits for E7a): ${pre}`);
+  say(`  executable ${lv} clauses with \`create\`: ${n}, of which name a predefined token (waits for E7a): ${pre}; all of them are event-only at E5b (predefined tokens wait for E7a, creature tokens for E7b)`);
 }
 say("  selfLost (self on the effect subject) needs a grammar reading: a clause the grammar did not read is never flagged (the advisor measured 66 such clauses).");
 say("  who is a closed noun list (WHO_RE) plus the grammar's actor: a performer phrased outside it is missed (the advisor measured 10 clauses).");

@@ -97,7 +97,7 @@ export const LITERAL_OPTIONS: CensusOptions = { assumeShuffle: false, assumeCost
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
 /** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
 export const isStepOp = (v: string): boolean => STEP_OP.test(v);
-const STEP_OP = /^(?:destroy|exile|deal-damage|remove-counter|tap|pay)$|^(?:put|return):/;
+const STEP_OP = /^(?:destroy|exile|deal-damage(?::self)?|remove-counter|tap|pay)$|^(?:put|return):/;
 export function coverageOf(o: CensusOptions): ReadonlySet<string> {
   return new Set([...E5B_COVERAGE_SPEC, ...(o.assumeShuffle ? ["shuffle"] : []), ...(o.assumeCostMod ? ["cost-modify"] : [])]);
 }
@@ -258,11 +258,13 @@ function linkStep(name: LinkName, text: string, row: Pick<LinkRow, "stored" | "g
 // ---- the actions
 
 /** The stored clause's action verbs, covered names, with the clause's own cost (paid, not performed) taken off and `tap it` after a put read as the put's state. */
-function normalisedVerb(a: { verb?: string; toZone?: string | null; amount?: string | null }, text: string): string | null {
+function normalisedVerb(a: { verb?: string; toZone?: string | null; amount?: string | null; object?: string }, text: string): string | null {
   const raw = a.verb ?? "other";
   if (NO_ACTION.has(raw)) return null;
   const v = VERB_ALIAS[raw] ?? raw;
   if (v === "other" && /\bno maximum hand size\b/i.test(text)) return "other:no-max-hand-size";
+  // Damage to the controller ("deals 1 damage to you": Talisman, Battlefield Forge) is a drawback of its own, apart from damage to others.
+  if (v === "deal-damage" && ((a.object !== undefined && SELF_DAMAGE.test(a.object) && !OPPONENT_OBJECT.test(a.object)) || /\bdeals? (?:\d+|x) damage to you\b/i.test(text))) return "deal-damage:self";
   // put / return count only to the hand or the battlefield (spec: "put and return (to hand or battlefield)").
   if ((v === "put" || v === "return") && a.toZone && a.toZone !== "hand" && a.toZone !== "battlefield") return `${v}:${a.toZone}`;
   // A shuffle "into" a library puts cards there: outside the list. Only a shuffle of the library itself (after a search) is the assumed `shuffle`.
@@ -289,7 +291,7 @@ function actionsOf(seg: Clause, stored: StoredClause | undefined, reading: Readi
     for (const a of stored.actions) { const v = normalisedVerb(a, seg.text); if (v) { verbs.push(v); objects.push(a.object ?? ""); } }
   } else if (reading) {
     fromRecord = true;
-    for (const a of reading) { const v = normalisedVerb({ verb: a.verb, amount: a.amount }, seg.text); if (v) { verbs.push(v); objects.push(a.text ?? ""); } }
+    for (const a of reading) { const v = normalisedVerb({ verb: a.verb, amount: a.amount, ...(a.text !== undefined ? { object: a.text } : {}) }, seg.text); if (v) { verbs.push(v); objects.push(a.text ?? ""); } }
   }
   const costActions = [...(seg.costActions ?? [])];
   let costRepeated = false, tapState = false;
@@ -335,7 +337,8 @@ function actionClasses(verbs: readonly string[], objects: readonly string[], oth
   return verbs.map((v, i): Verdict => {
     const o = objects[i] ?? "";
     const aimedAway = OPPONENT_OBJECT.test(o);
-    if (v === "deal-damage") return SELF_DAMAGE.test(o) && !aimedAway ? "drawback" : "unknown";
+    if (v === "deal-damage:self") return "drawback";
+    if (v === "deal-damage") return "unknown";
     if (DRAWBACK_VERBS.has(v)) return aimedAway || (otherPerforms && !OWN_ACT[v]?.test(text)) ? "benefit" : "drawback";
     if (BENEFIT_VERBS.has(v)) return aimedAway ? "unknown" : "benefit";
     return "unknown";
@@ -734,7 +737,7 @@ function infoOf(k: ClauseCensus): ClauseInfo {
 }
 export interface Gain { clauses: number; cards: number; slots: number }
 export interface GainRow extends Gain { verb: string }
-export interface MarginalLevel { base: Gain; totals: Gain; rows: GainRow[]; greedy: GainRow[]; all: Gain; triggerRows: GainRow[] }
+export interface MarginalLevel { base: Gain; totals: Gain; rows: GainRow[]; greedy: GainRow[]; all: Gain; triggerRows: GainRow[]; groups: { action: Gain; unit: Gain; both: Gain } }
 
 /** For each level: what is executable with no outside verb added (base), what each outside action verb adds ALONE (rows, by deck-slot gain), a greedy cumulative order by deck slots, and everything added.
  *  `triggerRows` is the same for one trigger verb outside E5b's trigger list. A clause with a hard reason (a unit nobody builds, no clause record, no derived trigger) is never cleared. */
@@ -771,7 +774,8 @@ export function marginalGains(cards: readonly PopCard[], greedySteps = 14): Reco
       added.add(best.v);
       greedy.push({ verb: best.v, ...best.g });
     }
-    out[lv] = { base, totals, rows, greedy, all: score(L, actionVerbs, trigVerbs), triggerRows };
+    const act = new Set([...actionVerbs].filter((v) => STEP_OP.test(v))), uni = new Set([...actionVerbs].filter((v) => !STEP_OP.test(v)));
+    out[lv] = { base, totals, rows, greedy, all: score(L, actionVerbs, trigVerbs), triggerRows, groups: { action: score(L, act, none), unit: score(L, uni, none), both: score(L, actionVerbs, none) } };
   }
   return out;
 }
