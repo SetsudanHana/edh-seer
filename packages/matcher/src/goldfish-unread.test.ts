@@ -3,7 +3,7 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { withTap } from "./mana-test-support.js";
-import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { colorMask, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5d (#1982; spec D1 P16, section 3): UNREAD SEMANTICS. A card whose `DeckCard.tags` is null is UNREAD. Under the no-opponents preset (`castPlainSpells`) it is VANILLA: a plain spell for its printed cost and nothing else, no source of mana whatever its text says; an unread LAND is still a land
  *  drop and taps for exactly one mana of a colour taken from its BASIC LAND TYPES (CR 305.6), enters untapped, and with no basic type makes none. The result names the unread lands read by type line and every unread card.
@@ -32,25 +32,44 @@ const run = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] } 
 };
 const without = (r: SimulateResult): Omit<SimulateResult, "unread"> => { const { unread: _u, ...rest } = r as SimulateResult & { unread?: unknown }; return rest; };
 
-describe("SYN-U, the gate (spec D1): one unread Sol Ring and one unread Forest-typed land among 36 read Forests and 61 Vanilla 3", () => {
-  const SYN_U = [...many(36, readForest), card("Unread Forest", "Land — Forest", 0, ""), card("Sol Ring", "Artifact", 1, SOL_RING, "{1}"), ...many(61, vanilla3)];
+/** The SYN-U observation (spec D1): per game and turn, the mana the board made against the lands played (the Sol Ring half), and, on every game-turn the unread land is on the battlefield, what the land itself contributes. */
+const synU = (unreadType: string): DeckCard[] => [...many(36, readForest), card("Unread Forest", unreadType, 0, ""), card("Sol Ring", "Artifact", 1, SOL_RING, "{1}"), ...many(61, vanilla3)];
+function observeSynU(deck: DeckCard[], trials: number): { extra: number; short: number; onBoard: number; notOneMana: number; notGreen: number; first?: string } {
+  let extra = 0, short = 0, onBoard = 0, notOneMana = 0, notGreen = 0, first: string | undefined;
+  const h = answerNames(deck);
+  const r = simulate(deck, { trials, turns: 8, seed: 20261207, ...noOpponentsOptions({ answers: h.answers, protection: h.protection, landsInHand: "perGame" }), observe: (v) => {
+    if (!v.landNames.includes("Unread Forest")) return;
+    onBoard++;
+    const src = v.landSources.find((x) => x.name === "Unread Forest");
+    if (src === undefined || src.mana !== 1) { notOneMana++; first ??= `game ${v.trial} T${v.turn}: the unread land taps for ${src?.mana ?? "nothing"}`; }
+    else if ((src.colors & colorMask(["G"])) === 0) { notGreen++; first ??= `game ${v.trial} T${v.turn}: the unread land's colour mask ${src.colors} has no {G}`; }
+  } });
+  for (let T = 1; T <= 8; T++) for (let k = 0; k < trials; k++) {
+    const made = r.manaAt[T - 1]![k]!, lands = r.landsInHandGames!.played[T - 1]![k]!;
+    if (made > lands) { extra++; first ??= `game ${k} T${T}: ${made} mana from ${lands} lands played`; }
+    if (made < lands) short++;
+  }
+  return { extra, short, onBoard, notOneMana, notGreen, ...(first ? { first } : {}) };
+}
 
-  test("2,000 trials: in no game and on no turn does the board make more mana than the lands played; the unread land taps for {G} in every game it is played", () => {
-    const r = run(SYN_U, { trials: 2000, turns: 8, seed: 20261207 });
-    const played = r.landsInHandGames!.played;
-    let games = 0, withUnreadLand = 0;
-    for (let T = 1; T <= 8; T++) {
-      for (let k = 0; k < 2000; k++) {
-        games++;
-        const made = r.manaAt[T - 1]![k]!;
-        // A Sol Ring that adds mana makes `made` exceed the lands on the board; an unread land that does not tap makes it fall short.
-        expect(made, `game ${k} T${T}`).toBeLessThanOrEqual(T);
-        expect(made, `game ${k} T${T}: ${played[T - 1]![k]} lands played`).toBe(played[T - 1]![k]);
-        if (T === 8 && played[T - 1]![k]! >= 8) withUnreadLand++;
-      }
-    }
-    expect(games).toBe(16_000);
-    expect(withUnreadLand).toBeGreaterThan(0);
+describe("SYN-U, the gate (spec D1): one unread Sol Ring and one unread Forest-typed land among 36 read Forests and 61 Vanilla 3", () => {
+  test("2,000 trials: the Sol Ring never adds mana; on every game-turn the unread land is on the battlefield it taps for exactly one mana and {G} is in its colours", () => {
+    const o = observeSynU(synU("Land — Forest"), 2000);
+    expect(o.first).toBeUndefined();
+    expect([o.extra, o.short, o.notOneMana, o.notGreen]).toEqual([0, 0, 0, 0]);
+    // the unread land is on the battlefield in many games (it is one card of 99: some 8% of games by T8)
+    expect(o.onBoard).toBeGreaterThan(500);
+  });
+
+  test("the gate sees a land that is no land drop, one that makes no mana, and one that makes the wrong colour", () => {
+    const none = observeSynU(synU("Land"), 400);
+    expect(none.onBoard).toBeGreaterThan(0);
+    expect(none.notOneMana).toBe(none.onBoard);
+    const island = observeSynU(synU("Land — Island"), 400);
+    expect(island.notGreen).toBe(island.onBoard);
+    expect(island.onBoard).toBeGreaterThan(0);
+    const missing = observeSynU(synU("Land — Forest").filter((c) => c.card.name !== "Unread Forest"), 400);
+    expect(missing.onBoard).toBe(0);
   });
 
   test("the unread Forest-typed land is the only source of green: with no read Forest at all, a {G} spell is castable once the unread land is played", () => {

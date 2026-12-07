@@ -71,6 +71,8 @@ export interface SimEntryOptions {
   stripDraws?: boolean;
   /** The unread-semantics falsifier's hook (`SimulateOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
   unreadAsPrinted?: boolean;
+  /** `SimulateOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
+  observe?: SimulateOptions["observe"];
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
@@ -110,6 +112,7 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
     ...noOpponentsOptions(opts),
+    ...(opts.observe ? { observe: opts.observe } : {}),
   });
   return { seed, text: c.text, result: toJson(result) };
 }

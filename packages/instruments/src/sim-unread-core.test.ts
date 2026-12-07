@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ARMS, SOL_RING_TEXT, summariseUnread, synCheck, synU, synViolations, unreadCheck, type UnreadReport } from "./sim-unread-core.js";
+import { ARMS, SOL_RING_TEXT, observeUnreadLand, summariseUnread, synCheck, synOk, synU, synViolations, unreadCheck, type UnreadReport } from "./sim-unread-core.js";
 
 describe("SYN-U", () => {
   test("the deck is the spec's 99: 36 read Forests, one unread Forest-typed land, one unread Sol Ring with its printed text, 61 Vanilla 3", () => {
@@ -8,16 +8,24 @@ describe("SYN-U", () => {
     expect(d.library.filter((c) => c.tags === null).map((c) => c.card.name)).toEqual(["Unread Forest", "Sol Ring", ...Array.from({ length: 61 }, (_, i) => `Vanilla 3 ${i}`)]);
     expect(d.library.find((c) => c.card.name === "Sol Ring")!.card.oracleText).toBe(SOL_RING_TEXT);
   });
-  test("the real simulation passes at a smoke size", () => {
+  test("the real simulation passes at a smoke size, and the unread land was on the battlefield", () => {
     const r = synCheck(300);
-    expect(r.extraMana).toBe(0);
-    expect(r.shortMana).toBe(0);
+    expect([r.extraMana, r.shortMana, r.notOneMana, r.notGreen]).toEqual([0, 0, 0, 0]);
+    expect(r.onBoard).toBeGreaterThan(0);
+    expect(synOk(r)).toBe(true);
   });
-  test("a fabricated run with extra mana, and one with a land that did not tap, are violations", () => {
+  test("fabricated runs: extra mana, a land that did not tap, an unread land that is never on the board, taps for nothing, or has no {G}", () => {
     const run = (made: number, played: number): Parameters<typeof synViolations>[0] => ({ manaAt: [[made]], landsInHandGames: { played: [[played]] } }) as never;
     expect(synViolations(run(3, 1), 1, 1).extraMana).toBe(1);
     expect(synViolations(run(0, 1), 1, 1).shortMana).toBe(1);
     expect(synViolations(run(1, 1), 1, 1).first).toBeUndefined();
+    const view = (landSources: { name: string; mana: number; colors: number }[], landNames = ["Unread Forest"]): Parameters<typeof observeUnreadLand>[1] => ({ trial: 0, turn: 1, landNames, landSources });
+    const seen = (v: Parameters<typeof observeUnreadLand>[1]): ReturnType<typeof synViolations> => { const a = { onBoard: 0, notOneMana: 0, notGreen: 0 } as Parameters<typeof observeUnreadLand>[0]; observeUnreadLand(a, v); return synViolations(run(1, 1), 1, 1, a); };
+    expect(synOk(seen(view([{ name: "Unread Forest", mana: 1, colors: 16 }])))).toBe(true);
+    expect(synOk(seen(view([], [])))).toBe(false);
+    expect(seen(view([])).notOneMana).toBe(1);
+    expect(seen(view([{ name: "Unread Forest", mana: 1, colors: 1 << 5 }])).notGreen).toBe(1);
+    expect(seen(view([{ name: "Unread Forest", mana: 2, colors: 16 }])).notOneMana).toBe(1);
   });
 });
 

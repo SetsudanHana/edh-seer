@@ -19,7 +19,7 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { DERIVE_VERSION } from "@edh-seer/tagger";
-import { ARMS, SYN_TRIALS, summariseUnread, synCheck, type DeckInputs } from "./sim-unread-core.js";
+import { ARMS, SYN_TRIALS, summariseUnread, synCheck, synOk, type DeckInputs } from "./sim-unread-core.js";
 import type { Item, Reply } from "./sim-unread-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, workers: { type: "string" }, "no-syn": { type: "boolean" } }, strict: true });
@@ -31,12 +31,12 @@ const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding:
 console.log(`sim-unread: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}`);
 
 // THE D1 GATE.
-let synOk = true;
+let synPass = true;
 if (!values["no-syn"]) {
   const syn = synCheck(SYN_TRIALS);
-  synOk = syn.extraMana === 0 && syn.shortMana === 0;
-  console.log(`SYN-U: ${syn.trials} trials, ${syn.gameTurns} game-turns; the board made more mana than lands played in ${syn.extraMana}, less in ${syn.shortMana}${syn.first ? `; first: ${syn.first}` : ""}`);
-  console.log(synOk ? "SYN-U: PASS" : "SYN-U: FAIL");
+  synPass = synOk(syn);
+  console.log(`SYN-U: ${syn.trials} trials, ${syn.gameTurns} game-turns; the board made more mana than lands played in ${syn.extraMana}, less in ${syn.shortMana}; the unread land was on the battlefield in ${syn.onBoard} game-turns, not one mana in ${syn.notOneMana}, no {G} in ${syn.notGreen}${syn.first ? `; first: ${syn.first}` : ""}`);
+  console.log(synPass ? "SYN-U: PASS" : "SYN-U: FAIL");
 }
 
 const store = await connect(loadConfig());
@@ -75,4 +75,4 @@ const ms = performance.now() - t0;
 const s = summariseUnread(results.map((r) => r.report));
 for (const line of s.lines) console.log(line);
 console.log(`T6, ${trials} trials; time ${Math.round(ms)} ms`);
-process.exit(synOk ? 0 : 1);
+process.exit(synPass ? 0 : 1);

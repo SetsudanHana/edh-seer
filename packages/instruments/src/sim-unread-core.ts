@@ -35,29 +35,53 @@ export function synU(): DeckInputs {
   return { id: SYN_SEED_DECK, commanders: [], library };
 }
 
-export function entryRun(deck: DeckInputs, arm: Arm, trials: number, turns: number, over: { unreadAsPrinted?: boolean; landsInHand?: "perGame" } = {}): SimEntryResult {
+export function entryRun(deck: DeckInputs, arm: Arm, trials: number, turns: number, over: { unreadAsPrinted?: boolean; landsInHand?: "perGame"; observe?: NonNullable<Parameters<typeof simulateCanonical>[2]["observe"]> } = {}): SimEntryResult {
   const held = answerNames([...deck.commanders, ...deck.library]);
   return simulateCanonical(deck.commanders, deck.library, { trials, turns, holdUp: arm.holdUp, answers: held.answers, protection: held.protection, ...over });
 }
 
-export interface SynReport { trials: number; gameTurns: number; extraMana: number; shortMana: number; first?: string }
+export interface SynReport {
+  trials: number; gameTurns: number;
+  /** Game-turns on which the board made more (less) mana than the lands played: the Sol Ring added mana (a land did not tap). */
+  extraMana: number; shortMana: number;
+  /** Game-turns on which "Unread Forest" was on the battlefield (it must be above 0), and those on which it did not tap for exactly one mana, or had no {G} in its colour mask. */
+  onBoard: number; notOneMana: number; notGreen: number;
+  first?: string;
+}
 
-/** The SYN-U gate over one run's per-game values: per game and turn, the mana the board made against the lands played. */
-export function synViolations(r: SimEntryResult["result"], trials: number, turns: number): SynReport {
+const GREEN = 1 << 4;
+export const UNREAD_LAND = "Unread Forest";
+
+/** One game-turn's board, as the observer sees it: the unread land's own contribution (`TurnView.landNames`, `landSources`). */
+export function observeUnreadLand(acc: Pick<SynReport, "onBoard" | "notOneMana" | "notGreen" | "first">, v: { trial: number; turn: number; landNames: readonly string[]; landSources: readonly { name: string; mana: number; colors: number }[] }): void {
+  if (!v.landNames.includes(UNREAD_LAND)) return;
+  acc.onBoard++;
+  const src = v.landSources.find((x) => x.name === UNREAD_LAND);
+  if (src === undefined || src.mana !== 1) { acc.notOneMana++; acc.first ??= `game ${v.trial} T${v.turn}: the unread land taps for ${src?.mana ?? "nothing"}`; }
+  else if ((src.colors & GREEN) === 0) { acc.notGreen++; acc.first ??= `game ${v.trial} T${v.turn}: the unread land's colour mask ${src.colors} has no {G}`; }
+}
+
+/** The SYN-U gate over one run's per-game values: per game and turn, the mana the board made against the lands played; and the observed unread land. */
+export function synViolations(r: SimEntryResult["result"], trials: number, turns: number, seen: Pick<SynReport, "onBoard" | "notOneMana" | "notGreen" | "first"> = { onBoard: 0, notOneMana: 0, notGreen: 0 }): SynReport {
   const g = r.landsInHandGames;
   if (!g || r.manaAt.length < turns || g.played.length < turns) throw new Error("the entry returned no per-game values");
   let extra = 0, short = 0;
-  let first: string | undefined;
+  let first = seen.first;
   for (let T = 1; T <= turns; T++) for (let k = 0; k < trials; k++) {
     const made = r.manaAt[T - 1]![k]!, lands = g.played[T - 1]![k]!;
     if (made > lands) { extra++; first ??= `game ${k} T${T}: ${made} mana from ${lands} lands played (a source that is no land added mana)`; }
     if (made < lands) { short++; first ??= `game ${k} T${T}: ${made} mana from ${lands} lands played (a land did not tap)`; }
   }
-  return { trials, gameTurns: trials * turns, extraMana: extra, shortMana: short, ...(first ? { first } : {}) };
+  return { trials, gameTurns: trials * turns, extraMana: extra, shortMana: short, onBoard: seen.onBoard, notOneMana: seen.notOneMana, notGreen: seen.notGreen, ...(first ? { first } : {}) };
 }
 
-export function synCheck(trials = SYN_TRIALS, turns = SYN_TURNS, run: (d: DeckInputs, a: Arm, t: number, n: number) => SimEntryResult["result"] = (d, a, t, n) => entryRun(d, a, t, n, { landsInHand: "perGame" }).result): SynReport {
-  return synViolations(run(synU(), ARMS[0], trials, turns), trials, turns);
+/** SYN-U passes when nothing deviates and the unread land was on the battlefield at least once. */
+export const synOk = (r: SynReport): boolean => r.extraMana === 0 && r.shortMana === 0 && r.notOneMana === 0 && r.notGreen === 0 && r.onBoard > 0;
+
+export function synCheck(trials = SYN_TRIALS, turns = SYN_TURNS, deck: DeckInputs = synU()): SynReport {
+  const seen = { onBoard: 0, notOneMana: 0, notGreen: 0 } as Pick<SynReport, "onBoard" | "notOneMana" | "notGreen" | "first">;
+  const r = entryRun(deck, ARMS[0], trials, turns, { landsInHand: "perGame", observe: (v) => observeUnreadLand(seen, v) }).result;
+  return synViolations(r, trials, turns, seen);
 }
 
 /** One deck, one arm, over the deck set. */
