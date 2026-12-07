@@ -2112,7 +2112,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
               const r = reaches(c);
               if (r) { other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`); nActs++; }
             }
-            for (const e of cmds) if (!alone(e.cost, holdUp) && reaches(e.cost)) { commander = true; nCmd++; }
+            for (const e of cmds) { const enters = !e.accelerant ? e.perm : undefined; if (!alone(e.cost, holdUp, enters) && reaches(e.cost, enters)) { commander = true; nCmd++; } }
           }
         }
         return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
@@ -2377,6 +2377,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         const castRituals = new Set<number>();
         const plain: number[] = [];
         // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, so they follow every hand card in the tie-break and collide with none.
+        // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
         const cmdSlots = liveCommanders().filter((e) => !hand.includes(e) && e.cost !== null);
         const slotAt = (i: number): DeckSlot => (i < hand.length ? hand[i]! : cmdSlots[i - hand.length]!);
         for (let i = 0; i < hand.length; i++) {
@@ -2450,6 +2451,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         for (const i of freeFirst) {
           const c = slotAt(i);
           cast.add(i);
+          if (i >= hand.length) { cmdCast.add(c); cmdNow?.push(c.name); }
           if (fights && c.attack && !fielded.has(c)) { fielded.add(c); boardOne += c.attack.power; if (!c.attack.infect) boardTable += c.attack.power; }
           if (c.perm && !proxied.has(c)) perms.push(c.perm);
           proxied.add(c);

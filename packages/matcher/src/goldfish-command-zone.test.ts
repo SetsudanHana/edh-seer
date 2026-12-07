@@ -116,3 +116,19 @@ describe("a ritual can enable the commander; the commander competes in the value
     expect(bad).toBe(0);
   }, 60_000);
 });
+
+describe("a commander that costs {0} is cast once", () => {
+  test("Rograkh shape ({0}): cast on T1 and never again, no later turn is a play, and `commandersCast` reports it once", () => {
+    const games = play(SYN_CMD, cmdOf(0), { trials: 300, turns: 8 });
+    for (const [k, g] of games.entries()) {
+      const casts = g.turns.flatMap((t, i) => t.cast.map(() => i + 1));
+      expect(casts, `game ${k}`).toEqual([1]);
+    }
+  });
+  test("its turns in the do-nothing series: a play on T1 (code 0), nothing payable after (code 1)", () => {
+    const deck = SYN_CMD;
+    const h = answerNames([cmdOf(0), ...deck]);
+    const r = simulate(deck, { trials: 200, turns: 8, seed: 3, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), doNothing: "perGame", alsoPrice: [cmdOf(0)] } as SimulateOptions);
+    for (let k = 0; k < 200; k++) for (let T = 1; T <= 8; T++) expect(r.doNothingGames![T - 1]![k], `game ${k} T${T}`).toBe(T === 1 ? 0 : 1);
+  });
+});

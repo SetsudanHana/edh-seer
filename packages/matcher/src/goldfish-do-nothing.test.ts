@@ -257,6 +257,40 @@ describe("a creature that turns a gated source on is payable under the hold-up (
   });
 });
 
+describe("a COMMANDER whose permanent turns a gated source on is payable under the hold-up, like a plain spell (unit 4.5e review)", () => {
+  const island = (i: number): DeckCard => ({ ...card(`Island ${i}`, "Basic Land — Island", 0, undefined, {}, ""), card: { ...card(`Island ${i}`, "Basic Land — Island", 0).card, producedMana: ["U"] } as never });
+  const gateRock = (i: number): DeckCard => withLines(card(`Gate Rock ${i}`, "Artifact", 0, "{0}"), [tapFor(["C"], { gate: parseGate("you control a creature") })]);
+  const cmd = card("Kite Cmd", "Legendary Creature — Bird", 2, "{U}{U}");
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{U}"), [ritualLine(["U"], 3)]);
+  /** The gated source as a LAND, so it is no card of C(T): the accelerant step casts a gated rock before the hand is observed, and that would make the count of cards at the open unreadable. */
+  const gateLand = (i: number): DeckCard => withLines(card(`Gate Land ${i}`, "Land", 0), [tapFor(["C"], { gate: parseGate("you control a creature") })]);
+  const deckOf = (rituals: number, gate: (i: number) => DeckCard = gateRock): DeckCard[] => [...many(24, island), ...many(2, gate), ...many(rituals, ritual), ...many(73 - rituals, blank16)];
+  test("hold-up 2: the plain step casts it with the hold-up met by the gate it opens, and the turn is a play, never residual (c): reverting the commander's perm in `payableAtOpen` fails this", () => {
+    const seen: { trial: number; turn: number; made: number }[] = [];
+    const r = sim(deckOf(0), { trials: 1500, turns: 6, seed: 12, mulligan: false, holdUp: 2, doNothing: "perGame", commanders: [cmd], observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made }) });
+    expect(identity(r, 1500, 6)).toEqual([]);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    expect(r.doNothing!.residualCommander.every((n) => n === 0)).toBe(true);
+    // the case itself: only the Islands' two or three mana, and the commander cast anyway
+    let n = 0;
+    for (const v of seen) if (v.made >= 2 && v.made <= 3 && r.doNothingGames![v.turn - 1]![v.trial] === 0) n++;
+    expect(n, "a game where hold-up 2 was met by the gate the commander opens").toBeGreaterThan(0);
+  });
+  test("with a ritual that reaches it, the commander is one card of C(T), not two (the ritual branch asks the same perm as the first)", () => {
+    const seen: { trial: number; turn: number; made: number; rocks: number; ritual: boolean; cast: string[] }[] = [];
+    const r = sim(deckOf(12, gateLand), { trials: 1500, turns: 6, seed: 12, mulligan: false, holdUp: 2, doNothing: "perGame", landsInHand: "perGame", commanders: [cmd],
+      observe: (v) => { seen.push({ trial: v.trial, turn: v.turn, made: v.made, rocks: v.hand.filter((c) => c.name.startsWith("Gate Rock")).length, ritual: v.hand.some((c) => c.name.startsWith("Dark Ritual")), cast: v.commandersCast }); } });
+    let withRitual = 0;
+    for (const v of seen) {
+      if (seen.some((u) => u.trial === v.trial && u.turn < v.turn && u.cast.length > 0)) continue;
+      const c = r.landsInHandGames!.castable[v.turn - 1]![v.trial]!;
+      expect(c, `game ${v.trial} T${v.turn}`).toBeLessThanOrEqual(1);
+      if (v.ritual && c === 1) withRitual++;
+    }
+    expect(withRitual).toBeGreaterThan(0);
+  });
+});
+
 describe("a ritual's mana for an investment, and chains of rituals (review of 73b2ccf5)", () => {
   const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
   const you = { control: "you", token: null };
