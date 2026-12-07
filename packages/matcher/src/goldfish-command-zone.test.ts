@@ -99,16 +99,16 @@ describe("a ritual can enable the commander; the commander competes in the value
     expect(cases).toBeGreaterThan(50);
     expect(bad).toBe(0);
   }, 60_000);
-  test("a tie at equal mana value goes to the hand card (the commander's index is after the hand): four lands, a {4} in hand, the commander waits", () => {
+  test("a tie at equal mana value goes to the commander (owner 2026-12-05: fewer rituals, then the commander, then canonical order): four lands, a {4} in hand, the commander is cast and the hand card waits", () => {
     const games = play([...many(37, forest), ...many(62, (i) => readSpell(`Vanilla 4 ${i}`, 4, "{4}"))], cmdOf(4), { trials: 2000, turns: 8 });
     let cases = 0, bad = 0;
     for (const g of games) {
       g.turns.forEach((t, i) => {
         const prior = g.turns.slice(0, i).some((u) => u.cast.length > 0);
         if (t.lands === 4 && !prior && t.hand.some((n) => n.startsWith("Vanilla 4"))) {
-          // Four lands pay one {4}: the hand card, so the commander is not cast this turn.
+          // Four lands pay one {4}: the commander, so it is cast this turn (and not the hand card).
           cases++;
-          if (t.cast.length !== 0) bad++;
+          if (t.cast.length !== 1) bad++;
         }
       });
     }
