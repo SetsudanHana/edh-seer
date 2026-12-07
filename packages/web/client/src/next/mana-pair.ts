@@ -1,0 +1,95 @@
+import type { SimJson } from "@edh-seer/matcher/sim-entry";
+
+/** THE MANA FIGURE'S MODEL (rebuild unit 4.6, spec D1 row 3.2 and the pair rule P19). From a pair of simulation runs (greedy and hold-up-2, one seed), per turn:
+ *  P(at least m mana) for m = 1..maxMana, and the median with quartiles of the mana the board could tap (`manaAt`), for BOTH arms.
+ *
+ *  ROUNDING: whole percents only, `Math.round(100 * p)` (halves go up). The median and quartiles are whole mana (the sorted trial's value, `quantiles`' own index rule), never interpolated.
+ *
+ *  THE PAIR IS ONE VALUE. `ManaPair` has both arms as required fields and `manaPairOf` throws when either is missing, when the arms disagree on the trial count or turn count,
+ *  or when an arm has no trials: a figure with one arm is not buildable. */
+export interface ManaCell {
+  /** Whole percent. */
+  pct: number;
+  /** The unrounded share, for the CI. */
+  p: number;
+}
+export interface ManaTurn {
+  turn: number;
+  /** P(at least m) for m = 1..maxMana: index 0 is m = 1. */
+  atLeast: ManaCell[];
+  median: number; p25: number; p75: number;
+}
+export interface ManaArm { trials: number; turns: ManaTurn[] }
+export type ArmName = "greedy" | "holdUp2";
+/** Both arms are required; there is no optional field and no constructor that takes one. */
+export interface ManaPair { readonly seed: number; readonly maxMana: number; readonly greedy: ManaArm; readonly holdUp2: ManaArm }
+
+/** The 95% half-width in z of a binomial proportion. */
+export const Z95 = 1.96;
+/** The largest m a figure shows, when the data reaches further. */
+export const MAX_MANA_SHOWN = 10;
+
+const pct = (p: number): number => Math.round(100 * p);
+/** Quartiles by the engine's own rule (`quantiles` in goldfish.ts): sorted, index floor(q * n). */
+function quartiles(values: readonly number[]): { p25: number; median: number; p75: number } {
+  const s = [...values].sort((a, b) => a - b);
+  const at = (q: number): number => s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
+  return { p25: at(0.25), median: at(0.5), p75: at(0.75) };
+}
+
+function armOf(run: Pick<SimJson, "manaAt">, maxMana: number): ManaArm {
+  const cols = run.manaAt;
+  const trials = cols[0]?.length ?? 0;
+  if (cols.length === 0 || trials === 0) throw new Error("a mana arm needs at least one turn and one trial");
+  const turns = cols.map((col, i): ManaTurn => {
+    if (col.length !== trials) throw new Error(`turn ${i + 1} has ${col.length} samples, turn 1 has ${trials}`);
+    const atLeast = Array.from({ length: maxMana }, (_, k): ManaCell => { const p = col.filter((v) => v >= k + 1).length / trials; return { p, pct: pct(p) }; });
+    return { turn: i + 1, atLeast, ...quartiles(col) };
+  });
+  return { trials, turns };
+}
+
+/** The largest mana any trial of either arm reached, capped at `MAX_MANA_SHOWN`: the figure shows m up to it. */
+function maxManaOf(runs: readonly Pick<SimJson, "manaAt">[]): number {
+  let top = 1;
+  for (const r of runs) for (const col of r.manaAt) for (const v of col) if (v > top) top = v;
+  return Math.min(MAX_MANA_SHOWN, Math.floor(top));
+}
+
+/** Builds the pair, or throws. Both arms are required by the type; the runtime check is for JSON that lost one. The two arguments are the pair's two runs: `SimPairResult.greedy` and `.holdUp2`. */
+export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt">; holdUp2: Pick<SimJson, "manaAt"> }): ManaPair {
+  const { greedy, holdUp2 } = pair;
+  if (!greedy || !holdUp2) throw new Error("a mana figure is a pair: greedy and hold-up-2 together, never one arm");
+  const maxMana = maxManaOf([greedy, holdUp2]);
+  const g = armOf(greedy, maxMana), h = armOf(holdUp2, maxMana);
+  if (g.trials !== h.trials || g.turns.length !== h.turns.length) throw new Error("the two arms must have the same trial count and turn count");
+  return { seed: pair.seed, maxMana, greedy: g, holdUp2: h };
+}
+
+/** The 95% half-width, in probability, of P(at least m) at a cell: 1.96 times the binomial standard error at the trial count.
+ *  The larger of the two arms' standard errors, so the test is not eased by whichever arm sits near 0 or 1. */
+export function halfWidth(pair: ManaPair, turn: number, m: number): number {
+  const n = pair.greedy.trials;
+  const var1 = (a: ManaArm): number => { const p = a.turns[turn - 1]!.atLeast[m - 1]!.p; return p * (1 - p); };
+  return Z95 * Math.sqrt(Math.max(var1(pair.greedy), var1(pair.holdUp2)) / n);
+}
+
+/** The signed gap greedy minus hold-up-2 at a cell, in probability. */
+export function armGap(pair: ManaPair, turn: number, m: number): number {
+  return pair.greedy.turns[turn - 1]!.atLeast[m - 1]!.p - pair.holdUp2.turns[turn - 1]!.atLeast[m - 1]!.p;
+}
+
+/** Do the arms differ by more than the CI at this cell? (turn and m are 1-based.) */
+export function armsDiffer(pair: ManaPair, turn: number, m: number): boolean {
+  return Math.abs(armGap(pair, turn, m)) > halfWidth(pair, turn, m);
+}
+
+/** The cell where the gap exceeds its CI by the most (gap minus half-width), or null if no cell does. */
+export function widestDifference(pair: ManaPair): { turn: number; m: number; gapPp: number; halfWidthPp: number } | null {
+  let best: { turn: number; m: number; gapPp: number; halfWidthPp: number; excess: number } | null = null;
+  for (const t of pair.greedy.turns) for (let m = 1; m <= pair.maxMana; m++) {
+    const gap = Math.abs(armGap(pair, t.turn, m)), hw = halfWidth(pair, t.turn, m);
+    if (gap > hw && (best === null || gap - hw > best.excess)) best = { turn: t.turn, m, gapPp: 100 * gap, halfWidthPp: 100 * hw, excess: gap - hw };
+  }
+  return best && { turn: best.turn, m: best.m, gapPp: best.gapPp, halfWidthPp: best.halfWidthPp };
+}

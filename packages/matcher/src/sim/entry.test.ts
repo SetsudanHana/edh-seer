@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../types.js";
 import { manaTags, tapFor } from "../mana-test-support.js";
-import { canonicalDeck, fnv1a32Utf8, seedOfText, simulateCanonical } from "./entry.js";
+import { canonicalDeck, fnv1a32Utf8, seedOfText, simulateCanonical, simulatePair } from "./entry.js";
 
 const mk = (name: string, typeLine = "Land", manaValue = 0, extra: Partial<DeckCard> = {}): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(typeLine === "Land" ? { producedMana: ["G"] } : {}) } as never,
@@ -93,5 +93,33 @@ describe("simulateCanonical", () => {
     expect(r.result.plainCast![5]!.length).toBeGreaterThan(1);
     const noBolt = simulateCanonical([], priced(lib()), { trials: 200, turns: 6, answers: NO_ANSWERS, protection: NO_PROTECTION });
     expect(JSON.stringify(noBolt.result.plainCast)).not.toBe(JSON.stringify(r.result.plainCast));
+  });
+});
+
+describe("simulatePair (unit 4.6: greedy and hold-up-2 always go out together)", () => {
+  const readLand = (name: string): DeckCard => mk(name, "Land", 0, { tags: manaTags([tapFor(["G"])]) });
+  const rock = mk("Sol Ring", "Artifact", 1, { tags: manaTags([tapFor(["C", "C"])]) });
+  const lib = (): DeckCard[] => [...Array.from({ length: 30 }, () => readLand("Forest")), rock, rock, ...Array.from({ length: 12 }, () => mk("Ogre", "Creature", 3))];
+  const cmd = [mk("Atlas", "Creature", 4)];
+  const base = { trials: 60, turns: 6, answers: NO_ANSWERS, protection: NO_PROTECTION };
+  test("one seed for both arms, the deck's canonical seed, and the canonical text", () => {
+    const p = simulatePair(cmd, lib(), base);
+    const g = simulateCanonical(cmd, lib(), base);
+    expect(p.seed).toBe(g.seed);
+    expect(p.seed).toBe(seedOfText(p.text));
+    expect(p.text).toBe(g.text);
+  });
+  test("each arm equals simulateCanonical with that holdUp, byte for byte", () => {
+    const p = simulatePair(cmd, lib(), base);
+    expect(JSON.stringify(p.greedy)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 0 }).result));
+    expect(JSON.stringify(p.holdUp2)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 2 }).result));
+    expect(JSON.stringify(p.greedy)).not.toBe(JSON.stringify(p.holdUp2));
+  });
+  test("the arms come in a fixed order: greedy, then holdUp2", () => {
+    expect(Object.keys(simulatePair(cmd, lib(), base))).toEqual(["seed", "text", "greedy", "holdUp2"]);
+  });
+  test("a single arm is refused at the type and at run time", () => {
+    // @ts-expect-error holdUp is not an option of the pair
+    expect(() => simulatePair(cmd, lib(), { ...base, holdUp: 2 })).toThrow(/pair/);
   });
 });
