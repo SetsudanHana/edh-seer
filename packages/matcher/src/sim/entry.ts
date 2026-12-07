@@ -63,12 +63,16 @@ export interface SimEntryOptions {
   doNothing?: "histogram" | "perGame";
   /** `"perGame"` also returns the per-game held-with-mana-up values (spec D1 3.5 identity). Default: the counts only. */
   heldManaUp?: "histogram" | "perGame";
+  /** `"perGame"` also returns the per-game lands in hand, payable cards and the land ledger (spec D1 3.7 F2, F3). Default: the histograms only. */
+  landsInHand?: "histogram" | "perGame";
+  /** `"perGame"` also returns the per-game count of seen cards never payable (spec D1 3.8). Default: the per-card and per-deck counts only. */
+  neverCastable?: "histogram" | "perGame";
   /** Falsifier F1's hook (`SimulateOptions.stripDraws`): off in every product call. */
   stripDraws?: boolean;
 }
 
-/** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) and the held-with-mana-up counter (unit 4.5), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "stripDraws">): SimulateOptions {
+/** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws">): SimulateOptions {
   return {
     // plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
     castPlainSpells: true, answers: o.answers, protection: o.protection, xAsOne: true, discardToSeven: true,
@@ -78,6 +82,9 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     doNothing: o.doNothing ?? "histogram",
     // INTERACTION HELD WITH MANA UP (unit 4.5): counting only, no effect on any other output.
     heldManaUp: o.heldManaUp ?? "histogram",
+    // LANDS IN HAND AGAINST CASTABLE SPELLS (unit 4.5c) and CARDS NEVER CASTABLE (unit 4.5c): counting only, no effect on any other output.
+    landsInHand: o.landsInHand ?? "histogram",
+    neverCastable: o.neverCastable ?? "histogram",
     ...(o.stripDraws ? { stripDraws: true } : {}),
   };
 }
