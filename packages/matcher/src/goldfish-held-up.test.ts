@@ -4,7 +4,7 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { exactDoNothing, heldUpCellsOver, heldUpClosedForm } from "./goldfish-plain-dp.js";
 import { noOpponentsOptions } from "./sim/entry.js";
-import { ritualLine, withLines } from "./mana-test-support.js";
+import { manaTags, ritualLine, withLines } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { heldUpCheck, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
@@ -110,7 +110,7 @@ function identity(r: SimulateResult, trials: number, turns: number): string[] {
 
 describe("identity per game on small decks", () => {
   const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
-  const ward = (i: number): DeckCard => card(`Ward 1 ${i}`, "Instant", 1, "{1}");
+  const ward = (i: number): DeckCard => card(`Ward 1 ${i}`, "Instant", 1, "{1}", { tags: manaTags([]) });
   const decks: { name: string; deck: DeckCard[]; commanders?: DeckCard[]; extra?: SimulateOptions }[] = [
     { name: "SYN-A", deck: SYN_A },
     { name: "SYN-VA", deck: SYN_VA },

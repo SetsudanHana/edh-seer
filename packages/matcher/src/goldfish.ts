@@ -1089,6 +1089,8 @@ export interface SimulateOptions {
   neverCastable?: "histogram" | "perGame";
   /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
   stripDraws?: boolean;
+  /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: under `castPlainSpells` an unread card is read as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
+  unreadAsPrinted?: boolean;
 }
 
 /** WHAT THE MANA-BASE FIT READS OF ONE TURN OF ONE GAME. `hand` is the live array (cards the fit casts are its own business; the goldfish never casts a plain spell). */
@@ -1109,6 +1111,10 @@ export interface TurnView {
   landsOnBoard: number;
   /** Lands that entered tapped this turn. */
   tappedNow: number;
+  /** The names of the lands on the battlefield, in the order they were played (a land that entered tapped this turn is among them). */
+  landNames: readonly string[];
+  /** The lands among `sources`, each by name: the mana it taps for this turn and its colour mask (`colorMask`). A land that entered tapped, or makes none, is not here. */
+  landSources: readonly { name: string; mana: number; colors: number }[];
 }
 
 export interface SimulateResult {
@@ -1184,6 +1190,9 @@ export interface SimulateResult {
   /** PRESENT ONLY WITH `castPlainSpells`. Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
+  /** PRESENT ONLY WITH `castPlainSpells` AND AN UNREAD CARD (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
+   *  land type, which tapped for one mana of the colours of their types (CR 305.6); an unread land not named there makes no mana. The field is absent from a result with no unread card. */
+  unread?: { cards: string[]; landsByType: string[] };
   /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
    *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
    *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */
@@ -1279,14 +1288,31 @@ export function keepsHand(lands: number, cheapestNonland: number, commanderMv = 
   return lands >= 2 && lands <= 4 && (cheapestNonland <= 3 || commanderMv <= 3);
 }
 
-export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}): SimulateResult {
+/** AN UNREAD CARD (rebuild unit 4.5d, #1982; spec D1 P16): `DeckCard.tags` is null, so nothing says what the card does. */
+export const isUnreadCard = (dc: DeckCard): boolean => dc.tags === null;
+
+/** THE VANILLA READING OF AN UNREAD CARD, under `castPlainSpells` only. Several readers in this module take a fact straight off the printed text (`classifyLand`'s tapped clause, `manaOutput`'s bounce, `isEveryLandType`, `tapBonusOf`, `fetchMaskOf`, `fetchUntapsOf`, `investCost`,
+ *  `ritualLine`'s additional-cost test, `tutorFilter`'s graveyard test, `gate.ts`'s initiative) or off a Scryfall field (`attackOf`'s infect keyword), and a card with no tags is one the engine has not read: whatever its text says, it is a plain spell for its printed cost. So the card the simulation reads
+ *  has no text -- on the card or on its faces -- and no infect; its name, type line, cost, mana value, power and layout are the printed characteristics a vanilla card has. The sources that are tags (`manaLines`, `landFetch`, `abilities`, `staticFixer`) are null already.
+ *  An unread LAND keeps the intrinsic ability its basic land types give it (CR 305.6): `colourSourceColours` reads them off the type line. */
+export function unreadVanilla(dc: DeckCard): DeckCard {
+  if (!isUnreadCard(dc)) return dc;
+  const { producedMana: _p, ...card } = dc.card;
+  return { ...dc, card: { ...card, oracleText: "", keywords: (card.keywords ?? []).filter((k) => k.toLowerCase() !== "infect"), ...(card.faces ? { faces: card.faces.map((f) => ({ ...f, oracleText: "" })) } : {}) } };
+}
+
+export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}): SimulateResult {
   // `alsoPrice` cards are COSTED but never SHUFFLED IN. A commander is not in the library (CR 903.6)
   // and yet "can I cast my commander on turn six" is the one question a reader looks for by name.
   // They are excluded from `payableShareAt`, which is a share OF THE DECK.
   const trials = opts.trials ?? 20_000;
   const turns = opts.turns ?? 8;
+  // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
+  const vanillaUnread = opts.castPlainSpells === true && opts.unreadAsPrinted !== true;
+  const deck: readonly DeckCard[] = vanillaUnread ? deckIn.map(unreadVanilla) : deckIn;
+  const alsoPrice: readonly DeckCard[] | undefined = vanillaUnread ? opts.alsoPrice?.map(unreadVanilla) : opts.alsoPrice;
   // THE DECK A GATE IS JUDGED AGAINST (owner 2026-10-13): the library AND the commander, which is a card of the deck (`gate.ts`).
-  const gateDeck: readonly DeckCard[] = opts.alsoPrice && opts.alsoPrice.length > 0 ? [...deck, ...opts.alsoPrice] : deck;
+  const gateDeck: readonly DeckCard[] = alsoPrice && alsoPrice.length > 0 ? [...deck, ...alsoPrice] : deck;
   const pod = opts.podSize ?? DEFAULT_POD_SIZE;
   const random = rng(opts.seed ?? 1);
   const holdUp = opts.holdUp ?? 0;
@@ -1320,7 +1346,9 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     const tapBonus = isLand ? undefined : tapBonusOf(dc);
     const landfall = isLand ? 0 : landfallOf(dc, gateDeck, true);
     const ritual = isLand ? [] : ritualUnits(dc);
-    const output = spendable(manaOutput(dc, gateDeck, true), cheapest);
+    // AN UNREAD LAND WITH NO BASIC LAND TYPE MAKES NO MANA (unit 4.5d): CR 305.6 gives the tap to a basic land type and the engine has read nothing else. It is still a land drop.
+    const noMana = vanillaUnread && isLand && isUnreadCard(dc) && colourMaskOf(dc, gateDeck, true, true) === 0;
+    const output = noMana ? { amount: 0 } : spendable(manaOutput(dc, gateDeck, true), cheapest);
     const oppRitual = isLand ? 0 : opponentHandRitual(dc);
     return {
       name: dc.card.name,
@@ -1347,7 +1375,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       // different costs to one answer.
       cost: isLand ? null : parseCost(castableManaCost(dc.card), xAsOne),
       costKey: castableManaCost(dc.card) ?? "",
-      ...(!isLand && castPlain && (heldProtection.has(dc.card.name) || (heldAnswers.has(dc.card.name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))))
+      ...(!isLand && castPlain && !(vanillaUnread && isUnreadCard(dc)) && (heldProtection.has(dc.card.name) || (heldAnswers.has(dc.card.name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))))
         // PROTECTION IS HELD WHATEVER ITS TYPE (D1 P6: never cast under this preset, equipment and auras included); an ANSWER only as an instant or a sorcery (owner 2026-11-29).
         ? { held: heldProtection.has(dc.card.name) && !heldAnswers.has(dc.card.name) ? "protection" as const : "answer" as const } : {}),
       ...(isLand ? { land: classifyLand(dc.card, dc.tags) } : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
@@ -1368,12 +1396,18 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy)));
   });
   const nonlands = slots.filter((s) => !s.isLand);
+  // THE MARKING (unit 4.5d): under `castPlainSpells`, the names of the unread cards (the commanders too) and of the unread lands that were read by type line (they tap off their basic land types). Absent when no card is unread, so every earlier result is what it was. Code-unit order.
+  const unreadCards = vanillaUnread ? [...new Set([...deck, ...(alsoPrice ?? [])].filter(isUnreadCard).map((dc) => dc.card.name))].sort() : [];
+  const unreadMark = unreadCards.length === 0 ? undefined : {
+    cards: unreadCards,
+    landsByType: [...new Set(deck.filter((dc) => isUnreadCard(dc) && countsAsLand(dc.card) && colourMaskOf(dc, gateDeck, true, true) !== 0).map((dc) => dc.card.name))].sort(),
+  };
   // AN EXTRA IS PRICED, AND IF IT MAKES MANA IT IS ALSO PLAYED. These rows used to be cost-only --
   // `accelerant: null`, `output: 1`, `colors: 0` -- which is why a mana-producing COMMANDER
   // contributed nothing to the board it is guaranteed to be on (roadmap O1). They now read the same
   // derived mana lines a library slot does; what stays different is `isExtra`, so the commander never
   // enters the `payableShare` denominator of a deck it is not in.
-  const extras: DeckSlot[] = (opts.alsoPrice ?? []).map((dc) => {
+  const extras: DeckSlot[] = (alsoPrice ?? []).map((dc) => {
     const tapBonus = tapBonusOf(dc);
     const landfall = landfallOf(dc, gateDeck, true);
     const output = spendable(manaOutput(dc, gateDeck, true), cheapest);
@@ -2318,7 +2352,8 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
       const made = untapped.reduce((n, x) => n + x.mana, 0);
       if (opts.observe && turn <= turns) {
         opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
-          tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length });
+          tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
+          landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => /^l\d+$/.test(meta[i]!.key) ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
       }
       // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, the set of plain spells (and the rituals that raise the total) with the most mana value, every step one the turn's ledger allows (`turnPayable`: one exact, time-ordered matching of every
       // payment so far, this card, and the hold-up as generic, against the mana that existed when each was paid). A card that cannot be paid is skipped, not a stop: a {U} spell in a Forest deck must not hold up the three-drops
@@ -2735,6 +2770,7 @@ export function simulate(deck: readonly DeckCard[], opts: SimulateOptions = {}):
     ...(ncOn ? { neverCastable: { names: [...ncSeen.keys()], seen: [...ncSeen.values()], never: [...ncSeen.keys()].map((n) => ncNever.get(n) ?? 0), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
     ...(opts.neverCastable === "perGame" ? { neverCastableGames: ncGames } : {}),
     ...(castPlain ? { plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
+    ...(unreadMark ? { unread: unreadMark } : {}),
   };
 }
 

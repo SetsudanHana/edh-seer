@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../types.js";
+import { manaTags, tapFor } from "../mana-test-support.js";
 import { canonicalDeck, fnv1a32Utf8, seedOfText, simulateCanonical } from "./entry.js";
 
 const mk = (name: string, typeLine = "Land", manaValue = 0, extra: Partial<DeckCard> = {}): DeckCard => ({
@@ -61,8 +62,10 @@ const NO_ANSWERS: ReadonlySet<string> = new Set();
 const NO_PROTECTION: ReadonlySet<string> = new Set();
 
 describe("simulateCanonical", () => {
-  const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => mk("Forest"));
-  const lib = (): DeckCard[] => [...forests(30), ...Array.from({ length: 20 }, () => mk("Island")), ...Array.from({ length: 5 }, () => mk("Bolt", "Instant", 1)), mk("Ogre", "Creature", 3), mk("Wurm", "Creature", 5), mk("Drake", "Creature", 4)];
+  // The lands and the answer are READ (they carry tags): an unread card is vanilla under the preset (unit 4.5d), and an unread land of no basic type makes no mana.
+  const readLand = (name: string): DeckCard => mk(name, "Land", 0, { tags: manaTags([tapFor(["G"])]) });
+  const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => readLand("Forest"));
+  const lib = (): DeckCard[] => [...forests(30), ...Array.from({ length: 20 }, () => readLand("Island")), ...Array.from({ length: 5 }, () => mk("Bolt", "Instant", 1, { tags: manaTags([]) })), mk("Ogre", "Creature", 3), mk("Wurm", "Creature", 5), mk("Drake", "Creature", 4)];
   const shuffled = (d: DeckCard[]): DeckCard[] => [...d].reverse().sort((a, b) => (a.card.name.length * 7919) % 13 - (b.card.name.length * 7919) % 13);
   test("the same cards in a shuffled order give the same seed and the same bytes", () => {
     const cmd = [mk("Atlas", "Creature", 4), mk("Zed", "Creature", 3)];

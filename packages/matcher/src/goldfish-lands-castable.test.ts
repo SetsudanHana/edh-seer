@@ -395,7 +395,7 @@ describe("OWNER RULING 2026-12-06, extended to a land that is itself the fetch (
 });
 
 describe("a fetched card's OWN entry counts: a Triome found by an untapped fetch enters tapped", () => {
-  const triome = (): DeckCard => ({ card: { name: "Ketria Triome", typeLine: "Land — Forest Island Mountain", oracleText: "({T}: Add {G}, {U}, or {R}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)", keywords: [], colors: [], manaValue: 0, producedMana: ["G", "U", "R"] } as never, tags: null });
+  const triome = (): DeckCard => withTap({ card: { name: "Ketria Triome", typeLine: "Land — Forest Island Mountain", oracleText: "({T}: Add {G}, {U}, or {R}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)", keywords: [], colors: [], manaValue: 0, producedMana: ["G", "U", "R"] } as never, tags: null }, ["G", "U", "R"]);
   const delta = (): DeckCard => ({ card: { name: "Polluted Delta", typeLine: "Land", oracleText: "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: 0 } as never, tags: fetchTags({ kind: "permanent", tapped: false, reach: ["U", "B"] }, { cost: { ...FREE_TAP, sacrificeSelf: true } }) });
   const untappedSpell = (name: string, text: string): DeckCard => {
     const c = cultivate("{0}", 0, name, 1, 1);
