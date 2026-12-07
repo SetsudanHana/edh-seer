@@ -54,7 +54,7 @@ describe.each(ARMS)("SYN-L, $arm", ({ holdUp }) => {
 
 // F1, the all-tapped variant: the land played on turn T pays from turn T+1, so P(>= T-1 mana at T) is the closed form one turn back. Greedy only: the arms differ in what they hold back, not in what the board makes.
 test("F1: the all-tapped deck is the same curve shifted one turn, within 1 pp, T2-T8 (greedy)", () => {
-  const tapped = many(37, (i) => card(`Tapped ${i}`, "Land", 0, "This land enters tapped.\n{T}: Add {G}."));
+  const tapped = many(37, (i) => withTap(card(`Tapped ${i}`, "Land", 0, "This land enters tapped.\n{T}: Add {G}."), ["G"]));
   const { rows } = run([...tapped, ...blank3(62)], 0);
   expect(shareAtLeast(rows, 1, 1), "the turn-1 land is tapped").toBe(0);
   const cells = Array.from({ length: TURNS - 1 }, (_, i) => ({ t: i + 2, sim: shareAtLeast(rows, i + 1, i + 2), exact: pAtLeast(i + 1, 37, seen(i + 1), 99) }));

@@ -5,7 +5,7 @@ import { answerNames } from "./sim/held-answers.js";
 import { exactDoNothing, doNothingCellsOver } from "./goldfish-plain-dp.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { parseGate } from "@edh-seer/tagger/gate";
-import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
+import { manaTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
@@ -161,7 +161,7 @@ describe("what a turn is, read from the game's own hand", () => {
   });
 
   test("protection is held whatever its type, and counted with the answers", () => {
-    const equip = (i: number): DeckCard => card(`Ward 1 ${i}`, "Artifact — Equipment", 1, "{1}");
+    const equip = (i: number): DeckCard => card(`Ward 1 ${i}`, "Artifact — Equipment", 1, "{1}", { tags: manaTags([]) });
     const deck = [...forests(37), ...many(4, equip), ...many(58, blank16)];
     const names = new Set(Array.from({ length: 4 }, (_, i) => `Ward 1 ${i}`));
     const { wrong, seen } = codesOf(deck, 2, (v) => (count(v, "Ward 1") > 0 && v.made >= 1 ? 2 : 1), { extra: { protection: names, answers: new Set() } });

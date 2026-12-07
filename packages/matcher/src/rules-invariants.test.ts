@@ -115,7 +115,7 @@ const TESTED: Record<string, string> = {
   "402.2": "goldfish-plain.test.ts — 402.2: the hand is cut to its maximum size, seven, at cleanup, in the mulligan's bottoming order (discardToSeven)",
   "106.4": "sim/pay-reference.test.ts — 106.4: the mana pool empties at the end of each step and phase; every payment is its own step, so one Sol Ring (two mana) pays one {1} and not two (the owner's model of a turn's payments)",
   "514.1": "goldfish-held-up.test.ts — 514.1: at cleanup the active player discards to their maximum hand size; the hand held with mana up is the one the cleanup leaves, after the end-step draw (CR 513), checked against the next turn's cut in the game itself",
-  "305.6": "land-score.test.ts — a basic land type is a mana ability: a shock land printed with reminder text only makes both its colours (#767)",
+  "305.6": "land-score.test.ts — a basic land type is a mana ability: a shock land printed with reminder text only makes both its colours (#767); goldfish-unread.test.ts — an unread land (no tags) taps for one mana of the colours of its basic land types and no other: a Triome makes any one of its three, a land of no basic type makes none (#1982)",
 };
 const PROSE: Record<string, string> = {
   "106.1b": "mana colours", "107.4c": "hybrid mana", "107.14": "energy symbol is a counter on a player (subject.test asserts the player-counter gate)", "114.2": "emblem recipient (tagger asserts it)", "118.7": "costs paid once",
