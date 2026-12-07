@@ -44,14 +44,15 @@ describe("identityViolations", () => {
 });
 
 describe("dnCheck on a small deck, both arms, T1-T15", () => {
-  test.each(ARMS.map((a) => ({ arm: a })))("$arm.name: no violation, commander-only residual only, series shares add up", ({ arm }) => {
+  test.each(ARMS.map((a) => ({ arm: a })))("$arm.name: no violation, no residual (the plain step casts the payable commander, unit 4.5e), series shares add up", ({ arm }) => {
     const r = dnCheck(deck, arm, 400, 15);
     expect(r.violations).toBe(0);
     expect(r.gameTurns).toBe(6000);
     expect(r.other).toEqual([]);
     for (let T = 0; T < 15; T++) expect(r.a[T]! + r.b[T]! + r.c[T]!).toBeLessThanOrEqual(400);
-    expect(r.c[14]!).toBeGreaterThan(0);
-    expect(r.commanderOnly).toEqual(r.c);
+    // Until unit 4.5e this deck's commander was never cast and every late turn was commander-only residual; now it is cast, so there is none.
+    expect(r.c).toEqual(Array(15).fill(0));
+    expect(r.commanderOnly).toEqual(Array(15).fill(0));
   });
 });
 

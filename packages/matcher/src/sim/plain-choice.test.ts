@@ -70,3 +70,12 @@ describe("the plain choice (owner 2026-12-05: maximise value and tempo, not the 
     expect(orderedPayable(helper.map((x) => ({ ...x, helps: false })), (o) => o[0]!.i === 1)).toBeNull();
   });
 });
+
+describe("the commander as a candidate (unit 4.5e)", () => {
+  test("at equal mana value the hand card (a lower index) beats the commander (index after the hand), and a bigger commander beats a smaller hand card", () => {
+    const pays = (_r: readonly number[], sp: readonly number[]): boolean => sp.length <= 1;
+    // hand of two cards (0, 1), the commander at index 2
+    expect(choosePlain([{ i: 0, mv: 4, helps: false }, { i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false }], [], 4, pays).spells).toEqual([0]);
+    expect(choosePlain([{ i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false }], [], 4, pays).spells).toEqual([2]);
+  });
+});

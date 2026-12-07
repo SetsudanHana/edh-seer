@@ -127,9 +127,19 @@ describe("the counters", () => {
   });
   test("a payable commander in the command zone counts in C(T), and a held answer counts like any card", () => {
     const onlyCmd = sim([...forests(37), ...many(62, (i) => card(`Big 9 ${i}`, "Sorcery", 9, "{9}"))], { trials: 50, turns: 6, seed: 3, mulligan: false, commanders: [card("Cmd 1", "Legendary Creature — Cat", 1, "{G}")], landsInHand: "perGame" });
-    // from the first land on, the one-mana commander is payable: C(T) = 1 whenever a land is on the board, 0 on a turn with no land at all
+    // from the first land on, the one-mana commander is payable: C(T) = 1 on the first turn a land is on the board, and 0 on a turn with no land at all. From the turn after, the plain step has cast it (unit 4.5e: a cast commander is on the battlefield, no longer a card of C(T)), so C = 0.
     const g = onlyCmd.landsInHandGames!;
-    for (let k = 0; k < 50; k++) expect(g.castable[5]![k]).toBe(g.seen[5]![k]! > 0 ? 1 : 0);
+    let firsts = 0;
+    for (let k = 0; k < 50; k++) {
+      let first = -1;
+      for (let T = 1; T <= 6; T++) {
+        const open = g.seen[T - 1]![k]! > 0 && first < 0;
+        if (open) first = T;
+        expect(g.castable[T - 1]![k], `game ${k} T${T}`).toBe(open ? 1 : 0);
+      }
+      if (first > 0) firsts++;
+    }
+    expect(firsts).toBeGreaterThan(0);
   });
 });
 

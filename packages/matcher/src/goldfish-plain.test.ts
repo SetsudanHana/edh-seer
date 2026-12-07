@@ -474,15 +474,15 @@ describe("a ritual is cast only for a plain spell its mana pays for", () => {
 });
 
 describe("a ritual's leftover mana is lost at the end of the plain step (CR 106.4)", () => {
-  test("Mountain, {R}->{R}{R}{R}, a {2} spell: the ritual's third mana is gone, and the priced {1} commander is not fielded for combat under the options at all (round 7: until unit 4.5e casts it), though the frozen path fields it", () => {
+  test("Mountain, {R}->{R}{R}{R}, a {2} spell and a priced {1} commander: the ritual's mana pays the spell AND the commander (the ritual raises the total, 4.5e), nothing carries into combat, and the commander is fielded by its cast", () => {
     const ritual = { ...withLines(card("Dark", "Instant", 1, "{R}", {}, "Add {R}{R}{R}."), [ritualLine(["R"], 3)]), card: { name: "Dark", typeLine: "Instant", oracleText: "Add {R}{R}{R}.", keywords: [], colors: [], manaValue: 1, manaCost: "{R}" } as never };
     const cmd = { card: { name: "Cmd", typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}", power: "40", toughness: "1" } as never, tags: null } as DeckCard;
     const deck = [land("Mountain", "Mountain", "R"), ritual, card("Two", "Sorcery", 2, "{2}")];
     const on = sim(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 5, ...NEW } as never);
-    // turn 1: the ritual and the {2} spell are cast; the Mountain is tapped and one ritual mana is left, which does not carry into combat. Changed in round 7: this asserted a kill turn of 2 (the commander fielded from the
-    // Mountain's pool a turn later); under the options combat fields only what a ledger-paid cast fielded, and the commander is only priced.
+    // turn 1: the Mountain pays the ritual, and its three mana pay the {2} spell and the {1} commander (total 3 beats the spell alone, 2). Changed in unit 4.5e: this asserted no kill turn (round 7: the commander was only priced under the options);
+    // the commander is now cast from the command zone and fielded, 40 power on turn 1. The plain row counts the hand's spell only (the commander is not a hand card), so it is still [0, 6].
     expect(on.plainCast![0]).toEqual([0, 6]);
-    expect(Math.min(...on.killTurns.one)).toBe(Infinity);
+    expect(Math.min(...on.killTurns.one)).toBe(1);
     expect(Math.min(...simulate(deck, { trials: 6, turns: 3, seed: 1, mulligan: false, alsoPrice: [cmd], combatTo: 5 }).killTurns.one)).toBeLessThan(Infinity);
   });
 });
