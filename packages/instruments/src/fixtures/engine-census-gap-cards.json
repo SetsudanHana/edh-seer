@@ -489,6 +489,17 @@
     }
    }
   ],
+  "landFetch": {
+   "kind": "permanent",
+   "tapped": true,
+   "reach": [
+    "W",
+    "U",
+    "B",
+    "R",
+    "G"
+   ]
+  },
   "unclaimed": [
    {
     "clause": 1,

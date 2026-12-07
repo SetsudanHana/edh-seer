@@ -49,6 +49,8 @@ export interface CensusCardInput {
   /** `cardTagsDerived.abilities`. */
   abilities: readonly AbilityLike[];
   clauseSource?: "grammar" | "model";
+  /** `cardTagsDerived.landFetch`: a fetch that derive records as entering tapped carries the put's state (spec 2.9, Evolving Wilds). */
+  landFetch?: { tapped?: boolean };
   /** `grammarClauseRecords(card)`. */
   grammar?: GrammarLike;
 }
@@ -72,10 +74,24 @@ const LINK_RES: readonly (readonly [LinkName, RegExp])[] = [
 /** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
  *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
 export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "create", "discard", "sacrifice", "scry", "surveil"];
-/** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), and `cost-modify`
- *  is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), which is a static and not an effect action. */
+/** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), but ONLY a shuffle of a
+ *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside). */
 export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"];
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
+
+/** What the census assumes. DEFAULT is the final definition. The sensitivity block in the report runs the others. */
+export interface CensusOptions {
+  assumeShuffle: boolean; assumeCostMod: boolean;
+  /** Credit work to the step spec 2.9 assigns it (a cost the clause also states as an action, a put's tapped state, who performs an action, self on the effect subject, CF3 cost and timing fields) instead of reading it as "now". Off = the literal E0 definition: kind, links, actions in the list. Off also keeps a clause's cost verbs and a put's `tap` in the action list. */
+  credit: boolean;
+  /** One resolution split over two or more ability records (spec 2.9: "Abilities split one resolution into unlinked edge records", CF1's bundles) clears at CF1. */
+  bundling: boolean;
+}
+export const DEFAULT_OPTIONS: CensusOptions = { assumeShuffle: true, assumeCostMod: true, credit: true, bundling: true };
+export const LITERAL_OPTIONS: CensusOptions = { assumeShuffle: false, assumeCostMod: false, credit: false, bundling: false };
+export function coverageOf(o: CensusOptions): ReadonlySet<string> {
+  return new Set([...E5B_COVERAGE_SPEC, ...(o.assumeShuffle ? ["shuffle"] : []), ...(o.assumeCostMod ? ["cost-modify"] : [])]);
+}
 
 /** Stored verbs that are one covered verb under another name. */
 const VERB_ALIAS: Readonly<Record<string, string>> = { investigate: "create", "create-token": "create", exiled: "exile" };
@@ -98,6 +114,8 @@ const EMIT_ACTION: Readonly<Record<string, string>> = { "create-token": "create"
 /** The class table over action verbs (spec 2.4 says "a fixed table over action verbs and `control`"). Anything not here is `unknown`. */
 const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
 const DRAWBACK_VERBS: ReadonlySet<string> = new Set(["discard", "sacrifice", "lose-life"]);
+/** Damage a clause deals to its own controller ("This land deals 1 damage to you", Talisman, Battlefield Forge) is a drawback. */
+const SELF_DAMAGE = /\byou\b|\byour\b/i;
 /** An object that names another player: a drawback verb aimed there is a benefit to us, a benefit verb is unknown. */
 const OPPONENT_OBJECT = /\b(?:each|target|an?|every) (?:other )?opponents?\b|\bdefending player\b|\bthat player\b|\btarget player\b|\beach other player\b/i;
 
@@ -127,6 +145,10 @@ export interface ClauseCensus {
   nAbilities: number; emptyKindAbilities: number; sentences: number; storedActions: number;
   links: LinkRow[];
   actions: string[]; costActions: string[]; actionsOutside: string[];
+  /** Verbs of `actions` that came from a `""` ability's emits alone: an event name, not a printed action. */
+  emitActions: string[];
+  /** An action the class table calls a drawback, or a self-loss / mana-rider ability, is in the clause (the clause's class stays the spec's all-or-nothing). */
+  holdsDrawback: boolean;
   reasons: Reason[];
   /** Per level: executable at that level. */
   executable: Record<Level, boolean>;
@@ -217,70 +239,106 @@ function linkStep(name: LinkName, text: string, row: Pick<LinkRow, "stored" | "g
 // ---- the actions
 
 /** The stored clause's action verbs, covered names, with the clause's own cost (paid, not performed) taken off and `tap it` after a put read as the put's state. */
-function normalisedVerb(a: { verb?: string; toZone?: string | null }): string | null {
+function normalisedVerb(a: { verb?: string; toZone?: string | null; amount?: string | null }, text: string): string | null {
   const raw = a.verb ?? "other";
   if (NO_ACTION.has(raw)) return null;
   const v = VERB_ALIAS[raw] ?? raw;
   // put / return count only to the hand or the battlefield (spec: "put and return (to hand or battlefield)").
   if ((v === "put" || v === "return") && a.toZone && a.toZone !== "hand" && a.toZone !== "battlefield") return `${v}:${a.toZone}`;
+  // A shuffle "into" a library puts cards there: outside the list. Only a shuffle of the library itself (after a search) is the assumed `shuffle`.
+  if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
+  // A cost reduction of ours (Jet Medallion) is the assumed `cost-modify`; a tax (Thalia "cost {1} more") is not.
+  if (v === "cost-modify") {
+    const reduces = a.amount ? a.amount.trim().startsWith("-") : /\bcosts? (?:\{[^}]+\})+ less\b/i.test(text);
+    return reduces && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
+  }
   return v;
 }
-
-interface ActionsOfClause { verbs: string[]; fromRecord: boolean; objects: string[] }
-
+const INTO_LIBRARY = /\bshuffles? [^.;]*?\binto\b[^.;]*?\blibrary\b/i;
+const PUT_TAPPED = /\b(?:onto the battlefield|enters(?: the battlefield)?|enter(?: the battlefield)?) tapped\b/i;
 const ENTERS_TAPPED = /\benters(?: the battlefield)? tapped\b/i;
 
-function actionsOf(seg: Clause, stored: StoredClause | undefined, reading: ReadingAction[] | undefined, abs: readonly AbilityLike[]): ActionsOfClause {
+interface ActionsOfClause { verbs: string[]; fromRecord: boolean; objects: string[]; emitVerbs: string[]; costRepeated: boolean; tapState: boolean }
+
+function actionsOf(seg: Clause, stored: StoredClause | undefined, reading: ReadingAction[] | undefined, abs: readonly AbilityLike[], opts: CensusOptions): ActionsOfClause {
   const verbs: string[] = [];
   const objects: string[] = [];
   let fromRecord = false;
   if (stored?.actions) {
     fromRecord = true;
-    for (const a of stored.actions) { const v = normalisedVerb(a); if (v) { verbs.push(v); objects.push(a.object ?? ""); } }
+    for (const a of stored.actions) { const v = normalisedVerb(a, seg.text); if (v) { verbs.push(v); objects.push(a.object ?? ""); } }
   } else if (reading) {
     fromRecord = true;
-    for (const a of reading) { const v = normalisedVerb({ verb: a.verb }); if (v) { verbs.push(v); objects.push(a.text ?? ""); } }
+    for (const a of reading) { const v = normalisedVerb({ verb: a.verb, amount: a.amount }, seg.text); if (v) { verbs.push(v); objects.push(a.text ?? ""); } }
   }
-  // The clause's cost is paid, not performed (the card form's `cost` is apart from `steps`, spec 2.9): off the front of the list.
   const costActions = [...(seg.costActions ?? [])];
-  for (const c of costActions) {
-    const i = verbs.indexOf(VERB_ALIAS[c] ?? c);
-    if (i >= 0) { verbs.splice(i, 1); objects.splice(i, 1); }
+  let costRepeated = false, tapState = false;
+  if (opts.credit) {
+    // The clause's cost is paid, not performed (the card form's `cost` is apart from `steps`, spec 2.9): today derive also stores it as an action and an ability, and CF1 carries `cost`.
+    for (const c of costActions) {
+      const i = verbs.indexOf(VERB_ALIAS[c] ?? c);
+      if (i >= 0) { verbs.splice(i, 1); objects.splice(i, 1); costRepeated = true; }
+    }
+    // A put's state ("put it onto the battlefield tapped"): the stored `tap` is that state, not an action. Keyed on the printed words, whatever the put's object.
+    const puts = verbs.some((v) => v === "put" || v === "return" || v === "create" || v === "search");
+    if (puts && PUT_TAPPED.test(seg.text)) {
+      for (let i = verbs.length - 1; i >= 0; i--) if (verbs[i] === "tap" && !/^(?:target|all|each|every)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); tapState = true; }
+    } else if (ENTERS_TAPPED.test(seg.text)) {
+      // "This land enters tapped": the replacement is E4a's (it reads the land's own enters-tapped condition), the bare stored `tap` is no effect action.
+      for (let i = verbs.length - 1; i >= 0; i--) if (verbs[i] === "tap" && /^(?:it|this|~|them)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); }
+    }
   }
-  // `tap it` right after a put ("put it onto the battlefield tapped"): the state the put carries, derive's unclaimed `tap`. The same object as the put's, or a pronoun.
-  for (let i = verbs.length - 1; i > 0; i--) {
-    if (verbs[i] !== "tap" || (verbs[i - 1] !== "put" && verbs[i - 1] !== "return") || !/\btapped\b/i.test(seg.text)) continue;
-    if (objects[i] === objects[i - 1] || /^(?:it|them|those|that)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); }
-  }
-  // "This land enters tapped": the replacement's state, stored as a bare `tap` (spec 2.9, Myriad Landscape; derive's unclaimed `tap`), no action.
-  if (ENTERS_TAPPED.test(seg.text)) for (let i = verbs.length - 1; i >= 0; i--) if (verbs[i] === "tap" && /^(?:it|this|~|them)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); }
   // `""` abilities: the action lives only in `emits`.
-  const known = new Set([...verbs, ...costActions.map((c) => VERB_ALIAS[c] ?? c)]);
+  const known = new Set([...verbs, ...(opts.credit ? costActions.map((c) => VERB_ALIAS[c] ?? c) : [])]);
+  const emitVerbs: string[] = [];
   for (const a of abs) {
     if (a.effect?.kind !== "") continue;
     for (const e of a.emits ?? []) {
       const own = EMIT_ACTION[e.verb];
-      if (own) { if (!known.has(own)) { verbs.push(own); objects.push(""); known.add(own); } continue; }
+      if (own) { if (!known.has(own)) { verbs.push(own); objects.push(""); known.add(own); emitVerbs.push(own); } continue; }
       const causes = EMIT_CAUSES[e.verb];
       if (causes && causes.some((c) => known.has(c))) continue; // event noise: an action in the clause explains it
-      const v = VERB_ALIAS[e.verb] ?? e.verb;
-      if (!known.has(v)) { verbs.push(v); objects.push(""); known.add(v); }
+      // The event of tapping untapped creatures as a COST ("Tap three untapped Zombies you control:"): the printed cost before the colon explains it.
+      if ((e.verb === "taps" || e.verb === "tapped") && seg.cost && /\btap\b/i.test(seg.cost)) continue;
+      let v = VERB_ALIAS[e.verb] ?? e.verb;
+      if (v === "shuffle" && INTO_LIBRARY.test(seg.text)) v = "put:library";
+      if (!known.has(v)) { verbs.push(v); objects.push(""); known.add(v); emitVerbs.push(v); }
     }
   }
-  return { verbs, fromRecord, objects };
+  return { verbs, fromRecord, objects, emitVerbs, costRepeated, tapState };
 }
 
-function classOf(verbs: readonly string[], objects: readonly string[]): Verdict {
-  if (verbs.length === 0) return "unknown";
-  const cls = verbs.map((v, i): Verdict => {
-    const aimedAway = OPPONENT_OBJECT.test(objects[i] ?? "");
+/** Per action: its class under the table. Opponent-aimed drawback verbs are benefits to us; damage to ourselves is a drawback. */
+function actionClasses(verbs: readonly string[], objects: readonly string[]): Verdict[] {
+  return verbs.map((v, i): Verdict => {
+    const o = objects[i] ?? "";
+    const aimedAway = OPPONENT_OBJECT.test(o);
+    if (v === "deal-damage") return SELF_DAMAGE.test(o) && !aimedAway ? "drawback" : "unknown";
     if (DRAWBACK_VERBS.has(v)) return aimedAway ? "benefit" : "drawback";
     if (BENEFIT_VERBS.has(v)) return aimedAway ? "unknown" : "benefit";
     return "unknown";
   });
-  if (cls.every((c) => c === "benefit")) return "benefit";
-  if (cls.every((c) => c === "drawback")) return "drawback";
-  return "unknown";
+}
+function classOf(verbs: readonly string[], objects: readonly string[], riders: number): { cls: Verdict; holdsDrawback: boolean } {
+  const cls = actionClasses(verbs, objects);
+  if (riders > 0) cls.push("drawback");
+  const holdsDrawback = cls.includes("drawback");
+  if (cls.length === 0) return { cls: "unknown", holdsDrawback };
+  if (cls.every((c) => c === "benefit")) return { cls: "benefit", holdsDrawback };
+  if (cls.every((c) => c === "drawback")) return { cls: "drawback", holdsDrawback };
+  return { cls: "unknown", holdsDrawback };
+}
+
+// ---- who performs the action (CF2: "who", "chooser"; per-player choices are CF4's), found on the EFFECT text (a trigger's own subject "an opponent draws" is not the effect)
+
+const WHO_RE = /\b(?:each (?:other )?(?:player|opponent)|target (?:player|opponent)|that player|an opponent|defending player|each of your opponents|its controller|their controller|that creature's controller|its owner)(?: who [^,.]*?)? (?:sacrifices|discards|draws|loses|gains|mills|searches|puts|returns|creates|shuffles|exiles|surveils|scries|untaps|reveals)\b/i;
+/** An edict or a per-player choice: the performer chooses what is lost (spec 2.9: "seat choices", CF4: Fleshbag Marauder, Butcher of Malakir, Plaguecrafter, Grave Pact, Archon of Cruelty). */
+const EDICT = /\b(?:each|every) (?:other )?(?:player|opponent) sacrifices\b|\b(?:target|that|defending) (?:player|opponent) sacrifices\b|\bsacrifices? [^.,;]*?\bof (?:their|his or her) choice\b/i;
+function whoStep(seg: Clause, reading: ReadingAction[] | undefined): Step | null {
+  const effect = seg.abilityType === "triggered" ? seg.text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : seg.text;
+  const readsOther = reading?.some((a) => a.actor !== undefined && (a.actor.scope === "each" || a.actor.scope === "target" || a.actor.scope === "that" || a.actor.control === "opp")) === true;
+  if (!WHO_RE.test(effect) && !readsOther) return null;
+  return EDICT.test(effect) ? "CF4" : "CF2";
 }
 
 // ---- the order check
@@ -341,7 +399,7 @@ function selfLost(seg: Clause, reading: ReadingAction[] | undefined, abs: readon
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 
-export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus {
+export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusOptions = DEFAULT_OPTIONS): ClauseCensus {
   const abs = card.abilities.filter((a) => a.clause === seg.id);
   const stored = card.stored?.find((s) => s.id === seg.id);
   const reading = card.grammar?.readings?.[seg.id]?.actions;
@@ -369,8 +427,9 @@ export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus
   }
 
   const isModalHeader = seg.kind === "modal";
-  const acts = isModalHeader ? { verbs: [] as string[], fromRecord: true, objects: [] as string[] } : actionsOf(seg, stored, reading, abs);
-  const actionsOutside = [...new Set(acts.verbs.filter((v) => !E5B_COVERAGE.has(v)))];
+  const acts: ActionsOfClause = isModalHeader ? { verbs: [], fromRecord: true, objects: [], emitVerbs: [], costRepeated: false, tapState: false } : actionsOf(seg, stored, reading, abs, opts);
+  const coverage = coverageOf(opts);
+  const actionsOutside = [...new Set(acts.verbs.filter((v) => !coverage.has(v)))];
 
   if (rules) {
     const kindStep = KIND_STEP[seg.kind];
@@ -379,7 +438,14 @@ export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus
     const byStep = new Map<Step, string[]>();
     for (const l of links) { const s = linkStepOf.get(l.name); if (s) byStep.set(s, [...(byStep.get(s) ?? []), ...l.tokens]); }
     for (const [step, words] of byStep) reasons.push({ text: `link: ${[...new Set(words)].join(", ")}`, step });
-    if (selfLost(seg, reading, abs)) reasons.push({ text: "derive: self on the effect subject", step: "CF1" });
+    if (opts.credit) {
+      if (selfLost(seg, reading, abs)) reasons.push({ text: "derive: self on the effect subject", step: "CF1" });
+      if (acts.costRepeated) reasons.push({ text: "derive: cost also stored as an action and an ability", step: "CF1" });
+      if (acts.tapState && !(card.landFetch?.tapped === true)) reasons.push({ text: "derive: put state (tapped)", step: "grammar" });
+      if (!isModalHeader) { const w = whoStep(seg, reading); if (w) reasons.push({ text: "who: an action performed by another player", step: w }); }
+      for (const n of laterNeedsOf(text)) reasons.push({ text: `later: ${n}`, step: "CF3" });
+    }
+    if (opts.bundling && abs.length >= 2 && !isModalHeader) reasons.push({ text: `derive: one resolution split over ${abs.length} ability records`, step: "CF1" });
     if (!isModalHeader) {
       if (actionsOutside.length > 0) reasons.push({ text: `action: ${actionsOutside.join(", ")}`, step: "list" });
       else if (acts.verbs.length === 0 && !acts.fromRecord) reasons.push({ text: "action: no clause record", step: "list" });
@@ -392,6 +458,7 @@ export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus
     cf1: rules && worst <= LEVELS.cf1,
     cf12: rules && worst <= LEVELS.cf12,
   };
+  const cls = (() => { const c = classOf(acts.verbs, acts.objects, abs.filter((a) => a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss").length); return { class: c.cls, holdsDrawback: c.holdsDrawback }; })();
   const grammarComplete = card.grammar?.complete === true;
   const blocker = card.grammar?.blocker;
   return {
@@ -400,7 +467,7 @@ export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus
     links, actions: acts.verbs, costActions: [...(seg.costActions ?? [])], actionsOutside,
     reasons, executable,
     step: worst === 0 ? "none" : STEP_OF_RANK.get(worst)!,
-    class: classOf(acts.verbs, acts.objects),
+    emitActions: acts.emitVerbs, ...cls,
     grammar: {
       complete: grammarComplete,
       ...(!grammarComplete && blocker?.clause === seg.id && blocker.phrase ? { stopsAt: blocker.phrase } : {}),
@@ -411,8 +478,8 @@ export function classifyClause(card: CensusCardInput, seg: Clause): ClauseCensus
   };
 }
 
-export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: boolean; unclaimed?: boolean } = {}): CardCensus {
-  const clauses = card.segments.map((s) => classifyClause(card, s));
+export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: boolean; unclaimed?: boolean } = {}, opts: CensusOptions = DEFAULT_OPTIONS): CardCensus {
+  const clauses = card.segments.map((s) => classifyClause(card, s, opts));
   const rules = clauses.filter((c) => c.rules);
   const all = (lvl: Level): boolean => rules.length > 0 && rules.every((c) => c.executable[lvl]);
   const unhandled = rules.filter((c) => !c.executable.now);
@@ -458,7 +525,7 @@ export function deckShares(decks: readonly PopDeck[], byId: ReadonlyMap<string, 
     return {
       id: d.id, n,
       now: share((c) => c.census.executable.now), cf1: share((c) => c.census.executable.cf1), cf12: share((c) => c.census.executable.cf12),
-      drawbackUnhandled: share((c) => c.census.clauses.some((k) => k.rules && !k.executable.now && k.class === "drawback")),
+      drawbackUnhandled: share((c) => c.census.clauses.some((k) => k.rules && !k.executable.now && k.holdsDrawback)),
       linkUncarried: share((c) => c.census.clauses.some((k) => k.links.some((l) => l.carriedBy !== "derive"))),
     };
   });
@@ -481,7 +548,7 @@ export interface Counts { [k: string]: number }
 export function clauseTables(cards: readonly PopCard[]): {
   segKinds: Counts; clauses: number; rulesClauses: number; multiAbility: number; abilitiesInMulti: number; multiSentence: number;
   linkTable: LinkTableRow[]; clausesWithLink: number; clausesLinkUncarried: number; cardsLinkUncarried: number;
-  byClass: Record<Verdict, number>; unhandledNow: number; reasonCounts: Counts; actionOutsideCounts: Counts; stepCounts: Counts;
+  byClass: Record<Verdict, number>; holdsDrawbackUnhandled: number; unhandledNow: number; reasonCounts: Counts; actionOutsideCounts: Counts; stepCounts: Counts;
   order: { comparable: number; differs: number; grammar: { comparable: number; differs: number }; words: { comparable: number; differs: number }; examples: string[] };
   levels: Record<Level, { clauses: number; cards: number }>; laterNeeds: Counts;
 } {
@@ -489,6 +556,7 @@ export function clauseTables(cards: readonly PopCard[]): {
   let clauses = 0, rulesClauses = 0, multiAbility = 0, abilitiesInMulti = 0, multiSentence = 0, clausesWithLink = 0, clausesLinkUncarried = 0, cardsLinkUncarried = 0, unhandledNow = 0;
   const lt = new Map<LinkName, LinkTableRow>(LINK_NAMES.map((l) => [l, { link: l, printed: 0, derive: 0, stored: 0, grammar: 0, grammarReads: 0, uncarried: 0 }]));
   const byClass: Record<Verdict, number> = { benefit: 0, drawback: 0, unknown: 0 };
+  let holdsDrawbackUnhandled = 0;
   const reasonCounts: Counts = {}, actionOutsideCounts: Counts = {}, stepCounts: Counts = {}, laterNeeds: Counts = {};
   const order = { comparable: 0, differs: 0, grammar: { comparable: 0, differs: 0 }, words: { comparable: 0, differs: 0 }, examples: [] as string[] };
   const levels: Record<Level, { clauses: number; cards: number }> = { now: { clauses: 0, cards: 0 }, cf1: { clauses: 0, cards: 0 }, cf12: { clauses: 0, cards: 0 } };
@@ -514,9 +582,9 @@ export function clauseTables(cards: readonly PopCard[]): {
       if (anyLink) clausesWithLink++;
       if (anyUncarried) { clausesLinkUncarried++; cardUncarried = true; }
       if (!k.executable.now) {
-        unhandledNow++; byClass[k.class]++; bump(stepCounts, k.step);
+        unhandledNow++; byClass[k.class]++; if (k.holdsDrawback) holdsDrawbackUnhandled++; bump(stepCounts, k.step);
         for (const r of k.reasons) bump(reasonCounts, r.text.split(":")[0]!);
-        for (const v of k.actionsOutside) bump(actionOutsideCounts, v);
+        for (const v of k.actionsOutside) bump(actionOutsideCounts, k.emitActions.includes(v) ? `${v} (event)` : v);
       }
       for (const n of k.laterNeeds) bump(laterNeeds, n);
       if (k.order.comparable) {
@@ -526,7 +594,7 @@ export function clauseTables(cards: readonly PopCard[]): {
     }
     if (cardUncarried) cardsLinkUncarried++;
   }
-  return { segKinds, clauses, rulesClauses, multiAbility, abilitiesInMulti, multiSentence, linkTable: [...lt.values()], clausesWithLink, clausesLinkUncarried, cardsLinkUncarried, byClass, unhandledNow, reasonCounts, actionOutsideCounts, stepCounts, order, levels, laterNeeds };
+  return { segKinds, clauses, rulesClauses, multiAbility, abilitiesInMulti, multiSentence, linkTable: [...lt.values()], clausesWithLink, clausesLinkUncarried, cardsLinkUncarried, byClass, holdsDrawbackUnhandled, unhandledNow, reasonCounts, actionOutsideCounts, stepCounts, order, levels, laterNeeds };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -588,4 +656,15 @@ export function abilityFigures(cards: readonly FigureCard[]): AbilityFigures {
     }
   }
   return f;
+}
+
+/** The headline over a set of classified cards: clauses (of rules clauses) and cards (with rules text) executable at each level. */
+export interface Headline { rulesClauses: number; rulesCards: number; now: { clauses: number; cards: number }; cf1: { clauses: number; cards: number }; cf12: { clauses: number; cards: number } }
+export function headline(cards: readonly CardCensus[]): Headline {
+  const h: Headline = { rulesClauses: 0, rulesCards: 0, now: { clauses: 0, cards: 0 }, cf1: { clauses: 0, cards: 0 }, cf12: { clauses: 0, cards: 0 } };
+  for (const c of cards) {
+    if (c.hasRules) { h.rulesCards++; for (const l of ["now", "cf1", "cf12"] as const) if (c.executable[l]) h[l].cards++; }
+    for (const k of c.clauses) if (k.rules) { h.rulesClauses++; for (const l of ["now", "cf1", "cf12"] as const) if (k.executable[l]) h[l].clauses++; }
+  }
+  return h;
 }

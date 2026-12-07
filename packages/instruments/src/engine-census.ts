@@ -17,8 +17,8 @@ import { drawOf } from "@edh-seer/matcher/goldfish";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import {
-  abilityFigures, classifyCard, clauseTables, deckShares, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, worklist,
-  type AbilityLike, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
+  abilityFigures, classifyCard, clauseTables, deckShares, DEFAULT_OPTIONS, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, headline, LITERAL_OPTIONS, worklist,
+  type AbilityLike, type CensusCardInput, type CensusOptions, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
 } from "./engine-census-core.js";
 
 const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" } }, strict: true });
@@ -57,13 +57,14 @@ const ids = [...weight.keys()];
 
 // ---- the records
 interface CardRow { _id: string; name: string; oracleText?: string; keywords?: string[]; typeLine?: string }
-interface DerivedRow { oracleId: string; abilities?: AbilityLike[]; clauseSource?: "grammar" | "model"; unknownTriggers?: unknown[]; unclaimed?: unknown[] }
+interface DerivedRow { oracleId: string; abilities?: AbilityLike[]; clauseSource?: "grammar" | "model"; unknownTriggers?: unknown[]; unclaimed?: unknown[]; landFetch?: { tapped?: boolean } }
 const cards = new Map((await store.db.collection("cards").find({ _id: { $in: ids as never[] } }, { projection: { name: 1, oracleText: 1, keywords: 1, typeLine: 1 } }).toArray() as unknown as CardRow[]).map((d) => [d._id, d]));
-const derived = new Map((await store.db.collection("cardTagsDerived").find({ oracleId: { $in: ids } }, { projection: { oracleId: 1, abilities: 1, clauseSource: 1, unknownTriggers: 1, unclaimed: 1 } }).toArray() as unknown as DerivedRow[]).map((d) => [d.oracleId, d]));
+const derived = new Map((await store.db.collection("cardTagsDerived").find({ oracleId: { $in: ids } }, { projection: { oracleId: 1, abilities: 1, clauseSource: 1, unknownTriggers: 1, unclaimed: 1, landFetch: 1 } }).toArray() as unknown as DerivedRow[]).map((d) => [d.oracleId, d]));
 const storedDocs = new Map((await store.db.collection("cardClauses").find({ oracleId: { $in: ids } }, { projection: { oracleId: 1, canonical: 1, clauses: 1 } }).toArray() as unknown as { oracleId: string; canonical?: StoredClause[]; clauses?: StoredClause[] }[]).map((d) => [d.oracleId, d]));
 await store.close();
 
 const pop: PopCard[] = [];
+const inputs2: { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean } }[] = [];
 const figs: FigureCard[] = [];
 let noDerived = 0, grammarThrew = 0;
 const sourceCounts: Record<string, number> = {};
@@ -78,10 +79,13 @@ for (const id of ids) {
   const sd = storedDocs.get(id);
   const stored = sd?.canonical ?? sd?.clauses;
   const abilities = d?.abilities ?? [];
-  const census = classifyCard({
+  const input: CensusCardInput = {
     name: card.name, segments: segment(card.oracleText ?? "", card.keywords ?? [], card.typeLine ?? ""), ...(stored ? { stored } : {}), abilities,
-    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), grammar,
-  }, { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 });
+    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), grammar,
+  };
+  const extra = { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 };
+  inputs2.push({ input, extra });
+  const census = classifyCard(input, extra, DEFAULT_OPTIONS);
   pop.push({ id, name: card.name, isLand: /\bLand\b/.test(card.typeLine ?? ""), decks: weight.get(id)!, census });
   figs.push({ id, abilities, ...(stored ? { stored } : {}), census });
 }
@@ -134,11 +138,29 @@ say("                    clauses (of rules clauses)      cards with rules text  
 for (const [lv, label] of [["now", "as derive stands"], ["cf1", "with CF1"], ["cf12", "with CF1 + CF2"]] as const) {
   say(`${label.padEnd(20)}${pct(T.levels[lv].clauses, T.rulesClauses).padEnd(8)} (${T.levels[lv].clauses})`.padEnd(52) + `${pct(T.levels[lv].cards, rulesCards.length).padEnd(8)} (${T.levels[lv].cards})`.padEnd(30) + sp(D.spreads[lv]));
 }
-say(`caveat, executable-by-definition but holding a CF3 field no step before CF3 carries (clauses, reported not gating): ${JSON.stringify(T.laterNeeds)}`);
+say(`CF3 fields held by rules clauses (gated at CF3 in the final definition): ${JSON.stringify(T.laterNeeds)}`);
+say();
+say("== SENSITIVITY: the headline under other definitions (clauses % of rules clauses | cards % of cards with rules text; now / with CF1 / with CF1+CF2) ==");
+const variants: [string, CensusOptions][] = [
+  ["(a) final definition", DEFAULT_OPTIONS],
+  ["(b) literal E0 definition: spec list only, no assumed additions, no step credits, no bundling", LITERAL_OPTIONS],
+  ["(c1) final, without the assumed `shuffle`", { ...DEFAULT_OPTIONS, assumeShuffle: false }],
+  ["(c2) final, without the assumed `cost-modify`", { ...DEFAULT_OPTIONS, assumeCostMod: false }],
+  ["(c3) final, both assumed additions removed", { ...DEFAULT_OPTIONS, assumeShuffle: false, assumeCostMod: false }],
+  ["(d) final, bundling NOT credited to CF1 (a multi-record clause is executable at the clause grain)", { ...DEFAULT_OPTIONS, bundling: false }],
+  ["(e) literal list and assumed additions, but WITH the step credits (cost, tapped, who, self, CF3, bundling) off", { ...DEFAULT_OPTIONS, credit: false, bundling: false }],
+];
+const sensitivity: Record<string, unknown> = {};
+for (const [label, o] of variants) {
+  const h = headline(inputs2.map((x) => classifyCard(x.input, x.extra, o)));
+  sensitivity[label] = h;
+  const f = (l: "now" | "cf1" | "cf12"): string => `${pct(h[l].clauses, h.rulesClauses)} | ${pct(h[l].cards, h.rulesCards)}`;
+  say(`  ${label}\n      now ${f("now")}   CF1 ${f("cf1")}   CF1+CF2 ${f("cf12")}`);
+}
 say();
 say("== UNHANDLED NOW: class and reason ==");
-say(`unhandled clauses ${T.unhandledNow}: benefit ${T.byClass.benefit}, drawback ${T.byClass.drawback} (${pct(T.byClass.drawback, T.unhandledNow)}), unknown ${T.byClass.unknown}`);
-say(`per deck, share of nonland cards with a drawback-class unhandled clause: ${sp(D.spreads.drawbackUnhandled)}`);
+say(`unhandled clauses ${T.unhandledNow}: class benefit ${T.byClass.benefit}, drawback ${T.byClass.drawback} (${pct(T.byClass.drawback, T.unhandledNow)}), unknown ${T.byClass.unknown}; clauses HOLDING a drawback action (damage to you, discard, sacrifice, own life loss, mana rider) ${T.holdsDrawbackUnhandled} (${pct(T.holdsDrawbackUnhandled, T.unhandledNow)})`);
+say(`per deck, share of nonland cards with an unhandled clause holding a drawback action: ${sp(D.spreads.drawbackUnhandled)}`);
 say(`reasons (a clause can hold several): ${JSON.stringify(T.reasonCounts)}`);
 say(`first step that clears an unhandled clause: ${JSON.stringify(T.stepCounts)}   (list = outside E5b's list, kind = unit nobody builds)`);
 say(`action verbs outside the coverage list, by unhandled clauses: ${Object.entries(T.actionOutsideCounts).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${v}`).join(", ")}`);
@@ -194,7 +216,7 @@ if (values.json) {
   writeFileSync(values.json, JSON.stringify({
     deriveVersion: DERIVE_VERSION, commit, decks: decks.length, coverage: { spec: E5B_COVERAGE_SPEC, assumed: E5B_COVERAGE_ASSUMED }, advisor: ADV,
     population: { cards: pop.length, rulesCards: rulesCards.length, nonlandRulesCards: nonlandRules.length, sourceCounts },
-    tables: T, figures: F, perDeck: D, gatedDraw, worklist: W,
+    sensitivity, tables: T, figures: F, perDeck: D, gatedDraw, worklist: W,
     cards: pop.map((p) => ({ id: p.id, name: p.name, decks: p.decks, isLand: p.isLand, executable: p.census.executable, step: p.census.step, class: p.census.class, reasons: p.census.reasons })),
   }, null, 1));
   console.log(`wrote ${values.json}`);
