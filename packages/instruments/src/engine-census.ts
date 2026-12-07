@@ -1,0 +1,201 @@
+/** FREE (Mongo read-only), REPORT-ONLY. THE ENGINE CENSUS (sim event-engine redesign, unit E0 = CF0; #1995). Over the 277 decks the sim instruments use (OWN-71 calibration + PRE-206 precons; the frozen-snapshot
+ *  decks, resolved the way `sim-unread.ts` resolves them): per printed clause, the segment kind, the link tokens and whether derive carries each, the actions in action verbs, the grammar reading and the order
+ *  check; which clauses and cards an event engine (E5b) could execute as derive stands, with CF1 and with CF1 + CF2; the drawback share; a worklist by deck weight. It re-measures the advisor's r3 figures and
+ *  prints them beside the originals. The pure half, with the definitions, is `engine-census-core.ts`. Changes no engine, derive or stored record.
+ *
+ *  Usage: npx tsx packages/instruments/src/engine-census.ts [--json <report.json>] [--worklist N] */
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
+import { normalizeName } from "@edh-seer/data/names";
+import { parseCommanderBox } from "@edh-seer/data/sections";
+import type { Precon } from "@edh-seer/data/precons";
+import { createTagsLookup, DERIVE_VERSION, grammarClauseRecords, segment } from "@edh-seer/tagger";
+import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
+import { drawOf } from "@edh-seer/matcher/goldfish";
+import { resolveDeck } from "@edh-seer/matcher/orchestrate";
+import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
+import {
+  abilityFigures, classifyCard, clauseTables, deckShares, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, worklist,
+  type AbilityLike, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
+} from "./engine-census-core.js";
+
+const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" } }, strict: true });
+const worklistN = values.worklist ? Number(values.worklist) : 30;
+const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+
+const store = await connect(loadConfig());
+const lookup = mongoLookup(store);
+const tagsLookup = createTagsLookup(store.db);
+
+// ---- the population: decks -> distinct cards
+const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
+const inputs = [...calibrationDecks(), ...preconDecks(precons)];
+const decks: PopDeck[] = [];
+const weight = new Map<string, number>();
+const dcById = new Map<string, Awaited<ReturnType<typeof buildDeckCards>>[number]>();
+let missing = 0;
+for (const d of inputs) {
+  const sections = parseDecklistSections(d.decklist);
+  const commanderNames = d.commanders?.trim() ? parseCommanderBox(d.commanders) : sections.commanders;
+  const r = await resolveDeck(commanderNames, sections.deck, lookup, []);
+  missing += r.missing.length;
+  const dcs = await buildDeckCards(r.cards, lookup, tagsLookup);
+  const here: string[] = [];
+  for (const dc of dcs) {
+    const doc = await lookup.findByName(normalizeName(dc.card.name));
+    if (!doc) { missing++; continue; }
+    if (!dcById.has(doc._id)) dcById.set(doc._id, dc);
+    here.push(doc._id);
+  }
+  const ids = [...new Set(here)];
+  decks.push({ id: d.id, cardIds: ids });
+  for (const id of ids) weight.set(id, (weight.get(id) ?? 0) + 1);
+}
+const ids = [...weight.keys()];
+
+// ---- the records
+interface CardRow { _id: string; name: string; oracleText?: string; keywords?: string[]; typeLine?: string }
+interface DerivedRow { oracleId: string; abilities?: AbilityLike[]; clauseSource?: "grammar" | "model"; unknownTriggers?: unknown[]; unclaimed?: unknown[] }
+const cards = new Map((await store.db.collection("cards").find({ _id: { $in: ids as never[] } }, { projection: { name: 1, oracleText: 1, keywords: 1, typeLine: 1 } }).toArray() as unknown as CardRow[]).map((d) => [d._id, d]));
+const derived = new Map((await store.db.collection("cardTagsDerived").find({ oracleId: { $in: ids } }, { projection: { oracleId: 1, abilities: 1, clauseSource: 1, unknownTriggers: 1, unclaimed: 1 } }).toArray() as unknown as DerivedRow[]).map((d) => [d.oracleId, d]));
+const storedDocs = new Map((await store.db.collection("cardClauses").find({ oracleId: { $in: ids } }, { projection: { oracleId: 1, canonical: 1, clauses: 1 } }).toArray() as unknown as { oracleId: string; canonical?: StoredClause[]; clauses?: StoredClause[] }[]).map((d) => [d.oracleId, d]));
+await store.close();
+
+const pop: PopCard[] = [];
+const figs: FigureCard[] = [];
+let noDerived = 0, grammarThrew = 0;
+const sourceCounts: Record<string, number> = {};
+for (const id of ids) {
+  const card = cards.get(id);
+  if (!card) continue;
+  const d = derived.get(id);
+  if (!d) noDerived++;
+  sourceCounts[d?.clauseSource ?? "none"] = (sourceCounts[d?.clauseSource ?? "none"] ?? 0) + 1;
+  let grammar: GrammarLike;
+  try { grammar = grammarClauseRecords({ name: card.name, oracleText: card.oracleText ?? "", keywords: card.keywords ?? [], typeLine: card.typeLine ?? "" }) as unknown as GrammarLike; } catch { grammar = { complete: false }; grammarThrew++; }
+  const sd = storedDocs.get(id);
+  const stored = sd?.canonical ?? sd?.clauses;
+  const abilities = d?.abilities ?? [];
+  const census = classifyCard({
+    name: card.name, segments: segment(card.oracleText ?? "", card.keywords ?? [], card.typeLine ?? ""), ...(stored ? { stored } : {}), abilities,
+    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), grammar,
+  }, { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 });
+  pop.push({ id, name: card.name, isLand: /\bLand\b/.test(card.typeLine ?? ""), decks: weight.get(id)!, census });
+  figs.push({ id, abilities, ...(stored ? { stored } : {}), census });
+}
+const byId = new Map(pop.map((p) => [p.id, p]));
+
+// ---- the measures
+const T = clauseTables(pop);
+const F = abilityFigures(figs);
+const D = deckShares(decks, byId);
+const W = worklist(pop);
+const rulesCards = pop.filter((p) => p.census.hasRules);
+const nonlandRules = rulesCards.filter((p) => !p.isLand);
+const pct = (a: number, b: number): string => (b === 0 ? "n/a" : `${((100 * a) / b).toFixed(1)}%`);
+const sp = (s: { p25: number; median: number; p75: number; min: number; max: number }): string => `median ${(100 * s.median).toFixed(1)}%, quartiles ${(100 * s.p25).toFixed(1)}% and ${(100 * s.p75).toFixed(1)}%, range ${(100 * s.min).toFixed(1)}%-${(100 * s.max).toFixed(1)}%`;
+
+// How today's options-on path counts a triggered draw that carries a gate: the entry passes no `gates` (sim/entry.ts), so `drawOf` is called with none.
+const gatedDraw = { cards: 0, counted: 0, notCounted: 0, examplesNot: [] as string[] };
+for (const p of pop) {
+  const abs = derived.get(p.id)?.abilities ?? [];
+  if (!abs.some((a) => a.kind === "triggered" && a.effect?.kind === "draw-card" && (a as { gate?: unknown }).gate !== undefined)) continue;
+  const dc = dcById.get(p.id);
+  if (!dc) continue;
+  gatedDraw.cards++;
+  if (drawOf(dc) !== null) gatedDraw.counted++; else { gatedDraw.notCounted++; if (gatedDraw.examplesNot.length < 8) gatedDraw.examplesNot.push(p.name); }
+}
+
+const ADV = {
+  distinctCards: 7815, clauses: 13243, abilities: 17852, multiAbilityClauses: 3926, abilitiesInMulti: 9296, multiSentence: 2863, clausesWithLink: 3337, linkUncarriedClauses: 2159, linkUncarriedCards: 1951,
+  emptyKind: 5209, optionalAbilities: 15, storedOptional: 2008, mayClauses: 1703, perDeckLink: "median 22.2%, quartiles 17.2% and 27.9%, range 6.7%-69.4%",
+  grammarComplete: 6431, modelClauseCards: 2029, orderComparable: 2773, orderDiffers: 57, oppTriggerCards: 127, decksWithOpp: 161, anyControlCards: 98, ownDraw: 3549, ownDrawOutside: "47%",
+  selfLoss: 27, manaRider: 329, selfCast: 127,
+  segKinds: { mode: 627, modal: 110, chapter: 207, granted: 252, level: 28 } as Record<string, number>,
+  links: { may: [1703, 13, 1514, 1080], "if-did": [474, 13, 0, 255], "for-each": [632, 502, 381, 344], unless: [169, 37, 43, 130], instead: [256, 63, 0, 122], otherwise: [47, 41, 0, 32] } as Record<string, number[]>,
+  oppVerbs: { dies: 34, cast: 30, enters: 19, upkeep: 16, draw: 14, attacks: 11, "enters-graveyard": 11, discard: 9 } as Record<string, number>,
+};
+
+const out: string[] = [];
+const say = (s = ""): void => { out.push(s); };
+say(`engine-census: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}; ${decks.length} decks (OWN-71 + PRE-206), ${missing} unresolved names`);
+say(`E5b coverage list (action verbs): ${E5B_COVERAGE_SPEC.join(", ")}`);
+say(`  ASSUMED additions, not in the spec's list: ${E5B_COVERAGE_ASSUMED.join(", ")}; put/return count only to hand or battlefield; a clause's own cost is paid, not performed`);
+say();
+say("== POPULATION ==");
+say(`distinct cards ${pop.length} (advisor ${ADV.distinctCards}); no derived row ${noDerived}; grammar threw ${grammarThrew}; clauseSource ${JSON.stringify(sourceCounts)}`);
+say(`cards with rules clauses ${rulesCards.length} (nonland ${nonlandRules.length}); lands ${pop.filter((p) => p.isLand).length}; cards with none (vanilla / keywords only) ${pop.length - rulesCards.length}`);
+say(`rules clauses ${T.rulesClauses} (kinds ability, mode, modal, chapter, granted, level); advisor-comparable clauses (ability+mode+chapter+granted) ${T.clauses} (advisor ${ADV.clauses}); abilities ${F.abilities} (advisor ${ADV.abilities})`);
+say();
+say("== HEADLINE: share E5b could execute (a clause, then a card: every rules clause executable) ==");
+say("                    clauses (of rules clauses)      cards with rules text      nonland cards, per deck");
+for (const [lv, label] of [["now", "as derive stands"], ["cf1", "with CF1"], ["cf12", "with CF1 + CF2"]] as const) {
+  say(`${label.padEnd(20)}${pct(T.levels[lv].clauses, T.rulesClauses).padEnd(8)} (${T.levels[lv].clauses})`.padEnd(52) + `${pct(T.levels[lv].cards, rulesCards.length).padEnd(8)} (${T.levels[lv].cards})`.padEnd(30) + sp(D.spreads[lv]));
+}
+say(`caveat, executable-by-definition but holding a CF3 field no step before CF3 carries (clauses, reported not gating): ${JSON.stringify(T.laterNeeds)}`);
+say();
+say("== UNHANDLED NOW: class and reason ==");
+say(`unhandled clauses ${T.unhandledNow}: benefit ${T.byClass.benefit}, drawback ${T.byClass.drawback} (${pct(T.byClass.drawback, T.unhandledNow)}), unknown ${T.byClass.unknown}`);
+say(`per deck, share of nonland cards with a drawback-class unhandled clause: ${sp(D.spreads.drawbackUnhandled)}`);
+say(`reasons (a clause can hold several): ${JSON.stringify(T.reasonCounts)}`);
+say(`first step that clears an unhandled clause: ${JSON.stringify(T.stepCounts)}   (list = outside E5b's list, kind = unit nobody builds)`);
+say(`action verbs outside the coverage list, by unhandled clauses: ${Object.entries(T.actionOutsideCounts).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+say(`cards with unknownTriggers ${F.cardsUnknownTriggers}, with unclaimed ${F.cardsUnclaimed}, refused-trigger abilities ${F.refusedTrigger} (reported; they do not gate the definition)`);
+say();
+say("== SEGMENT KINDS (clauses) ==");
+say(Object.entries(T.segKinds).map(([k, v]) => `${k} ${v}${ADV.segKinds[k] !== undefined ? ` (advisor ${ADV.segKinds[k]})` : ""}`).join("; "));
+say();
+say("== SIDE BY SIDE WITH THE ADVISOR (spec 2.4 / 2.9, section 4 E0); measured | advisor ==");
+const row = (label: string, mine: string, adv: string): void => { say(`${label.padEnd(58)}${mine.padEnd(34)}| ${adv}`); };
+row("distinct cards", String(pop.length), String(ADV.distinctCards));
+row("clauses (ability, mode, chapter, granted)", String(T.clauses), String(ADV.clauses));
+row("abilities", String(F.abilities), String(ADV.abilities));
+row("clauses with >= 2 abilities", `${T.multiAbility} (${pct(T.multiAbility, T.clauses)})`, `${ADV.multiAbilityClauses} (29.6%)`);
+row("  abilities in them", `${T.abilitiesInMulti} (${pct(T.abilitiesInMulti, F.abilities)})`, `${ADV.abilitiesInMulti} (52.1%)`);
+row("clauses with >= 2 sentences", `${T.multiSentence} (${pct(T.multiSentence, T.rulesClauses)} of rules clauses)`, `${ADV.multiSentence} (21.6%)`);
+row("clauses with a link word", `${T.clausesWithLink} (${pct(T.clausesWithLink, T.rulesClauses)})`, `${ADV.clausesWithLink} (25.2%)`);
+row("  link other than then, carried nowhere by derive", `${T.clausesLinkUncarried}, on ${T.cardsLinkUncarried} cards`, `${ADV.linkUncarriedClauses}, on ${ADV.linkUncarriedCards} cards`);
+row("per deck, nonland cards with such a link", sp(D.spreads.linkUncarried), ADV.perDeckLink);
+row("abilities with effect.kind \"\"", `${F.emptyKind} (${pct(F.emptyKind, F.abilities)}) on ${F.cardsWithEmptyKind} cards`, `${ADV.emptyKind} (29.2%) on 3,468 cards`);
+row("  their emits (top)", Object.entries(F.emitsOfEmpty).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${v}`).join(", "), "dies 1387, sacrifice 829, exiled 747, enters 474, discard 340");
+row("optional on abilities / stored optional actions", `${F.optionalAbilities} / ${F.storedOptionalActions}`, `${ADV.optionalAbilities} / ${ADV.storedOptional}`);
+const rawOptional = [...storedDocs.values()].reduce((n, d) => n + (d.clauses ?? []).flatMap((k) => k.actions ?? []).filter((a) => a.optional === true).length, 0);
+row("  stored optional actions, raw `clauses` field (the advisor's) vs `canonical` (what derive reads)", `${rawOptional} vs ${F.storedOptionalActions}`, `${ADV.storedOptional}`);
+row("printed may clauses; stored carries; derive carries", `${F.mayClauses}; ${pct(F.mayStored, F.mayClauses)}; ${pct(F.mayDerive, F.mayClauses)}`, `${ADV.mayClauses}; 88.9%; 0.8%`);
+row("model action order differs (comparable multi-action clauses)", `${T.order.differs} of ${T.order.comparable} (grammar ${T.order.grammar.differs} of ${T.order.grammar.comparable}; words ${T.order.words.differs} of ${T.order.words.comparable})`, `${ADV.orderDiffers} of ${ADV.orderComparable}`);
+row("opponent-controlled trigger cards; decks holding one", `${F.oppTriggerCards}; ${decks.filter((d) => d.cardIds.some((i) => derived.get(i)?.abilities?.some((a) => a.kind === "triggered" && a.trigger?.subject?.control === "opp"))).length}`, `${ADV.oppTriggerCards}; ${ADV.decksWithOpp}`);
+row("opponent trigger verbs (abilities)", Object.entries(F.oppTriggerVerbs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(", "), Object.entries(ADV.oppVerbs).map(([k, v]) => `${k} ${v}`).join(", "));
+row("cards: any-controlled step or cast trigger", String(F.anyControlCards), String(ADV.anyControlCards));
+row("own-draw clauses; with a sibling outside the list", `${F.ownDrawClauses}; ${pct(F.ownDrawWithOutsideSibling, F.ownDrawClauses)}`, `${ADV.ownDraw}; ${ADV.ownDrawOutside} (revision 1, by Effect.kind: approximated list)`);
+row("self-loss / mana-rider abilities (claimsNothing)", `${F.selfLoss} / ${F.manaRider}`, `${ADV.selfLoss} / ${ADV.manaRider} (revision 1)`);
+row("self-cast triggers (abilities; cards)", `${F.selfCastTriggers}; ${F.selfCastTriggerCards}`, `${ADV.selfCast} (revision 1)`);
+row("cards the grammar reads completely", `${pop.filter((p) => p.census.grammarComplete).length} (${pct(pop.filter((p) => p.census.grammarComplete).length, pop.length)})`, `${ADV.grammarComplete} (82.3%)`);
+row("cards derived from stored model clauses", String(sourceCounts.model ?? 0), String(ADV.modelClauseCards));
+say();
+say("per link word: printed clauses | derive carries | stored carries | grammar carries (lower bound) | uncarried by derive; advisor in brackets");
+for (const r of T.linkTable) { const a = ADV.links[r.link] ?? [920, 0, 0, 0]; say(`  ${r.link.padEnd(10)}${String(r.printed).padStart(6)} | ${String(r.derive).padStart(5)} | ${String(r.stored).padStart(5)} | ${String(r.grammar).padStart(5)} | ${String(r.uncarried).padStart(5)}    [${a.join(" | ")}]`); }
+say();
+say("== HOW TODAY'S OPTIONS-ON PATH COUNTS A GATED TRIGGERED DRAW (spec 2.4: [i], goldfish.ts:944-948; the entry passes no `gates`) ==");
+say(`cards holding a triggered draw-card ability with a gate: ${gatedDraw.cards}; drawOf(card) with no gates counts a draw for ${gatedDraw.counted} (at full amount: w = 1 without gates); counts none for ${gatedDraw.notCounted}${gatedDraw.examplesNot.length ? ` (e.g. ${gatedDraw.examplesNot.join(", ")})` : ""}`);
+say();
+say("== ORDER CHECK: examples where stored order differs from printed order ==");
+for (const e of T.order.examples) say(`  ${e}`);
+say();
+say(`== WORKLIST: ${W.length} cards not executable now, by deck weight (top ${worklistN}); step = first step that makes the card executable ==`);
+for (const w of W.slice(0, worklistN)) say(`  ${String(w.decks).padStart(3)} decks  ${w.name}  [${w.step}, ${w.class}]  ${w.reasons.join("; ")}`);
+const byStep: Record<string, { cards: number; slots: number }> = {};
+for (const w of W) { const e = (byStep[w.step] ??= { cards: 0, slots: 0 }); e.cards++; e.slots += w.decks; }
+say(`worklist by step (cards, deck slots): ${JSON.stringify(byStep)}`);
+
+console.log(out.join("\n"));
+if (values.json) {
+  writeFileSync(values.json, JSON.stringify({
+    deriveVersion: DERIVE_VERSION, commit, decks: decks.length, coverage: { spec: E5B_COVERAGE_SPEC, assumed: E5B_COVERAGE_ASSUMED }, advisor: ADV,
+    population: { cards: pop.length, rulesCards: rulesCards.length, nonlandRulesCards: nonlandRules.length, sourceCounts },
+    tables: T, figures: F, perDeck: D, gatedDraw, worklist: W,
+    cards: pop.map((p) => ({ id: p.id, name: p.name, decks: p.decks, isLand: p.isLand, executable: p.census.executable, step: p.census.step, class: p.census.class, reasons: p.census.reasons })),
+  }, null, 1));
+  console.log(`wrote ${values.json}`);
+}
