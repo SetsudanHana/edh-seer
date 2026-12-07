@@ -5,7 +5,8 @@ import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { parseGate } from "@edh-seer/tagger/gate";
-import { colourMaskOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { colourMaskOf, simulate, type SimulateResult } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5c (#1979; spec D1 3.7 and 3.8): lands in hand against castable spells, and cards never castable by T15. Every `simulate` call is ONE call per test, 20,000 trials at most (2,000 for 3.8's F1), T1-T8. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
@@ -22,11 +23,11 @@ const S1 = 20261129;
 const LINE = 0.01;
 
 /** The no-opponents preset the entry turns on (`noOpponentsOptions`), with the options of this unit named. */
-const sim = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] }): SimulateResult => {
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): SimulateResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection });
-  return simulate(deck, { ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as SimulateOptions);
+  return simulateLegacy(deck, { ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
 /** P(lands seen = s) in `n` cards of a 99-card deck with 37 lands (the opening seven plus one draw a turn, T1 included). */
@@ -74,14 +75,14 @@ describe("discard to seven cannot take a land on SYN-L", () => {
 describe("the counters", () => {
   const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
   const deck = [...forests(36), ...many(30, vanilla3), ...many(33, (i) => card(`Big 9 ${i}`, "Sorcery", 9, "{9}"))];
-  const run = (o: SimulateOptions = {}): SimulateResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
+  const run = (o: Partial<LegacyOptions> = {}): SimulateResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
 
   test("the options need the turn's ledger: castPlainSpells", () => {
     expect(() => simulate(deck, { trials: 1, turns: 2, landsInHand: "histogram" })).toThrow(/castPlainSpells/);
   });
   test("with the options absent the result has none of the fields; with them the rest of the result is byte for byte the same", () => {
-    const off = simulate(deck, { trials: 300, turns: 8, seed: 5, castPlainSpells: true, answers: new Set(), protection: new Set(), xAsOne: true, discardToSeven: true });
-    const on = simulate(deck, { trials: 300, turns: 8, seed: 5, castPlainSpells: true, answers: new Set(), protection: new Set(), xAsOne: true, discardToSeven: true, landsInHand: "perGame", neverCastable: "perGame" });
+    const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set() });
+    const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), landsInHand: "perGame", neverCastable: "perGame" });
     for (const k of ["landsInHand", "landsInHandGames", "neverCastable", "neverCastableGames"] as const) expect(off[k]).toBeUndefined();
     const strip = (r: SimulateResult) => { const { landsInHand: _a, landsInHandGames: _b, neverCastable: _c, neverCastableGames: _d, ...rest } = r; return JSON.stringify(rest, (_k, v) => (v instanceof Map ? [...v] : v)); };
     expect(strip(on)).toBe(strip(off));
@@ -178,7 +179,7 @@ const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate", searched = 2, en
 const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
 
 describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spell fetches is a real card of the hand", () => {
-  const trackCast = (deck: DeckCard[], trials: number, turns: number, o: SimulateOptions = {}) => {
+  const trackCast = (deck: DeckCard[], trials: number, turns: number, o: Partial<LegacyOptions> = {}) => {
     // Cultivate is an accelerant, cast before `observe` runs: it was cast on the first turn whose observed hand lacks it after a turn that had it.
     const had = new Map<number, number>(), castAt = new Map<number, number>();
     const turnView = new Map<string, { drewLand: boolean; landDrop: boolean; landsOnBoard: number; made: number }>();
@@ -322,7 +323,7 @@ describe("OWNER RULING 2026-12-06: a fetch chooses its land by need now, then by
   const pool = (): DeckCard[] => [...many(3, (i) => land(`Island ${i}`, "Island", "U")), ...many(3, (i) => land(`Swamp ${i}`, "Swamp", "B"))];
   const U = colourMaskOf(land("I", "Island", "U")), B = colourMaskOf(land("S", "Swamp", "B"));
   /** T1 games with no opening land: the late drop plays a fetched hand land, so the one source at T1 is the land the fetch chose for the hand. */
-  const fetchedColours = (deck: DeckCard[], keep: (hand: string[]) => boolean, o: SimulateOptions & { commanders?: DeckCard[] } = {}): number[] => {
+  const fetchedColours = (deck: DeckCard[], keep: (hand: string[]) => boolean, o: Partial<LegacyOptions> & { commanders?: DeckCard[] } = {}): number[] => {
     const out: number[] = [];
     sim(deck, { trials: 30000, turns: 1, seed: 12, mulligan: false, forceName: "Cultivate", forceTurn: 1, ...o, observe: (v) => {
       if (!v.landDrop && keep(v.hand.map((c) => c.name)) && v.sources.length === 1) out.push(v.sources[0]!.colors);

@@ -3,7 +3,7 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { ritualLine, withLines, withTap } from "./mana-test-support.js";
-import { simulate, type SimulateOptions } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5e (#1984; spec D1 P13 and its gate SYN-CMD): the commander is cast from the command zone under the no-opponents preset, as one more candidate of the plain step's value-max choice. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard =>
@@ -21,11 +21,11 @@ interface Game { turns: { lands: number; cast: string[]; hand: string[] }[] }
 function play(deck: DeckCard[], commander: DeckCard, o: { trials: number; turns: number; holdUp?: number; seed?: number }): Game[] {
   const games: Game[] = Array.from({ length: o.trials }, () => ({ turns: [] }));
   const h = answerNames([commander, ...deck]);
-  simulate(deck, {
+  simulateLegacy(deck, {
     trials: o.trials, turns: o.turns, seed: o.seed ?? 20261207, mulligan: false, ...(o.holdUp ? { holdUp: o.holdUp } : {}),
     ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), alsoPrice: [commander],
     observe: (v) => { games[v.trial]!.turns[v.turn - 1] = { lands: v.landsOnBoard, cast: v.commandersCast, hand: v.hand.map((c) => c.name) }; },
-  } as SimulateOptions);
+  } as LegacyOptions);
   return games;
 }
 
@@ -128,7 +128,7 @@ describe("a commander that costs {0} is cast once", () => {
   test("its turns in the do-nothing series: a play on T1 (code 0), nothing payable after (code 1)", () => {
     const deck = SYN_CMD;
     const h = answerNames([cmdOf(0), ...deck]);
-    const r = simulate(deck, { trials: 200, turns: 8, seed: 3, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), doNothing: "perGame", alsoPrice: [cmdOf(0)] } as SimulateOptions);
+    const r = simulateLegacy(deck, { trials: 200, turns: 8, seed: 3, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), doNothing: "perGame", alsoPrice: [cmdOf(0)] } as LegacyOptions);
     for (let k = 0; k < 200; k++) for (let T = 1; T <= 8; T++) expect(r.doNothingGames![T - 1]![k], `game ${k} T${T}`).toBe(T === 1 ? 0 : 1);
   });
 });

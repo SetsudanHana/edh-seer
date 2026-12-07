@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { ritualLine, withLines, withTap } from "./mana-test-support.js";
-import { simulate, type SimulateOptions } from "./goldfish.js";
+import { simulate } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** #1973: under the no-opponents options a held answer is never cast, whatever else it does. The draw and tutor step, the accelerant and fixer steps and the ritual search all read a card by what it DOES, so each must also ask whether it is held (P5, P6). */
 const you = { control: "you", token: null };
@@ -23,11 +24,11 @@ const blank = (i: number): DeckCard => plain(`Blank 16 ${i}`, "Sorcery", "{16}",
 const DECK = [...many(37, forest), ...many(8, cantripRemoval), ...many(8, cantripCounter), ...many(6, cantripWard), ...many(40, blank)];
 const answers = new Set(DECK.filter((c) => /^Cantrip (Removal|Counter)/.test(c.card.name)).map((c) => c.card.name));
 const protection = new Set(DECK.filter((c) => c.card.name.startsWith("Cantrip Ward")).map((c) => c.card.name));
-const PRESET: SimulateOptions = { castPlainSpells: true, answers, protection, xAsOne: true, discardToSeven: true };
+const PRESET: LegacyOptions = { answers, protection };
 
 describe("#1973: a held card that draws is not cast", () => {
   test.each([0, 2])("with plenty of mana a removal cantrip, a counterspell cantrip and a protection cantrip stay in hand: nothing is ever drawn but the draw step (holdUp %i)", (holdUp) => {
-    const r = simulate(DECK, { trials: 400, turns: 10, seed: 7, holdUp, mulligan: false, ...PRESET, cardsAvailable: "perGame", doNothing: "perGame" });
+    const r = simulateLegacy(DECK, { trials: 400, turns: 10, seed: 7, holdUp, mulligan: false, ...PRESET, cardsAvailable: "perGame", doNothing: "perGame" });
     for (let T = 1; T <= 10; T++) for (const v of r.cardsAvailableGames![T - 1]!) expect(v, `T${T}`).toBe(7 + T);
     // and nothing is a play: every turn is a do-nothing turn
     for (let T = 1; T <= 10; T++) expect(r.doNothingGames![T - 1]!.every((c) => c !== 0), `T${T}`).toBe(true);
@@ -35,7 +36,7 @@ describe("#1973: a held card that draws is not cast", () => {
 
   test("a turn whose only payable thing is such a card is series (b), not a play", () => {
     const hands: { trial: number; turn: number; made: number; names: string[] }[] = [];
-    const r = simulate(DECK, { trials: 300, turns: 8, seed: 3, holdUp: 0, mulligan: false, ...PRESET, doNothing: "perGame", observe: (v) => hands.push({ trial: v.trial, turn: v.turn, made: v.made, names: v.hand.map((c) => c.name) }) });
+    const r = simulateLegacy(DECK, { trials: 300, turns: 8, seed: 3, holdUp: 0, mulligan: false, ...PRESET, doNothing: "perGame", observe: (v) => hands.push({ trial: v.trial, turn: v.turn, made: v.made, names: v.hand.map((c) => c.name) }) });
     let b = 0;
     for (const v of hands) {
       const has = (p: string): boolean => v.names.some((n) => n.startsWith(p));
@@ -58,7 +59,7 @@ describe("#1973: a held card that draws is not cast", () => {
     const ritual = (i: number): DeckCard => withLines(tagged(`Ritual Ward ${i}`, "Instant", "{G}", 1, []), [ritualLine(["G"], 3)]);
     const rituals = many(12, ritual);
     const names = new Set(rituals.map((c) => c.card.name));
-    const run = (deck: DeckCard[], held: boolean) => simulate(deck, { trials: 2000, turns: 4, seed: 5, mulligan: false, alsoPrice: [cmd], ...PRESET, answers: new Set(), protection: held ? names : new Set() });
+    const run = (deck: DeckCard[], held: boolean) => simulateLegacy(deck, { trials: 2000, turns: 4, seed: 5, mulligan: false, alsoPrice: [cmd], ...PRESET, answers: new Set(), protection: held ? names : new Set() });
     const held = run([...many(37, forest), ...rituals, ...many(50, blank)], true);
     // the same ritual cards, not held, are mana for the burst; held, they are as good as blanks
     const free = run([...many(37, forest), ...rituals, ...many(50, blank)], false);
@@ -72,7 +73,7 @@ describe("#1973: a held card that draws is not cast", () => {
   const stuck = (deck: DeckCard[], prefix: string, cost: number, held: boolean): { stuck: number; seen: number } => {
     const names = new Set(deck.filter((c) => c.card.name.startsWith(prefix)).map((c) => c.card.name));
     let stuckN = 0, seen = 0;
-    simulate(deck, { trials: 300, turns: 8, seed: 11, mulligan: false, ...PRESET, answers: new Set(), protection: held ? names : new Set(),
+    simulateLegacy(deck, { trials: 300, turns: 8, seed: 11, mulligan: false, ...PRESET, answers: new Set(), protection: held ? names : new Set(),
       observe: (v) => { if (v.hand.some((c) => c.name.startsWith(prefix))) { seen++; if (v.pool >= cost) stuckN++; } } });
     return { stuck: stuckN, seen };
   };

@@ -3,7 +3,7 @@
 import { cellsOver, doNothingCellsOver, exactDoNothing, exactPlain, heldUpCellsOver, heldUpClosedForm, type DoNothingExact } from "@edh-seer/matcher/goldfish-plain-dp";
 import { noOpponentsOptions } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
-import { simulate, type SimulateOptions } from "@edh-seer/matcher/goldfish";
+import { simulateLegacy, type LegacyOptions } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 
 export const S1 = 20261129, S2 = 20261130, LINE = 0.01, FIRST_TRIALS = 20_000, CONFIRM_TRIALS = 80_000, TURNS = 8;
@@ -19,8 +19,8 @@ export function synV(): DeckCard[] {
 /** `plainCast` of one run: the no-opponents preset on, mulligan off, T1..T8. */
 export type RunFn = (trials: number, seed: number) => readonly (readonly number[])[];
 export const runSynV = (holdUp: number): RunFn => (trials, seed) => {
-  const opts: SimulateOptions = { trials, turns: TURNS, seed, mulligan: false, holdUp, castPlainSpells: true, xAsOne: true, discardToSeven: true, answers: new Set(), protection: new Set() };
-  return simulate(synV(), opts).plainCast!;
+  const opts: LegacyOptions = { trials, turns: TURNS, seed, mulligan: false, holdUp, answers: new Set(), protection: new Set() };
+  return simulateLegacy(synV(), opts).plainCast!;
 };
 
 export interface ArmResult { holdUp: number; label?: string; overFirst: string[]; overConfirm: string[]; failing: string[]; ranConfirm: boolean }
@@ -66,8 +66,8 @@ export type DnRunFn = (trials: number, seed: number) => { nothingPayable: readon
 export const runDn = (c: DnCurve): DnRunFn => (trials, seed) => {
   const deck = c.answers ? synVA() : synV();
   const h = answerNames(deck);
-  const opts: SimulateOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, ...(c.mulligan ? {} : { mulligan: false }), ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
-  return simulate(deck, opts).doNothing!;
+  const opts: LegacyOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, ...(c.mulligan ? {} : { mulligan: false }), ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
+  return simulateLegacy(deck, opts).doNothing!;
 };
 
 /** One curve: the S1 run, and the S2 run only if a cell is over; a cell fails only if it is over on both. */
@@ -99,8 +99,8 @@ export type HuRunFn = (trials: number, seed: number) => readonly number[];
 export const runHu = (c: HuCurve): HuRunFn => (trials, seed) => {
   const deck = c.closedForm ? synA() : synVA();
   const h = answerNames(deck);
-  const opts: SimulateOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
-  return simulate(deck, opts).heldManaUp!.answer;
+  const opts: LegacyOptions = { trials, turns: TURNS, seed, holdUp: c.holdUp, mulligan: false, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }) };
+  return simulateLegacy(deck, opts).heldManaUp!.answer;
 };
 
 export const huExact = (c: HuCurve): number[] => c.closedForm ? heldUpClosedForm(TURNS) : exactDoNothing({ holdUp: c.holdUp, turns: TURNS, answers: true, mulligan: false }).heldManaUp;

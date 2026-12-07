@@ -8,6 +8,7 @@ import { parseGate } from "@edh-seer/tagger/gate";
 import { manaTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
 
@@ -33,7 +34,7 @@ const sim = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] })
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
-  return simulate(deck, { ...preset, doNothing: "histogram", ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as SimulateOptions);
+  return simulateLegacy(deck, { ...preset, doNothing: "histogram", ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
 // ---- F1 and F2: the exact DP ----------------------------------------------------------------------------------------------------------------------------
@@ -351,10 +352,10 @@ describe("byte identity: the option only counts", () => {
   const DECK = [...forests(36), ...many(20, (i) => card(`Bear ${i}`, "Creature — Bear", 2, "{1}{G}")), ...many(5, answer), ...many(20, blank16)];
   const flat = (r: SimulateResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
   const strip = (r: SimulateResult): SimulateResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as SimulateResult; };
-  test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name, with combatTo: on against off, every other field identical", ({ holdUp }) => {
+  test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
     const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
-    const call = (extra: SimulateOptions) => simulate(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], ...(holdUp ? { holdUp } : {}), ...preset, combatTo: 12, ...extra });
+    const call = (extra: Partial<LegacyOptions>) => simulateLegacy(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], ...(holdUp ? { holdUp } : {}), ...preset, ...extra });
     const off = call({});
     expect("doNothing" in off).toBe(false);
     for (const mode of ["histogram", "perGame"] as const) {

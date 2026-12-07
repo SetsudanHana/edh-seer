@@ -3,9 +3,10 @@
  *  seed and the same array order, whatever order they arrived in.
  *
  *  Its import graph is held free of the banned transcendental calls by `transcendental.test.ts`
- *  (spec D1 §6). It calls `simulate` WITHOUT `combatTo`: the frozen report's own calls (`manaModel`) are
+ *  (spec D1 §6). It calls the FORK (`engine/legacy.ts`, unit E1), the options-on path of `simulate` with its options folded in: the frozen report's own calls (`manaModel`) are
  *  untouched and still live in goldfish.ts. */
-import { simulate, type SimulateOptions, type SimulateResult } from "../goldfish.js";
+import type { SimulateOptions, SimulateResult } from "../goldfish.js";
+import { simulateLegacy, type LegacyOptions } from "./engine/legacy.js";
 import type { DeckCard } from "../types.js";
 
 /** The resolved corpus name of a deck node: a face node is named by its physical card. */
@@ -76,10 +77,10 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted">): SimulateOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted">): LegacyOptions {
   return {
-    // plain spells cast, answers held, {X} at 1, hand cut to seven at cleanup.
-    castPlainSpells: true, answers: o.answers, protection: o.protection, xAsOne: true, discardToSeven: true,
+    // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
+    answers: o.answers, protection: o.protection,
     // CARDS AVAILABLE PER TURN (unit 4.3): counting only, no effect on any other output.
     cardsAvailable: o.cardsAvailable ?? "histogram",
     // DO-NOTHING TURNS (unit 4.4): counting only, no effect on any other output.
@@ -97,7 +98,7 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
 /** A `SimulateResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
 export type SimJson = { [K in keyof SimulateResult]: SimulateResult[K] extends Map<infer K2, infer V> ? [K2, V][] : SimulateResult[K] };
 
-function toJson(r: SimulateResult): SimJson {
+export function simResultJson(r: SimulateResult): SimJson {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof Map ? [...v] : v;
   return out as SimJson;
@@ -108,13 +109,13 @@ export interface SimEntryResult { seed: number; text: string; result: SimJson }
 export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): SimEntryResult {
   const c = canonicalDeck(commanders, library);
   const seed = seedOfText(c.text);
-  const result = simulate(c.library, {
+  const result = simulateLegacy(c.library, {
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
     ...noOpponentsOptions(opts),
     ...(opts.observe ? { observe: opts.observe } : {}),
   });
-  return { seed, text: c.text, result: toJson(result) };
+  return { seed, text: c.text, result: simResultJson(result) };
 }
 
 /** THE PAIR (rebuild unit 4.6, spec D1 1.4 and P19): greedy (holdUp 0) and hold-up-2 always go out together, from the ONE canonical seed, never as one number and never averaged.
