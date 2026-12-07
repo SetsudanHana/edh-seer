@@ -2353,7 +2353,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
       if (opts.observe && turn <= turns) {
         opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
-          landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => meta[i]!.key.startsWith("l") ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
+          landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => /^l\d+$/.test(meta[i]!.key) ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
       }
       // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, the set of plain spells (and the rituals that raise the total) with the most mana value, every step one the turn's ledger allows (`turnPayable`: one exact, time-ordered matching of every
       // payment so far, this card, and the hold-up as generic, against the mana that existed when each was paid). A card that cannot be paid is skipped, not a stop: a {U} spell in a Forest deck must not hold up the three-drops

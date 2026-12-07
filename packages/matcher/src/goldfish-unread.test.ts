@@ -3,6 +3,7 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { withTap } from "./mana-test-support.js";
+import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { colorMask, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
 
 /** REBUILD UNIT 4.5d (#1982; spec D1 P16, section 3): UNREAD SEMANTICS. A card whose `DeckCard.tags` is null is UNREAD. Under the no-opponents preset (`castPlainSpells`) it is VANILLA: a plain spell for its printed cost and nothing else, no source of mana whatever its text says; an unread LAND is still a land
@@ -182,5 +183,23 @@ describe("an unread commander is a vanilla commander with its printed cost", () 
     const b = run(deck, { trials: 600, commanders: [{ ...ring, card: { ...ring.card, oracleText: "" } }] });
     expect(JSON.stringify(without(a))).toBe(JSON.stringify(without(b)));
     for (let T = 1; T <= 8; T++) for (let k = 0; k < 600; k++) expect(a.manaAt[T - 1]![k]!).toBeLessThanOrEqual(T);
+  });
+});
+
+describe("observe: a tap bonus riding on a land does not break the land view", () => {
+  test("Forsaken Monument (corpus tags) over lands that tap {C}: observe does not throw, and each land is reported once", () => {
+    const monument = (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Forsaken Monument");
+    expect(monument, "fixture for Forsaken Monument").toBeDefined();
+    const deck = [...many(30, (i) => withTap(card(`Wastes ${i}`, "Basic Land", 0, ""), ["C"])), structuredClone(monument!), ...many(30, vanilla3)];
+    const h = answerNames(deck);
+    let bonused = 0, views = 0;
+    simulate(deck, { trials: 300, turns: 8, seed: 3, ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), observe: (v) => {
+      views++;
+      const names = v.landSources.map((x) => x.name);
+      expect(new Set(names).size).toBe(names.length);
+      if (v.sources.length > v.landSources.length) bonused++;
+    } });
+    expect(views).toBeGreaterThan(0);
+    expect(bonused, "a turn with the bonus on a land occurs").toBeGreaterThan(0);
   });
 });
