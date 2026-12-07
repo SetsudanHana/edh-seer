@@ -71,11 +71,90 @@ describe("the plain choice (owner 2026-12-05: maximise value and tempo, not the 
   });
 });
 
-describe("the commander as a candidate (unit 4.5e)", () => {
-  test("at equal mana value the hand card (a lower index) beats the commander (index after the hand), and a bigger commander beats a smaller hand card", () => {
-    const pays = (_r: readonly number[], sp: readonly number[]): boolean => sp.length <= 1;
+describe("the commander as a candidate (unit 4.5e; owner 2026-12-05: fewer rituals, then the commander, then canonical order)", () => {
+  const pays = (_r: readonly number[], sp: readonly number[]): boolean => sp.length <= 1;
+  test("at equal mana value the commander (index after the hand) beats the hand card; a bigger hand card still beats a smaller commander and a bigger commander a smaller hand card", () => {
     // hand of two cards (0, 1), the commander at index 2
-    expect(choosePlain([{ i: 0, mv: 4, helps: false }, { i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false }], [], 4, pays).spells).toEqual([0]);
-    expect(choosePlain([{ i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false }], [], 4, pays).spells).toEqual([2]);
+    expect(choosePlain([{ i: 0, mv: 4, helps: false }, { i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false, cmd: true }], [], 4, pays).spells).toEqual([2]);
+    expect(choosePlain([{ i: 1, mv: 3, helps: false }, { i: 2, mv: 4, helps: false, cmd: true }], [], 4, pays).spells).toEqual([2]);
+    expect(choosePlain([{ i: 0, mv: 4, helps: false }, { i: 2, mv: 3, helps: false, cmd: true }], [], 4, pays).spells).toEqual([0]);
+  });
+  test("fewer rituals still wins first: a commander only a ritual pays loses to a hand card of the same value the board pays", () => {
+    // spell 0 (hand, MV 3) from the board; spell 2 (commander, MV 3) payable only with ritual 1 (cost 1, adds 3)
+    const got = choosePlain([{ i: 0, mv: 3, helps: false }, { i: 2, mv: 3, helps: false, cmd: true }], [{ i: 1, gain: 2 }], 5, (r, s) => {
+      if (s.includes(2) && !r.includes(1)) return false;
+      return model(3, { 1: { cost: 1, adds: 3 } }, { 0: 3, 2: 3 })(r, s);
+    });
+    expect(got).toEqual({ rituals: [], spells: [0], total: 3 });
+  });
+  test("a set with more commanders wins a tie: two commanders of MV 2 against a hand 2 and a hand 2 (total 4 each)", () => {
+    const spells: ChoiceSpell[] = [{ i: 0, mv: 2, helps: false }, { i: 1, mv: 2, helps: false }, { i: 2, mv: 2, helps: false, cmd: true }, { i: 3, mv: 2, helps: false, cmd: true }];
+    expect(choosePlain(spells, [], 4, model(4, {}, { 0: 2, 1: 2, 2: 2, 3: 2 }))).toEqual({ rituals: [], spells: [2, 3], total: 4 });
+    // one hand card and one commander when the second commander cannot be paid with the first: the commander count is 1, the smaller index list takes the hand card 0
+    const pay = (_r: readonly number[], s: readonly number[]): boolean => !(s.includes(2) && s.includes(3)) && s.length * 2 <= 4;
+    expect(choosePlain(spells, [], 4, pay)).toEqual({ rituals: [], spells: [0, 2], total: 4 });
+  });
+  test("a commander that one ritual pays beats a hand card that the other ritual pays: same total, same ritual count, the commander count decides across ritual subsets", () => {
+    // board 3; ritual 3 (cost 1, adds 3, gain 2) pays only hand spell 0 (MV 3); ritual 4 (same) pays only commander 2 (MV 3)
+    const need: Record<number, number> = { 0: 3, 2: 4 };
+    const got = choosePlain([{ i: 0, mv: 3, helps: false }, { i: 2, mv: 3, helps: false, cmd: true }], [{ i: 3, gain: 2 }, { i: 4, gain: 2 }], 5, (r, s) => {
+      if (s.some((i) => need[i] !== undefined && !r.includes(need[i]!))) return false;
+      return model(1, { 3: { cost: 1, adds: 3 }, 4: { cost: 1, adds: 3 } }, { 0: 3, 2: 3 })(r, s);
+    });
+    expect(got).toEqual({ rituals: [4], spells: [2], total: 3 });
+  });
+  test("exact against brute force, in any input order: random hands with commanders and two rituals, every subset, ranked by a comparator written out here", () => {
+    let seed = 12345;
+    const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+    // total desc, rituals asc, commanders desc, then the ascending index list of the whole set, element by element (a prefix is smaller)
+    type Set_ = { rituals: number[]; spells: number[]; total: number };
+    const better = (a: Set_, b: Set_, isCmd: (i: number) => boolean): boolean => {
+      const ka = [-a.total, a.rituals.length, -a.spells.filter(isCmd).length];
+      const kb = [-b.total, b.rituals.length, -b.spells.filter(isCmd).length];
+      for (let k = 0; k < 3; k++) if (ka[k] !== kb[k]) return ka[k]! < kb[k]!;
+      const la = [...a.rituals, ...a.spells].sort((x, y) => x - y), lb = [...b.rituals, ...b.spells].sort((x, y) => x - y);
+      for (let k = 0; k < Math.min(la.length, lb.length); k++) if (la[k] !== lb[k]) return la[k]! < lb[k]!;
+      return la.length < lb.length;
+    };
+    let cmdTies = 0, crossTies = 0;
+    for (let n = 0; n < 600; n++) {
+      const count = 3 + Math.floor(rnd() * 4);
+      const isCmd = (i: number): boolean => i >= count - 2 && i < count;
+      const spells: ChoiceSpell[] = Array.from({ length: count }, (_, i) => ({ i, mv: 1 + Math.floor(rnd() * 3), helps: false, cmd: isCmd(i) }));
+      const rit: Record<number, { cost: number; adds: number }> = {
+        [count]: { cost: 1, adds: 2 + Math.floor(rnd() * 3) },
+        [count + 1]: { cost: Math.floor(rnd() * 2), adds: 2 + Math.floor(rnd() * 3) },
+      };
+      // a spell may be payable only with one particular ritual (a colour only that ritual makes)
+      const need: Record<number, number> = {};
+      for (let i = 0; i < count; i++) if (rnd() < 0.6) need[i] = count + Math.floor(rnd() * 2);
+      const mana = 1 + Math.floor(rnd() * 2);
+      const mv: Record<number, number> = Object.fromEntries(spells.map((x) => [x.i, x.mv]));
+      const pay = (r: readonly number[], s: readonly number[]): boolean => !s.some((i) => need[i] !== undefined && !r.includes(need[i]!)) && model(mana, rit, mv)(r, s);
+      const ritualList: ChoiceRitual[] = [count, count + 1].map((i) => ({ i, gain: rit[i]!.adds - rit[i]!.cost })).filter((x) => x.gain > 0);
+      const ritualSubsets: number[][] = [[], [count], [count + 1], [count, count + 1]];
+      let best: Set_ | null = null;
+      let tied = 0;
+      for (const r of ritualSubsets) for (let m = 0; m < 1 << count; m++) {
+        const sp = spells.filter((x) => m & (1 << x.i)).map((x) => x.i);
+        const total = sp.reduce((a, i) => a + mv[i]!, 0);
+        if (total === 0 || !pay(r, sp)) continue;
+        const cand = { rituals: r, spells: sp, total };
+        if (best === null || better(cand, best, isCmd)) best = cand;
+      }
+      const want = best ?? { rituals: [], spells: [], total: 0 };
+      // a cross-subset tie: another ritual subset of the same size reaches the same total with a different commander count
+      if (best) for (const r of ritualSubsets) if (r.length === best.rituals.length && r.join() !== best.rituals.join()) for (let m = 0; m < 1 << count; m++) {
+        const sp = spells.filter((x) => m & (1 << x.i)).map((x) => x.i);
+        if (sp.reduce((a, i) => a + mv[i]!, 0) === best.total && pay(r, sp) && sp.filter(isCmd).length !== best.spells.filter(isCmd).length) tied++;
+      }
+      if (tied > 0) crossTies++;
+      if (best && best.spells.some(isCmd)) cmdTies++;
+      const mostMana = mana + ritualList.reduce((a, x) => a + x.gain, 0);
+      expect(choosePlain(spells, ritualList, mostMana, pay)).toEqual(want);
+      expect(choosePlain(spells.slice().reverse(), ritualList.slice().reverse(), mostMana, pay)).toEqual(want);
+    }
+    expect(cmdTies).toBeGreaterThan(0);
+    expect(crossTies).toBeGreaterThan(0);
   });
 });

@@ -2372,11 +2372,11 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
       const burstRituals = castPlain ? hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null && c.held === undefined) : [];
       if (castPlain) {
         // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
-        // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
+        // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
         const cast = new Set<number>();
         const castRituals = new Set<number>();
         const plain: number[] = [];
-        // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, so they follow every hand card in the tie-break and collide with none.
+        // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, and collide with none; `cmd` marks them, and at a tie in mana value and rituals the commander is cast before a hand card (owner 2026-12-05: "then the commander, then canonical order").
         // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
         const cmdSlots = liveCommanders().filter((e) => !hand.includes(e) && e.cost !== null);
         const slotAt = (i: number): DeckSlot => (i < hand.length ? hand[i]! : cmdSlots[i - hand.length]!);
@@ -2458,7 +2458,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         }
         const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
         const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
-          rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i) })),
+          rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i), cmd: i >= hand.length })),
           ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - hand[r.i]!.cost!.total })),
           mostMana(),
           (r, sp) => {
