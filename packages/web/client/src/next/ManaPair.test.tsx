@@ -47,7 +47,7 @@ describe("F5: the mana figures show both arms", () => {
   test("whole percents only, and a cell beyond the interval is marked", () => {
     const { container } = render(<ManaPair pair={pair} read={READ} />);
     const pcts = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
-    expect(pcts.every((t) => /^(\d{1,3}%|<1%)$/.test(t))).toBe(true);
+    expect(pcts.every((t) => /^(\d{1,3}%|<1%|>99%)$/.test(t))).toBe(true);
     expect(container.querySelectorAll("[data-mana-figure='at-least'] td").length).toBeGreaterThan(0);
     expect(container.textContent).toMatch(/\*/);
   });
@@ -67,9 +67,11 @@ describe("F5: the mana figures show both arms", () => {
   });
 
   test("a game count that rounds to zero reads <1%, and 0% means none", () => {
-    expect(shareText({ count: 1, pct: 0, p: 0.0025 })).toBe("<1%");
-    expect(shareText({ count: 0, pct: 0, p: 0 })).toBe("0%");
-    expect(shareText({ count: 12, pct: 3, p: 0.03 })).toBe("3%");
+    expect(shareText({ count: 1, pct: 0, p: 0.0025 }, 400)).toBe("<1%");
+    expect(shareText({ count: 0, pct: 0, p: 0 }, 400)).toBe("0%");
+    expect(shareText({ count: 12, pct: 3, p: 0.03 }, 400)).toBe("3%");
+    expect(shareText({ count: 399, pct: 100, p: 0.9975 }, 400)).toBe(">99%");
+    expect(shareText({ count: 400, pct: 100, p: 1 }, 400)).toBe("100%");
     const { container } = render(<ManaPair pair={pair} read={READ} />);
     const cells = [...container.querySelectorAll("[data-mana-figure='at-least'] td")].map((c) => c.textContent!.replace("*", "").replace(/ \(.*\)$/, ""));
     // every shown cell that says 0% is a cell where no game reached it
@@ -77,6 +79,11 @@ describe("F5: the mana figures show both arms", () => {
     expect(flat.filter((c) => c.pct === 0 && c.count > 0).length).toBeGreaterThan(0);
     expect(cells.filter((t) => t === "0%").length).toBe(flat.filter((c) => c.count === 0).length);
     expect(cells.filter((t) => t === "<1%").length).toBe(flat.filter((c) => c.pct === 0 && c.count > 0).length);
+    const n = pair.greedy.trials;
+    expect(flat.filter((c) => c.pct === 100 && c.count < n).length).toBeGreaterThan(0);
+    expect(cells.filter((t) => t === ">99%").length).toBe(flat.filter((c) => c.pct === 100 && c.count < n).length);
+    expect(cells.filter((t) => t === "100%").length).toBe(flat.filter((c) => c.count === n).length);
+    expect(container.textContent).toMatch(/">99%" is all but a few games/);
   });
 
   test("the last column is a game some arm made, and 10+ is stated as 10 or more", () => {
@@ -86,17 +93,42 @@ describe("F5: the mana figures show both arms", () => {
     const heads = [...container.querySelectorAll("[data-mana-figure='at-least'] thead th")].map((h) => h.textContent);
     expect(heads.at(-1)).toBe(`${lastM}+`);
     expect(container.textContent).toMatch(/10\+ means 10 or more/);
+    expect(container.textContent).toMatch(/ends at the most mana any game made, or at 10\+/);
   });
 
-  test("phone: the wide table has a visible sideways-scroll hint below sm and a focusable scroll region", () => {
-    const { container } = render(<ManaPair pair={pair} read={READ} />);
-    const hint = container.querySelector("[data-scroll-hint]")!;
-    expect(hint.textContent).toBe(SCROLL_HINT);
-    expect(hint.className).toMatch(/\bsm:hidden\b/);
-    expect(hint.className.split(" ")).not.toContain("hidden");
-    const region = container.querySelector("[data-mana-figure='at-least'] [role=region]")!;
-    expect(region.getAttribute("tabindex")).toBe("0");
-    expect(region.className).toMatch(/overflow-x-auto/);
+  test("the 10+ clause is printed only when the last column is the cap", () => {
+    expect(pair.maxMana).toBe(10);
+    const small = manaPairOf({ seed: 1, greedy: { manaAt: [[1, 2, 3, 4]] }, holdUp2: { manaAt: [[1, 1, 2, 3]] } });
+    expect(small.maxMana).toBe(4);
+    const { container } = render(<ManaPair pair={small} read={READ} />);
+    expect(container.textContent).not.toMatch(/means 10 or more/);
+    expect(container.textContent).toMatch(/or at 10\+/);
+    expect([...container.querySelectorAll("[data-mana-figure='at-least'] thead th")].at(-1)!.textContent).toBe("4+");
+  });
+
+  describe("phone: the sideways-scroll hint follows the measured overflow", () => {
+    const stub = (scrollWidth: number, clientWidth: number): void => {
+      Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => scrollWidth });
+      Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => clientWidth });
+    };
+    afterEach(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollWidth; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; });
+    test("overflow: the hint shows, and the scroll region is focusable", () => {
+      stub(900, 390);
+      const { container } = render(<ManaPair pair={pair} read={READ} />);
+      expect(container.querySelector("[data-scroll-hint]")!.textContent).toBe(SCROLL_HINT);
+      const region = container.querySelector("[data-mana-figure='at-least'] [role=region]")!;
+      expect(region.getAttribute("tabindex")).toBe("0");
+      expect(region.className).toMatch(/overflow-x-auto/);
+    });
+    test("no overflow: no hint", () => {
+      stub(390, 390);
+      const { container } = render(<ManaPair pair={pair} read={READ} />);
+      expect(container.querySelector("[data-scroll-hint]")).toBeNull();
+    });
+    test("the hint is absent until measured (default)", () => {
+      const { container } = render(<ManaPair pair={pair} read={READ} />);
+      expect(container.querySelector("[data-scroll-hint]")).toBeNull();
+    });
   });
 
   test("Unread share: the figures carry the deck's read share and card names; a render without it is caught", () => {

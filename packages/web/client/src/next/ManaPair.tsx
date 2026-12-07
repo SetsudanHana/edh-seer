@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { armsDiffer, halfWidth, MAX_MANA_SHOWN, type ArmName, type ManaCell, type ManaPair as ManaPairModel } from "./mana-pair.js";
 import type { DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
@@ -17,9 +17,9 @@ const TD = "px-2 py-1 font-mono tabular-nums";
 const ROW = "border-b border-(--separator)";
 /** Marks a cell whose arms differ beyond the interval. Text, not colour alone. */
 const MARK = "*";
-/** A whole percent, except that a share of at least one game that rounds to 0 reads "<1%": a "0%" here means no game did it. */
-export const shareText = (c: ManaCell): string => (c.pct === 0 && c.count > 0 ? "<1%" : `${c.pct}%`);
-/** The sideways-scroll hint, shown only below the `sm` width (640 px), where the table is wider than the screen. */
+/** A whole percent, except at the ends: a share of at least one game that rounds to 0 reads "<1%" and one short of every game that rounds to 100 reads ">99%", so "0%" means no game and "100%" means every game. */
+export const shareText = (c: ManaCell, trials: number): string => (c.pct === 0 && c.count > 0 ? "<1%" : c.pct === 100 && c.count < trials ? ">99%" : `${c.pct}%`);
+/** The sideways-scroll hint, shown only while the table really overflows its region (`scrollWidth > clientWidth`, measured), not by breakpoint. */
 export const SCROLL_HINT = "This table is wider than the screen: scroll sideways for the larger amounts of mana.";
 
 function Cell({ differs, children }: { differs: boolean; children: ReactNode }): React.JSX.Element {
@@ -30,6 +30,18 @@ function Cell({ differs, children }: { differs: boolean; children: ReactNode }):
 export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel; read: DeckRead; fixture?: boolean }): React.JSX.Element {
   if (!read) throw new Error("a mana figure needs the deck's read share");
   const n = pair.greedy.trials;
+  const scroller = useRef<HTMLDivElement>(null);
+  const [overflows, setOverflows] = useState(false);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const measure = (): void => setOverflows(el.scrollWidth > el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [pair]);
   const ms = Array.from({ length: pair.maxMana }, (_, k) => k + 1);
   const widest = Math.max(...pair.greedy.turns.flatMap((t) => ms.map((m) => halfWidth(pair, t.turn, m))));
   return (
@@ -40,8 +52,8 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
       <p className="text-sm text-(--muted)">{n.toLocaleString("en-US")} games for each way of spending the mana, from one shuffle seed. {fixture && "These are sample figures, not this deck's."}</p>
       <figure data-mana-figure="at-least" className="flex flex-col gap-1">
         <figcaption className="text-sm">Chance of at least this much mana, by turn</figcaption>
-        <p className="text-sm text-(--muted) sm:hidden" data-scroll-hint>{SCROLL_HINT}</p>
-        <div className="overflow-x-auto" role="region" aria-label="Chance of at least this much mana, by turn" tabIndex={0}>
+        {overflows && <p className="text-sm text-(--muted)" data-scroll-hint>{SCROLL_HINT}</p>}
+        <div ref={scroller} className="overflow-x-auto" role="region" aria-label="Chance of at least this much mana, by turn" tabIndex={0}>
           <table className="text-sm border-collapse">
             <thead>
               <tr className={ROW}>
@@ -55,7 +67,7 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
                 <tr key={`${gt.turn}-${arm}`} data-arm={arm} data-turn={gt.turn} className={arm === "holdUp2" ? ROW : undefined}>
                   <th scope="row" className={`${TH} font-mono`}>{arm === "greedy" ? gt.turn : <span className="sr-only">{gt.turn}</span>}</th>
                   <th scope="row" className={TH}>{ARM_LABEL[arm]}</th>
-                  {ms.map((m) => <Cell key={m} differs={armsDiffer(pair, gt.turn, m)}>{shareText(pair[arm].turns[gt.turn - 1]!.atLeast[m - 1]!)}</Cell>)}
+                  {ms.map((m) => <Cell key={m} differs={armsDiffer(pair, gt.turn, m)}>{shareText(pair[arm].turns[gt.turn - 1]!.atLeast[m - 1]!, n)}</Cell>)}
                 </tr>
               )))}
             </tbody>
@@ -93,7 +105,8 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
       <p className="text-sm">{MANA_PAIR_RULE}</p>
       <p className="text-sm text-(--muted)">
         {MARK} The two ways differ by more than the 95% interval at this cell. The interval is 1.96 standard errors of a share at {n.toLocaleString("en-US")} games, at most {(100 * widest).toFixed(1)} points either side.
-        Shares are whole percents; {'"<1%"'} is some games but under one in a hundred, and {'"0%"'} is none. Each column counts the games with that much mana or more, so {MAX_MANA_SHOWN}+ means {MAX_MANA_SHOWN} or more; the table ends at the most mana any game made.
+        Shares are whole percents; {'"<1%"'} is some games but under one in a hundred, {'"0%"'} is none, {'">99%"'} is all but a few games, and {'"100%"'} is every game.
+        Each column counts the games with that much mana or more{pair.maxMana === MAX_MANA_SHOWN ? `, so ${MAX_MANA_SHOWN}+ means ${MAX_MANA_SHOWN} or more` : ""}; the table ends at the most mana any game made, or at {MAX_MANA_SHOWN}+.
       </p>
     </NextSection>
   );
