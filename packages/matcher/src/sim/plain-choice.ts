@@ -9,7 +9,8 @@
  *    3. the lexicographically smallest set of hand indices (every card of the set, rituals and spells, as one ascending list, compared element by element; a list that is a prefix of another is the smaller). Hand index is the
  *       canonical deck order: the hand is built from the shuffle.
  *  The comparison is total, so the answer does not depend on the order the search explores (a test permutes the input).
- *  THE COMMANDER is not a candidate here: it is not cast in this step at all (D1 rule P13, unit 4.5e). It joins this same value-max choice there (owner ruling 2026-12-05, "maximize value and tempo"); that is not built here.
+ *  THE COMMANDER IN THE COMMAND ZONE is a candidate like any spell (D1 rule P13, unit 4.5e; owner ruling 2026-12-05, "maximize value and tempo"), at its cost's mana value. The caller gives it the index `hand.length + k` (k its place among the commanders still to cast), so in the tie-break (3) it follows every
+ *  hand card and collides with none: at equal mana value a hand card is cast and the commander waits. A commander that makes mana is a hand card, not this.
  *  A spell that costs nothing (mana value 0) is not in the search: the caller casts it first, whatever else happens.
  *
  *  THE SEARCH. Exact, no cap, no truncation, no sampling. PHASE 1 finds the highest total and the fewest rituals that reach it: the subsets of the rituals smallest first and, for each, every subset of the spells, largest mana value first;

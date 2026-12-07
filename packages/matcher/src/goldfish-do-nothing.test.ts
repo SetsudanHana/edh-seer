@@ -148,16 +148,16 @@ describe("what a turn is, read from the game's own hand", () => {
     expect(seen[1]).toBeGreaterThan(0); expect(seen[2]).toBeGreaterThan(0); expect(seen[0]).toBeGreaterThan(0);
   });
 
-  test("the commander alone payable: residual (c), and counted as the commander's own", () => {
+  test("the commander alone payable is CAST by the plain step (unit 4.5e): the first turn with 4 mana is a play, every other turn has nothing payable, and the residual is empty", () => {
+    // Until unit 4.5e this was residual (c), "the commander's own": a payable commander that nothing cast. The plain step now casts it, and a cast commander is on the battlefield, no longer a thing the turn could pay for.
     const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
     const deck = [...forests(37), ...many(62, blank16)];
-    const { wrong, seen } = codesOf(deck, 0, (v) => (v.made >= 4 ? 3 : 1), { commanders: [cmd] });
-    expect(wrong).toEqual([]);
-    expect(seen[3]).toBeGreaterThan(0);
-    const r = sim(deck, { trials: 500, turns: 10, seed: 3, mulligan: false, commanders: [cmd] });
-    expect(r.doNothing!.residualCommander).toEqual(r.doNothing!.residual);
-    expect(r.doNothing!.residual[9]!).toBeGreaterThan(0);
-    expect(r.doNothing!.residual[2]).toBe(0);
+    const firstFour = new Map<number, number>();
+    const r = sim(deck, { trials: 500, turns: 10, seed: 3, mulligan: false, commanders: [cmd], doNothing: "perGame", observe: (v) => { if (v.made >= 4 && !firstFour.has(v.trial)) firstFour.set(v.trial, v.turn); } });
+    for (let k = 0; k < 500; k++) for (let T = 1; T <= 10; T++) expect(r.doNothingGames![T - 1]![k], `game ${k} T${T}`).toBe(firstFour.get(k) === T ? 0 : 1);
+    expect(firstFour.size).toBeGreaterThan(300);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    expect(r.doNothing!.residualCommander.every((n) => n === 0)).toBe(true);
   });
 
   test("protection is held whatever its type, and counted with the answers", () => {
@@ -204,8 +204,8 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never,
   });
   const views = (deck: DeckCard[], commanders?: DeckCard[]) => {
-    const seen: { trial: number; turn: number; made: number; hand: string[] }[] = [];
-    const r = sim(deck, { trials: 600, turns: 4, seed: 7, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name) }) });
+    const seen: { trial: number; turn: number; made: number; hand: string[]; cast: string[] }[] = [];
+    const r = sim(deck, { trials: 600, turns: 4, seed: 7, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name), cast: v.commandersCast }) });
     return { r, seen };
   };
   test("Dark Ritual and a {3} draw spell with one land: nothing is cast, the draw step does not use ritual mana, so the turn is (c) and names the pair", () => {
@@ -220,18 +220,21 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     expect(n).toBeGreaterThan(30);
     expect(identity(r, 600, 4)).toEqual([]);
   });
-  test("Dark Ritual and a {4} commander with two lands: (c), and the commander's own", () => {
+  test("Dark Ritual and a {4} commander with two lands: the ritual pays for it, the commander is cast (a play, code 0; unit 4.5e), and nothing is left in the residual", () => {
     const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
     const { r, seen } = views([...forests(37), ...many(31, ritual), ...many(31, blank16)], [cmd]);
     let withR = 0, without = 0;
     for (const v of seen) {
       if (v.turn !== 2 || v.made !== 2) continue;
+      // two rituals in hand pay the commander on turn 1 already (one Forest, two rituals: 1 + 2 + 2 mana), after which turn 2 has nothing payable
+      if (seen.some((u) => u.trial === v.trial && u.turn === 1 && u.cast.length > 0)) continue;
       const code = r.doNothingGames![1]![v.trial]!;
-      if (v.hand.some((x) => x.startsWith("Dark Ritual"))) { withR++; expect(code).toBe(3); } else { without++; expect(code).toBe(1); }
+      if (v.hand.some((x) => x.startsWith("Dark Ritual"))) { withR++; expect(code).toBe(0); } else { without++; expect(code).toBe(1); }
     }
     expect(withR).toBeGreaterThan(20);
     expect(without).toBeGreaterThan(5);
-    expect(r.doNothing!.residualCommander[1]).toBe(r.doNothing!.residual[1]);
+    expect(r.doNothing!.residualCommander[1]).toBe(0);
+    expect(r.doNothing!.residual[1]).toBe(0);
     expect(r.doNothingOther!.filter((o) => o.turn === 2)).toEqual([]);
     expect(identity(r, 600, 4)).toEqual([]);
   });
@@ -251,6 +254,40 @@ describe("a creature that turns a gated source on is payable under the hold-up (
     let n = 0;
     for (const v of seen) if (v.made >= 2 && v.made <= 3 && v.hand.some((x) => x.startsWith("Frostkite")) && r.doNothingGames![v.turn - 1]![v.trial] === 0) n++;
     expect(n, "a game where hold-up 2 was met by the gate the creature opens").toBeGreaterThan(0);
+  });
+});
+
+describe("a COMMANDER whose permanent turns a gated source on is payable under the hold-up, like a plain spell (unit 4.5e review)", () => {
+  const island = (i: number): DeckCard => ({ ...card(`Island ${i}`, "Basic Land — Island", 0, undefined, {}, ""), card: { ...card(`Island ${i}`, "Basic Land — Island", 0).card, producedMana: ["U"] } as never });
+  const gateRock = (i: number): DeckCard => withLines(card(`Gate Rock ${i}`, "Artifact", 0, "{0}"), [tapFor(["C"], { gate: parseGate("you control a creature") })]);
+  const cmd = card("Kite Cmd", "Legendary Creature — Bird", 2, "{U}{U}");
+  const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{U}"), [ritualLine(["U"], 3)]);
+  /** The gated source as a LAND, so it is no card of C(T): the accelerant step casts a gated rock before the hand is observed, and that would make the count of cards at the open unreadable. */
+  const gateLand = (i: number): DeckCard => withLines(card(`Gate Land ${i}`, "Land", 0), [tapFor(["C"], { gate: parseGate("you control a creature") })]);
+  const deckOf = (rituals: number, gate: (i: number) => DeckCard = gateRock): DeckCard[] => [...many(24, island), ...many(2, gate), ...many(rituals, ritual), ...many(73 - rituals, blank16)];
+  test("hold-up 2: the plain step casts it with the hold-up met by the gate it opens, and the turn is a play, never residual (c): reverting the commander's perm in `payableAtOpen` fails this", () => {
+    const seen: { trial: number; turn: number; made: number }[] = [];
+    const r = sim(deckOf(0), { trials: 1500, turns: 6, seed: 12, mulligan: false, holdUp: 2, doNothing: "perGame", commanders: [cmd], observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made }) });
+    expect(identity(r, 1500, 6)).toEqual([]);
+    expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
+    expect(r.doNothing!.residualCommander.every((n) => n === 0)).toBe(true);
+    // the case itself: only the Islands' two or three mana, and the commander cast anyway
+    let n = 0;
+    for (const v of seen) if (v.made >= 2 && v.made <= 3 && r.doNothingGames![v.turn - 1]![v.trial] === 0) n++;
+    expect(n, "a game where hold-up 2 was met by the gate the commander opens").toBeGreaterThan(0);
+  });
+  test("with a ritual that reaches it, the commander is one card of C(T), not two (the ritual branch asks the same perm as the first)", () => {
+    const seen: { trial: number; turn: number; made: number; rocks: number; ritual: boolean; cast: string[] }[] = [];
+    const r = sim(deckOf(12, gateLand), { trials: 1500, turns: 6, seed: 12, mulligan: false, holdUp: 2, doNothing: "perGame", landsInHand: "perGame", commanders: [cmd],
+      observe: (v) => { seen.push({ trial: v.trial, turn: v.turn, made: v.made, rocks: v.hand.filter((c) => c.name.startsWith("Gate Rock")).length, ritual: v.hand.some((c) => c.name.startsWith("Dark Ritual")), cast: v.commandersCast }); } });
+    let withRitual = 0;
+    for (const v of seen) {
+      if (seen.some((u) => u.trial === v.trial && u.turn < v.turn && u.cast.length > 0)) continue;
+      const c = r.landsInHandGames!.castable[v.turn - 1]![v.trial]!;
+      expect(c, `game ${v.trial} T${v.turn}`).toBeLessThanOrEqual(1);
+      if (v.ritual && c === 1) withRitual++;
+    }
+    expect(withRitual).toBeGreaterThan(0);
   });
 });
 

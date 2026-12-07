@@ -1104,6 +1104,8 @@ export interface TurnView {
   hand: readonly { name: string; manaValue: number; isLand: boolean; cost: Cost | null; accelerant?: unknown; draw?: unknown; fixer?: unknown }[];
   /** The command zone: priced cards that are not in the library. */
   commanders: readonly { name: string; manaValue: number; cost: Cost | null; accelerant?: unknown }[];
+  /** THE COMMANDERS CAST FROM THE COMMAND ZONE THIS TURN (unit 4.5e), by name. The array is handed over EMPTY when the view is observed (before the plain step) and the plain step fills it later in the same turn, so an observer reads it after the trial; it exists only under `observe`, no product-path cost. */
+  commandersCast: string[];
   /** What the board taps for this turn, and what is still unspent after the turn's accelerants and draw. */
   sources: readonly { mana: number; colors: number }[];
   made: number;
@@ -1202,7 +1204,7 @@ export interface SimulateResult {
   /** PRESENT ONLY WITH `cardsAvailable: "perGame"`. Per trial: 1 when the game took the second mulligan and bottomed a card (its hand went to six), else 0 -- the `b` of falsifier F1, 7 + T - b. */
   cardsAvailableBottomed?: number[];
   /** PRESENT ONLY WITH `doNothing` (spec D1 3.4). Per priced turn (`[turn - 1]`), the GAMES in which the profile did nothing that turn -- cast no spell (accelerant, ritual, fixer, draw or tutor, plain, investment) and activated nothing the sim reads; tapping for mana is not an activation and the land drop is not a play -- in exactly one of three disjoint series.
-   *  `nothingPayable` (a): after the land drop and before anything was cast, no card in hand (lands excluded), no commander and no activation was payable. `onlyHeldPayable` (b): something was payable and every payable thing was a held answer or protection. `residual` (c): the rest -- the commander payable and not cast (until unit 4.5e), or a policy gap, which `doNothingOther` names.
+   *  `nothingPayable` (a): after the land drop and before anything was cast, no card in hand (lands excluded), no commander and no activation was payable. `onlyHeldPayable` (b): something was payable and every payable thing was a held answer or protection. `residual` (c): the rest -- a policy gap (the commander payable and not cast was this series until unit 4.5e; the plain step now casts a payable commander, so `residualCommander` is 0 -- measured 0 of 16,620,000 game-turns), which `doNothingOther` names.
    *  `residualCommander` is the part of `residual` where the commander is the ONLY payable thing that is not held. PAYABLE is the whole cost, colours included, from the turn's untapped sources through the ledger, each thing read alone; a NON-held thing only from the mana the profile may spend (hold-up-2, owner 2026-11-29); a held thing per `HELD_PAYS_FROM_RESERVE`. JSON-safe. */
   doNothing?: { nothingPayable: number[]; onlyHeldPayable: number[]; residual: number[]; residualCommander: number[] };
   /** PRESENT ONLY WITH `doNothing: "perGame"`. `[turn - 1][trial]`: 0 = played (not a do-nothing turn), 1 = series (a), 2 = (b), 3 = (c). */
@@ -1232,9 +1234,9 @@ export interface SimulateResult {
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
 export const HELD_PAYS_FROM_RESERVE = true;
-/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor, engine and investment steps, and the commander, are paid from board mana alone.
- *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation or investment the sim reads, or the commander, which the sim
- *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" ("A + B -> card" for a chain; the commander is counted in `residualCommander`).
+/** A RITUAL IS NOT A PAYABLE THING BY ITSELF for the do-nothing series (owner 2026-12-05: a ritual is used only when its mana is used). Ritual mana is spent ONLY in the plain step (`castPlainSpells`); the accelerant, fixer, draw, tutor, engine and investment steps are paid from board mana alone (the commander in the command zone is a candidate of the plain step since unit 4.5e, so a ritual may pay for it there).
+ *  So a ritual in hand makes a turn payable in exactly two ways: (1) it lets a PLAIN spell be cast -- then the turn is a play and the plain step has counted it; (2) its mana, added to the board's, would pay a non-held card that is NOT a plain spell (accelerant, fixer, draw, tutor), an activation or investment the sim reads, which the sim
+ *  does not do: a policy gap (a separate issue), so the turn goes to the residual and `doNothingOther` names "Ritual -> card" ("A + B -> card" for a chain). A commander a ritual pays for is cast by the plain step (unit 4.5e): a play, not a gap.
  *  THE SEARCH MATCHES THE PLAIN STEP'S: every set of the net-gain rituals in hand (smallest first) and, through `orderedPayable`, every order of a set -- each ritual paid from the board and the mana the ones before it made, the target last against the board and all it made, the hold-up left as for any non-held card --
  *  which is how `burstFits` asks it of the commander and how the plain step prices several rituals. Rituals in hand are few, and the plain step's own subset enumeration has no other bound.
  *  A ritual that was CAST is a play and was payable alone, so `doNothingPayable` counts it payable on that turn. Set the flag to `false` to count every ritual in hand as payable alone (it then lands in the residual). */
@@ -1634,6 +1636,8 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
     const startedAt = new Set<string>();
     // The plain spells this game has cast so far (`castPlainSpells`).
     let plainCount = 0;
+    // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
+    const cmdCast = new Set<DeckSlot>();
     // THE GAME'S OWN BOARD, for the per-game combat. A creature cast here is MARKED, never taken out
     // of the hand: the land policy reads the hand's pips, so taking it out would move the mana.
     const fielded = new Set<DeckSlot>();
@@ -1711,7 +1715,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
       // costed as `payableAtOpen` costs them.
       // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
       // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !hand.includes(e)));
+      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !hand.includes(e)) && !cmdCast.has(e));
       const liveActivations = (): { label: string; cost: Cost }[] => {
         const out: { label: string; cost: Cost }[] = [];
         for (const e of engines) {
@@ -2034,7 +2038,8 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         let commander = false;
         const cmds = liveCommanders();
         let nCmd = 0;
-        for (const e of cmds) if (alone(e.cost, holdUp)) { commander = true; nCmd++; }
+        // A commander the plain step casts (not a hand card) is asked for its hold-up on the board AFTER it enters, as a plain spell is (unit 4.5e): a permanent a board gate counts can turn a gated source on and pay the reserve.
+        for (const e of cmds) if (alone(e.cost, holdUp, !e.accelerant ? e.perm : undefined)) { commander = true; nCmd++; }
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         if (RITUAL_NOT_PAYABLE_ALONE) {
@@ -2107,7 +2112,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
               const r = reaches(c);
               if (r) { other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`); nActs++; }
             }
-            for (const e of cmds) if (!alone(e.cost, holdUp) && reaches(e.cost)) { commander = true; nCmd++; }
+            for (const e of cmds) { const enters = !e.accelerant ? e.perm : undefined; if (!alone(e.cost, holdUp, enters) && reaches(e.cost, enters)) { commander = true; nCmd++; } }
           }
         }
         return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
@@ -2348,10 +2353,11 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         castAccelerants();
       }
 
+      const cmdNow: string[] | undefined = opts.observe ? [] : undefined;
       const untapped = untappedSources();
       const made = untapped.reduce((n, x) => n + x.mana, 0);
       if (opts.observe && turn <= turns) {
-        opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, sources: untapped, made, pool, landsOnBoard: lands.length,
+        opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, commandersCast: cmdNow!, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
           landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => /^l\d+$/.test(meta[i]!.key) ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
       }
@@ -2366,14 +2372,19 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
       const burstRituals = castPlain ? hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null && c.held === undefined) : [];
       if (castPlain) {
         // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
-        // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the smallest hand-index list) and the search. The commander joins this same choice at unit 4.5e.
+        // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
         const cast = new Set<number>();
         const castRituals = new Set<number>();
         const plain: number[] = [];
+        // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, so they follow every hand card in the tie-break and collide with none.
+        // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
+        const cmdSlots = liveCommanders().filter((e) => !hand.includes(e) && e.cost !== null);
+        const slotAt = (i: number): DeckSlot => (i < hand.length ? hand[i]! : cmdSlots[i - hand.length]!);
         for (let i = 0; i < hand.length; i++) {
           const c = hand[i]!;
           if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.ritual === undefined && c.ritualPerOppCard === undefined && c.held === undefined && c.cost !== null) plain.push(i);
         }
+        for (let k = 0; k < cmdSlots.length; k++) plain.push(hand.length + k);
         const ritualsIn: { i: number; adds: number[] }[] = [];
         hand.forEach((c, i) => {
           if (c.cost === null || c.held !== undefined || (c.ritual === undefined && c.ritualPerOppCard === undefined)) return;
@@ -2382,7 +2393,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         });
         const addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
         // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
-        const helpsOf = (i: number): boolean => hand[i]!.perm != null && boardGates.some((g) => permCounts(g, hand[i]!.perm!));
+        const helpsOf = (i: number): boolean => slotAt(i).perm != null && boardGates.some((g) => permCounts(g, slotAt(i).perm!));
         /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
         // The real board's one-entry memo is keyed by the lengths of the board's arrays, which two different hypothetical casts share, so it is reset around each hypothetical board, and the hypothetical boards are kept apart by what was cast.
         const hypo = new Map<string, PaySource[]>();
@@ -2393,7 +2404,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
           const known = hypo.get(key);
           if (known) return known;
           const n = perms.length;
-          for (const i of idx) perms.push(hand[i]!.perm!);
+          for (const i of idx) perms.push(slotAt(i).perm!);
           boardSig = "";
           const board = ledgerBoard().slice();
           perms.length = n;
@@ -2411,7 +2422,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
           const temp: PaySource[] = [];
           const added: number[] = [];
           for (const x of order) {
-            const c = hand[x.i]!;
+            const c = slotAt(x.i);
             const board = [...boardAfter(added), ...temp];
             steps.push({ board, pips: payPips(c.cost!.total, c.cost!.pips) });
             if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
@@ -2427,7 +2438,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
           const temp: PaySource[] = [];
           for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
           const board = [...boardAfter(spellsIn), ...temp];
-          const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: payPips(hand[x.i]!.cost!.total, hand[x.i]!.cost!.pips) }))];
+          const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: payPips(slotAt(x.i).cost!.total, slotAt(x.i).cost!.pips) }))];
           return turnPayable(steps, { board: boardAfter(spellsIn).filter((x) => !temps.includes(x)), mana: holdUp });
         };
         // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
@@ -2436,17 +2447,18 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         const choiceMemo = new Map<string, boolean>();
         const kindOf = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean; helps: boolean }[] => [...r.map((i) => ({ i, ritual: true, helps: false })), ...sp.map((i) => ({ i, ritual: false, helps: helpsOf(i) }))];
         // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
-        const freeFirst = plain.filter((i) => hand[i]!.cost!.total <= 0);
+        const freeFirst = plain.filter((i) => slotAt(i).cost!.total <= 0);
         for (const i of freeFirst) {
-          const c = hand[i]!;
+          const c = slotAt(i);
           cast.add(i);
+          if (i >= hand.length) { cmdCast.add(c); cmdNow?.push(c.name); }
           if (fights && c.attack && !fielded.has(c)) { fielded.add(c); boardOne += c.attack.power; if (!c.attack.infect) boardTable += c.attack.power; }
           if (c.perm && !proxied.has(c)) perms.push(c.perm);
           proxied.add(c);
         }
-        const rest = plain.filter((i) => hand[i]!.cost!.total > 0);
+        const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
         const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
-          rest.map((i) => ({ i, mv: hand[i]!.cost!.total, helps: helpsOf(i) })),
+          rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i) })),
           ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - hand[r.i]!.cost!.total })),
           mostMana(),
           (r, sp) => {
@@ -2463,7 +2475,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
         if (pick.spells.length > 0) {
           const order = witness.get(`${pick.rituals.join(",")}|${pick.spells.join(",")}`)!;
           for (const x of order) {
-            const c = hand[x.i]!;
+            const c = slotAt(x.i);
             if (x.ritual) {
               const rc = c.cost!;
               paidCost(rc.total, rc);
@@ -2473,6 +2485,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
               continue;
             }
             cast.add(x.i);
+            if (x.i >= hand.length) { cmdCast.add(c); cmdNow?.push(c.name); }
             paid(c);
             if (fights && c.attack && !fielded.has(c)) {
               fielded.add(c);
@@ -2485,7 +2498,9 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
           }
         }
         plays += cast.size + castRituals.size;
-        if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += cast.size; }
+        // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
+        const fromHand = [...cast].filter((i) => i < hand.length).length;
+        if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       }
       // THE PROXIES (see `boardGates`): what the mana left after this turn's plays could have cast, counted from the next turn. NOT UNDER `castPlainSpells` (review of 05a153e7): there the plain step IS the cast, so a permanent
@@ -2503,7 +2518,7 @@ export function simulate(deckIn: readonly DeckCard[], opts: SimulateOptions = {}
       if (fights) {
         let left = pool;
         // UNDER `castPlainSpells` COMBAT FIELDS NOTHING (round 7 review): a creature attacks only if a ledger-paid cast fielded it (the accelerant, draw and plain steps above), so a creature the plain step refused (unpayable in colour,
-        // held protection, P6) never attacks off a colour-blind `pool`. A commander that makes no mana is not fielded under the options until unit 4.5e (D1 rule P13) casts it; a mana-making commander is in the hand and the accelerant step casts and fields it, paid through the ledger. The frozen path keeps its pool-fielding loop exactly.
+        // held protection, P6) never attacks off a colour-blind `pool`. A commander that makes no mana is fielded by the plain step that casts it (unit 4.5e, D1 rule P13); a mana-making commander is in the hand and the accelerant step casts and fields it, paid through the ledger. The frozen path keeps its pool-fielding loop exactly.
         // DE-DUPED: a mana-making commander is in the hand AND in `extras` (review).
         if (!castPlain) for (const c of [...new Set([...hand, ...extras])].filter((c) => c.attack && !fielded.has(c)).sort((a, b) => a.manaValue - b.manaValue)) {
           if (c.manaValue > left) break;
