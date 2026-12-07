@@ -8,7 +8,7 @@
  *    (4) the grammar reading: complete, or the words where it stops;
  *    (5) the order check: stored action order against printed order.
  *  A clause is EXECUTABLE when its kind is ok, every link is carried, and every action is in E5b's coverage list. Otherwise it is unhandled, with its reasons
- *  and a class (benefit / drawback / unknown). Each reason carries the STEP that would supply it (CF1, CF2, ... or "list" for an action outside the coverage
+ *  and a class (benefit / drawback / unknown). Each reason carries the STEP that would supply it (CF1, CF2, ... or "action"/"unit" for an action outside the coverage
  *  list, "kind" for a unit nobody has built), so one pass answers "executable now", "with CF1" and "with CF1 + CF2" (spec section 2.9: what each step supplies).
  *
  *  REPORT-ONLY: nothing here is read by the engine, the matcher or derive. */
@@ -51,6 +51,8 @@ export interface CensusCardInput {
   clauseSource?: "grammar" | "model";
   /** `cardTagsDerived.landFetch`: a fetch that derive records as entering tapped carries the put's state (spec 2.9, Evolving Wilds). */
   landFetch?: { tapped?: boolean };
+  /** The card is a land: its enters-tapped replacement, whatever its condition, is E4a's (land-conditions). */
+  isLand?: boolean;
   /** `grammarClauseRecords(card)`. */
   grammar?: GrammarLike;
 }
@@ -82,13 +84,20 @@ export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, 
 /** What the census assumes. DEFAULT is the final definition. The sensitivity block in the report runs the others. */
 export interface CensusOptions {
   assumeShuffle: boolean; assumeCostMod: boolean;
+  /** A triggered clause needs a derived trigger whose verbs are all in E5b's trigger list (spec 2.4, section 4 E5b). */
+  triggerGate: boolean;
   /** Credit work to the step spec 2.9 assigns it (a cost the clause also states as an action, a put's tapped state, who performs an action, self on the effect subject, CF3 cost and timing fields) instead of reading it as "now". Off = the literal E0 definition: kind, links, actions in the list. Off also keeps a clause's cost verbs and a put's `tap` in the action list. */
   credit: boolean;
   /** One resolution split over two or more ability records (spec 2.9: "Abilities split one resolution into unlinked edge records", CF1's bundles) clears at CF1. */
   bundling: boolean;
 }
-export const DEFAULT_OPTIONS: CensusOptions = { assumeShuffle: true, assumeCostMod: true, credit: true, bundling: true };
-export const LITERAL_OPTIONS: CensusOptions = { assumeShuffle: false, assumeCostMod: false, credit: false, bundling: false };
+export const DEFAULT_OPTIONS: CensusOptions = { assumeShuffle: true, assumeCostMod: true, triggerGate: true, credit: true, bundling: true };
+export const LITERAL_OPTIONS: CensusOptions = { assumeShuffle: false, assumeCostMod: false, triggerGate: false, credit: false, bundling: false };
+/** E5b's trigger verbs (section 4 row E5b). */
+export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
+/** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
+export const isStepOp = (v: string): boolean => STEP_OP.test(v);
+const STEP_OP = /^(?:destroy|exile|deal-damage|remove-counter|tap|pay)$|^(?:put|return):/;
 export function coverageOf(o: CensusOptions): ReadonlySet<string> {
   return new Set([...E5B_COVERAGE_SPEC, ...(o.assumeShuffle ? ["shuffle"] : []), ...(o.assumeCostMod ? ["cost-modify"] : [])]);
 }
@@ -122,7 +131,9 @@ const OPPONENT_OBJECT = /\b(?:each|target|an?|every) (?:other )?opponents?\b|\bd
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // Steps: what supplies a reason (spec 2.9). A reason is cleared at level L when its rank is <= L.
 
-export const STEP_RANK = { CF1: 1, CF2: 2, CF3: 3, CF4: 4, CF5: 5, grammar: 6, kind: 98, list: 99 } as const;
+/** `trigger`: a triggered clause with no derived trigger, or one whose verb is outside E5b's trigger list. `kind`: a unit nobody builds. `action`: an action outside the coverage list that spec 2.9's card form HAS a Step.op for
+ *  (destroy, exile, damage, remove-counter, tap, put/return elsewhere, pay). `unit`: no Step.op (a continuous effect: grant-ability, modify-pt, cant, animate, a tax, prevent; or an unread `other`). */
+export const STEP_RANK = { CF1: 1, CF2: 2, CF3: 3, CF4: 4, CF5: 5, grammar: 6, trigger: 97, kind: 98, action: 99, unit: 100 } as const;
 export type Step = keyof typeof STEP_RANK;
 const STEP_OF_RANK = new Map<number, Step>(Object.entries(STEP_RANK).map(([s, r]) => [r, s as Step]));
 export const LEVELS = { now: 0, cf1: 1, cf12: 2 } as const;
@@ -149,6 +160,12 @@ export interface ClauseCensus {
   emitActions: string[];
   /** An action the class table calls a drawback, or a self-loss / mana-rider ability, is in the clause (the clause's class stays the spec's all-or-nothing). */
   holdsDrawback: boolean;
+  /** Trigger verbs derive carries that are outside E5b's trigger list. */
+  triggerOutside: string[];
+  /** A printed counted amount ("where X is", "equal to the number of") on a clause no ability of which carries a scaling record; a printed duration. CF5 / CF3 sizing, reported, not gating. */
+  countedNoScaling: boolean; duration: boolean;
+  /** A land's enters-tapped clause, left to E4a. */
+  e4aLand: boolean;
   reasons: Reason[];
   /** Per level: executable at that level. */
   executable: Record<Level, boolean>;
@@ -171,6 +188,8 @@ export interface CardCensus {
   reasons: string[];
   unknownTriggers: boolean; unclaimed: boolean; refusedTrigger: boolean;
   grammarComplete: boolean;
+  /** A keyword clause carrying a cost or parameter (cycling, flashback, crew, kicker, ward ...): CF3's keyword table. Reported, not gating. */
+  keywordParams: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -243,13 +262,14 @@ function normalisedVerb(a: { verb?: string; toZone?: string | null; amount?: str
   const raw = a.verb ?? "other";
   if (NO_ACTION.has(raw)) return null;
   const v = VERB_ALIAS[raw] ?? raw;
+  if (v === "other" && /\bno maximum hand size\b/i.test(text)) return "other:no-max-hand-size";
   // put / return count only to the hand or the battlefield (spec: "put and return (to hand or battlefield)").
   if ((v === "put" || v === "return") && a.toZone && a.toZone !== "hand" && a.toZone !== "battlefield") return `${v}:${a.toZone}`;
   // A shuffle "into" a library puts cards there: outside the list. Only a shuffle of the library itself (after a search) is the assumed `shuffle`.
   if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
   // A cost reduction of ours (Jet Medallion) is the assumed `cost-modify`; a tax (Thalia "cost {1} more") is not.
   if (v === "cost-modify") {
-    const reduces = a.amount ? a.amount.trim().startsWith("-") : /\bcosts? (?:\{[^}]+\})+ less\b/i.test(text);
+    const reduces = a.amount ? a.amount.trim().startsWith("-") : /\bcosts? (?:\{[^{}]+\})+ less\b/i.test(text);
     return reduces && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
   }
   return v;
@@ -380,6 +400,10 @@ function orderCheck(storedVerbs: readonly string[], text: string, reading: Readi
   return { comparable: true, source: "words", stored: [...storedVerbs], printed, same: storedVerbs.join() === printed.join() };
 }
 
+const COUNTED = /\bwhere x is\b|\bequal to (?:the number|its|that|the total|their|your|twice|half)\b|\bx is the\b|\bthat many\b|\bthat much\b/i;
+const DURATION = /\buntil end of turn\b|\bthis turn\b|\buntil your next turn\b|\buntil end of combat\b|\bfor as long as\b/i;
+const KEYWORD_PARAM = /\{[^{}]+\}|\b\d+\b|\bX\b|—/;
+
 // ---- CF3 fields no earlier step carries
 
 function laterNeedsOf(text: string): string[] {
@@ -439,8 +463,11 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
   const acts: ActionsOfClause = isModalHeader ? { verbs: [], fromRecord: true, objects: [], emitVerbs: [], costRepeated: false, tapState: false } : actionsOf(seg, stored, reading, abs, opts);
   const coverage = coverageOf(opts);
   const actionsOutside = [...new Set(acts.verbs.filter((v) => !coverage.has(v)))];
+  const e4aLand = opts.credit && rules && card.isLand === true && (seg.abilityType === "static" || seg.abilityType === undefined) && ENTERS_TAPPED.test(text);
+  const trigVerbs = [...new Set(abs.flatMap((a) => a.trigger?.verbs ?? []))];
+  const triggerOutside = seg.abilityType === "triggered" ? trigVerbs.filter((v) => !E5B_TRIGGER_VERBS.has(v)) : [];
 
-  if (rules) {
+  if (rules && !e4aLand) {
     const kindStep = KIND_STEP[seg.kind];
     if (kindStep) reasons.push({ text: `kind: ${seg.kind}`, step: kindStep });
     // Each uncarried link is its own step; the reason text groups the words by step.
@@ -455,10 +482,18 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
       for (const n of laterNeedsOf(text)) reasons.push({ text: `later: ${n}`, step: "CF3" });
     }
     if (opts.bundling && !isModalHeader && new Set(abs.map((a) => `${a.kind}|${a.effect?.kind}|${(a.emits ?? []).map((e) => e.verb).sort().join(",")}`)).size >= 2) reasons.push({ text: `derive: one resolution split over ${abs.length} ability records`, step: "CF1" });
+    if (opts.triggerGate && !isModalHeader && seg.abilityType === "triggered") {
+      if (trigVerbs.length === 0) reasons.push({ text: "trigger: none derived", step: "trigger" });
+      else if (triggerOutside.length > 0) reasons.push({ text: `trigger: ${triggerOutside.join(", ")}`, step: "trigger" });
+    }
     if (!isModalHeader) {
-      if (actionsOutside.length > 0) reasons.push({ text: `action: ${actionsOutside.join(", ")}`, step: "list" });
-      else if (acts.verbs.length === 0 && !acts.fromRecord) reasons.push({ text: "action: no clause record", step: "list" });
-      else if (acts.verbs.length === 0 && seg.kind !== "mode" && !ENTERS_TAPPED.test(seg.text)) reasons.push({ text: "action: none read", step: "list" });
+      const ops = actionsOutside.filter((v) => STEP_OP.test(v)), units = actionsOutside.filter((v) => !STEP_OP.test(v));
+      if (ops.length > 0) reasons.push({ text: `action: ${ops.join(", ")}`, step: "action" });
+      if (units.length > 0) reasons.push({ text: `unit: ${units.join(", ")}`, step: "unit" });
+      if (actionsOutside.length === 0) {
+        if (acts.verbs.length === 0 && !acts.fromRecord) reasons.push({ text: "unit: no clause record", step: "unit" });
+        else if (acts.verbs.length === 0 && seg.kind !== "mode" && !ENTERS_TAPPED.test(seg.text)) reasons.push({ text: "unit: none read", step: "unit" });
+      }
     }
   }
   const worst = reasons.reduce((m, r) => Math.max(m, STEP_RANK[r.step]), 0);
@@ -476,7 +511,8 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
     links, actions: acts.verbs, costActions: [...(seg.costActions ?? [])], actionsOutside,
     reasons, executable,
     step: worst === 0 ? "none" : STEP_OF_RANK.get(worst)!,
-    emitActions: acts.emitVerbs, ...cls,
+    emitActions: acts.emitVerbs, triggerOutside, e4aLand, duration: rules && DURATION.test(text),
+    countedNoScaling: rules && COUNTED.test(text) && !abs.some((a) => (a.effect?.scaling !== undefined && a.effect.scaling !== "fixed") || a.count?.scalesWith !== undefined), ...cls,
     grammar: {
       complete: grammarComplete,
       ...(!grammarComplete && blocker?.clause === seg.id && blocker.phrase ? { stopsAt: blocker.phrase } : {}),
@@ -503,6 +539,7 @@ export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: b
     unknownTriggers: extra.unknownTriggers === true, unclaimed: extra.unclaimed === true,
     refusedTrigger: card.abilities.some((a) => a.claimsNothing === "refused-trigger"),
     grammarComplete: card.grammar?.complete === true,
+    keywordParams: card.segments.some((c) => c.kind === "keyword" && KEYWORD_PARAM.test(c.text)),
   };
 }
 
@@ -560,6 +597,8 @@ export function clauseTables(cards: readonly PopCard[]): {
   byClass: Record<Verdict, number>; holdsDrawbackUnhandled: number; unhandledNow: number; reasonCounts: Counts; actionOutsideCounts: Counts; stepCounts: Counts;
   order: { comparable: number; differs: number; grammar: { comparable: number; differs: number }; words: { comparable: number; differs: number }; examples: string[] };
   levels: Record<Level, { clauses: number; cards: number }>; laterNeeds: Counts;
+  /** Clauses whose stored action is `other`, by the first 46 characters of their text (clauses, deck slots). */
+  otherByText: Record<string, { clauses: number; slots: number }>;
 } {
   const segKinds: Counts = {};
   let clauses = 0, rulesClauses = 0, multiAbility = 0, abilitiesInMulti = 0, multiSentence = 0, clausesWithLink = 0, clausesLinkUncarried = 0, cardsLinkUncarried = 0, unhandledNow = 0;
@@ -569,6 +608,7 @@ export function clauseTables(cards: readonly PopCard[]): {
   const reasonCounts: Counts = {}, actionOutsideCounts: Counts = {}, stepCounts: Counts = {}, laterNeeds: Counts = {};
   const order = { comparable: 0, differs: 0, grammar: { comparable: 0, differs: 0 }, words: { comparable: 0, differs: 0 }, examples: [] as string[] };
   const levels: Record<Level, { clauses: number; cards: number }> = { now: { clauses: 0, cards: 0 }, cf1: { clauses: 0, cards: 0 }, cf12: { clauses: 0, cards: 0 } };
+  const otherByText: Record<string, { clauses: number; slots: number }> = {};
   const bump = (o: Counts, k: string): void => { o[k] = (o[k] ?? 0) + 1; };
   for (const c of cards) {
     let cardUncarried = false;
@@ -596,6 +636,7 @@ export function clauseTables(cards: readonly PopCard[]): {
         for (const v of k.actionsOutside) bump(actionOutsideCounts, k.emitActions.includes(v) ? `${v} (event)` : v);
       }
       for (const n of k.laterNeeds) bump(laterNeeds, n);
+      if (k.actions.includes("other")) { const t = k.text.toLowerCase().replace(/\d+/g, "N").slice(0, 46); const e = (otherByText[t] ??= { clauses: 0, slots: 0 }); e.clauses++; e.slots += c.decks; }
       if (k.order.comparable) {
         order.comparable++; const src = k.order.source!; order[src].comparable++;
         if (!k.order.same) { order.differs++; order[src].differs++; if (order.examples.length < 15) order.examples.push(`${c.name}: stored ${k.order.stored!.join(">")} | printed ${k.order.printed!.join(">")} (${src})`); }
@@ -603,7 +644,7 @@ export function clauseTables(cards: readonly PopCard[]): {
     }
     if (cardUncarried) cardsLinkUncarried++;
   }
-  return { segKinds, clauses, rulesClauses, multiAbility, abilitiesInMulti, multiSentence, linkTable: [...lt.values()], clausesWithLink, clausesLinkUncarried, cardsLinkUncarried, byClass, holdsDrawbackUnhandled, unhandledNow, reasonCounts, actionOutsideCounts, stepCounts, order, levels, laterNeeds };
+  return { segKinds, clauses, rulesClauses, multiAbility, abilitiesInMulti, multiSentence, linkTable: [...lt.values()], clausesWithLink, clausesLinkUncarried, cardsLinkUncarried, byClass, holdsDrawbackUnhandled, unhandledNow, reasonCounts, actionOutsideCounts, stepCounts, order, levels, laterNeeds, otherByText };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -676,4 +717,98 @@ export function headline(cards: readonly CardCensus[]): Headline {
     for (const k of c.clauses) if (k.rules) { h.rulesClauses++; for (const l of ["now", "cf1", "cf12"] as const) if (k.executable[l]) h[l].clauses++; }
   }
   return h;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------------------------------
+// Which outside verb buys what (E5b's verb list is the owner's decision), CF2's composition, and CF3-CF5 sizing.
+
+interface ClauseInfo { w: number; hard: boolean; out: readonly string[]; trig: readonly string[] }
+function infoOf(k: ClauseCensus): ClauseInfo {
+  let w = 0, hard = false;
+  for (const r of k.reasons) {
+    const rank = STEP_RANK[r.step];
+    if (rank <= STEP_RANK.grammar) w = Math.max(w, rank);
+    else if (r.step === "kind" || r.text === "unit: none read" || r.text === "unit: no clause record" || r.text === "trigger: none derived") hard = true;
+  }
+  return { w, hard, out: k.e4aLand ? [] : k.actionsOutside, trig: k.triggerOutside };
+}
+export interface Gain { clauses: number; cards: number; slots: number }
+export interface GainRow extends Gain { verb: string }
+export interface MarginalLevel { base: Gain; totals: Gain; rows: GainRow[]; greedy: GainRow[]; all: Gain; triggerRows: GainRow[] }
+
+/** For each level: what is executable with no outside verb added (base), what each outside action verb adds ALONE (rows, by deck-slot gain), a greedy cumulative order by deck slots, and everything added.
+ *  `triggerRows` is the same for one trigger verb outside E5b's trigger list. A clause with a hard reason (a unit nobody builds, no clause record, no derived trigger) is never cleared. */
+export function marginalGains(cards: readonly PopCard[], greedySteps = 14): Record<Level, MarginalLevel> {
+  const rc = cards.filter((c) => c.census.hasRules).map((c) => ({ decks: c.decks, cl: c.census.clauses.filter((k) => k.rules).map(infoOf) }));
+  const totals: Gain = { clauses: rc.reduce((n, c) => n + c.cl.length, 0), cards: rc.length, slots: rc.reduce((n, c) => n + c.decks, 0) };
+  const actionVerbs = new Set<string>(), trigVerbs = new Set<string>();
+  for (const c of rc) for (const k of c.cl) { for (const v of k.out) actionVerbs.add(v); for (const v of k.trig) trigVerbs.add(v); }
+  const score = (L: number, addA: ReadonlySet<string>, addT: ReadonlySet<string>): Gain => {
+    let clauses = 0, nCards = 0, slots = 0;
+    for (const c of rc) {
+      let all = true;
+      for (const k of c.cl) {
+        if (!k.hard && k.w <= L && k.out.every((v) => addA.has(v)) && k.trig.every((v) => addT.has(v))) clauses++; else all = false;
+      }
+      if (all) { nCards++; slots += c.decks; }
+    }
+    return { clauses, cards: nCards, slots };
+  };
+  const none = new Set<string>();
+  const out = {} as Record<Level, MarginalLevel>;
+  for (const lv of Object.keys(LEVELS) as Level[]) {
+    const L = LEVELS[lv];
+    const base = score(L, none, none);
+    const gain = (g: Gain): Gain => ({ clauses: g.clauses - base.clauses, cards: g.cards - base.cards, slots: g.slots - base.slots });
+    const rows = [...actionVerbs].map((v): GainRow => ({ verb: v, ...gain(score(L, new Set([v]), none)) })).filter((r) => r.clauses > 0).sort((a, b) => b.slots - a.slots || b.clauses - a.clauses || (a.verb < b.verb ? -1 : 1));
+    const triggerRows = [...trigVerbs].map((v): GainRow => ({ verb: v, ...gain(score(L, none, new Set([v]))) })).filter((r) => r.clauses > 0).sort((a, b) => b.slots - a.slots || (a.verb < b.verb ? -1 : 1));
+    const added = new Set<string>();
+    const greedy: GainRow[] = [];
+    for (let i = 0; i < greedySteps; i++) {
+      let best: { v: string; g: Gain } | undefined;
+      for (const v of actionVerbs) { if (added.has(v)) continue; const g = score(L, new Set([...added, v]), none); if (!best || g.slots > best.g.slots || (g.slots === best.g.slots && g.clauses > best.g.clauses)) best = { v, g }; }
+      if (!best) break;
+      added.add(best.v);
+      greedy.push({ verb: best.v, ...best.g });
+    }
+    out[lv] = { base, totals, rows, greedy, all: score(L, actionVerbs, trigVerbs), triggerRows };
+  }
+  return out;
+}
+
+/** What holds the cards whose first step is CF2: who alone, an own link by word, or both. */
+export function cf2Composition(cards: readonly PopCard[]): { key: string; cards: number; slots: number; examples: string[] }[] {
+  const g = new Map<string, { cards: number; slots: number; examples: string[] }>();
+  for (const c of cards) {
+    if (c.census.step !== "CF2") continue;
+    const keys = new Set<string>();
+    for (const k of c.census.clauses) {
+      if (!k.rules || k.executable.cf1) continue;
+      for (const r of k.reasons) {
+        if (r.step !== "CF2") continue;
+        if (r.text.startsWith("who")) keys.add("who");
+        else keys.add(`link: ${k.links.filter((l) => l.carriedBy === "CF2").map((l) => l.name).join("+")}`);
+      }
+    }
+    const key = [...keys].sort().join(" & ");
+    const e = g.get(key) ?? { cards: 0, slots: 0, examples: [] };
+    e.cards++; e.slots += c.decks; if (e.examples.length < 4) e.examples.push(c.name);
+    g.set(key, e);
+  }
+  return [...g].map(([key, v]) => ({ key, ...v })).sort((a, b) => b.slots - a.slots);
+}
+
+/** CF3-CF5 are not sized by this census. Reported only, among the clauses (and cards) executable at each level: printed counted amounts with no scaling record, printed durations, cards holding a parameterised keyword. */
+export function laterSizing(cards: readonly PopCard[]): Record<Level, { countedNoScaling: number; duration: number; keywordCards: number }> {
+  const out = {} as Record<Level, { countedNoScaling: number; duration: number; keywordCards: number }>;
+  for (const lv of Object.keys(LEVELS) as Level[]) {
+    let countedNoScaling = 0, duration = 0, keywordCards = 0;
+    for (const c of cards) {
+      if (!c.census.hasRules) continue;
+      for (const k of c.census.clauses) if (k.rules && k.executable[lv]) { if (k.countedNoScaling) countedNoScaling++; if (k.duration) duration++; }
+      if (c.census.executable[lv] && c.census.keywordParams) keywordCards++;
+    }
+    out[lv] = { countedNoScaling, duration, keywordCards };
+  }
+  return out;
 }

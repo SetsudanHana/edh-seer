@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { grammarClauseRecords, segment } from "@edh-seer/tagger";
-import { classifyCard, deckShares, E5B_COVERAGE, headline, LITERAL_OPTIONS, quantile, sentenceCount, worklist, type PopCard, type AbilityLike, type CardCensus, type StoredClause } from "./engine-census-core.js";
+import { cf2Composition, classifyCard, deckShares, E5B_COVERAGE, headline, laterSizing, LITERAL_OPTIONS, marginalGains, quantile, sentenceCount, worklist, type PopCard, type AbilityLike, type CardCensus, type StoredClause } from "./engine-census-core.js";
 
 interface Fx { landFetch?: { tapped?: boolean }; name: string; oracleText: string; keywords: string[]; typeLine: string; clauseSource: "grammar" | "model"; stored?: StoredClause[]; abilities: AbilityLike[]; unknownTriggers?: unknown[]; unclaimed?: unknown[] }
 const FIXTURE = JSON.parse(readFileSync(new URL("./fixtures/engine-census-gap-cards.json", import.meta.url), "utf8")) as Fx[];
@@ -27,11 +27,11 @@ describe("the gap table (spec 2.9): class, and the step the census credits", () 
     ["Tireless Tracker", "(a)", false, true, true, "CF1"],                     // (a): self from the grammar reading
     ["Big Score", "(b)", false, false, false, "CF3"],                          // (b): cost.discard is an additional cost, CF3's field; the census gates it there
     ["Rhystic Study", "(a)", false, true, true, "CF1"],                        // (a): may from the stored clause
-    ["Austere Command", "(a)", false, false, false, "list"],                   // 2.9 is about the form (modes, CF1); the census also asks the coverage list and `destroy` is outside it, so never executable here
+    ["Austere Command", "(a)", false, false, false, "action"],                   // 2.9 is about the form (modes, CF1); the census also asks the coverage list and `destroy` is outside it, so never executable here
     ["Jet Medallion", "none", true, true, true, "none"],                       // none (a reduction of ours is the assumed cost-modify)
     ["Fertilid", "(a)", false, false, true, "CF2"],                            // (a): cost + bundle CF1, and "target player searches" is who, CF2
     ["Artisan of Kozilek", "(a); keyword (b)", false, true, true, "CF1"],      // (a): may; annihilator is a keyword clause, not counted
-    ["Kamiz, Obscura Oculus", "(b)", false, false, false, "list"],             // 2.9 says grammar extension; the census sees cant / connive / grant-ability outside the list first
+    ["Kamiz, Obscura Oculus", "(b)", false, false, false, "unit"],             // 2.9 says grammar extension; the census sees cant / connive / grant-ability outside the list first
   ];
   for (const [name, table, now, cf1, cf12, step] of rows) {
     it(`${name} (2.9: ${table})`, () => {
@@ -41,7 +41,7 @@ describe("the gap table (spec 2.9): class, and the step the census credits", () 
   }
   it("a class (a) row clears by CF2 or is held by the coverage list; a class (b) row is CF3 or later or held by the list", () => {
     for (const [name, table, , , cf12, step] of rows) {
-      if (table.startsWith("(a)") && !cf12) expect(["list", "CF3"]).toContain(step);   // Austere Command: only the list holds it
+      if (table.startsWith("(a)") && !cf12) expect(["action", "CF3"]).toContain(step);   // Austere Command: only the list holds it
       if (table.startsWith("(b)") && cf12) throw new Error(`${name}: a (b) row cannot be executable by CF2`);
     }
   });
@@ -99,7 +99,7 @@ describe("per-card detail the table states", () => {
     expect(c.clauses.map((k) => k.kind)).toEqual(["modal", "mode", "mode", "mode", "mode"]);
     expect(c.clauses[0]!.reasons).toEqual([{ text: "kind: modal", step: "CF1" }]);
     expect(c.clauses[0]!.executable).toEqual({ now: false, cf1: true, cf12: true });
-    expect(c.clauses[1]!.reasons).toEqual([{ text: "kind: mode", step: "CF1" }, { text: "action: destroy", step: "list" }]);
+    expect(c.clauses[1]!.reasons).toEqual([{ text: "kind: mode", step: "CF1" }, { text: "action: destroy", step: "action" }]);
     expect(E5B_COVERAGE.has("destroy")).toBe(false);
   });
   it("Fertilid: the remove-counter cost and its `counter-removed` event are not actions", () => {
@@ -195,6 +195,49 @@ describe("synthetic clauses", () => {
     expect(b([rec("draw-card"), rec("draw-card")])).toEqual([]);
     expect(b([rec("draw-card"), rec("")])).toHaveLength(1);
     expect(b([rec("", ["draw"]), rec("", ["discard"])])).toHaveLength(1);
+  });
+  it("trigger gate: a triggered clause needs a derived trigger whose verbs are all in E5b's trigger list", () => {
+    const trig = (abilities: AbilityLike[], opts?: Parameters<typeof classifyCard>[2]) => classifyCard({ name: "X", segments: [{ id: 1, kind: "ability", text: "Whenever a creature attacks, draw a card.", abilityType: "triggered" }], stored: [{ id: 1, actions: [{ verb: "draw", object: "a card" }] }], abilities }, {}, opts).clauses[0]!;
+    const ab = (verbs: string[]): AbilityLike[] => [{ clause: 1, kind: "triggered", effect: { kind: "draw-card" }, trigger: { verbs } }];
+    expect(trig(ab(["attacks"])).reasons).toEqual([{ text: "trigger: attacks", step: "trigger" }]);
+    expect(trig(ab(["enters", "dies"])).reasons).toEqual([]);
+    expect(trig([{ clause: 1, kind: "triggered", effect: { kind: "draw-card" } }]).reasons).toEqual([{ text: "trigger: none derived", step: "trigger" }]);
+    expect(trig(ab(["attacks"]), LITERAL_OPTIONS).reasons).toEqual([]);
+  });
+  it("the list step splits: an action with a Step.op is 'action', a continuous effect with no unit is 'unit'; no maximum hand size is its own label", () => {
+    expect(one("Destroy target creature.", [{ verb: "destroy", object: "target creature" }]).reasons).toEqual([{ text: "action: destroy", step: "action" }]);
+    expect(one("Creatures you control have flying.", [{ verb: "grant-ability", object: "creatures" }]).reasons).toEqual([{ text: "unit: grant-ability", step: "unit" }]);
+    expect(one("You have no maximum hand size.", [{ verb: "other", object: "" }]).actions).toEqual(["other:no-max-hand-size"]);
+    expect(one("Do something odd.", [{ verb: "other", object: "" }]).actions).toEqual(["other"]);
+  });
+  it("a land's enters-tapped replacement is E4a's whatever its condition (Prairie Stream); the same words on a nonland keep their link", () => {
+    const land = (isLand: boolean) => classifyCard({ name: "X", isLand, segments: [{ id: 1, kind: "ability", text: "This land enters tapped unless you control two or more basic lands.", abilityType: "static" }], stored: [{ id: 1, actions: [{ verb: "tap", object: "this land", unless: { cost: "x", payer: "you" } }] }], abilities: [] }).clauses[0]!;
+    expect(land(true).reasons).toEqual([]);
+    expect(land(true).executable.now).toBe(true);
+    expect(land(false).reasons.length).toBeGreaterThan(0);
+    const pc: PopCard = { id: "l", name: "l", isLand: true, decks: 2, census: classifyCard({ name: "X", isLand: true, segments: [{ id: 1, kind: "ability", text: "This land enters tapped.", abilityType: "static" }], stored: [{ id: 1, actions: [{ verb: "tap", object: "this land" }] }], abilities: [] }) };
+    expect(marginalGains([pc]).now.base).toEqual({ clauses: 1, cards: 1, slots: 2 });   // the marginal count agrees with the headline: an E4a land clause has no outside verb
+  });
+  it("marginalGains: what each outside verb buys alone, greedily, and all together", () => {
+    const mk = (id: string, decks: number, verb: string): PopCard => ({ id, name: id, isLand: false, decks, census: classifyCard({ name: id, segments: [{ id: 1, kind: "ability", text: "x", abilityType: "spell" }], stored: [{ id: 1, actions: [{ verb }] }], abilities: [] }) });
+    const cards = [mk("a", 10, "destroy"), mk("b", 3, "exile"), mk("c", 4, "exile"), mk("d", 5, "draw"), mk("e", 1, "grant-ability")];
+    const m = marginalGains(cards).now;
+    expect(m.base).toEqual({ clauses: 1, cards: 1, slots: 5 });
+    expect(m.rows.map((r) => [r.verb, r.clauses, r.cards, r.slots])).toEqual([["destroy", 1, 1, 10], ["exile", 2, 2, 7], ["grant-ability", 1, 1, 1]]);
+    expect(m.greedy.map((g) => g.verb)).toEqual(["destroy", "exile", "grant-ability"]);
+    expect(m.all).toEqual({ clauses: 5, cards: 5, slots: 23 });
+  });
+  it("cf2Composition names what holds the CF2 cards", () => {
+    const f = FIXTURE.find((x) => x.name === "Fertilid")!;
+    const c = census("Fertilid");
+    const comp = cf2Composition([{ id: "f", name: "Fertilid", isLand: false, decks: 5, census: c }]);
+    expect(f.name).toBe("Fertilid");
+    expect(comp).toEqual([{ key: "who", cards: 1, slots: 5, examples: ["Fertilid"] }]);
+  });
+  it("laterSizing: counted amounts with no scaling record, durations and keyword parameters among executable clauses", () => {
+    const cardWith = (text: string): PopCard => ({ id: text, name: text, isLand: false, decks: 1, census: classifyCard({ name: "X", segments: [{ id: 1, kind: "ability", text, abilityType: "spell" }, { id: 2, kind: "keyword", text: "Cycling {2}" }], stored: [{ id: 1, actions: [{ verb: "draw", object: "cards" }] }], abilities: [] }) });
+    const z = laterSizing([cardWith("Draw cards equal to the number of creatures you control."), cardWith("Draw a card. Until end of turn, nothing."), cardWith("Draw a card.")]);
+    expect(z.now).toEqual({ countedNoScaling: 1, duration: 1, keywordCards: 3 });
   });
   it("the literal definition keeps the cost verbs and the bundle in the picture: Evolving Wilds' tap is outside the list", () => {
     const f = FIXTURE.find((x) => x.name === "Evolving Wilds")!;

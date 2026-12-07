@@ -17,13 +17,13 @@ import { drawOf } from "@edh-seer/matcher/goldfish";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import {
-  abilityFigures, classifyCard, clauseTables, deckShares, DEFAULT_OPTIONS, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, headline, LITERAL_OPTIONS, worklist,
+  abilityFigures, cf2Composition, classifyCard, clauseTables, deckShares, DEFAULT_OPTIONS, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, headline, isStepOp, laterSizing, LITERAL_OPTIONS, marginalGains, worklist,
   type AbilityLike, type CensusCardInput, type CensusOptions, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
 } from "./engine-census-core.js";
 
 const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" } }, strict: true });
 const worklistN = values.worklist ? Number(values.worklist) : 30;
-const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim() + (execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "" ? "-dirty" : "");
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
@@ -81,7 +81,7 @@ for (const id of ids) {
   const abilities = d?.abilities ?? [];
   const input: CensusCardInput = {
     name: card.name, segments: segment(card.oracleText ?? "", card.keywords ?? [], card.typeLine ?? ""), ...(stored ? { stored } : {}), abilities,
-    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), grammar,
+    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), isLand: /\bLand\b/.test(card.typeLine ?? ""), grammar,
   };
   const extra = { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 };
   inputs2.push({ input, extra });
@@ -102,13 +102,15 @@ const pct = (a: number, b: number): string => (b === 0 ? "n/a" : `${((100 * a) /
 const sp = (s: { p25: number; median: number; p75: number; min: number; max: number }): string => `median ${(100 * s.median).toFixed(1)}%, quartiles ${(100 * s.p25).toFixed(1)}% and ${(100 * s.p75).toFixed(1)}%, range ${(100 * s.min).toFixed(1)}%-${(100 * s.max).toFixed(1)}%`;
 
 // How today's options-on path counts a triggered draw that carries a gate: the entry passes no `gates` (sim/entry.ts), so `drawOf` is called with none.
-const gatedDraw = { cards: 0, counted: 0, notCounted: 0, examplesNot: [] as string[] };
+const gatedDraw = { cards: 0, counted: 0, notCounted: 0, readable: 0, readableCounted: 0, examplesNot: [] as string[] };
 for (const p of pop) {
   const abs = derived.get(p.id)?.abilities ?? [];
   if (!abs.some((a) => a.kind === "triggered" && a.effect?.kind === "draw-card" && (a as { gate?: unknown }).gate !== undefined)) continue;
   const dc = dcById.get(p.id);
   if (!dc) continue;
   gatedDraw.cards++;
+  const readable = abs.some((a) => a.kind === "triggered" && a.effect?.kind === "draw-card" && (a as { gate?: unknown }).gate !== undefined && ((a.trigger?.subject?.self === true && (a.trigger.verbs ?? []).includes("enters")) || (a.trigger?.subject?.control !== "opp" && ((a.trigger?.verbs ?? []).includes("upkeep") || (a.trigger?.verbs ?? []).includes("end-step")))));
+  if (readable) { gatedDraw.readable++; if (drawOf(dc) !== null) gatedDraw.readableCounted++; }
   if (drawOf(dc) !== null) gatedDraw.counted++; else { gatedDraw.notCounted++; if (gatedDraw.examplesNot.length < 8) gatedDraw.examplesNot.push(p.name); }
 }
 
@@ -134,21 +136,29 @@ say(`cards with rules clauses ${rulesCards.length} (nonland ${nonlandRules.lengt
 say(`rules clauses ${T.rulesClauses} (kinds ability, mode, modal, chapter, granted, level); advisor-comparable clauses (ability+mode+chapter+granted) ${T.clauses} (advisor ${ADV.clauses}); abilities ${F.abilities} (advisor ${ADV.abilities})`);
 say();
 say("== HEADLINE: share E5b could execute (a clause, then a card: every rules clause executable) ==");
-say("                    clauses (of rules clauses)      cards with rules text      nonland cards, per deck");
-for (const [lv, label] of [["now", "as derive stands"], ["cf1", "with CF1"], ["cf12", "with CF1 + CF2"]] as const) {
-  say(`${label.padEnd(20)}${pct(T.levels[lv].clauses, T.rulesClauses).padEnd(8)} (${T.levels[lv].clauses})`.padEnd(52) + `${pct(T.levels[lv].cards, rulesCards.length).padEnd(8)} (${T.levels[lv].cards})`.padEnd(30) + sp(D.spreads[lv]));
+say("E5b needs CF1 (spec section 4): the 'now' row is a COUNTERFACTUAL (what would run on derive's records alone); the CF1 row is the decision baseline.");
+say("                                 clauses (of rules clauses)   cards with rules text   nonland cards, per deck");
+for (const [lv, label] of [["now", "now (counterfactual)"], ["cf1", "with CF1 (baseline)"], ["cf12", "with CF1 + CF2"]] as const) {
+  say(`${label.padEnd(31)}${(pct(T.levels[lv].clauses, T.rulesClauses) + " (" + T.levels[lv].clauses + ")").padEnd(29)}${(pct(T.levels[lv].cards, rulesCards.length) + " (" + T.levels[lv].cards + ")").padEnd(24)}${sp(D.spreads[lv])}`);
 }
+const nonlandPop = pop.filter((p) => !p.isLand);
+const hn = headline(nonlandPop.map((p) => p.census));
+say(`NONLAND ONLY (${hn.rulesCards} cards, ${hn.rulesClauses} rules clauses):`);
+for (const [lv, label] of [["now", "now (counterfactual)"], ["cf1", "with CF1 (baseline)"], ["cf12", "with CF1 + CF2"]] as const) say(`${label.padEnd(31)}${(pct(hn[lv].clauses, hn.rulesClauses) + " (" + hn[lv].clauses + ")").padEnd(29)}${pct(hn[lv].cards, hn.rulesCards)} (${hn[lv].cards})`);
+const hland = headline(pop.filter((p) => p.isLand).map((p) => p.census));
+say(`LANDS ONLY (${hland.rulesCards} cards): now ${pct(hland.now.cards, hland.rulesCards)}, CF1 ${pct(hland.cf1.cards, hland.rulesCards)}, CF1+CF2 ${pct(hland.cf12.cards, hland.rulesCards)}`);
 say(`CF3 fields held by rules clauses (gated at CF3 in the final definition): ${JSON.stringify(T.laterNeeds)}`);
 say();
 say("== SENSITIVITY: the headline under other definitions (clauses % of rules clauses | cards % of cards with rules text; now / with CF1 / with CF1+CF2) ==");
 const variants: [string, CensusOptions][] = [
   ["(a) final definition", DEFAULT_OPTIONS],
-  ["(b) literal E0 definition: spec list only, no assumed additions, no step credits, no bundling", LITERAL_OPTIONS],
+  ["(b) literal E0 definition: spec list only, no assumed additions, no step credits, no bundling, no trigger gate (a different definition, not a bound)", LITERAL_OPTIONS],
   ["(c1) final, without the assumed `shuffle`", { ...DEFAULT_OPTIONS, assumeShuffle: false }],
   ["(c2) final, without the assumed `cost-modify`", { ...DEFAULT_OPTIONS, assumeCostMod: false }],
   ["(c3) final, both assumed additions removed", { ...DEFAULT_OPTIONS, assumeShuffle: false, assumeCostMod: false }],
   ["(d) final, bundling NOT credited to CF1 (a multi-record clause is executable at the clause grain)", { ...DEFAULT_OPTIONS, bundling: false }],
-  ["(e) literal list and assumed additions, but WITH the step credits (cost, tapped, who, self, CF3, bundling) off", { ...DEFAULT_OPTIONS, credit: false, bundling: false }],
+  ["(e) assumed additions kept; step credits (cost, tapped, who, self, CF3), bundling and trigger gate off", { ...DEFAULT_OPTIONS, credit: false, bundling: false, triggerGate: false }],
+  ["(f) final, without the trigger gate (the previous commit plus the E4a land change)", { ...DEFAULT_OPTIONS, triggerGate: false }],
 ];
 const sensitivity: Record<string, unknown> = {};
 for (const [label, o] of variants) {
@@ -162,9 +172,15 @@ say("== UNHANDLED NOW: class and reason ==");
 say(`unhandled clauses ${T.unhandledNow}: class benefit ${T.byClass.benefit}, drawback ${T.byClass.drawback} (${pct(T.byClass.drawback, T.unhandledNow)}), unknown ${T.byClass.unknown}; clauses HOLDING a drawback action (damage to you, discard, sacrifice, own life loss, mana rider) ${T.holdsDrawbackUnhandled} (${pct(T.holdsDrawbackUnhandled, T.unhandledNow)})`);
 say(`per deck, share of nonland cards with an unhandled clause holding a drawback action: ${sp(D.spreads.drawbackUnhandled)}`);
 say(`reasons (a clause can hold several): ${JSON.stringify(T.reasonCounts)}`);
-say(`first step that clears an unhandled clause: ${JSON.stringify(T.stepCounts)}   (list = outside E5b's list, kind = unit nobody builds)`);
-say(`action verbs outside the coverage list, by unhandled clauses: ${Object.entries(T.actionOutsideCounts).sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k} ${v}`).join(", ")}`);
-say(`cards with unknownTriggers ${F.cardsUnknownTriggers}, with unclaimed ${F.cardsUnclaimed}, refused-trigger abilities ${F.refusedTrigger} (reported; they do not gate the definition)`);
+say(`first step that clears an unhandled clause: ${JSON.stringify(T.stepCounts)}   (action = outside the list but has a Step.op in 2.9; unit = no Step.op, a continuous effect; trigger = no derived trigger or a verb outside E5b's trigger list; kind = unit nobody builds)`);
+const outsideSorted = Object.entries(T.actionOutsideCounts).sort((a, b) => b[1] - a[1]);
+const verbOf = (k: string): string => k.replace(/ \(event\)$/, "");
+say(`ACTION outside the list (has a Step.op in 2.9: destroy, exile, damage, remove-counter, tap, put/return elsewhere), by unhandled clauses: ${outsideSorted.filter(([k]) => isStepOp(verbOf(k))).slice(0, 20).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+say(`UNIT-LESS (continuous effect or no Step.op: grant-ability, modify-pt, cant, animate, a tax, prevent ...; "(event)" = an emitted event name, not a printed action), by unhandled clauses: ${outsideSorted.filter(([k]) => !isStepOp(verbOf(k))).slice(0, 25).map(([k, v]) => `${k} ${v}`).join(", ")}`);
+say("'other' (stored verb the model could not name), by the clause's first words (clauses, deck slots):");
+for (const [t, v] of Object.entries(T.otherByText).sort((a, b) => b[1].slots - a[1].slots).slice(0, 12)) say(`   ${String(v.clauses).padStart(4)} ${String(v.slots).padStart(5)}  ${t}`);
+say(`   (\`other:no-max-hand-size\` is carved out as its own verb: ${T.actionOutsideCounts["other:no-max-hand-size"] ?? 0} clauses)`);
+say(`cards with unknownTriggers ${F.cardsUnknownTriggers}, with unclaimed ${F.cardsUnclaimed}, refused-trigger abilities ${F.refusedTrigger} (reported only: unknownTriggers and unclaimed are not part of the definition, though spec 2.4 lists them as unhandled)`);
 say();
 say("== SEGMENT KINDS (clauses) ==");
 say(Object.entries(T.segKinds).map(([k, v]) => `${k} ${v}${ADV.segKinds[k] !== undefined ? ` (advisor ${ADV.segKinds[k]})` : ""}`).join("; "));
@@ -190,9 +206,9 @@ row("model action order differs (comparable multi-action clauses)", `${T.order.d
 row("opponent-controlled trigger cards; decks holding one", `${F.oppTriggerCards}; ${decks.filter((d) => d.cardIds.some((i) => derived.get(i)?.abilities?.some((a) => a.kind === "triggered" && a.trigger?.subject?.control === "opp"))).length}`, `${ADV.oppTriggerCards}; ${ADV.decksWithOpp}`);
 row("opponent trigger verbs (abilities)", Object.entries(F.oppTriggerVerbs).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, v]) => `${k} ${v}`).join(", "), Object.entries(ADV.oppVerbs).map(([k, v]) => `${k} ${v}`).join(", "));
 row("cards: any-controlled step or cast trigger", String(F.anyControlCards), String(ADV.anyControlCards));
-row("own-draw clauses; with a sibling outside the list", `${F.ownDrawClauses}; ${pct(F.ownDrawWithOutsideSibling, F.ownDrawClauses)}`, `${ADV.ownDraw}; ${ADV.ownDrawOutside} (revision 1, by Effect.kind: approximated list)`);
-row("self-loss / mana-rider abilities (claimsNothing)", `${F.selfLoss} / ${F.manaRider}`, `${ADV.selfLoss} / ${ADV.manaRider} (revision 1)`);
-row("self-cast triggers (abilities; cards)", `${F.selfCastTriggers}; ${F.selfCastTriggerCards}`, `${ADV.selfCast} (revision 1)`);
+row("own-draw clauses; with a sibling outside the list (population only)", `${F.ownDrawClauses}; ${pct(F.ownDrawWithOutsideSibling, F.ownDrawClauses)}`, `${ADV.ownDraw}; ${ADV.ownDrawOutside} (advisor, whole corpus; by Effect.kind, approximated list)`);
+row("self-loss / mana-rider abilities (claimsNothing)", `${F.selfLoss} / ${F.manaRider}`, `${ADV.selfLoss} / ${ADV.manaRider} (advisor, whole corpus)`);
+row("self-cast triggers (abilities; cards)", `${F.selfCastTriggers}; ${F.selfCastTriggerCards}`, `${ADV.selfCast} (advisor, whole corpus)`);
 row("cards the grammar reads completely", `${pop.filter((p) => p.census.grammarComplete).length} (${pct(pop.filter((p) => p.census.grammarComplete).length, pop.length)})`, `${ADV.grammarComplete} (82.3%)`);
 row("cards derived from stored model clauses", String(sourceCounts.model ?? 0), String(ADV.modelClauseCards));
 say();
@@ -200,7 +216,7 @@ say("per link word: printed clauses | derive carries | stored carries | grammar 
 for (const r of T.linkTable) { const a = ADV.links[r.link] ?? [920, 0, 0, 0]; say(`  ${r.link.padEnd(10)}${String(r.printed).padStart(6)} | ${String(r.derive).padStart(5)} | ${String(r.stored).padStart(5)} | ${String(r.grammar).padStart(5)} | ${String(r.uncarried).padStart(5)}    [${a.join(" | ")}]`); }
 say();
 say("== HOW TODAY'S OPTIONS-ON PATH COUNTS A GATED TRIGGERED DRAW (spec 2.4: [i], goldfish.ts:944-948; the entry passes no `gates`) ==");
-say(`cards holding a triggered draw-card ability with a gate: ${gatedDraw.cards}; drawOf(card) with no gates counts a draw for ${gatedDraw.counted} (at full amount: w = 1 without gates); counts none for ${gatedDraw.notCounted}${gatedDraw.examplesNot.length ? ` (e.g. ${gatedDraw.examplesNot.join(", ")})` : ""}`);
+say(`cards holding a triggered draw-card ability with a gate: ${gatedDraw.cards}; of them ${gatedDraw.readable} have a trigger drawOf reads (self-enters, or your upkeep / end step); ${gatedDraw.readableCounted} of those ${gatedDraw.readable} count in full (the entry passes no gates, so w = 1); ${gatedDraw.cards - gatedDraw.readable} are skipped for their trigger event${gatedDraw.examplesNot.length ? ` (e.g. ${gatedDraw.examplesNot.join(", ")})` : ""}`);
 say();
 say("== ORDER CHECK: examples where stored order differs from printed order ==");
 for (const e of T.order.examples) say(`  ${e}`);
@@ -211,12 +227,47 @@ const byStep: Record<string, { cards: number; slots: number }> = {};
 for (const w of W) { const e = (byStep[w.step] ??= { cards: 0, slots: 0 }); e.cards++; e.slots += w.decks; }
 say(`worklist by step (cards, deck slots): ${JSON.stringify(byStep)}`);
 
+say();
+const MG = marginalGains(pop);
+const gp = (g: { clauses: number; cards: number; slots: number }, t: { clauses: number; cards: number; slots: number }): string => `clauses ${pct(g.clauses, t.clauses)}, cards ${pct(g.cards, t.cards)}, deck slots ${pct(g.slots, t.slots)}`;
+say("== WHICH OUTSIDE VERBS BUY WHAT (the E5b verb list is the owner's decision) ==");
+say("Per level: the base (nothing outside the list added), each outside ACTION verb added ALONE (+clauses, +cards, +deck slots; deck slots = cards weighted by the decks holding them), a greedy cumulative order by deck slots, and every outside verb added. A clause with a unit nobody builds, no clause record, or no derived trigger is never cleared.");
+for (const [lv, label] of [["now", "now (counterfactual)"], ["cf1", "with CF1 (baseline)"], ["cf12", "with CF1 + CF2"]] as const) {
+  const m = MG[lv];
+  say(`-- ${label}: base ${gp(m.base, m.totals)}; ALL outside action and trigger verbs added: ${gp(m.all, m.totals)}`);
+  say("   single verb added alone (sorted by deck-slot gain):");
+  for (const r of m.rows.slice(0, 20)) say(`     ${r.verb.padEnd(26)}${(isStepOp(r.verb) ? "[action]" : "[unit]").padEnd(10)}+${r.clauses} clauses  +${r.cards} cards  +${r.slots} slots`);
+  if (lv !== "now") { say("   greedy cumulative (by deck slots):"); for (const g of m.greedy) say(`     + ${g.verb.padEnd(24)} -> ${gp(g, m.totals)}`); }
+  if (lv !== "now") { say("   one TRIGGER verb outside E5b's list added alone:"); for (const r of m.triggerRows.slice(0, 8)) say(`     ${r.verb.padEnd(26)}+${r.clauses} clauses  +${r.cards} cards  +${r.slots} slots`); }
+}
+say();
+say("== CF2 COMPOSITION: cards whose first step is CF2 (cards, deck slots) ==");
+for (const c of cf2Composition(pop)) say(`  ${String(c.cards).padStart(4)} cards ${String(c.slots).padStart(5)} slots  ${c.key}   e.g. ${c.examples.join(", ")}`);
+say();
+say("== CF3-CF5 ARE NOT FULLY SIZED BY THIS CENSUS. Reported only, among clauses and cards executable at each level ==");
+const LS = laterSizing(pop);
+for (const lv of ["now", "cf1", "cf12"] as const) say(`  ${lv}: printed counted amount with no scaling record (CF5) ${LS[lv].countedNoScaling} clauses; printed duration (CF3) ${LS[lv].duration} clauses; cards holding a keyword with a cost or parameter (CF3) ${LS[lv].keywordCards}`);
+say(`  CF3 fields already gated at CF3 (additional cost, alternative cost, timing limit), clauses: ${JSON.stringify(T.laterNeeds)}`);
+say();
+say("== NOTES (no fix) ==");
+const PRE = /\b(?:treasure|clue|food|blood|map|powerstone|junk|gold|shard|incubator) tokens?\b|\binvestigate\b/i;
+for (const lv of ["now", "cf1", "cf12"] as const) {
+  let n = 0, pre = 0;
+  for (const p of pop) for (const k of p.census.clauses) if (k.rules && k.executable[lv] && k.actions.includes("create")) { n++; if (PRE.test(k.text)) pre++; }
+  say(`  executable ${lv} clauses with \`create\`: ${n}, of which name a predefined token (waits for E7a): ${pre}`);
+}
+say("  selfLost (self on the effect subject) needs a grammar reading: a clause the grammar did not read is never flagged (the advisor measured 66 such clauses).");
+say("  who is a closed noun list (WHO_RE) plus the grammar's actor: a performer phrased outside it is missed (the advisor measured 10 clauses).");
+say();
+say(`== NONLAND WORKLIST: ${worklist(nonlandPop).length} nonland cards not executable now, by deck weight (top ${worklistN}) ==`);
+for (const w of worklist(nonlandPop).slice(0, worklistN)) say(`  ${String(w.decks).padStart(3)} decks  ${w.name}  [${w.step}, ${w.class}]  ${w.reasons.join("; ")}`);
+
 console.log(out.join("\n"));
 if (values.json) {
   writeFileSync(values.json, JSON.stringify({
     deriveVersion: DERIVE_VERSION, commit, decks: decks.length, coverage: { spec: E5B_COVERAGE_SPEC, assumed: E5B_COVERAGE_ASSUMED }, advisor: ADV,
     population: { cards: pop.length, rulesCards: rulesCards.length, nonlandRulesCards: nonlandRules.length, sourceCounts },
-    sensitivity, tables: T, figures: F, perDeck: D, gatedDraw, worklist: W,
+    sensitivity, tables: T, marginal: MG, cf2: cf2Composition(pop), laterSizing: LS, figures: F, perDeck: D, gatedDraw, worklist: W,
     cards: pop.map((p) => ({ id: p.id, name: p.name, decks: p.decks, isLand: p.isLand, executable: p.census.executable, step: p.census.step, class: p.census.class, reasons: p.census.reasons })),
   }, null, 1));
   console.log(`wrote ${values.json}`);
