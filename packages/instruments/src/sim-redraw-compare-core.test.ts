@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { binomialBand, binomialQuantile, CELLS, cellsOf, deckZ, evaluate, fingerprint, median, openingMismatches, pairedSE, seRatio, zCell, zProp, zWelch, type Cell, type DeckZ, type ResultShape } from "./sim-redraw-compare-core.js";
+import { binomialBand, binomialQuantile, CELLS, cellsOf, deckZ, evaluate, fingerprint, median, openingMismatches, pairedSE, seRatio, testableCell, zCell, zProp, zWelch, type Cell, type DeckZ, type ResultShape } from "./sim-redraw-compare-core.js";
 
 describe("the z statistics", () => {
   test("pooled two-proportion z, by hand: 50/100 against 60/100", () => {
@@ -114,6 +114,29 @@ describe("the gate", () => {
   test("sd(d) = 0 gives Z = 0 when the mean is 0", () => {
     const zs: DeckZ[] = Array.from({ length: 5 }, (_, i) => ({ deck: `d${i}`, ab: labels.map(() => 0), aa: labels.map(() => 0) }));
     expect(evaluate(zs, labels).excess.Z).toBe(0);
+  });
+  test("dead cells (no spread in either arm) are left out of the calibration's N: 8 of 16 cell-arms dead, the live ones at 5%, passes on the testable N and would fail on all of them", () => {
+    const g = normals(11);
+    const zs: DeckZ[] = Array.from({ length: 277 }, (_, i) => ({ deck: `d${i}`, ab: labels.map((_l, j) => (j < 8 ? 0 : g())), aa: labels.map((_l, j) => (j < 8 ? 0 : g())), aaTestable: labels.map((_l, j) => j >= 8) }));
+    const v = evaluate(zs, labels);
+    expect(v.calibration.total).toBe(4432);
+    expect(v.calibration.n).toBe(2216);
+    expect(v.calibration.ok).toBe(true);
+    expect(v.verdict).toBe("PASS");
+    // the same flags against the total N sit under the band's floor: counting dead cells as non-flags biases the rate low
+    const [lo] = binomialBand(4432, 0.05);
+    expect(v.calibration.flags).toBeLessThan(lo);
+    // excess and bias do not change: z stays 0 there, B reads it as 0
+    expect(v.bias[0]!.aaB).toBe(0);
+    expect(evaluate(zs.map((d) => ({ ...d, aaTestable: undefined })), labels).calibration.ok).toBe(false);
+  });
+  test("testableCell: a pooled p of 0 or 1 is dead; the mean is dead only when both variances are 0", () => {
+    expect(testableCell({ id: "mana>=6@T6", n: 100, k: 0 }, { id: "mana>=6@T6", n: 100, k: 0 })).toBe(false);
+    expect(testableCell({ id: "mana>=6@T6", n: 100, k: 100 }, { id: "mana>=6@T6", n: 100, k: 100 })).toBe(false);
+    expect(testableCell({ id: "mana>=6@T6", n: 100, k: 0 }, { id: "mana>=6@T6", n: 100, k: 1 })).toBe(true);
+    const flat: Cell = { id: "mean-cards@T8", n: 3, sum: 6, sumSq: 12 }, flat3: Cell = { id: "mean-cards@T8", n: 3, sum: 9, sumSq: 27 }, wide: Cell = { id: "mean-cards@T8", n: 4, sum: 10, sumSq: 30 };
+    expect(testableCell(flat, flat3)).toBe(false); // both constant, means differ: z = Infinity but no spread to calibrate on
+    expect(testableCell(flat, wide)).toBe(true);
   });
   test("deckZ lays the cell-arms out arm-major", () => {
     const arm = (k: number): Cell[] => cellsOf(shape(k));

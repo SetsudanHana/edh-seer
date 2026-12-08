@@ -65,6 +65,12 @@ export function zWelch(n1: number, s1: number, q1: number, n2: number, s2: numbe
   if (se2 <= 1e-12 * Math.max(1, m1 * m1, m2 * m2) / Math.max(n1, n2)) return m1 === m2 ? 0 : m2 > m1 ? Infinity : -Infinity;
   return (m2 - m1) / Math.sqrt(se2);
 }
+/** Does the comparison carry information about the test? A proportion: the pooled p strictly between 0 and 1. The mean: some arm has variance above 0. Where neither arm varies, z is 0 by definition and counting it as a non-flag would bias the A/A flag rate low (owner-delegated, 2026-12-08). */
+export function testableCell(old: Cell, now: Cell): boolean {
+  if (old.k !== undefined) { const p = (old.k + now.k!) / (old.n + now.n); return p > 0 && p < 1; }
+  const v = (n: number, s1: number, q: number): number => Math.max(0, (q - (s1 * s1) / n) / (n - 1));
+  return v(old.n, old.sum!, old.sumSq!) > 0 || v(now.n, now.sum!, now.sumSq!) > 0;
+}
 /** z of `now` against `old` for one cell: positive when `now` is the larger. */
 export function zCell(old: Cell, now: Cell): number {
   if (old.id !== now.id) throw new Error(`cell order differs: ${old.id} against ${now.id}`);
@@ -94,12 +100,12 @@ export const BIAS_LIMIT = 2.96; // two-sided 5% / 16 cell-arms
 export const EXCESS_Z = 2.33; // one-sided 1%
 
 /** One deck's z per cell-arm (arm-major, `CELLS` order inside an arm): NEW against OLD, and OLD' against OLD. */
-export interface DeckZ { deck: string; ab: number[]; aa: number[] }
+export interface DeckZ { deck: string; ab: number[]; aa: number[]; /** Per cell-arm: is the OLD'-vs-OLD comparison testable (`testableCell`)? Absent: all are. */ aaTestable?: boolean[] }
 /** Build a deck's z rows from its arms: `old[a]`, `oldPrime[a]`, `now[a]` are the cells of policy arm a. */
 export function deckZ(deck: string, old: readonly (readonly Cell[])[], oldPrime: readonly (readonly Cell[])[], now: readonly (readonly Cell[])[]): DeckZ {
-  const ab: number[] = [], aa: number[] = [];
-  for (let a = 0; a < old.length; a++) for (let i = 0; i < old[a]!.length; i++) { ab.push(zCell(old[a]![i]!, now[a]![i]!)); aa.push(zCell(old[a]![i]!, oldPrime[a]![i]!)); }
-  return { deck, ab, aa };
+  const ab: number[] = [], aa: number[] = [], aaTestable: boolean[] = [];
+  for (let a = 0; a < old.length; a++) for (let i = 0; i < old[a]!.length; i++) { ab.push(zCell(old[a]![i]!, now[a]![i]!)); aa.push(zCell(old[a]![i]!, oldPrime[a]![i]!)); aaTestable.push(testableCell(old[a]![i]!, oldPrime[a]![i]!)); }
+  return { deck, ab, aa, aaTestable };
 }
 
 const flagged = (zs: readonly number[]): number => zs.filter((z) => Math.abs(z) > Z_FLAG).length;
@@ -111,7 +117,8 @@ export interface Verdict {
   verdict: "PASS" | "FAIL" | "TEST INVALID"; exit: 0 | 1 | 3;
   decks: number; bias: BiasRow[]; biasOk: boolean;
   excess: { meanD: number; sdD: number; Z: number; ok: boolean; kAB: number; kAA: number };
-  calibration: { flags: number; n: number; rate: number; lo: number; hi: number; ok: boolean };
+  /** `n` is the TESTABLE comparisons (the band's N and the rate's denominator); `total` all of them. */
+  calibration: { flags: number; n: number; total: number; rate: number; lo: number; hi: number; ok: boolean };
   worst: { deck: string; d: number; kAB: number; kAA: number }[];
   lines: string[];
 }
@@ -131,21 +138,22 @@ export function evaluate(zs: readonly DeckZ[], labels: readonly string[], worst 
   const meanD = mean(ds), sdD = n > 1 ? sd(ds) : 0;
   const Z = sdD === 0 ? (meanD === 0 ? 0 : meanD > 0 ? Infinity : -Infinity) : meanD / (sdD / Math.sqrt(n));
   const excess = { meanD, sdD, Z, ok: !(Z >= EXCESS_Z), kAB: sum(kAB), kAA: sum(kAA) };
-  const N = n * cols, flags = sum(kAA);
-  const [lo, hi] = binomialBand(N, 0.05);
-  const calibration = { flags, n: N, rate: flags / N, lo, hi, ok: flags >= lo && flags <= hi };
+  // CALIBRATION IS OVER TESTABLE COMPARISONS ONLY (`testableCell`). The excess criterion's per-deck counts only count flags, and an untestable comparison never flags, so they are unchanged by the exclusion; B keeps z = 0 there, as ruled.
+  const total = n * cols, N = sum(zs.map((d) => (d.aaTestable ?? d.aa.map(() => true)).filter(Boolean).length)), flags = sum(kAA);
+  const [lo, hi] = N > 0 ? binomialBand(N, 0.05) : [0, 0];
+  const calibration = { flags, n: N, total, rate: N > 0 ? flags / N : 0, lo, hi, ok: N > 0 && flags >= lo && flags <= hi };
   const ranked = zs.map((d, i) => ({ deck: d.deck, d: ds[i]!, kAB: kAB[i]!, kAA: kAA[i]! })).sort((a, b) => b.d - a.d || b.kAB - a.kAB || (a.deck < b.deck ? -1 : 1)).slice(0, worst);
   const verdict = !calibration.ok ? "TEST INVALID" : biasOk && excess.ok ? "PASS" : "FAIL";
   const f = (x: number, w = 7): string => (Number.isFinite(x) ? x.toFixed(2) : String(x)).padStart(w);
   const pf = (ok: boolean): string => (ok ? "PASS" : "FAIL");
   const lines: string[] = [];
-  lines.push(`decks ${n}; cell-arms ${cols}; comparisons per scheme ${N}`);
+  lines.push(`decks ${n}; cell-arms ${cols}; comparisons per scheme ${total}`);
   lines.push(`per cell-arm: B = mean z over decks x sqrt(${n}) (limit +/-${BIAS_LIMIT}); flags = decks with |z| > ${Z_FLAG}`);
   lines.push(`  ${"cell-arm".padEnd(30)} B(NEW)  B(OLD')  flagsAB flagsAA`);
   for (const b of bias) lines.push(`  ${b.label.padEnd(30)} ${f(b.abB)} ${f(b.aaB, 8)}  ${String(b.abFlags).padStart(6)} ${String(b.aaFlags).padStart(6)}   ${pf(b.ok)}`);
   lines.push(`1. no bias (|B(NEW)| <= ${BIAS_LIMIT} for all ${cols} cell-arms; B(OLD') is context, not gated): ${pf(biasOk)}`);
   lines.push(`2. no excess: flagged cells NEW ${excess.kAB} against OLD' ${excess.kAA}; d = k_AB - k_AA per deck, mean ${meanD.toFixed(3)}, sd ${sdD.toFixed(3)}, Z = ${f(Z, 0).trim()} (FAIL if >= ${EXCESS_Z}): ${pf(excess.ok)}`);
-  lines.push(`3. calibration: OLD' vs OLD flags ${flags} of ${N} (${(100 * calibration.rate).toFixed(2)}%); 99% band of Binomial(${N}, 0.05) = [${lo}, ${hi}]: ${calibration.ok ? "PASS" : "FAIL (TEST INVALID)"}`);
+  lines.push(`3. calibration: OLD' vs OLD flags ${flags} of ${N} TESTABLE comparisons (${(100 * calibration.rate).toFixed(2)}%; ${total} in all, ${total - N} untestable: no spread in either arm); 99% band of Binomial(${N}, 0.05) = [${lo}, ${hi}]: ${calibration.ok ? "PASS" : "FAIL (TEST INVALID)"}`);
   lines.push("4. every D1 falsifier passes: NOT COMPUTED HERE (run the D1 falsifier suite)");
   lines.push(`worst decks by d = k_AB - k_AA (of ${cols} cells):`);
   for (const w of ranked) lines.push(`  d ${String(w.d).padStart(3)}  (NEW ${String(w.kAB).padStart(2)}, OLD' ${String(w.kAA).padStart(2)})  ${w.deck}`);
