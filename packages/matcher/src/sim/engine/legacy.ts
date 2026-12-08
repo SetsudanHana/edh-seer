@@ -2,7 +2,7 @@
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
  *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` can use it as the reference.
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay. */
-import type { SubjectFilter } from "@edh-seer/tagger";
+import type { CardTags, ManaLine, SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { castableManaCost } from "../../split-cost.js";
 import { COLORS } from "../../mana-audit.js";
@@ -21,7 +21,7 @@ import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   bottomingIndex, boardMemoCheck, classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, heldUpCheck, isEveryLandType, isUnreadCard, keepsHand,
-  landToHandOf, landfallOf, manaFloats, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, pickLand, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand, unreadVanilla,
+  landToHandOf, landfallOf, manaFloats, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand, unreadVanilla,
   colourGateOf, HELD_PAYS_FROM_RESERVE, RITUAL_NOT_PAYABLE_ALONE,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type SimulateOptions, type SimulateResult, type TapBonus,
 } from "../../goldfish.js";
@@ -182,6 +182,16 @@ export function gameStreams(seed: number, game: number): { game: () => number; p
 }
 
 /** The options of the fork: `SimulateOptions` less what the fork has folded in (`castPlainSpells`, `xAsOne`, `discardToSeven`) or deleted (`combatTo`, `pooled`), with the answer names required. */
+/** THE E2 EVENTS OF ONE GAME, written so that a game with none of them is PROVABLY the same game under `pay: "pool"` and `pay: "ledger"`.
+ *  Every decision and every counter of a game reads the VERDICTS of the payment check (`payCheck`) and the cards the card readers price. The three kinds below are the only three ways the pool arm differs in either:
+ *   - `split`: a verdict the pool gave and the ledger, asked the same question (same steps, same hold board), did not. Every ledger payment is a pool payment (a source tapped at its step, all units to it; the pool only ADDS the units of a tap paying later payments of its phase, and
+ *     only a source that makes two or more units, tap bonus included, can have a unit left over for a later payment), so the pool verdict is never worse (`ledgerOnly` counts the other direction and a test pins it at 0), and the arms differ in a verdict only on a payment where such a source's units paid more than one payment, or floated to a later one.
+ *     A single payment asked alone (the do-nothing series) cannot split: one step, so nothing is left over.
+ *   - `offPhase`: the hand held a card whose ungated mana is added at the beginning of upkeep or the end step (it is read as no mana under the pool: it empties at the step's end, CR 500.5), at any priced turn. The ledger arm prices it as a dork, so the card readers differ, whether or not it is cast.
+ *   - `holdFloat`: a hold-up or held check whose hold board lost a floating source (landfall, an investment's refund, a ritual's mana, a loyalty or main-phase trigger source) under the pool: it cannot reach the opponents' turn (CR 106.4, 500.5). Counted only where the hold-up asked for mana.
+ *  With all three zero every verdict is the same and every card reading is the same, so the game's streams, choices and counters are the same. The first two are measured by asking BOTH checks in the same call; the trace costs a second check, so it is for the gate, never a product call. */
+export interface E2Game { trial: number; split: number; ledgerOnly: number; offPhase: boolean; holdFloat: number }
+
 export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven" | "combatTo" | "pooled" | "answers" | "protection"> & {
   answers: ReadonlySet<string>;
   protection: ReadonlySet<string>;
@@ -189,6 +199,8 @@ export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" |
   streams?: "perGame" | "run";
   /** HOW A PAYMENT IS CHECKED (E2; owner ruling 2026-12-07, "follow rule 106.4, drop the exact ledger"). `"pool"` (default): CR 106.4's mana pool, `sim/pay-pool.ts`: a tapped source's units float to later payments of the same phase, the pool empties at the phase's end. `"ledger"`: the pre-E2 whole-source-to-one-payment ledger (`sim/pay-ledger.ts`), byte for byte the fork as it was, kept so the port check and the run-mode identity tests can read the old arm until the ledger is retired. */
   pay?: "pool" | "ledger";
+  /** E2 ATTRIBUTION TRACE (spec section 5, G-move): called once per game, after it, with the E2 events its trace holds. COUNTING ONLY: it changes nothing in the game, and with it unset nothing is computed (no second check, no extra memo work). See `E2Game`. */
+  e2Trace?: (g: E2Game) => void;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
   observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
@@ -203,8 +215,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const turns = opts.turns ?? 8;
   // UNDER `castPlainSpells` AN UNREAD CARD IS VANILLA (`unreadVanilla`; unit 4.5d): the deck and the commanders this call reads are the vanilla readings. The frozen path reads the cards as they came.
   const vanillaUnread = opts.unreadAsPrinted !== true;
-  const deck: readonly DeckCard[] = vanillaUnread ? deckIn.map(unreadVanilla) : deckIn;
-  const alsoPrice: readonly DeckCard[] | undefined = vanillaUnread ? opts.alsoPrice?.map(unreadVanilla) : opts.alsoPrice;
+  const read0: readonly DeckCard[] = vanillaUnread ? deckIn.map(unreadVanilla) : deckIn;
+  const alsoPrice0: readonly DeckCard[] | undefined = vanillaUnread ? opts.alsoPrice?.map(unreadVanilla) : opts.alsoPrice;
+  // UPKEEP AND END-STEP MANA IS LOST AT THE STEP'S END (E2, spec 2.7 A3a; CR 106.4: the pool empties at the end of each step and phase, 500.5). Under the pool a line "at the beginning of your upkeep / end step, add ..." is read as NO mana line: nothing in an upkeep or an end step is paid
+  // (the seats are inert), so that mana can pay no main-phase spell and cannot be held for the opponents' turn. goldfish.ts prices it as a dork that pays from the next turn (`classifyAccelerant`'s `late`, `isPhaseTrigger`), and stays so: the fork drops the line from its own copy of the card, so every reader
+  // (`classifyAccelerant`, `manaOutput`, `manaFloats`, `landfallOf`) reads a card without it. A main-phase trigger line (`event: "main-phase"`: Coalition Relic, Hulking Raptor) is untouched: it is added in the main phase and pays there. `pay: "ledger"` keeps the line (byte for byte the fork as it was).
+  const offLine = (l: ManaLine): boolean => l.source === "trigger" && (l.trigger?.event === "upkeep" || l.trigger?.event === "end-step");
+  const poolArm = opts.pay !== "ledger";
+  const dropOff = (dc: DeckCard): DeckCard => {
+    if (!poolArm || !dc.tags?.manaLines?.some(offLine)) return dc;
+    const { manaLines: _m, ...rest } = dc.tags as CardTags & { manaLines?: ManaLine[] };
+    const kept = dc.tags.manaLines.filter((l) => !offLine(l));
+    return { ...dc, tags: (kept.length > 0 ? { ...rest, manaLines: kept } : rest) as CardTags };
+  };
+  // The names of the cards that carry such a line the model would have played (E2 trace, `E2Game.offPhase`): read from the cards as they were, before the line is dropped.
+  const offNames = new Set<string>();
+  if (opts.e2Trace) for (const dc of [...read0, ...(alsoPrice0 ?? [])]) if (playableLines(dc, read0, true).some(offLine)) offNames.add(dc.card.name);
+  const deck: readonly DeckCard[] = poolArm ? read0.map(dropOff) : read0;
+  const alsoPrice: readonly DeckCard[] | undefined = poolArm ? alsoPrice0?.map(dropOff) : alsoPrice0;
   // THE DECK A GATE IS JUDGED AGAINST (owner 2026-10-13): the library AND the commander, which is a card of the deck (`gate.ts`).
   const gateDeck: readonly DeckCard[] = alsoPrice && alsoPrice.length > 0 ? [...deck, ...alsoPrice] : deck;
   const pod = opts.podSize ?? DEFAULT_POD_SIZE;
@@ -215,7 +243,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let policyRand: () => number = runRand ?? (() => 0);
   const holdUp = opts.holdUp ?? 0;
   // THE PAYMENT CHECK (E2). EVERY PAYMENT SITE BELOW IS IN THE TURN'S MAIN PHASE (accelerants, fixers, investments, draw and tutor casts, engine activations, rituals, plain spells and the commander burst are all cast or activated at main-phase priority; none is in an upkeep or an end step), so they share ONE pool and every step carries the default phase 0.
-  const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold);
+  // THE E2 TRACE (`E2Game`): per game, off unless `e2Trace` is set. With it set each check is asked of BOTH arms (`split`, `ledgerOnly`), the answer returned is the chosen arm's, and the games' memos are cleared at the top of each game so that no verdict computed in another game hides an event from this one.
+  const rec = opts.e2Trace !== undefined;
+  const e2 = { split: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0 };
+  const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = !rec
+    ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
+    : (steps, hold) => {
+      const p = poolPayable(steps, hold), l = turnPayable(steps, hold);
+      if (p && !l) e2.split++;
+      if (l && !p) e2.ledgerOnly++;
+      return opts.pay === "ledger" ? l : p;
+    };
   // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
   // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
@@ -478,7 +516,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     Math.min(Infinity, ...h.filter((c) => !c.isLand).map((c) => c.manaValue)),
     commanderMv,
   );
+  const flushE2 = (trial: number): void => { if (rec) { opts.e2Trace!({ trial, ...e2 }); e2.split = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; } };
   for (let t = 0; t < trials; t++) {
+    if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
     bottomRank.clear();
     // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
@@ -587,6 +627,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // An end-step draw lands before the next turn's decisions, so it is read here with the upkeep's.
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
       if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
+      if (rec && !e2.offPhase && (hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
 
       // Rule 2: one land per turn, preferring whichever enters UNTAPPED given the board right now —
       // and never a land whose own gate is unmet, because that is not a land drop, it is a blank.
@@ -828,6 +869,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
       // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
       const isFloating = (x: PaySource): boolean => temps.includes(x) || refunds.includes(x) || /^f\d+:\d+$/.test(x.key) || (/^[rd]\d+$/.test(x.key) && (x.key[0] === "r" ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true);
+      // THE HOLD-UP IS SPENT OUTSIDE OUR MAIN PHASE, so under the pool only WHOLE UNTAPPED SOURCES can be on its board: no floating mana reaches the opponents' turn (CR 106.4: the pool empties at the end of each step and phase; 500.5). `holdOf` takes the floating kinds (`isFloating`: a ritual's mana, an investment's
+      // refund, a landfall trigger's mana, a loyalty or main-phase trigger source) off a hold board. They still PAY main-phase steps, whose boards keep them. Under `pay: "ledger"` the board is as it was (a refund or a landfall add could be reserved). E2 trace `holdFloat`: a removal where the hold-up asked for mana.
+      const holdOf = (b: readonly PaySource[], mana: number): readonly PaySource[] => {
+        if (!poolArm || !b.some(isFloating)) return b;
+        if (rec && mana > 0) e2.holdFloat++;
+        return b.filter((x) => !isFloating(x));
+      };
       let boardSig = "";
       let boardMemo: PaySource[] = [];
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
@@ -867,7 +915,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
         const key = `${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
         let ok = asked.get(key);
-        if (ok === undefined) { ok = payCheck([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: board.filter((x) => !temps.includes(x)), mana: holdUp }); asked.set(key, ok); }
+        if (ok === undefined) { ok = payCheck([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: holdOf(board.filter((x) => !temps.includes(x)), holdUp), mana: holdUp }); asked.set(key, ok); }
         return ok;
       };
       const paidCost = (mv: number, cost?: Cost | null): void => {
@@ -902,7 +950,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let ok = dnMemo.get(key);
           if (ok === undefined) {
             if (dnMemo.size > 20_000) dnMemo.clear();
-            ok = payCheck([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: holdBoard, mana: reserve });
+            ok = payCheck([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: holdOf(holdBoard, reserve), mana: reserve });
             dnMemo.set(key, ok);
           }
           return ok;
@@ -958,11 +1006,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 const steps: PayStep[] = [];
                 let b: PaySource[] = board;
                 for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
-                return payCheck([...steps, { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
+                return payCheck([...steps, { board: b, pips: tp }], { board: holdOf(holdBoard, holdUp), mana: holdUp });
               };
               const relaxed = (set: readonly { i: number }[]): boolean => {
                 const b = [...board, ...set.flatMap((x) => born(x.i))];
-                return payCheck([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
+                return payCheck([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board: holdOf(holdBoard, holdUp), mana: holdUp });
               };
               const found = orderedPayable(items, pays, relaxed);
               if (found) { out = found.map((x) => rits[x.i]!); break; }
@@ -1288,7 +1336,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
           else added.push(x.i);
         }
-        const ok = payCheck(steps, { board: boardAfter(added).filter((x) => !temps.includes(x)), mana: holdUp });
+        const ok = payCheck(steps, { board: holdOf(boardAfter(added).filter((x) => !temps.includes(x)), holdUp), mana: holdUp });
         payMemo.set(key, ok);
         return ok;
       };
@@ -1299,7 +1347,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
         const board = [...boardAfter(spellsIn), ...temp];
         const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: payPips(slotAt(x.i).cost!.total, slotAt(x.i).cost!.pips) }))];
-        return payCheck(steps, { board: boardAfter(spellsIn).filter((x) => !temps.includes(x)), mana: holdUp });
+        return payCheck(steps, { board: holdOf(boardAfter(spellsIn).filter((x) => !temps.includes(x)), holdUp), mana: holdUp });
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
       const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - holdUp;
@@ -1555,6 +1603,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (opts.neverCastable === "perGame") ncGames.push(never);
     }
   }
+
+  if (trials > 0) flushE2(trials - 1);
 
   // OVER THE TRIALS THAT HELD THE CARD, never over every trial. A zero denominator reads 0 and
   // `castability.ts` refuses it on the count rather than on the value.

@@ -135,3 +135,66 @@ describe("the work is a count of matchings, not a search over steps", () => {
     expect(poolPayable([step(b, any(11))], { board: b, mana: 13 })).toBe(false);
   });
 });
+
+describe("the matching memo is exact", () => {
+  const rng = (seed: number): (() => number) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  /** Random turns with many multi-unit sources of few shapes (the case the memo is for): bonus sources that arrive mid-turn, rings, colour filters, a reserve. */
+  const turn = (r: () => number): { steps: PoolStep[]; hold: { board: PaySource[]; mana: number } } => {
+    const nSteps = 1 + Math.floor(r() * 4);
+    const n = 3 + Math.floor(r() * 7);
+    const shape = Array.from({ length: n }, () => Math.floor(r() * 4));
+    const at = (i: number): PaySource => {
+      const k = shape[i]!;
+      return { key: `s${i}`, mana: k === 1 ? 2 : 1, colors: k === 3 ? C | G : k === 2 ? G : C };
+    };
+    const bonusFrom = 1 + Math.floor(r() * nSteps);
+    const phaseFrom = 1 + Math.floor(r() * (nSteps + 1));
+    const steps: PoolStep[] = [];
+    for (let j = 0; j < nSteps; j++) {
+      const board = Array.from({ length: n }, (_, i) => ({ ...at(i), ...(j >= bonusFrom && shape[i] !== 2 ? { bonus: [{ colors: C, ifColourless: shape[i] === 3 }] } : {}) }));
+      const pips: PoolStep["pips"] = Array.from({ length: Math.floor(r() * 6) }, () => (r() < 0.25 ? G : "any"));
+      steps.push({ board, pips, phase: j >= phaseFrom ? 1 : 0 });
+    }
+    return { steps, hold: { board: [...steps[nSteps - 1]!.board], mana: r() < 0.5 ? 0 : 1 + Math.floor(r() * 4) } };
+  };
+  test("2,000 random turns: memo on and off agree, and the memo never runs more matchings", () => {
+    const r = rng(0xbeef);
+    let saved = 0, yes = 0;
+    for (let i = 0; i < 2000; i++) {
+      const t = turn(r);
+      const on = { matchings: 0 }, off = { matchings: 0 };
+      const a = poolPayable(t.steps, t.hold, { stats: on, memo: true });
+      const b = poolPayable(t.steps, t.hold, { stats: off, memo: false });
+      expect(a).toBe(b);
+      expect(on.matchings).toBeLessThanOrEqual(off.matchings);
+      saved += off.matchings - on.matchings;
+      if (a) yes++;
+    }
+    expect(yes).toBeGreaterThan(200);
+    expect(yes).toBeLessThan(1900);
+    expect(saved, "the memo saved some matchings on these turns").toBeGreaterThan(0);
+  });
+});
+
+describe("the hold-up reads the variant that makes the most", () => {
+  const filter: PaySource = { key: "f", mana: 1, colors: C | G, bonus: [{ colors: C, ifColourless: true }] };
+  test("one land making {C} or {G} with a colourless-tap bonus holds 2 (the {C} variant is {C}{C}; the {G} variant is one mana)", () => {
+    expect(poolPayable([], { board: [filter], mana: 2 })).toBe(true);
+    expect(poolPayable([], { board: [filter], mana: 3 })).toBe(false);
+  });
+  test("tapped for a payment it is either variant: {C}{C} pays two {1}, {G} pays one {G}", () => {
+    expect(poolPayable([step([filter], any(2))], NONE)).toBe(true);
+    expect(poolPayable([step([filter], [G])], NONE)).toBe(true);
+    expect(poolPayable([step([filter], [G, "any"])], NONE)).toBe(false);
+  });
+});
+
+describe("phases are contiguous (a contract the checker asserts)", () => {
+  test("0,1,0 is refused loudly, 0,0,1 and 1,1 are not", () => {
+    const b = [ring()];
+    expect(() => poolPayable([step(b, any(1), 0), step(b, any(1), 1), step(b, any(1), 0)], NONE)).toThrow(/not contiguous/);
+    expect(() => poolPayable([step(b, any(1), 0), step(b, any(1), 0), step(b, any(1), 1)], NONE)).not.toThrow();
+    expect(() => poolPayable([step(b, any(1), 1), step(b, any(1), 1)], NONE)).not.toThrow();
+  });
+});
+

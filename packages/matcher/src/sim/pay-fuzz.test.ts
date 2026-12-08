@@ -65,6 +65,8 @@ const MANAS: readonly Mana[] = ["W", "U", "B", "R", "G", "C"];
 const KINDS = ["creature", "artifact", "land"] as const;
 
 /** A random turn in one to three phases: up to ~8 sources of one to three mana in mixed colour sets, with bonuses, board-count gates, sources made by earlier steps, fetched lands, a hold-up, and one to five payments. */
+/** How many generated turns carry the {C}-or-colour source, its colourless bonus and a hold-up (read by a test: the generator must reach the case). */
+const filterHoldHits = { n: 0 };
 export function randomTurn(r: () => number, widePips = false): RefTurn {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const colours = (maxN: number): Mana[] => {
@@ -108,7 +110,11 @@ export function randomTurn(r: () => number, widePips = false): RefTurn {
   // PHASES: the steps are consecutive in a phase, and a new phase starts now and then (a ritual's mana does not cross it).
   let phase = 0;
   for (const s of steps) { if (r() < 0.25) phase++; s.phase = phase; }
-  return { board, steps, holdUp: r() < 0.6 ? 0 : 1 + Math.floor(r() * 2) };
+  // A source of {C} or another colour beside a colourless-tap bonus, with a hold-up asked: its hold-up variant is the one that makes the most ({C}{C}, not the one {G}).
+  const filterHold = r() < 0.12 && board.length + steps.length < 7;
+  if (filterHold) board.push({ kinds: ["artifact"], source: { colours: ["C", pick(["G", "U", "R"] as const)], amount: 1 } }, { kinds: ["artifact"], bonus: { need: "colourless", colours: ["C"] } });
+  filterHoldHits.n += filterHold ? 1 : 0;
+  return { board, steps, holdUp: filterHold ? 1 + Math.floor(r() * 3) : r() < 0.6 ? 0 : 1 + Math.floor(r() * 2) };
 }
 
 describe("the pool checker agrees with the reference model", () => {
@@ -136,6 +142,9 @@ describe("the pool checker agrees with the reference model", () => {
       expect(multiPhase).toBeGreaterThan(N * 0.1);
     }, 120_000);
   }
+  test("the generator reached the hold-up of a {C}-or-colour source with a colourless bonus", () => {
+    expect(filterHoldHits.n).toBeGreaterThan(100);
+  });
   test("the instances ran the checker's choice-of-option search (more than one matching) often enough to mean something", () => {
     expect(searched.n).toBeGreaterThan(100);
   });

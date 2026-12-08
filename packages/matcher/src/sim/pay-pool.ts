@@ -27,8 +27,8 @@ import { PAY_COLORLESS, variantsOf, type PaySource, type PayStep } from "./pay-l
 /** A payment and the phase it is made in (default 0: the turn's main phase). The pool empties between phases (CR 500.5). */
 export interface PoolStep extends PayStep { phase?: number }
 
-/** TEST-ONLY: counts the matchings the search ran. */
-export interface PoolOpts { stats?: { matchings: number } }
+/** `stats`: TEST-ONLY, counts the matchings the search ran (a memo hit is none). `memo`: remember each matching's answer by the multiset of its extra units within one call (default on; EXACT, since the answer depends only on that multiset; a test pins on and off equal). */
+export interface PoolOpts { stats?: { matchings: number }; memo?: boolean }
 
 interface Option { /** The step it taps at, or -1 for the reserve. */ at: number; units: readonly number[] }
 interface Pip { mask: number | "any"; at: number }
@@ -52,6 +52,9 @@ function covers(a: readonly number[], b: readonly number[]): boolean {
 export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PoolOpts): boolean {
   const nb = steps.length;
   const phaseOf = steps.map((s) => s.phase ?? 0);
+  // CONTRACT: the steps of one phase are CONSECUTIVE (phases run 0,0,1,1 and never 0,1,0): a phase is a stretch of the turn, and a later step of the same number would read the pool of the stretch before it. The fork never gives otherwise (every step is in phase 0 but the held card's, which is last, phase 1); this
+  // asserts it, in O(steps), rather than quietly pooling across a gap.
+  for (let j = 2; j < nb; j++) for (let i = 0; i < j - 1; i++) if (phaseOf[i] === phaseOf[j] && phaseOf[i + 1] !== phaseOf[j]) throw new Error(`poolPayable: phase ${phaseOf[j]} is not contiguous (steps ${i} and ${j})`);
   const pips: Pip[] = [];
   steps.forEach((s, at) => { for (const mask of s.pips) pips.push({ mask, at }); });
   for (let k = 0; k < hold.mana; k++) pips.push({ mask: "any", at: nb });
@@ -107,8 +110,19 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
   }
 
   const matchings = opts?.stats;
+  // THE MEMO: the same multiset of units is reached by different splits (two classes whose options make the same rows), and the answer depends on the multiset alone. Measured on Eldrazi Incursion (hold-up-2, 2,000 trials): 45% of the matchings were repeats, and the worst call fell from 70,499 matchings to 11,592.
+  const memo = opts?.memo === false ? undefined : new Map<string, boolean>();
+  const rowKey = new WeakMap<Int32Array, string>();
+  const keyOf = (r: Int32Array): string => { let k = rowKey.get(r); if (k === undefined) { k = r.join(","); rowKey.set(r, k); } return k; };
   /** Does a matching cover every pip, the units being `fixed` and `extra`? */
   const matches = (extra: readonly Int32Array[]): boolean => {
+    if (memo === undefined) return matches0(extra);
+    const k = extra.map(keyOf).sort().join("|");
+    let v = memo.get(k);
+    if (v === undefined) { v = matches0(extra); memo.set(k, v); }
+    return v;
+  };
+  const matches0 = (extra: readonly Int32Array[]): boolean => {
     if (matchings) matchings.matchings++;
     const units = extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]);
     if (units.length < pips.length) return false;
