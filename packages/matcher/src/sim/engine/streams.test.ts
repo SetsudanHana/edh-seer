@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { fetchTags, withTap } from "../../mana-test-support.js";
 import { answerNames } from "../held-answers.js";
+import { heldUpCheck } from "../../goldfish.js";
 import { gameStreams, mix, STREAM, simulateLegacy, type LegacyOptions } from "./legacy.js";
 
 /** E1b (#1999; spec section 4 row E1b, section 5 "Random-stream discipline"): per-game streams `rng(mix(seed, game, streamId))`, so the two arms of a pair hold the same opening hand and library in every game. */
@@ -94,6 +95,8 @@ describe("the policy stream owns every tie-break", () => {
     // lands that tie at the drop (`pickLand`'s first of an exact tie)
     landDrop: [...Array.from({ length: 40 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 20 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     // a fetch's pool of equal lands (`chooseFetched`): only the basics ("Pond i") are in its pool, the dropped lands ("Grove i", which enter tapped, so a Pond in hand is dropped first and no drop ties) are not, and the trace below keeps the basics only
+    // the bottoming order's ties (`bottomingPick`): nothing is ever cast, so the hand grows past seven and the cleanup cuts one of many nonlands at the same mana value
+    bottom: [...sameLands(20), ...Array.from({ length: 40 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     fetch: [...Array.from({ length: 30 }, (_, i) => card(`Grove ${i}`, "Land", 0, undefined, {}, `Grove ${i} enters tapped.`)).map((c) => withTap(c, ["G"])), ...Array.from({ length: 8 }, (_, i) => card(`Pond ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 6 }, (_, i) => fetchSpell(i)), ...Array.from({ length: 16 }, (_, i) => card(`Spell ${i}`, "Sorcery", 7, "{7}"))],
   };
   /** The game stream of `gameStreams`, the policy stream `policy(game)`, with the number of draws each made. */
@@ -133,5 +136,14 @@ describe("the policy stream owns every tie-break", () => {
   test("under streams \"run\" no tie-break draws: the one stream is the same with or without the policy sites (byte identity of the old scheme is pinned by the G-port instrument)", () => {
     const a = JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions));
     expect(a).toBe(JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions)));
+  });
+  test("the end-of-turn peek cuts the same cards as the next cleanup under perGame, with ties (the goldfish hook throws on any difference)", () => {
+    const deck = DECKS.bottom!;
+    heldUpCheck.on = true; heldUpCheck.cleanups = 0; heldUpCheck.discarded = 0;
+    try {
+      simulateLegacy(deck, { ...answerNames(deck), trials: 150, turns: 10, seed: 31, mulligan: false, heldManaUp: "perGame", doNothing: "perGame" } as LegacyOptions);
+      expect(heldUpCheck.cleanups).toBeGreaterThan(300);
+      expect(heldUpCheck.discarded).toBeGreaterThan(300);
+    } finally { heldUpCheck.on = false; }
   });
 });

@@ -213,7 +213,26 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const holdUp = opts.holdUp ?? 0;
   // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
-  // NOT MOVED (the mulligan's and the cleanup's `bottomingIndex`, first of equals): the end-of-turn peek (`post`) must read the same card the real cleanup cuts, and `bottomingIndex` is shared with goldfish.ts.
+  // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
+  // bottoming and kept for the rest of the game (`bottomRank`, reset at the top of each game). The end-of-turn peek (`post`) and the next cleanup read the same ranks, so they cut the same cards; neither draws a fresh number per call. Under "run" it is `bottomingIndex` itself.
+  const bottomRank = new Map<DeckSlot, number>();
+  const rankOfSlot = (c: DeckSlot): number => { let r = bottomRank.get(c); if (r === undefined) { r = policyRand(); bottomRank.set(c, r); } return r; };
+  const bottomingPick = (h: readonly DeckSlot[]): number => {
+    if (runRand !== undefined) return bottomingIndex(h);
+    let ties: number[] = [];
+    if (h.filter((c) => c.isLand).length >= 5) ties = h.flatMap((c, i) => (c.isLand ? [i] : []));
+    else {
+      for (let i = 0; i < h.length; i++) {
+        if (h[i]!.isLand) continue;
+        if (ties.length === 0 || h[i]!.manaValue > h[ties[0]!]!.manaValue) ties = [i];
+        else if (h[i]!.manaValue === h[ties[0]!]!.manaValue) ties.push(i);
+      }
+    }
+    if (ties.length === 0) return bottomingIndex(h);
+    let best = ties[0]!;
+    for (const i of ties) if (rankOfSlot(h[i]!) < rankOfSlot(h[best]!)) best = i;
+    return best;
+  };
   const tiePick = <T,>(ties: readonly T[]): T => (ties.length < 2 || runRand !== undefined ? ties[0]! : ties[Math.floor(policyRand() * ties.length)]!);
   /** `xs` in a uniformly random order from the policy stream (Fisher-Yates); unchanged under `"run"`. The first of a tied set in this order is a uniform pick from the set. */
   const policyShuffled = <T,>(xs: readonly T[]): T[] => {
@@ -456,6 +475,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   );
   for (let t = 0; t < trials; t++) {
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
+    bottomRank.clear();
     // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
     // goldfishing worse"): keep 2-4 lands and a play by turn 3 (`keepsHand`). The first mulligan is
     // FREE -- a fresh seven, nothing bottomed (CR 103.5c) -- the second goes to six, London-style:
@@ -471,7 +491,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (!keeps(hand)) {
         library = shuffled();
         hand = library.splice(0, 7);
-        library.push(...hand.splice(bottomingIndex(hand), 1));
+        library.push(...hand.splice(bottomingPick(hand), 1));
         bottomed = 1;
       }
     }
@@ -546,7 +566,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (turn > 1) {
         for (const e of engines) if (e.turn < turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
         const real = hand.filter((c) => c.isExtra !== true);
-        while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
+        while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
         // TEST HOOK: the hand `heldManaUp` counted at the end of the last turn is the hand this cleanup has just made.
         if (hmPredicted) {
           const now = hand.filter((c) => c.isExtra !== true);
@@ -1364,7 +1384,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; nothing is moved here.
         const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
         const real = post.filter((c) => c.isExtra !== true);
-        while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
+        while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
         // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
         const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (c.held === "answer" ? 1 : 2) : b), 0) : 0;
         if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += hand.length + pending - post.length; }
