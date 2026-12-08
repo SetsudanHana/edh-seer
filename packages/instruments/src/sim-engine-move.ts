@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { parseArgs } from "node:util";
+import { setFlagsFromString } from "node:v8";
 import { performance } from "node:perf_hooks";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
 import { parseCommanderBox } from "@edh-seer/data/sections";
@@ -85,8 +86,9 @@ const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
 const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials, ...(values["no-memo-check"] ? { memoCheck: false } : {}) }))));
-// THE HEAP CAP (2026-12-08): V8 sizes each worker's default heap from the machine, not from the container, and lets garbage build up to it: one Eldrazi precon at 2000 trials with the trace peaked at 3,088 MB RSS uncapped and 1,257 MB under a 1,024 MB heap, in the same time (318 s vs 328 s). Four uncapped workers on the Eldrazi decks were OOM-killed at 13.6 GB.
-const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers, heapMb: 2048 });
+// THE HEAP CAP (2026-12-08): V8 sizes each worker's heap from the machine, not from the container, and lets garbage build up to it; four workers on the Eldrazi decks (run first) were OOM-killed at 13.6 GB. `resourceLimits` (`heapMb`) did NOT hold it here (a worker capped at 1,024 MB reported 2,085 MB heap used and the full run was killed again at 11.8 GB); the process-wide flag, set before the workers start, does: one Eldrazi precon, 1000 trials, ledger arm with the trace, in a worker: 2,472 MB peak RSS uncapped, 1,299 MB with the flag at 1,024, same time (201 s vs 206 s).
+setFlagsFromString("--max-old-space-size=1536");
+const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
 const t0 = performance.now();
 let replies: Reply[];
 try {
