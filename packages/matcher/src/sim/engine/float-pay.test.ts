@@ -115,6 +115,17 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.differing, 0));
     expect(g.every((x) => x.float === 0 && x.holdFloat === 0 && x.keeperHeld === 0)).toBe(true);
   });
+  test("a verdict forced to yes where the pool arm's hold board differs (a landfall add taken off it): the yes is UNEXPLAINED even when the ledger arm's board has a floating plan", () => {
+    // Round-5 review: when the pool on the LEDGER arm's (larger) hold board also says yes, its plan proves nothing about the yes the sim shipped on the pool arm's (smaller) board; that yes must carry its own replayable plan.
+    const landfall = trigger("Landfall G", "enters", "a land you control", 1);
+    const deck = [...lands(34), real("Sol Ring"), landfall, ...many(40, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}")), ...many(23, (i) => card(`Vanilla 2 ${i}`, "Sorcery", 2, "{2}"))];
+    const o = { holdUp: 1, forceName: "Landfall G", forceTurn: 1 } as const;
+    expect(collect(deck, o).every((x) => x.unexplained === 0 && x.planMismatch === 0)).toBe(true);
+    const g = collect(deck, { ...o, e2Fault: { force: true, on: "asked" } });
+    expect(g.reduce((n, x) => n + x.differing, 0)).toBeGreaterThan(100);
+    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.differing, 0));
+    expect(g.every((x) => x.float === 0 && x.holdFloat === 0 && x.keeperHeld === 0)).toBe(true);
+  });
   test("a pool verdict of no where the ledger says yes is UNEXPLAINED (ledgerOnly)", () => {
     const g = collect(twoColour, { holdUp: 2, e2Fault: { force: false, on: "asked" } });
     expect(g.some((x) => x.ledgerOnly > 0 && x.unexplained > 0)).toBe(true);

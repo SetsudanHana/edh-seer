@@ -368,8 +368,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else {
             const P = traced(altSteps, altHold, "old", undefined);
             if (!P.v) { if (viaKeeper && replayed(steps, hold, A) >= 0) e2.keeperHeld++; else bad("a yes on the changed board that does not replay as legal"); }
-            else if (floatProven(altSteps, altHold, P)) e2.float++;
-            else bad("a yes on the ledger arm's boards whose plan does not replay as legal carrying mana, or one phase per payment also says yes");
+            // The yes the sim ships is A's, on the pool arm's boards: its own plan must replay there too, or P's float on the ledger arm's (larger) boards proves nothing about it (round-5 review).
+            else if (replayed(steps, hold, A) >= 0 && floatProven(altSteps, altHold, P)) e2.float++;
+            else bad("a yes whose own plan does not replay as legal on its boards, or on the ledger arm's boards a plan that does not replay as legal carrying mana, or one phase per payment also says yes");
           }
         } else if (sameBoards) bad("the ledger says yes and the pool no");
         else {
