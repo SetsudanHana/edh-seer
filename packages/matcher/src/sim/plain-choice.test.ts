@@ -158,3 +158,19 @@ describe("the commander as a candidate (unit 4.5e; owner 2026-12-05: fewer ritua
     expect(crossTies).toBeGreaterThan(0);
   });
 });
+
+describe("the tie-break's rank (E1b: the policy stream's random order replaces hand order)", () => {
+  const spells = sp(3, 3, 3);
+  const pay = model(3, {}, { 0: 3, 1: 3, 2: 3 });
+  test("by default (no rank) the smallest hand index wins, as goldfish.ts and the frozen path get it", () => {
+    expect(choosePlain(spells, [], 3, pay).spells).toEqual([0]);
+  });
+  test("a rank reorders only the last key: the tied spell of the smallest rank wins, whichever the hand index", () => {
+    expect(choosePlain(spells, [], 3, pay, (i) => [2, 1, 0][i]!).spells).toEqual([2]);
+    expect(choosePlain(spells, [], 3, pay, (i) => [1, 2, 0][i]!).spells).toEqual([2]);
+    expect(choosePlain(spells, [], 3, pay, (i) => [1, 0, 2][i]!).spells).toEqual([1]);
+  });
+  test("a rank never overrides a higher key: the larger total still wins", () => {
+    expect(choosePlain(sp(1, 3), [], 3, model(3, {}, { 0: 1, 1: 3 }), (i) => [0, 1][i]!).spells).toEqual([1]);
+  });
+});

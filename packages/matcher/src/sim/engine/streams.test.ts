@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { fetchTags } from "../../mana-test-support.js";
+import { fetchTags, withTap } from "../../mana-test-support.js";
 import { answerNames } from "../held-answers.js";
 import { gameStreams, mix, STREAM, simulateLegacy, type LegacyOptions } from "./legacy.js";
 
@@ -78,5 +78,60 @@ describe("byte identity", () => {
   test("two runs give the same bytes, per-game counters on", () => {
     const run = (): string => JSON.stringify(simulateLegacy(FETCH_DECK, { ...answerNames(FETCH_DECK), trials: 200, turns: 8, seed: 5, holdUp: 2, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as LegacyOptions), (_k, v) => (v instanceof Map ? [...v] : v));
     expect(run()).toBe(run());
+  });
+});
+
+/** E1b round 2: every tie-break draws from the game's POLICY stream. The tests hold the game stream fixed (`streamsFor`) and replace only the policy stream: the opening hands must not move, the choices must, and the policy stream must be what was read (a call count). A tie-break left on hand order,
+ *  a policy site reading the game stream, and `policyRand = st.game` each leave the traces of two different policy streams equal, or the policy count at 0. */
+describe("the policy stream owns every tie-break", () => {
+  // The lands of the accelerant and plain decks share one name, so the land drop's own tie shows in no trace and each deck isolates one tie-break.
+  const sameLands = (n: number): DeckCard[] => Array.from({ length: n }, () => card("Forest", "Basic Land — Forest", 0));
+  const DECKS: Record<string, DeckCard[]> = {
+    // equal-mana-value accelerants (rule 3's cheapest-first tie)
+    accelerants: [...sameLands(30), ...Array.from({ length: 10 }, (_, i) => withTap(card(`Rock ${i}`, "Artifact", 2, "{2}"), ["G"]))],
+    // equal-mana-value plain spells, only one of which the lands can pay (`choosePlain`'s last key)
+    plain: [...sameLands(30), ...Array.from({ length: 12 }, (_, i) => card(`Spell ${i}`, "Sorcery", 3, "{3}"))],
+    // lands that tie at the drop (`pickLand`'s first of an exact tie)
+    landDrop: [...Array.from({ length: 40 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 20 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
+    // a fetch's pool of equal lands (`chooseFetched`): only the basics ("Pond i") are in its pool, the dropped lands ("Grove i", which enter tapped, so a Pond in hand is dropped first and no drop ties) are not, and the trace below keeps the basics only
+    fetch: [...Array.from({ length: 30 }, (_, i) => card(`Grove ${i}`, "Land", 0, undefined, {}, `Grove ${i} enters tapped.`)).map((c) => withTap(c, ["G"])), ...Array.from({ length: 8 }, (_, i) => card(`Pond ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 6 }, (_, i) => fetchSpell(i)), ...Array.from({ length: 16 }, (_, i) => card(`Spell ${i}`, "Sorcery", 7, "{7}"))],
+  };
+  /** The game stream of `gameStreams`, the policy stream `policy(game)`, with the number of draws each made. */
+  function run(deck: DeckCard[], policy: (game: number) => () => number): { opens: string[]; trace: string[]; policyCalls: number; gameCalls: number } {
+    const opens: string[] = [], trace: string[] = [];
+    let policyCalls = 0, gameCalls = 0;
+    simulateLegacy(deck, {
+      ...answerNames(deck), trials: 120, turns: 6, seed: 4242, mulligan: false,
+      streamsFor: (seed, g) => {
+        const st = gameStreams(seed, g), p = policy(g);
+        return { game: () => { gameCalls++; return st.game(); }, policy: () => { policyCalls++; return p(); }, opponent: st.opponent };
+      },
+      observeOpen: (g) => { opens[g.trial] = `${g.hand.join("|")}#${g.library.join("|")}`; },
+      observe: (v) => { trace.push(`${v.trial}:${v.turn}:${v.hand.map((c) => c.name).filter((n) => !n.startsWith("Grove")).sort().join("|")}:${v.landNames.filter((n) => !n.startsWith("Grove")).join("|")}`); },
+    } as LegacyOptions);
+    return { opens, trace, policyCalls, gameCalls };
+  }
+  const streamA = (g: number): (() => number) => gameStreams(111, g).policy;
+  const streamB = (g: number): (() => number) => gameStreams(222, g).policy;
+  for (const [name, deck] of Object.entries(DECKS)) {
+    test(`${name}: the policy stream is read, moves the choices and leaves the opening hands and the game stream alone`, () => {
+      const a = run(deck, streamA), b = run(deck, streamB);
+      expect(a.opens.length).toBe(120);
+      expect(b.opens).toEqual(a.opens);
+      expect(b.gameCalls).toBe(a.gameCalls);
+      expect(a.policyCalls).toBeGreaterThan(0);
+      const moved = a.trace.filter((x, i) => x !== b.trace[i]).length;
+      // The fetch deck's floor is higher: a Pond in hand tied with another still moves the trace when the fetch's own pick does not (140 of 120 x 6 turn rows with the pool left in library order, 413 with the policy shuffle).
+      expect(moved).toBeGreaterThan(name === "fetch" ? 300 : 20);
+    });
+  }
+  test("a constant policy stream picks one end of the tied set: the first tied accelerant at 0, the last at just under 1 (a uniform pick from the tied set, not hand order)", () => {
+    const first = run(DECKS.accelerants!, () => () => 0), last = run(DECKS.accelerants!, () => () => 0.999999);
+    expect(first.opens).toEqual(last.opens);
+    expect(first.trace).not.toEqual(last.trace);
+  });
+  test("under streams \"run\" no tie-break draws: the one stream is the same with or without the policy sites (byte identity of the old scheme is pinned by the G-port instrument)", () => {
+    const a = JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions));
+    expect(a).toBe(JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions)));
   });
 });

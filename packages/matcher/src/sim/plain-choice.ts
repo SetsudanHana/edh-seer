@@ -9,6 +9,8 @@
  *    3. the MOST COMMANDERS cast from the command zone (owner ruling 2026-12-05: "fewer rituals spent, then the commander, then canonical order");
  *    4. the lexicographically smallest set of hand indices (every card of the set, rituals and spells, as one ascending list, compared element by element; a list that is a prefix of another is the smaller). Hand index is the
  *       canonical deck order: the hand is built from the shuffle.
+ *  TIE-BREAK (4) READS `rank`, a caller's priority for each index (default: the index itself, i.e. hand order, which is what goldfish.ts and the frozen path get). The simulation passes, under `streams: "perGame"`, a uniformly random permutation from the game's POLICY stream (E1b, owner ruling M4:
+ *  "TIES: a separate random policy stream"), so among sets tied on (1) to (3) the set whose ranks, ascending, compare smallest wins: a uniformly random order among the tied sets instead of the shuffle's. The ranks change only this last key, never what is payable.
  *  The comparison is total, so the answer does not depend on the order the search explores (a test permutes the input).
  *  THE COMMANDER IN THE COMMAND ZONE is a candidate like any spell (D1 rule P13, unit 4.5e; owner ruling 2026-12-05, "maximize value and tempo"), at its cost's mana value. The caller gives it the index `hand.length + k` (k its place among the commanders still to cast), so it collides with no hand card. Its index is NOT what ranks it: the caller marks it `cmd`, and tie-break (3) counts the commanders of a set, so at equal mana value, and equal rituals, the commander is cast and the hand card waits; only among sets with the same commander count does the index list (4) decide. A commander that makes mana is a hand card, not this.
  *  A spell that costs nothing (mana value 0) is not in the search: the caller casts it first, whatever else happens.
@@ -16,7 +18,7 @@
  *  THE SEARCH. Exact, no cap, no truncation, no sampling. PHASE 1 finds the highest total and the fewest rituals that reach it: the subsets of the rituals smallest first and, for each, every subset of the spells, largest mana value first;
  *  a branch is cut when its UPPER BOUND (the total so far plus the mana value of every spell not yet decided that fits the turn's producible mana, itself capped by that mana plus what the ritual subset nets) cannot STRICTLY beat the best,
  *  and when its chosen spells cannot be paid, unless an undecided spell `helps` (a permanent that can enlarge a later payment's board: payability is monotone only without one). PHASE 2 is the tie-break: for every ritual subset of
- *  the fewest size, the most commanders a set of the total can hold (counts tried from the most down), and at that count the spells in hand-index order, include first, cut by the same bound at the best total, so the first set that reaches the total is its smallest list; then the best set across those subsets under `beats`.
+ *  the fewest size, the most commanders a set of the total can hold (counts tried from the most down), and at that count the spells in `rank` order (hand-index order by default), include first, cut by the same bound at the best total, so the first set that reaches the total is its smallest list; then the best set across those subsets under `beats`.
  *
  *  THE ORDER INSIDE A SET: rituals first (by hand index), then the spells (by hand index). Without a `helps` card in the set it is the only order that matters: every step is then paid against the same board, a ritual's mana is
  *  born at its step, and a ritual cast earlier only adds mana to every step after it (the pool empties between steps, CR 106.4, so no step's pips can use what a LATER step makes). With one, the board a step is paid against depends on what was
@@ -37,19 +39,19 @@ const cmpIdx = (a: readonly number[], b: readonly number[]): number => {
   for (let k = 0; k < Math.min(a.length, b.length); k++) if (a[k] !== b[k]) return a[k]! - b[k]!;
   return a.length - b.length;
 };
-const sortedUnion = (r: readonly number[], s: readonly number[]): number[] => [...r, ...s].sort((x, y) => x - y);
+const sortedUnion = (r: readonly number[], s: readonly number[], rank: (i: number) => number = (i) => i): number[] => [...r, ...s].map(rank).sort((x, y) => x - y);
 
 /** True when `a` beats `b`: more mana value, then fewer rituals, then MORE commanders (`isCmd` says which spell indices are commanders; none when omitted), then the smaller index list. */
-export function beats(a: Choice, b: Choice, isCmd: (i: number) => boolean = () => false): boolean {
+export function beats(a: Choice, b: Choice, isCmd: (i: number) => boolean = () => false, rank?: (i: number) => number): boolean {
   if (a.total !== b.total) return a.total > b.total;
   if (a.rituals.length !== b.rituals.length) return a.rituals.length < b.rituals.length;
   const ca = a.spells.filter(isCmd).length, cb = b.spells.filter(isCmd).length;
   if (ca !== cb) return ca > cb;
-  return cmpIdx(sortedUnion(a.rituals, a.spells), sortedUnion(b.rituals, b.spells)) < 0;
+  return cmpIdx(sortedUnion(a.rituals, a.spells, rank), sortedUnion(b.rituals, b.spells, rank)) < 0;
 }
 
 /** `mana`: the most the board (its sources on the biggest board any cast could make, hold-up taken off) can ever pay in the turn. */
-export function choosePlain(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable): Choice {
+export function choosePlain(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: (i: number) => number = (i) => i): Choice {
   choiceStats.searches++;
   const before = choiceStats.payableCalls;
   const cmdIdx = new Set(spells.filter((x) => x.cmd).map((x) => x.i));
@@ -97,7 +99,7 @@ export function choosePlain(spells: readonly ChoiceSpell[], rituals: readonly Ch
   let best: Choice | null = null;
   for (const R of subsets.filter((x) => x.length === topRituals)) {
     const rIdx = R.map((r) => r.i);
-    const { cap, fit, suffix, helper } = prepare(R, (a, b) => a.i - b.i);
+    const { cap, fit, suffix, helper } = prepare(R, (a, b) => rank(a.i) - rank(b.i));
     if (cap < top) continue;
     if (R.length > 0 && !helper[0] && !ask(rIdx, [])) continue;
     // The most commanders a set of that total can hold, then within that the smallest list: for each commander count `want` from the most down, the first (smallest-list) set with at least that many; the first count that has one is the maximum.
@@ -121,7 +123,7 @@ export function choosePlain(spells: readonly ChoiceSpell[], rituals: readonly Ch
     }
     if (found) {
       const cand: Choice = { rituals: rIdx, spells: found, total: top };
-      if (best === null || beats(cand, best, isCmd)) best = cand;
+      if (best === null || beats(cand, best, isCmd, rank)) best = cand;
     }
   }
   choiceStats.maxPayableCalls = Math.max(choiceStats.maxPayableCalls, choiceStats.payableCalls - before);
