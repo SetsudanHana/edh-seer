@@ -86,8 +86,8 @@ const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
 const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials, ...(values["no-memo-check"] ? { memoCheck: false } : {}) }))));
-// THE HEAP CAP (2026-12-08): V8 sizes each worker's heap from the machine, not from the container, and lets garbage build up to it; four workers on the Eldrazi decks (run first) were OOM-killed at 13.6 GB. `resourceLimits` (`heapMb`) did NOT hold it here (a worker capped at 1,024 MB reported 2,085 MB heap used and the full run was killed again at 11.8 GB); the process-wide flag, set before the workers start, does: one Eldrazi precon, 1000 trials, ledger arm with the trace, in a worker: 2,472 MB peak RSS uncapped, 1,299 MB with the flag at 1,024, same time (201 s vs 206 s).
-setFlagsFromString("--max-old-space-size=1536");
+// THE HEAP CAP (2026-12-08): V8 sizes each worker's heap from the machine, not from the container, and lets garbage build up to it; four workers on the Eldrazi decks (run first) were OOM-killed at 13.6 GB. `resourceLimits` (`heapMb`) did NOT hold it here (a worker capped at 1,024 MB reported 2,085 MB heap used and the full run was killed again at 11.8 GB); the process-wide flag, set before the workers start, does: one Eldrazi precon, 1000 trials, ledger arm with the trace, in a worker: 2,472 MB peak RSS uncapped, 1,299 MB with the flag at 1,024, same time (201 s vs 206 s). 1,536 MB was too little (a worker ran out of heap in the Eldrazi items at 5m48s); 2,560 x 4 workers stays under the container limit the first run was killed at.
+setFlagsFromString("--max-old-space-size=2560");
 const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
 const t0 = performance.now();
 let replies: Reply[];
