@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
+import { heldUpCheck } from "../../goldfish.js";
 import { manaTags, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import type { PaySource } from "../pay-ledger.js";
@@ -105,10 +106,24 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
     expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger false.*one phase per step also differs/);
   });
-  test("a split the one-phase-per-step check explains is EXPLAINED: the fault is on the check only, the separate-phase answer stays the ledger's", () => {
+  test("a split on a check that can float AND whose one-phase-per-step answer is the ledger's is EXPLAINED: a Sol Ring deck, the fault on the check only", () => {
+    const ring = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+    const g = collect(ring, { holdUp: 0, e2Fault: (pool, ledger, which) => (which === "check" && !ledger ? true : pool) });
+    // Some faulted checks can float (a Ring on an earlier step of a phase with a later one): explained. The rest cannot (one step, or no multi-unit source on an earlier step): unexplained.
+    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
+    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBeGreaterThan(5);
+  });
+  test("(a) is needed too: with a Sol Ring the check can float, but a pool that is wrong with one phase per step as well is UNEXPLAINED", () => {
+    const ring = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+    const g = collect(ring, { holdUp: 0, e2Fault: (pool, ledger) => (ledger ? pool : true) });
+    expect(g.reduce((n, x) => n + x.split, 0)).toBeGreaterThan(100);
+    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
+  });
+  test("a one-unit-only deck with a wrong pool answer on the check (the separate-phase answer is right) is UNEXPLAINED: nothing can float, so (a) alone explains nothing", () => {
     const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && !ledger ? true : pool) });
-    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(20);
-    expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
+    expect(g.reduce((n, x) => n + x.split, 0)).toBeGreaterThan(100);
+    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
+    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.split, 0));
   });
   test("a pool verdict of no where the ledger says yes is UNEXPLAINED (ledgerOnly)", () => {
     const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && ledger ? false : pool) });
@@ -315,6 +330,15 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
     const none: E2Game[] = [];
     answerAt("", "{G}", "pool", (g) => none.push(g));
     expect(none.every((g) => g.keeperHeld === 0)).toBe(true);
+  });
+  test("the held-up hook (`heldUpCheck`, which re-counts standing mana from the game's own tables) counts a keeper's kept mana and does not throw: a {1}{G} answer on turn 2 is paid by an Island and the kept {G}", () => {
+    heldUpCheck.on = true;
+    heldUpCheck.checked = 0;
+    try {
+      const r = answerAt("You don't lose unspent green mana as steps and phases end.", "{1}{G}");
+      expect(r[1]).toBeGreaterThan(100);
+      expect(heldUpCheck.checked).toBeGreaterThan(100);
+    } finally { heldUpCheck.on = false; }
   });
   test("a {1} answer is paid by the Islands whatever the keeper (nothing else moves)", () => {
     expect(answerAt(CORPUS.omnathVoid, "{1}")).toEqual(answerAt("", "{1}"));

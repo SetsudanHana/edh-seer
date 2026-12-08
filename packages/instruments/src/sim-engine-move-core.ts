@@ -2,11 +2,11 @@
  *
  *  Two arms run PAIRED on the same per-game streams and seeds: OLD = `pay: "ledger"`, NEW = `pay: "pool"`, both with the E2 trace (`LegacyOptions.e2Trace`), NEW also with the commit counter. A game MOVED when its fingerprint differs: the per-game record of every counter the entry
  *  reads (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable) and the hand at every turn. The gate: EVERY MOVED GAME HOLDS AN EXPLAINED E2 EVENT, one of
- *    - `splitWitnessed`: a payment check the pool passed and the ledger did not, whose steps or hold boards hold a source that makes two or more units or carries a bonus (a MECHANISM, not the verdict difference itself);
+ *    - `splitWitnessed`: a payment check the pool passed and the ledger did not, that CAN float (a step board, with a later step in the same phase, holding a source that makes two or more units or carries a bonus, or a source a later board has and the earlier lacks) AND whose one-phase-per-step answer is the ledger's;
  *    - `offPhase`: the hand held a card whose mana is added at the beginning of upkeep or the end step (read as no mana under the pool);
- *    - `keeperHeld`: the end-of-turn board kept floating mana under a mana keeper (Omnath, Leyline Tyrant, ...), which the ledger arm strips;
+ *    - `keeperHeld`: a held-mana-up ask whose verdict on the board a mana keeper (Omnath, Leyline Tyrant, ...) kept floating mana on differs from its verdict on the stripped board the ledger arm has;
  *    - `holdFloat`: a hold board lost a floating source (landfall, refund, ritual, loyalty or main-phase trigger mana) where the hold-up asked for mana.
- *  A moved game with none of them is UNEXPLAINED and fails the gate. So does any UNEXPLAINED EVENT (a split with no witness, a ledger-only verdict) in any game, moved or not: it means the pool answered wrongly or differently from the ledger on a turn where only one-unit sources were involved. */
+ *  A moved game with none of them is UNEXPLAINED and fails the gate. So does any UNEXPLAINED EVENT (a split nothing explains, a ledger-only verdict) in any game, moved or not: it means the pool answered differently from the ledger where nothing could float, or where the phase grouping is not the cause. */
 import { quantile, setOf } from "./sim-engine-port-core.js";
 import type { Cell } from "./sim-redraw-compare-core.js";
 
@@ -32,6 +32,13 @@ export function compareRecords(a: GameRecord, b: GameRecord): Moved | undefined 
   return undefined;
 }
 
+/** The games whose record differs between two runs of the same games (the traced NEW run and the untraced one: the trace must change nothing). */
+export function countDiffering(a: readonly GameRecord[], b: readonly GameRecord[]): number {
+  let n = a.length === b.length ? 0 : Math.abs(a.length - b.length);
+  for (let g = 0; g < Math.min(a.length, b.length); g++) if (compareRecords(a[g]!, b[g]!) !== undefined) n++;
+  return n;
+}
+
 /** Does a game's trace hold an event that explains a moved game? (`commitRefused` is a report-only counter, not an E2 payment event.) */
 export const explained = (f: E2Flag): boolean => f.splitWitnessed > 0 || f.offPhase || f.holdFloat > 0 || f.keeperHeld > 0;
 
@@ -43,17 +50,19 @@ export interface ArmSummary {
   split: number; offPhase: number; holdFloat: number; flagged: number;
   /** Moved games that hold an explained event; moved games that hold none (the gate wants 0). */
   movedExplained: number; movedUnexplained: number;
-  /** Events nothing explains, over all games (a split with no witness, a ledger-only verdict): the gate wants 0. */
+  /** Events nothing explains, over all games (a split nothing explains, a ledger-only verdict): the gate wants 0. */
   unexplainedEvents: number;
   /** Games whose NEW record differs between the traced run and an untraced run (the trace must change nothing); floating sources a keeper could not split exactly. */
   traceDiff: number; keeperDropped: number;
+  /** Games with a `keeperHeld` event, and the moved games whose ONLY explanation is it (no witnessed split, offPhase or holdFloat). */
+  keeperGames: number; movedKeeperOnly: number;
   commitGames: number; commitSum: number;
   /** The first unexplained moved games, and the first unexplained event described. */
   firstMoved: Unexplained[]; firstEvent?: string;
 }
 
 export function summariseArm(outs: readonly GameOutcome[], keep = 10, traceDiff = 0): ArmSummary {
-  const s: ArmSummary = { games: outs.length, moved: 0, split: 0, offPhase: 0, holdFloat: 0, flagged: 0, movedExplained: 0, movedUnexplained: 0, unexplainedEvents: 0, traceDiff: 0, keeperDropped: 0, commitGames: 0, commitSum: 0, firstMoved: [] };
+  const s: ArmSummary = { games: outs.length, moved: 0, split: 0, offPhase: 0, holdFloat: 0, flagged: 0, movedExplained: 0, movedUnexplained: 0, unexplainedEvents: 0, traceDiff: 0, keeperDropped: 0, keeperGames: 0, movedKeeperOnly: 0, commitGames: 0, commitSum: 0, firstMoved: [] };
   s.traceDiff = traceDiff;
   for (const o of outs) {
     const f = o.flag;
@@ -63,10 +72,12 @@ export function summariseArm(outs: readonly GameOutcome[], keep = 10, traceDiff 
     if (explained(f)) s.flagged++;
     s.unexplainedEvents += f.unexplained;
     s.keeperDropped += f.keeperDropped;
+    if (f.keeperHeld > 0) s.keeperGames++;
     if (f.unexplained > 0 && s.firstEvent === undefined) s.firstEvent = f.where ?? `game ${o.game}: ${f.unexplained} unexplained`;
     if (f.commitRefused > 0) { s.commitGames++; s.commitSum += f.commitRefused; }
     if (o.moved === undefined) continue;
     s.moved++;
+    if (f.keeperHeld > 0 && f.splitWitnessed === 0 && !f.offPhase && f.holdFloat === 0) s.movedKeeperOnly++;
     if (explained(f)) s.movedExplained++;
     else {
       s.movedUnexplained++;
@@ -115,7 +126,7 @@ export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
   const items: GateItem[] = [];
   // 1. ATTRIBUTION, zero tolerance.
   const d1: string[] = [`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%); moved with an explained event ${moved - movedUnexplained}`,
-    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a pool-true check whose one-phase-per-step answer is not the ledger's): ${unexplainedEvents} (must be 0)`];
+    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a pool-true check that cannot float or whose one-phase-per-step answer is not the ledger's): ${unexplainedEvents} (must be 0)`];
   d1.push(`games whose record differs with the trace on and off: ${traceDiff} (must be 0); floating sources a mana keeper could not split exactly (left off, counted): ${keeperDropped}`);
   let shown = 0;
   for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) d1.push(`  unexplained move: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}${m.where ? `; ${m.where}` : ""}`);
@@ -177,11 +188,11 @@ export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
 const pct = (k: number, n: number): string => (n === 0 ? "   -  " : `${(100 * k / n).toFixed(2)}%`.padStart(6));
 /** One line per deck-arm: the moved share, the flagged share by kind, and the commit counter's share and mean. */
 export function formatRows(rows: readonly MoveRow[]): string[] {
-  const out = ["deck-arm moved / flagged by kind (split-with-witness, offPhase, holdFloat) / commit counter (share of games >= 1, mean count per game); M = has a >= 2-unit source, U = has upkeep or end-step mana",
-    `${"deck".padEnd(46)} ${"arm".padEnd(7)} cls  moved   split  offPh  holdF  commit  mean/game`];
+  const out = ["deck-arm moved / flagged by kind (split-with-witness, offPhase, holdFloat, keeperHeld) / moved games explained ONLY by keeperHeld / commit counter (share of games >= 1, mean count per game); M = has a >= 2-unit source, U = has upkeep or end-step mana",
+    `${"deck".padEnd(46)} ${"arm".padEnd(7)} cls  moved   split  offPh  holdF  keepH  keepOnly  commit  mean/game`];
   for (const r of rows) {
     const s = r.summary;
-    out.push(`${r.deck.padEnd(46)} ${r.arm.padEnd(7)} ${(r.hasMultiUnit ? "M" : "-") + (r.hasOffPhase ? "U" : "-")}  ${pct(s.moved, s.games)} ${pct(s.split, s.games)} ${pct(s.offPhase, s.games)} ${pct(s.holdFloat, s.games)} ${pct(s.commitGames, s.games)}  ${(s.games === 0 ? 0 : s.commitSum / s.games).toFixed(4)}`);
+    out.push(`${r.deck.padEnd(46)} ${r.arm.padEnd(7)} ${(r.hasMultiUnit ? "M" : "-") + (r.hasOffPhase ? "U" : "-")}  ${pct(s.moved, s.games)} ${pct(s.split, s.games)} ${pct(s.offPhase, s.games)} ${pct(s.holdFloat, s.games)} ${pct(s.keeperGames, s.games)} ${String(s.movedKeeperOnly).padStart(8)}  ${pct(s.commitGames, s.games)}  ${(s.games === 0 ? 0 : s.commitSum / s.games).toFixed(4)}`);
   }
   return out;
 }

@@ -5,7 +5,7 @@ import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { canonicalDeck, noOpponentsOptions, seedOfText } from "@edh-seer/matcher/sim-entry";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
-import { compareRecords, extrasOf, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord } from "./sim-engine-move-core.js";
+import { compareRecords, countDiffering, extrasOf, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord } from "./sim-engine-move-core.js";
 
 export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time"; trials: number }
 export type Reply =
@@ -57,8 +57,7 @@ export function run(item: Item): Reply {
   const now = arm(deck, item.arm, item.trials, "pool", true);
   // THE TRACE CHANGES NOTHING: the same NEW run with no trace must hold every game's record (the columns the trace does not carry).
   const bare = arm(deck, item.arm, item.trials, "pool", false);
-  let traceDiff = 0;
-  for (let g = 0; g < item.trials; g++) if (compareRecords(recordOf(now.r, now.hands, undefined, g, PORT_TURNS), recordOf(bare.r, bare.hands, undefined, g, PORT_TURNS)) !== undefined) traceDiff++;
+  const traceDiff = countDiffering(Array.from({ length: item.trials }, (_, g) => recordOf(now.r, now.hands, undefined, g, PORT_TURNS)), Array.from({ length: item.trials }, (_, g) => recordOf(bare.r, bare.hands, undefined, g, PORT_TURNS)));
   const outs: GameOutcome[] = [];
   for (let g = 0; g < item.trials; g++) {
     const moved = compareRecords(recordOf(old.r, old.hands, old.flags[g], g, PORT_TURNS), recordOf(now.r, now.hands, now.flags[g], g, PORT_TURNS));

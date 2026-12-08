@@ -1,0 +1,56 @@
+import { describe, expect, test } from "vitest";
+import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
+import { manaTags, ritualLine, triggerLine, withTap } from "../../mana-test-support.js";
+import type { DeckCard } from "../../types.js";
+import { answerNames } from "../held-answers.js";
+import { simulateLegacy, type LegacyOptions } from "./legacy.js";
+
+/** FRESH vs MEMO (`LegacyOptions.memoCheck`, test-only): every hit of every memo the game keeps is recomputed and must equal the stored answer, so a memo key that leaves out something its verdict reads fails here, not in a gate run. The decks cover tap dorks, main-phase trigger dorks (whose `floats` flag depends on which card took the index), rituals, landfall, keepers, held answers and a Sol Ring; hold-up 0 and 2; both payment checks. The trace is OFF: with it on the run-wide memos are cleared per game. */
+const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard => ({
+  card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: [name.startsWith("Island") ? "U" : "G"] } : {}) } as never,
+  tags,
+});
+const lands = (n: number, name = "Island"): DeckCard[] => Array.from({ length: n }, (_, i) => card(`${name} ${i}`, `Basic Land — ${name}`, 0));
+const many = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
+const PER_GAME = { cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as const;
+const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
+const sol = (): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Sol Ring")!);
+const tapDork = (i: number): DeckCard => withTap(card(`Tap Dork ${i}`, "Creature — Elf", 1, "{1}"), ["C"], 2);
+const mainDork = (i: number): DeckCard => card(`Main Dork ${i}`, "Creature — Elf", 1, "{1}", manaTags([triggerLine("main-phase", "you", ["C"], 2)]));
+const landfall = (c = "G"): DeckCard => card("Landfall", "Enchantment", 0, "{0}", manaTags([triggerLine("enters", "a land you control", [c], 1)]));
+const keeper = (n: string, text: string): DeckCard => card(n, "Enchantment", 0, "{0}", null, text);
+const OMNATH = "Omnath gets +1/+1 for each unspent mana you have.\nIf you would lose unspent mana, that mana becomes colorless instead.";
+const TYRANT = "Flying\nYou don't lose unspent red mana as steps and phases end.";
+const counters = (n: number, cost = "{U}"): DeckCard[] => many(n, () => card("Counter", "Instant", 1, cost, manaTags([])));
+const uu = (n: number): DeckCard[] => many(n, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"));
+const big = (n: number): DeckCard[] => many(n, (i) => card(`B16 ${i}`, "Sorcery", 16, "{16}"));
+const ritual = (i: number): DeckCard => card(`Ritual ${i}`, "Sorcery", 1, "{U}", manaTags([ritualLine(["U"], 3)]));
+
+const DECKS: [string, DeckCard[]][] = [
+  ["tap dorks and main-phase trigger dorks", [...lands(16), ...many(6, tapDork), ...many(6, mainDork), ...uu(38), ...big(29)]],
+  ["rituals and held answers", [...lands(16), ...many(6, ritual), ...counters(6), ...uu(20), ...big(51)]],
+  ["landfall, an Omnath keeper and held answers", [...lands(30), landfall(), keeper("Keeper", OMNATH), keeper("Keeper2", OMNATH), ...counters(8, "{G}"), ...counters(4, "{1}"), ...uu(20), ...big(34)]],
+  ["landfall, a Leyline Tyrant keeper and held answers", [...lands(30), landfall("R"), keeper("Keeper", TYRANT), keeper("Keeper2", TYRANT), ...counters(8, "{R}"), ...uu(20), ...big(37)]],
+  ["a Sol Ring, tap dorks, landfall and held answers", [...lands(28), sol(), ...many(3, tapDork), landfall(), ...counters(6), ...uu(25), ...big(36)]],
+];
+
+describe("fresh vs memo: no memo hit differs from a recomputation", () => {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) for (const pay of ["pool", "ledger"] as const) {
+    test(`${name}; hold-up ${holdUp}; pay ${pay}`, () => {
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 5, mulligan: false, holdUp, pay, ...PER_GAME } as LegacyOptions;
+      const checked = simulateLegacy(deck, { ...o, memoCheck: true });
+      // The check changes nothing: the same run with the memos in charge is the same result.
+      expect(json(checked)).toBe(json(simulateLegacy(deck, o)));
+    }, 120_000);
+  }
+});
+
+describe("trace on equals trace off, every field", () => {
+  test.each([[1], [9]])("tap dorks and main-phase trigger dorks, hold-up 2, seed %i (a memo key must not confuse a tap dork with a trigger dork that took the same index in another game)", (seed) => {
+    const deck = DECKS[0]![1];
+    const o = { ...answerNames(deck), pay: "pool", trials: 3000, turns: 4, seed, mulligan: false, holdUp: 2, ...PER_GAME } as LegacyOptions;
+    const { unread: _a, ...off } = simulateLegacy(deck, o);
+    const { unread: _b, ...on } = simulateLegacy(deck, { ...o, e2Trace: () => {} });
+    expect(Object.keys(off).filter((k) => json((off as Record<string, unknown>)[k]) !== json((on as Record<string, unknown>)[k]))).toEqual([]);
+  }, 120_000);
+});

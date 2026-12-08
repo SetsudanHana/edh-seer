@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { compareRecords, evaluateMove, explained, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type E2Flag, type GameOutcome, type MoveRow } from "./sim-engine-move-core.js";
+import { compareRecords, countDiffering, evaluateMove, explained, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type E2Flag, type GameOutcome, type MoveRow } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const cell = (id: "mana>=6@T6", k: number) => ({ id, n: 100, k });
@@ -20,6 +20,30 @@ describe("compareRecords", () => {
 
 const withTrace = (k: number): MoveRow => row(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), { summary: summariseArm(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), 10, k) });
 const quiet = (n: number, from = 100): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: from + i, flag: flag() }));
+
+describe("the traced-versus-untraced check", () => {
+  const rec = (n: number, mana = 1) => ({ hand: [n, n + 1], mana: [mana, 2], neverCastable: [0] });
+  test("counts the games whose record differs, in any column and any turn, and a missing game", () => {
+    const a = [rec(1), rec(2), rec(3), rec(4)];
+    expect(countDiffering(a, [rec(1), rec(2), rec(3), rec(4)])).toBe(0);
+    expect(countDiffering(a, [rec(1), rec(2, 9), rec(3), rec(4)])).toBe(1);
+    expect(countDiffering(a, [rec(9), rec(2, 9), rec(3), rec(4)])).toBe(2);
+    expect(countDiffering(a, [rec(1), rec(2), rec(3)])).toBe(1);
+  });
+});
+
+describe("the keeperHeld kind", () => {
+  test("a moved game whose only explanation is keeperHeld is counted apart; one with a witnessed split too is not", () => {
+    const s = summariseArm([
+      { game: 0, flag: flag({ keeperHeld: 1 }), moved: { turn: 2, check: "doNothing" } },
+      { game: 1, flag: flag({ keeperHeld: 1, splitWitnessed: 1, split: 1 }), moved: { turn: 2, check: "mana" } },
+      { game: 2, flag: flag({ keeperHeld: 2 }) }, { game: 3, flag: flag() },
+    ]);
+    expect(s).toMatchObject({ keeperGames: 3, moved: 2, movedKeeperOnly: 1, movedUnexplained: 0 });
+    expect(explained(flag({ keeperHeld: 1 }))).toBe(true);
+    expect(formatRows([row([], { summary: s })]).join("\n")).toMatch(/keepOnly/);
+  });
+});
 
 describe("the gate", () => {
   test("a moved game with an explained event passes; each kind explains", () => {
