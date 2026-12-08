@@ -1,6 +1,6 @@
 /** THE FORK (spec section 4 row E1, #1997): a copy of `simulate` (`goldfish.ts`) restricted to the options-on path -- `castPlainSpells`, `xAsOne` and `discardToSeven` folded in as true -- with the frozen-only
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
- *  E1 changes no behaviour: one `rng(opts.seed)` per run, `takeRandomLand` on that stream, so the result is meant to be byte-equal to `simulate` with the options on; `sim-engine-port.ts` is the instrument that checks it.
+ *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` can use it as the reference.
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
@@ -159,10 +159,37 @@ const holds = (g: BoardGate, perms: readonly Perm[]): boolean => boardCount(g, p
 /** The colourless bit, above the five colours (as `goldfish.ts`'s own). */
 const COLORLESS = 1 << COLORS.length;
 
+/** THE STREAM IDS (E1b, spec section 5; r4, F18). A game's three random streams are `rng(mix(seed, game, id))`, fixed here so a later unit that draws from the opponent stream (O1) re-draws neither of the others. */
+export const STREAM = { GAME: 1, POLICY: 2, OPPONENT: 3 } as const;
+
+/** A pure integer hash of its arguments (murmur3's finaliser folded over the parts): `Math.imul`, xor and shifts only, no float and no transcendental, so it is the same on every engine. Each part is read as an unsigned 32-bit integer. */
+export function mix(seed: number, game: number, streamId: number, ...more: number[]): number {
+  let h = 0x9e3779b9;
+  for (const part of [seed, game, streamId, ...more]) {
+    h = Math.imul(h ^ (part >>> 0), 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  return h >>> 0;
+}
+
+/** One game's streams, each a Mulberry32 seeded with `mix(seed, game, id)`. The opponent stream is reserved and unused until O1.
+ *  NOTE: streams of different games can overlap. Mulberry32 has a single 2^32 cycle and each seed is a point on it, so two games' streams may start within a few hundred steps of one another (1 to 6 such pairs, within 300 steps, per 2,000-game run were measured at review); the effect is negligible. */
+export function gameStreams(seed: number, game: number): { game: () => number; policy: () => number; opponent: () => number } {
+  return { game: rng(mix(seed, game, STREAM.GAME)), policy: rng(mix(seed, game, STREAM.POLICY)), opponent: rng(mix(seed, game, STREAM.OPPONENT)) };
+}
+
 /** The options of the fork: `SimulateOptions` less what the fork has folded in (`castPlainSpells`, `xAsOne`, `discardToSeven`) or deleted (`combatTo`, `pooled`), with the answer names required. */
 export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven" | "combatTo" | "pooled" | "answers" | "protection"> & {
   answers: ReadonlySet<string>;
   protection: ReadonlySet<string>;
+  /** `"perGame"` (default): each game draws from its own streams (`gameStreams`), so the arms of a pair hold the same hands. `"run"`: the pre-E1b scheme, ONE stream for the run shared by the game and the policy, kept only so `sim-redraw-compare.ts` can measure the move; it adds no behaviour beyond the choice of stream. */
+  streams?: "perGame" | "run";
+  /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
+  observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
+  /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
+  streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
 
 export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions): SimulateResult {
@@ -178,8 +205,53 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE DECK A GATE IS JUDGED AGAINST (owner 2026-10-13): the library AND the commander, which is a card of the deck (`gate.ts`).
   const gateDeck: readonly DeckCard[] = alsoPrice && alsoPrice.length > 0 ? [...deck, ...alsoPrice] : deck;
   const pod = opts.podSize ?? DEFAULT_POD_SIZE;
-  const random = rng(opts.seed ?? 1);
+  const seed0 = opts.seed ?? 1;
+  // THE STREAMS (E1b): set at the top of each game. `gameRand` draws the shuffles, the mulligans and the forced card's slot; `policyRand` the policy's random picks (the fetch's pool offset, the fetched land taken from the library).
+  const runRand = opts.streams === "run" ? rng(seed0) : undefined;
+  let gameRand: () => number = runRand ?? (() => 0);
+  let policyRand: () => number = runRand ?? (() => 0);
   const holdUp = opts.holdUp ?? 0;
+  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
+  // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
+  // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
+  // bottoming and kept for the rest of the game (`bottomRank`, reset at the top of each game). The end-of-turn peek (`post`) and the next cleanup read the same ranks, so they cut the same cards; neither draws a fresh number per call. Under "run" it is `bottomingIndex` itself.
+  const bottomRank = new Map<DeckSlot, number>();
+  const rankOfSlot = (c: DeckSlot): number => { let r = bottomRank.get(c); if (r === undefined) { r = policyRand(); bottomRank.set(c, r); } return r; };
+  const bottomingPick = (h: readonly DeckSlot[]): number => {
+    if (runRand !== undefined) return bottomingIndex(h);
+    let ties: number[] = [];
+    if (h.filter((c) => c.isLand).length >= 5) ties = h.flatMap((c, i) => (c.isLand ? [i] : []));
+    else {
+      for (let i = 0; i < h.length; i++) {
+        if (h[i]!.isLand) continue;
+        if (ties.length === 0 || h[i]!.manaValue > h[ties[0]!]!.manaValue) ties = [i];
+        else if (h[i]!.manaValue === h[ties[0]!]!.manaValue) ties.push(i);
+      }
+    }
+    if (ties.length === 0) return bottomingIndex(h);
+    let best = ties[0]!;
+    for (const i of ties) if (rankOfSlot(h[i]!) < rankOfSlot(h[best]!)) best = i;
+    return best;
+  };
+  const tiePick = <T,>(ties: readonly T[]): T => (ties.length < 2 || runRand !== undefined ? ties[0]! : ties[Math.floor(policyRand() * ties.length)]!);
+  /** `xs` in a uniformly random order from the policy stream (Fisher-Yates); unchanged under `"run"`. The first of a tied set in this order is a uniform pick from the set. */
+  const policyShuffled = <T,>(xs: readonly T[]): T[] => {
+    const a = xs.slice();
+    if (runRand !== undefined) return a;
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(policyRand() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; }
+    return a;
+  };
+  /** The index of the cheapest card of the hand that passes `ok` (by mana value; ties by `tiePick`), or -1. `ok` is asked in hand order, once per card. */
+  const cheapestInHand = (hand: readonly DeckSlot[], ok: (c: DeckSlot) => boolean): number => {
+    let ties: number[] = [];
+    for (let i = 0; i < hand.length; i++) {
+      const c = hand[i]!;
+      if (!ok(c)) continue;
+      if (ties.length === 0 || c.manaValue < hand[ties[0]!]!.manaValue) ties = [i];
+      else if (c.manaValue === hand[ties[0]!]!.manaValue) ties.push(i);
+    }
+    return ties.length === 0 ? -1 : tiePick(ties);
+  };
 
   // THE CHEAPEST NONLAND settles every mana-value restriction at once: mana that may be spent only at
   // value N or greater is worth its face in a deck holding nothing below N (roadmap O1).
@@ -375,12 +447,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (prefixK >= library.length) {
       // Fisher-Yates against the seeded generator, so a run is reproducible card-for-card.
       for (let i = library.length - 1; i > 0; i--) {
-        const j = Math.floor(random() * (i + 1));
+        const j = Math.floor(gameRand() * (i + 1));
         [library[i], library[j]] = [library[j], library[i]];
       }
     } else {
       for (let i = 0; i < prefixK; i++) {
-        const j = i + Math.floor(random() * (library.length - i));
+        const j = i + Math.floor(gameRand() * (library.length - i));
         [library[i], library[j]] = [library[j], library[i]];
       }
     }
@@ -390,7 +462,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // card makes). The other cards stay a uniform shuffle; moving it to a uniform slot among the
       // first 7+turn is the conditional law of "drawn by turn" for that shuffle.
       const at = library.findIndex((s) => s.name === opts.forceName);
-      const target = Math.floor(random() * (7 + forceTurn));
+      const target = Math.floor(gameRand() * (7 + forceTurn));
       const [x] = library.splice(at, 1);
       library.splice(target, 0, x!);
     }
@@ -402,6 +474,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     commanderMv,
   );
   for (let t = 0; t < trials; t++) {
+    if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
+    bottomRank.clear();
     // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
     // goldfishing worse"): keep 2-4 lands and a play by turn 3 (`keepsHand`). The first mulligan is
     // FREE -- a fresh seven, nothing bottomed (CR 103.5c) -- the second goes to six, London-style:
@@ -417,10 +491,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (!keeps(hand)) {
         library = shuffled();
         hand = library.splice(0, 7);
-        library.push(...hand.splice(bottomingIndex(hand), 1));
+        library.push(...hand.splice(bottomingPick(hand), 1));
         bottomed = 1;
       }
     }
+    if (opts.observeOpen) opts.observeOpen({ trial: t, hand: hand.map((c) => c.name), library: library.map((c) => c.name) });
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
     // condition and it inverted the answer on exactly the cards a deck is happiest to draw: rule 3
     // casts accelerants greedily, so `Sol Ring` had already LEFT the hand by the time the cell below
@@ -491,7 +566,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (turn > 1) {
         for (const e of engines) if (e.turn < turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
         const real = hand.filter((c) => c.isExtra !== true);
-        while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
+        while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
         // TEST HOOK: the hand `heldManaUp` counted at the end of the last turn is the hand this cleanup has just made.
         if (hmPredicted) {
           const now = hand.filter((c) => c.isExtra !== true);
@@ -546,11 +621,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return out;
       };
       // THE CHOICE OF A FETCH (owner rulings 2026-12-06): see the comment where a fetch spell is cast. The pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land
-      // and nothing to the hand. An exact tie is broken uniformly at random (the pool rotated by a random offset). Nothing is removed from the library here.
+      // and nothing to the hand. An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
       const chooseFetched = (names: ReadonlySet<string>, nToHand: number): { bf: DeckSlot | undefined; hand: DeckSlot[] } => {
         const pool0 = library.filter((x) => x.isLand && names.has(x.name));
-        const rot = pool0.length > 0 ? Math.floor(random() * pool0.length) : 0;
-        const cands = [...pool0.slice(rot), ...pool0.slice(0, rot)];
+        // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
+        const rot = runRand !== undefined && pool0.length > 0 ? Math.floor(policyRand() * pool0.length) : 0;
+        const cands = runRand !== undefined ? [...pool0.slice(rot), ...pool0.slice(0, rot)] : policyShuffled(pool0);
         let bc = 0;
         for (const l of lands) bc |= nowColors(l);
         const demand = needPips();
@@ -567,7 +643,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
         // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and
         // whose own gate is met, the one that covers the most colours the hand wants and the board
-        // cannot make wins; ties keep hand order, so a deck with no colour tension is unchanged.
+        // cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
         const untappedIdx: number[] = [];
         for (let i = 0; i < hand.length; i++) {
           if (live(hand[i]) && hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(hand[i].land!, board))) untappedIdx.push(i);
@@ -576,12 +652,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const l of lands) boardColors |= nowColors(l);
         const demandPips: number[] = [];
         for (const c of hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
+        // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
+        const untappedOrder = policyShuffled(untappedIdx);
+        const anyOf = (ok: (c: DeckSlot) => boolean): number => { const at: number[] = []; for (let i = 0; i < hand.length; i++) if (ok(hand[i]!)) at.push(i); return at.length === 0 ? -1 : tiePick(at); };
         const idx = [
-          untappedIdx.length > 0
-            ? untappedIdx[pickLand(untappedIdx.map((i) => ({ colors: nowColors(hand[i]!) })), boardColors, demandPips)]
+          untappedOrder.length > 0
+            ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: nowColors(hand[i]!) })), boardColors, demandPips)]
             : -1,
-          hand.findIndex(live),
-          hand.findIndex((c) => c.isLand),
+          anyOf(live),
+          anyOf((c) => c.isLand),
         ].find((i) => i >= 0) ?? -1;
         if (idx >= 0) {
           const played = hand.splice(idx, 1)[0];
@@ -637,7 +716,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // land, which is what cracking one actually does -- the fetch itself taps for nothing and
           // the land it finds is what is standing there.
           if (played.fetches) {
-            takeRandomLand(library, random);
+            takeRandomLand(library, policyRand);
           }
         }
         return idx >= 0;
@@ -934,13 +1013,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return true;
       };
       const castAccelerants = (): void => { for (;;) {
-        let best = -1;
-        for (let i = 0; i < hand.length; i++) {
-          const a = hand[i].accelerant;
-          // A HELD CARD IS NEVER CAST (#1973, D1 P5, P6), whatever else it does; `held` is set only under the options, so the frozen path never sees it.
-          if (!a || hand[i].held !== undefined || !canAfford(hand[i].manaValue, hand[i].cost)) continue;
-          if (best < 0 || hand[i].manaValue < hand[best].manaValue) best = i;
-        }
+        // A HELD CARD IS NEVER CAST (#1973, D1 P5, P6), whatever else it does; `held` is set only under the options, so the frozen path never sees it. Equal mana value: `tiePick`.
+        const best = cheapestInHand(hand, (c) => !!c.accelerant && c.held === undefined && canAfford(c.manaValue, c.cost));
         // NOTHING MORE IS AFFORDABLE: a land that reached the hand this turn may be played now (once: `lateDrop` has its own guard), and it may make an accelerant payable that the loop has already passed over.
         if (best < 0) { if (lateDrop()) continue; break; }
         const cast = hand.splice(best, 1)[0];
@@ -991,7 +1065,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // (ALL OF THE ABOVE IS FOR A FETCH THAT NAMES NO CARD: the frozen path. Under plain casting a fetch chooses real cards, below, and its battlefield land is the chosen card with its own colours and type line.)
           // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (`fetchNames`: basic only, a land type, a shared type) -- and the player CHOOSES them,
           // by two things in order. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
-          // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken uniformly at random (the pool is rotated by a random offset).
+          // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled, under "run" it is rotated by a random offset, as it always was.
           // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
           let split: { bf: DeckSlot | undefined; hand: DeckSlot[] } | null = null;
           if (cast.fetchNames !== undefined) split = chooseFetched(cast.fetchNames, cast.toHand ?? 0);
@@ -1007,7 +1081,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
             }
             perms.push(split?.bf?.perm ?? FETCHED_LAND);
-            if (split === null) takeRandomLand(library, random);
+            if (split === null) takeRandomLand(library, policyRand);
           }
           if (split !== null) {
             // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
@@ -1065,12 +1139,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // A FIXER THAT MAKES NO MANA OF ITS OWN (Prismatic Omen) is cast once the mana is there, cheapest first.
       for (;;) {
-        let best = -1;
-        for (let i = 0; i < hand.length; i++) {
-          const c = hand[i]!;
-          if (!c.fixer || c.accelerant || c.isLand || c.held !== undefined || !canAfford(c.manaValue, c.cost)) continue;
-          if (best < 0 || c.manaValue < hand[best]!.manaValue) best = i;
-        }
+        const best = cheapestInHand(hand, (c) => !!c.fixer && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
         if (best < 0) break;
         const cast = hand.splice(best, 1)[0]!;
         plays++;
@@ -1091,22 +1160,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const tutored = (may: ReadonlySet<DeckSlot>): DeckSlot | undefined => {
         const there = library.filter((s) => may.has(s));
         if (there.length === 0) return undefined;
-        const cheapest = (xs: DeckSlot[]): DeckSlot | undefined => xs.reduce<DeckSlot | undefined>((b, s) => !b || s.manaValue < b.manaValue ? s : b, undefined);
-        if (!hand.some((c) => c.isLand)) { const land = there.find((s) => s.isLand); if (land) return land; }
+        // THE TIES (E1b): library order is the shuffle, so "the first" of equal candidates is a game-stream pick; an exact tie is `tiePick`'s instead.
+        const minTies = (xs: DeckSlot[], key: (s: DeckSlot) => number): DeckSlot | undefined => {
+          let ties: DeckSlot[] = [];
+          for (const s of xs) { if (ties.length === 0 || key(s) < key(ties[0]!)) ties = [s]; else if (key(s) === key(ties[0]!)) ties.push(s); }
+          return ties.length === 0 ? undefined : tiePick(ties);
+        };
+        const cheapest = (xs: DeckSlot[]): DeckSlot | undefined => minTies(xs, (s) => s.manaValue);
+        if (!hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
         const wants = extras.length > 0 ? Math.max(...extras.map((e) => e.manaValue)) : Math.max(0, ...hand.filter((c) => !c.isLand).map((c) => c.manaValue));
         if (production() < wants) { const accel = cheapest(there.filter((s) => s.accelerant)); if (accel) return accel; }
         const next = production() + 1;
-        const body = there.filter((s) => s.attack && s.manaValue <= next).reduce<DeckSlot | undefined>((b, s) => !b || s.attack!.power > b.attack!.power ? s : b, undefined);
-        return body ?? cheapest(there.filter((s) => !s.isLand)) ?? there[0];
+        const body = minTies(there.filter((s) => s.attack && s.manaValue <= next), (s) => -s.attack!.power);
+        return body ?? cheapest(there.filter((s) => !s.isLand)) ?? tiePick(there);
       };
       const activatedThisTurn = new Set<DeckSlot>();
       for (;;) {
-        let best = -1;
-        for (let i = 0; i < hand.length; i++) {
-          const c = hand[i]!;
-          if ((!c.draw && !c.tutor) || c.held !== undefined || !canAfford(c.manaValue, c.cost)) continue;
-          if (best < 0 || c.manaValue < hand[best]!.manaValue) best = i;
-        }
+        const best = cheapestInHand(hand, (c) => !!(c.draw || c.tutor) && c.held === undefined && canAfford(c.manaValue, c.cost));
         const engine = engines.find((e) => {
           const act = e.slot.draw!.activated;
           return act !== undefined && !activatedThisTurn.has(e.slot) && (!act.delayed || e.turn < turn) && canAfford(act.mana, act.cost)
@@ -1240,6 +1310,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         proxied.add(c);
       }
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
+      // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
+      const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
       const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
         rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i), cmd: i >= hand.length })),
         ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - hand[r.i]!.cost!.total })),
@@ -1254,6 +1326,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           choiceMemo.set(key, found !== null);
           return found !== null;
         },
+        rankOf,
       );
       if (pick.spells.length > 0) {
         const order = witness.get(`${pick.rituals.join(",")}|${pick.spells.join(",")}`)!;
@@ -1308,10 +1381,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
         const memoAt = new Map<string, boolean>();
         let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
-        // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; nothing is moved here.
+        // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`rankOfSlot`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
         const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
         const real = post.filter((c) => c.isExtra !== true);
-        while (real.length > 7) { const out = real.splice(bottomingIndex(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
+        while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
         // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
         const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (c.held === "answer" ? 1 : 2) : b), 0) : 0;
         if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += hand.length + pending - post.length; }
