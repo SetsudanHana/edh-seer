@@ -77,6 +77,12 @@ describe("the report", () => {
 });
 
 describe("S-FIX", () => {
+  test("under the old stream scheme the fork is byte for byte the options-on simulate on S-FIX, so every tie-break site E1b moved is identical in `run` mode (300 games, T15, both arms)", () => {
+    const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
+    const r = runEqual(portDeck(sFix(cards)), 300, 15, sha, () => 0);
+    expect(r.arms.map((a) => a.fork === a.on)).toEqual([true, true]);
+    expect(r.equal).toBe(true);
+  }, 60_000);
   test("is 99 cards: 37 nonland fixture cards, 37 basics (8, 8, 7, 7, 7) and 25 vanilla sorceries (5 each at {2} to {6})", () => {
     const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
     const d = sFix(cards);

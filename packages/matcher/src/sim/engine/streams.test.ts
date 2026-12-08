@@ -2,7 +2,8 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { fetchTags, withTap } from "../../mana-test-support.js";
 import { answerNames } from "../held-answers.js";
-import { heldUpCheck } from "../../goldfish.js";
+import { heldUpCheck, simulate } from "../../goldfish.js";
+import { noOpponentsOptions } from "../entry.js";
 import { gameStreams, mix, STREAM, simulateLegacy, type LegacyOptions } from "./legacy.js";
 
 /** E1b (#1999; spec section 4 row E1b, section 5 "Random-stream discipline"): per-game streams `rng(mix(seed, game, streamId))`, so the two arms of a pair hold the same opening hand and library in every game. */
@@ -87,6 +88,12 @@ describe("byte identity", () => {
 describe("the policy stream owns every tie-break", () => {
   // The lands of the accelerant and plain decks share one name, so the land drop's own tie shows in no trace and each deck isolates one tie-break.
   const sameLands = (n: number): DeckCard[] => Array.from({ length: n }, () => card("Forest", "Basic Land — Forest", 0));
+  const YOU = { control: "you", token: null };
+  /** A card carrying the derived abilities the engine reads (a draw, a search). */
+  const tagged = (name: string, typeLine: string, manaCost: string, manaValue: number, abilities: unknown[]): DeckCard => ({
+    card: { name, typeLine, oracleText: "", manaCost, keywords: [], colors: [], manaValue } as never,
+    tags: { abilities, characteristics: { types: typeLine.split(" — ")[0]!.toLowerCase().split(" "), subtypes: [], colors: [], identity: [], cmc: manaValue, power: null, toughness: null, token: false, keywords: [] } } as never,
+  });
   const DECKS: Record<string, DeckCard[]> = {
     // equal-mana-value accelerants (rule 3's cheapest-first tie)
     accelerants: [...sameLands(30), ...Array.from({ length: 10 }, (_, i) => withTap(card(`Rock ${i}`, "Artifact", 2, "{2}"), ["G"]))],
@@ -96,6 +103,16 @@ describe("the policy stream owns every tie-break", () => {
     landDrop: [...Array.from({ length: 40 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 20 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     // a fetch's pool of equal lands (`chooseFetched`): only the basics ("Pond i") are in its pool, the dropped lands ("Grove i", which enter tapped, so a Pond in hand is dropped first and no drop ties) are not, and the trace below keeps the basics only
     // the bottoming order's ties (`bottomingPick`): nothing is ever cast, so the hand grows past seven and the cleanup cuts one of many nonlands at the same mana value
+    // `tutored()`: free artifact tutors, a library of equal-mana-value artifacts nothing casts (`minTies` on the cheapest nonland); the lands are untagged, so no tutor can find them
+    tutor: [...sameLands(30), ...Array.from({ length: 6 }, (_, i) => tagged(`Tutor ${i}`, "Sorcery", "{0}", 0, [{ kind: "on-cast", effect: { kind: "search", subject: { ...YOU, type: "artifact" } }, amount: "1", repeats: "once" }])), ...Array.from({ length: 24 }, (_, i) => tagged(`Gem ${i}`, "Artifact", "{9}", 9, []))],
+    // `tutored()`'s last fallback, `tiePick(there)`: one tutor of any card, whose only findable cards are the six tagged lands, while the untagged Forests keep a land in hand (so the land branch is not the one taken); the Moors enter tapped, so a Forest in hand is dropped first and the drop's own ties stay out of the trace
+    tutorFallback: [...sameLands(25), ...Array.from({ length: 6 }, (_, i) => (() => { const m = withTap(tagged(`Moor ${i}`, "Land", "", 0, []), ["G"]); return { ...m, card: { ...m.card, oracleText: `Moor ${i} enters tapped.` } }; })()), tagged("Any Tutor", "Sorcery", "{0}", 0, [{ kind: "on-cast", effect: { kind: "search", subject: { ...YOU } }, amount: "1", repeats: "once" }]), ...Array.from({ length: 40 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
+    // the draw/tutor loop's cheapest-first tie: equal cantrips, the lands untagged and one name
+    draw: [...sameLands(30), ...Array.from({ length: 14 }, (_, i) => tagged(`Cantrip ${i}`, "Sorcery", "{1}", 1, [{ kind: "on-cast", effect: { kind: "draw-card", subject: YOU }, amount: "1", repeats: "once" }])), ...Array.from({ length: 10 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
+    // the fixer loop's cheapest-first tie: equal static fixers that make no mana
+    fixer: [...sameLands(30), ...Array.from({ length: 14 }, (_, i) => ({ card: { name: `Fixer ${i}`, typeLine: "Enchantment", oracleText: "", keywords: [], colors: [], manaValue: 2, manaCost: "{2}" } as never, tags: { staticFixer: { covers: "basics", colours: ["W", "U", "B", "R", "G"] } } as never })), ...Array.from({ length: 10 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
+    // the land drop's fallback when every live land enters tapped (`anyOf(live)`): the untapped list is empty
+    tappedLands: [...Array.from({ length: 40 }, (_, i) => card(`Tap ${i}`, "Land", 0, undefined, {}, `Tap ${i} enters tapped.`)).map((c) => withTap(c, ["G"])), ...Array.from({ length: 20 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     bottom: [...sameLands(20), ...Array.from({ length: 40 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     fetch: [...Array.from({ length: 30 }, (_, i) => card(`Grove ${i}`, "Land", 0, undefined, {}, `Grove ${i} enters tapped.`)).map((c) => withTap(c, ["G"])), ...Array.from({ length: 8 }, (_, i) => card(`Pond ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 6 }, (_, i) => fetchSpell(i)), ...Array.from({ length: 16 }, (_, i) => card(`Spell ${i}`, "Sorcery", 7, "{7}"))],
   };
@@ -116,6 +133,8 @@ describe("the policy stream owns every tie-break", () => {
   }
   const streamA = (g: number): (() => number) => gameStreams(111, g).policy;
   const streamB = (g: number): (() => number) => gameStreams(222, g).policy;
+  // Floors above the 20 default where another tie also moves the trace: the tutor-fallback deck reads 198 moved rows with the policy pick and 121 with `there[0]` (a Forest-less hand takes the land branch, `minTies`, which stays random).
+  const FLOOR: Record<string, number> = { fetch: 300, tutorFallback: 160 };
   for (const [name, deck] of Object.entries(DECKS)) {
     test(`${name}: the policy stream is read, moves the choices and leaves the opening hands and the game stream alone`, () => {
       const a = run(deck, streamA), b = run(deck, streamB);
@@ -125,7 +144,10 @@ describe("the policy stream owns every tie-break", () => {
       expect(a.policyCalls).toBeGreaterThan(0);
       const moved = a.trace.filter((x, i) => x !== b.trace[i]).length;
       // The fetch deck's floor is higher: a Pond in hand tied with another still moves the trace when the fetch's own pick does not (140 of 120 x 6 turn rows with the pool left in library order, 413 with the policy shuffle).
-      expect(moved).toBeGreaterThan(name === "fetch" ? 300 : 20);
+      process.stderr.write(`MOVED ${name} ${moved} ${a.policyCalls}\n`);
+      process.stderr.write(`MOVED ${name} ${moved} ${a.policyCalls}\n`);
+      process.stderr.write(`MOVED ${name} ${moved} ${a.policyCalls}\n`);
+      expect(moved).toBeGreaterThan(FLOOR[name] ?? 20);
     });
   }
   test("a constant policy stream picks one end of the tied set: the first tied accelerant at 0, the last at just under 1 (a uniform pick from the tied set, not hand order)", () => {
@@ -133,9 +155,31 @@ describe("the policy stream owns every tie-break", () => {
     expect(first.opens).toEqual(last.opens);
     expect(first.trace).not.toEqual(last.trace);
   });
-  test("under streams \"run\" no tie-break draws: the one stream is the same with or without the policy sites (byte identity of the old scheme is pinned by the G-port instrument)", () => {
-    const a = JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions));
-    expect(a).toBe(JSON.stringify(simulateLegacy(DECKS.accelerants!, { ...answerNames(DECKS.accelerants!), trials: 100, turns: 6, seed: 9, streams: "run" } as LegacyOptions)));
+  test.each([0, 2])("under streams \"run\" every site this branch changed is byte for byte today's options-on `simulate` (holdUp %i), on every deck here", (holdUp) => {
+    const counters = { cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as const;
+    const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v));
+    for (const [name, deck] of Object.entries(DECKS)) {
+      const kinds = answerNames(deck);
+      const on = simulate(deck, { trials: 60, turns: 8, seed: 17, holdUp, castPlainSpells: true, answers: kinds.answers, protection: kinds.protection, xAsOne: true, discardToSeven: true, ...counters });
+      const fork = simulateLegacy(deck, { trials: 60, turns: 8, seed: 17, holdUp, streams: "run", ...noOpponentsOptions({ ...kinds, ...counters }) });
+      expect(json(fork), name).toBe(json(on));
+    }
+  });
+  test("heldManaUp on or off, the game is the same under perGame: the end-of-turn peek draws ranks from the policy stream, harmless only because nothing draws from it between the peek and the next cleanup", () => {
+    const held = Array.from({ length: 8 }, (_, i) => card(`Held ${i}`, "Instant", 2, "{2}"));
+    const deck = [...sameLands(20), ...held, ...Array.from({ length: 32 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))];
+    const answers = new Set(held.map((c) => c.card.name));
+    // the result carries no card names, so the hands of every turn (which card the cleanup cut) are compared too
+    const go = (on: boolean): Record<string, unknown> => {
+      const hands: string[] = [];
+      const r = JSON.parse(JSON.stringify(simulateLegacy(deck, { trials: 120, turns: 10, seed: 55, mulligan: false, answers, protection: new Set<string>(), doNothing: "perGame", ...(on ? { heldManaUp: "perGame" } : {}), observe: (v) => { hands.push(`${v.trial}:${v.turn}:${v.hand.map((c) => c.name).sort().join("|")}`); } } as LegacyOptions)));
+      return { ...r, hands };
+    };
+    const on = go(true), off = go(false);
+    expect(on.heldManaUp).toBeDefined();
+    expect(off.heldManaUp).toBeUndefined();
+    delete on.heldManaUp; delete on.heldManaUpGames;
+    expect(on).toEqual(off);
   });
   test("the end-of-turn peek cuts the same cards as the next cleanup under perGame, with ties (the goldfish hook throws on any difference)", () => {
     const deck = DECKS.bottom!;

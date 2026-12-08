@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { stripComments } from "../transcendental-scan.js";
 
 /** THE FENCE (spec section 4 row E1, A12): `simulate`'s options-on path lives in the fork (`engine/legacy.ts`), which folds `castPlainSpells` in. No file may pass the flag to `simulate` except the frozen-equality harness (which passes it OFF, to prove the
- *  frozen path is untouched), the G-port instrument (which runs today's options-on `simulate` against the fork) and `goldfish.ts` itself, which declares it. */
+ *  frozen path is untouched), the G-port instrument (which runs today's options-on `simulate` against the fork), `streams.test.ts` (the same comparison on small synthetic decks, in `run` mode) and `goldfish.ts` itself, which declares it. */
 const ROOT = fileURLToPath(new URL("../../../../../", import.meta.url)).replace(/\/$/, "");
 const ALLOWED = new Set([
   "packages/matcher/src/goldfish.ts",
@@ -14,6 +14,7 @@ const ALLOWED = new Set([
   "packages/instruments/src/sim-engine-port-core.ts",
   "packages/instruments/src/sim-engine-port-core.test.ts",
   "packages/instruments/src/sim-engine-port.ts",
+  "packages/matcher/src/sim/engine/streams.test.ts",
   "packages/matcher/src/sim/engine/castplain-fence.test.ts",
 ]);
 /** The identifier used as an option: a key (`castPlainSpells:`, `castPlainSpells?:`), a shorthand (`castPlainSpells,` / `}`), or a read (`.castPlainSpells`). A regex literal naming it (`/castPlainSpells/`) is not one. */
