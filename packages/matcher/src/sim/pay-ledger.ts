@@ -27,7 +27,8 @@ export function variantsOf(s: PaySource): number[][] {
   const stat = (s.bonus ?? []).filter((b) => !b.ifColourless).map((b) => b.colors);
   const cond = (s.bonus ?? []).filter((b) => b.ifColourless).map((b) => b.colors);
   const plain = (c: number): number[] => Array.from({ length: s.mana }, () => c);
-  if (cond.length === 0 || (s.colors & PAY_COLORLESS) === 0) return [[...plain(s.colors), ...stat]];
+  // A source making no plain unit has no {C} for the bonus to read: no conditional variant.
+  if (cond.length === 0 || s.mana <= 0 || (s.colors & PAY_COLORLESS) === 0) return [[...plain(s.colors), ...stat]];
   const out: number[][] = [[PAY_COLORLESS, ...plain(s.colors).slice(1), ...stat, ...cond]];
   const rest = s.colors & ~PAY_COLORLESS;
   if (rest !== 0) out.push([...plain(rest), ...stat]);

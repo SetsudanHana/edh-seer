@@ -1,17 +1,16 @@
-/** THE G-MOVE INSTRUMENT'S PURE HALF (sim event-engine unit E2, #2001; spec section 5 "G-move", game-level attribution, zero tolerance). No Mongo, no Node import.
+/** THE G-MOVE INSTRUMENT'S PURE HALF (sim event-engine unit E2, #2001; spec section 5 "G-move", game-level attribution, zero tolerance; item 1 as amended by Amendment 5: PROVEN PAYMENTS). No Mongo, no Node import.
  *
  *  Two arms run PAIRED on the same per-game streams and seeds: OLD = `pay: "ledger"`, NEW = `pay: "pool"`, both with the E2 trace (`LegacyOptions.e2Trace`), NEW also with the commit counter. A game MOVED when its fingerprint differs: the per-game record of every counter the entry
- *  reads (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable) and the hand at every turn. The gate: EVERY MOVED GAME HOLDS AN EXPLAINED E2 EVENT, one of
- *    - `splitWitnessed`: a payment check the pool passed and the ledger did not, that CAN float (a step board, with a later step in the same phase, holding a source that makes two or more units or carries a bonus, or a source a later board has and the earlier lacks) AND whose one-phase-per-step answer is the ledger's;
- *    - `offPhase`: the hand held a card whose mana is added at the beginning of upkeep or the end step (read as no mana under the pool);
- *    - `keeperHeld`: a held-mana-up ask whose verdict on the board a mana keeper (Omnath, Leyline Tyrant, ...) kept floating mana on differs from its verdict on the stripped board the ledger arm has;
- *    - `holdFloat`: a hold board lost a floating source (landfall, refund, ritual, loyalty or main-phase trigger mana) where the hold-up asked for mana.
- *  A moved game with none of them is UNEXPLAINED and fails the gate. So does any UNEXPLAINED EVENT (a split nothing explains, a ledger-only verdict) in any game, moved or not: it means the pool answered differently from the ledger where nothing could float, or where the phase grouping is not the cause. */
+ *  reads (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable) and the hand at every turn. ITEM 1, per game, zero tolerance:
+ *    (a) CLOSURE: a moved game holds at least one DIFFERING CHECK: a check on which the NEW arm's answer differs from the OLD arm's answer on the OLD arm's boards (`E2Game.differing`).
+ *    (b) every differing check, in any game of either arm, is PROVEN, or it is unexplained (`E2Game.unexplained`, must be 0): a float (the pool's plan replays as legal in `pay-replay.ts`, which shares no code with the checker, and carries mana between payments; one phase per payment says no), a holdFloat or a keeperHeld (a plan that replays as legal on the board that has the mana, a no on the board without it).
+ *    (c) `offPhase` games: 0. (d) INSTRUMENT IDENTITY: the sha256 of the full NEW result (`simResultJson`) is equal with the trace on and off, for every deck-arm; the verdict with the plan output on equals the verdict with it off on every traced check (`planMismatch`, 0); `memoCheck` is clean (trace off).
+ *    (e) is the CI's (`pay-replay.test.ts`, `pay-fuzz.test.ts`). (f) REAL-BOARD "NO" SAMPLE: up to 40 distinct agreeing checks on multi-unit boards per deck-arm go to the explicit-tap reference (`pay-reference-board.ts`) with a time limit; decided mismatches are gated at 0, undecided ones counted and reported. */
 import { quantile, setOf } from "./sim-engine-port-core.js";
 import type { Cell } from "./sim-redraw-compare-core.js";
 
 /** The E2 events of one game (`E2Game` less the trial). */
-export interface E2Flag { split: number; splitWitnessed: number; unexplained: number; ledgerOnly: number; offPhase: boolean; holdFloat: number; commitRefused: number; keeperDropped: number; keeperHeld: number; plainTurns: number[]; fastTurns: number[]; castableTurns: number[]; where?: string }
+export interface E2Flag { differing: number; float: number; holdFloat: number; keeperHeld: number; unexplained: number; ledgerOnly: number; offPhase: boolean; planMismatch: number; replays: number; replayMs: number; commitRefused: number; keeperDropped: number; plainTurns: number[]; fastTurns: number[]; castableTurns: number[]; where?: string }
 
 /** A game's per-game record: named columns, each an array over the priced turns (a column of one entry is per game). Compared element by element, in column order. */
 export type GameRecord = Record<string, readonly (number | string)[]>;
@@ -32,55 +31,55 @@ export function compareRecords(a: GameRecord, b: GameRecord): Moved | undefined 
   return undefined;
 }
 
-/** The games whose record differs between two runs of the same games (the traced NEW run and the untraced one: the trace must change nothing). */
-export function countDiffering(a: readonly GameRecord[], b: readonly GameRecord[]): number {
-  let n = a.length === b.length ? 0 : Math.abs(a.length - b.length);
-  for (let g = 0; g < Math.min(a.length, b.length); g++) if (compareRecords(a[g]!, b[g]!) !== undefined) n++;
-  return n;
-}
-
-/** Does a game's trace hold an event that explains a moved game? (`commitRefused` is a report-only counter, not an E2 payment event.) */
-export const explained = (f: E2Flag): boolean => f.splitWitnessed > 0 || f.offPhase || f.holdFloat > 0 || f.keeperHeld > 0;
+/** The real-board "no" sample of one deck-arm (item f): checks sent to the explicit-tap reference, how many it decided, the decided ones that disagree with the pool (gated at 0), and the undecided (time limit or too many sources; reported, not gated). */
+export interface RefSample { sampled: number; decided: number; mismatches: number; undecided: number; yes: number; no: number; ms: number; first?: string }
+/** What each deck-arm's identity runs found (item d): did the NEW result's sha256 differ with the trace on and off, did `memoCheck` throw (its message), and did it differ from the trace-off result. */
+export interface Identity { hashDiffers: boolean; memoError?: string; memoRan: boolean }
 
 export interface GameOutcome { game: number; flag: E2Flag; moved?: Moved }
 export interface Unexplained { game: number; turn: number; check: string; where?: string }
 export interface ArmSummary {
   games: number; moved: number;
-  /** Games with the kind of event (a game may have several). */
-  split: number; offPhase: number; holdFloat: number; flagged: number;
-  /** Moved games that hold an explained event; moved games that hold none (the gate wants 0). */
-  movedExplained: number; movedUnexplained: number;
-  /** Events nothing explains, over all games (a split nothing explains, a ledger-only verdict): the gate wants 0. */
+  /** Games with a differing check; with a proven float / holdFloat / keeperHeld; with an offPhase card. */
+  differingGames: number; floatGames: number; holdFloatGames: number; keeperGames: number; offPhase: number;
+  /** The checks proven, by kind, in the NEW arm's trace (the checks, not the games). */
+  floatChecks: number; holdFloatChecks: number; keeperChecks: number; differingChecks: number;
+  /** (a) Moved games with no differing check (must be 0). */
+  movedUnclosed: number;
+  /** (b) Differing checks nothing proves, over both arms' traces (must be 0). */
   unexplainedEvents: number;
-  /** Games whose NEW record differs between the traced run and an untraced run (the trace must change nothing); floating sources a keeper could not split exactly. */
-  traceDiff: number; keeperDropped: number;
-  /** Games with a `keeperHeld` event, and the moved games whose ONLY explanation is it (no witnessed split, offPhase or holdFloat). */
-  keeperGames: number; movedKeeperOnly: number;
+  /** (d) Traced checks whose verdict moved with the plan output on; deck-arms (0 or 1) whose result hash moved with the trace; deck-arms whose memoCheck threw. */
+  planMismatch: number; hashDiff: number; memoFail: number; memoRan: number;
+  /** Plans replayed, and the time spent replaying them, over both arms. */
+  replays: number; replayMs: number;
+  keeperDropped: number;
   commitGames: number; commitSum: number;
-  /** The first unexplained moved games, and the first unexplained event described. */
-  firstMoved: Unexplained[]; firstEvent?: string;
+  ref: RefSample;
+  /** The first unclosed moved games, and the first unexplained event described. */
+  firstMoved: Unexplained[]; firstEvent?: string; memoMessage?: string;
 }
 
-export function summariseArm(outs: readonly GameOutcome[], keep = 10, traceDiff = 0): ArmSummary {
-  const s: ArmSummary = { games: outs.length, moved: 0, split: 0, offPhase: 0, holdFloat: 0, flagged: 0, movedExplained: 0, movedUnexplained: 0, unexplainedEvents: 0, traceDiff: 0, keeperDropped: 0, keeperGames: 0, movedKeeperOnly: 0, commitGames: 0, commitSum: 0, firstMoved: [] };
-  s.traceDiff = traceDiff;
+export const noRef = (): RefSample => ({ sampled: 0, decided: 0, mismatches: 0, undecided: 0, yes: 0, no: 0, ms: 0 });
+export function summariseArm(outs: readonly GameOutcome[], keep = 10, identity: Identity = { hashDiffers: false, memoRan: false }, ref: RefSample = noRef()): ArmSummary {
+  const s: ArmSummary = { games: outs.length, moved: 0, differingGames: 0, floatGames: 0, holdFloatGames: 0, keeperGames: 0, offPhase: 0, floatChecks: 0, holdFloatChecks: 0, keeperChecks: 0, differingChecks: 0, movedUnclosed: 0, unexplainedEvents: 0, planMismatch: 0, hashDiff: identity.hashDiffers ? 1 : 0, memoFail: identity.memoError !== undefined ? 1 : 0, memoRan: identity.memoRan ? 1 : 0, replays: 0, replayMs: 0, keeperDropped: 0, commitGames: 0, commitSum: 0, ref, firstMoved: [] };
+  if (identity.memoError !== undefined) s.memoMessage = identity.memoError;
   for (const o of outs) {
     const f = o.flag;
-    if (f.splitWitnessed > 0) s.split++;
-    if (f.offPhase) s.offPhase++;
-    if (f.holdFloat > 0) s.holdFloat++;
-    if (explained(f)) s.flagged++;
-    s.unexplainedEvents += f.unexplained;
-    s.keeperDropped += f.keeperDropped;
+    if (f.differing > 0) s.differingGames++;
+    if (f.float > 0) s.floatGames++;
+    if (f.holdFloat > 0) s.holdFloatGames++;
     if (f.keeperHeld > 0) s.keeperGames++;
+    if (f.offPhase) s.offPhase++;
+    s.floatChecks += f.float; s.holdFloatChecks += f.holdFloat; s.keeperChecks += f.keeperHeld; s.differingChecks += f.differing;
+    s.unexplainedEvents += f.unexplained;
+    s.planMismatch += f.planMismatch; s.replays += f.replays; s.replayMs += f.replayMs;
+    s.keeperDropped += f.keeperDropped;
     if (f.unexplained > 0 && s.firstEvent === undefined) s.firstEvent = f.where ?? `game ${o.game}: ${f.unexplained} unexplained`;
     if (f.commitRefused > 0) { s.commitGames++; s.commitSum += f.commitRefused; }
     if (o.moved === undefined) continue;
     s.moved++;
-    if (f.keeperHeld > 0 && f.splitWitnessed === 0 && !f.offPhase && f.holdFloat === 0) s.movedKeeperOnly++;
-    if (explained(f)) s.movedExplained++;
-    else {
-      s.movedUnexplained++;
+    if (f.differing === 0) {
+      s.movedUnclosed++;
       if (s.firstMoved.length < keep) s.firstMoved.push({ game: o.game, turn: o.moved.turn, check: o.moved.check, ...(f.where !== undefined ? { where: f.where } : {}) });
     }
   }
@@ -106,7 +105,7 @@ export interface MoveRow {
 }
 
 export interface GateItem { id: number; name: string; pass: boolean; detail: string[] }
-export interface MoveVerdict { pass: boolean; movedUnexplained: number; unexplainedEvents: number; items: GateItem[]; lines: string[] }
+export interface MoveVerdict { pass: boolean; movedUnclosed: number; unexplainedEvents: number; items: GateItem[]; lines: string[] }
 
 const rateOf = (c: Cell): number => (c.k !== undefined ? c.k / c.n : c.sum! / c.n);
 const meanOf = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
@@ -119,20 +118,30 @@ const f4 = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
 /** THE GATE, items 1-5 of the pre-registration (issue #2001, "G-move pre-registration for E2"; item 6, the falsifiers and SYN-POOL / SYN-FLOAT, is the unit tests'): each item is printed with its numbers and PASS or FAIL, and the gate passes when every item does. `hasOffPhase` is the class of item 3 and 5: the deck holds an upkeep or end-step mana line WITHOUT the persistence clause (the pool arm drops it); a persisting card is read as before and moves nothing. */
 export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
   const arms = [...new Set(rows.map((r) => r.arm))];
-  const movedUnexplained = rows.reduce((n, r) => n + r.summary.movedUnexplained, 0);
-  const unexplainedEvents = rows.reduce((n, r) => n + r.summary.unexplainedEvents, 0);
-  const traceDiff = rows.reduce((n, r) => n + r.summary.traceDiff, 0), keeperDropped = rows.reduce((n, r) => n + r.summary.keeperDropped, 0);
-  const moved = rows.reduce((n, r) => n + r.summary.moved, 0), games = rows.reduce((n, r) => n + r.summary.games, 0);
+  const sum = (f: (a: ArmSummary) => number): number => rows.reduce((n, r) => n + f(r.summary), 0);
+  const movedUnclosed = sum((a) => a.movedUnclosed), unexplainedEvents = sum((a) => a.unexplainedEvents), offPhaseGames = sum((a) => a.offPhase);
+  const moved = sum((a) => a.moved), games = sum((a) => a.games);
+  const hashDiff = sum((a) => a.hashDiff), planMismatch = sum((a) => a.planMismatch), memoFail = sum((a) => a.memoFail), memoRan = sum((a) => a.memoRan);
+  const refSum = (f: (x: RefSample) => number): number => rows.reduce((n, r) => n + f(r.summary.ref), 0);
   const items: GateItem[] = [];
-  // 1. ATTRIBUTION, zero tolerance.
-  const d1: string[] = [`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%); moved with an explained event ${moved - movedUnexplained}`,
-    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a pool-true check that cannot float or whose one-phase-per-step answer is not the ledger's): ${unexplainedEvents} (must be 0)`];
-  d1.push(`games whose record differs with the trace on and off: ${traceDiff} (must be 0); floating sources a mana keeper could not split exactly (left off, counted): ${keeperDropped}`);
+  // 1. ATTRIBUTION, zero tolerance, by PROVEN PAYMENTS (Amendment 5).
+  const d1: string[] = [`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%)`,
+    `(a) closure: moved games holding no differing check: ${movedUnclosed} (must be 0); games with a differing check ${sum((a) => a.differingGames)} (${sum((a) => a.differingChecks)} checks)`,
+    `(b) differing checks proven (NEW arm's trace): float ${sum((a) => a.floatChecks)} (${sum((a) => a.floatGames)} games), holdFloat ${sum((a) => a.holdFloatChecks)} (${sum((a) => a.holdFloatGames)} games), keeperHeld ${sum((a) => a.keeperChecks)} (${sum((a) => a.keeperGames)} games); UNEXPLAINED differing checks over both arms: ${unexplainedEvents} (must be 0)`,
+    `(c) offPhase games: ${offPhaseGames} (must be 0)`,
+    `(d) identity: deck-arms whose NEW result sha256 differs with the trace on and off: ${hashDiff} (must be 0); traced checks whose verdict moved with the plan output on: ${planMismatch} (must be 0); memoCheck run on ${memoRan} of ${rows.length} deck-arms, failed on ${memoFail} (must be 0)`,
+    `(e) the replay's mutation, planted-fault and fuzz tests are the CI's (pay-replay.test.ts, pay-fuzz.test.ts)`,
+    `(f) real-board sample: ${refSum((x) => x.sampled)} checks sent to the explicit-tap reference (${refSum((x) => x.yes)} yes, ${refSum((x) => x.no)} no), decided ${refSum((x) => x.decided)}, DECIDED MISMATCHES ${refSum((x) => x.mismatches)} (must be 0), undecided ${refSum((x) => x.undecided)} (reported, not gated)`,
+    `replays ${sum((a) => a.replays)} taking ${sum((a) => a.replayMs).toFixed(0)} ms in all; floating sources a mana keeper could not split exactly (left off, counted): ${sum((a) => a.keeperDropped)}`];
   let shown = 0;
-  for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) d1.push(`  unexplained move: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}${m.where ? `; ${m.where}` : ""}`);
+  for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) d1.push(`  moved game with no differing check: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}`);
   shown = 0;
-  for (const r of rows) if (r.summary.firstEvent !== undefined && shown++ < show) d1.push(`  unexplained event: ${r.deck} [${r.arm}] ${r.summary.firstEvent}`);
-  items.push({ id: 1, name: "attribution (every moved game holds an explained E2 event; no unexplained event)", pass: movedUnexplained === 0 && unexplainedEvents === 0 && traceDiff === 0, detail: d1 });
+  for (const r of rows) if (r.summary.firstEvent !== undefined && shown++ < show) d1.push(`  unexplained: ${r.deck} [${r.arm}] ${r.summary.firstEvent}`);
+  shown = 0;
+  for (const r of rows) if (r.summary.memoMessage !== undefined && shown++ < show) d1.push(`  memoCheck: ${r.deck} [${r.arm}] ${r.summary.memoMessage}`);
+  shown = 0;
+  for (const r of rows) if (r.summary.ref.first !== undefined && shown++ < show) d1.push(`  reference mismatch: ${r.deck} [${r.arm}] ${r.summary.ref.first}`);
+  items.push({ id: 1, name: "attribution by proven payments (closure; every differing check proven; offPhase 0; identity; real-board sample)", pass: movedUnclosed === 0 && unexplainedEvents === 0 && offPhaseGames === 0 && hashDiff === 0 && planMismatch === 0 && memoFail === 0 && refSum((x) => x.mismatches) === 0, detail: d1 });
   // 2. CAP ON MOVED GAMES.
   const share = (r: MoveRow): number => (r.summary.games === 0 ? 0 : r.summary.moved / r.summary.games);
   const worst = rows.reduce((w, r) => (share(r) > share(w) ? r : w), rows[0]!);
@@ -182,17 +191,17 @@ export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
   for (const it of items) { lines.push(`item ${it.id} ${it.pass ? "PASS" : "FAIL"}: ${it.name}`); lines.push(...it.detail.map((d) => `  ${d}`)); }
   const pass = items.every((i) => i.pass);
   lines.push(`G-MOVE E2 gate (items 1-5): ${pass ? "PASS" : "FAIL"}`);
-  return { pass, movedUnexplained, unexplainedEvents, items, lines };
+  return { pass, movedUnclosed, unexplainedEvents, items, lines };
 }
 
 const pct = (k: number, n: number): string => (n === 0 ? "   -  " : `${(100 * k / n).toFixed(2)}%`.padStart(6));
 /** One line per deck-arm: the moved share, the flagged share by kind, and the commit counter's share and mean. */
 export function formatRows(rows: readonly MoveRow[]): string[] {
-  const out = ["deck-arm moved / flagged by kind (split-with-witness, offPhase, holdFloat, keeperHeld) / moved games explained ONLY by keeperHeld / commit counter (share of games >= 1, mean count per game); M = has a >= 2-unit source, U = has upkeep or end-step mana",
-    `${"deck".padEnd(46)} ${"arm".padEnd(7)} cls  moved   split  offPh  holdF  keepH  keepOnly  commit  mean/game`];
+  const out = ["deck-arm moved / games with a proven float, offPhase, holdFloat, keeperHeld / commit counter (share of games >= 1, mean count per game); M = has a >= 2-unit source, U = has upkeep or end-step mana",
+    `${"deck".padEnd(46)} ${"arm".padEnd(7)} cls  moved   float  offPh  holdF  keepH  commit  mean/game`];
   for (const r of rows) {
     const s = r.summary;
-    out.push(`${r.deck.padEnd(46)} ${r.arm.padEnd(7)} ${(r.hasMultiUnit ? "M" : "-") + (r.hasOffPhase ? "U" : "-")}  ${pct(s.moved, s.games)} ${pct(s.split, s.games)} ${pct(s.offPhase, s.games)} ${pct(s.holdFloat, s.games)} ${pct(s.keeperGames, s.games)} ${String(s.movedKeeperOnly).padStart(8)}  ${pct(s.commitGames, s.games)}  ${(s.games === 0 ? 0 : s.commitSum / s.games).toFixed(4)}`);
+    out.push(`${r.deck.padEnd(46)} ${r.arm.padEnd(7)} ${(r.hasMultiUnit ? "M" : "-") + (r.hasOffPhase ? "U" : "-")}  ${pct(s.moved, s.games)} ${pct(s.floatGames, s.games)} ${pct(s.offPhase, s.games)} ${pct(s.holdFloatGames, s.games)} ${pct(s.keeperGames, s.games)}  ${pct(s.commitGames, s.games)}  ${(s.games === 0 ? 0 : s.commitSum / s.games).toFixed(4)}`);
   }
   return out;
 }

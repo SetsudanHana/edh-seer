@@ -1,10 +1,11 @@
 import { describe, expect, test } from "vitest";
-import { compareRecords, countDiffering, evaluateMove, explained, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type E2Flag, type GameOutcome, type MoveRow } from "./sim-engine-move-core.js";
+import { compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
-const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
+const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
+const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
 const cell = (id: "mana>=6@T6", k: number) => ({ id, n: 100, k });
 const row = (outs: GameOutcome[], over: Partial<MoveRow> = {}): MoveRow => ({
-  deck: "precon/X", arm: "greedy", summary: summariseArm(outs), cellsOld: [cell("mana>=6@T6", 50)], cellsNew: [cell("mana>=6@T6", 50)],
+  deck: "precon/X", arm: "greedy", summary: summariseArm(outs, 10, { hashDiffers: false, memoRan: true }), cellsOld: [cell("mana>=6@T6", 50)], cellsNew: [cell("mana>=6@T6", 50)],
   extrasOld: { castsPerGame: 3, castableTurnShare: 0.5 }, extrasNew: { castsPerGame: 3, castableTurnShare: 0.5 }, hasMultiUnit: true, hasOffPhase: false, oldMs: 1, newMs: 1, ...over,
 });
 
@@ -18,74 +19,64 @@ describe("compareRecords", () => {
   });
 });
 
-const withTrace = (k: number): MoveRow => row(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), { summary: summariseArm(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), 10, k) });
 const quiet = (n: number, from = 100): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: from + i, flag: flag() }));
+const sumOf = (outs: GameOutcome[], identity: Partial<Identity> = {}, ref?: RefSample): ArmSummary => summariseArm(outs, 10, { hashDiffers: false, memoRan: true, ...identity }, ref);
+const rowWith = (summary: ArmSummary): MoveRow => row([], { summary });
+const itemOne = (summary: ArmSummary) => evaluateMove([rowWith(summary)]).items[0]!;
 
-describe("the traced-versus-untraced check", () => {
-  const rec = (n: number, mana = 1) => ({ hand: [n, n + 1], mana: [mana, 2], neverCastable: [0] });
-  test("counts the games whose record differs, in any column and any turn, and a missing game", () => {
-    const a = [rec(1), rec(2), rec(3), rec(4)];
-    expect(countDiffering(a, [rec(1), rec(2), rec(3), rec(4)])).toBe(0);
-    expect(countDiffering(a, [rec(1), rec(2, 9), rec(3), rec(4)])).toBe(1);
-    expect(countDiffering(a, [rec(9), rec(2, 9), rec(3), rec(4)])).toBe(2);
-    expect(countDiffering(a, [rec(1), rec(2), rec(3)])).toBe(1);
-  });
-});
-
-describe("the keeperHeld kind", () => {
-  test("a moved game whose only explanation is keeperHeld is counted apart; one with a witnessed split too is not", () => {
-    const s = summariseArm([
-      { game: 0, flag: flag({ keeperHeld: 1 }), moved: { turn: 2, check: "doNothing" } },
-      { game: 1, flag: flag({ keeperHeld: 1, splitWitnessed: 1, split: 1 }), moved: { turn: 2, check: "mana" } },
-      { game: 2, flag: flag({ keeperHeld: 2 }) }, { game: 3, flag: flag() },
-    ]);
-    expect(s).toMatchObject({ keeperGames: 3, moved: 2, movedKeeperOnly: 1, movedUnexplained: 0 });
-    expect(explained(flag({ keeperHeld: 1 }))).toBe(true);
-    expect(formatRows([row([], { summary: s })]).join("\n")).toMatch(/keepOnly/);
-  });
-});
-
-describe("the gate", () => {
-  test("a moved game with an explained event passes; each kind explains", () => {
-    for (const f of [flag({ split: 1, splitWitnessed: 1 }), flag({ offPhase: true }), flag({ holdFloat: 2 })]) {
-      expect(explained(f)).toBe(true);
-      const v = evaluateMove([row([{ game: 0, flag: f, moved: { turn: 3, check: "mana" } }, ...quiet(99)])]);
+describe("item 1 by proven payments (Amendment 5)", () => {
+  test("(a) a moved game holding a proven differing check passes, whatever the kind; a moved game holding none fails and is printed with deck, arm, game, turn and check", () => {
+    for (const k of ["float", "holdFloat", "keeperHeld"] as const) {
+      const v = evaluateMove([row([{ game: 0, flag: proven(k), moved: { turn: 3, check: "mana" } }, ...quiet(99)])]);
       expect(v.pass).toBe(true);
-      expect(v.movedUnexplained).toBe(0);
+      expect(v.movedUnclosed).toBe(0);
     }
-  });
-  test("an UNEXPLAINED move fails, and is printed with its deck, arm, game, turn and check", () => {
     const v = evaluateMove([row([{ game: 7, flag: flag(), moved: { turn: 4, check: "doNothing" } }])]);
     expect(v.pass).toBe(false);
-    expect(v.movedUnexplained).toBe(1);
-    expect(v.lines.join("\n")).toMatch(/unexplained move: precon\/X \[greedy\] game 7 turn 4 check doNothing/);
-    expect(v.lines.join("\n")).toMatch(/FAIL/);
+    expect(v.movedUnclosed).toBe(1);
+    expect(v.lines.join("\n")).toMatch(/moved game with no differing check: precon\/X \[greedy\] game 7 turn 4 check doNothing/);
   });
-  test("a split with no witness is not an explanation: the move fails, and so does the event even when the game did not move", () => {
-    const f = flag({ split: 1, unexplained: 1, where: "T2: 2 steps" });
-    expect(explained(f)).toBe(false);
-    expect(evaluateMove([row([{ game: 0, flag: f, moved: { turn: 2, check: "mana" } }])]).pass).toBe(false);
-    const v = evaluateMove([row([{ game: 0, flag: f }])]);
+  test("an offPhase game fails (c) even when its move is closed by a differing check", () => {
+    const v = evaluateMove([row([{ game: 0, flag: flag({ differing: 1, float: 1, offPhase: true }), moved: { turn: 2, check: "mana" } }, ...quiet(99)])]);
     expect(v.pass).toBe(false);
-    expect(v.unexplainedEvents).toBe(1);
-    expect(v.lines.join("\n")).toMatch(/unexplained event: .*T2: 2 steps/);
+    expect(v.lines.join("\n")).toMatch(/\(c\) offPhase games: 1/);
   });
-  test("a game whose record differs with the trace on and off fails item 1 even when nothing moved", () => {
-    const r = withTrace(3);
-    expect(evaluateMove([r]).items[0]!.pass).toBe(false);
-    expect(evaluateMove([r]).lines.join("\n")).toMatch(/with the trace on and off: 3/);
-    expect(evaluateMove([withTrace(0)]).items[0]!.pass).toBe(true);
+  test("(b) an unexplained differing check fails whether or not the game moved, and prints its description", () => {
+    const f = flag({ differing: 1, unexplained: 1, ledgerOnly: 1, where: "T2: 2 steps, a yes whose plan does not replay" });
+    expect(evaluateMove([row([{ game: 0, flag: f }])]).pass).toBe(false);
+    const v = evaluateMove([row([{ game: 0, flag: f }])]);
+    expect(v.unexplainedEvents).toBe(1);
+    expect(v.lines.join("\n")).toMatch(/unexplained: .*T2: 2 steps/);
+  });
+  test("(d) a result hash that moves with the trace, a plan output that moves a verdict, a memoCheck failure each fail; a clean run passes", () => {
+    const outs = quiet(10, 0);
+    expect(itemOne(sumOf(outs)).pass).toBe(true);
+    expect(itemOne(sumOf(outs, { hashDiffers: true })).pass).toBe(false);
+    expect(itemOne(sumOf(outs, { memoError: "stale asked memo hit" })).pass).toBe(false);
+    expect(itemOne(sumOf([{ game: 0, flag: flag({ planMismatch: 2 }) }])).pass).toBe(false);
+    expect(evaluateMove([rowWith(sumOf(outs, { hashDiffers: true }))]).lines.join("\n")).toMatch(/trace on and off: 1/);
+    expect(evaluateMove([rowWith(sumOf(outs, { memoError: "stale asked memo hit" }))]).lines.join("\n")).toMatch(/memoCheck: precon\/X \[greedy\] stale asked memo hit/);
+  });
+  test("(f) a decided mismatch with the explicit-tap reference fails and is printed; undecided ones are reported and do not fail", () => {
+    const outs = quiet(10, 0);
+    const ok: RefSample = { sampled: 40, decided: 31, mismatches: 0, undecided: 9, yes: 20, no: 11, ms: 1234 };
+    expect(itemOne(sumOf(outs, {}, ok)).pass).toBe(true);
+    expect(evaluateMove([rowWith(sumOf(outs, {}, ok))]).lines.join("\n")).toMatch(/DECIDED MISMATCHES 0 \(must be 0\), undecided 9/);
+    const bad: RefSample = { ...ok, mismatches: 1, first: "pool true, reference false: T3 ..." };
+    expect(itemOne(sumOf(outs, {}, bad)).pass).toBe(false);
+    expect(evaluateMove([rowWith(sumOf(outs, {}, bad))]).lines.join("\n")).toMatch(/reference mismatch: precon\/X \[greedy\] pool true, reference false/);
   });
   test("the commit counter alone explains nothing", () => {
-    expect(explained(flag({ commitRefused: 3 }))).toBe(false);
     expect(evaluateMove([row([{ game: 0, flag: flag({ commitRefused: 3 }), moved: { turn: 1, check: "hand" } }])]).pass).toBe(false);
   });
-  test("no moved games passes; only the first ten unexplained moves are kept", () => {
+  test("no moved games passes; only the first ten unclosed moves are kept; the proven checks are counted by kind", () => {
     expect(evaluateMove([row([{ game: 0, flag: flag() }])]).pass).toBe(true);
     const many = Array.from({ length: 30 }, (_, i): GameOutcome => ({ game: i, flag: flag(), moved: { turn: 1, check: "hand" } }));
     const s = summariseArm(many);
-    expect(s.movedUnexplained).toBe(30);
+    expect(s.movedUnclosed).toBe(30);
     expect(s.firstMoved).toHaveLength(10);
+    const k = summariseArm([{ game: 0, flag: flag({ differing: 3, float: 2, holdFloat: 1 }) }, { game: 1, flag: flag({ differing: 1, keeperHeld: 1, replays: 4, replayMs: 2.5 }) }]);
+    expect(k).toMatchObject({ differingChecks: 4, floatChecks: 2, holdFloatChecks: 1, keeperChecks: 1, floatGames: 1, holdFloatGames: 1, keeperGames: 1, replays: 4, replayMs: 2.5 });
   });
 });
 
@@ -100,7 +91,7 @@ describe("pre-registration items 2-5", () => {
     expect(v.lines.join("\n")).toMatch(/item 1 PASS/);
   });
   test("item 2: a deck-arm over 10% fails; so does an overall share over 4%", () => {
-    const moved = (k: number, n: number): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: i, flag: flag({ offPhase: true }), ...(i < k ? { moved: { turn: 1, check: "hand" } } : {}) }));
+    const moved = (k: number, n: number): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: i, flag: flag({ differing: 1, float: 1 }), ...(i < k ? { moved: { turn: 1, check: "hand" } } : {}) }));
     expect(item([row(moved(11, 100))], 2).pass).toBe(false);
     expect(item([row(moved(10, 100))], 2).pass).toBe(false); // 10% overall > 4%
     expect(item([row(moved(10, 100)), ...Array.from({ length: 9 }, () => row(moved(0, 100)))], 2).pass).toBe(true); // 1% overall, 10% on the one deck-arm
@@ -136,13 +127,13 @@ describe("pre-registration items 2-5", () => {
 
 describe("the report", () => {
   const outs: GameOutcome[] = [
-    { game: 0, flag: flag({ split: 1, splitWitnessed: 1, commitRefused: 2 }), moved: { turn: 1, check: "hand" } },
-    { game: 1, flag: flag({ offPhase: true, holdFloat: 1 }) },
+    { game: 0, flag: flag({ differing: 1, float: 1, commitRefused: 2 }), moved: { turn: 1, check: "hand" } },
+    { game: 1, flag: flag({ differing: 1, holdFloat: 1 }) },
     { game: 2, flag: flag() }, { game: 3, flag: flag({ commitRefused: 1 }) },
   ];
   test("shares by kind and the commit counter's share and mean", () => {
     const s = summariseArm(outs);
-    expect(s).toMatchObject({ games: 4, moved: 1, split: 1, offPhase: 1, holdFloat: 1, flagged: 2, movedExplained: 1, movedUnexplained: 0, commitGames: 2, commitSum: 3 });
+    expect(s).toMatchObject({ games: 4, moved: 1, differingGames: 2, floatGames: 1, holdFloatGames: 1, movedUnclosed: 0, unexplainedEvents: 0, commitGames: 2, commitSum: 3 });
     const text = formatRows([row(outs)]).join("\n");
     expect(text).toContain("25.00%");
     expect(text).toContain("0.7500");

@@ -1,9 +1,10 @@
 /** FREE (Mongo read-only). THE G-MOVE INSTRUMENT OF THE MANA POOL (rebuild E2, #2001; spec section 5, game-level attribution, zero tolerance). OWN-71 + PRE-206 + S-FIX, both policy arms (greedy, hold-up 2), T15, 2,000 games, the entry's seed, per-game streams. Every game runs twice, PAIRED:
  *  OLD = `pay: "ledger"`, NEW = `pay: "pool"` (CR 106.4), both with the E2 trace, NEW also with the commit counter. A game MOVED when any per-game record the entry reads differs (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable, the hand at every turn).
- *  GATE (exit 1 on fail): every moved game holds an explained E2 event, and no event is unexplained (`sim-engine-move-core.ts` header). Prints the unexplained moved count (must be 0) and the first 10 with deck, arm, game, turn and the differing check.
+ *  GATE (exit 1 on fail), item 1 by PROVEN PAYMENTS (Amendment 5; `sim-engine-move-core.ts` header): closure, every differing check proven by a plan the independent replay accepts plus the "no" side, offPhase 0, identity (sha256 of the full NEW result with the trace on and off, plan-on verdict equals plan-off, `memoCheck` clean), and the real-board sample against the explicit-tap reference.
+ *  Each deck-arm runs OLD traced, NEW traced, NEW bare and NEW under `memoCheck` (about 2x the cost of the unchecked pair); `--no-memo-check` skips the last and the run says NOT THE GATE.
  *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T15 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
  *
- *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time]
+ *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -26,7 +27,7 @@ import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from
 import { evaluateMove, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -36,13 +37,13 @@ console.log(`sim-engine-move: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}
 const describe = execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
 const sha = (f: string): string => createHash("sha256").update(readFileSync(f)).digest("hex");
 console.log(provenanceLine(describe, sha("packages/matcher/src/sim/engine/legacy.ts")));
-console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts")}`);
+console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts")}; sim/pay-replay.ts sha256 ${sha("packages/matcher/src/sim/pay-replay.ts")}; sim/pay-reference-board.ts sha256 ${sha("packages/matcher/src/sim/pay-reference-board.ts")}`);
 // EVERY MODULE THE SIM READS (`precon-sim-cache.mts`'s own method: esbuild's import graph from sim/entry.ts and sim/held-answers.ts), and the instrument's three files, in one hash.
 const graph = await build({ entryPoints: ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"], bundle: true, write: false, outdir: "out", metafile: true, platform: "node", format: "esm", logLevel: "silent", absWorkingDir: process.cwd() });
 const inputs = Object.keys(graph.metafile.inputs).sort();
 const graphHash = createHash("sha256");
-for (const f of [...inputs, "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
-console.log(`sim import graph: ${inputs.length} modules + 3 instrument files, sha256 ${graphHash.digest("hex")}`);
+for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
+console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 3 instrument files, sha256 ${graphHash.digest("hex")}`);
 const dirty = describe.endsWith("-dirty");
 if (dirty && !values["allow-dirty"]) { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
 
@@ -83,7 +84,7 @@ const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
 // The slow decks first, so they do not start last.
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
-const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials }))));
+const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials, ...(values["no-memo-check"] ? { memoCheck: false } : {}) }))));
 const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
 const t0 = performance.now();
 let replies: Reply[];
@@ -106,8 +107,10 @@ const speed: SpeedRow[] = replies.filter((r): r is Extract<Reply, { kind: "time"
 if (speed.length > 0) for (const line of speedLines(speed, trials)) console.log(line);
 const v = evaluateMove(rows);
 // NOT THE GATE: any run that left decks out, ran fewer games than 2,000, or ran on a dirty tree.
-const notGate = [...(only.length > 0 ? [`--only ${only.join(",")}`] : []), ...(skip.length > 0 ? [`--skip ${skip.join(",")}`] : []), ...(trials < PORT_TRIALS ? [`${trials} trials < ${PORT_TRIALS}`] : []), ...(dirty ? ["dirty tree"] : [])];
+const notGate = [...(only.length > 0 ? [`--only ${only.join(",")}`] : []), ...(skip.length > 0 ? [`--skip ${skip.join(",")}`] : []), ...(trials < PORT_TRIALS ? [`${trials} trials < ${PORT_TRIALS}`] : []), ...(dirty ? ["dirty tree"] : []), ...(values["no-memo-check"] ? ["memoCheck not run"] : [])];
 for (const line of v.lines) console.log(notGate.length > 0 && line.startsWith("G-MOVE E2 gate") ? `NOT THE GATE (${notGate.join("; ")}): the items would ${v.pass ? "PASS" : "FAIL"}` : line);
 if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows, speed, verdict: v }, null, 1));
+const gameRows = replies.filter((r): r is Extract<Reply, { kind: "game" }> => r.kind === "game");
+console.log(`replay time ${rows.reduce((n, r) => n + r.summary.replayMs, 0).toFixed(0)} ms over ${rows.reduce((n, r) => n + r.summary.replays, 0)} plans; reference sample ${rows.reduce((n, r) => n + r.summary.ref.ms, 0).toFixed(0)} ms; OLD+NEW traced runs ${(gameRows.reduce((n, r) => n + r.oldMs + r.newMs, 0) / 1000).toFixed(1)} s of worker time`);
 console.log(`wall ${Math.round(wall)} ms on ${workers} workers`);
 process.exit(v.pass ? 0 : 1);

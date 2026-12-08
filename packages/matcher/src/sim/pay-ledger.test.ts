@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { countsCover, turnPayable, type PaySource, type PayStep } from "./pay-ledger.js";
+import { countsCover, turnPayable, variantsOf, type PaySource, type PayStep } from "./pay-ledger.js";
+import { poolPayable } from "./pay-pool.js";
 
 describe("the colour-blind count check", () => {
   test("a 3-unit source and one 1-unit source cannot cover needs 2 and 2 (each source goes whole to one step)", () => {
@@ -50,4 +51,16 @@ describe("the captured slow turn that only colours refuse", () => {
     expect(turnPayable(f.steps, f.hold, { stats })).toBe(false);
     expect(stats.relaxations).toBeLessThanOrEqual(401);
   }, 30_000);
+});
+
+describe("a source that makes no plain unit has no colourless-conditional variant", () => {
+  // The bonus fires only when the tap made a {C}; a source making 0 mana makes none, so it adds nothing.
+  const zero: PaySource = { key: "a", mana: 0, colors: 32, bonus: [{ colors: 32, ifColourless: true }] };
+  test("variantsOf gives no unit", () => { expect(variantsOf(zero)).toEqual([[]]); });
+  test("so neither checker pays {2} with it", () => {
+    const steps: PayStep[] = [{ board: [zero], pips: ["any", "any"] }];
+    expect(turnPayable(steps, { board: [], mana: 0 })).toBe(false);
+    expect(poolPayable(steps, { board: [], mana: 0 })).toBe(false);
+    expect(poolPayable([{ board: [zero], pips: ["any"] }], { board: [], mana: 0 })).toBe(false);
+  });
 });

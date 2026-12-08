@@ -82,58 +82,64 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(g.every((x) => x.plainTurns.length === 6 && x.plainTurns.every((n, i) => i === 0 || n >= x.plainTurns[i - 1]!))).toBe(true);
     expect(json(sim(deck, { trials: 50, turns: 6, seed: 3, mulligan: false }))).toBe(json(sim(deck, { trials: 50, turns: 6, seed: 3, mulligan: false, e2Trace: () => {} })));
   });
-  test("split: a deck with no multi-unit source has none; with Sol Ring every game whose opening hand holds the Ring, a Forest and two Vanilla 1 has one", () => {
+  test("differing: a deck with no multi-unit source has none; with Sol Ring every game whose opening hand holds the Ring, a Forest and two Vanilla 1 has one, and each is a PROVEN float", () => {
     const ones = many(62, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"));
-    expect(collect([...lands(37), ...ones], {}).every((g) => g.split === 0 && g.ledgerOnly === 0)).toBe(true);
+    expect(collect([...lands(37), ...ones], {}).every((g) => g.differing === 0 && g.ledgerOnly === 0)).toBe(true);
     const deck = [...lands(36), real("Sol Ring"), ...ones];
     const open = new Map<number, string[]>();
     const g = collect(deck, { observeOpen: (x) => open.set(x.trial, [...x.hand]) });
     const q = g.filter((x) => { const h = open.get(x.trial)!; return h.includes("Sol Ring") && h.some((n) => n.startsWith("Forest")) && h.filter((n) => n.startsWith("Vanilla 1")).length >= 2; });
     expect(q.length).toBeGreaterThan(5);
-    expect(q.every((x) => x.split > 0)).toBe(true);
-    expect(g.some((x) => x.split === 0)).toBe(true);
+    expect(q.every((x) => x.differing > 0)).toBe(true);
+    expect(g.some((x) => x.differing === 0)).toBe(true);
     expect(g.every((x) => x.ledgerOnly === 0), "every ledger payment is a pool payment").toBe(true);
-    // A split is never its own explanation: each carries a WITNESS (a source making two units, or a bonus), and none is unexplained.
-    expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
-    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
+    // A differing check is never its own explanation: each is a float whose plan replays as legal and whose one-phase-per-payment answer is no, and none is unexplained.
+    expect(g.every((x) => x.float === x.differing && x.unexplained === 0 && x.planMismatch === 0)).toBe(true);
+    expect(g.reduce((n, x) => n + x.float, 0)).toBeGreaterThan(5);
+    expect(g.reduce((n, x) => n + x.replays, 0)).toBeGreaterThan(5);
   });
-  // THE WITNESS (trace `payCheck`): a split (pool true, ledger false) is EXPLAINED iff the same check asked with ONE PHASE PER STEP answers as the ledger does, i.e. the difference comes from mana floating within a phase. `pay-fuzz.test.ts` pins that equality for the real pool; `e2Fault` lets a test make it fail.
+  // PROVEN PAYMENTS (trace `payCheck`): a differing check is explained only by a plan the independent replay accepts plus the "no" side; `e2Fault` plants a fault in the TRACE's own pool checks.
   const twoColour = [...lands(18), ...lands(18, "Island"), ...many(63, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
-  test("a pool verdict the one-phase-per-step check cannot explain is UNEXPLAINED: the pool says yes where the ledger says no, in both asks", () => {
-    expect(collect(twoColour, { holdUp: 2 }).every((x) => x.split === 0 && x.unexplained === 0), "unfaulted, the pool and the ledger agree on every check of a one-unit deck").toBe(true);
-    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger) => (ledger ? pool : true) });
-    expect(g.filter((x) => x.split > 0 && x.unexplained > 0).length).toBeGreaterThan(20);
-    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
-    expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger false.*one phase per step also differs/);
+  const floatDeck = [...lands(36), real("Sol Ring"), ...many(62, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"))];
+  const ringDeck = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+  test("a one-unit deck: unfaulted, the pool and the ledger agree on every check; with a colour-blind pool in the trace the wrong yes carries a plan the replay refuses: UNEXPLAINED", () => {
+    expect(collect(twoColour, { holdUp: 2 }).every((x) => x.differing === 0 && x.unexplained === 0)).toBe(true);
+    const g = collect(twoColour, { holdUp: 2, e2Fault: { fault: 1, on: "asked" } });
+    expect(g.filter((x) => x.differing > 0 && x.unexplained > 0).length).toBeGreaterThan(20);
+    expect(g.every((x) => x.float === 0)).toBe(true);
+    expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger on its boards false/);
   });
-  test("a split on a check that can float AND whose one-phase-per-step answer is the ledger's is EXPLAINED: a Sol Ring deck, the fault on the check only", () => {
-    const ring = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
-    const g = collect(ring, { holdUp: 0, e2Fault: (pool, ledger, which) => (which === "check" && !ledger ? true : pool) });
-    // Some faulted checks can float (a Ring on an earlier step of a phase with a later one): explained. The rest cannot (one step, or no multi-unit source on an earlier step): unexplained.
-    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
-    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBeGreaterThan(5);
-  });
-  test("(a) is needed too: with a Sol Ring the check can float, but a pool that is wrong with one phase per step as well is UNEXPLAINED", () => {
-    const ring = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
-    const g = collect(ring, { holdUp: 0, e2Fault: (pool, ledger) => (ledger ? pool : true) });
-    expect(g.reduce((n, x) => n + x.split, 0)).toBeGreaterThan(100);
-    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
-  });
-  test("a one-unit-only deck with a wrong pool answer on the check (the separate-phase answer is right) is UNEXPLAINED: nothing can float, so (a) alone explains nothing", () => {
-    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && !ledger ? true : pool) });
-    expect(g.reduce((n, x) => n + x.split, 0)).toBeGreaterThan(100);
-    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
-    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.split, 0));
+  test("a one-unit deck with a verdict forced to yes on the asked boards: a yes with no plan is UNEXPLAINED, every differing check", () => {
+    const g = collect(twoColour, { holdUp: 2, e2Fault: { force: true, on: "asked" } });
+    expect(g.reduce((n, x) => n + x.differing, 0)).toBeGreaterThan(100);
+    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.differing, 0));
+    expect(g.every((x) => x.float === 0 && x.holdFloat === 0 && x.keeperHeld === 0)).toBe(true);
   });
   test("a pool verdict of no where the ledger says yes is UNEXPLAINED (ledgerOnly)", () => {
-    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && ledger ? false : pool) });
+    const g = collect(twoColour, { holdUp: 2, e2Fault: { force: false, on: "asked" } });
     expect(g.some((x) => x.ledgerOnly > 0 && x.unexplained > 0)).toBe(true);
   });
+  test("the one-phase-per-payment side is checked: a pool that says YES there (mana crossing a phase planted in the 'no' side) leaves the float unproven", () => {
+    expect(collect(floatDeck, { holdUp: 0 }).reduce((n, x) => n + x.float, 0)).toBeGreaterThan(5);
+    const g = collect(floatDeck, { holdUp: 0, e2Fault: { force: true, on: "sep" } });
+    expect(g.reduce((n, x) => n + x.differing, 0)).toBeGreaterThan(5);
+    expect(g.every((x) => x.float === 0)).toBe(true);
+    expect(g.reduce((n, x) => n + x.unexplained, 0)).toBe(g.reduce((n, x) => n + x.differing, 0));
+  });
+  test("planted solver faults in the trace's pool on a Sol Ring deck: every wrong yes is unexplained; the unfaulted trace has none", () => {
+    expect(collect(ringDeck, { holdUp: 0 }).every((x) => x.unexplained === 0 && x.planMismatch === 0)).toBe(true);
+    for (const fault of [1, 2, 3] as const) {
+      const g = collect(ringDeck, { holdUp: 0, e2Fault: { fault, on: "asked" } });
+      // The fault changes some answers; every differing check it creates beyond the true floats is unexplained, and a true float stays proven only when its plan still replays.
+      const diff = g.reduce((n, x) => n + x.differing, 0), proven = g.reduce((n, x) => n + x.float, 0), bad = g.reduce((n, x) => n + x.unexplained, 0);
+      expect(diff, `fault ${fault}`).toBe(proven + bad);
+      if (fault === 1) expect(bad, "a colour-blind pool says yes to {U}{U} on Forests").toBeGreaterThan(5);
+    }
+  });
   test("a Sol Ring splits are all explained, at hold-up 0 and 2: the Ring is not a witness by being on a board", () => {
-    const deck = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
     for (const holdUp of [0, 2]) {
-      const g = collect(deck, { holdUp });
-      expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
+      const g = collect(floatDeck, { holdUp });
+      expect(g.every((x) => x.float === x.differing && x.unexplained === 0)).toBe(true);
     }
   });
   test("offPhase: a game is flagged iff its hand held the upkeep-mana card at some priced turn (on the ledger arm as well)", () => {
@@ -184,8 +190,8 @@ describe("a game with no E2 event is the same game under the pool and the ledger
   test.each([0, 2])("every game that differs between the arms is flagged by the pool arm's trace, and the flagged games are a minority (hold-up %i)", (holdUp) => {
     const pool = play("pool", holdUp), ledger = play("ledger", holdUp);
     const differs = pool.fp.map((f, i) => f !== ledger.fp[i]);
-    const flagged = pool.flags.map((g) => g.split > 0 || g.offPhase || g.holdFloat > 0);
-    expect(pool.flags.every((g) => g.unexplained === 0), "no event without a witness").toBe(true);
+    const flagged = pool.flags.map((g) => g.differing > 0 || g.offPhase);
+    expect(pool.flags.every((g) => g.unexplained === 0 && g.planMismatch === 0), "every differing check is proven").toBe(true);
     if (holdUp === 0) expect(differs.some(Boolean), "the arms differ somewhere, so the check has teeth").toBe(true);
     for (let i = 0; i < trials; i++) if (differs[i]) expect(flagged[i], `game ${i} differs and carries no E2 event`).toBe(true);
     const unflagged = flagged.filter((f) => !f).length;
@@ -311,10 +317,10 @@ describe("what a keeper keeps of a floating source, exactly (`keptUnits`)", () =
 describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)", () => {
   // 36 Islands and no other source of green; a landfall trigger adds {G}; ten held answers at {G} or {1}; a {0} commander is the keeper. Only the landfall mana can pay a {G} answer, and it is gone at the turn's end unless a keeper keeps it.
   const heldAnswer = (cost: string): DeckCard[] => many(10, () => card("Counter", "Instant", 1, cost, manaTags([])));
-  const answerAt = (keeper: string, cost: string, pay: "pool" | "ledger" = "pool", trace?: (g: E2Game) => void): number[] => {
+  const answerAt = (keeper: string, cost: string, pay: "pool" | "ledger" = "pool", trace?: (g: E2Game) => void, e2Fault?: LegacyOptions["e2Fault"]): number[] => {
     const deck = [...lands(36, "Island"), ...heldAnswer(cost), ...many(53, (i) => card(`B ${i}`, "Sorcery", 16, "{16}"))];
     const cmds = [trigger("Landfall", "enters", "a land you control", 1), { ...card("Keeper", "Legendary Creature", 0, "{0}"), card: { ...card("Keeper", "Legendary Creature", 0, "{0}").card, oracleText: keeper } }];
-    return simulateLegacy(deck, { trials: 2000, turns: 3, seed: 9, mulligan: false, holdUp: 1, answers: new Set(["Counter"]), protection: new Set(), heldManaUp: "histogram", pay, ...(trace ? { e2Trace: trace } : {}), alsoPrice: cmds } as unknown as LegacyOptions).heldManaUp!.answer;
+    return simulateLegacy(deck, { trials: 2000, turns: 3, seed: 9, mulligan: false, holdUp: 1, answers: new Set(["Counter"]), protection: new Set(), heldManaUp: "histogram", pay, ...(trace ? { e2Trace: trace } : {}), ...(e2Fault ? { e2Fault } : {}), alsoPrice: cmds } as unknown as LegacyOptions).heldManaUp!.answer;
   };
   test("no keeper or a colourless keeper: the landfall {G} cannot pay a {G} answer; a green keeper keeps it", () => {
     expect(answerAt("", "{G}")).toEqual([0, 0, 0]);
@@ -340,6 +346,24 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
       expect(heldUpCheck.checked).toBeGreaterThan(100);
     } finally { heldUpCheck.on = false; }
   });
+  test("keeperHeld is exact: a green keeper and a {1} answer on Islands (the kept {G} is not what pays it) gives keeperHeld 0 in every game, and the same keeper with a {G} answer gives it", () => {
+    const one: E2Game[] = [], g: E2Game[] = [];
+    answerAt("You don't lose unspent green mana as steps and phases end.", "{1}", "pool", (x) => one.push(x));
+    answerAt("You don't lose unspent green mana as steps and phases end.", "{G}", "pool", (x) => g.push(x));
+    expect(one.length).toBe(2000);
+    expect(one.every((x) => x.keeperHeld === 0 && x.differing === 0 && x.unexplained === 0)).toBe(true);
+    expect(g.filter((x) => x.keeperHeld > 0).length).toBeGreaterThan(100);
+    expect(g.every((x) => x.unexplained === 0 && x.planMismatch === 0)).toBe(true);
+  });
+  test("a fault in the pool asked on the LEDGER ARM's boards only (the stripped board the keeper replaced) is UNEXPLAINED: the check on the pool arm's own boards is right, the no side is not", () => {
+    const k = "You don't lose unspent green mana as steps and phases end.";
+    const clean: E2Game[] = [], faulty: E2Game[] = [];
+    answerAt(k, "{G}", "pool", (x) => clean.push(x));
+    answerAt(k, "{G}", "pool", (x) => faulty.push(x), { force: true, on: "old" });
+    expect(clean.every((x) => x.unexplained === 0)).toBe(true);
+    expect(faulty.reduce((n, x) => n + x.unexplained, 0)).toBeGreaterThan(0);
+    expect(faulty.reduce((n, x) => n + x.keeperHeld, 0)).toBeLessThan(clean.reduce((n, x) => n + x.keeperHeld, 0));
+  });
   test("a {1} answer is paid by the Islands whatever the keeper (nothing else moves)", () => {
     expect(answerAt(CORPUS.omnathVoid, "{1}")).toEqual(answerAt("", "{1}"));
   });
@@ -353,7 +377,7 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
     };
     const pool = play("pool"), ledger = play("ledger");
     const moved = pool.filter((g, i) => json(g.plainTurns) !== json(ledger[i]!.plainTurns) || json(g.castableTurns) !== json(ledger[i]!.castableTurns));
-    const explained = (g: E2Game): boolean => g.splitWitnessed > 0 || g.holdFloat > 0 || g.keeperHeld > 0 || g.offPhase;
+    const explained = (g: E2Game): boolean => g.float > 0 || g.holdFloat > 0 || g.keeperHeld > 0 || g.offPhase;
     expect(moved.length, "the arms differ in some games, or the test is vacuous").toBeGreaterThan(5);
     expect(moved.filter((g) => !explained(g)).length).toBe(0);
     expect(pool.every((g) => g.unexplained === 0)).toBe(true);

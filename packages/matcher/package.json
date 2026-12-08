@@ -83,6 +83,7 @@
     "./types": "./src/types.ts",
     "./sim-entry": "./src/sim/entry.ts",
     "./sim-engine-legacy": "./src/sim/engine/legacy.ts",
+    "./sim-pay-reference-board": "./src/sim/pay-reference-board.ts",
     "./sim-held-answers": "./src/sim/held-answers.ts",
     "./sim-mana-per-turn": "./src/sim/mana-per-turn.ts",
     "./goldfish-plain-dp": "./src/goldfish-plain-dp.ts",

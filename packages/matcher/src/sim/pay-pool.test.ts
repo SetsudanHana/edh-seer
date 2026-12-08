@@ -202,7 +202,7 @@ describe("with only one-unit, bonus-less sources the pool and the ledger answer 
   // WHY. A ledger answer gives each source, whole, to ONE payment or to the hold-up; a pool answer taps it once, at a payment whose board holds it, and its units pay that payment or a later one of the same phase. A source that makes one unit
   // and no bonus has one unit to give, which pays at most ONE pip either way, so the two assignments are the same assignment of sources to pips: the pool's source may pay any later step of its phase, and the ledger's any step whose board holds it, and
   // boards only GROW within a turn (a source on a board is on every later one), so "a board at or before the step holds it" is "the step's board holds it" and, across a phase change, the pool taps it again at the later phase's first board. The hold-up is
-  // the same node in both. So the E2 attribution trace needs no witness for such a turn: a verdict that differs between the arms always comes from a source that makes two units or carries a bonus (`E2Game.splitWitnessed`).
+  // the same node in both. So no check of such a turn differs between the arms: a verdict that differs always comes from a source that makes two units or carries a bonus (`E2Game.differing`, proven by plan and replay).
   const rng = (seed: number): (() => number) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
   const MASKS = [1, 2, 4, 8, 16, 32, 3, 18, 33, 31];
   const turn = (r: () => number): { steps: PoolStep[]; hold: { board: PaySource[]; mana: number } } => {

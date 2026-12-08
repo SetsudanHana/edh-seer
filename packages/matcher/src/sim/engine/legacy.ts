@@ -21,7 +21,8 @@ import { buildHierarchy } from "../../hierarchy.js";
 import { countsAsLand } from "../../typeline.js";
 import { staticFixer } from "../../static-fixers.js";
 import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "../pay-ledger.js";
-import { poolPayable, type PoolStep } from "../pay-pool.js";
+import { poolPayable, type Plan, type PoolStep } from "../pay-pool.js";
+import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   bottomingIndex, boardMemoCheck, classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, heldUpCheck, isEveryLandType, isUnreadCard, keepsHand,
@@ -186,31 +187,35 @@ export function gameStreams(seed: number, game: number): { game: () => number; p
 }
 
 /** The options of the fork: `SimulateOptions` less what the fork has folded in (`castPlainSpells`, `xAsOne`, `discardToSeven`) or deleted (`combatTo`, `pooled`), with the answer names required. */
-/** THE E2 EVENTS OF ONE GAME, written so that a game with none of them is PROVABLY the same game under `pay: "pool"` and `pay: "ledger"`.
- *  Every decision and every counter of a game reads the VERDICTS of the payment check (`payCheck`) and the cards the card readers price. The three kinds below are the only three ways the pool arm differs in either:
- *   - `split`: a verdict the pool gave and the ledger, asked the same question (same steps, same hold board), did not. Every ledger payment is a pool payment (a source tapped at its step, all units to it; the pool only ADDS the units of a tap paying later payments of its phase, and
- *     only a source that makes two or more units, tap bonus included, can have a unit left over for a later payment), so the pool verdict is never worse (`ledgerOnly` counts the other direction and a test pins it at 0), and the arms differ in a verdict only on a payment where such a source's units paid more than one payment, or floated to a later one.
- *     A single payment asked alone (the do-nothing series) cannot split: one step, so nothing is left over.
- *   - `offPhase`: the hand held a card whose ungated mana is added at the beginning of upkeep or the end step (it is read as no mana under the pool: it empties at the step's end, CR 500.5), at any priced turn. The ledger arm prices it as a dork, so the card readers differ, whether or not it is cast.
- *   - `holdFloat`: a hold-up or held check whose hold board lost a floating source (landfall, an investment's refund, a ritual's mana, a loyalty or main-phase trigger source) under the pool: it cannot reach the opponents' turn (CR 106.4, 500.5). Counted only where the hold-up asked for mana.
- *  With all three zero every verdict is the same and every card reading is the same, so the game's streams, choices and counters are the same. The first two are measured by asking BOTH checks in the same call; the trace costs a second check, so it is for the gate, never a product call. */
+/** THE E2 EVENTS OF ONE GAME (Amendment 5 of #2001: PROVEN PAYMENTS). A game with none of them is PROVABLY the same game under `pay: "pool"` and `pay: "ledger"`.
+ *  Every decision and every counter of a game reads the VERDICTS of the payment check (`payCheck`) and the cards the card readers price. A DIFFERING CHECK is one whose answer on the pool arm's boards (`poolPayable`) differs from the ledger's answer on the LEDGER arm's boards (the pool arm's boards differ from the ledger arm's in two places: the hold board with
+ *  floating mana taken off (`holdOf`) and the end-of-turn board a mana keeper kept floating mana on (`endBoard`)). A game whose record moves holds at least one (closure, checked by the instrument). Each differing check is PROVEN, or it is unexplained:
+ *   - `float`: the pool says yes and the ledger no, on the same boards. The pool's payment plan REPLAYS as legal under CR 106.4 (`sim/pay-replay.ts`, which shares no code with the checker or the ledger), carries mana between payments, and the pool asked with ONE PHASE PER PAYMENT says no.
+ *   - `holdFloat` (hold-up > 0): the pool says no on the hold board with the floating sources taken off, where the ledger says yes; on the board with them left on the pool says yes with a plan that replays as legal.
+ *   - `keeperHeld`: on the keeper's board the pool says yes with a plan that replays as legal; on the stripped board (as the ledger arm has it) the pool says no.
+ *   - anything else is `unexplained`: a ledger yes with a pool no (`ledgerOnly`), a yes with no plan, a plan the replay refuses.
+ *  `offPhase`: the hand held a card whose ungated mana is added at the beginning of upkeep or the end step (it is read as no mana under the pool: it empties at the step's end, CR 500.5), at any priced turn; the gate wants 0 of them. The trace costs extra checks (the plan, the replay, the one-phase-per-payment ask), so it is for the gate, never a product call. */
 const hashOf = (h: number, s: string): number => { let x = h ^ 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return (x ^ 59) >>> 0; };
 export interface E2Game {
   trial: number;
-  /** Checks whose verdict the pool gave and the ledger did not (asked the same question). Every one is a moved verdict, so by itself it explains nothing: see `splitWitnessed`. */
-  split: number;
-  /** The splits whose steps or hold boards hold a WITNESS, a source that can make the difference: one whose tap makes two or more units under some variant (Sol Ring, a land with a tap bonus on it) or that carries a bonus. With one-unit, bonus-less sources the two checks answer identically (`pay-pool.test.ts` fuzzes it), so a split with no witness is a defect of the pool, not an E2 event. */
-  splitWitnessed: number;
-  /** Events nothing explains: a split with no witness, and every `ledgerOnly`. The gate wants 0. */
+  /** Checks whose answer on the pool arm's boards differs from the ledger's on the ledger arm's boards. Each is proven (below) or counted in `unexplained`. */
+  differing: number;
+  /** Differing checks proven FLOAT, HOLDFLOAT, KEEPERHELD (see above). */
+  float: number;
+  holdFloat: number;
+  keeperHeld: number;
+  /** Differing checks nothing proves, and every `ledgerOnly`. The gate wants 0. */
   unexplained: number;
   ledgerOnly: number;
   offPhase: boolean;
-  holdFloat: number;
-  /** Per priced turn, what the fingerprint must also cover (a counter the entry reads that no per-game column carries): the plain spells cast by then; a hash of the commanders whose burst start fell on the turn (`fastStart`); a running hash of the (turn, card, weight) hits of `byCardCastable`. Counting only. */
+  /** Traced checks on which the verdict with the plan output on differed from the verdict with it off (no fault planted). The gate wants 0. */
+  planMismatch: number;
+  /** Plans replayed, and the milliseconds spent replaying them. */
+  replays: number;
+  replayMs: number;
   /** Floating sources the keeper rule could not split exactly (a single-variant source whose kept units differ in colour, or a source with several variants) and so left off a hold board; counted, not guessed. */
   keeperDropped: number;
-  /** Held-mana-up asks (the end-of-turn check and the `standing` ask) whose verdict on the board a keeper kept floating mana on differs from the verdict on the stripped board the ledger arm (and the frozen `simulate`) has: a pool-arm reading that moves a game. */
-  keeperHeld: number;
+  /** Per priced turn, what the fingerprint must also cover (a counter the entry reads that no per-game column carries): the plain spells cast by then; a hash of the commanders whose burst start fell on the turn (`fastStart`); a running hash of the (turn, card, weight) hits of `byCardCastable`. Counting only. */
   plainTurns: number[];
   fastTurns: number[];
   castableTurns: number[];
@@ -258,8 +263,10 @@ export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" |
   e2Trace?: (g: E2Game) => void;
   /** TEST-ONLY: FRESH vs MEMO. Every hit of every memo the game keeps (do-nothing, held-mana-up, `asked`, the ritual reach, the order and choice memos) is recomputed and compared with the stored answer; a difference throws, naming the memo and its key. Run it with the trace OFF: with the trace on, the memos that outlive a game are cleared per game and a key defect cannot show. */
   memoCheck?: boolean;
-  /** TEST-ONLY (needs `e2Trace`): replaces each verdict the pool gives the TRACE, the check itself and the one-phase-per-step check, `(pool, ledger) => verdict`, to show that a disagreement the one-phase-per-step answer does not explain is counted UNEXPLAINED. It never changes what the game does. */
-  e2Fault?: (pool: boolean, ledger: boolean, which: "check" | "separate") => boolean;
+  /** TEST-ONLY (needs `e2Trace`): plants a fault in the pool checks the TRACE asks (never the game's own check): `fault` is `PoolOpts.fault` (1 colour-blind, 2 mana reaching an earlier payment, 3 mana crossing a phase), `force` makes the traced verdict on the asked boards that value with no plan; `on` picks the checks: "asked" (the pool arm's boards), "old" (the ledger arm's boards the pool arm's check is also asked on, and the pool asked there), "sep" (the one-phase-per-payment asks), "all". It shows a wrong pool answer is counted UNEXPLAINED. */
+  e2Fault?: { fault?: 1 | 2 | 3; force?: boolean; on?: "asked" | "old" | "sep" | "all" };
+  /** E2 REAL-BOARD SAMPLE (needs `e2Trace`; counting only): called with every traced check on which the pool arm's answer AGREES with the ledger's (on the ledger arm's boards) and some board holds a source making two or more units or carrying a bonus, so the instrument can send a sample of them to the explicit-tap reference (`pay-reference-board.ts`). The arguments are the check as asked and the pool's verdict; they are never mutated by the engine. */
+  e2Sample?: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, verdict: boolean) => void;
   /** E2 COMMIT COUNTER (report-only, spec 2.7 "Today is different (A3b)"; needs `e2Trace`, which delivers it as `commitRefused`). A SHADOW of the turn's payments that decides nothing: each payment the game makes is also made by COMMITTED TAPS, sources chosen at that payment, least flexible first (fewest colours, then most units), the units a tap makes left in a pool for the later payments of the turn, and a source tapped stays tapped. A payment the game made (`canAfford` re-asked one joint matching over the whole turn with hindsight and allowed it) that the committed taps cannot pay from the pool's leftover and the untapped sources, hold-up kept, is counted and is not committed. Sizes unit E4b. Off: nothing is computed. */
   commitCounter?: boolean;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
@@ -311,59 +318,69 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const rec = opts.e2Trace !== undefined;
   /** `memoCheck`: a recomputed answer must equal the stored one. */
   const stale = (memo: string, key: string, was: unknown, now: unknown): void => { if (JSON.stringify(was) !== JSON.stringify(now)) throw new Error(`goldfish: stale ${memo} memo hit: stored ${JSON.stringify(was)}, recomputed ${JSON.stringify(now)}, key ${key}`); };
-  const e2 = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [] as number[], fastTurns: [] as number[], castableTurns: [] as number[], turn: 0, where: undefined as string | undefined };
+  const e2 = { differing: 0, float: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [] as number[], fastTurns: [] as number[], castableTurns: [] as number[], turn: 0, where: undefined as string | undefined };
   /** A hold board `holdOf` filtered, and the board it came from (the trace's `holdFloat` asks the check again on the original). */
   const heldFrom = new WeakMap<readonly PaySource[], readonly PaySource[]>();
   /** An end-of-turn board a keeper changed (`endBoard`), and the board with every floating source stripped as the ledger arm has it: the trace's `keeperHeld` asks the check again on the stripped one. */
   const strippedOf = new WeakMap<readonly PaySource[], readonly PaySource[]>();
-  /** Can any mana float from one step of the check to a later step of the same phase? */
-  const canFloat = (steps: readonly PoolStep[]): boolean => {
-    for (let i = 0; i < steps.length; i++) {
-      const bi = steps[i]!.board;
-      const multi = bi.some((x) => x.mana >= 2 || (x.bonus?.length ?? 0) > 0);
-      for (let j = i + 1; j < steps.length; j++) {
-        if ((steps[j]!.phase ?? 0) !== (steps[i]!.phase ?? 0)) continue;
-        if (multi) return true;
-        const keys = new Set(bi.map((x) => x.key));
-        if (steps[j]!.board.some((x) => !keys.has(x.key))) return true;
-      }
-    }
-    return false;
+  type Hold = { board: readonly PaySource[]; mana: number };
+  const multiUnit = (x: PaySource): boolean => x.mana >= 2 || (x.bonus?.length ?? 0) > 0;
+  /** The pool's answer to a check ON THE TRACE'S BEHALF, with the plan it found (plan output on). With no fault planted the verdict is pinned equal to the plain call's (`planMismatch`). `where` says which kind of ask it is, for a planted fault (`e2Fault`). */
+  const traced = (steps: readonly PoolStep[], hold: Hold, where: "asked" | "old" | "sep", plain: boolean | undefined): { v: boolean; plan?: Plan } => {
+    const f = opts.e2Fault;
+    const on = f !== undefined && ((f.on ?? "asked") === "all" || (f.on ?? "asked") === where);
+    const o: { out?: Plan } = {};
+    const v = poolPayable(steps, hold, { plan: o, ...(on && f.fault !== undefined ? { fault: f.fault } : {}) });
+    if (on && f.force !== undefined) return { v: f.force };
+    if (!on && v !== (plain ?? poolPayable(steps, hold))) e2.planMismatch++;
+    return o.out !== undefined ? { v, plan: o.out } : { v };
   };
-  /** The trace's reading of one check whose pool and ledger verdicts `p` and `l` differ (asked of the same steps and hold board). */
-  const classify = (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, p: boolean, l: boolean, see: (v: boolean, which: "check" | "separate") => boolean): void => {
-    if (p === l) return;
-    const describe = (): string => `T${e2.turn}: ${steps.length} steps (pips ${steps.map((x) => x.pips.join(".")).join(" / ")}), hold-up ${hold.mana} on ${hold.board.length} sources, pool ${p}, ledger ${l}`;
-    if (p) {
-      // THE WITNESS, both parts needed. (a) With ONE PHASE PER STEP nothing floats, so the pool must answer as the ledger does (`pay-fuzz.test.ts` pins the equality): here it does, so the difference depends on the phase grouping. (b) The check holds something that CAN float: a step board, with a later step in the
-      // same phase, that holds a source making two or more units or carrying a bonus, or a later board that holds a source the earlier one does not (a ritual's born units). Without (b) a defect in the pool's same-phase path would be explained by (a) alone. Computed only when the two disagree.
-      e2.split++;
-      if (canFloat(steps) && see(poolPayable(steps.map((x, i) => ({ ...x, phase: i })), hold), "separate") === l) e2.splitWitnessed++;
-      else { e2.unexplained++; e2.where ??= `${describe()}; one phase per step also differs from the ledger`; }
-    } else { e2.ledgerOnly++; e2.unexplained++; e2.where ??= describe(); }
+  /** Does the pool's plan for this check replay as legal under CR 106.4 (`pay-replay.ts`)? Returns how many units it carried between payments, or -1 when it does not replay. */
+  const replayed = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): number => {
+    if (!r.v || r.plan === undefined) return -1;
+    const t0 = performance.now();
+    const res = replayPlan(steps, hold, r.plan);
+    e2.replays++; e2.replayMs += performance.now() - t0;
+    return res.bad === undefined ? res.carried : -1;
   };
-  const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = !rec
+  /** FLOAT, proven: a plan that replays as legal and carries mana between payments, and the pool with one phase per payment says no. */
+  const floatProven = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): boolean =>
+    replayed(steps, hold, r) > 0 && !traced(steps.map((x, i) => ({ ...x, phase: i })), hold, "sep", undefined).v;
+  const payCheck: (steps: readonly PoolStep[], hold: Hold) => boolean = !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
       const real = poolPayable(steps, hold);
       const l = turnPayable(steps, hold);
-      // `e2Fault` changes what the TRACE sees, never what the game does (the game's choices would not survive a verdict the search did not make).
-      const see = (v: boolean, which: "check" | "separate"): boolean => (opts.e2Fault ? opts.e2Fault(v, l, which) : v);
-      classify(steps, hold, see(real, "check"), l, see);
-      // THE CHECK THE LEDGER ARM WOULD HAVE ASKED. The pool arm's boards differ from the ledger arm's in two places: the hold board with floating mana taken off (`holdOf`; the ledger arm keeps it) and the end-of-turn board a mana keeper kept floating mana on (`endBoard`; the ledger arm strips it). The same check on the ledger arm's boards is asked here
-      // as well: (1) a different pool verdict is an event, `holdFloat` for the hold board and `keeperHeld` for a keeper's board (the hold-up asked for mana, for the first); (2) a pool/ledger split on THOSE boards is a split of the game the ledger arm plays, so it is classified too (the pool arm's own check does not see it).
+      // THE CHECK THE LEDGER ARM WOULD HAVE ASKED. The pool arm's boards differ from the ledger arm's in two places: the hold board with floating mana taken off (`holdOf`; the ledger arm keeps it) and the end-of-turn board a mana keeper kept floating mana on (`endBoard`; the ledger arm strips it).
       const heldBack = heldFrom.get(hold.board);
       const origOf = (b: readonly PaySource[]): readonly PaySource[] => strippedOf.get(b) ?? b;
       const altSteps = steps.map((x) => (strippedOf.has(x.board) ? { ...x, board: strippedOf.get(x.board)! } : x));
-      const altBoard = origOf(heldBack ?? hold.board);
+      const altHold: Hold = { board: origOf(heldBack ?? hold.board), mana: hold.mana };
+      const sameBoards = altHold.board === hold.board && altSteps.every((x, i) => x === steps[i]);
       const viaKeeper = strippedOf.has(hold.board) || (heldBack !== undefined && strippedOf.has(heldBack)) || altSteps.some((x, i) => x !== steps[i]);
-      if (altBoard !== hold.board || altSteps.some((x, i) => x !== steps[i])) {
-        const ps = poolPayable(altSteps, { board: altBoard, mana: hold.mana });
-        if (ps !== real && (viaKeeper || hold.mana > 0)) { if (viaKeeper) e2.keeperHeld++; else e2.holdFloat++; }
-        classify(altSteps, { board: altBoard, mana: hold.mana }, see(ps, "check"), turnPayable(altSteps, { board: altBoard, mana: hold.mana }), see);
+      const lOld = sameBoards ? l : turnPayable(altSteps, altHold);
+      const A = traced(steps, hold, "asked", real);
+      if (A.v !== lOld) {
+        e2.differing++;
+        const bad = (why: string): void => { e2.unexplained++; if (!A.v) e2.ledgerOnly++; e2.where ??= `T${e2.turn}: ${steps.length} steps (pips ${steps.map((x) => x.pips.join(".")).join(" / ")}), hold-up ${hold.mana} on ${hold.board.length} sources, pool ${A.v}, ledger on its boards ${lOld}: ${why}`; };
+        if (A.v) {
+          if (sameBoards) { if (floatProven(steps, hold, A)) e2.float++; else bad("a yes whose plan does not replay as legal carrying mana, or one phase per payment also says yes"); }
+          else {
+            const P = traced(altSteps, altHold, "old", undefined);
+            if (!P.v) { if (viaKeeper && replayed(steps, hold, A) >= 0) e2.keeperHeld++; else bad("a yes on the changed board that does not replay as legal"); }
+            else if (floatProven(altSteps, altHold, P)) e2.float++;
+            else bad("a yes on the ledger arm's boards whose plan does not replay as legal carrying mana, or one phase per payment also says yes");
+          }
+        } else if (sameBoards) bad("the ledger says yes and the pool no");
+        else {
+          const P = traced(altSteps, altHold, "old", undefined);
+          if (heldBack !== undefined && hold.mana > 0 && replayed(altSteps, altHold, P) >= 0) e2.holdFloat++;
+          else bad("a no on the changed board that is not a hold-up floating source lost");
+        }
       }
+      else if (opts.e2Sample && (steps.some((x) => x.board.some(multiUnit)) || hold.board.some(multiUnit))) opts.e2Sample(steps, hold, A.v);
       return opts.pay === "ledger" ? l : real;
-    };  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
+  };  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
   // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
   // bottoming and kept for the rest of the game (`bottomRank`, reset at the top of each game). The end-of-turn peek (`post`) and the next cleanup read the same ranks, so they cut the same cards; neither draws a fresh number per call. Under "run" it is `bottomingIndex` itself.
@@ -625,7 +642,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     Math.min(Infinity, ...h.filter((c) => !c.isLand).map((c) => c.manaValue)),
     commanderMv,
   );
-  const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.split = 0; e2.splitWitnessed = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.keeperDropped = 0; e2.keeperHeld = 0; e2.plainTurns = []; e2.fastTurns = []; e2.castableTurns = []; e2.where = undefined; } };
+  const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.differing = 0; e2.float = 0; e2.planMismatch = 0; e2.replays = 0; e2.replayMs = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.keeperDropped = 0; e2.keeperHeld = 0; e2.plainTurns = []; e2.fastTurns = []; e2.castableTurns = []; e2.where = undefined; } };
   for (let t = 0; t < trials; t++) {
     if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
@@ -1017,8 +1034,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (!b.some(isFloating)) return b;
         const strip = b.filter((x) => !isFloating(x));
         if (!poolArm) return strip;
-        const out = keepFloat(b);
-        if (rec && (out.length !== strip.length || out.some((x, i) => x !== strip[i]))) strippedOf.set(out, strip);
+        const kept = keepFloat(b);
+        // A keeper that keeps everything (Upwelling) hands back `b` itself, which is also the board payments are made on: registering `b` would make every payment on it read as a keeper's. A COPY is registered, and only when the board really differs from the strip.
+        if (!rec || (kept.length === strip.length && kept.every((x, i) => x === strip[i]))) return kept;
+        const out = kept === b ? b.slice() : kept;
+        strippedOf.set(out, strip);
         return out;
       };
       // THE HOLD-UP IS SPENT OUTSIDE OUR MAIN PHASE: `holdOf` is the hold board of a pool-arm check (`keepFloat`); the ledger arm's board is as it was.
@@ -1680,7 +1700,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
               for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
               for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
-              // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable.
+              // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
               if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
               if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);
               heldUpCheck.checked++;

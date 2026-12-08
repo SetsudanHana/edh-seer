@@ -1,13 +1,15 @@
 /** Worker thread of `sim-engine-move.ts`: a broadcast hands it the decks once. An item is one deck and one arm, either the PAIRED run ("game": OLD = `pay: "ledger"` and NEW = `pay: "pool"`, both with the E2 trace, NEW also with the commit counter, same entry seed and per-game streams; every game's record compared) or the three-path timing ("time": the product call, histograms, no trace). */
 import { isMainThread } from "node:worker_threads";
 import { serveWorker } from "@edh-seer/data/parallel";
+import { createHash } from "node:crypto";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
-import { canonicalDeck, noOpponentsOptions, seedOfText } from "@edh-seer/matcher/sim-entry";
+import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson } from "@edh-seer/matcher/sim-entry";
+import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
-import { compareRecords, countDiffering, extrasOf, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord } from "./sim-engine-move-core.js";
+import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time"; trials: number }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time"; trials: number; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
   | { kind: "game"; deck: number; arm: 0 | 1; summary: ArmSummary; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
   | { kind: "time"; deck: number; arm: 0 | 1; now: number; old: number; frozen: number };
@@ -31,18 +33,55 @@ function recordOf(r: Shape, hands: readonly number[][], flag: E2Flag | undefined
   return rec;
 }
 
-function arm(deck: PortDeck, a: 0 | 1, trials: number, pay: "pool" | "ledger", trace: boolean) {
+/** The checks the item-(f) reservoir keeps (distinct ones are taken from it) and how many it takes. */
+const RESERVOIR = 200, SAMPLE = 40, REF_WALL_MS = 1000, REF_BUDGET = 50_000_000;
+interface Sampled { steps: { board: PaySource[]; pips: (number | "any")[]; phase: number }[]; hold: { board: PaySource[]; mana: number }; verdict: boolean }
+type PaySource = { key: string; mana: number; colors: number; bonus?: readonly { colors: number; ifColourless: boolean }[] };
+
+function arm(deck: PortDeck, a: 0 | 1, trials: number, pay: "pool" | "ledger", mode: { trace: boolean; memoCheck?: boolean; sample?: Sampled[] }) {
   const c = canonicalDeck(deck.commanders, deck.library);
   const hands: number[][] = [];
   const flags: E2Flag[] = [];
+  // THE RESERVOIR (item f): every agreeing multi-unit check is offered; each of the first RESERVOIR is kept and later ones replace a random slot with falling probability (a seeded stream, so a re-run draws the same).
+  let seen = 0, st = (seedOfText(c.text) ^ (a + 1) * 0x9e3779b1) >>> 0;
+  const next = (): number => { st = (Math.imul(st, 1664525) + 1013904223) >>> 0; return st / 4294967296; };
+  const offer = (steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }, verdict: boolean): void => {
+    seen++;
+    const slot = mode.sample!.length < RESERVOIR ? mode.sample!.length : Math.floor(next() * seen);
+    if (slot >= RESERVOIR) return;
+    const copy = (b: readonly PaySource[]): PaySource[] => b.map((x) => ({ ...x, ...(x.bonus ? { bonus: x.bonus.map((y) => ({ ...y })) } : {}) }));
+    mode.sample![slot] = { steps: steps.map((x) => ({ board: copy(x.board), pips: [...x.pips], phase: x.phase ?? 0 })), hold: { board: copy(hold.board), mana: hold.mana }, verdict };
+  };
   const t0 = performance.now();
   const r = simulateLegacy(c.library, {
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay,
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
-    ...(trace ? { e2Trace: (g: E2Game) => { flags[g.trial] = g; }, ...(pay === "pool" ? { commitCounter: true } : {}) } : {}),
+    ...(mode.trace ? { e2Trace: (g: E2Game) => { flags[g.trial] = g; }, ...(pay === "pool" ? { commitCounter: true } : {}), ...(mode.sample ? { e2Sample: offer } : {}) } : {}),
+    ...(mode.memoCheck ? { memoCheck: true } : {}),
     observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
   });
-  return { r: r as unknown as Shape, cells: cellsOf(r as never), hands, flags, ms: performance.now() - t0 };
+  // THE FULL RESULT, as the entry returns it (`simResultJson`): hashed, so the trace's effect on ANY field is seen.
+  const hash = createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex");
+  return { r: r as unknown as Shape, cells: cellsOf(r as never), hands, flags, ms: performance.now() - t0, hash };
+}
+/** Item (f): up to SAMPLE distinct sampled checks go to the explicit-tap reference; a decided answer that is not the pool's is a mismatch. */
+function refCheck(reservoir: readonly Sampled[]): RefSample {
+  const out = noRef();
+  const seen = new Set<string>();
+  const t0 = performance.now();
+  for (const x of reservoir) {
+    if (x === undefined || out.sampled >= SAMPLE) continue;
+    const key = JSON.stringify([x.steps, x.hold]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.sampled++;
+    if (x.verdict) out.yes++; else out.no++;
+    const r = refSym(x.steps, x.hold, REF_BUDGET, REF_WALL_MS);
+    if (r.ok === undefined) out.undecided++;
+    else { out.decided++; if (r.ok !== x.verdict) { out.mismatches++; out.first ??= `pool ${x.verdict}, reference ${r.ok}: ${x.steps.length} steps (pips ${x.steps.map((y) => y.pips.join(".")).join(" / ")}), hold-up ${x.hold.mana}`; } }
+  }
+  out.ms = performance.now() - t0;
+  return out;
 }
 type E2Game = import("@edh-seer/matcher/sim-engine-legacy").E2Game;
 
@@ -53,20 +92,29 @@ export function run(item: Item): Reply {
     const hist = (pay: "pool" | "ledger"): number => timed(() => { const c = canonicalDeck(deck.commanders, deck.library); simulateLegacy(c.library, { trials: item.trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[item.arm].holdUp, streams: "perGame", pay, ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection }) }); });
     return { kind: "time", deck: item.deck, arm: item.arm, now: hist("pool"), old: hist("ledger"), frozen: timed(() => frozenRun(deck, ARMS[item.arm], item.trials, PORT_TURNS)) };
   }
-  const old = arm(deck, item.arm, item.trials, "ledger", true);
-  const now = arm(deck, item.arm, item.trials, "pool", true);
-  // THE TRACE CHANGES NOTHING: the same NEW run with no trace must hold every game's record (the columns the trace does not carry).
-  const bare = arm(deck, item.arm, item.trials, "pool", false);
-  const traceDiff = countDiffering(Array.from({ length: item.trials }, (_, g) => recordOf(now.r, now.hands, undefined, g, PORT_TURNS)), Array.from({ length: item.trials }, (_, g) => recordOf(bare.r, bare.hands, undefined, g, PORT_TURNS)));
+  const sample: Sampled[] = [];
+  const old = arm(deck, item.arm, item.trials, "ledger", { trace: true });
+  const now = arm(deck, item.arm, item.trials, "pool", { trace: true, sample });
+  // (d) THE TRACE CHANGES NOTHING: the sha256 of the full NEW result with the trace off equals the one with it on (the commit counter, which needs the trace, included).
+  const bare = arm(deck, item.arm, item.trials, "pool", { trace: false });
+  // (d) MEMOCHECK, trace off: every memo hit recomputed and compared (a stale one throws); its result must be the trace-off result.
+  const identity: Identity = { hashDiffers: now.hash !== bare.hash, memoRan: item.memoCheck !== false };
+  if (item.memoCheck !== false) {
+    try { const m = arm(deck, item.arm, item.trials, "pool", { trace: false, memoCheck: true }); if (m.hash !== bare.hash) identity.memoError = "the memoCheck run's result differs from the trace-off result"; }
+    catch (e) { identity.memoError = (e as Error).message.slice(0, 300); }
+  }
+  const ref = refCheck(sample);
   const outs: GameOutcome[] = [];
   for (let g = 0; g < item.trials; g++) {
     const moved = compareRecords(recordOf(old.r, old.hands, old.flags[g], g, PORT_TURNS), recordOf(now.r, now.hands, now.flags[g], g, PORT_TURNS));
-    const none: E2Flag = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [], fastTurns: [], castableTurns: [] };
-    // `offPhase` is read in BOTH arms: a tutor or the mulligan can take the card in the ledger arm only.
-    const flag = { ...(now.flags[g] ?? none), offPhase: (now.flags[g]?.offPhase ?? false) || (old.flags[g]?.offPhase ?? false) };
+    const none: E2Flag = { differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [] };
+    const n = now.flags[g] ?? none, o = old.flags[g] ?? none;
+    // `offPhase` is read in BOTH arms: a tutor or the mulligan can take the card in the ledger arm only. Differing checks nothing proves, plan/verdict moves and replays are summed over BOTH arms' traces (the ledger arm's own checks are asked of the pool too); the proven kinds are the NEW arm's.
+    const flag: E2Flag = { ...n, offPhase: n.offPhase || o.offPhase, unexplained: n.unexplained + o.unexplained, planMismatch: n.planMismatch + o.planMismatch, replays: n.replays + o.replays, replayMs: n.replayMs + o.replayMs };
+    if (o.where !== undefined && n.where === undefined) flag.where = o.where;
     outs.push({ game: g, flag, ...(moved ? { moved } : {}) });
   }
   const extras = (x: Shape): Extras => extrasOf(x.plainCast[PORT_TURNS - 1] ?? [], x.doNothingPayable);
-  return { kind: "game", deck: item.deck, arm: item.arm, summary: summariseArm(outs, 10, traceDiff), cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
+  return { kind: "game", deck: item.deck, arm: item.arm, summary: summariseArm(outs, 10, identity, ref), cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
 }
 if (!isMainThread) serveWorker<Item, Reply>(run, (msg: PortDeck[]) => { decks = msg; });

@@ -20,6 +20,7 @@
  *  A tap at a LATER step of the same phase is dropped when an earlier tap of the same phase makes at least as much (it reaches more pips); the reserve is dropped when the hold-up is 0; a tap with no pip at or after it in its phase is dropped.
  *  What is left is a matching, plus the choices of the third shape. Sources of the third shape with the same options are INTERCHANGEABLE, so a class of n of them with m options has C(n+m-1, m-1) splits, and the search is over the product of
  *  the classes' splits, depth first, a split cut when the RELAXATION fails (every undecided source's units each usable on their own by any option: looser than the truth, so a failing relaxation is a failing branch). Matching: Kuhn's augmenting paths.
+ *  THE PLAN (`PoolOpts.plan`, Amendment 5 of #2001): the payment itself can be returned (each source unused, reserved for the hold-up, or tapped at a payment with the units it made, each unit naming the pip it pays), read off the final matching. The verdict is the same with it on or off (`pay-fuzz.test.ts`), and `pay-replay.ts` checks a plan against CR 106.4 sharing no code with this file.
  *  BOUND: one matching when no source has the third shape (every turn without a reserve, and every turn whose multi-unit sources have one option); otherwise at most the product over classes of C(n+m-1, m-1) matchings, each O(pips * edges). `stats.matchings`
  *  counts them. No budget, no fallback: the relaxation only prunes, it never decides a branch true. */
 import { PAY_COLORLESS, variantsOf, type PaySource, type PayStep } from "./pay-ledger.js";
@@ -28,10 +29,15 @@ import { PAY_COLORLESS, variantsOf, type PaySource, type PayStep } from "./pay-l
 export interface PoolStep extends PayStep { phase?: number }
 
 /** `stats`: TEST-ONLY, counts the matchings the search ran (a memo hit is none). `memo`: remember each matching's answer by the multiset of its extra units within one call (default on; EXACT, since the answer depends only on that multiset; a test pins on and off equal). */
-export interface PoolOpts { stats?: { matchings: number }; memo?: boolean; /** The one-unit fast path (default on; exact, pinned equal to off by a test). */ fast?: boolean }
+/** One unit of mana a tap makes: its colour (one bit), and the pip it pays (`pip` indexes `PoolStep.pips` of payment `step`; for the hold-up, `step` is the step count). */
+export interface PlanUnit { colour: number; step: number; pip: number }
+/** THE PAYMENT the checker found for a payable turn: each tapped source with the payment it was tapped at and the units it made (each paying one pip of that payment or a later one of its phase), and the sources reserved whole for the hold-up. A source in neither list is unused. */
+export interface Plan { taps: { key: string; at: number; units: PlanUnit[] }[]; reserve: string[] }
+/** `plan`: pass `{}`; when the turn is payable `out` is set to the payment found (the verdict is the same with it on or off; a test pins that). `fault`: TEST-ONLY, plants a solver fault so a test can show the replay refuses its wrong "yes" (1: colour-blind matching; 2: mana reaching an EARLIER payment; 3: mana crossing a phase). */
+export interface PoolOpts { plan?: { out?: Plan }; fault?: 1 | 2 | 3; stats?: { matchings: number }; memo?: boolean; /** The one-unit fast path (default on; exact, pinned equal to off by a test). */ fast?: boolean }
 
 interface Option { /** The step it taps at, or -1 for the reserve. */ at: number; units: readonly number[] }
-interface Pip { mask: number | "any"; at: number }
+interface Pip { mask: number | "any"; at: number; i: number }
 
 /** Can `b`'s units each take a distinct unit of `a` whose colours cover it? Then tapping as `a` is never worse than as `b`, at the same moment or later. */
 function covers(a: readonly number[], b: readonly number[]): boolean {
@@ -50,7 +56,7 @@ function covers(a: readonly number[], b: readonly number[]): boolean {
 }
 
 /** Does a matching cover every pip? `units[u][j]` is -1 where unit u cannot pay a pip of step j (j = the step count: the hold-up), else the colours it has there. Kuhn's augmenting paths from the pips. */
-function kuhn(units: readonly Int32Array[], pips: readonly Pip[]): boolean {
+function kuhn(units: readonly Int32Array[], pips: readonly Pip[], ownerOut?: { owner?: Int32Array }, blind = false): boolean {
   if (units.length < pips.length) return false;
   const owner = new Int32Array(units.length).fill(-1);
   const tried = new Int32Array(units.length);
@@ -60,28 +66,49 @@ function kuhn(units: readonly Int32Array[], pips: readonly Pip[]): boolean {
     for (let u = 0; u < units.length; u++) {
       if (tried[u] === stamp) continue;
       const r = units[u]![pip.at]!;
-      if (r < 0 || (pip.mask !== "any" && (r & pip.mask) === 0)) continue;
+      if (r < 0 || (!blind && pip.mask !== "any" && (r & pip.mask) === 0)) continue;
       tried[u] = stamp;
       if (owner[u]! < 0 || place(owner[u]!)) { owner[u] = p; return true; }
     }
     return false;
   };
   for (let p = 0; p < pips.length; p++) { stamp++; if (!place(p)) return false; }
+  if (ownerOut) ownerOut.owner = owner;
   return true;
 }
 
 export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PoolOpts): boolean {
   const nb = steps.length;
+  const fault = opts?.fault ?? 0;
   const phaseOf = steps.map((s) => s.phase ?? 0);
   // CONTRACT: the steps of one phase are CONSECUTIVE (phases run 0,0,1,1 and never 0,1,0): a phase is a stretch of the turn, and a later step of the same number would read the pool of the stretch before it. The fork never gives otherwise (every step is in phase 0 but the held card's, which is last, phase 1); this
   // asserts it, in O(steps), rather than quietly pooling across a gap.
   for (let j = 2; j < nb; j++) for (let i = 0; i < j - 1; i++) if (phaseOf[i] === phaseOf[j] && phaseOf[i + 1] !== phaseOf[j]) throw new Error(`poolPayable: phase ${phaseOf[j]} is not contiguous (steps ${i} and ${j})`);
   const pips: Pip[] = [];
-  steps.forEach((s, at) => { for (const mask of s.pips) pips.push({ mask, at }); });
-  for (let k = 0; k < hold.mana; k++) pips.push({ mask: "any", at: nb });
-  if (pips.length === 0) return true;
+  steps.forEach((s, at) => { s.pips.forEach((mask, i) => pips.push({ mask, at, i })); });
+  for (let k = 0; k < hold.mana; k++) pips.push({ mask: "any", at: nb, i: k });
+  if (pips.length === 0) { if (opts?.plan) opts.plan.out = { taps: [], reserve: [] }; return true; }
   // Coloured pips first: the fewest candidates, so the augmenting paths are short.
   pips.sort((a, b) => Number(a.mask === "any") - Number(b.mask === "any"));
+  const low = (m: number): number => m & -m;
+  /** Read the payment off a matching. `cands(u)`: the taps unit u may stand for, as (step, colours). */
+  const emit = (owner: Int32Array, keyOfUnit: (u: number) => string, cands: (u: number) => { at: number; mask: number }[]): void => {
+    const taps = new Map<string, { key: string; at: number; units: PlanUnit[] }>();
+    const reserve = new Set<string>();
+    for (let u = 0; u < owner.length; u++) {
+      if (owner[u]! < 0) continue;
+      const pip = pips[owner[u]!]!;
+      const key = keyOfUnit(u);
+      if (pip.at === nb) { reserve.add(key); continue; }
+      const c = cands(u).filter((o) => o.at >= 0 && (fault >= 2 || (o.at <= pip.at && phaseOf[o.at] === phaseOf[pip.at])) && (fault === 1 || (pip.mask === "any" ? o.mask !== 0 : (o.mask & pip.mask) !== 0))).sort((a, b) => b.at - a.at);
+      const prev = taps.get(key);
+      const o = (prev ? c.find((x) => x.at === prev.at) : c[0]) ?? { at: -9, mask: 0 };
+      const t = prev ?? { key, at: o.at, units: [] };
+      t.units.push({ colour: low(pip.mask === "any" || (o.mask & pip.mask) === 0 ? o.mask || 32 : o.mask & pip.mask), step: pip.at, pip: pip.i });
+      taps.set(key, t);
+    }
+    opts!.plan!.out = { taps: [...taps.values()], reserve: [...reserve] };
+  };
   /** `useful[t]`: some pip is at step t or after it in t's phase, so a tap at t can pay something. */
   const useful: boolean[] = steps.map((_, t) => pips.some((p) => p.at >= t && p.at < nb && phaseOf[p.at] === phaseOf[t]));
 
@@ -93,12 +120,17 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
     for (let t = 0; t < nb; t++) {
       for (const x of steps[t]!.board) {
         const r = rowOf(x.key);
-        for (let j = t; j < nb && phaseOf[j] === phaseOf[t]; j++) r[j] = r[j]! < 0 ? x.colors : r[j]! | x.colors;
+        for (let j = fault === 2 ? 0 : t; j < nb && (fault === 3 || phaseOf[j] === phaseOf[t]); j++) r[j] = r[j]! < 0 ? x.colors : r[j]! | x.colors;
       }
     }
     if (hold.mana > 0) for (const x of hold.board) rowOf(x.key)[nb] = PAY_COLORLESS;
     if (opts?.stats) opts.stats.matchings++;
-    return kuhn([...rows.values()], pips);
+    if (!opts?.plan) return kuhn([...rows.values()], pips, undefined, fault === 1);
+    const oo: { owner?: Int32Array } = {};
+    const keysF = [...rows.keys()];
+    if (!kuhn([...rows.values()], pips, oo, fault === 1)) return false;
+    emit(oo.owner!, (u) => keysF[u]!, (u) => steps.flatMap((s, t) => s.board.filter((x) => x.key === keysF[u]).map((x) => ({ at: t, mask: x.colors }))));
+    return true;
   }
 
   // THE OPTIONS OF EVERY SOURCE.
@@ -133,17 +165,18 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
   const addOption = (row: Int32Array, o: Option, k: number): void => {
     const m = o.units[k]!;
     if (o.at < 0) { row[nb] = row[nb]! < 0 ? PAY_COLORLESS : row[nb]!; return; }
-    for (let j = o.at; j < nb; j++) if (phaseOf[j] === phaseOf[o.at]) row[j] = row[j]! < 0 ? m : row[j]! | m;
+    for (let j = fault === 2 ? 0 : o.at; j < nb; j++) if (fault === 3 || phaseOf[j] === phaseOf[o.at]) row[j] = row[j]! < 0 ? m : row[j]! | m;
   };
-  const rowOf = (o: Option, k: number): Int32Array => { const r = blank(); addOption(r, o, k); return r; };
-  const classes = new Map<string, { n: number; options: Option[] }>();
-  for (const options of optionsOf.values()) {
+  const metaOf = new Map<Int32Array, { key: string; options: readonly Option[]; k: number }>();
+  const rowOf = (o: Option, k: number, key = ""): Int32Array => { const r = blank(); addOption(r, o, k); metaOf.set(r, { key, options: [o], k }); return r; };
+  const classes = new Map<string, { n: number; options: Option[]; keys: string[] }>();
+  for (const [srcKey, options] of optionsOf) {
     if (options.length === 0) continue;
-    if (options.length === 1) { for (let k = 0; k < options[0]!.units.length; k++) fixed.push(rowOf(options[0]!, k)); continue; }
-    if (options.every((o) => o.units.length <= 1)) { const r = blank(); for (const o of options) addOption(r, o, 0); fixed.push(r); continue; }
+    if (options.length === 1) { for (let k = 0; k < options[0]!.units.length; k++) fixed.push(rowOf(options[0]!, k, srcKey)); continue; }
+    if (options.every((o) => o.units.length <= 1)) { const r = blank(); for (const o of options) addOption(r, o, 0); metaOf.set(r, { key: srcKey, options, k: 0 }); fixed.push(r); continue; }
     const sig = JSON.stringify(options);
     const c = classes.get(sig);
-    if (c) c.n++; else classes.set(sig, { n: 1, options });
+    if (c) { c.n++; c.keys.push(srcKey); } else classes.set(sig, { n: 1, options, keys: [srcKey] });
   }
 
   const matchings = opts?.stats;
@@ -161,10 +194,20 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
   };
   const matches0 = (extra: readonly Int32Array[]): boolean => {
     if (matchings) matchings.matchings++;
-    return kuhn(extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]), pips);
+    return kuhn(extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]), pips, undefined, fault === 1);
   };
   const list = [...classes.values()];
-  if (list.length === 0) return matches([]);
+  const finish = (extra: readonly Int32Array[]): boolean => {
+    if (!matches(extra)) return false;
+    if (opts?.plan) {
+      const all = extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]);
+      const oo: { owner?: Int32Array } = {};
+      if (!kuhn(all, pips, oo, fault === 1)) throw new Error("plan: the memo said yes and the matching no");
+      emit(oo.owner!, (u) => metaOf.get(all[u]!)!.key, (u) => { const m = metaOf.get(all[u]!)!; return m.options.map((o) => ({ at: o.at, mask: o.at < 0 ? 0 : o.units[m.k]! })); });
+    }
+    return true;
+  };
+  if (list.length === 0) return finish([]);
 
   /** The units of `n` undecided sources of class `ci`, each unit usable on its own by any option that has it. */
   const relaxed = (ci: number, n: number, into: Int32Array[]): void => {
@@ -185,14 +228,14 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
     return matches(extra);
   };
   const dist = (ci: number): boolean => {
-    if (ci === list.length) return matches(chosen);
-    const { n, options } = list[ci]!;
+    if (ci === list.length) return finish(chosen);
+    const { n, options, keys } = list[ci]!;
     const go = (oi: number, left: number): boolean => {
       if (oi === options.length - 1) {
         // The last option takes what is left.
         const mark = chosen.length;
         const o = options[oi]!;
-        for (let j = 0; j < left; j++) for (let k = 0; k < o.units.length; k++) chosen.push(rowOf(o, k));
+        for (let j = 0; j < left; j++) for (let k = 0; k < o.units.length; k++) chosen.push(rowOf(o, k, keys[n - left + j]!));
         const ok = (ci + 1 < list.length ? loose(ci + 1, list[ci + 1]!.n) : true) && dist(ci + 1);
         chosen.length = mark;
         return ok;
@@ -200,7 +243,7 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
       const o = options[oi]!;
       for (let c = left; c >= 0; c--) {
         const mark = chosen.length;
-        for (let j = 0; j < c; j++) for (let k = 0; k < o.units.length; k++) chosen.push(rowOf(o, k));
+        for (let j = 0; j < c; j++) for (let k = 0; k < o.units.length; k++) chosen.push(rowOf(o, k, keys[n - left + j]!));
         // Cut when even the loosest reading of the sources not yet placed fails.
         const ok = loose(ci, left - c) && go(oi + 1, left - c);
         chosen.length = mark;
