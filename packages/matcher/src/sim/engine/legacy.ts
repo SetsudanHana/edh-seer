@@ -17,6 +17,7 @@ import { buildHierarchy } from "../../hierarchy.js";
 import { countsAsLand } from "../../typeline.js";
 import { staticFixer } from "../../static-fixers.js";
 import { payPips, turnPayable, type PaySource, type PayStep } from "../pay-ledger.js";
+import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   bottomingIndex, boardMemoCheck, classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, heldUpCheck, isEveryLandType, isUnreadCard, keepsHand,
@@ -186,6 +187,8 @@ export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" |
   protection: ReadonlySet<string>;
   /** `"perGame"` (default): each game draws from its own streams (`gameStreams`), so the arms of a pair hold the same hands. `"run"`: the pre-E1b scheme, ONE stream for the run shared by the game and the policy, kept only so `sim-redraw-compare.ts` can measure the move; it adds no behaviour beyond the choice of stream. */
   streams?: "perGame" | "run";
+  /** HOW A PAYMENT IS CHECKED (E2; owner ruling 2026-12-07, "follow rule 106.4, drop the exact ledger"). `"pool"` (default): CR 106.4's mana pool, `sim/pay-pool.ts`: a tapped source's units float to later payments of the same phase, the pool empties at the phase's end. `"ledger"`: the pre-E2 whole-source-to-one-payment ledger (`sim/pay-ledger.ts`), byte for byte the fork as it was, kept so the port check and the run-mode identity tests can read the old arm until the ledger is retired. */
+  pay?: "pool" | "ledger";
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
   observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
@@ -211,6 +214,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let gameRand: () => number = runRand ?? (() => 0);
   let policyRand: () => number = runRand ?? (() => 0);
   const holdUp = opts.holdUp ?? 0;
+  // THE PAYMENT CHECK (E2). EVERY PAYMENT SITE BELOW IS IN THE TURN'S MAIN PHASE (accelerants, fixers, investments, draw and tutor casts, engine activations, rituals, plain spells and the commander burst are all cast or activated at main-phase priority; none is in an upkeep or an end step), so they share ONE pool and every step carries the default phase 0.
+  const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold);
   // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
   // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
@@ -813,6 +818,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The colour-blind `pool` gate stays on the frozen path only (`canAfford` below); `pool` is still kept, for what reads it after (the burst, the proxies, the combat).
       // EVERY STEP IS PAID AGAINST THE BOARD AS IT STOOD THEN: `paid` takes the board's snapshot at the moment the payment is made (before the card it pays for enters), and `canAfford` asks `turnPayable` whether the steps so far,
       // this one against the board as it stands, and the hold-up could all be paid. A source the board did not have at a step cannot pay it; a gate counts the permanents there were; a bonus counts if it was out.
+      // UNDER `pay: "pool"` (E2, the default) THE SAME STEPS ARE ASKED OF `poolPayable` (CR 106.4: a unit a tap made pays a LATER step of the same phase; 500.5: the pool empties at the phase's end): every step of this array is in the turn's main phase (phase 0, the default), and the one payment made in another phase is the held card's at the end of the turn (`phase: 1`, below).
       const ledgerSteps: PayStep[] = [];
       // Mana the turn's own payments added that is not a tap (an investment's refund), as one-shot sources born with the payment.
       const refunds: PaySource[] = [];
@@ -861,7 +867,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
         const key = `${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
         let ok = asked.get(key);
-        if (ok === undefined) { ok = turnPayable([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: board.filter((x) => !temps.includes(x)), mana: holdUp }); asked.set(key, ok); }
+        if (ok === undefined) { ok = payCheck([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: board.filter((x) => !temps.includes(x)), mana: holdUp }); asked.set(key, ok); }
         return ok;
       };
       const paidCost = (mv: number, cost?: Cost | null): void => {
@@ -896,7 +902,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let ok = dnMemo.get(key);
           if (ok === undefined) {
             if (dnMemo.size > 20_000) dnMemo.clear();
-            ok = turnPayable([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: holdBoard, mana: reserve });
+            ok = payCheck([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: holdBoard, mana: reserve });
             dnMemo.set(key, ok);
           }
           return ok;
@@ -952,11 +958,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 const steps: PayStep[] = [];
                 let b: PaySource[] = board;
                 for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
-                return turnPayable([...steps, { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
+                return payCheck([...steps, { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
               };
               const relaxed = (set: readonly { i: number }[]): boolean => {
                 const b = [...board, ...set.flatMap((x) => born(x.i))];
-                return turnPayable([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
+                return payCheck([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], { board: holdBoard, mana: holdUp });
               };
               const found = orderedPayable(items, pays, relaxed);
               if (found) { out = found.map((x) => rits[x.i]!); break; }
@@ -1282,7 +1288,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
           else added.push(x.i);
         }
-        const ok = turnPayable(steps, { board: boardAfter(added).filter((x) => !temps.includes(x)), mana: holdUp });
+        const ok = payCheck(steps, { board: boardAfter(added).filter((x) => !temps.includes(x)), mana: holdUp });
         payMemo.set(key, ok);
         return ok;
       };
@@ -1293,7 +1299,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
         const board = [...boardAfter(spellsIn), ...temp];
         const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: payPips(slotAt(x.i).cost!.total, slotAt(x.i).cost!.pips) }))];
-        return turnPayable(steps, { board: boardAfter(spellsIn).filter((x) => !temps.includes(x)), mana: holdUp });
+        return payCheck(steps, { board: boardAfter(spellsIn).filter((x) => !temps.includes(x)), mana: holdUp });
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
       const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - holdUp;
@@ -1405,7 +1411,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               let m = hmMemo.get(key);
               if (m === undefined) {
                 if (hmMemo.size > 20_000) hmMemo.clear();
-                m = turnPayable([...ledgerSteps, { board, pips: payPips(cost.total, cost.pips) }], { board, mana: reserve });
+                // THE HELD CARD IS PAID IN ANOTHER PHASE (phase 1: it is cast on the opponents' turn, CR 500.5 emptied the pool when our main phase ended), so no mana floating from the turn's payments can pay it.
+                m = payCheck([...ledgerSteps, { board, pips: payPips(cost.total, cost.pips), phase: 1 }], { board, mana: reserve });
                 hmMemo.set(key, m);
               }
               memoAt.set(ck, m);
@@ -1469,12 +1476,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 steps.push({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) });
                 board = [...board, ...born(x.i)];
               }
-              return turnPayable([...steps, { board, pips: commanderPips }], { board: [], mana: 0 });
+              return payCheck([...steps, { board, pips: commanderPips }], { board: [], mana: 0 });
             };
             // The relaxation: every step against the board with every ritual's mana already born; looser than any order.
             const relaxed = (set: readonly { i: number }[]): boolean => {
               const board = [...burstBoard, ...set.flatMap((x) => born(x.i))];
-              return turnPayable([...burstSteps, ...set.map((x) => ({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) })), { board, pips: commanderPips }], { board: [], mana: 0 });
+              return payCheck([...burstSteps, ...set.map((x) => ({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) })), { board, pips: commanderPips }], { board: [], mana: 0 });
             };
             if (orderedPayable(items, pays, relaxed) !== null) return true;
           }

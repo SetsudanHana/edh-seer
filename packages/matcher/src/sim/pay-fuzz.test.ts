@@ -1,27 +1,33 @@
 import { describe, expect, test } from "vitest";
-import { turnPayable, type PayBonus, type PayOpts, type PaySource, type PayStep } from "./pay-ledger.js";
+import { poolPayable, type PoolStep } from "./pay-pool.js";
+import type { PayBonus, PaySource } from "./pay-ledger.js";
 import { referenceBestPlain, referencePayable, type Mana, type RefCost, type RefHandCard, type RefPermanent, type RefSource, type RefStep, type RefTurn } from "./pay-reference.js";
 import { choosePlain, orderedPayable } from "./plain-choice.js";
 import { colorMask } from "../goldfish.js";
 
-// THE LEDGER AGAINST THE REFERENCE MODEL (`pay-reference.ts`): random small boards, random sequences of payments, the same question asked of both. The reference follows the rules step by step with an exhaustive search and shares
-// no code with the ledger; this file is the only thing that translates one into the other, and it does only what the simulation's turn loop does at each payment: read the board as it then stands.
+// THE POOL CHECKER AGAINST THE REFERENCE MODEL (`pay-reference.ts`; sim event-engine unit E2, CR 106.4 and 500.5): random small boards, random sequences of payments in random phases, the same question asked of both. The reference
+// taps sources into an explicit pool step by step, by exhaustive search over every tap and every spend, and never builds a matching; the checker (`pay-pool.ts`) is exact by a matching over units and a choice of option for the sources
+// that make several units. This file is the only thing that translates one into the other, and it does only what the simulation's turn loop does at each payment: read the board as it then stands.
 const BIT: Record<Mana, number> = { W: 1, U: 2, B: 4, R: 8, G: 16, C: 32 };
 const maskOf = (ms: readonly Mana[]): number => ms.reduce((a, m) => a | BIT[m], 0);
 
-/** The ledger's input for a reference turn: for each step the board as it stood when the step was paid, from the board's own rules. */
-export function toLedger(t: RefTurn): { steps: PayStep[]; hold: { board: PaySource[]; mana: number } } {
+/** The checker's input for a reference turn: for each step the board as it stood when the step was paid, from the board's own rules, and the step's phase. A ritual's mana (`temporary`) is on the boards of its own phase only: it is gone when the phase ends. */
+export function toPool(t: RefTurn): { steps: PoolStep[]; hold: { board: PaySource[]; mana: number } } {
   const all: RefPermanent[] = [...t.board];
+  const bornAt: number[] = all.map(() => -1);
   const presentAt: number[] = [];
-  for (const s of t.steps) { presentAt.push(all.length); all.push(...(s.creates ?? [])); }
+  for (const [i, s] of t.steps.entries()) { presentAt.push(all.length); for (const p of s.creates ?? []) { all.push(p); bornAt.push(i); } }
   presentAt.push(all.length);
-  const boardAt = (n: number, hold = false): PaySource[] => {
+  const phaseOf = (i: number): number => t.steps[i]?.phase ?? 0;
+  const boardAt = (n: number, step: number): PaySource[] => {
+    const hold = step === t.steps.length;
     const board = all.slice(0, n);
     const count = (kind: string): number => board.filter((p) => p.kinds.includes(kind)).length;
     const out: PaySource[] = [];
     board.forEach((p, k) => {
       const s = p.source;
       if (!s || s.sick || (hold && p.temporary)) return;
+      if (p.temporary && phaseOf(bornAt[k]!) !== phaseOf(step)) return;
       const mana = s.amountGate && count(s.amountGate.gate.kind) >= s.amountGate.gate.need ? Math.max(s.amount, s.amountGate.amount) : s.amount;
       const colours = [...s.colours, ...(s.colourGate && count(s.colourGate.gate.kind) >= s.colourGate.gate.need ? s.colourGate.colours : [])];
       const bonus: PayBonus[] = [];
@@ -35,14 +41,19 @@ export function toLedger(t: RefTurn): { steps: PayStep[]; hold: { board: PaySour
     return out;
   };
   return {
-    steps: t.steps.map((s, i) => ({ board: boardAt(presentAt[i]!), pips: [...s.cost.pips.map(maskOf), ...Array.from({ length: s.cost.generic }, () => "any" as const)] })),
-    hold: { board: boardAt(all.length, true), mana: t.holdUp },
+    steps: t.steps.map((s, i) => ({ board: boardAt(presentAt[i]!, i), pips: [...s.cost.pips.map(maskOf), ...Array.from({ length: s.cost.generic }, () => "any" as const)], phase: phaseOf(i) })),
+    hold: { board: boardAt(all.length, t.steps.length), mana: t.holdUp },
   };
 }
 
-const agree = (t: RefTurn, opts?: PayOpts): { ref: boolean; led: boolean } => {
-  const l = toLedger(t);
-  return { ref: referencePayable(t), led: turnPayable(l.steps, l.hold, opts) };
+/** `searched`: the turns whose answer needed more than one matching (a source that makes several units AND has a second option: the checker's choice-of-option search ran). */
+const searched = { n: 0 };
+const agree = (t: RefTurn): { ref: boolean; pool: boolean } => {
+  const l = toPool(t);
+  const stats = { matchings: 0 };
+  const pool = poolPayable(l.steps, l.hold, { stats });
+  if (stats.matchings > 1) searched.n++;
+  return { ref: referencePayable(t), pool };
 };
 
 function rng(seed: number): () => number {
@@ -53,7 +64,7 @@ function rng(seed: number): () => number {
 const MANAS: readonly Mana[] = ["W", "U", "B", "R", "G", "C"];
 const KINDS = ["creature", "artifact", "land"] as const;
 
-/** A random turn: up to ~8 sources of one to three mana in mixed colour sets, with bonuses, board-count gates, sources made by earlier steps, fetched lands, a hold-up, and one to five payments. */
+/** A random turn in one to three phases: up to ~8 sources of one to three mana in mixed colour sets, with bonuses, board-count gates, sources made by earlier steps, fetched lands, a hold-up, and one to five payments. */
 export function randomTurn(r: () => number, widePips = false): RefTurn {
   const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const colours = (maxN: number): Mana[] => {
@@ -91,99 +102,78 @@ export function randomTurn(r: () => number, widePips = false): RefTurn {
       : r() < 0.5 ? Array.from({ length: 1 + Math.floor(r() * 2) }, permanent) : [];
     steps.push({ cost: { generic, pips }, ...(creates.length > 0 ? { creates } : {}) });
   }
-  // Interchangeable sources (a row of Wastes): the ledger's classes. The reference is exponential in the sources there are, so the row is cut to keep the whole turn at ten.
+  // Interchangeable sources (a row of Wastes): the checker's classes. The reference is exponential in the sources there are, so the row is cut to keep the whole turn at nine.
   const total = board.concat(steps.flatMap((x) => x.creates ?? [])).filter((p) => p.source).length;
-  if (r() < 0.3) { const srcs = board.filter((p) => p.source); if (srcs.length > 0) { const p = pick(srcs); for (let k = Math.min(1 + Math.floor(r() * 4), 10 - total); k > 0; k--) board.push({ ...p }); } }
+  if (r() < 0.3) { const srcs = board.filter((p) => p.source); if (srcs.length > 0) { const p = pick(srcs); for (let k = Math.min(1 + Math.floor(r() * 4), 9 - total); k > 0; k--) board.push({ ...p }); } }
+  // PHASES: the steps are consecutive in a phase, and a new phase starts now and then (a ritual's mana does not cross it).
+  let phase = 0;
+  for (const s of steps) { if (r() < 0.25) phase++; s.phase = phase; }
   return { board, steps, holdUp: r() < 0.6 ? 0 : 1 + Math.floor(r() * 2) };
 }
 
-describe("the ledger agrees with the reference model", () => {
+describe("the pool checker agrees with the reference model", () => {
   test("the constants and the translation: colourless is the sixth bit", () => {
     expect(colorMask(["C"])).toBe(BIT.C);
     for (const m of MANAS) expect(colorMask([m])).toBe(BIT[m]);
   });
-  const N = 2500;
-  for (let part = 0; part < 8; part++) {
-    test(`random turns, part ${part + 1} of 8 (${N} instances)`, () => {
-      const r = rng(0x5eed + part * 7919);
-      let yes = 0;
+  const N = 600;
+  for (let part = 0; part < 6; part++) {
+    test(`random turns, part ${part + 1} of 6 (${N} instances)`, () => {
+      const r = rng(0x9001 + part * 7919);
+      let yes = 0, multiPhase = 0;
       const bad: string[] = [];
       for (let i = 0; i < N; i++) {
-        const t = randomTurn(r);
-        const { ref, led } = agree(t);
+        const t = randomTurn(r, part % 2 === 1);
+        const { ref, pool } = agree(t);
         if (ref) yes++;
-        if (ref !== led) bad.push(JSON.stringify({ ref, led, t }));
+        if (t.steps.some((s) => (s.phase ?? 0) > 0)) multiPhase++;
+        if (ref !== pool) bad.push(JSON.stringify({ ref, pool, t }));
       }
       expect(bad.slice(0, 2)).toEqual([]);
-      // The instances are neither all payable nor all not: the agreement means something.
+      // The instances are neither all payable nor all not, and some cross a phase: the agreement means something.
       expect(yes).toBeGreaterThan(N * 0.2);
       expect(yes).toBeLessThan(N * 0.95);
+      expect(multiPhase).toBeGreaterThan(N * 0.1);
     }, 120_000);
   }
+  test("the instances ran the checker's choice-of-option search (more than one matching) often enough to mean something", () => {
+    expect(searched.n).toBeGreaterThan(100);
+  });
 });
 
-// THE LEDGER'S OTHER DECIDERS, forced: with no search budget the exact DP decides every multi-unit turn; with the DP's cap at 0 as well, the count check and the last-resort (unbounded) search decide. Pips here take up to three colours.
-describe("the ledger's fallbacks agree with the reference model", () => {
-  const N = 1500;
-  const modes: [string, PayOpts][] = [["budget 0 (exact DP)", { budget: 0 }], ["budget 0, DP cap 0 (count check, last-resort search)", { budget: 0, dpMaxStates: 0 }]];
-  for (const [name, opts] of modes) for (let part = 0; part < 2; part++) {
-    test(`${name}, part ${part + 1} of 2 (${N} instances)`, () => {
-      const r = rng(0xfa11 + part * 104729);
-      const bad: string[] = [];
-      let yes = 0;
-      for (let i = 0; i < N; i++) {
-        const t = randomTurn(r, true);
-        const { ref, led } = agree(t, opts);
-        if (ref) yes++;
-        if (ref !== led) bad.push(JSON.stringify({ ref, led, t }));
-      }
-      expect(bad.slice(0, 2)).toEqual([]);
-      expect(yes).toBeGreaterThan(N * 0.1);
-      expect(yes).toBeLessThan(N * 0.95);
-    }, 120_000);
-  }
-});
-
-// THE REVIEW'S CASES, as turns: each asked of both models, and against the answer worked out by hand.
-describe("the review's cases", () => {
+// THE REVIEW'S AND THE SPEC'S CASES, as turns: each asked of both models, and against the answer worked out by hand.
+describe("hand-worked turns", () => {
   const land = (...m: Mana[]): RefPermanent => ({ kinds: ["land"], source: { colours: m, amount: 1 } });
   const ring: RefPermanent = { kinds: ["artifact"], source: { colours: ["C"], amount: 2 } };
   const monument: RefPermanent = { kinds: ["artifact"], bonus: { need: "colourless", colours: ["C"] } };
   const c = (generic: number, ...pips: Mana[][]) => ({ generic, pips });
-  const creature = (): RefPermanent => ({ kinds: ["creature"] });
-  const leafkin: RefPermanent = { kinds: ["creature"], source: { colours: ["G"], amount: 1, amountGate: { gate: { kind: "creature", need: 3 }, amount: 2 } } };
   const cases: [string, RefTurn, boolean][] = [
-    ["ritual: a Mountain pays {R} for the ritual, whose {R}{R} pay a {2} spell", { board: [land("R")], steps: [{ cost: c(0, ["R"]), creates: [{ kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }, { kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }] }, { cost: c(2) }], holdUp: 0 }, true],
-    ["ritual: the same with a {3} spell: the ritual's mana cannot pay for the ritual", { board: [land("R")], steps: [{ cost: c(0, ["R"]), creates: [{ kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }, { kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }] }, { cost: c(3) }], holdUp: 0 }, false],
-    ["ritual: its mana is gone by the end of the turn, so it does not hold up mana", { board: [land("R")], steps: [{ cost: c(0, ["R"]), creates: [{ kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }, { kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }] }, { cost: c(1) }], holdUp: 1 }, false],
-    ["Sol Ring pays for {G} and itself off one Forest", { board: [land("G")], steps: [{ cost: c(1), creates: [ring] }, { cost: c(0, ["G"]) }], holdUp: 0 }, false],
-    ["the same, the second payment {1}", { board: [land("G")], steps: [{ cost: c(1), creates: [ring] }, { cost: c(1) }], holdUp: 0 }, true],
-    ["a fetched land pays for the spell that fetched it", { board: [land("G")], steps: [{ cost: c(0, ["G"], ["G"]), creates: [land("G")] }], holdUp: 0 }, false],
-    ["a rock's bonus counts the sources that paid for the bonus card", { board: [land("C"), land("C")], steps: [{ cost: c(2), creates: [monument] }, { cost: c(1) }], holdUp: 0 }, false],
-    ["bonusborn: six Islands, a Monument from an earlier turn, Sol Ring {1}, then {U}x6", { board: [...Array.from({ length: 6 }, () => land("U")), monument], steps: [{ cost: c(1), creates: [ring] }, { cost: c(0, ["U"], ["U"], ["U"], ["U"], ["U"], ["U"]) }], holdUp: 0 }, false],
-    ["leafkin: Forest, 3 Islands, Leafkin, a creature; Bear {G}{G} then Elk {2}{G}", { board: [land("G"), land("U"), land("U"), land("U"), leafkin, creature()], steps: [{ cost: c(0, ["G"], ["G"]), creates: [creature()] }, { cost: c(2, ["G"]) }], holdUp: 0 }, false],
-    ["hold: Forest, Forest, a three-mana source; pay {G}{G}{1}, hold 2", { board: [land("G"), land("G"), { kinds: ["artifact"], source: { colours: ["C"], amount: 3 } }], steps: [{ cost: c(1, ["G"], ["G"]) }], holdUp: 2 }, false],
-    ["poison: Island, Rock {G}, Plain {U}: the Rock", { board: [land("U")], steps: [{ cost: c(0, ["G"]), creates: [{ kinds: ["artifact"], source: { colours: ["C"], amount: 1 } }] }], holdUp: 0 }, false],
-    ["burst: Wastes, Island, two Rock {U}, commander {U}", { board: [land("C"), land("U")], steps: [{ cost: c(0, ["U"]), creates: [{ kinds: ["artifact"], source: { colours: ["C"], amount: 1 } }] }, { cost: c(0, ["U"]), creates: [{ kinds: ["artifact"], source: { colours: ["C"], amount: 1 } }] }, { cost: c(0, ["U"]) }], holdUp: 0 }, false],
-    ["activation {3}{U} on four Mountains", { board: Array.from({ length: 4 }, () => land("R")), steps: [{ cost: c(3, ["U"]) }], holdUp: 0 }, false],
+    ["Sol Ring pays two {1} in one phase (106.4)", { board: [ring], steps: [{ cost: c(1) }, { cost: c(1) }], holdUp: 0 }, true],
+    ["...and one in each of two phases (500.5)", { board: [ring], steps: [{ cost: c(1), phase: 0 }, { cost: c(1), phase: 1 }], holdUp: 0 }, false],
+    ["the spec's hold-up counterexample: Sol Ring, 2 Forests, {C}{G}, hold {2}", { board: [ring, land("G"), land("G")], steps: [{ cost: c(0, ["C"], ["G"]) }], holdUp: 2 }, false],
+    ["Sol Ring pays for itself off one Forest, then {1}", { board: [land("G")], steps: [{ cost: c(1), creates: [ring] }, { cost: c(1) }], holdUp: 0 }, true],
+    ["...and the second payment {G} is not paid by the Ring", { board: [land("G")], steps: [{ cost: c(1), creates: [ring] }, { cost: c(0, ["G"]) }], holdUp: 0 }, false],
+    ["a ritual's {R}{R} pay a {2} spell after the {R} that cast it, in the same phase", { board: [land("R")], steps: [{ cost: c(0, ["R"]), creates: [{ kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }, { kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }] }, { cost: c(2) }], holdUp: 0 }, true],
+    ["...but not in the next phase: it is gone", { board: [land("R")], steps: [{ cost: c(0, ["R"]), creates: [{ kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }, { kinds: [], temporary: true, source: { colours: ["R"], amount: 1, triggered: true } }] }, { cost: c(2), phase: 1 }], holdUp: 0 }, false],
+    ["three Wastes and a Monument cast for {2}: the third Waste, tapped after it, makes two", { board: [land("C"), land("C"), land("C")], steps: [{ cost: c(2), creates: [monument] }, { cost: c(2) }], holdUp: 0 }, true],
+    ["a bonus on a source that waits: {1} first, then four {1}", { board: [land("C"), land("C"), land("C")], steps: [{ cost: c(1), creates: [monument] }, { cost: c(4) }], holdUp: 0 }, true],
+    ["...five is one too many", { board: [land("C"), land("C"), land("C")], steps: [{ cost: c(1), creates: [monument] }, { cost: c(5) }], holdUp: 0 }, false],
   ];
   test.each(cases)("%s", (_name, t, want) => {
-    const r = agree(t);
-    expect(r).toEqual({ ref: want, led: want });
+    expect(agree(t)).toEqual({ ref: want, pool: want });
   });
-  test("25 Wastes and a Monument: no limit on tied sources, and the answer is the reference's rule (5, then 20 Wastes of two)", () => {
+  test("25 Wastes and a Monument: one option per source, one matching, whatever the count", () => {
     const board = Array.from({ length: 25 }, () => land("C"));
     const t0 = performance.now();
-    const ok = turnPayable(toLedger({ board, steps: [{ cost: c(5), creates: [monument] }, { cost: c(40) }], holdUp: 0 }).steps, { board: [], mana: 0 });
-    const no = turnPayable(toLedger({ board, steps: [{ cost: c(5), creates: [monument] }, { cost: c(41) }], holdUp: 0 }).steps, { board: [], mana: 0 });
-    expect([ok, no]).toEqual([true, false]);
+    const p = (n: number) => { const l = toPool({ board, steps: [{ cost: c(5), creates: [monument] }, { cost: c(n) }], holdUp: 0 }); return poolPayable(l.steps, l.hold); };
+    expect([p(40), p(41)]).toEqual([true, false]);
     expect(performance.now() - t0).toBeLessThan(500);
   });
 });
 
-// THE VALUE-MAX CHOICE AGAINST ITS BRUTE FORCE (owner 2026-12-05). A random small hand on a random small board: the simulation's choice (`choosePlain`, with the ledger as its payability and `orderedPayable`'s orders) and the reference's
+// THE VALUE-MAX CHOICE AGAINST ITS BRUTE FORCE (owner 2026-12-05). A random small hand on a random small board: the simulation's choice (`choosePlain`, with the pool checker as its payability and `orderedPayable`'s orders) and the reference's
 // (`referenceBestPlain`: every subset, every order, the reference model, its own comparison) must be the same set.
-describe("the plain choice agrees with the brute-force best set", () => {
+describe("the plain choice, paid by the pool, agrees with the brute-force best set", () => {
   const pickFrom = <T,>(r: () => number, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
   const hand = (r: () => number): { board: RefPermanent[]; holdUp: number; cards: RefHandCard[] } => {
     const board: RefPermanent[] = [];
@@ -215,18 +205,18 @@ describe("the plain choice agrees with the brute-force best set", () => {
     const perm = cards.map((_, i) => i).sort(() => r() - 0.5);
     return { board, holdUp: r() < 0.7 ? 0 : 1, cards: cards.map((c, k) => ({ ...c, i: perm[k]! })) };
   };
-  /** The simulation's side: the ledger's answer to "is this set payable in some order", through the same `orderedPayable` the goldfish calls. */
+  /** The simulation's side: the pool checker's answer to "is this set payable in some order", through the same `orderedPayable` the goldfish calls. */
   const simChoice = (h: { board: RefPermanent[]; holdUp: number; cards: RefHandCard[] }): { rituals: number[]; spells: number[]; total: number } => {
     const byIdx = new Map(h.cards.map((c) => [c.i, c] as const));
     const stepOf = (c: RefHandCard): RefStep => ({ cost: c.cost, ...(c.ritual ? { creates: c.ritual.map((m): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [m], amount: 1, triggered: true } })) } : c.creates ? { creates: c.creates } : {}) });
     const payable = (rituals: readonly number[], spells: readonly number[]): boolean => {
       const items = [...rituals.map((i) => ({ i, ritual: true, helps: false })), ...spells.map((i) => ({ i, ritual: false, helps: byIdx.get(i)!.creates !== undefined }))];
-      const ledgerOf = (order: readonly { i: number }[]): boolean => { const l = toLedger({ board: h.board, steps: order.map((x) => stepOf(byIdx.get(x.i)!)), holdUp: h.holdUp }); return turnPayable(l.steps, l.hold); };
+      const ledgerOf = (order: readonly { i: number }[]): boolean => { const l = toPool({ board: h.board, steps: order.map((x) => stepOf(byIdx.get(x.i)!)), holdUp: h.holdUp }); return poolPayable(l.steps, l.hold); };
       // The relaxation as the simulation builds it: every step paid against the board after every cast, every ritual's mana born at once (here: the reference's own translation of a turn whose steps all come after the creations).
       const relaxed = (set: readonly { i: number }[]): boolean => {
         const creations = set.flatMap((x) => { const c = byIdx.get(x.i)!; return c.ritual ? c.ritual.map((m): RefPermanent => ({ kinds: [], temporary: true, source: { colours: [m], amount: 1, triggered: true } })) : c.creates ?? []; });
-        const l = toLedger({ board: [...h.board, ...creations], steps: set.map((x) => ({ cost: byIdx.get(x.i)!.cost })), holdUp: h.holdUp });
-        return turnPayable(l.steps, l.hold);
+        const l = toPool({ board: [...h.board, ...creations], steps: set.map((x) => ({ cost: byIdx.get(x.i)!.cost })), holdUp: h.holdUp });
+        return poolPayable(l.steps, l.hold);
       };
       return orderedPayable(items, ledgerOf, relaxed) !== null;
     };
@@ -237,9 +227,9 @@ describe("the plain choice agrees with the brute-force best set", () => {
     const mana = all.reduce((n, p) => n + (p.source && p.source.sick !== true ? Math.max(p.source.amount, p.source.amountGate?.amount ?? 0) : 0), 0) - h.holdUp;
     return choosePlain(spells, rituals, mana, payable);
   };
-  const N = 500;
-  for (let part = 0; part < 4; part++) {
-    test(`random hands, part ${part + 1} of 4 (${N} hands)`, () => {
+  const N = 40;
+  for (let part = 0; part < 2; part++) {
+    test(`random hands, part ${part + 1} of 2 (${N} hands)`, () => {
       const r = rng(0xc0ffee + part * 104729);
       const bad: string[] = [];
       let ritualWins = 0, nonEmpty = 0;

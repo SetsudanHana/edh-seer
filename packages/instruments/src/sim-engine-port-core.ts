@@ -1,6 +1,6 @@
 /** THE G-PORT'S PURE HALF (rebuild E1, #1997; spec section 4 row E1 and section 5). No Mongo, no Node import: the hash is the caller's.
  *
- *  The fork (`@edh-seer/matcher/sim-engine-legacy`, called with `streams: "run"`, the pre-E1b scheme, since E1b) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
+ *  The fork (`@edh-seer/matcher/sim-engine-legacy`, called with `streams: "run"`, the pre-E1b scheme, since E1b, and `pay: "ledger"`, the pre-E2 payment check, since E2) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
  *  T15, 2,000 trials, both arms, every counter at "perGame", and compares the sha256 of the canonical full result (the entry's `SimJson` text). It is the one file besides the frozen-equality harness that may pass `castPlainSpells` to `simulate` (`castplain-fence.test.ts`).
  *
  *  It also times the three paths per game: the fork, today's options-on `simulate` and the frozen `simulate` (every option off), in the same process, for the speed table of spec section 5. */
@@ -29,11 +29,11 @@ export interface CallOptions { counters?: "perGame" | "histogram" }
 const counters = (c: "perGame" | "histogram"): Pick<SimEntryOptions, "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable"> =>
   ({ cardsAvailable: c, doNothing: c, heldManaUp: c, landsInHand: c, neverCastable: c });
 
-/** The fork, called as the entry calls it but on the OLD stream scheme (`streams: "run"`, one stream for the run): E1b (#1999) gave the entry per-game streams, so the entry's own result no longer equals `simulate`'s and the port can only be checked against the old scheme. The canonical text of the full result. */
+/** The fork, called as the entry calls it but on the OLD stream scheme (`streams: "run"`, one stream for the run) and on the OLD payment check (`pay: "ledger"`, E2 made the pool the default): E1b (#1999) gave the entry per-game streams, so the entry's own result no longer equals `simulate`'s and the port can only be checked against the old scheme. The canonical text of the full result. */
 export function forkRun(deck: PortDeck, arm: Arm, trials: number, turns: number, o: CallOptions = {}): string {
   const c = canonicalDeck(deck.commanders, deck.library);
   const r = simulateLegacy(c.library, {
-    trials, turns, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: arm.holdUp, streams: "run",
+    trials, turns, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: arm.holdUp, streams: "run", pay: "ledger",
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, ...counters(o.counters ?? "perGame") }),
   });
   return JSON.stringify(simResultJson(r));

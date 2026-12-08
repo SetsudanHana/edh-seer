@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { beats, choosePlain, orderedPayable, type ChoiceRitual, type ChoiceSpell } from "./plain-choice.js";
 
 /** A counting model of payability, colour-blind: `mana` from the board, a ritual costs `cost` and adds `adds`, a spell costs its mana value; the turn's mana is the board's plus what the rituals net, and a ritual must be affordable when cast
- *  (it is cast first, so from the board alone, rituals in hand-index order). The ledger itself is fuzzed in `pay-fuzz.test.ts`; here the choice and its tie-break are pinned. */
+ *  (it is cast first, so from the board alone, rituals in hand-index order). The ledger itself is fuzzed in `pay-ledger-fuzz.test.ts`; here the choice and its tie-break are pinned. */
 const model = (mana: number, rituals: Record<number, { cost: number; adds: number }>, spells: Record<number, number>) => (r: readonly number[], s: readonly number[]): boolean => {
   let have = mana;
   for (const i of r) { if (rituals[i]!.cost > have) return false; have += rituals[i]!.adds - rituals[i]!.cost; }

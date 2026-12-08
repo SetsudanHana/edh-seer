@@ -161,7 +161,7 @@ describe("the policy stream owns every tie-break", () => {
     for (const [name, deck] of Object.entries(DECKS)) {
       const kinds = answerNames(deck);
       const on = simulate(deck, { trials: 60, turns: 8, seed: 17, holdUp, castPlainSpells: true, answers: kinds.answers, protection: kinds.protection, xAsOne: true, discardToSeven: true, ...counters });
-      const fork = simulateLegacy(deck, { trials: 60, turns: 8, seed: 17, holdUp, streams: "run", ...noOpponentsOptions({ ...kinds, ...counters }) });
+      const fork = simulateLegacy(deck, { trials: 60, turns: 8, seed: 17, holdUp, streams: "run", pay: "ledger", ...noOpponentsOptions({ ...kinds, ...counters }) });
       expect(json(fork), name).toBe(json(on));
     }
   });

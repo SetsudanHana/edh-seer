@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { referencePayable, type Mana, type RefBonus, type RefCost, type RefPermanent, type RefStep } from "./pay-reference.js";
 
-// Hand-worked cases for the reference model (`pay-reference.ts`). Each is worked out on paper from the rules the model states, and every one of the review's repros is here.
+// Hand-worked cases for the reference model (`pay-reference-ledger.ts`). Each is worked out on paper from the rules the model states, and every one of the review's repros is here.
 const land = (m: Mana, ...more: Mana[]): RefPermanent => ({ kinds: ["land"], source: { colours: [m, ...more], amount: 1 } });
 const rock = (amount: number, ...colours: Mana[]): RefPermanent => ({ kinds: ["artifact"], source: { colours, amount } });
 const cost = (generic: number, ...pips: Mana[][]): RefCost => ({ generic, pips });
@@ -22,9 +22,33 @@ describe("the reference model: one payment at a time", () => {
     expect(turn([land("G")], [step(cost(1)), step(cost(1))])).toBe(false);
     expect(turn([land("G"), land("G")], [step(cost(1)), step(cost(1))])).toBe(true);
   });
-  test("the pool empties between steps: one Sol Ring (two mana) pays one {1}, not two", () => {
-    expect(turn([rock(2, "C")], [step(cost(1)), step(cost(1))])).toBe(false);
+  test("the pool carries within a phase (106.4): one Sol Ring (two mana) pays two {1}, and not three", () => {
+    expect(turn([rock(2, "C")], [step(cost(1)), step(cost(1))])).toBe(true);
+    expect(turn([rock(2, "C")], [step(cost(1)), step(cost(1)), step(cost(1))])).toBe(false);
     expect(turn([rock(2, "C")], [step(cost(2))])).toBe(true);
+  });
+  test("the pool empties at the end of a phase (500.5): the same two {1} in two phases need two taps", () => {
+    const phased = (c: RefCost, phase: number): RefStep => ({ cost: c, phase });
+    expect(turn([rock(2, "C")], [phased(cost(1), 0), phased(cost(1), 1)])).toBe(false);
+    expect(turn([rock(2, "C"), land("G")], [phased(cost(1), 0), phased(cost(1), 1)])).toBe(true);
+    expect(turn([rock(2, "C")], [phased(cost(1), 3), phased(cost(1), 3)])).toBe(true);
+  });
+  test("a unit pays a LATER payment of the phase, never an earlier one: two lands pay {1}{1} then {1}, three units, but the second land cannot pay for the first step if it was not there", () => {
+    expect(turn([land("G"), land("G")], [step(cost(1)), step(cost(1))])).toBe(true);
+    expect(turn([land("G"), land("G")], [step(cost(1)), step(cost(2))])).toBe(false);
+    // The Ring arrives with the first card: it cannot pay the first {1}{1}.
+    expect(turn([land("G")], [step(cost(2), rock(2, "C")), step(cost(1))])).toBe(false);
+    expect(turn([land("G"), land("G")], [step(cost(2), rock(2, "C")), step(cost(2))])).toBe(true);
+  });
+  test("what a payment leaves keeps its colour: a Forest tapped for {1} leaves its {G} for a later {G}", () => {
+    expect(turn([land("G", "U")], [step(cost(0, ["U"])), step(cost(0, ["G"]))])).toBe(false);
+    expect(turn([rock(2, "G")], [step(cost(1)), step(cost(0, ["G"]))])).toBe(true);
+    expect(turn([rock(2, "G")], [step(cost(0, ["U"]))])).toBe(false);
+  });
+  test("the hold-up is whole sources: Sol Ring and two Forests, {C}{G} then a {2} hold-up, is not payable (one Forest is left)", () => {
+    const board = [rock(2, "C"), land("G"), land("G")];
+    expect(turn(board, [step(cost(0, ["C"], ["G"]))], 2)).toBe(false);
+    expect(turn(board, [step(cost(0, ["C"], ["G"]))], 1)).toBe(true);
   });
   test("the GU+GW repro: two lands, G/U and G/W, cannot pay {G}{U} and then {W}, in either order", () => {
     const board = [land("G", "U"), land("G", "W")];

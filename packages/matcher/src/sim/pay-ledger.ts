@@ -1,5 +1,5 @@
-/** THE TURN'S LEDGER (rebuild unit 4.2, owner ruling 2026-12-05): CAN EVERY PAYMENT OF A TURN BE MADE, IN ORDER, FROM THE MANA THAT EXISTED WHEN IT WAS MADE? Pure and exact; fuzzed against `pay-reference.ts`, the naive
- *  step-by-step model of the same rules (`pay-fuzz.test.ts`).
+/** THE TURN'S LEDGER (rebuild unit 4.2, owner ruling 2026-12-05): CAN EVERY PAYMENT OF A TURN BE MADE, IN ORDER, FROM THE MANA THAT EXISTED WHEN IT WAS MADE? Pure and exact; fuzzed against `pay-reference-ledger.ts`, the naive
+ *  step-by-step model of the same rules (`pay-ledger-fuzz.test.ts`).
  *
  *  THE MODEL (the owner's). A payment is a STEP. At each step the player taps untapped sources that exist then; each tap puts the source's whole output in the pool, and what the cost leaves floats nowhere (CR 106.4: the pool
  *  empties at the end of every step). So a source is tapped for ONE step of the turn, or for the hold-up, or not at all, and what it makes is what the board made of it AT THAT STEP: the caller hands in, for every step, the
@@ -22,8 +22,8 @@ export interface PaySource { key: string; mana: number; colors: number; bonus?: 
 /** A payment: the board as it stood when it was paid, and what it cost (a colour set, or `"any"` for generic). */
 export interface PayStep { board: readonly PaySource[]; pips: readonly (number | "any")[] }
 
-/** The ways one tap of `s` can come out, each as the colour sets of its units. */
-function variantsOf(s: PaySource): number[][] {
+/** (Exported for `pay-pool.ts`, which reads a tap exactly as the ledger does.) The ways one tap of `s` can come out, each as the colour sets of its units. */
+export function variantsOf(s: PaySource): number[][] {
   const stat = (s.bonus ?? []).filter((b) => !b.ifColourless).map((b) => b.colors);
   const cond = (s.bonus ?? []).filter((b) => b.ifColourless).map((b) => b.colors);
   const plain = (c: number): number[] => Array.from({ length: s.mana }, () => c);
