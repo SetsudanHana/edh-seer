@@ -511,7 +511,8 @@ describe("3.8 F1: SYN-OFF, a card whose colour is never made reads 100%, and a f
   }, 60_000);
   test("a card with no mana cost (Ancestral Vision's suspend) is not priced: left out of the cells and the per-deck count, and named as unpriced", () => {
     const vision = card("Ancestral Vision", "Sorcery", 0);
-    const deck = [...forests(37), vision, card("Off 1", "Sorcery", 1, "{U}"), ...many(61, vanilla3)];
+    // {1} SPELLS (E1b, per-game streams): with {3} ones, two of the 1,000 games keep two lands and draw no third in 15 turns, so 19 and 20 distinct {3} cards ended never-payable and "0 or 1" failed on the luck of the draw, not on the Vision. Any land pays a {1}.
+    const deck = [...forests(37), vision, card("Off 1", "Sorcery", 1, "{U}"), ...many(61, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"))];
     const r = sim(deck, { trials: 1_000, turns: 15, seed: S1, neverCastable: "perGame" });
     const nc = r.neverCastable!;
     expect(nc.unpriced).toEqual(["Ancestral Vision"]);

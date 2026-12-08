@@ -238,7 +238,8 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     expect(r.doNothing!.residual[1]).toBe(0);
     expect(r.doNothingOther!.filter((o) => o.turn === 2)).toEqual([]);
     expect(identity(r, 600, 4)).toEqual([]);
-  });
+    // 60 s (E1b, per-game streams): this deck's draws now include a game with many rituals in hand, whose cast-set search alone takes ~3 s (the exponential hot spot of #1990's family); the old stream never dealt one in 600 games, so the test took 0.5 s.
+  }, 60_000);
 });
 
 describe("a creature that turns a gated source on is payable under the hold-up (calibration/draguns, game 295 T3)", () => {

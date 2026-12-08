@@ -1,6 +1,6 @@
 /** THE FORK (spec section 4 row E1, #1997): a copy of `simulate` (`goldfish.ts`) restricted to the options-on path -- `castPlainSpells`, `xAsOne` and `discardToSeven` folded in as true -- with the frozen-only
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
- *  E1 changes no behaviour: one `rng(opts.seed)` per run, `takeRandomLand` on that stream, so the result is meant to be byte-equal to `simulate` with the options on; `sim-engine-port.ts` is the instrument that checks it.
+ *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's tie-break) and the reserved opponent stream; `streams: "run"` is the old one-stream scheme, for `sim-redraw-compare.ts` only.
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
@@ -159,10 +159,34 @@ const holds = (g: BoardGate, perms: readonly Perm[]): boolean => boardCount(g, p
 /** The colourless bit, above the five colours (as `goldfish.ts`'s own). */
 const COLORLESS = 1 << COLORS.length;
 
+/** THE STREAM IDS (E1b, spec section 5; r4, F18). A game's three random streams are `rng(mix(seed, game, id))`, fixed here so a later unit that draws from the opponent stream (O1) re-draws neither of the others. */
+export const STREAM = { GAME: 1, POLICY: 2, OPPONENT: 3 } as const;
+
+/** A pure integer hash of its arguments (murmur3's finaliser folded over the parts): `Math.imul`, xor and shifts only, no float and no transcendental, so it is the same on every engine. Each part is read as an unsigned 32-bit integer. */
+export function mix(seed: number, game: number, streamId: number, ...more: number[]): number {
+  let h = 0x9e3779b9;
+  for (const part of [seed, game, streamId, ...more]) {
+    h = Math.imul(h ^ (part >>> 0), 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  return h >>> 0;
+}
+
+/** One game's streams, each a Mulberry32 seeded with `mix(seed, game, id)`. The opponent stream is reserved and unused until O1. */
+export function gameStreams(seed: number, game: number): { game: () => number; policy: () => number; opponent: () => number } {
+  return { game: rng(mix(seed, game, STREAM.GAME)), policy: rng(mix(seed, game, STREAM.POLICY)), opponent: rng(mix(seed, game, STREAM.OPPONENT)) };
+}
+
 /** The options of the fork: `SimulateOptions` less what the fork has folded in (`castPlainSpells`, `xAsOne`, `discardToSeven`) or deleted (`combatTo`, `pooled`), with the answer names required. */
 export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven" | "combatTo" | "pooled" | "answers" | "protection"> & {
   answers: ReadonlySet<string>;
   protection: ReadonlySet<string>;
+  /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
+  /** `"perGame"` (default): each game draws from its own streams (`gameStreams`), so the arms of a pair hold the same hands. `"run"`: the pre-E1b scheme, ONE stream for the run shared by the game and the policy, kept only so `sim-redraw-compare.ts` can measure the move; it adds no behaviour beyond the choice of stream. */
+  streams?: "perGame" | "run";
+  observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
 };
 
 export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions): SimulateResult {
@@ -178,7 +202,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE DECK A GATE IS JUDGED AGAINST (owner 2026-10-13): the library AND the commander, which is a card of the deck (`gate.ts`).
   const gateDeck: readonly DeckCard[] = alsoPrice && alsoPrice.length > 0 ? [...deck, ...alsoPrice] : deck;
   const pod = opts.podSize ?? DEFAULT_POD_SIZE;
-  const random = rng(opts.seed ?? 1);
+  const seed0 = opts.seed ?? 1;
+  // THE STREAMS (E1b): set at the top of each game. `gameRand` draws the shuffles, the mulligans and the forced card's slot; `policyRand` the policy's random picks (the fetch's pool offset, the fetched land taken from the library).
+  const runRand = opts.streams === "run" ? rng(seed0) : undefined;
+  let gameRand: () => number = runRand ?? (() => 0);
+  let policyRand: () => number = runRand ?? (() => 0);
   const holdUp = opts.holdUp ?? 0;
 
   // THE CHEAPEST NONLAND settles every mana-value restriction at once: mana that may be spent only at
@@ -375,12 +403,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (prefixK >= library.length) {
       // Fisher-Yates against the seeded generator, so a run is reproducible card-for-card.
       for (let i = library.length - 1; i > 0; i--) {
-        const j = Math.floor(random() * (i + 1));
+        const j = Math.floor(gameRand() * (i + 1));
         [library[i], library[j]] = [library[j], library[i]];
       }
     } else {
       for (let i = 0; i < prefixK; i++) {
-        const j = i + Math.floor(random() * (library.length - i));
+        const j = i + Math.floor(gameRand() * (library.length - i));
         [library[i], library[j]] = [library[j], library[i]];
       }
     }
@@ -390,7 +418,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // card makes). The other cards stay a uniform shuffle; moving it to a uniform slot among the
       // first 7+turn is the conditional law of "drawn by turn" for that shuffle.
       const at = library.findIndex((s) => s.name === opts.forceName);
-      const target = Math.floor(random() * (7 + forceTurn));
+      const target = Math.floor(gameRand() * (7 + forceTurn));
       const [x] = library.splice(at, 1);
       library.splice(target, 0, x!);
     }
@@ -402,6 +430,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     commanderMv,
   );
   for (let t = 0; t < trials; t++) {
+    if (runRand === undefined) { const st = gameStreams(seed0, t); gameRand = st.game; policyRand = st.policy; }
     // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
     // goldfishing worse"): keep 2-4 lands and a play by turn 3 (`keepsHand`). The first mulligan is
     // FREE -- a fresh seven, nothing bottomed (CR 103.5c) -- the second goes to six, London-style:
@@ -421,6 +450,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         bottomed = 1;
       }
     }
+    if (opts.observeOpen) opts.observeOpen({ trial: t, hand: hand.map((c) => c.name), library: library.map((c) => c.name) });
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
     // condition and it inverted the answer on exactly the cards a deck is happiest to draw: rule 3
     // casts accelerants greedily, so `Sol Ring` had already LEFT the hand by the time the cell below
@@ -549,7 +579,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // and nothing to the hand. An exact tie is broken uniformly at random (the pool rotated by a random offset). Nothing is removed from the library here.
       const chooseFetched = (names: ReadonlySet<string>, nToHand: number): { bf: DeckSlot | undefined; hand: DeckSlot[] } => {
         const pool0 = library.filter((x) => x.isLand && names.has(x.name));
-        const rot = pool0.length > 0 ? Math.floor(random() * pool0.length) : 0;
+        const rot = pool0.length > 0 ? Math.floor(policyRand() * pool0.length) : 0;
         const cands = [...pool0.slice(rot), ...pool0.slice(0, rot)];
         let bc = 0;
         for (const l of lands) bc |= nowColors(l);
@@ -637,7 +667,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // land, which is what cracking one actually does -- the fetch itself taps for nothing and
           // the land it finds is what is standing there.
           if (played.fetches) {
-            takeRandomLand(library, random);
+            takeRandomLand(library, policyRand);
           }
         }
         return idx >= 0;
@@ -1007,7 +1037,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
             }
             perms.push(split?.bf?.perm ?? FETCHED_LAND);
-            if (split === null) takeRandomLand(library, random);
+            if (split === null) takeRandomLand(library, policyRand);
           }
           if (split !== null) {
             // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),

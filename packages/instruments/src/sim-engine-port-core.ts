@@ -1,11 +1,12 @@
 /** THE G-PORT'S PURE HALF (rebuild E1, #1997; spec section 4 row E1 and section 5). No Mongo, no Node import: the hash is the caller's.
  *
- *  The fork (`@edh-seer/matcher/sim-engine-legacy`, reached through `simulateCanonical`) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
+ *  The fork (`@edh-seer/matcher/sim-engine-legacy`, called with `streams: "run"`, the pre-E1b scheme, since E1b) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
  *  T15, 2,000 trials, both arms, every counter at "perGame", and compares the sha256 of the canonical full result (the entry's `SimJson` text). It is the one file besides the frozen-equality harness that may pass `castPlainSpells` to `simulate` (`castplain-fence.test.ts`).
  *
  *  It also times the three paths per game: the fork, today's options-on `simulate` and the frozen `simulate` (every option off), in the same process, for the speed table of spec section 5. */
 import { simulate, type SimulateOptions, type SimulateResult } from "@edh-seer/matcher/goldfish";
-import { canonicalDeck, seedOfText, simResultJson, simulateCanonical, type SimEntryOptions } from "@edh-seer/matcher/sim-entry";
+import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
+import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, type SimEntryOptions } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import type { DeckInputs } from "./sim-frozen-equality-core.js";
@@ -28,10 +29,14 @@ export interface CallOptions { counters?: "perGame" | "histogram" }
 const counters = (c: "perGame" | "histogram"): Pick<SimEntryOptions, "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable"> =>
   ({ cardsAvailable: c, doNothing: c, heldManaUp: c, landsInHand: c, neverCastable: c });
 
-/** The fork, through the entry: the canonical text of the full result. */
+/** The fork, called as the entry calls it but on the OLD stream scheme (`streams: "run"`, one stream for the run): E1b (#1999) gave the entry per-game streams, so the entry's own result no longer equals `simulate`'s and the port can only be checked against the old scheme. The canonical text of the full result. */
 export function forkRun(deck: PortDeck, arm: Arm, trials: number, turns: number, o: CallOptions = {}): string {
-  const r = simulateCanonical(deck.commanders, deck.library, { trials, turns, holdUp: arm.holdUp, answers: deck.answers, protection: deck.protection, ...counters(o.counters ?? "perGame") });
-  return JSON.stringify(r.result);
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const r = simulateLegacy(c.library, {
+    trials, turns, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: arm.holdUp, streams: "run",
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, ...counters(o.counters ?? "perGame") }),
+  });
+  return JSON.stringify(simResultJson(r));
 }
 
 /** TODAY'S `simulate` with the options on, called the way the entry called it before the fork: the same canonical deck, seed and counters, `castPlainSpells`, `xAsOne` and `discardToSeven` true. */

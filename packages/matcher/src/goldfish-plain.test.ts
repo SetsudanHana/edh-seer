@@ -328,7 +328,8 @@ describe("the ledger under the options (owner ruling 2026-12-05)", () => {
   test("an untapped fetched land pays for what comes after the fetch, never for the fetch: {G} fetch then {G} is cast; a fetch that costs two of one land is not", () => {
     const fetch = (cost: string, mv: number): DeckCard => ({ ...card("Fetch", "Sorcery", mv, cost, { tags: fetchTags({ reach: ["G"], tapped: false } as never) }), card: { name: "Fetch", typeLine: "Sorcery", oracleText: "Search your library for a basic land card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: mv, manaCost: cost } as never });
     // A FETCH FINDS A REAL LAND (owner 2026-12-06), so the library must hold one: ten Forests and ten {G} spells, the fetch forced into the opening hand; the one drop pays the fetch, the fetched Forest pays one spell.
-    const ok = sim([fetch("{G}", 1), ...Array.from({ length: 10 }, () => spell("Plain G", 1, "{G}")), ...Array.from({ length: 10 }, (_, i) => land(`Forest ${i}`, "Forest", "G"))], { trials: 10, turns: 1, seed: 1, mulligan: false, forceName: "Fetch", forceTurn: 1 });
+    const ok = sim([fetch("{G}", 1), ...Array.from({ length: 10 }, () => spell("Plain G", 1, "{G}")), ...Array.from({ length: 10 }, (_, i) => land(`Forest ${i}`, "Forest", "G"))], { trials: 10, turns: 1, seed: 2, mulligan: false, forceName: "Fetch", forceTurn: 1 });
+    // SEED 2 (E1b, per-game streams): seed 1 now draws a game whose seven holds the fetch and no Forest, so no land drop and nothing cast (0 of 10 casting once is the game, not the engine); a seed whose ten games all have a land.
     expect(ok.plainCast![0]).toEqual([0, 10]);
   });
 });
