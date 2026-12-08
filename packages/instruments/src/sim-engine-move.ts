@@ -85,7 +85,8 @@ const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
 const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials, ...(values["no-memo-check"] ? { memoCheck: false } : {}) }))));
-const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+// THE HEAP CAP (2026-12-08): V8 sizes each worker's default heap from the machine, not from the container, and lets garbage build up to it: one Eldrazi precon at 2000 trials with the trace peaked at 3,088 MB RSS uncapped and 1,257 MB under a 1,024 MB heap, in the same time (318 s vs 328 s). Four uncapped workers on the Eldrazi decks were OOM-killed at 13.6 GB.
+const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers, heapMb: 2048 });
 const t0 = performance.now();
 let replies: Reply[];
 try {
