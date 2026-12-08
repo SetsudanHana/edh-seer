@@ -3,7 +3,7 @@ import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "jso
 import { manaTags, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
-import { simulateLegacy, type E2Game, type LegacyOptions } from "./legacy.js";
+import { manaRetention, simulateLegacy, upkeepManaPersists, type E2Game, type LegacyOptions } from "./legacy.js";
 
 /** E2 task 2 (#2001; CR 106.4, 500.5; spec 2.7 A3a, 6.4 SYN-FLOAT): mana a trigger adds at the beginning of upkeep or the end step empties at that step's end, and no floating mana reaches the hold-up; plus the E2 attribution trace. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null): DeckCard => ({
@@ -76,6 +76,8 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     const deck = [...lands(36), ...many(63, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"))];
     const g = collect(deck, {});
     expect(g.map((x) => x.trial)).toEqual(Array.from({ length: 400 }, (_, i) => i));
+    // The fingerprint's three extra outputs ride along: the plain spells cast by each turn (non-decreasing, one per priced turn).
+    expect(g.every((x) => x.plainTurns.length === 6 && x.plainTurns.every((n, i) => i === 0 || n >= x.plainTurns[i - 1]!))).toBe(true);
     expect(json(sim(deck, { trials: 50, turns: 6, seed: 3, mulligan: false }))).toBe(json(sim(deck, { trials: 50, turns: 6, seed: 3, mulligan: false, e2Trace: () => {} })));
   });
   test("split: a deck with no multi-unit source has none; with Sol Ring every game whose opening hand holds the Ring, a Forest and two Vanilla 1 has one", () => {
@@ -93,10 +95,25 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
     expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
   });
-  test("a split with no witness is UNEXPLAINED (the gate's failure): a wrong pool verdict on one-unit sources would be counted so", () => {
-    // The trace asks both checks of every question; a doctored pool that answered `true` where the ledger says `false` on a Forest-only deck is exactly what must show. Here the doctoring is the deck: no source makes two units, so every split would be unexplained, and there are none.
-    const g = collect([...lands(37), ...many(62, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"))], { holdUp: 2 });
-    expect(g.every((x) => x.split === 0 && x.unexplained === 0)).toBe(true);
+  test("a split with no witness is UNEXPLAINED: a pool verdict that disagrees with the ledger on a one-unit deck is counted, in the game it happens", () => {
+    // Forests and Islands, {U}{U} spells: no source makes two units, and many checks the ledger answers no (a Forest cannot pay {U}).
+    const deck = [...lands(18), ...lands(18, "Island"), ...many(63, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+    expect(collect(deck, { holdUp: 2 }).every((x) => x.split === 0 && x.unexplained === 0), "unfaulted, the pool and the ledger agree on every check").toBe(true);
+    // TEST-ONLY HOOK `e2Fault`: the pool says yes where the ledger says no. There is no witness, so every such split is unexplained; a witness test that said yes to anything (`isWitness = () => true`) would count them explained and fail here.
+    const g = collect(deck, { holdUp: 2, e2Fault: (pool, ledger) => (ledger ? pool : true) });
+    expect(g.filter((x) => x.split > 0 && x.unexplained > 0).length).toBeGreaterThan(20);
+    expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
+    expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger false/);
+  });
+  test("a witness must sit on a step board with a LATER step in the same phase (or on the hold board of the changed check): with a Sol Ring in the deck a faulted verdict is explained only where the Ring could float", () => {
+    const deck = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+    const g = collect(deck, { holdUp: 0, e2Fault: (pool, ledger) => (ledger ? pool : true) });
+    expect(g.reduce((n, x) => n + x.splitWitnessed, 0), "some faulted checks hold a Ring with a later step").toBeGreaterThan(0);
+    expect(g.reduce((n, x) => n + x.unexplained, 0), "and some hold a Ring on a one-step board, which explains nothing").toBeGreaterThan(0);
+  });
+  test("every check, asked with one phase per step, equals the ledger exactly (the trace's own assertion): no game of a Sol Ring deck is unexplained", () => {
+    const deck = [...lands(30), real("Sol Ring"), ...many(30, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}")), ...many(38, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))];
+    for (const holdUp of [0, 2]) expect(collect(deck, { holdUp }).every((x) => x.unexplained === 0)).toBe(true);
   });
   test("offPhase: a game is flagged iff its hand held the upkeep-mana card at some priced turn (on the ledger arm as well)", () => {
     const deck = [...lands(37), trigger("Upkeep G", "upkeep", "you"), ...many(61, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))];
@@ -114,6 +131,11 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     }
     // A MAIN-PHASE trigger card is not an E2 event.
     expect(collect([...lands(37), trigger("Main G", "main-phase", "you", 2), ...many(61, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))], {}).some((g) => g.offPhase)).toBe(false);
+  });
+  test("holdFloat: counted only where the check on the unfiltered hold board answers differently, not whenever a floating source sat there", () => {
+    // Plenty of lands: the landfall {G} is never the difference between holding up and not, so no game may count it, while the filter still removes it from every hold board.
+    const rich = [...lands(60), trigger("Landfall G", "enters", "a land you control", 1), ...many(39, (i) => card(`UU ${i}`, "Sorcery", 1, "{1}"))];
+    expect(collect(rich, { holdUp: 1 }).every((g) => g.holdFloat === 0)).toBe(true);
   });
   test("holdFloat: a hold-up that lost a landfall source is counted, and only where the hold-up asked for mana", () => {
     const deck = [...lands(36, "Island"), trigger("Landfall G", "enters", "a land you control", 1), ...many(20, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}")), ...many(42, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
@@ -149,4 +171,79 @@ describe("a game with no E2 event is the same game under the pool and the ledger
     expect(unflagged, "most games hold no E2 event").toBeGreaterThan(trials / 3);
     for (let i = 0; i < trials; i++) if (!flagged[i]) expect(pool.fp[i]).toBe(ledger.fp[i]);
   }, 60_000);
+});
+
+/** THE CORPUS TEXTS (fetched from the cards collection, not recalled): the six cards whose derive reading has a trigger mana line at an upkeep or end step. */
+const CORPUS = {
+  springcaller: "At the beginning of your upkeep, add {G}. Until end of turn, you don't lose this mana as steps and phases end.",
+  shizuko: "At the beginning of each player's upkeep, that player adds {G}{G}{G}. Until end of turn, they don't lose this mana as steps and phases end.",
+  karn: "Karn's power and toughness are each equal to the greatest mana value among artifacts you control.\nAt the beginning of your upkeep, add {C} for each artifact you control. This mana can't be spent to cast nonartifact spells. Until end of turn, you don't lose this mana as steps and phases end.",
+  turbine: "At the beginning of your upkeep, you may add {C}{C}. This mana can't be spent to cast spells.",
+  goShintai: "Trample\nAt the beginning of your end step, you may pay {1}. When you do, put a +1/+1 counter on target Shrine for each Shrine you control.",
+  chaosMoon: "At the beginning of each upkeep, count the number of permanents. If the number is odd, until end of turn, red creatures get +1/+1 and whenever a player taps a Mountain for mana, that player adds an additional {R}. If the number is even, until end of turn, red creatures get -1/-1 and if a player taps a Mountain for mana, that Mountain produces colorless mana instead of any other type.",
+  omnathVoid: "Omnath gets +1/+1 for each unspent mana you have.\nIf you would lose unspent mana, that mana becomes colorless instead.\nLandfall \u2014 Whenever a land you control enters, add {C}{C}.",
+  tyrant: "Flying\nYou don't lose unspent red mana as steps and phases end.\nWhen this creature dies, you may pay any amount of {R}. When you do, it deals that much damage to any target.",
+};
+
+describe("upkeep mana that persists (CR 106.4: an effect can stop the pool emptying)", () => {
+  test("the clause is read narrowly from the printed text: Springcaller, Shizuko and Karn have it; Thran Turbine, Go-Shintai and Chaos Moon do not", () => {
+    expect(upkeepManaPersists(CORPUS.springcaller)).toBe(true);
+    expect(upkeepManaPersists(CORPUS.shizuko)).toBe(true);
+    expect(upkeepManaPersists(CORPUS.karn)).toBe(true);
+    for (const t of [CORPUS.turbine, CORPUS.goShintai, CORPUS.chaosMoon, CORPUS.tyrant, "", undefined]) expect(upkeepManaPersists(t)).toBe(false);
+    // The clause on another ability does not rescue an upkeep line without it.
+    expect(upkeepManaPersists("At the beginning of your upkeep, add {G}.\nWhenever you attack, add {R}. Until end of turn, you don't lose this mana as steps and phases end.")).toBe(false);
+  });
+  const springcaller = (): DeckCard => ({ ...trigger("Sakura-Tribe Springcaller", "upkeep", "you", 1, "Creature \u2014 Snake Shaman"), card: { ...trigger("Sakura-Tribe Springcaller", "upkeep", "you", 1, "Creature").card, oracleText: CORPUS.springcaller } });
+  const vanilla3 = (i: number): DeckCard => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}");
+  const deck = (c: DeckCard): DeckCard[] => [...lands(37), c, ...many(61, vanilla3)];
+  test.each([0, 2])("Sakura-Tribe Springcaller (real text) keeps today's reading under the pool: the whole result equals the ledger arm's, and is not the vanilla deck's (hold-up %i)", (holdUp) => {
+    const o = { trials: 500, turns: 8, seed: 5, mulligan: false, holdUp, ...PER_GAME } as const;
+    const pool = json(sim(deck(springcaller()), { ...o, pay: "pool" })), ledger = json(sim(deck(springcaller()), { ...o, pay: "ledger" }));
+    expect(pool).toBe(ledger);
+    const twin = card("Sakura-Tribe Springcaller", "Creature", 0, "{0}");
+    const { unread: _u, ...vanilla } = sim(deck(twin), { ...o, pay: "pool" });
+    const { unread: _v, ...kept } = sim(deck(springcaller()), { ...o, pay: "pool" });
+    expect(json(kept)).not.toBe(json(vanilla));
+  });
+  test("it is not an offPhase event (nothing is dropped), and a line without the clause still is", () => {
+    const flags = (c: DeckCard): E2Game[] => { const out: E2Game[] = []; sim(deck(c), { trials: 300, turns: 6, seed: 3, mulligan: false, e2Trace: (g) => out.push(g) }); return out; };
+    expect(flags(springcaller()).some((g) => g.offPhase)).toBe(false);
+    expect(flags(trigger("Upkeep G", "upkeep", "you")).some((g) => g.offPhase)).toBe(true);
+  });
+});
+
+describe("mana a permanent stops from emptying stays on the hold board (CR 106.4)", () => {
+  test("the rule is read from the printed text: Omnath, Locus of the Void keeps all as colourless, Leyline Tyrant keeps red", () => {
+    expect(manaRetention(CORPUS.omnathVoid)).toEqual({ all: true });
+    expect(manaRetention(CORPUS.tyrant)).toEqual({ mask: 8 });
+    expect(manaRetention(CORPUS.springcaller)).toBeUndefined();
+    expect(manaRetention("Until end of turn, you don't lose unspent red mana as steps and phases end.")).toBeUndefined();
+    expect(manaRetention("You don't lose unspent green mana as steps and phases end.\nOmnath gets +1/+1 for each unspent green mana you have.")).toEqual({ mask: 16 });
+  });
+  // 36 Islands, a {0} permanent whose landfall trigger adds `colour`, {U}{U} spells and a {0} commander: on turn 2 two Islands pay a {U}{U} and only the landfall mana is left for a hold-up of 1.
+  const landfall = (colour: string): DeckCard => card("Landfall", "Enchantment", 0, "{0}", manaTags([triggerLine("enters", "a land you control", [colour], 1)]));
+  const cmd = (text: string): DeckCard => ({ ...card("Keeper", "Legendary Creature", 0, "{0}"), card: { ...card("Keeper", "Legendary Creature", 0, "{0}").card, oracleText: text } });
+  const deck = (c: string): DeckCard[] => [...lands(36, "Island"), landfall(c), ...many(20, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}")), ...many(42, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
+  const castByT2 = (d: DeckCard[], pay: "pool" | "ledger", alsoPrice?: DeckCard[]): number => {
+    const r = sim(d, { trials: 1500, turns: 2, seed: 9, mulligan: false, holdUp: 1, pay, forceName: "Landfall", forceTurn: 1, ...(alsoPrice ? { alsoPrice } : {}) });
+    return r.plainCast![1]!.reduce((n, g, k) => n + (k > 0 ? g : 0), 0);
+  };
+  test("with no keeper the landfall mana is dropped (the pool arm casts fewer); with Omnath, Locus of the Void on the battlefield it stays, and the arms cast the same", () => {
+    const d = deck("G");
+    const ledger = castByT2(d, "ledger");
+    expect(ledger).toBeGreaterThan(20);
+    expect(castByT2(d, "pool")).toBeLessThan(ledger);
+    expect(castByT2(d, "pool", [cmd(CORPUS.omnathVoid)])).toBe(castByT2(d, "ledger", [cmd(CORPUS.omnathVoid)]));
+  });
+  test("under Leyline Tyrant only RED units stay: a red landfall add is kept, a green one is dropped", () => {
+    const red = deck("R"), green = deck("G");
+    expect(castByT2(red, "pool", [cmd(CORPUS.tyrant)])).toBe(castByT2(red, "ledger", [cmd(CORPUS.tyrant)]));
+    expect(castByT2(green, "pool", [cmd(CORPUS.tyrant)])).toBeLessThan(castByT2(green, "ledger", [cmd(CORPUS.tyrant)]));
+  });
+  test("a game that held the keeper's mana is not a holdFloat event: nothing was removed from the hold board", () => {
+    const out: E2Game[] = [];
+    sim(deck("G"), { trials: 400, turns: 2, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, alsoPrice: [cmd(CORPUS.omnathVoid)], e2Trace: (g) => out.push(g) });
+    expect(out.every((g) => g.holdFloat === 0)).toBe(true);
+  });
 });

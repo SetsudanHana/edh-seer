@@ -10,7 +10,7 @@ import { quantile, setOf } from "./sim-engine-port-core.js";
 import type { Cell } from "./sim-redraw-compare-core.js";
 
 /** The E2 events of one game (`E2Game` less the trial). */
-export interface E2Flag { split: number; splitWitnessed: number; unexplained: number; ledgerOnly: number; offPhase: boolean; holdFloat: number; commitRefused: number; where?: string }
+export interface E2Flag { split: number; splitWitnessed: number; unexplained: number; ledgerOnly: number; offPhase: boolean; holdFloat: number; commitRefused: number; plainTurns: number[]; fastTurns: number[]; castableTurns: number[]; where?: string }
 
 /** A game's per-game record: named columns, each an array over the priced turns (a column of one entry is per game). Compared element by element, in column order. */
 export type GameRecord = Record<string, readonly (number | string)[]>;
@@ -84,28 +84,87 @@ export function extrasOf(plainCastLast: readonly number[], doNothingPayable: rea
 export interface MoveRow {
   deck: string; arm: string; summary: ArmSummary;
   cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras;
-  /** Read off the deck list: it holds a source making two or more units (or a tap bonus), and a card whose mana is added at upkeep or the end step. */
+  /** Read off the deck list: it holds a source making two or more units (or a tap bonus), and a card whose mana is added at upkeep or the end step WITHOUT the clause that keeps it past the step (the pool arm drops that line; a persisting card is read as before). */
   hasMultiUnit: boolean; hasOffPhase: boolean;
   oldMs: number; newMs: number;
 }
 
-export interface MoveVerdict { pass: boolean; movedUnexplained: number; unexplainedEvents: number; lines: string[] }
+export interface GateItem { id: number; name: string; pass: boolean; detail: string[] }
+export interface MoveVerdict { pass: boolean; movedUnexplained: number; unexplainedEvents: number; items: GateItem[]; lines: string[] }
 
-/** THE GATE: every moved game explained, and no unexplained event anywhere. An unexplained move fails. */
+const rateOf = (c: Cell): number => (c.k !== undefined ? c.k / c.n : c.sum! / c.n);
+const meanOf = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
+/** NEW - OLD of the cell `id`, one row. */
+const dCell = (r: MoveRow, id: string): number => { const i = r.cellsOld.findIndex((c) => c.id === id); return rateOf(r.cellsNew[i]!) - rateOf(r.cellsOld[i]!); };
+const dCasts = (r: MoveRow): number => r.extrasNew.castsPerGame - r.extrasOld.castsPerGame;
+export const MOVED_DECK_ARM_CAP = 0.10, MOVED_TOTAL_CAP = 0.04, CASTS_FLOOR = -0.01, CASTS_DECK_FALL = 0.05, PROPORTION_CAP = 0.01, CARDS_CAP = 0.05;
+const f4 = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
+
+/** THE GATE, items 1-5 of the pre-registration (issue #2001, "G-move pre-registration for E2"; item 6, the falsifiers and SYN-POOL / SYN-FLOAT, is the unit tests'): each item is printed with its numbers and PASS or FAIL, and the gate passes when every item does. `hasOffPhase` is the class of item 3 and 5: the deck holds an upkeep or end-step mana line WITHOUT the persistence clause (the pool arm drops it); a persisting card is read as before and moves nothing. */
 export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
+  const arms = [...new Set(rows.map((r) => r.arm))];
   const movedUnexplained = rows.reduce((n, r) => n + r.summary.movedUnexplained, 0);
   const unexplainedEvents = rows.reduce((n, r) => n + r.summary.unexplainedEvents, 0);
   const moved = rows.reduce((n, r) => n + r.summary.moved, 0), games = rows.reduce((n, r) => n + r.summary.games, 0);
-  const pass = movedUnexplained === 0 && unexplainedEvents === 0;
-  const lines: string[] = [];
-  lines.push(`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%); moved with an explained event ${moved - movedUnexplained}`);
-  lines.push(`UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict): ${unexplainedEvents} (must be 0)`);
+  const items: GateItem[] = [];
+  // 1. ATTRIBUTION, zero tolerance.
+  const d1: string[] = [`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%); moved with an explained event ${moved - movedUnexplained}`,
+    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a one-phase-per-step check that differs from the ledger): ${unexplainedEvents} (must be 0)`];
   let shown = 0;
-  for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) lines.push(`  unexplained move: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}${m.where ? `; ${m.where}` : ""}`);
+  for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) d1.push(`  unexplained move: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}${m.where ? `; ${m.where}` : ""}`);
   shown = 0;
-  for (const r of rows) if (r.summary.firstEvent !== undefined && shown++ < show) lines.push(`  unexplained event: ${r.deck} [${r.arm}] ${r.summary.firstEvent}`);
-  lines.push(`G-MOVE E2 gate: ${pass ? "PASS" : "FAIL"}`);
-  return { pass, movedUnexplained, unexplainedEvents, lines };
+  for (const r of rows) if (r.summary.firstEvent !== undefined && shown++ < show) d1.push(`  unexplained event: ${r.deck} [${r.arm}] ${r.summary.firstEvent}`);
+  items.push({ id: 1, name: "attribution (every moved game holds an explained E2 event; no unexplained event)", pass: movedUnexplained === 0 && unexplainedEvents === 0, detail: d1 });
+  // 2. CAP ON MOVED GAMES.
+  const share = (r: MoveRow): number => (r.summary.games === 0 ? 0 : r.summary.moved / r.summary.games);
+  const worst = rows.reduce((w, r) => (share(r) > share(w) ? r : w), rows[0]!);
+  const over = rows.filter((r) => share(r) > MOVED_DECK_ARM_CAP);
+  const total = games === 0 ? 0 : moved / games;
+  items.push({ id: 2, name: `cap on moved games (<= ${MOVED_DECK_ARM_CAP * 100}% per deck-arm, <= ${MOVED_TOTAL_CAP * 100}% overall)`, pass: over.length === 0 && total <= MOVED_TOTAL_CAP,
+    detail: [`overall ${(100 * total).toFixed(2)}%; worst deck-arm ${worst.deck} [${worst.arm}] ${(100 * share(worst)).toFixed(2)}%; deck-arms over the cap: ${over.length}${over.length > 0 ? ` (${over.slice(0, show).map((r) => `${r.deck} [${r.arm}] ${(100 * share(r)).toFixed(2)}%`).join("; ")})` : ""}`] });
+  // 3. DIRECTION, decks with no upkeep or end-step mana (the pool-dropped kind), per arm.
+  const noOff = rows.filter((r) => !r.hasOffPhase), off = rows.filter((r) => r.hasOffPhase);
+  const d3: string[] = [`decks in the class "no upkeep or end-step mana": ${new Set(noOff.map((r) => r.deck)).size}${noOff.length === 0 ? " (vacuous)" : ""}`];
+  let p3 = true;
+  for (const a of arms) {
+    const rs = noOff.filter((r) => r.arm === a);
+    if (rs.length === 0) continue;
+    const m = meanOf(rs.map(dCasts)), fell = rs.filter((r) => dCasts(r) < -CASTS_DECK_FALL);
+    const ok = m >= CASTS_FLOOR - 1e-9 && fell.length === 0;
+    if (!ok) p3 = false;
+    d3.push(`  [${a}] mean casts NEW-OLD ${f4(m)} (>= ${CASTS_FLOOR}); deck-arms falling more than ${CASTS_DECK_FALL}: ${fell.length}${fell.length > 0 ? ` (${fell.slice(0, show).map((r) => `${r.deck} ${f4(dCasts(r))}`).join("; ")})` : ""}: ${ok ? "ok" : "FAIL"}`);
+  }
+  items.push({ id: 3, name: "direction, decks with no upkeep or end-step mana", pass: p3, detail: d3 });
+  // 4. MAGNITUDE, every headline cell, per arm, mean over decks.
+  const ids = rows[0]?.cellsOld.map((c) => c.id) ?? [];
+  const d4: string[] = [];
+  let p4 = true;
+  for (const a of arms) {
+    const rs = rows.filter((r) => r.arm === a);
+    for (const id of ids) {
+      const m = meanOf(rs.map((r) => dCell(r, id))), cap = id === "mean-cards@T8" ? CARDS_CAP : PROPORTION_CAP, ok = Math.abs(m) <= cap + 1e-9;
+      if (!ok) p4 = false;
+      d4.push(`  [${a}] ${id.padEnd(20)} mean NEW-OLD ${f4(m)} (|d| <= ${cap}): ${ok ? "ok" : "FAIL"}`);
+    }
+  }
+  items.push({ id: 4, name: "magnitude of every headline cell", pass: p4, detail: d4 });
+  // 5. UPKEEP OR END-STEP MANA DECKS: down or equal, no magnitude cap, reported per deck.
+  const d5: string[] = [`decks in the class "upkeep or end-step mana without the persistence clause": ${new Set(off.map((r) => r.deck)).size}${off.length === 0 ? " (vacuous)" : ""}`];
+  let p5 = true;
+  for (const a of arms) {
+    const rs = off.filter((r) => r.arm === a);
+    if (rs.length === 0) continue;
+    const mc = meanOf(rs.map(dCasts)), mm = meanOf(rs.map((r) => dCell(r, "mana>=6@T6"))), ok = mc <= 0 && mm <= 0;
+    if (!ok) p5 = false;
+    d5.push(`  [${a}] mean casts NEW-OLD ${f4(mc)} (<= 0); P(mana>=6@T6) NEW-OLD ${f4(mm)} (<= 0): ${ok ? "ok" : "FAIL"}`);
+    for (const r of rs.slice(0, show * 3)) d5.push(`      ${r.deck}: casts ${f4(dCasts(r))}, P(mana>=6@T6) ${f4(dCell(r, "mana>=6@T6"))}`);
+  }
+  items.push({ id: 5, name: "direction, decks with upkeep or end-step mana (down or equal)", pass: p5, detail: d5 });
+  const lines: string[] = [];
+  for (const it of items) { lines.push(`item ${it.id} ${it.pass ? "PASS" : "FAIL"}: ${it.name}`); lines.push(...it.detail.map((d) => `  ${d}`)); }
+  const pass = items.every((i) => i.pass);
+  lines.push(`G-MOVE E2 gate (items 1-5): ${pass ? "PASS" : "FAIL"}`);
+  return { pass, movedUnexplained, unexplainedEvents, items, lines };
 }
 
 const pct = (k: number, n: number): string => (n === 0 ? "   -  " : `${(100 * k / n).toFixed(2)}%`.padStart(6));
@@ -120,14 +179,13 @@ export function formatRows(rows: readonly MoveRow[]): string[] {
   return out;
 }
 
-const rateOf = (c: Cell): number => (c.k !== undefined ? c.k / c.n : c.sum! / c.n);
 /** Per deck class (a deck "has a >= 2-unit source", "has upkeep or end-step mana", neither), the mean over its deck-arms of the headline cells and extras, OLD then NEW. */
 export function formatClasses(rows: readonly MoveRow[]): string[] {
-  const classes: [string, (r: MoveRow) => boolean][] = [["has >= 2-unit source", (r) => r.hasMultiUnit], ["has upkeep/end-step mana", (r) => r.hasOffPhase], ["neither", (r) => !r.hasMultiUnit && !r.hasOffPhase], ["all", () => true]];
+  const classes: [string, (r: MoveRow) => boolean][] = [["has >= 2-unit source", (r) => r.hasMultiUnit], ["has upkeep/end-step mana without the persistence clause", (r) => r.hasOffPhase], ["neither", (r) => !r.hasMultiUnit && !r.hasOffPhase], ["all", () => true]];
   const out: string[] = [];
   for (const arm of [...new Set(rows.map((r) => r.arm))]) for (const [name, pick] of classes) {
     const rs = rows.filter((r) => r.arm === arm && pick(r));
-    if (rs.length === 0) continue;
+    if (rs.length === 0) { out.push(`[${arm}] ${name} (0 decks): vacuous`); continue; }
     const m = (f: (r: MoveRow) => number): number => rs.reduce((a, r) => a + f(r), 0) / rs.length;
     out.push(`[${arm}] ${name} (${rs.length} decks): moved ${(100 * m((r) => r.summary.moved / r.summary.games)).toFixed(2)}%`);
     const ids = rs[0]!.cellsOld.map((c) => c.id);

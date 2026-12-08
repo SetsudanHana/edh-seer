@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { build } from "esbuild";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
@@ -18,13 +19,14 @@ import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { manaOutput, playableLines, tapBonusOf } from "@edh-seer/matcher/goldfish";
+import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { evaluateMove, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -35,6 +37,14 @@ const describe = execFileSync("git", ["describe", "--always", "--dirty"], { enco
 const sha = (f: string): string => createHash("sha256").update(readFileSync(f)).digest("hex");
 console.log(provenanceLine(describe, sha("packages/matcher/src/sim/engine/legacy.ts")));
 console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts")}`);
+// EVERY MODULE THE SIM READS (`precon-sim-cache.mts`'s own method: esbuild's import graph from sim/entry.ts and sim/held-answers.ts), and the instrument's three files, in one hash.
+const graph = await build({ entryPoints: ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"], bundle: true, write: false, outdir: "out", metafile: true, platform: "node", format: "esm", logLevel: "silent", absWorkingDir: process.cwd() });
+const inputs = Object.keys(graph.metafile.inputs).sort();
+const graphHash = createHash("sha256");
+for (const f of [...inputs, "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
+console.log(`sim import graph: ${inputs.length} modules + 3 instrument files, sha256 ${graphHash.digest("hex")}`);
+const dirty = describe.endsWith("-dirty");
+if (dirty && !values["allow-dirty"]) { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
@@ -64,9 +74,10 @@ console.log(`move: ${decks.length} decks resolved (${decks.filter((d) => d.id.st
 
 // Deck classes, read off the card list: a source making two or more units (or a tap bonus), and a card whose mana is added at upkeep or the end step.
 const offLine = (l: { source: string; trigger?: { event?: string } | null }): boolean => l.source === "trigger" && (l.trigger?.event === "upkeep" || l.trigger?.event === "end-step");
+// A line whose card prints "Until end of turn, you don't lose this mana as steps and phases end" is kept by the pool arm (it pays the main phase) and is not in the class.
 const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
   const cards = [...d.commanders, ...d.library];
-  return { multi: cards.some((dc) => tapBonusOf(dc) !== undefined || manaOutput(dc, d.library).amount >= 2), off: cards.some((dc) => playableLines(dc, d.library, true).some((l) => offLine(l as never))) };
+  return { multi: cards.some((dc) => tapBonusOf(dc) !== undefined || manaOutput(dc, d.library).amount >= 2), off: cards.some((dc) => !upkeepManaPersists(dc.card.oracleText) && playableLines(dc, d.library, true).some((l) => offLine(l as never))) };
 };
 
 // The slow decks first, so they do not start last.
@@ -94,7 +105,9 @@ for (const line of formatClasses(rows)) console.log(line);
 const speed: SpeedRow[] = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time").map((r) => ({ id: decks[r.deck]!.id, arm: ARMS[r.arm]!.name, now: r.now, old: r.old, frozen: r.frozen }));
 if (speed.length > 0) for (const line of speedLines(speed, trials)) console.log(line);
 const v = evaluateMove(rows);
-for (const line of v.lines) console.log(line);
+// NOT THE GATE: any run that left decks out, ran fewer games than 2,000, or ran on a dirty tree.
+const notGate = [...(only.length > 0 ? [`--only ${only.join(",")}`] : []), ...(skip.length > 0 ? [`--skip ${skip.join(",")}`] : []), ...(trials < PORT_TRIALS ? [`${trials} trials < ${PORT_TRIALS}`] : []), ...(dirty ? ["dirty tree"] : [])];
+for (const line of v.lines) console.log(notGate.length > 0 && line.startsWith("G-MOVE E2 gate") ? `NOT THE GATE (${notGate.join("; ")}): the items would ${v.pass ? "PASS" : "FAIL"}` : line);
 if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows, speed, verdict: v }, null, 1));
 console.log(`wall ${Math.round(wall)} ms on ${workers} workers`);
 process.exit(v.pass ? 0 : 1);

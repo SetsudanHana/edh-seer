@@ -21,9 +21,11 @@ interface Shape {
 }
 
 /** One game's record: every per-game counter the entry reads, per turn, and the hand at every turn (a column of one entry is per game). */
-function recordOf(r: Shape, hands: readonly number[][], g: number, turns: number): GameRecord {
+function recordOf(r: Shape, hands: readonly number[][], flag: E2Flag | undefined, g: number, turns: number): GameRecord {
   const col = (p: Per): number[] => Array.from({ length: turns }, (_, t) => p[t]?.[g] ?? -1);
-  const rec: GameRecord = { hand: Array.from({ length: turns }, (_, t) => hands[g]?.[t] ?? -1), mana: col(r.manaAt), cardsAvailable: col(r.cardsAvailableGames), doNothing: col(r.doNothingGames), doNothingPayable: col(r.doNothingPayable), doNothingHeld: col(r.doNothingHeld), neverCastable: [r.neverCastableGames[g] ?? -1] };
+  const rec: GameRecord = { hand: Array.from({ length: turns }, (_, t) => hands[g]?.[t] ?? -1), mana: col(r.manaAt), cardsAvailable: col(r.cardsAvailableGames), doNothing: col(r.doNothingGames), doNothingPayable: col(r.doNothingPayable), doNothingHeld: col(r.doNothingHeld), neverCastable: [r.neverCastableGames[g] ?? -1],
+    // The three outputs no per-game column carries: the plain spells cast by each turn, the commander burst start (`fastStart`), and the `byCardCastable` hits.
+    plainCast: Array.from({ length: turns }, (_, t) => flag?.plainTurns[t] ?? 0), fastStart: Array.from({ length: turns }, (_, t) => flag?.fastTurns[t] ?? 0), castableHits: Array.from({ length: turns }, (_, t) => flag?.castableTurns[t] ?? 0) };
   for (const [k, p] of Object.entries(r.heldManaUpGames)) rec[`heldManaUp.${k}`] = col(p);
   for (const [k, p] of Object.entries(r.landsInHandGames)) rec[`landsInHand.${k}`] = col(p);
   return rec;
@@ -55,8 +57,11 @@ export function run(item: Item): Reply {
   const now = arm(deck, item.arm, item.trials, "pool", true);
   const outs: GameOutcome[] = [];
   for (let g = 0; g < item.trials; g++) {
-    const moved = compareRecords(recordOf(old.r, old.hands, g, PORT_TURNS), recordOf(now.r, now.hands, g, PORT_TURNS));
-    outs.push({ game: g, flag: now.flags[g] ?? { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0 }, ...(moved ? { moved } : {}) });
+    const moved = compareRecords(recordOf(old.r, old.hands, old.flags[g], g, PORT_TURNS), recordOf(now.r, now.hands, now.flags[g], g, PORT_TURNS));
+    const none: E2Flag = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, plainTurns: [], fastTurns: [], castableTurns: [] };
+    // `offPhase` is read in BOTH arms: a tutor or the mulligan can take the card in the ledger arm only.
+    const flag = { ...(now.flags[g] ?? none), offPhase: (now.flags[g]?.offPhase ?? false) || (old.flags[g]?.offPhase ?? false) };
+    outs.push({ game: g, flag, ...(moved ? { moved } : {}) });
   }
   const extras = (x: Shape): Extras => extrasOf(x.plainCast[PORT_TURNS - 1] ?? [], x.doNothingPayable);
   return { kind: "game", deck: item.deck, arm: item.arm, summary: summariseArm(outs), cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };

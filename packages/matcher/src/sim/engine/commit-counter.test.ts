@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import { withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
@@ -35,5 +36,15 @@ describe("the commit counter", () => {
     const base = (o: Partial<LegacyOptions>) => JSON.stringify(sim(deck, { trials: 300, turns: 2, seed: 4, mulligan: false, ...o }).plainCast);
     expect(base({ e2Trace: () => {}, commitCounter: true })).toBe(base({}));
     expect(run(deck, { commitCounter: false }).every((x) => x.commitRefused === 0)).toBe(true);
+  });
+  test("the hold-up is kept when a source is chosen: 3 Forests, Sol Ring, a {1}{G} sorcery and a hold-up of 2 on turn 3 is paid by tapping the Forests and keeping the Ring up (0 refusals)", () => {
+    const ring = structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Sol Ring")!);
+    const forest = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land \u2014 Forest", 0, undefined, ["G"]);
+    const deck = [...Array.from({ length: 3 }, (_, i) => forest(i)), ring, card("GOne", "Sorcery", 2, "{1}{G}"), ...Array.from({ length: 94 }, (_, i) => card(`Blank ${i}`, "Sorcery", 16, "{16}"))];
+    const out: E2Game[] = [];
+    // The game stream is pinned high, so the hand is the same every time: the deck's first seven cards in the order that leaves the Ring and the sorcery for turn 3 (the reviewer's probe).
+    simulateLegacy(deck, { ...answerNames(deck), trials: 1, turns: 4, seed: 1, mulligan: false, holdUp: 2, e2Trace: (g) => out.push(g), commitCounter: true, streamsFor: () => ({ game: () => 0.999999, policy: () => 0.5, opponent: () => 0.5 }) } as LegacyOptions);
+    expect(out).toHaveLength(1);
+    expect(out[0]!.commitRefused).toBe(0);
   });
 });
