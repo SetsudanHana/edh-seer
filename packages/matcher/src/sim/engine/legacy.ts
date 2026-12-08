@@ -16,7 +16,7 @@ import { subjectMatches } from "../../subject.js";
 import { buildHierarchy } from "../../hierarchy.js";
 import { countsAsLand } from "../../typeline.js";
 import { staticFixer } from "../../static-fixers.js";
-import { payPips, turnPayable, type PaySource, type PayStep } from "../pay-ledger.js";
+import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "../pay-ledger.js";
 import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
@@ -190,7 +190,22 @@ export function gameStreams(seed: number, game: number): { game: () => number; p
  *   - `offPhase`: the hand held a card whose ungated mana is added at the beginning of upkeep or the end step (it is read as no mana under the pool: it empties at the step's end, CR 500.5), at any priced turn. The ledger arm prices it as a dork, so the card readers differ, whether or not it is cast.
  *   - `holdFloat`: a hold-up or held check whose hold board lost a floating source (landfall, an investment's refund, a ritual's mana, a loyalty or main-phase trigger source) under the pool: it cannot reach the opponents' turn (CR 106.4, 500.5). Counted only where the hold-up asked for mana.
  *  With all three zero every verdict is the same and every card reading is the same, so the game's streams, choices and counters are the same. The first two are measured by asking BOTH checks in the same call; the trace costs a second check, so it is for the gate, never a product call. */
-export interface E2Game { trial: number; split: number; ledgerOnly: number; offPhase: boolean; holdFloat: number }
+export interface E2Game {
+  trial: number;
+  /** Checks whose verdict the pool gave and the ledger did not (asked the same question). Every one is a moved verdict, so by itself it explains nothing: see `splitWitnessed`. */
+  split: number;
+  /** The splits whose steps or hold boards hold a WITNESS, a source that can make the difference: one whose tap makes two or more units under some variant (Sol Ring, a land with a tap bonus on it) or that carries a bonus. With one-unit, bonus-less sources the two checks answer identically (`pay-pool.test.ts` fuzzes it), so a split with no witness is a defect of the pool, not an E2 event. */
+  splitWitnessed: number;
+  /** Events nothing explains: a split with no witness, and every `ledgerOnly`. The gate wants 0. */
+  unexplained: number;
+  ledgerOnly: number;
+  offPhase: boolean;
+  holdFloat: number;
+  /** Casts or activations the turn's hindsight re-asking allowed that committed taps in cast order would refuse (`LegacyOptions.commitCounter`); 0 when the counter is off. */
+  commitRefused: number;
+  /** The first unexplained event, described (turn, steps, pips, hold-up), for the gate's report. */
+  where?: string;
+}
 
 export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven" | "combatTo" | "pooled" | "answers" | "protection"> & {
   answers: ReadonlySet<string>;
@@ -201,6 +216,8 @@ export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" |
   pay?: "pool" | "ledger";
   /** E2 ATTRIBUTION TRACE (spec section 5, G-move): called once per game, after it, with the E2 events its trace holds. COUNTING ONLY: it changes nothing in the game, and with it unset nothing is computed (no second check, no extra memo work). See `E2Game`. */
   e2Trace?: (g: E2Game) => void;
+  /** E2 COMMIT COUNTER (report-only, spec 2.7 "Today is different (A3b)"; needs `e2Trace`, which delivers it as `commitRefused`). A SHADOW of the turn's payments that decides nothing: each payment the game makes is also made by COMMITTED TAPS, sources chosen at that payment, least flexible first (fewest colours, then most units), the units a tap makes left in a pool for the later payments of the turn, and a source tapped stays tapped. A payment the game made (`canAfford` re-asked one joint matching over the whole turn with hindsight and allowed it) that the committed taps cannot pay from the pool's leftover and the untapped sources, hold-up kept, is counted and is not committed. Sizes unit E4b. Off: nothing is computed. */
+  commitCounter?: boolean;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
   observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
@@ -245,16 +262,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE PAYMENT CHECK (E2). EVERY PAYMENT SITE BELOW IS IN THE TURN'S MAIN PHASE (accelerants, fixers, investments, draw and tutor casts, engine activations, rituals, plain spells and the commander burst are all cast or activated at main-phase priority; none is in an upkeep or an end step), so they share ONE pool and every step carries the default phase 0.
   // THE E2 TRACE (`E2Game`): per game, off unless `e2Trace` is set. With it set each check is asked of BOTH arms (`split`, `ledgerOnly`), the answer returned is the chosen arm's, and the games' memos are cleared at the top of each game so that no verdict computed in another game hides an event from this one.
   const rec = opts.e2Trace !== undefined;
-  const e2 = { split: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0 };
+  const e2 = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, turn: 0, where: undefined as string | undefined };
+  const isWitness = (s: PaySource): boolean => s.mana >= 2 || (s.bonus?.length ?? 0) > 0;
   const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
       const p = poolPayable(steps, hold), l = turnPayable(steps, hold);
-      if (p && !l) e2.split++;
-      if (l && !p) e2.ledgerOnly++;
+      if (p !== l) {
+        const describe = (): string => `T${e2.turn}: ${steps.length} steps (pips ${steps.map((x) => x.pips.join(".")).join(" / ")}), hold-up ${hold.mana} on ${hold.board.length} sources, pool ${p}, ledger ${l}`;
+        if (p) {
+          e2.split++;
+          if (steps.some((x) => x.board.some(isWitness)) || hold.board.some(isWitness)) e2.splitWitnessed++;
+          else { e2.unexplained++; e2.where ??= describe(); }
+        } else { e2.ledgerOnly++; e2.unexplained++; e2.where ??= describe(); }
+      }
       return opts.pay === "ledger" ? l : p;
-    };
-  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
+    };  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
   // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
   // bottoming and kept for the rest of the game (`bottomRank`, reset at the top of each game). The end-of-turn peek (`post`) and the next cleanup read the same ranks, so they cut the same cards; neither draws a fresh number per call. Under "run" it is `bottomingIndex` itself.
@@ -516,7 +539,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     Math.min(Infinity, ...h.filter((c) => !c.isLand).map((c) => c.manaValue)),
     commanderMv,
   );
-  const flushE2 = (trial: number): void => { if (rec) { opts.e2Trace!({ trial, ...e2 }); e2.split = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; } };
+  const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.split = 0; e2.splitWitnessed = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.where = undefined; } };
   for (let t = 0; t < trials; t++) {
     if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
@@ -627,6 +650,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // An end-step draw lands before the next turn's decisions, so it is read here with the upkeep's.
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
       if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
+      if (rec) e2.turn = turn;
       if (rec && !e2.offPhase && (hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
 
       // Rule 2: one land per turn, preferring whichever enters UNTAPPED given the board right now —
@@ -918,9 +942,52 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (ok === undefined) { ok = payCheck([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: holdOf(board.filter((x) => !temps.includes(x)), holdUp), mana: holdUp }); asked.set(key, ok); }
         return ok;
       };
+      // THE COMMIT COUNTER'S SHADOW (`LegacyOptions.commitCounter`): the turn's payments again, made by committed taps. `shTapped` the sources tapped so far, `shPool` the colours of the units they made that no payment has used. Nothing here is read by the game.
+      const commitOn = rec && opts.commitCounter === true;
+      const shTapped = new Set<string>();
+      let shPool: number[] = [];
+      const bits = (m: number): number => { let n = 0; for (; m; m &= m - 1) n++; return n; };
+      /** The most units one tap of `x` can make, as the colours of each (the variant with the most units). */
+      const mostOf = (x: PaySource): number[] => variantsOf(x).reduce((a, v) => (v.length > a.length ? v : a), [] as number[]);
+      /** Pay `pips` with committed taps on `board`, keeping `holdUp` makeable from the whole sources left. True and committed, or false and nothing changed. */
+      const shadowPay = (board: readonly PaySource[], pips: readonly (number | "any")[]): boolean => {
+        const pool = shPool.slice(), tapped = new Set(shTapped);
+        const takeUnit = (mask: number | "any"): boolean => {
+          let best = -1;
+          for (let i = 0; i < pool.length; i++) if ((mask === "any" || (pool[i]! & mask) !== 0) && (best < 0 || bits(pool[i]!) < bits(pool[best]!))) best = i;
+          if (best < 0) return false;
+          pool.splice(best, 1);
+          return true;
+        };
+        const tapFor = (mask: number | "any"): boolean => {
+          let pick: PaySource | undefined;
+          for (const x of board) {
+            if (tapped.has(x.key) || mostOf(x).length === 0) continue;
+            if (mask !== "any" && !variantsOf(x).some((v) => v.some((u) => (u & mask) !== 0))) continue;
+            if (pick === undefined || bits(x.colors) < bits(pick.colors) || (bits(x.colors) === bits(pick.colors) && mostOf(x).length > mostOf(pick).length)) pick = x;
+          }
+          if (pick === undefined) return false;
+          tapped.add(pick.key);
+          // The variant that has a unit of the colour wanted and, of those, the most units.
+          const vs = variantsOf(pick).filter((v) => mask === "any" || v.some((u) => (u & mask) !== 0));
+          pool.push(...vs.reduce((a, v) => (v.length > a.length ? v : a)));
+          return true;
+        };
+        const coloured = pips.filter((p): p is number => p !== "any").sort((a, b) => bits(a) - bits(b));
+        for (const m of coloured) if (!takeUnit(m) && !(tapFor(m) && takeUnit(m))) return false;
+        for (let k = pips.length - coloured.length; k > 0; k--) if (!takeUnit("any") && !(tapFor("any") && takeUnit("any"))) return false;
+        if (holdUp > 0) {
+          const left = holdOf(board.filter((x) => !temps.includes(x) && !tapped.has(x.key)), 0);
+          if (left.reduce((n, x) => n + mostOf(x).length, 0) < holdUp) return false;
+        }
+        for (const k of tapped) shTapped.add(k);
+        shPool = pool;
+        return true;
+      };
       const paidCost = (mv: number, cost?: Cost | null): void => {
         const c = costOf(mv, cost);
         if (c.total <= 0) return;
+        if (commitOn && !shadowPay(ledgerBoard(), payPips(c.total, c.pips))) e2.commitRefused++;
         ledgerSteps.push({ board: ledgerBoard(), pips: payPips(c.total, c.pips) });
       };
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);

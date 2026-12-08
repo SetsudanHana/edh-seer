@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { PAY_COLORLESS, type PaySource } from "./pay-ledger.js";
+import { PAY_COLORLESS, turnPayable, type PaySource } from "./pay-ledger.js";
 import { poolPayable, type PoolStep } from "./pay-pool.js";
 
 // THE POOL CHECKER (`pay-pool.ts`), by hand: CR 106.4 ("Each player's mana pool empties at the end of each step and phase") and 500.5. Every case is worked out on paper; the fuzz (`pay-fuzz.test.ts`) agrees the checker with the naive reference model.
@@ -195,6 +195,47 @@ describe("phases are contiguous (a contract the checker asserts)", () => {
     expect(() => poolPayable([step(b, any(1), 0), step(b, any(1), 1), step(b, any(1), 0)], NONE)).toThrow(/not contiguous/);
     expect(() => poolPayable([step(b, any(1), 0), step(b, any(1), 0), step(b, any(1), 1)], NONE)).not.toThrow();
     expect(() => poolPayable([step(b, any(1), 1), step(b, any(1), 1)], NONE)).not.toThrow();
+  });
+});
+
+describe("with only one-unit, bonus-less sources the pool and the ledger answer identically", () => {
+  // WHY. A ledger answer gives each source, whole, to ONE payment or to the hold-up; a pool answer taps it once, at a payment whose board holds it, and its units pay that payment or a later one of the same phase. A source that makes one unit
+  // and no bonus has one unit to give, which pays at most ONE pip either way, so the two assignments are the same assignment of sources to pips: the pool's source may pay any later step of its phase, and the ledger's any step whose board holds it, and
+  // boards only GROW within a turn (a source on a board is on every later one), so "a board at or before the step holds it" is "the step's board holds it" and, across a phase change, the pool taps it again at the later phase's first board. The hold-up is
+  // the same node in both. So the E2 attribution trace needs no witness for such a turn: a verdict that differs between the arms always comes from a source that makes two units or carries a bonus (`E2Game.splitWitnessed`).
+  const rng = (seed: number): (() => number) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
+  const MASKS = [1, 2, 4, 8, 16, 32, 3, 18, 33, 31];
+  const turn = (r: () => number): { steps: PoolStep[]; hold: { board: PaySource[]; mana: number } } => {
+    const nSteps = 1 + Math.floor(r() * 5);
+    const board: PaySource[] = [];
+    let k = 0;
+    const steps: PoolStep[] = [];
+    const phaseFrom = 1 + Math.floor(r() * (nSteps + 1));
+    for (let j = 0; j < nSteps; j++) {
+      for (let a = Math.floor(r() * 3) + (j === 0 ? 1 : 0); a > 0; a--) board.push({ key: `s${k++}`, mana: 1, colors: MASKS[Math.floor(r() * MASKS.length)]! });
+      const pips: PoolStep["pips"] = Array.from({ length: Math.floor(r() * 4) }, () => (r() < 0.4 ? MASKS[Math.floor(r() * 6)]! : "any"));
+      steps.push({ board: [...board], pips, phase: j >= phaseFrom ? 1 : 0 });
+    }
+    const holdBoard = board.filter(() => r() < 0.8);
+    return { steps, hold: { board: holdBoard, mana: r() < 0.5 ? 0 : 1 + Math.floor(r() * 2) } };
+  };
+  test("4,000 random one-unit turns: pool (fast path and general path) == ledger, in both verdicts", () => {
+    const r = rng(0x1a1);
+    let yes = 0;
+    for (let i = 0; i < 4000; i++) {
+      const t = turn(r);
+      const led = turnPayable(t.steps, t.hold);
+      const fast = poolPayable(t.steps, t.hold), general = poolPayable(t.steps, t.hold, { fast: false });
+      expect({ fast, general }).toEqual({ fast: led, general: led });
+      if (led) yes++;
+    }
+    expect(yes).toBeGreaterThan(800);
+    expect(yes).toBeLessThan(3600);
+  });
+  test("a source of two units, or a bonus, is where they differ: the Ring pays two payments under the pool only", () => {
+    const b = [ring()];
+    const steps = [step(b, any(1)), step(b, any(1))];
+    expect([poolPayable(steps, NONE), turnPayable(steps, NONE)]).toEqual([true, false]);
   });
 });
 

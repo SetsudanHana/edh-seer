@@ -89,6 +89,14 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(q.every((x) => x.split > 0)).toBe(true);
     expect(g.some((x) => x.split === 0)).toBe(true);
     expect(g.every((x) => x.ledgerOnly === 0), "every ledger payment is a pool payment").toBe(true);
+    // A split is never its own explanation: each carries a WITNESS (a source making two units, or a bonus), and none is unexplained.
+    expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
+    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
+  });
+  test("a split with no witness is UNEXPLAINED (the gate's failure): a wrong pool verdict on one-unit sources would be counted so", () => {
+    // The trace asks both checks of every question; a doctored pool that answered `true` where the ledger says `false` on a Forest-only deck is exactly what must show. Here the doctoring is the deck: no source makes two units, so every split would be unexplained, and there are none.
+    const g = collect([...lands(37), ...many(62, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}"))], { holdUp: 2 });
+    expect(g.every((x) => x.split === 0 && x.unexplained === 0)).toBe(true);
   });
   test("offPhase: a game is flagged iff its hand held the upkeep-mana card at some priced turn (on the ledger arm as well)", () => {
     const deck = [...lands(37), trigger("Upkeep G", "upkeep", "you"), ...many(61, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))];
@@ -134,6 +142,7 @@ describe("a game with no E2 event is the same game under the pool and the ledger
     const pool = play("pool", holdUp), ledger = play("ledger", holdUp);
     const differs = pool.fp.map((f, i) => f !== ledger.fp[i]);
     const flagged = pool.flags.map((g) => g.split > 0 || g.offPhase || g.holdFloat > 0);
+    expect(pool.flags.every((g) => g.unexplained === 0), "no event without a witness").toBe(true);
     if (holdUp === 0) expect(differs.some(Boolean), "the arms differ somewhere, so the check has teeth").toBe(true);
     for (let i = 0; i < trials; i++) if (differs[i]) expect(flagged[i], `game ${i} differs and carries no E2 event`).toBe(true);
     const unflagged = flagged.filter((f) => !f).length;

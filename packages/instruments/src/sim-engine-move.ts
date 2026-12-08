@@ -1,0 +1,100 @@
+/** FREE (Mongo read-only). THE G-MOVE INSTRUMENT OF THE MANA POOL (rebuild E2, #2001; spec section 5, game-level attribution, zero tolerance). OWN-71 + PRE-206 + S-FIX, both policy arms (greedy, hold-up 2), T15, 2,000 games, the entry's seed, per-game streams. Every game runs twice, PAIRED:
+ *  OLD = `pay: "ledger"`, NEW = `pay: "pool"` (CR 106.4), both with the E2 trace, NEW also with the commit counter. A game MOVED when any per-game record the entry reads differs (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable, the hand at every turn).
+ *  GATE (exit 1 on fail): every moved game holds an explained E2 event, and no event is unexplained (`sim-engine-move-core.ts` header). Prints the unexplained moved count (must be 0) and the first 10 with deck, arm, game, turn and the differing check.
+ *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T15 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
+ *
+ *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time]
+ *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { parseArgs } from "node:util";
+import { performance } from "node:perf_hooks";
+import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
+import { parseCommanderBox } from "@edh-seer/data/sections";
+import { createPool } from "@edh-seer/data/parallel";
+import type { Precon } from "@edh-seer/data/precons";
+import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
+import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
+import { resolveDeck } from "@edh-seer/matcher/orchestrate";
+import { manaOutput, playableLines, tapBonusOf } from "@edh-seer/matcher/goldfish";
+import type { DeckCard } from "@edh-seer/matcher/types";
+import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
+import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
+import { evaluateMove, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
+import type { Item, Reply } from "./sim-engine-move-worker.js";
+
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" } }, strict: true });
+const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
+const workers = values.workers ? Number(values.workers) : 4;
+const skip = values.skip ?? [], only = values.only ?? [];
+
+const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+console.log(`sim-engine-move: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}`);
+const describe = execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
+const sha = (f: string): string => createHash("sha256").update(readFileSync(f)).digest("hex");
+console.log(provenanceLine(describe, sha("packages/matcher/src/sim/engine/legacy.ts")));
+console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts")}`);
+
+const store = await connect(loadConfig());
+const lookup = mongoLookup(store);
+const tagsLookup = createTagsLookup(store.db);
+
+async function load(id: string, decklist: string, commanderBox?: string): Promise<PortDeck> {
+  const sections = parseDecklistSections(decklist);
+  const commanderNames = commanderBox?.trim() ? parseCommanderBox(commanderBox) : sections.commanders;
+  const r = await resolveDeck(commanderNames, sections.deck, lookup, []);
+  if (r.missing.length > 0) throw new Error(`${id}: ${r.missing.length} card(s) did not resolve: ${r.missing.slice(0, 5).join(", ")}`);
+  const cmd = new Set(r.commanderResolved);
+  const cards = await buildDeckCards(r.cards, lookup, tagsLookup);
+  return portDeck({ id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
+}
+
+const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
+const picked = (id: string): boolean => only.length === 0 || only.some((s) => id.includes(s));
+const all = [...calibrationDecks(), ...preconDecks(precons)].filter((d) => picked(d.id));
+const skipped = all.filter((d) => skip.some((s) => d.id.includes(s))).map((d) => d.id);
+const decks: PortDeck[] = [];
+if (picked("S-FIX") && !skip.some((s) => "S-FIX".includes(s))) decks.push(portDeck(sFix(JSON.parse(readFileSync("packages/matcher/src/fixtures/goldfish-cards.json", "utf8")) as DeckCard[])));
+for (const d of all) if (!skipped.includes(d.id)) decks.push(await load(d.id, d.decklist, d.commanders));
+await store.close();
+if (decks.length === 0) { console.error("no deck matched --only"); process.exit(2); }
+const shrunk = trials !== PORT_TRIALS || only.length > 0 || skipped.length > 0;
+console.log(`move: ${decks.length} decks resolved (${decks.filter((d) => d.id.startsWith("calibration/")).length} OWN, ${decks.filter((d) => d.id.startsWith("precon/")).length} PRE${decks.some((d) => d.id === "S-FIX") ? ", S-FIX" : ""}); trials ${trials}; workers ${workers}${shrunk ? "  (NOT the gate's full run)" : ""}${skipped.length > 0 ? `; skipped ${skipped.length}` : ""}`);
+
+// Deck classes, read off the card list: a source making two or more units (or a tap bonus), and a card whose mana is added at upkeep or the end step.
+const offLine = (l: { source: string; trigger?: { event?: string } | null }): boolean => l.source === "trigger" && (l.trigger?.event === "upkeep" || l.trigger?.event === "end-step");
+const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
+  const cards = [...d.commanders, ...d.library];
+  return { multi: cards.some((dc) => tapBonusOf(dc) !== undefined || manaOutput(dc, d.library).amount >= 2), off: cards.some((dc) => playableLines(dc, d.library, true).some((l) => offLine(l as never))) };
+};
+
+// The slow decks first, so they do not start last.
+const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
+const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials }))));
+const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+const t0 = performance.now();
+let replies: Reply[];
+try {
+  await pool.broadcast(decks);
+  replies = await pool.map(items);
+} finally { await pool.close(); }
+const wall = performance.now() - t0;
+
+const rows: MoveRow[] = [];
+for (let d = 0; d < decks.length; d++) for (let a = 0; a < ARMS.length; a++) {
+  const r = replies.find((x): x is Extract<Reply, { kind: "game" }> => x.kind === "game" && x.deck === d && x.arm === a)!;
+  const c = classOf(decks[d]!);
+  rows.push({ deck: decks[d]!.id, arm: ARMS[a]!.name, summary: r.summary, cellsOld: r.cellsOld, cellsNew: r.cellsNew, extrasOld: r.extrasOld, extrasNew: r.extrasNew, hasMultiUnit: c.multi, hasOffPhase: c.off, oldMs: r.oldMs, newMs: r.newMs });
+}
+for (const line of formatRows(rows)) console.log(line);
+console.log("headline cells, OLD (ledger) vs NEW (pool), mean over the decks of each class (casts/game = mean plain spells cast by T15; castable-turn share = priced game-turns with a payable card):");
+for (const line of formatClasses(rows)) console.log(line);
+const speed: SpeedRow[] = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time").map((r) => ({ id: decks[r.deck]!.id, arm: ARMS[r.arm]!.name, now: r.now, old: r.old, frozen: r.frozen }));
+if (speed.length > 0) for (const line of speedLines(speed, trials)) console.log(line);
+const v = evaluateMove(rows);
+for (const line of v.lines) console.log(line);
+if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows, speed, verdict: v }, null, 1));
+console.log(`wall ${Math.round(wall)} ms on ${workers} workers`);
+process.exit(v.pass ? 0 : 1);

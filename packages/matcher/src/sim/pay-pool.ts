@@ -28,7 +28,7 @@ import { PAY_COLORLESS, variantsOf, type PaySource, type PayStep } from "./pay-l
 export interface PoolStep extends PayStep { phase?: number }
 
 /** `stats`: TEST-ONLY, counts the matchings the search ran (a memo hit is none). `memo`: remember each matching's answer by the multiset of its extra units within one call (default on; EXACT, since the answer depends only on that multiset; a test pins on and off equal). */
-export interface PoolOpts { stats?: { matchings: number }; memo?: boolean }
+export interface PoolOpts { stats?: { matchings: number }; memo?: boolean; /** The one-unit fast path (default on; exact, pinned equal to off by a test). */ fast?: boolean }
 
 interface Option { /** The step it taps at, or -1 for the reserve. */ at: number; units: readonly number[] }
 interface Pip { mask: number | "any"; at: number }
@@ -49,6 +49,27 @@ function covers(a: readonly number[], b: readonly number[]): boolean {
   return true;
 }
 
+/** Does a matching cover every pip? `units[u][j]` is -1 where unit u cannot pay a pip of step j (j = the step count: the hold-up), else the colours it has there. Kuhn's augmenting paths from the pips. */
+function kuhn(units: readonly Int32Array[], pips: readonly Pip[]): boolean {
+  if (units.length < pips.length) return false;
+  const owner = new Int32Array(units.length).fill(-1);
+  const tried = new Int32Array(units.length);
+  let stamp = 0;
+  const place = (p: number): boolean => {
+    const pip = pips[p]!;
+    for (let u = 0; u < units.length; u++) {
+      if (tried[u] === stamp) continue;
+      const r = units[u]![pip.at]!;
+      if (r < 0 || (pip.mask !== "any" && (r & pip.mask) === 0)) continue;
+      tried[u] = stamp;
+      if (owner[u]! < 0 || place(owner[u]!)) { owner[u] = p; return true; }
+    }
+    return false;
+  };
+  for (let p = 0; p < pips.length; p++) { stamp++; if (!place(p)) return false; }
+  return true;
+}
+
 export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PoolOpts): boolean {
   const nb = steps.length;
   const phaseOf = steps.map((s) => s.phase ?? 0);
@@ -63,6 +84,22 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
   pips.sort((a, b) => Number(a.mask === "any") - Number(b.mask === "any"));
   /** `useful[t]`: some pip is at step t or after it in t's phase, so a tap at t can pay something. */
   const useful: boolean[] = steps.map((_, t) => pips.some((p) => p.at >= t && p.at < nb && phaseOf[p.at] === phaseOf[t]));
+
+  // THE COMMON TURN, a FAST PATH: every source on every board makes one unit and carries no bonus. Each is then ONE node, the same node the general path builds for a source whose every option makes at most one unit: it reaches step j when a board at or before j in j's phase holds it (colours: the union over those boards), and the hold-up
+  // when the hold board holds it. No options, no dominance, no classes; one matching. Exact by construction (it is the general path's own node) and pinned equal to it by a fuzz (`fast: false` is the general path).
+  if (opts?.fast !== false && steps.every((s) => s.board.every((x) => x.mana === 1 && (x.bonus === undefined || x.bonus.length === 0))) && hold.board.every((x) => x.mana === 1 && (x.bonus === undefined || x.bonus.length === 0))) {
+    const rows = new Map<string, Int32Array>();
+    const rowOf = (key: string): Int32Array => { let r = rows.get(key); if (r === undefined) { r = new Int32Array(nb + 1).fill(-1); rows.set(key, r); } return r; };
+    for (let t = 0; t < nb; t++) {
+      for (const x of steps[t]!.board) {
+        const r = rowOf(x.key);
+        for (let j = t; j < nb && phaseOf[j] === phaseOf[t]; j++) r[j] = r[j]! < 0 ? x.colors : r[j]! | x.colors;
+      }
+    }
+    if (hold.mana > 0) for (const x of hold.board) rowOf(x.key)[nb] = PAY_COLORLESS;
+    if (opts?.stats) opts.stats.matchings++;
+    return kuhn([...rows.values()], pips);
+  }
 
   // THE OPTIONS OF EVERY SOURCE.
   const optionsOf = new Map<string, Option[]>();
@@ -124,24 +161,7 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
   };
   const matches0 = (extra: readonly Int32Array[]): boolean => {
     if (matchings) matchings.matchings++;
-    const units = extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]);
-    if (units.length < pips.length) return false;
-    const owner = new Int32Array(units.length).fill(-1);
-    const tried = new Int32Array(units.length);
-    let stamp = 0;
-    const place = (p: number): boolean => {
-      const pip = pips[p]!;
-      for (let u = 0; u < units.length; u++) {
-        if (tried[u] === stamp) continue;
-        const r = units[u]![pip.at]!;
-        if (r < 0 || (pip.mask !== "any" && (r & pip.mask) === 0)) continue;
-        tried[u] = stamp;
-        if (owner[u]! < 0 || place(owner[u]!)) { owner[u] = p; return true; }
-      }
-      return false;
-    };
-    for (let p = 0; p < pips.length; p++) { stamp++; if (!place(p)) return false; }
-    return true;
+    return kuhn(extra.length === 0 ? fixed : fixed.concat(extra as Int32Array[]), pips);
   };
   const list = [...classes.values()];
   if (list.length === 0) return matches([]);
