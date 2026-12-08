@@ -343,4 +343,20 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
   test("a {1} answer is paid by the Islands whatever the keeper (nothing else moves)", () => {
     expect(answerAt(CORPUS.omnathVoid, "{1}")).toEqual(answerAt("", "{1}"));
   });
+  test("every game the two arms play differently on a keeper deck holds an explained event in the pool arm's trace (the ledger arm's boards are asked too)", () => {
+    const keeper = (n: string): DeckCard => ({ ...card(n, "Enchantment", 0, "{0}"), card: { ...card(n, "Enchantment", 0, "{0}").card, oracleText: CORPUS.omnathVoid } });
+    const deck = [...lands(26, "Island"), real("Sol Ring"), trigger("Landfall", "enters", "a land you control", 1), keeper("Keeper"), keeper("Keeper2"), ...many(8, () => card("Counter", "Instant", 1, "{1}{G}", manaTags([]))), ...many(20, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}")), ...many(41, (i) => card(`B16 ${i}`, "Sorcery", 16, "{16}"))];
+    const play = (pay: "pool" | "ledger"): E2Game[] => {
+      const out: E2Game[] = [];
+      simulateLegacy(deck, { ...answerNames(deck), answers: new Set(["Counter"]), trials: 1500, turns: 6, seed: 4, mulligan: false, holdUp: 2, pay, ...PER_GAME, e2Trace: (g) => out.push(g) } as LegacyOptions);
+      return out;
+    };
+    const pool = play("pool"), ledger = play("ledger");
+    const moved = pool.filter((g, i) => json(g.plainTurns) !== json(ledger[i]!.plainTurns) || json(g.castableTurns) !== json(ledger[i]!.castableTurns));
+    const explained = (g: E2Game): boolean => g.splitWitnessed > 0 || g.holdFloat > 0 || g.keeperHeld > 0 || g.offPhase;
+    expect(moved.length, "the arms differ in some games, or the test is vacuous").toBeGreaterThan(5);
+    expect(moved.filter((g) => !explained(g)).length).toBe(0);
+    expect(pool.every((g) => g.unexplained === 0)).toBe(true);
+  });
 });
+

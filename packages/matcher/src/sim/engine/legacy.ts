@@ -330,6 +330,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     }
     return false;
   };
+  /** The trace's reading of one check whose pool and ledger verdicts `p` and `l` differ (asked of the same steps and hold board). */
+  const classify = (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, p: boolean, l: boolean, see: (v: boolean, which: "check" | "separate") => boolean): void => {
+    if (p === l) return;
+    const describe = (): string => `T${e2.turn}: ${steps.length} steps (pips ${steps.map((x) => x.pips.join(".")).join(" / ")}), hold-up ${hold.mana} on ${hold.board.length} sources, pool ${p}, ledger ${l}`;
+    if (p) {
+      // THE WITNESS, both parts needed. (a) With ONE PHASE PER STEP nothing floats, so the pool must answer as the ledger does (`pay-fuzz.test.ts` pins the equality): here it does, so the difference depends on the phase grouping. (b) The check holds something that CAN float: a step board, with a later step in the
+      // same phase, that holds a source making two or more units or carrying a bonus, or a later board that holds a source the earlier one does not (a ritual's born units). Without (b) a defect in the pool's same-phase path would be explained by (a) alone. Computed only when the two disagree.
+      e2.split++;
+      if (canFloat(steps) && see(poolPayable(steps.map((x, i) => ({ ...x, phase: i })), hold), "separate") === l) e2.splitWitnessed++;
+      else { e2.unexplained++; e2.where ??= `${describe()}; one phase per step also differs from the ledger`; }
+    } else { e2.ledgerOnly++; e2.unexplained++; e2.where ??= describe(); }
+  };
   const payCheck: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }) => boolean = !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
@@ -337,20 +349,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const l = turnPayable(steps, hold);
       // `e2Fault` changes what the TRACE sees, never what the game does (the game's choices would not survive a verdict the search did not make).
       const see = (v: boolean, which: "check" | "separate"): boolean => (opts.e2Fault ? opts.e2Fault(v, l, which) : v);
-      const p = see(real, "check");
-      if (p !== l) {
-        const describe = (): string => `T${e2.turn}: ${steps.length} steps (pips ${steps.map((x) => x.pips.join(".")).join(" / ")}), hold-up ${hold.mana} on ${hold.board.length} sources, pool ${p}, ledger ${l}`;
-        if (p) {
-          // THE WITNESS, both parts needed. (a) With ONE PHASE PER STEP nothing floats, so the pool must answer as the ledger does (`pay-fuzz.test.ts` pins the equality): here it does, so the difference depends on the phase grouping. (b) The check holds something that CAN float: a step board, with a later step in the
-          // same phase, that holds a source making two or more units or carrying a bonus, or a later board that holds a source the earlier one does not (a ritual's born units). Without (b) a defect in the pool's same-phase path would be explained by (a) alone. Computed only when the two disagree.
-          e2.split++;
-          if (canFloat(steps) && see(poolPayable(steps.map((x, i) => ({ ...x, phase: i })), hold), "separate") === l) e2.splitWitnessed++;
-          else { e2.unexplained++; e2.where ??= `${describe()}; one phase per step also differs from the ledger`; }
-        } else { e2.ledgerOnly++; e2.unexplained++; e2.where ??= describe(); }
+      classify(steps, hold, see(real, "check"), l, see);
+      // THE CHECK THE LEDGER ARM WOULD HAVE ASKED. The pool arm's boards differ from the ledger arm's in two places: the hold board with floating mana taken off (`holdOf`; the ledger arm keeps it) and the end-of-turn board a mana keeper kept floating mana on (`endBoard`; the ledger arm strips it). The same check on the ledger arm's boards is asked here
+      // as well: (1) a different pool verdict is an event, `holdFloat` for the hold board and `keeperHeld` for a keeper's board (the hold-up asked for mana, for the first); (2) a pool/ledger split on THOSE boards is a split of the game the ledger arm plays, so it is classified too (the pool arm's own check does not see it).
+      const heldBack = heldFrom.get(hold.board);
+      const origOf = (b: readonly PaySource[]): readonly PaySource[] => strippedOf.get(b) ?? b;
+      const altSteps = steps.map((x) => (strippedOf.has(x.board) ? { ...x, board: strippedOf.get(x.board)! } : x));
+      const altBoard = origOf(heldBack ?? hold.board);
+      const viaKeeper = strippedOf.has(hold.board) || (heldBack !== undefined && strippedOf.has(heldBack)) || altSteps.some((x, i) => x !== steps[i]);
+      if (altBoard !== hold.board || altSteps.some((x, i) => x !== steps[i])) {
+        const ps = poolPayable(altSteps, { board: altBoard, mana: hold.mana });
+        if (ps !== real && (viaKeeper || hold.mana > 0)) { if (viaKeeper) e2.keeperHeld++; else e2.holdFloat++; }
+        classify(altSteps, { board: altBoard, mana: hold.mana }, see(ps, "check"), turnPayable(altSteps, { board: altBoard, mana: hold.mana }), see);
       }
-      // `holdFloat`: the hold board lost a floating source AND the check on the board as it was answers otherwise.
-      const from = heldFrom.get(hold.board);
-      if (from !== undefined && hold.mana > 0 && poolPayable(steps, { board: from, mana: hold.mana }) !== real) e2.holdFloat++;
       return opts.pay === "ledger" ? l : real;
     };  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
@@ -1138,9 +1149,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             const was = ok;
             if (dnMemo.size > 20_000) dnMemo.clear();
             ok = payCheck([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: hb, mana: reserve });
-            // `keeperHeld`: the held card paid from the end-of-turn board a keeper changed answers otherwise than from the stripped one.
-            const strip = rec ? strippedOf.get(onBoard) : undefined;
-            if (strip !== undefined && poolPayable([{ board: strip, pips: payPips(c.total, c.pips) }], { board: strip, mana: reserve }) !== ok) e2.keeperHeld++;
             if (was !== undefined) stale("do-nothing", key, was, ok);
             dnMemo.set(key, ok);
           }
@@ -1657,8 +1665,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 if (hmMemo.size > 20_000) hmMemo.clear();
                 // THE HELD CARD IS PAID IN ANOTHER PHASE (phase 1: it is cast on the opponents' turn, CR 500.5 emptied the pool when our main phase ended), so no mana floating from the turn's payments can pay it.
                 m = payCheck([...ledgerSteps, { board, pips: payPips(cost.total, cost.pips), phase: 1 }], { board, mana: reserve });
-                const strip = rec ? strippedOf.get(board) : undefined;
-                if (strip !== undefined && poolPayable([...ledgerSteps, { board: strip, pips: payPips(cost.total, cost.pips), phase: 1 }], { board: strip, mana: reserve }) !== m) e2.keeperHeld++;
                 if (was !== undefined) stale("held-mana-up", key, was, m);
                 hmMemo.set(key, m);
               }
