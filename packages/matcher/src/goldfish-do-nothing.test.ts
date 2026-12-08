@@ -204,9 +204,9 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     card: { name: `Draw3 ${i}`, typeLine: "Sorcery", oracleText: "", manaCost: "{3}", keywords: [], colors: [], manaValue: 3 } as never,
     tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never,
   });
-  const views = (deck: DeckCard[], commanders?: DeckCard[]) => {
+  const views = (deck: DeckCard[], commanders?: DeckCard[], seed = 7) => {
     const seen: { trial: number; turn: number; made: number; hand: string[]; cast: string[] }[] = [];
-    const r = sim(deck, { trials: 600, turns: 4, seed: 7, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name), cast: v.commandersCast }) });
+    const r = sim(deck, { trials: 600, turns: 4, seed, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name), cast: v.commandersCast }) });
     return { r, seen };
   };
   test("Dark Ritual and a {3} draw spell with one land: nothing is cast, the draw step does not use ritual mana, so the turn is (c) and names the pair", () => {
@@ -223,7 +223,7 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
   });
   test("Dark Ritual and a {4} commander with two lands: the ritual pays for it, the commander is cast (a play, code 0; unit 4.5e), and nothing is left in the residual", () => {
     const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
-    const { r, seen } = views([...forests(37), ...many(31, ritual), ...many(31, blank16)], [cmd]);
+    const { r, seen } = views([...forests(37), ...many(31, ritual), ...many(31, blank16)], [cmd], 11);
     let withR = 0, without = 0;
     for (const v of seen) {
       if (v.turn !== 2 || v.made !== 2) continue;
@@ -238,8 +238,8 @@ describe("a ritual that pays for something the plain step does not buy (spec D1 
     expect(r.doNothing!.residual[1]).toBe(0);
     expect(r.doNothingOther!.filter((o) => o.turn === 2)).toEqual([]);
     expect(identity(r, 600, 4)).toEqual([]);
-    // 60 s (E1b, per-game streams): this deck's draws now include a game with many rituals in hand, whose cast-set search alone takes ~3 s (the exponential hot spot of #1990's family); the old stream never dealt one in 600 games, so the test took 0.5 s.
-  }, 60_000);
+    // Seed 11, not the describe's 7 (E1b, per-game streams): a 31-ritual deck sometimes deals a game whose cast-set search alone takes seconds (the exponential hot spot of #1990's family; the event-engine spec's unit E2 closes #1990 as superseded). Measured on PR #2000: over 30 seeds x 600 games both stream schemes deal 38 games over 200 ms, so it is luck, not E1b; under per-game streams seed 7 deals one (7.5 s locally, a CI timeout on PR #2000) and seed 11 none (0.7 s locally). The 30 s timeout is the backstop if a later stream change deals such a game again. This test is about the ritual paying the commander, not about that search.
+  }, 30_000);
 });
 
 describe("a creature that turns a gated source on is payable under the hold-up (calibration/draguns, game 295 T3)", () => {
@@ -309,7 +309,8 @@ describe("a ritual's mana for an investment, and chains of rituals (review of 73
     expect(identity(r, 2500, 8)).toEqual([]);
     const named = r.doNothingOther!.flatMap((o) => o.cards).filter((c) => /^Dark Ritual \d+ -> Incubation Druid \d+ \(investment\)$/.test(c));
     expect(named.length).toBeGreaterThan(0);
-  });
+    // 30 s: 2,500 games take ~2 s locally and 5.9 s on a loaded CI runner (PR #2000), over the 5 s default.
+  }, 30_000);
   test("two Dark Rituals and a {5} draw spell with one Swamp: neither ritual alone pays {5}, the two together do (a chain the plain step would also search): (c), both named", () => {
     const swamp = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land — Forest", 0);
     const deck = [...many(37, swamp), ...many(31, ritual), ...many(31, drawN)];
