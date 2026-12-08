@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { poolPayable, type PoolStep } from "./pay-pool.js";
-import type { PayBonus, PaySource } from "./pay-ledger.js";
+import { turnPayable, type PayBonus, type PaySource } from "./pay-ledger.js";
 import { referenceBestPlain, referencePayable, type Mana, type RefCost, type RefHandCard, type RefPermanent, type RefSource, type RefStep, type RefTurn } from "./pay-reference.js";
 import { choosePlain, orderedPayable } from "./plain-choice.js";
 import { colorMask } from "../goldfish.js";
@@ -142,6 +142,25 @@ describe("the pool checker agrees with the reference model", () => {
       expect(multiPhase).toBeGreaterThan(N * 0.1);
     }, 120_000);
   }
+  // THE SELF-TEST OF THE G-MOVE WITNESS (`legacy.ts`, trace `payCheck`): with ONE PHASE PER STEP nothing floats, so the pool answers exactly as the ledger does, on the very same boards, whatever the sources (several units, bonuses, options). A pool/ledger split in a game is EXPLAINED only when this equality holds on that check, so the equality is pinned here on random turns.
+  test("one phase per step: the pool equals the ledger exactly, multi-unit sources and bonuses included", () => {
+    const r = rng(0xA11CE);
+    let yes = 0, multi = 0;
+    const bad: string[] = [];
+    for (let i = 0; i < 1500; i++) {
+      const t = randomTurn(r, i % 2 === 1);
+      const l = toPool(t);
+      const steps = l.steps.map((s, k) => ({ ...s, phase: k }));
+      const pool = poolPayable(steps, l.hold), ledger = turnPayable(steps, l.hold);
+      if (ledger) yes++;
+      if (steps.some((s) => s.board.some((x) => x.mana >= 2 || (x.bonus?.length ?? 0) > 0))) multi++;
+      if (pool !== ledger) bad.push(JSON.stringify({ pool, ledger, steps, hold: l.hold }));
+    }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(yes).toBeGreaterThan(300);
+    expect(yes).toBeLessThan(1400);
+    expect(multi).toBeGreaterThan(300);
+  }, 120_000);
   test("the generator reached the hold-up of a {C}-or-colour source with a colourless bonus", () => {
     expect(filterHoldHits.n).toBeGreaterThan(100);
   });

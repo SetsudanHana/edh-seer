@@ -55,15 +55,19 @@ export function run(item: Item): Reply {
   }
   const old = arm(deck, item.arm, item.trials, "ledger", true);
   const now = arm(deck, item.arm, item.trials, "pool", true);
+  // THE TRACE CHANGES NOTHING: the same NEW run with no trace must hold every game's record (the columns the trace does not carry).
+  const bare = arm(deck, item.arm, item.trials, "pool", false);
+  let traceDiff = 0;
+  for (let g = 0; g < item.trials; g++) if (compareRecords(recordOf(now.r, now.hands, undefined, g, PORT_TURNS), recordOf(bare.r, bare.hands, undefined, g, PORT_TURNS)) !== undefined) traceDiff++;
   const outs: GameOutcome[] = [];
   for (let g = 0; g < item.trials; g++) {
     const moved = compareRecords(recordOf(old.r, old.hands, old.flags[g], g, PORT_TURNS), recordOf(now.r, now.hands, now.flags[g], g, PORT_TURNS));
-    const none: E2Flag = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, plainTurns: [], fastTurns: [], castableTurns: [] };
+    const none: E2Flag = { split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [], fastTurns: [], castableTurns: [] };
     // `offPhase` is read in BOTH arms: a tutor or the mulligan can take the card in the ledger arm only.
     const flag = { ...(now.flags[g] ?? none), offPhase: (now.flags[g]?.offPhase ?? false) || (old.flags[g]?.offPhase ?? false) };
     outs.push({ game: g, flag, ...(moved ? { moved } : {}) });
   }
   const extras = (x: Shape): Extras => extrasOf(x.plainCast[PORT_TURNS - 1] ?? [], x.doNothingPayable);
-  return { kind: "game", deck: item.deck, arm: item.arm, summary: summariseArm(outs), cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
+  return { kind: "game", deck: item.deck, arm: item.arm, summary: summariseArm(outs, 10, traceDiff), cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
 }
 if (!isMainThread) serveWorker<Item, Reply>(run, (msg: PortDeck[]) => { decks = msg; });

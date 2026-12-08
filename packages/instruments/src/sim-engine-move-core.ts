@@ -4,13 +4,14 @@
  *  reads (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable) and the hand at every turn. The gate: EVERY MOVED GAME HOLDS AN EXPLAINED E2 EVENT, one of
  *    - `splitWitnessed`: a payment check the pool passed and the ledger did not, whose steps or hold boards hold a source that makes two or more units or carries a bonus (a MECHANISM, not the verdict difference itself);
  *    - `offPhase`: the hand held a card whose mana is added at the beginning of upkeep or the end step (read as no mana under the pool);
+ *    - `keeperHeld`: the end-of-turn board kept floating mana under a mana keeper (Omnath, Leyline Tyrant, ...), which the ledger arm strips;
  *    - `holdFloat`: a hold board lost a floating source (landfall, refund, ritual, loyalty or main-phase trigger mana) where the hold-up asked for mana.
  *  A moved game with none of them is UNEXPLAINED and fails the gate. So does any UNEXPLAINED EVENT (a split with no witness, a ledger-only verdict) in any game, moved or not: it means the pool answered wrongly or differently from the ledger on a turn where only one-unit sources were involved. */
 import { quantile, setOf } from "./sim-engine-port-core.js";
 import type { Cell } from "./sim-redraw-compare-core.js";
 
 /** The E2 events of one game (`E2Game` less the trial). */
-export interface E2Flag { split: number; splitWitnessed: number; unexplained: number; ledgerOnly: number; offPhase: boolean; holdFloat: number; commitRefused: number; plainTurns: number[]; fastTurns: number[]; castableTurns: number[]; where?: string }
+export interface E2Flag { split: number; splitWitnessed: number; unexplained: number; ledgerOnly: number; offPhase: boolean; holdFloat: number; commitRefused: number; keeperDropped: number; keeperHeld: number; plainTurns: number[]; fastTurns: number[]; castableTurns: number[]; where?: string }
 
 /** A game's per-game record: named columns, each an array over the priced turns (a column of one entry is per game). Compared element by element, in column order. */
 export type GameRecord = Record<string, readonly (number | string)[]>;
@@ -32,7 +33,7 @@ export function compareRecords(a: GameRecord, b: GameRecord): Moved | undefined 
 }
 
 /** Does a game's trace hold an event that explains a moved game? (`commitRefused` is a report-only counter, not an E2 payment event.) */
-export const explained = (f: E2Flag): boolean => f.splitWitnessed > 0 || f.offPhase || f.holdFloat > 0;
+export const explained = (f: E2Flag): boolean => f.splitWitnessed > 0 || f.offPhase || f.holdFloat > 0 || f.keeperHeld > 0;
 
 export interface GameOutcome { game: number; flag: E2Flag; moved?: Moved }
 export interface Unexplained { game: number; turn: number; check: string; where?: string }
@@ -44,13 +45,16 @@ export interface ArmSummary {
   movedExplained: number; movedUnexplained: number;
   /** Events nothing explains, over all games (a split with no witness, a ledger-only verdict): the gate wants 0. */
   unexplainedEvents: number;
+  /** Games whose NEW record differs between the traced run and an untraced run (the trace must change nothing); floating sources a keeper could not split exactly. */
+  traceDiff: number; keeperDropped: number;
   commitGames: number; commitSum: number;
   /** The first unexplained moved games, and the first unexplained event described. */
   firstMoved: Unexplained[]; firstEvent?: string;
 }
 
-export function summariseArm(outs: readonly GameOutcome[], keep = 10): ArmSummary {
-  const s: ArmSummary = { games: outs.length, moved: 0, split: 0, offPhase: 0, holdFloat: 0, flagged: 0, movedExplained: 0, movedUnexplained: 0, unexplainedEvents: 0, commitGames: 0, commitSum: 0, firstMoved: [] };
+export function summariseArm(outs: readonly GameOutcome[], keep = 10, traceDiff = 0): ArmSummary {
+  const s: ArmSummary = { games: outs.length, moved: 0, split: 0, offPhase: 0, holdFloat: 0, flagged: 0, movedExplained: 0, movedUnexplained: 0, unexplainedEvents: 0, traceDiff: 0, keeperDropped: 0, commitGames: 0, commitSum: 0, firstMoved: [] };
+  s.traceDiff = traceDiff;
   for (const o of outs) {
     const f = o.flag;
     if (f.splitWitnessed > 0) s.split++;
@@ -58,6 +62,7 @@ export function summariseArm(outs: readonly GameOutcome[], keep = 10): ArmSummar
     if (f.holdFloat > 0) s.holdFloat++;
     if (explained(f)) s.flagged++;
     s.unexplainedEvents += f.unexplained;
+    s.keeperDropped += f.keeperDropped;
     if (f.unexplained > 0 && s.firstEvent === undefined) s.firstEvent = f.where ?? `game ${o.game}: ${f.unexplained} unexplained`;
     if (f.commitRefused > 0) { s.commitGames++; s.commitSum += f.commitRefused; }
     if (o.moved === undefined) continue;
@@ -105,16 +110,18 @@ export function evaluateMove(rows: readonly MoveRow[], show = 10): MoveVerdict {
   const arms = [...new Set(rows.map((r) => r.arm))];
   const movedUnexplained = rows.reduce((n, r) => n + r.summary.movedUnexplained, 0);
   const unexplainedEvents = rows.reduce((n, r) => n + r.summary.unexplainedEvents, 0);
+  const traceDiff = rows.reduce((n, r) => n + r.summary.traceDiff, 0), keeperDropped = rows.reduce((n, r) => n + r.summary.keeperDropped, 0);
   const moved = rows.reduce((n, r) => n + r.summary.moved, 0), games = rows.reduce((n, r) => n + r.summary.games, 0);
   const items: GateItem[] = [];
   // 1. ATTRIBUTION, zero tolerance.
   const d1: string[] = [`deck-arms ${rows.length}; games ${games}; moved ${moved} (${games === 0 ? 0 : (100 * moved / games).toFixed(2)}%); moved with an explained event ${moved - movedUnexplained}`,
-    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a one-phase-per-step check that differs from the ledger): ${unexplainedEvents} (must be 0)`];
+    `UNEXPLAINED moved games: ${movedUnexplained} (must be 0); unexplained events (a split with no witness, a ledger-only verdict, a pool-true check whose one-phase-per-step answer is not the ledger's): ${unexplainedEvents} (must be 0)`];
+  d1.push(`games whose record differs with the trace on and off: ${traceDiff} (must be 0); floating sources a mana keeper could not split exactly (left off, counted): ${keeperDropped}`);
   let shown = 0;
   for (const r of rows) for (const m of r.summary.firstMoved) if (shown++ < show) d1.push(`  unexplained move: ${r.deck} [${r.arm}] game ${m.game} turn ${m.turn} check ${m.check}${m.where ? `; ${m.where}` : ""}`);
   shown = 0;
   for (const r of rows) if (r.summary.firstEvent !== undefined && shown++ < show) d1.push(`  unexplained event: ${r.deck} [${r.arm}] ${r.summary.firstEvent}`);
-  items.push({ id: 1, name: "attribution (every moved game holds an explained E2 event; no unexplained event)", pass: movedUnexplained === 0 && unexplainedEvents === 0, detail: d1 });
+  items.push({ id: 1, name: "attribution (every moved game holds an explained E2 event; no unexplained event)", pass: movedUnexplained === 0 && unexplainedEvents === 0 && traceDiff === 0, detail: d1 });
   // 2. CAP ON MOVED GAMES.
   const share = (r: MoveRow): number => (r.summary.games === 0 ? 0 : r.summary.moved / r.summary.games);
   const worst = rows.reduce((w, r) => (share(r) > share(w) ? r : w), rows[0]!);

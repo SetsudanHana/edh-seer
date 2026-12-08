@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { compareRecords, evaluateMove, explained, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type E2Flag, type GameOutcome, type MoveRow } from "./sim-engine-move-core.js";
 
-const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
+const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ split: 0, splitWitnessed: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, holdFloat: 0, commitRefused: 0, keeperDropped: 0, keeperHeld: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const cell = (id: "mana>=6@T6", k: number) => ({ id, n: 100, k });
 const row = (outs: GameOutcome[], over: Partial<MoveRow> = {}): MoveRow => ({
   deck: "precon/X", arm: "greedy", summary: summariseArm(outs), cellsOld: [cell("mana>=6@T6", 50)], cellsNew: [cell("mana>=6@T6", 50)],
@@ -18,6 +18,7 @@ describe("compareRecords", () => {
   });
 });
 
+const withTrace = (k: number): MoveRow => row(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), { summary: summariseArm(Array.from({ length: 100 }, (_, i) => ({ game: i, flag: flag() })), 10, k) });
 const quiet = (n: number, from = 100): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: from + i, flag: flag() }));
 
 describe("the gate", () => {
@@ -44,6 +45,12 @@ describe("the gate", () => {
     expect(v.pass).toBe(false);
     expect(v.unexplainedEvents).toBe(1);
     expect(v.lines.join("\n")).toMatch(/unexplained event: .*T2: 2 steps/);
+  });
+  test("a game whose record differs with the trace on and off fails item 1 even when nothing moved", () => {
+    const r = withTrace(3);
+    expect(evaluateMove([r]).items[0]!.pass).toBe(false);
+    expect(evaluateMove([r]).lines.join("\n")).toMatch(/with the trace on and off: 3/);
+    expect(evaluateMove([withTrace(0)]).items[0]!.pass).toBe(true);
   });
   test("the commit counter alone explains nothing", () => {
     expect(explained(flag({ commitRefused: 3 }))).toBe(false);

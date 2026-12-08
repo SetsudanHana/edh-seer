@@ -2,8 +2,9 @@ import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import { manaTags, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
+import type { PaySource } from "../pay-ledger.js";
 import { answerNames } from "../held-answers.js";
-import { manaRetention, simulateLegacy, upkeepManaPersists, type E2Game, type LegacyOptions } from "./legacy.js";
+import { keptUnits, manaRetention, simulateLegacy, upkeepManaPersists, type E2Game, type LegacyOptions } from "./legacy.js";
 
 /** E2 task 2 (#2001; CR 106.4, 500.5; spec 2.7 A3a, 6.4 SYN-FLOAT): mana a trigger adds at the beginning of upkeep or the end step empties at that step's end, and no floating mana reaches the hold-up; plus the E2 attribution trace. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null): DeckCard => ({
@@ -95,25 +96,30 @@ describe("the E2 attribution trace (`e2Trace`)", () => {
     expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
     expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(5);
   });
-  test("a split with no witness is UNEXPLAINED: a pool verdict that disagrees with the ledger on a one-unit deck is counted, in the game it happens", () => {
-    // Forests and Islands, {U}{U} spells: no source makes two units, and many checks the ledger answers no (a Forest cannot pay {U}).
-    const deck = [...lands(18), ...lands(18, "Island"), ...many(63, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
-    expect(collect(deck, { holdUp: 2 }).every((x) => x.split === 0 && x.unexplained === 0), "unfaulted, the pool and the ledger agree on every check").toBe(true);
-    // TEST-ONLY HOOK `e2Fault`: the pool says yes where the ledger says no. There is no witness, so every such split is unexplained; a witness test that said yes to anything (`isWitness = () => true`) would count them explained and fail here.
-    const g = collect(deck, { holdUp: 2, e2Fault: (pool, ledger) => (ledger ? pool : true) });
+  // THE WITNESS (trace `payCheck`): a split (pool true, ledger false) is EXPLAINED iff the same check asked with ONE PHASE PER STEP answers as the ledger does, i.e. the difference comes from mana floating within a phase. `pay-fuzz.test.ts` pins that equality for the real pool; `e2Fault` lets a test make it fail.
+  const twoColour = [...lands(18), ...lands(18, "Island"), ...many(63, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
+  test("a pool verdict the one-phase-per-step check cannot explain is UNEXPLAINED: the pool says yes where the ledger says no, in both asks", () => {
+    expect(collect(twoColour, { holdUp: 2 }).every((x) => x.split === 0 && x.unexplained === 0), "unfaulted, the pool and the ledger agree on every check of a one-unit deck").toBe(true);
+    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger) => (ledger ? pool : true) });
     expect(g.filter((x) => x.split > 0 && x.unexplained > 0).length).toBeGreaterThan(20);
     expect(g.every((x) => x.splitWitnessed === 0)).toBe(true);
-    expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger false/);
+    expect(g.find((x) => x.unexplained > 0)!.where).toMatch(/pool true, ledger false.*one phase per step also differs/);
   });
-  test("a witness must sit on a step board with a LATER step in the same phase (or on the hold board of the changed check): with a Sol Ring in the deck a faulted verdict is explained only where the Ring could float", () => {
+  test("a split the one-phase-per-step check explains is EXPLAINED: the fault is on the check only, the separate-phase answer stays the ledger's", () => {
+    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && !ledger ? true : pool) });
+    expect(g.reduce((n, x) => n + x.splitWitnessed, 0)).toBeGreaterThan(20);
+    expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
+  });
+  test("a pool verdict of no where the ledger says yes is UNEXPLAINED (ledgerOnly)", () => {
+    const g = collect(twoColour, { holdUp: 2, e2Fault: (pool, ledger, which) => (which === "check" && ledger ? false : pool) });
+    expect(g.some((x) => x.ledgerOnly > 0 && x.unexplained > 0)).toBe(true);
+  });
+  test("a Sol Ring splits are all explained, at hold-up 0 and 2: the Ring is not a witness by being on a board", () => {
     const deck = [...lands(14), ...lands(14, "Island"), real("Sol Ring"), ...many(70, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}"))];
-    const g = collect(deck, { holdUp: 0, e2Fault: (pool, ledger) => (ledger ? pool : true) });
-    expect(g.reduce((n, x) => n + x.splitWitnessed, 0), "some faulted checks hold a Ring with a later step").toBeGreaterThan(0);
-    expect(g.reduce((n, x) => n + x.unexplained, 0), "and some hold a Ring on a one-step board, which explains nothing").toBeGreaterThan(0);
-  });
-  test("every check, asked with one phase per step, equals the ledger exactly (the trace's own assertion): no game of a Sol Ring deck is unexplained", () => {
-    const deck = [...lands(30), real("Sol Ring"), ...many(30, (i) => card(`Vanilla 1 ${i}`, "Sorcery", 1, "{1}")), ...many(38, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))];
-    for (const holdUp of [0, 2]) expect(collect(deck, { holdUp }).every((x) => x.unexplained === 0)).toBe(true);
+    for (const holdUp of [0, 2]) {
+      const g = collect(deck, { holdUp });
+      expect(g.every((x) => x.splitWitnessed === x.split && x.unexplained === 0)).toBe(true);
+    }
   });
   test("offPhase: a game is flagged iff its hand held the upkeep-mana card at some priced turn (on the ledger arm as well)", () => {
     const deck = [...lands(37), trigger("Upkeep G", "upkeep", "you"), ...many(61, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))];
@@ -215,7 +221,8 @@ describe("upkeep mana that persists (CR 106.4: an effect can stop the pool empty
 
 describe("mana a permanent stops from emptying stays on the hold board (CR 106.4)", () => {
   test("the rule is read from the printed text: Omnath, Locus of the Void keeps all as colourless, Leyline Tyrant keeps red", () => {
-    expect(manaRetention(CORPUS.omnathVoid)).toEqual({ all: true });
+    expect(manaRetention(CORPUS.omnathVoid)).toEqual({ all: true, to: 32 });
+    expect(manaRetention("Players don't lose unspent mana as steps and phases end.")).toEqual({ all: true, to: null });
     expect(manaRetention(CORPUS.tyrant)).toEqual({ mask: 8 });
     expect(manaRetention(CORPUS.springcaller)).toBeUndefined();
     expect(manaRetention("Until end of turn, you don't lose unspent red mana as steps and phases end.")).toBeUndefined();
@@ -245,5 +252,71 @@ describe("mana a permanent stops from emptying stays on the hold board (CR 106.4
     const out: E2Game[] = [];
     sim(deck("G"), { trials: 400, turns: 2, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, alsoPrice: [cmd(CORPUS.omnathVoid)], e2Trace: (g) => out.push(g) });
     expect(out.every((g) => g.holdFloat === 0)).toBe(true);
+  });
+});
+
+describe("a keeper changes the hold board, so no memo may outlive the game that had it", () => {
+  // 36 Islands, a landfall {G} permanent, four {0} keepers (or four blanks) and {U}{U} spells: games with and without a keeper on the battlefield share one run, so a verdict memoised in one must not be reused in the other. Trace on (which clears the memos each game) must equal trace off (run-wide memos).
+  const keeperDeck = (text: string): DeckCard[] => {
+    const keeper = (n: string): DeckCard => ({ ...card(n, "Enchantment", 0, "{0}"), card: { ...card(n, "Enchantment", 0, "{0}").card, oracleText: text } });
+    return [...lands(36, "Island"), trigger("Landfall", "enters", "a land you control", 1), keeper("Keeper"), keeper("Keeper2"), keeper("Keeper3"), keeper("Keeper4"), ...many(20, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}")), ...many(41, (i) => card(`B16 ${i}`, "Sorcery", 16, "{16}"))];
+  };
+  test.each([["Omnath, Locus of the Void", CORPUS.omnathVoid], ["Leyline Tyrant", CORPUS.tyrant], ["no keeper", ""]])("%s: the result with the trace on equals the result with it off, every field", (_n, text) => {
+    const deck = keeperDeck(text);
+    const o = { ...answerNames(deck), trials: 3000, turns: 4, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, ...PER_GAME } as LegacyOptions;
+    const { unread: _a, ...off } = simulateLegacy(deck, o);
+    const { unread: _b, ...on } = simulateLegacy(deck, { ...o, e2Trace: () => {} });
+    expect(Object.keys(off).filter((k) => json((off as Record<string, unknown>)[k]) !== json((on as Record<string, unknown>)[k]))).toEqual([]);
+  });
+  test("the keeper does change the result against no keeper (the memo test is not vacuous)", () => {
+    const run = (text: string) => { const deck = keeperDeck(text); const { unread: _u, ...r } = simulateLegacy(deck, { ...answerNames(deck), trials: 3000, turns: 4, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, ...PER_GAME } as LegacyOptions); return r; };
+    expect(json(run(CORPUS.omnathVoid))).not.toBe(json(run("")));
+  });
+});
+
+const R = 8, G = 16, B = 4, C = 32;
+describe("what a keeper keeps of a floating source, exactly (`keptUnits`)", () => {
+  const src = (mana: number, colors: number, bonus?: PaySource["bonus"]): PaySource => ({ key: "f1:1", mana, colors, ...(bonus ? { bonus } : {}) });
+  test("a colour keeper keeps the units of its colour, as that colour; a unit outside it is lost", () => {
+    expect(keptUnits(src(1, G), { mask: R, conv: 0 })).toBeNull();
+    expect(keptUnits(src(2, R), { mask: R, conv: 0 })).toEqual({ key: "f1:1", mana: 2, colors: R });
+    expect(keptUnits(src(1, R | G), { mask: R, conv: 0 })).toEqual({ key: "f1:1", mana: 1, colors: R });
+  });
+  test("bonus units are counted: a red tap with a colourless bonus keeps ONE unit under a red keeper, two colourless units under a colourless one", () => {
+    const bonus = [{ colors: C, ifColourless: false }] as const;
+    expect(keptUnits(src(1, R, bonus), { mask: R, conv: 0 })).toEqual({ key: "f1:1", mana: 1, colors: R });
+    expect(keptUnits(src(1, R, bonus), { mask: 0, conv: C })).toEqual({ key: "f1:1", mana: 2, colors: C });
+  });
+  test("a source whose kept units differ in colour, or that has several taps, cannot be one source exactly: undefined (counted as keeperDropped)", () => {
+    expect(keptUnits(src(1, R, [{ colors: B, ifColourless: false }]), { mask: R | B, conv: 0 })).toBeUndefined();
+    expect(keptUnits(src(1, C | G, [{ colors: R, ifColourless: true }]), { mask: R | G, conv: 0 })).toBeUndefined();
+  });
+});
+
+describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)", () => {
+  // 36 Islands and no other source of green; a landfall trigger adds {G}; ten held answers at {G} or {1}; a {0} commander is the keeper. Only the landfall mana can pay a {G} answer, and it is gone at the turn's end unless a keeper keeps it.
+  const heldAnswer = (cost: string): DeckCard[] => many(10, () => card("Counter", "Instant", 1, cost, manaTags([])));
+  const answerAt = (keeper: string, cost: string, pay: "pool" | "ledger" = "pool", trace?: (g: E2Game) => void): number[] => {
+    const deck = [...lands(36, "Island"), ...heldAnswer(cost), ...many(53, (i) => card(`B ${i}`, "Sorcery", 16, "{16}"))];
+    const cmds = [trigger("Landfall", "enters", "a land you control", 1), { ...card("Keeper", "Legendary Creature", 0, "{0}"), card: { ...card("Keeper", "Legendary Creature", 0, "{0}").card, oracleText: keeper } }];
+    return simulateLegacy(deck, { trials: 2000, turns: 3, seed: 9, mulligan: false, holdUp: 1, answers: new Set(["Counter"]), protection: new Set(), heldManaUp: "histogram", pay, ...(trace ? { e2Trace: trace } : {}), alsoPrice: cmds } as unknown as LegacyOptions).heldManaUp!.answer;
+  };
+  test("no keeper or a colourless keeper: the landfall {G} cannot pay a {G} answer; a green keeper keeps it", () => {
+    expect(answerAt("", "{G}")).toEqual([0, 0, 0]);
+    expect(answerAt(CORPUS.omnathVoid, "{G}")).toEqual([0, 0, 0]);
+    expect(answerAt("You don't lose unspent green mana as steps and phases end.", "{G}")[1]).toBeGreaterThan(500);
+    expect(answerAt("You don't lose unspent red mana as steps and phases end.", "{G}")).toEqual([0, 0, 0]);
+  });
+  test("the ledger arm (byte for byte the fork, and the frozen simulate) knows no keeper: its answer is the no-keeper one; the pool arm's difference is an E2 event (`keeperHeld`)", () => {
+    expect(answerAt("You don't lose unspent green mana as steps and phases end.", "{G}", "ledger")).toEqual(answerAt("", "{G}", "ledger"));
+    const flags: E2Game[] = [];
+    answerAt("You don't lose unspent green mana as steps and phases end.", "{G}", "pool", (g) => flags.push(g));
+    expect(flags.filter((g) => g.keeperHeld > 0).length).toBeGreaterThan(100);
+    const none: E2Game[] = [];
+    answerAt("", "{G}", "pool", (g) => none.push(g));
+    expect(none.every((g) => g.keeperHeld === 0)).toBe(true);
+  });
+  test("a {1} answer is paid by the Islands whatever the keeper (nothing else moves)", () => {
+    expect(answerAt(CORPUS.omnathVoid, "{1}")).toEqual(answerAt("", "{1}"));
   });
 });
