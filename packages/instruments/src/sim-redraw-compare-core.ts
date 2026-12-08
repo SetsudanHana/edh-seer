@@ -1,17 +1,13 @@
-/** G-REDRAW'S PURE HALF (rebuild E1b, #1999; spec section 4, "G-redraw"). No Mongo, no Node import.
+/** G-REDRAW'S PURE HALF, r2 (rebuild E1b, #1999; owner ruling 2026-12-08, "G-redraw is an A/A gate"). No Mongo, no Node import.
  *
- *  E1b gives every game its own random streams, so every figure of every deck is drawn again. This reads the headline cells of the spec's G-move list under the old scheme (`streams: "run"`: one stream for the run) and the new one (`"perGame"`), per deck and arm, and asks of each cell whether the new value
- *  falls outside the old value's 95% interval. The old interval is Wilson's for a proportion and the order-statistic interval for a median (distribution-free: the median lies between the order statistics of rank n/2 -/+ 1.96 sqrt(n)/2 with probability about 95%).
- *
- *  THE GATE AS THE SPEC WORDS IT: the count of (deck, arm, cell) outside may not pass `allowed` = the 99% upper quantile of Binomial(N, 0.05) (so "5% + the binomial bound"). Rule `old` is that, literally. NOTE what it tests: the new value is itself a draw of the same size, so even when the
- *  two schemes agree the new value falls outside the OLD value's interval about 16.6% of the time (the difference of two draws has sqrt(2) times the spread of one). Rule `diff` widens the test to that: outside when |new - old| passes 1.96 sqrt(v_old + v_new); it is about 5% under no change. Both are printed. */
+ *  E1b gives every game its own random streams, so every figure of every deck is drawn again. Three arms per deck and policy arm: OLD (`streams: "run"`, seed S), OLD' (`"run"`, seed S': pure reseed noise, the A/A arm) and NEW (`"perGame"`, seed S). Each of the 8 headline cells gets a
+ *  two-sample z for NEW against OLD and for OLD' against OLD (pooled two-proportion for a proportion, Welch for the mean). The gate, all of which must hold: (1) no bias per cell-arm, (2) no excess of flagged cells over the reseed's, paired over decks, (3) the reseed's own flag rate inside
+ *  the binomial band (else the TEST is broken: "TEST INVALID", never PASS), (4) every D1 falsifier passes (not computed here). The older rules (new outside the old value's 95% interval; the two-draw rule) were rejected by the owner and are gone. */
 
-export const Z95 = 1.959964;
-
-/** The 9 headline cells, in print order. `turn` is 1-indexed. */
+/** The 8 headline cells, in print order. `turn` is 1-indexed. `mean-cards@T8` replaced the median (integer medians could never fire). */
 export const CELLS = [
   { id: "mana>=6@T6", kind: "prop", turn: 6 },
-  { id: "median-cards@T8", kind: "median", turn: 8 },
+  { id: "mean-cards@T8", kind: "mean", turn: 8 },
   { id: "doNothing(a)@T4", kind: "prop", turn: 4 },
   { id: "doNothing(a)@T8", kind: "prop", turn: 8 },
   { id: "doNothing(b)@T4", kind: "prop", turn: 4 },
@@ -21,8 +17,8 @@ export const CELLS = [
 ] as const;
 export type CellId = (typeof CELLS)[number]["id"];
 
-/** What a cell reads from a result: a count of games out of `n` (a proportion) or a histogram (`hist[k]` games with value k) for a median. */
-export interface Cell { id: CellId; n: number; k?: number; hist?: number[] }
+/** What a cell reads from a result: a count `k` of `n` games (a proportion), or for the mean the games' `sum` and `sumSq` of the value. */
+export interface Cell { id: CellId; n: number; k?: number; sum?: number; sumSq?: number }
 export interface ResultShape {
   trials: number;
   manaAt: number[][];
@@ -39,9 +35,12 @@ export function cellsOf(r: ResultShape): Cell[] {
   const n = r.trials;
   const need = <T>(v: T | undefined, what: string): T => { if (v === undefined) throw new Error(`result has no ${what}`); return v; };
   const dn = need(r.doNothing, "doNothing"), hm = need(r.heldManaUp, "heldManaUp"), li = need(r.landsInHand, "landsInHand"), ca = need(r.cardsAvailable, "cardsAvailable");
+  const hist = ca[7]!;
+  let s1 = 0, s2 = 0;
+  for (let v = 0; v < hist.length; v++) { s1 += v * hist[v]!; s2 += v * v * hist[v]!; }
   return [
     { id: "mana>=6@T6", n, k: r.manaAt[5]!.filter((m) => m >= 6).length },
-    { id: "median-cards@T8", n, hist: ca[7]! },
+    { id: "mean-cards@T8", n: sum(hist), sum: s1, sumSq: s2 },
     { id: "doNothing(a)@T4", n, k: dn.nothingPayable[3]! },
     { id: "doNothing(a)@T8", n, k: dn.nothingPayable[7]! },
     { id: "doNothing(b)@T4", n, k: dn.onlyHeldPayable[3]! },
@@ -51,37 +50,32 @@ export function cellsOf(r: ResultShape): Cell[] {
   ];
 }
 
-/** Wilson's score interval for k of n. */
-export function wilson(k: number, n: number, z = Z95): [number, number] {
-  if (n <= 0) return [0, 1];
-  const p = k / n, z2 = z * z, d = 1 + z2 / n;
-  const c = (p + z2 / (2 * n)) / d, h = (z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n))) / d;
-  return [k === 0 ? 0 : Math.max(0, c - h), k === n ? 1 : Math.min(1, c + h)];
+/** Pooled two-proportion z of (k2/n2) - (k1/n1); 0 when the pooled p is 0 or 1 (no spread, no difference). */
+export function zProp(k1: number, n1: number, k2: number, n2: number): number {
+  const p = (k1 + k2) / (n1 + n2);
+  if (p <= 0 || p >= 1) return 0;
+  return (k2 / n2 - k1 / n1) / Math.sqrt(p * (1 - p) * (1 / n1 + 1 / n2));
 }
-
-/** The value at 1-indexed rank `r` (clamped) of the sorted sample a histogram stands for. */
-export function rankValue(hist: readonly number[], r: number): number {
-  let acc = 0;
-  const total = sum(hist);
-  const want = Math.min(Math.max(1, r), total);
-  for (let v = 0; v < hist.length; v++) { acc += hist[v]!; if (acc >= want) return v; }
-  return hist.length - 1;
+/** Welch z of mean2 - mean1 from n, sum and sum of squares (sample variances, n - 1). Both variances 0: 0 when the means are equal, else the difference is certain and |z| is Infinity (signed). */
+export function zWelch(n1: number, s1: number, q1: number, n2: number, s2: number, q2: number): number {
+  const m1 = s1 / n1, m2 = s2 / n2;
+  const v1 = Math.max(0, (q1 - (s1 * s1) / n1) / (n1 - 1)), v2 = Math.max(0, (q2 - (s2 * s2) / n2) / (n2 - 1));
+  const se2 = v1 / n1 + v2 / n2;
+  // Integer sums make the zero-variance case exact; a rounding residue below 1e-12 of the mean square counts as zero.
+  if (se2 <= 1e-12 * Math.max(1, m1 * m1, m2 * m2) / Math.max(n1, n2)) return m1 === m2 ? 0 : m2 > m1 ? Infinity : -Infinity;
+  return (m2 - m1) / Math.sqrt(se2);
 }
-/** The sample median of a histogram (the mean of the two middle values for an even count). */
-export function medianOf(hist: readonly number[]): number {
-  const n = sum(hist);
-  return (rankValue(hist, Math.floor((n + 1) / 2)) + rankValue(hist, Math.floor(n / 2) + 1)) / 2;
-}
-/** The distribution-free 95% interval of the median: the values at ranks n/2 -/+ z sqrt(n)/2. */
-export function medianInterval(hist: readonly number[], z = Z95): [number, number] {
-  const n = sum(hist), h = (z * Math.sqrt(n)) / 2;
-  return [rankValue(hist, Math.floor(n / 2 - h)), rankValue(hist, Math.ceil(n / 2 + h) + 1)];
+/** z of `now` against `old` for one cell: positive when `now` is the larger. */
+export function zCell(old: Cell, now: Cell): number {
+  if (old.id !== now.id) throw new Error(`cell order differs: ${old.id} against ${now.id}`);
+  if (old.k !== undefined) return zProp(old.k, old.n, now.k!, now.n);
+  return zWelch(old.n, old.sum!, old.sumSq!, now.n, now.sum!, now.sumSq!);
 }
 
 /** log n! by summation (n is the number of comparisons, a few thousand). */
 const logFact = (n: number): number => { let s = 0; for (let i = 2; i <= n; i++) s += Math.log(i); return s; };
-/** The smallest m with P(X > m) <= 1 - q for X ~ Binomial(n, p): the count a run may not pass. */
-export function binomialUpper(n: number, p: number, q = 0.99): number {
+/** The smallest m with P(X <= m) >= q for X ~ Binomial(n, p). */
+export function binomialQuantile(n: number, p: number, q: number): number {
   const lf = logFact(n);
   let cdf = 0;
   for (let m = 0; m <= n; m++) {
@@ -90,59 +84,89 @@ export function binomialUpper(n: number, p: number, q = 0.99): number {
   }
   return n;
 }
-
-export interface Row {
-  deck: string; arm: string; cell: CellId; old: number; now: number; lo: number; hi: number;
-  /** Outside the old value's own 95% interval (rule `old`). */
-  outOld: boolean;
-  /** Outside by the two-draw test (rule `diff`); a median has no variance here, so it is outside when the new value is outside the old interval WIDENED by sqrt(2) around the old median. */
-  outDiff: boolean;
+/** The two-sided band holding `level` of Binomial(n, p): [quantile (1-level)/2, quantile (1+level)/2]. */
+export function binomialBand(n: number, p: number, level = 0.99): [number, number] {
+  return [binomialQuantile(n, p, (1 - level) / 2), binomialQuantile(n, p, (1 + level) / 2)];
 }
 
-const valueOf = (c: Cell): number => (c.hist ? medianOf(c.hist) : c.k! / c.n);
+export const Z_FLAG = 1.959964;
+export const BIAS_LIMIT = 2.96; // two-sided 5% / 16 cell-arms
+export const EXCESS_Z = 2.33; // one-sided 1%
 
-export function compareCells(deck: string, arm: string, old: readonly Cell[], now: readonly Cell[]): Row[] {
-  return old.map((o, i) => {
-    const w = now[i]!;
-    if (o.id !== w.id) throw new Error(`cell order differs: ${o.id} against ${w.id}`);
-    const ov = valueOf(o), nv = valueOf(w);
-    if (o.hist) {
-      const [lo, hi] = medianInterval(o.hist);
-      const halfLo = ov - lo, halfHi = hi - ov;
-      return { deck, arm, cell: o.id, old: ov, now: nv, lo, hi, outOld: nv < lo || nv > hi, outDiff: nv < ov - Math.SQRT2 * halfLo || nv > ov + Math.SQRT2 * halfHi };
-    }
-    const [lo, hi] = wilson(o.k!, o.n);
-    const vo = (ov * (1 - ov)) / o.n, vn = (nv * (1 - nv)) / w.n;
-    const sd = Math.sqrt(vo + vn);
-    // Both draws at 0 or 1 (a deterministic cell): no spread, no difference to see unless they differ.
-    return { deck, arm, cell: o.id, old: ov, now: nv, lo, hi, outOld: nv < lo || nv > hi, outDiff: sd === 0 ? nv !== ov : Math.abs(nv - ov) > Z95 * sd };
+/** One deck's z per cell-arm (arm-major, `CELLS` order inside an arm): NEW against OLD, and OLD' against OLD. */
+export interface DeckZ { deck: string; ab: number[]; aa: number[] }
+/** Build a deck's z rows from its arms: `old[a]`, `oldPrime[a]`, `now[a]` are the cells of policy arm a. */
+export function deckZ(deck: string, old: readonly (readonly Cell[])[], oldPrime: readonly (readonly Cell[])[], now: readonly (readonly Cell[])[]): DeckZ {
+  const ab: number[] = [], aa: number[] = [];
+  for (let a = 0; a < old.length; a++) for (let i = 0; i < old[a]!.length; i++) { ab.push(zCell(old[a]![i]!, now[a]![i]!)); aa.push(zCell(old[a]![i]!, oldPrime[a]![i]!)); }
+  return { deck, ab, aa };
+}
+
+const flagged = (zs: readonly number[]): number => zs.filter((z) => Math.abs(z) > Z_FLAG).length;
+const mean = (xs: readonly number[]): number => sum(xs) / xs.length;
+const sd = (xs: readonly number[]): number => { const m = mean(xs); return Math.sqrt(sum(xs.map((x) => (x - m) ** 2)) / (xs.length - 1)); };
+
+export interface BiasRow { label: string; abB: number; aaB: number; abFlags: number; aaFlags: number; ok: boolean }
+export interface Verdict {
+  verdict: "PASS" | "FAIL" | "TEST INVALID"; exit: 0 | 1 | 3;
+  decks: number; bias: BiasRow[]; biasOk: boolean;
+  excess: { meanD: number; sdD: number; Z: number; ok: boolean; kAB: number; kAA: number };
+  calibration: { flags: number; n: number; rate: number; lo: number; hi: number; ok: boolean };
+  worst: { deck: string; d: number; kAB: number; kAA: number }[];
+  lines: string[];
+}
+
+/** The gate. `labels` names the cell-arms in the order of the z rows. A failed calibration is TEST INVALID whatever the others say (the test itself is broken); otherwise FAIL when bias or excess fails. */
+export function evaluate(zs: readonly DeckZ[], labels: readonly string[], worst = 10): Verdict {
+  const n = zs.length, cols = labels.length;
+  const col = (key: "ab" | "aa", j: number): number[] => zs.map((d) => d[key][j]!);
+  const B = (xs: number[]): number => mean(xs) * Math.sqrt(n);
+  const bias: BiasRow[] = labels.map((label, j) => {
+    const abB = B(col("ab", j)), aaB = B(col("aa", j));
+    return { label, abB, aaB, abFlags: flagged(col("ab", j)), aaFlags: flagged(col("aa", j)), ok: Math.abs(abB) <= BIAS_LIMIT };
   });
+  const biasOk = bias.every((b) => b.ok);
+  const kAB = zs.map((d) => flagged(d.ab)), kAA = zs.map((d) => flagged(d.aa));
+  const ds = kAB.map((v, i) => v - kAA[i]!);
+  const meanD = mean(ds), sdD = n > 1 ? sd(ds) : 0;
+  const Z = sdD === 0 ? (meanD === 0 ? 0 : meanD > 0 ? Infinity : -Infinity) : meanD / (sdD / Math.sqrt(n));
+  const excess = { meanD, sdD, Z, ok: !(Z >= EXCESS_Z), kAB: sum(kAB), kAA: sum(kAA) };
+  const N = n * cols, flags = sum(kAA);
+  const [lo, hi] = binomialBand(N, 0.05);
+  const calibration = { flags, n: N, rate: flags / N, lo, hi, ok: flags >= lo && flags <= hi };
+  const ranked = zs.map((d, i) => ({ deck: d.deck, d: ds[i]!, kAB: kAB[i]!, kAA: kAA[i]! })).sort((a, b) => b.d - a.d || b.kAB - a.kAB || (a.deck < b.deck ? -1 : 1)).slice(0, worst);
+  const verdict = !calibration.ok ? "TEST INVALID" : biasOk && excess.ok ? "PASS" : "FAIL";
+  const f = (x: number, w = 7): string => (Number.isFinite(x) ? x.toFixed(2) : String(x)).padStart(w);
+  const pf = (ok: boolean): string => (ok ? "PASS" : "FAIL");
+  const lines: string[] = [];
+  lines.push(`decks ${n}; cell-arms ${cols}; comparisons per scheme ${N}`);
+  lines.push(`per cell-arm: B = mean z over decks x sqrt(${n}) (limit +/-${BIAS_LIMIT}); flags = decks with |z| > ${Z_FLAG}`);
+  lines.push(`  ${"cell-arm".padEnd(30)} B(NEW)  B(OLD')  flagsAB flagsAA`);
+  for (const b of bias) lines.push(`  ${b.label.padEnd(30)} ${f(b.abB)} ${f(b.aaB, 8)}  ${String(b.abFlags).padStart(6)} ${String(b.aaFlags).padStart(6)}   ${pf(b.ok)}`);
+  lines.push(`1. no bias (|B(NEW)| <= ${BIAS_LIMIT} for all ${cols} cell-arms; B(OLD') is context, not gated): ${pf(biasOk)}`);
+  lines.push(`2. no excess: flagged cells NEW ${excess.kAB} against OLD' ${excess.kAA}; d = k_AB - k_AA per deck, mean ${meanD.toFixed(3)}, sd ${sdD.toFixed(3)}, Z = ${f(Z, 0).trim()} (FAIL if >= ${EXCESS_Z}): ${pf(excess.ok)}`);
+  lines.push(`3. calibration: OLD' vs OLD flags ${flags} of ${N} (${(100 * calibration.rate).toFixed(2)}%); 99% band of Binomial(${N}, 0.05) = [${lo}, ${hi}]: ${calibration.ok ? "PASS" : "FAIL (TEST INVALID)"}`);
+  lines.push("4. every D1 falsifier passes: NOT COMPUTED HERE (run the D1 falsifier suite)");
+  lines.push(`worst decks by d = k_AB - k_AA (of ${cols} cells):`);
+  for (const w of ranked) lines.push(`  d ${String(w.d).padStart(3)}  (NEW ${String(w.kAB).padStart(2)}, OLD' ${String(w.kAA).padStart(2)})  ${w.deck}`);
+  lines.push(`G-REDRAW r2: ${verdict}`);
+  return { verdict, exit: verdict === "PASS" ? 0 : verdict === "FAIL" ? 1 : 3, decks: n, bias, biasOk, excess, calibration, worst: ranked, lines };
 }
 
-export interface Summary { ok: boolean; lines: string[]; n: number; allowed: number; outOld: number; outDiff: number }
-/** The gate: `rule` picks which count may not pass the allowance. `worst` decks are listed by their count outside under the gate's rule. */
-export function summarise(rows: readonly Row[], rule: "old" | "diff", q = 0.99, worst = 10): Summary {
-  const n = rows.length;
-  const out = (r: Row): boolean => (rule === "old" ? r.outOld : r.outDiff);
-  const outOld = rows.filter((r) => r.outOld).length, outDiff = rows.filter((r) => r.outDiff).length;
-  const allowed = binomialUpper(n, 0.05, q);
-  const lines: string[] = [];
-  lines.push(`comparisons ${n} (deck x arm x cell); allowed ${allowed} = the ${Math.round(q * 100)}% upper quantile of Binomial(${n}, 0.05) (mean ${(n * 0.05).toFixed(1)})`);
-  lines.push(`outside the OLD value's 95% interval (rule old, the spec's words): ${outOld} (${((100 * outOld) / n).toFixed(1)}%)`);
-  lines.push(`outside by the two-draw test (rule diff, ~5% expected under no change): ${outDiff} (${((100 * outDiff) / n).toFixed(1)}%)`);
-  const cells = [...new Set(rows.map((r) => r.cell))];
-  for (const c of cells) {
-    const rs = rows.filter((r) => r.cell === c);
-    lines.push(`  ${c.padEnd(22)} old-rule ${String(rs.filter((r) => r.outOld).length).padStart(4)}/${rs.length}  diff-rule ${String(rs.filter((r) => r.outDiff).length).padStart(4)}/${rs.length}`);
-  }
-  const byDeck = new Map<string, number>();
-  for (const r of rows) if (out(r)) byDeck.set(`${r.deck}`, (byDeck.get(`${r.deck}`) ?? 0) + 1);
-  const ranked = [...byDeck].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, worst);
-  lines.push(`worst decks by cells outside under rule ${rule} (of ${cells.length * 2} per deck):`);
-  for (const [d, k] of ranked) lines.push(`  ${String(k).padStart(2)}  ${d}`);
-  const ok = (rule === "old" ? outOld : outDiff) <= allowed;
-  lines.push(`G-REDRAW (rule ${rule}): ${ok ? "WITHIN" : "EXCEEDED"} (${rule === "old" ? outOld : outDiff} against ${allowed})`);
-  return { ok, lines, n, allowed, outOld, outDiff };
+/** Standard error of the mean paired difference a - b over games (sd of the differences / sqrt(n)). */
+export function pairedSE(a: readonly number[], b: readonly number[]): number {
+  const n = Math.min(a.length, b.length);
+  if (n < 2) return 0;
+  return sd(Array.from({ length: n }, (_, i) => a[i]! - b[i]!)) / Math.sqrt(n);
+}
+export function median(xs: readonly number[]): number {
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length === 0 ? NaN : s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+/** SE_perGame / SE_run of greedy minus hold-up for one quantity, per deck (0 / 0 is 1; x / 0 is Infinity); the pairing E1b exists for. */
+export function seRatio(perGameGreedy: readonly number[], perGameHold: readonly number[], runGreedy: readonly number[], runHold: readonly number[]): number {
+  const a = pairedSE(perGameGreedy, perGameHold), b = pairedSE(runGreedy, runHold);
+  return b === 0 ? (a === 0 ? 1 : Infinity) : a / b;
 }
 
 /** FNV-1a 32 over a string's UTF-16 units: a short fingerprint of one game's opening hand and library. */

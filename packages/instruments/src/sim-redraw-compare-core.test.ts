@@ -1,25 +1,42 @@
 import { describe, expect, test } from "vitest";
-import { binomialUpper, cellsOf, compareCells, fingerprint, medianInterval, medianOf, openingMismatches, summarise, wilson, type Cell, type ResultShape } from "./sim-redraw-compare-core.js";
+import { binomialBand, binomialQuantile, CELLS, cellsOf, deckZ, evaluate, fingerprint, median, openingMismatches, pairedSE, seRatio, zCell, zProp, zWelch, type Cell, type DeckZ, type ResultShape } from "./sim-redraw-compare-core.js";
 
-describe("intervals", () => {
-  test("Wilson at the textbook point and at the edges", () => {
-    const [lo, hi] = wilson(50, 100);
-    expect(lo).toBeCloseTo(0.4038, 3); expect(hi).toBeCloseTo(0.5962, 3);
-    expect(wilson(0, 2000)[0]).toBe(0);
-    expect(wilson(0, 2000)[1]).toBeCloseTo(0.0019, 3);
-    expect(wilson(2000, 2000)[1]).toBe(1);
+describe("the z statistics", () => {
+  test("pooled two-proportion z, by hand: 50/100 against 60/100", () => {
+    // pooled p = .55; se = sqrt(.55 * .45 * (1/100 + 1/100)) = 0.0703562; z = 0.1 / se
+    expect(zProp(50, 100, 60, 100)).toBeCloseTo(1.42134, 4);
+    expect(zProp(60, 100, 50, 100)).toBeCloseTo(-1.42134, 4);
+    expect(zProp(10, 100, 10, 100)).toBe(0);
   });
-  test("the median of a histogram and its order-statistic interval", () => {
-    expect(medianOf([0, 0, 0, 2000])).toBe(3);
-    expect(medianOf([0, 1, 1])).toBe(1.5);
-    const h = [0, 0, 500, 500, 500, 500]; // n = 2000, ranks 956 and 1045 are 3 and 4
-    expect(medianOf(h)).toBe(3.5);
-    expect(medianInterval(h)).toEqual([3, 4]);
+  test("pooled p of 0 or 1 gives z = 0", () => {
+    expect(zProp(0, 2000, 0, 2000)).toBe(0);
+    expect(zProp(2000, 2000, 2000, 2000)).toBe(0);
   });
-  test("the binomial allowance", () => {
-    expect(binomialUpper(100, 0.05)).toBe(11);
-    expect(binomialUpper(4986, 0.05)).toBeGreaterThan(249);
-    expect(binomialUpper(4986, 0.05)).toBeLessThan(300);
+  test("Welch z, by hand: [1,2,3,4] against [3,4,5,6]", () => {
+    // sums 10, 18; sums of squares 30, 86; variances (30 - 25) / 3 = (86 - 81) / 3 = 5/3; se = sqrt(5/12 + 5/12) = 0.912871; z = 2 / se
+    expect(zWelch(4, 10, 30, 4, 18, 86)).toBeCloseTo(2.19089, 4);
+    expect(zWelch(4, 18, 86, 4, 10, 30)).toBeCloseTo(-2.19089, 4);
+  });
+  test("Welch with no variance: equal means 0; different means are certain, |z| = Infinity, signed", () => {
+    expect(zWelch(3, 6, 12, 3, 6, 12)).toBe(0); // [2,2,2] against [2,2,2]
+    expect(zWelch(3, 6, 12, 3, 9, 27)).toBe(Infinity); // [2,2,2] against [3,3,3]
+    expect(zWelch(3, 9, 27, 3, 6, 12)).toBe(-Infinity);
+  });
+  test("zCell reads a proportion and the mean cell; mismatched cells throw", () => {
+    const a: Cell = { id: "mana>=6@T6", n: 100, k: 50 }, b: Cell = { id: "mana>=6@T6", n: 100, k: 60 };
+    expect(zCell(a, b)).toBeCloseTo(1.42134, 4);
+    const m1: Cell = { id: "mean-cards@T8", n: 4, sum: 10, sumSq: 30 }, m2: Cell = { id: "mean-cards@T8", n: 4, sum: 18, sumSq: 86 };
+    expect(zCell(m1, m2)).toBeCloseTo(2.19089, 4);
+    expect(() => zCell(a, m2)).toThrow(/order/);
+  });
+});
+
+describe("the binomial band", () => {
+  test("quantiles", () => {
+    expect(binomialQuantile(100, 0.05, 0.99)).toBe(11);
+    const [lo, hi] = binomialBand(4432, 0.05);
+    expect(lo).toBeGreaterThan(170); expect(lo).toBeLessThan(221);
+    expect(hi).toBeGreaterThan(221); expect(hi).toBeLessThan(280);
   });
 });
 
@@ -31,34 +48,92 @@ const shape = (k: number): ResultShape => ({
   landsInHand: { lands: Array.from({ length: 8 }, () => [100, 200, 700, 600, 300, 100]) },
 });
 describe("cells", () => {
-  test("cellsOf reads each headline cell", () => {
+  test("cellsOf reads each headline cell, the mean from the histogram", () => {
     const c = cellsOf(shape(500));
-    expect(c.map((x) => x.id)).toEqual(["mana>=6@T6", "median-cards@T8", "doNothing(a)@T4", "doNothing(a)@T8", "doNothing(b)@T4", "doNothing(b)@T8", "held-mana-up@T8", "lands-in-hand>=2@T5"]);
+    expect(c.map((x) => x.id)).toEqual(CELLS.map((x) => x.id));
+    expect(c.map((x) => x.id)).toEqual(["mana>=6@T6", "mean-cards@T8", "doNothing(a)@T4", "doNothing(a)@T8", "doNothing(b)@T4", "doNothing(b)@T8", "held-mana-up@T8", "lands-in-hand>=2@T5"]);
     expect(c[0]!.k).toBe(500);
+    expect(c[1]).toEqual({ id: "mean-cards@T8", n: 2000, sum: 1000 * 8 + 1000 * 9, sumSq: 1000 * 64 + 1000 * 81 });
     expect(c[7]!.k).toBe(1700);
     expect(c[6]!.k).toBe(300);
   });
-  test("an identical result is outside nothing; a big shift is outside under both rules", () => {
-    const same = compareCells("d", "greedy", cellsOf(shape(500)), cellsOf(shape(500)));
-    expect(same.every((r) => !r.outOld && !r.outDiff)).toBe(true);
-    const moved = compareCells("d", "greedy", cellsOf(shape(500)), cellsOf(shape(900)));
-    expect(moved[0]!.outOld && moved[0]!.outDiff).toBe(true);
-  });
-  test("a shift inside the old interval's reach is not outside; the two-draw rule is the laxer for a shift just past it", () => {
-    const o: Cell[] = [{ id: "mana>=6@T6", n: 2000, k: 1000 }], n: Cell[] = [{ id: "mana>=6@T6", n: 2000, k: 1050 }];
-    const [r] = compareCells("d", "a", o, n);
-    expect(r!.outOld).toBe(true); // 0.525 is past Wilson's 0.522 ...
-    expect(r!.outDiff).toBe(false); // ... but 50 games is under 1.96 sqrt(2) sd of the difference
+  test("identical results give z = 0 in every cell, a big shift a big z", () => {
+    expect(cellsOf(shape(500)).map((x, i) => zCell(x, cellsOf(shape(500))[i]!)).every((z) => z === 0)).toBe(true);
+    expect(zCell(cellsOf(shape(500))[0]!, cellsOf(shape(900))[0]!)).toBeGreaterThan(10);
   });
 });
 
+// A seeded standard normal, so the synthetic gates are deterministic.
+function normals(seed: number): () => number {
+  let a = seed >>> 0;
+  const u = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return (((t ^ (t >>> 14)) >>> 0) + 1) / 4294967297; };
+  return () => Math.sqrt(-2 * Math.log(u())) * Math.cos(2 * Math.PI * u());
+}
+const labels = ["greedy", "holdUp2"].flatMap((a) => CELLS.map((c) => `${a}:${c.id}`));
+function synth(opts: { abSd?: number; aaSd?: number; shift?: { col: number; by: number }; decks?: number; seed?: number }): DeckZ[] {
+  const g = normals(opts.seed ?? 7);
+  return Array.from({ length: opts.decks ?? 277 }, (_, i) => ({
+    deck: `d${i}`,
+    ab: labels.map((_l, j) => g() * (opts.abSd ?? 1) + (opts.shift && opts.shift.col === j ? opts.shift.by : 0)),
+    aa: labels.map(() => g() * (opts.aaSd ?? 1)),
+  }));
+}
 describe("the gate", () => {
-  test("within and exceeded", () => {
-    const mk = (nOut: number) => Array.from({ length: 200 }, (_, i) => ({ deck: `d${i % 10}`, arm: "greedy", cell: "mana>=6@T6" as const, old: 0.1, now: 0.2, lo: 0.09, hi: 0.11, outOld: i < nOut, outDiff: false }));
-    expect(summarise(mk(10), "old").ok).toBe(true);
-    const s = summarise(mk(60), "old");
-    expect(s.ok).toBe(false);
-    expect(s.lines.at(-1)).toMatch(/EXCEEDED/);
+  test("no change at all passes every criterion", () => {
+    const v = evaluate(synth({}), labels);
+    expect(v.bias.length).toBe(16);
+    expect(v.biasOk).toBe(true);
+    expect(v.excess.ok).toBe(true);
+    expect(v.calibration.ok).toBe(true);
+    expect(v.verdict).toBe("PASS");
+    expect(v.exit).toBe(0);
+    expect(v.lines.join("\n")).toMatch(/D1 falsifier/);
+  });
+  test("a systematic +shift in one cell-arm fails criterion 1 only", () => {
+    const v = evaluate(synth({ shift: { col: 3, by: 0.3 } }), labels);
+    expect(v.bias[3]!.ok).toBe(false);
+    expect(v.bias[3]!.abB).toBeGreaterThan(2.96);
+    expect(v.bias.filter((b, j) => j !== 3 && !b.ok)).toEqual([]);
+    expect(v.verdict).toBe("FAIL");
+    expect(v.exit).toBe(1);
+  });
+  test("NEW noisier than OLD' with no bias fails criterion 2", () => {
+    const v = evaluate(synth({ abSd: 1.3 }), labels);
+    expect(v.biasOk).toBe(true);
+    expect(v.excess.Z).toBeGreaterThanOrEqual(2.33);
+    expect(v.excess.ok).toBe(false);
+    expect(v.verdict).toBe("FAIL");
+  });
+  test("OLD' vs OLD flagging 20% is TEST INVALID, not PASS, whatever else holds", () => {
+    const v = evaluate(synth({ aaSd: 1.6 }), labels);
+    expect(v.calibration.rate).toBeGreaterThan(0.15);
+    expect(v.calibration.ok).toBe(false);
+    expect(v.verdict).toBe("TEST INVALID");
+    expect(v.exit).toBe(3);
+  });
+  test("sd(d) = 0 gives Z = 0 when the mean is 0", () => {
+    const zs: DeckZ[] = Array.from({ length: 5 }, (_, i) => ({ deck: `d${i}`, ab: labels.map(() => 0), aa: labels.map(() => 0) }));
+    expect(evaluate(zs, labels).excess.Z).toBe(0);
+  });
+  test("deckZ lays the cell-arms out arm-major", () => {
+    const arm = (k: number): Cell[] => cellsOf(shape(k));
+    const z = deckZ("d", [arm(500), arm(500)], [arm(500), arm(500)], [arm(900), arm(500)]);
+    expect(z.ab.length).toBe(16);
+    expect(z.ab[0]).toBeGreaterThan(10);
+    expect(z.ab[8]).toBe(0);
+    expect(z.aa.every((x) => x === 0)).toBe(true);
+  });
+});
+
+describe("the pairing check", () => {
+  test("paired SE, median and the ratio", () => {
+    expect(pairedSE([1, 2, 3, 4], [1, 1, 1, 1])).toBeCloseTo(Math.sqrt(5 / 3) / 2, 6); // differences 0,1,2,3
+    expect(pairedSE([5, 5, 5], [1, 1, 1])).toBe(0);
+    expect(median([3, 1, 2])).toBe(2);
+    expect(median([4, 1, 2, 3])).toBe(2.5);
+    // perGame differences constant (SE 0), run differences vary: ratio 0
+    expect(seRatio([5, 6, 7], [4, 5, 6], [1, 2, 3, 4], [1, 1, 1, 1])).toBe(0);
+    expect(seRatio([1, 2, 3, 4], [1, 1, 1, 1], [1, 2, 3, 4], [1, 1, 1, 1])).toBe(1);
   });
 });
 
