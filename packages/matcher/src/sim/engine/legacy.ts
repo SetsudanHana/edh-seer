@@ -37,7 +37,7 @@ import {
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
-export const boardCheck = { on: false, checked: 0 };
+export const boardCheck = { on: false, checked: 0, /** Turns read as ending with no held card (#2004 round 4), each one counted whole and found to count zero. */ quiet: 0 };
 /** Are two boards the same sources (what `contentOf` writes: key, amount, colours and tap bonuses, in order)? A hypothetical board that is the same as one already built is replaced by it (#2004 round 3), so every check of it is a check of the one board. */
 function sameBoard(a: readonly PaySource[], b: readonly PaySource[]): boolean {
   if (a.length !== b.length) return false;
@@ -1972,6 +1972,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let carry = drawCarry;
         for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
         pending = Math.min(Math.floor(carry + 1e-9), library.length);
+        // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
+        // The counts are written and nothing else is built. A per-game run and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
+        let quiet = true;
+        for (const c of hand) if (c.held !== undefined && c.isExtra !== true) { quiet = false; break; }
+        for (let i = 0; quiet && i < pending; i++) { const c = library[i]!; if (c.held !== undefined && c.isExtra !== true) quiet = false; }
+        if (quiet && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
+          hmRows.answerCount[turn - 1]![0] = (hmRows.answerCount[turn - 1]![0] ?? 0) + 1;
+          hmRows.protectionCount[turn - 1]![0] = (hmRows.protectionCount[turn - 1]![0] ?? 0) + 1;
+        } else {
         // FLOATING MANA IS GONE (`isFloating`): the answer's board is the turn's board less the ritual mana, the investment refunds and the landfall mana. The ledger's own hold-up board keeps a refund (4.2); the answer's does not, since it is paid after the turn's steps, not within one.
         const whole = ledgerBoard();
         const board = stableBoard(endBoard(whole));
@@ -2042,6 +2051,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           hmGames.answerCount[turn - 1]!.push(aPay); hmGames.protectionCount[turn - 1]!.push(pPay);
           hmGames.answerInHand[turn - 1]!.push(aIn); hmGames.protectionInHand[turn - 1]!.push(pIn);
           hmGames.standingKept[turn - 1]!.push(kept);
+        }
+        if (boardCheck.on && quiet) { boardCheck.checked++; boardCheck.quiet++; if (aIn + pIn + aPay + pPay !== 0) throw new Error(`legacy: a turn read as holding no held card counted ${aIn + pIn} in hand and ${aPay + pPay} payable at T${turn}`); }
         }
       }
       if (opts.cardsAvailable !== undefined) {

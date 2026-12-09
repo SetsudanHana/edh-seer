@@ -103,3 +103,24 @@ describe("what the fork keeps beside a board is what a recomputation gives, at e
     }, 120_000);
   }
 });
+
+// #2004 round 4: a turn that ends with no held card in the hand or in the end-step draw writes its zero counts without building the end board or the cleanup's hand. Only a histogram run takes that path (a per-game run and the hooks take the whole one),
+// so the two runs here are histogram runs: the first takes the shortcut, the second (under `boardCheck`) counts every such turn whole and throws unless it counts zero. Both kinds of turn must occur.
+describe("a turn that ends with no held card counts what the whole count gives", () => {
+  const HIST = { cardsAvailable: "histogram", doNothing: "histogram", heldManaUp: "histogram", landsInHand: "histogram", neverCastable: "histogram" } as const;
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+    test(`${name}; hold-up ${holdUp}`, () => {
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...HIST } as LegacyOptions;
+      const short = simulateLegacy(deck, o);
+      boardCheck.on = true; boardCheck.quiet = 0;
+      let whole: ReturnType<typeof simulateLegacy>;
+      try { whole = simulateLegacy(deck, o); } finally { boardCheck.on = false; }
+      expect(json(whole)).toBe(json(short));
+      const turnsCounted = 300 * 8;
+      if (deck.some((c) => c.card.name === "Counter")) {
+        expect(boardCheck.quiet).toBeGreaterThan(0);
+        expect(boardCheck.quiet).toBeLessThan(turnsCounted);
+      } else expect(boardCheck.quiet).toBe(turnsCounted);
+    }, 120_000);
+  }
+});
