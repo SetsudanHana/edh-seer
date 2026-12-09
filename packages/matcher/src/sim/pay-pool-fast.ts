@@ -31,7 +31,9 @@ export const stableCheck = { on: false, checked: 0 };
 let gen = 1;
 const keyIds = new Map<string, number>();
 const MAX_KEYS = 1 << 18;
-const stable = new WeakMap<readonly PaySource[], Compiled>();
+/** Where a registered board carries its compiled form: on the array itself (a symbol, so no listing, copy or JSON of the board shows it). A WeakMap did the same at several times the cost per check. */
+const COMPILED = Symbol("pool.compiled");
+type Registered = readonly PaySource[] & { [COMPILED]?: Compiled };
 
 // Scratch, indexed by interned key id (grown with the key table).
 let srcStamp = new Int32Array(256);
@@ -107,14 +109,15 @@ const sameCompiled = (a: Compiled, b: Compiled): boolean => {
 
 /** Register a board that will not change again (the array and its sources): its compiled form is kept and every later check of it reads that. Returns the board. */
 export function stableBoard<T extends readonly PaySource[]>(board: T): T {
-  if (!stable.has(board)) stable.set(board, compile(board));
+  const b = board as Registered;
+  if (b[COMPILED] === undefined && Object.isExtensible(board)) b[COMPILED] = compile(board);
   return board;
 }
 
 function compiledOf(board: readonly PaySource[]): Compiled {
-  let c = stable.get(board);
+  let c = (board as Registered)[COMPILED];
   if (c === undefined) return compile(board);
-  if (c.gen !== gen) { c = compile(board); stable.set(board, c); return c; }
+  if (c.gen !== gen) { c = compile(board); (board as Registered)[COMPILED] = c; return c; }
   if (stableCheck.on) {
     stableCheck.checked++;
     if (!sameCompiled(c, compile(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered");
@@ -295,7 +298,8 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
   // THE NODES: the fixed units first, then the classes.
   let nU = 0;
   let classes: Cls[] | undefined;
-  let bySig: Map<string, Cls> | undefined;
+  let nMulti = 0, firstMulti = -1;
+  const laterMulti: number[] = [];
   for (let li = 0; li < nS; li++) {
     const count = sCount[li]!;
     if (count === 0) continue;
@@ -317,23 +321,39 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
       UM[nU++] = m;
       continue;
     }
-    let sig = "";
-    for (let o = sHead[li]!; o >= 0; o = oNext[o]!) sig += `${oAt[o]}:${oUnits[o]!.join(".")}|`;
-    if (res > 0) sig += `r${res}`;
-    bySig ??= new Map<string, Cls>();
-    classes ??= [];
-    const known = bySig.get(sig);
-    if (known !== undefined) { known.n++; continue; }
+    // A source with a real choice (an option of two or more units, and a second option): its class is made below.
+    if (nMulti++ === 0) firstMulti = li; else laterMulti.push(li);
+  }
+  if (nMulti === 0) return kuhn(nU, P);
+  // THE CLASSES: sources with the same options are interchangeable. One such source is its own class and needs no signature.
+  const classOf = (li: number): Cls => {
+    const res = sReserve[li]!;
     const opts: number[][] = [];
     for (let o = sHead[li]!; o >= 0; o = oNext[o]!) { const f = from[oAt[o]!]!; opts.push(oUnits[o]!.map((u) => f & accept(u))); }
     if (res > 0) opts.push(new Array<number>(res).fill(holdMask));
     const relax: number[] = [];
     for (const o of opts) for (let k = 0; k < o.length; k++) relax[k] = (relax[k] ?? 0) | o[k]!;
-    const cls: Cls = { n: 1, opts, relax };
-    bySig.set(sig, cls);
-    classes.push(cls);
+    return { n: 1, opts, relax };
+  };
+  if (nMulti === 1) classes = [classOf(firstMulti)];
+  else {
+    const sigOf = (li: number): string => {
+      let sig = "";
+      for (let o = sHead[li]!; o >= 0; o = oNext[o]!) sig += `${oAt[o]}:${oUnits[o]!.join(".")}|`;
+      return sReserve[li]! > 0 ? `${sig}r${sReserve[li]}` : sig;
+    };
+    const bySig = new Map<string, Cls>();
+    classes = [];
+    for (let k = 0; k < nMulti; k++) {
+      const li = k === 0 ? firstMulti : laterMulti[k - 1]!;
+      const sig = sigOf(li);
+      const known = bySig.get(sig);
+      if (known !== undefined) { known.n++; continue; }
+      const cls = classOf(li);
+      bySig.set(sig, cls);
+      classes.push(cls);
+    }
   }
-  if (classes === undefined) return kuhn(nU, P);
 
   // THE CHOICE: each class split among its options, depth first, in the reference's order; a split is cut when its relaxation fails (every undecided source's units each usable on their own by any option: looser than the truth).
   const list = classes;
@@ -343,7 +363,7 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
   const nFixed = nU;
   let nChosen = nU;
   // The answer depends only on the multiset of the extra units (the reference's memo): kept when the search is big enough to repeat itself.
-  const memo = sources >= 3 ? new Map<string, boolean>() : undefined;
+  const memo = sources >= 4 ? new Map<string, boolean>() : undefined;
   const matches = (n: number): boolean => {
     if (memo === undefined) return kuhn(n, P);
     const key = Array.from(UM.subarray(nFixed, n)).sort((a, b) => a - b).join(",");

@@ -4,6 +4,7 @@ import { manaTags, ritualLine, triggerLine, withTap } from "../../mana-test-supp
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
+import { stableCheck } from "../pay-pool-fast.js";
 
 /** FRESH vs MEMO (`LegacyOptions.memoCheck`, test-only): every hit of every memo the game keeps is recomputed and must equal the stored answer, so a memo key that leaves out something its verdict reads fails here, not in a gate run. The decks cover tap dorks, main-phase trigger dorks (whose `floats` flag depends on which card took the index), rituals, landfall, keepers, held answers and a Sol Ring; hold-up 0 and 2; both payment checks. The trace is OFF: with it on the run-wide memos are cleared per game. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard => ({
@@ -53,4 +54,21 @@ describe("trace on equals trace off, every field", () => {
     const { unread: _b, ...on } = simulateLegacy(deck, { ...o, e2Trace: () => {} });
     expect(Object.keys(off).filter((k) => json((off as Record<string, unknown>)[k]) !== json((on as Record<string, unknown>)[k]))).toEqual([]);
   }, 120_000);
+});
+
+// MAINTAINED == RECOMPUTED (#2004). The fork registers its boards with the pool checker (`stableBoard`: the compiled form is kept on the board) and keeps a board's hold board, its content number and the turn's answers beside it; all of that rests on ONE invariant, that a board is never changed once built.
+// `stableCheck` recompiles every registered board on every check and throws on a difference; `memoCheck` (above) recomputes every memo hit. Here the checked run must also give the result of the plain run.
+describe("registered boards: the compiled form the checker keeps is the board, on every check", () => {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+    test(`${name}; hold-up ${holdUp}`, () => {
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 5, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
+      const plain = json(simulateLegacy(deck, o));
+      stableCheck.on = true;
+      stableCheck.checked = 0;
+      let checked: string;
+      try { checked = json(simulateLegacy(deck, o)); } finally { stableCheck.on = false; }
+      expect(stableCheck.checked).toBeGreaterThan(1000);
+      expect(checked).toBe(plain);
+    }, 120_000);
+  }
 });
