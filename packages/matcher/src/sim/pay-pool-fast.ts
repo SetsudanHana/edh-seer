@@ -23,10 +23,24 @@ interface Compiled {
   best: Int32Array;
   /** A key appears twice on the board: the reference answers. */
   dup: boolean;
+  /** The counting tables of the one-board check (`hallAnswer`), made when first asked. */
+  hall?: Hall;
 }
+
+/** UNITS BY COLOUR, COUNTED: `cols[i]` a colour set some unit of the group has, `cnts[i]` how many units have it, `n` all of them. */
+interface Group { cols: number[]; cnts: number[]; n: number }
+/** A board against one hold board: the units that only pay (`pay`), the single units of a source the hold board also has (`both`: pay a pip or be reserved), the units of sources only the hold board has (`nR`), and the sources that are on both and are a real choice (`multi`: `m` units of colour `c` tapped, or `b` reserved). */
+interface Pair { hc: Compiled; pay: Group; both: Group; nR: number; multi: { m: number; c: number; b: number }[] }
+/** `simple`: every source that makes mana is plain (one variant, whole units of one colour set); `all` every unit of the board. */
+interface Hall { simple: boolean; all: Group; pairs: Pair[]; seqs: Kinds[] }
+/** A SEQUENCE OF BOARDS, COUNTED (`generalAnswer`): the runs of steps on one board in one phase (`boards`, `phases`) and the hold board (`hc`, or undefined when no hold-up was asked). `ok`: every source is plain and makes the same units wherever it appears.
+ *  A KIND is the units that pay the same pips: `kS` the runs whose pips they may pay as bits (bit `HOLD`: the hold-up), `kC` their colours, `kN` how many. `multi`: the sources that are a real choice, each with its options (a tap in one phase, or the reserve). */
+interface Kinds { boards: Compiled[]; phases: number[]; hc: Compiled | undefined; ok: boolean; kS: number[]; kC: number[]; kN: number[]; multi: { S: number; n: number; c: number }[][] }
 
 /** TEST HOOK: when `on`, every hit of a registered board is checked against a fresh compile (it throws on a difference); `checked` counts the hits. Off in every product call. */
 export const stableCheck = { on: false, checked: 0 };
+/** TEST HOOK: when `on`, every answer the counting check gives (`hallAnswer`) is asked of the matching too, and a difference throws; `checked` counts them. Off in every product call. */
+export const hallCheck = { on: false, checked: 0 };
 
 let gen = 1;
 const keyIds = new Map<string, number>();
@@ -46,16 +60,23 @@ const nextStamp = (): number => {
 // The compile's own marks (a key twice on one board), apart from a call's: a board is compiled in the middle of a call.
 let dupStamp = new Int32Array(256);
 let dupSeq = 0;
+// The marks of a sequence of boards being counted (`kindsOf`): the slot of a key met in it.
+let qStamp = new Int32Array(256);
+let qSlot = new Int32Array(256);
+let qSeq = 0;
+const eUnits: (readonly number[] | null)[] = [], eB: number[] = [], eOpts: number[] = [], ePh0: number[] = [], ePh1: number[] = [], eS0: number[] = [], eS1: number[] = [];
 const idOf = (key: string): number => {
   let id = keyIds.get(key);
   if (id === undefined) {
-    if (keyIds.size >= MAX_KEYS) { keyIds.clear(); gen++; srcStamp.fill(0); dupStamp.fill(0); }
+    if (keyIds.size >= MAX_KEYS) { keyIds.clear(); gen++; srcStamp.fill(0); dupStamp.fill(0); qStamp.fill(0); }
     id = keyIds.size;
     keyIds.set(key, id);
     if (id >= srcStamp.length) {
       const a = new Int32Array(srcStamp.length * 2); a.set(srcStamp); srcStamp = a;
       const b = new Int32Array(srcLocal.length * 2); b.set(srcLocal); srcLocal = b;
       const d = new Int32Array(dupStamp.length * 2); d.set(dupStamp); dupStamp = d;
+      const q = new Int32Array(qStamp.length * 2); q.set(qStamp); qStamp = q;
+      qSlot = new Int32Array(qStamp.length);
     }
   }
   return id;
@@ -200,8 +221,320 @@ function accept(c: number): number {
 
 interface Cls { n: number; /** Per option, the pips each of its units may pay. */ opts: number[][]; /** Per unit position, the pips any option's unit there may pay (the relaxation). */ relax: number[] }
 
-/** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. */
+/** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. The counting check answers the turns it holds (`hallAnswer`); the matching answers the rest. */
 export function poolPayableFast(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  const h = hallAnswer(steps, hold);
+  if (h === undefined) return matchAnswer(steps, hold);
+  if (hallCheck.on) {
+    hallCheck.checked++;
+    const m = matchAnswer(steps, hold);
+    if (m !== undefined && m !== h) throw new Error(`pay-pool-fast: the counting check says ${h} and the matching ${m}`);
+  }
+  return h;
+}
+
+const newGroup = (): Group => ({ cols: [], cnts: [], n: 0 });
+const NONE: Group = newGroup();
+const addUnits = (g: Group, colour: number, k: number): void => {
+  g.n += k;
+  const at = g.cols.indexOf(colour);
+  if (at < 0) { g.cols.push(colour); g.cnts.push(k); } else g.cnts[at]! += k;
+};
+/** The units of `g` whose colours meet `X` (0..63). */
+const meet = (g: Group, X: number): number => {
+  let v = 0;
+  const cols = g.cols;
+  for (let i = 0; i < cols.length; i++) if ((cols[i]! & X) !== 0) v += g.cnts[i]!;
+  return v;
+};
+function hallOf(c: Compiled): Hall {
+  const all = newGroup();
+  let simple = true;
+  for (let i = 0; i < c.n; i++) {
+    if (c.variants[i] !== null) simple = false;
+    const u = c.plain[i];
+    if (u != null && u.length > 0) addUnits(all, u[0]!, u.length);
+  }
+  return { simple, all, pairs: [], seqs: [] };
+}
+function pairOf(c: Compiled, h: Hall, hc: Compiled): Pair {
+  for (let i = 0; i < h.pairs.length; i++) if (h.pairs[i]!.hc === hc) return h.pairs[i]!;
+  const p: Pair = { hc, pay: newGroup(), both: newGroup(), nR: 0, multi: [] };
+  const self = hc === c;
+  let seen = 0;
+  for (let i = 0; i < c.n; i++) {
+    const id = c.ids[i]!;
+    let b = 0;
+    if (self) b = c.best[i]!;
+    else for (let j = 0; j < hc.n; j++) if (hc.ids[j] === id) { seen++; b = hc.best[j]!; break; }
+    const u = c.plain[i];
+    const m = u == null ? 0 : u.length;
+    if (m === 0) { if (b > 0) p.nR += b; continue; }
+    if (b <= 0) addUnits(p.pay, u![0]!, m);
+    else if (m === 1 && b === 1) addUnits(p.both, u![0]!, 1);
+    else p.multi.push({ m, c: u![0]!, b });
+  }
+  // A source only the hold board has (no key is twice on a board, so `seen` counts the shared ones).
+  if (!self && seen < hc.n) for (let j = 0; j < hc.n; j++) { if (hc.best[j]! <= 0) continue; const id = hc.ids[j]!; let on = false; for (let i = 0; i < c.n; i++) if (c.ids[i] === id) { on = true; break; } if (!on) p.nR += hc.best[j]!; }
+  if (h.pairs.length >= 4) h.pairs.length = 0;
+  h.pairs.push(p);
+  return p;
+}
+/** A registered board's compiled form of this generation, or undefined (an unregistered board is the matching's). */
+function registeredOf(board: readonly PaySource[]): Compiled | undefined {
+  const c = (board as Registered)[COMPILED];
+  if (c === undefined || c.gen !== gen) return undefined;
+  if (stableCheck.on) {
+    stableCheck.checked++;
+    if (!sameCompiled(c, compile(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered");
+    if (c.gen !== gen) return undefined;
+  }
+  return c;
+}
+// The call's pips, for the counting check: the distinct coloured masks and how many pips have each.
+const hMask = [0, 0, 0, 0];
+const hCnt = [0, 0, 0, 0];
+/** THE COUNTING CHECK (Hall's theorem), for the commonest turn: one phase, every step that still has a pip to pay on ONE registered board whose sources are all plain. Then every unit of the board is tapped at the first step and may pay any pip its colours allow, so only COUNTS matter:
+ *  a set of pips is payable iff every subset A of them has at least |A| units that can pay one of A. What can pay A depends only on the union X of A's coloured masks, on whether A holds a generic pip (any paying unit) and on whether it holds a hold-up pip (any unit of a source the hold board has),
+ *  so the subsets to ask are few: per union X of the distinct coloured masks (and the empty one), the coloured pips inside X alone, and those with all the hold-up; and, when there is a generic pip, everything. A source on both boards that makes two units or more, or reserves more than it pays, is a real choice
+ *  (tapped, or reserved whole): every assignment of those is asked (at most 4 such sources; more, and the matching answers). `undefined`: not this shape. */
+function hallAnswer(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  const nb = steps.length;
+  if (nb === 0) return undefined;
+  const ph0 = steps[0]!.phase ?? 0;
+  let last = -1, D = 0, nCol = 0, g = 0;
+  for (let t = 0; t < nb; t++) {
+    const st = steps[t]!;
+    if ((st.phase ?? 0) !== ph0) return generalAnswer(steps, hold);
+    const ps = st.pips;
+    if (ps.length > 0) last = t;
+    for (let i = 0; i < ps.length; i++) {
+      const m = ps[i]!;
+      if (typeof m !== "number") { g++; continue; }
+      nCol++;
+      let j = 0;
+      while (j < D && hMask[j] !== m) j++;
+      if (j < D) hCnt[j]!++;
+      else { if (D === 4 || !(m >= 0 && m < 64) || !Number.isInteger(m)) return undefined; hMask[D] = m; hCnt[D] = 1; D++; }
+    }
+  }
+  const hm = hold.mana;
+  if (hm > 0 && !Number.isInteger(hm)) return undefined;
+  const H = hm > 0 ? hm : 0;
+  const total = nCol + g + H;
+  if (last < 0 || total > 31) return undefined;
+  const board = steps[0]!.board;
+  for (let t = 1; t <= last; t++) if (steps[t]!.board !== board) return generalAnswer(steps, hold);
+  const c = registeredOf(board);
+  if (c === undefined || c.dup) return undefined;
+  const h = (c.hall ??= hallOf(c));
+  if (!h.simple) return undefined;
+  if (H === 0) return counted(h.all, NONE, 0, nCol, g, 0, D, 0);
+  const hc = hold.board === board ? c : registeredOf(hold.board);
+  if (hc === undefined || hc.dup || hc.gen !== c.gen) return undefined;
+  const p = pairOf(c, h, hc);
+  const k = p.multi.length;
+  if (k === 0) return counted(p.pay, p.both, p.nR, nCol, g, H, D, 0);
+  if (k > 4) return undefined;
+  // Every assignment of the sources that are a real choice: bit i set, source i is tapped (its units only pay); clear, it is reserved whole.
+  for (let a = (1 << k) - 1; a >= 0; a--) {
+    let nR = p.nR, extra = 0;
+    for (let i = 0; i < k; i++) { const s = p.multi[i]!; if ((a >> i) & 1) extra += s.m; else nR += s.b; }
+    if (counted(p.pay, p.both, nR, nCol, g, H, D, extra, p.multi, a)) return true;
+  }
+  return false;
+}
+/** Hall's condition for one assignment: `pay` the units that only pay (plus the tapped sources of `multi`, `extra` units in all), `both` the units that pay or are reserved, `nR` the units only the hold-up can use. */
+function counted(pay: Group, both: Group, nR: number, nCol: number, g: number, H: number, D: number, extra: number, multi?: readonly { m: number; c: number; b: number }[], a = 0): boolean {
+  const nBoth = both.n;
+  const nAll = pay.n + extra + nBoth;
+  if (g > 0) { if (nCol + g > nAll) return false; if (H > 0 && nCol + g + H > nAll + nR) return false; }
+  for (let s = (1 << D) - 1; s >= 0; s--) {
+    let X = 0;
+    for (let j = 0; j < D; j++) if ((s >> j) & 1) X |= hMask[j]!;
+    let need = 0;
+    for (let j = 0; j < D; j++) if ((hMask[j]! & ~X) === 0) need += hCnt[j]!;
+    let pays = meet(pay, X);
+    if (extra > 0) for (let i = 0; i < multi!.length; i++) if (((a >> i) & 1) !== 0 && (multi![i]!.c & X) !== 0) pays += multi![i]!.m;
+    if (need > pays + (nBoth === 0 ? 0 : meet(both, X))) return false;
+    if (H > 0 && need + H > pays + nBoth + nR) return false;
+  }
+  return true;
+}
+
+// THE GENERAL COUNT'S SCRATCH. Runs: `rC` the compiled board, `rPh` the phase, `rCol` the coloured pips, `rGen` the generic ones, `rD` the distinct coloured masks (`rMask`, `rCnt`: three a run). Kinds of one assignment: `tS`, `tC`, `tN`. The subset being asked: `aX` the union of the coloured masks taken per run, `aFull` the runs taken whole.
+const HOLD = 1 << 8, MAX_RUNS = 4;
+const rC: Compiled[] = [], rPh: number[] = [], rCol = [0, 0, 0, 0], rGen = [0, 0, 0, 0], rD = [0, 0, 0, 0];
+const rMask = new Int32Array(MAX_RUNS * 3), rCnt = new Int32Array(MAX_RUNS * 3);
+let tS: number[] = [], tC: number[] = [], tN: number[] = [];
+let tK = 0, gR = 0, gH = 0;
+const aX = [0, 0, 0, 0];
+let aFull = 0;
+
+function kindsOf(nR: number, hc: Compiled | undefined): Kinds {
+  const first = rC[0]!;
+  const h = (first.hall ??= hallOf(first));
+  search: for (let i = 0; i < h.seqs.length; i++) {
+    const q = h.seqs[i]!;
+    if (q.hc !== hc || q.boards.length !== nR) continue;
+    for (let r = 0; r < nR; r++) if (q.boards[r] !== rC[r] || q.phases[r] !== rPh[r]) continue search;
+    return q;
+  }
+  const q: Kinds = { boards: rC.slice(0, nR), phases: rPh.slice(0, nR), hc, ok: true, kS: [], kC: [], kN: [], multi: [] };
+  const kS = q.kS, kC = q.kC, kN = q.kN;
+  const add = (S: number, c: number, n: number): void => {
+    for (let i = 0; i < kS.length; i++) if (kS[i] === S && kC[i] === c) { kN[i]! += n; return; }
+    kS.push(S); kC.push(c); kN.push(n);
+  };
+  // Per source (a slot, found by its key's number): its units, and per phase it appears in (two at most; a third, and the matching answers) the runs it may pay there: those of that phase from its first appearance on.
+  if (qSeq >= 0x7ffffff0) { qStamp.fill(0); qSeq = 0; }
+  const seq = ++qSeq;
+  const g0 = gen;
+  let nE = 0;
+  for (let r = 0; r < nR && q.ok; r++) {
+    const c = rC[r]!;
+    if (!(c.hall ??= hallOf(c)).simple) { q.ok = false; break; }
+    const ph = rPh[r]!;
+    let S = -1;
+    for (let i = 0; i < c.n; i++) {
+      const u = c.plain[i];
+      if (u == null || u.length === 0) continue;
+      const id = c.ids[i]!;
+      let e: number;
+      if (qStamp[id] === seq) { e = qSlot[id]!; if (eUnits[e] !== u) { q.ok = false; break; } }
+      else { e = nE++; qStamp[id] = seq; qSlot[id] = e; eUnits[e] = u; eB[e] = 0; eOpts[e] = 0; }
+      const k = eOpts[e]!;
+      if ((k >= 1 && ePh0[e] === ph) || (k === 2 && ePh1[e] === ph)) continue;
+      if (k === 2) { q.ok = false; break; }
+      if (S < 0) { S = 0; for (let r2 = r; r2 < nR; r2++) if (rPh[r2] === ph) S |= 1 << r2; }
+      if (k === 0) { ePh0[e] = ph; eS0[e] = S; } else { ePh1[e] = ph; eS1[e] = S; }
+      eOpts[e] = k + 1;
+    }
+  }
+  if (q.ok && hc !== undefined) for (let j = 0; j < hc.n; j++) {
+    const b = hc.best[j]!;
+    if (b <= 0) continue;
+    const id = hc.ids[j]!;
+    if (qStamp[id] === seq) eB[qSlot[id]!] = b; else add(HOLD, 0, b);
+  }
+  if (q.ok) for (let e = 0; e < nE; e++) {
+    const u = eUnits[e]!;
+    const m = u.length, c = u[0]!, b = eB[e]!, k = eOpts[e]!;
+    if (k === 1 && b === 0) add(eS0[e]!, c, m);
+    else if (m === 1 && b <= 1) add((b > 0 ? HOLD : 0) | eS0[e]! | (k === 2 ? eS1[e]! : 0), c, 1);
+    else { const opts = [{ S: eS0[e]!, n: m, c }]; if (k === 2) opts.push({ S: eS1[e]!, n: m, c }); if (b > 0) opts.push({ S: HOLD, n: b, c: 0 }); q.multi.push(opts); }
+  }
+  for (let e = 0; e < nE; e++) eUnits[e] = null;
+  // (No key is interned here, so the key table cannot have been reset under the build; checked all the same.)
+  if (g0 !== gen) q.ok = false;
+  if (h.seqs.length >= 6) h.seqs.length = 0;
+  h.seqs.push(q);
+  return q;
+}
+/** Hall's condition over every subset of pips that matters, run by run: a run is left out, taken whole (when it has a generic pip: every unit that may pay the run then pays one of them), or its coloured pips inside a union of its distinct masks are taken; the hold-up is left out or taken whole. */
+function walk(r: number, need: number): boolean {
+  if (r === gR) {
+    for (let hold = gH > 0 ? 1 : 0; hold >= 0; hold--) {
+      const nd = need + (hold === 1 ? gH : 0);
+      if (nd === 0) continue;
+      const full = hold === 1 ? aFull | HOLD : aFull;
+      let have = 0;
+      for (let k = 0; k < tK; k++) {
+        const S = tS[k]!;
+        if ((S & full) !== 0) { have += tN[k]!; continue; }
+        const c = tC[k]!;
+        for (let j = 0; j < gR; j++) if ((S & (1 << j)) !== 0 && (c & aX[j]!) !== 0) { have += tN[k]!; break; }
+      }
+      if (nd > have) return false;
+    }
+    return true;
+  }
+  const D = rD[r]!;
+  if (rGen[r]! > 0) {
+    aFull |= 1 << r; aX[r] = 0;
+    const ok = walk(r + 1, need + rCol[r]! + rGen[r]!);
+    aFull &= ~(1 << r);
+    if (!ok) return false;
+  }
+  for (let s = (1 << D) - 1; s >= 0; s--) {
+    let X = 0;
+    for (let j = 0; j < D; j++) if ((s >> j) & 1) X |= rMask[r * 3 + j]!;
+    let nd = 0;
+    for (let j = 0; j < D; j++) if ((rMask[r * 3 + j]! & ~X) === 0) nd += rCnt[r * 3 + j]!;
+    // A union that takes no pip of this run adds nothing the empty one does not.
+    if (s !== 0 && nd === 0) continue;
+    aX[r] = X;
+    if (!walk(r + 1, need + nd)) return false;
+  }
+  return true;
+}
+/** THE COUNTING CHECK, GENERAL (Hall's theorem again): several boards and phases. The steps fall into RUNS (consecutive steps on one registered board in one phase). A source is tapped once per phase it appears in, at its first run there, and its units may then pay any pip of that run or a later run of the phase that takes their colour (CR 106.4);
+ *  the hold-up is one more run, of generic pips only the hold board's sources pay. So a unit is described by the runs it may pay and its colours (a KIND), and a set of pips A by, per run, the coloured masks it takes or the whole run: the units that can pay A are the kinds that may pay a run taken whole, or a run where their colour meets a taken mask.
+ *  Hall: payable iff every such A has at least |A| units. A source that makes two units or more and has two options (a tap in each of two phases, or a tap and the reserve) is tried each way. Every source must be plain and the same wherever it appears; else, or past the caps (4 runs, 3 distinct masks a run, 96 subsets, 16 assignments), `undefined` and the matching answers. */
+function generalAnswer(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  const nb = steps.length;
+  const hm = hold.mana;
+  if (hm > 0 && !Number.isInteger(hm)) return undefined;
+  const H = hm > 0 ? hm : 0;
+  // A phase whose steps are not consecutive is the matching's to refuse (it throws, as the reference does).
+  for (let j = 2; j < nb; j++) { const pj = steps[j]!.phase ?? 0; for (let i = 0; i < j - 1; i++) if ((steps[i]!.phase ?? 0) === pj && (steps[i + 1]!.phase ?? 0) !== pj) return undefined; }
+  // The last step of each phase that has a pip: the steps after it tap nothing useful (the matching skips them too).
+  let nR = 0, total = H, subsets = H > 0 ? 2 : 1;
+  let lastBoard: readonly PaySource[] | undefined;
+  for (let t = 0; t < nb; t++) {
+    const st = steps[t]!;
+    const ph = st.phase ?? 0;
+    let useful = st.pips.length > 0;
+    for (let j = t + 1; j < nb && !useful; j++) if ((steps[j]!.phase ?? 0) === ph && steps[j]!.pips.length > 0) useful = true;
+    if (!useful) continue;
+    if (nR === 0 || st.board !== lastBoard || ph !== rPh[nR - 1]) {
+      if (nR === MAX_RUNS) return undefined;
+      const c = registeredOf(st.board);
+      if (c === undefined || c.dup || (nR > 0 && c.gen !== rC[0]!.gen)) return undefined;
+      rC[nR] = c; rPh[nR] = ph; rCol[nR] = 0; rGen[nR] = 0; rD[nR] = 0;
+      lastBoard = st.board;
+      nR++;
+    }
+    const r = nR - 1;
+    const ps = st.pips;
+    for (let i = 0; i < ps.length; i++) {
+      const m = ps[i]!;
+      total++;
+      if (typeof m !== "number") { rGen[r]!++; continue; }
+      rCol[r]!++;
+      let j = 0;
+      const D = rD[r]!;
+      while (j < D && rMask[r * 3 + j] !== m) j++;
+      if (j < D) rCnt[r * 3 + j]!++;
+      else { if (D === 3 || !(m >= 0 && m < 64) || !Number.isInteger(m)) return undefined; rMask[r * 3 + D] = m; rCnt[r * 3 + D] = 1; rD[r] = D + 1; }
+    }
+  }
+  if (nR === 0 || total > 31) return undefined;
+  for (let r = 0; r < nR; r++) subsets *= (1 << rD[r]!) + (rGen[r]! > 0 ? 1 : 0);
+  if (subsets > 96) return undefined;
+  let hc: Compiled | undefined;
+  if (H > 0) { hc = registeredOf(hold.board); if (hc === undefined || hc.dup || hc.gen !== rC[0]!.gen) return undefined; }
+  const q = kindsOf(nR, hc);
+  if (!q.ok) return undefined;
+  let assignments = 1;
+  for (const o of q.multi) { assignments *= o.length; if (assignments > 16) return undefined; }
+  gR = nR; gH = H; aFull = 0;
+  const base = q.kS.length;
+  tS = q.kS; tC = q.kC; tN = q.kN;
+  if (q.multi.length === 0) { tK = base; return walk(0, 0); }
+  // Each assignment: the fixed kinds, then one option of every source that is a choice (the cached lists are not touched: a copy is filled).
+  tS = q.kS.slice(); tC = q.kC.slice(); tN = q.kN.slice();
+  tK = base + q.multi.length;
+  for (let a = 0; a < assignments; a++) {
+    let x = a;
+    for (let i = 0; i < q.multi.length; i++) { const o = q.multi[i]!; const pick = o[x % o.length]!; x = Math.floor(x / o.length); tS[base + i] = pick.S; tC[base + i] = pick.c; tN[base + i] = pick.n; }
+    aFull = 0;
+    if (walk(0, 0)) return true;
+  }
+  return false;
+}
+
+function matchAnswer(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
   const nb = steps.length;
   let onePhase = true;
   for (let t = 0; t < nb; t++) { const ph = steps[t]!.phase ?? 0; phase[t] = ph; if (ph !== phase[0]) onePhase = false; }
@@ -370,11 +703,27 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
   }
   // The answer depends only on the multiset of the extra units (the reference's memo): kept when the search can repeat itself (two classes or more: one class never reaches the same multiset twice), and only once it has run long enough to.
   const memoOn = list.length >= 2 && sources >= 4;
-  let memo: Map<string, boolean> | undefined;
+  let memo: Map<string | number, boolean> | undefined;
   let asked = 0;
+  // THE MULTISET AS A NUMBER: the distinct unit masks of this call are numbered as they are met (ten at most) and the key is how many units have each, five bits a mask. More masks, or more than 31 units of one, and the key is the sorted text, as it was.
+  const seenMasks: number[] = [];
+  const counts = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const keyOf = (n: number): string | number => {
+    for (let j = 0; j < seenMasks.length; j++) counts[j] = 0;
+    for (let u = nFixed; u < n; u++) {
+      const m = UM[u]!;
+      let j = 0;
+      while (j < seenMasks.length && seenMasks[j] !== m) j++;
+      if (j === seenMasks.length) { if (j === 10) return Array.from(UM.subarray(nFixed, n)).sort((a, b) => a - b).join(","); seenMasks.push(m); counts[j] = 0; }
+      if (++counts[j]! > 31) return Array.from(UM.subarray(nFixed, n)).sort((a, b) => a - b).join(",");
+    }
+    let key = 0;
+    for (let j = seenMasks.length - 1; j >= 0; j--) key = key * 32 + counts[j]!;
+    return key;
+  };
   const matches = (n: number): boolean => {
-    if (memo === undefined) { if (!memoOn || ++asked <= 12) return kuhn(n, P); memo = new Map<string, boolean>(); }
-    const key = Array.from(UM.subarray(nFixed, n)).sort((a, b) => a - b).join(",");
+    if (memo === undefined) { if (!memoOn || ++asked <= 12) return kuhn(n, P); memo = new Map<string | number, boolean>(); }
+    const key = keyOf(n);
     let v = memo.get(key);
     if (v === undefined) { v = kuhn(n, P); memo.set(key, v); }
     return v;

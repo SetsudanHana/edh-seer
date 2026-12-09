@@ -3,8 +3,8 @@ import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "jso
 import { manaTags, ritualLine, triggerLine, withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
-import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { stableCheck } from "../pay-pool-fast.js";
+import { boardCheck, simulateLegacy, type LegacyOptions } from "./legacy.js";
+import { hallCheck, stableCheck } from "../pay-pool-fast.js";
 
 /** FRESH vs MEMO (`LegacyOptions.memoCheck`, test-only): every hit of every memo the game keeps is recomputed and must equal the stored answer, so a memo key that leaves out something its verdict reads fails here, not in a gate run. The decks cover tap dorks, main-phase trigger dorks (whose `floats` flag depends on which card took the index), rituals, landfall, keepers, held answers and a Sol Ring; hold-up 0 and 2; both payment checks. The trace is OFF: with it on the run-wide memos are cleared per game. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard => ({
@@ -27,7 +27,20 @@ const uu = (n: number): DeckCard[] => many(n, (i) => card(`UU ${i}`, "Sorcery", 
 const big = (n: number): DeckCard[] => many(n, (i) => card(`B16 ${i}`, "Sorcery", 16, "{16}"));
 const ritual = (i: number): DeckCard => card(`Ritual ${i}`, "Sorcery", 1, "{U}", manaTags([ritualLine(["U"], 3)]));
 
+// A DECK WITH BOARD GATES (the review of round 1 found none here): real cards whose amount or colour reads the board (a metalcraft Mox, the Verges, Tron, Temple of the False God, Tainted Peak, a creature-count dork), beside creatures, artifacts and basics that turn the gates on.
+const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
+const GATED = ["Leafkin Druid", "Mox Jasper", "Thornspire Verge", "Hushwood Verge", "Bleachbone Verge", "Mox Opal", "Sol Ring", "Dark Ritual", "Urza's Mine", "Urza's Power Plant", "Urza's Tower", "Temple of the False God", "Sceptre of Eternal Glory", "Spire of Industry", "Tainted Peak", "Omnath, Locus of the Void"];
+const gated = (): DeckCard[] => [
+  ...GATED.map(real),
+  ...lands(8, "Forest"), ...lands(6, "Mountain"), ...lands(6, "Swamp"),
+  ...many(10, (i) => card(`Dragon ${i}`, "Creature — Dragon", 3, "{2}{R}")), ...many(8, (i) => card(`Elf ${i}`, "Creature — Elf", 1, "{G}")),
+  ...counters(6, "{1}{B}"),
+  ...many(10, (i) => card(`Art ${i}`, "Artifact", 2, "{2}")), ...many(15, (i) => card(`Big ${i}`, "Sorcery", 5, "{3}{G}{G}")),
+];
+
 const DECKS: [string, DeckCard[]][] = [
+  ["board gates: gated amounts and colours, Tron, a ritual, held answers", gated()],
+  ["planeswalkers and trigger rocks (their mana floats), a Sol Ring and held answers", [...lands(20, "Mountain"), sol(), ...["Chandra, Torch of Defiance", "Koth of the Hammer", "Jaya Ballard", "Sarkhan, Fireblood", "Thran Turbine", "Coalition Relic"].map(real), ...many(6, (i) => card(`Main Rock ${i}`, "Artifact", 1, "{1}", manaTags([triggerLine("main-phase", "you", ["C"], 2)]))), ...counters(8), ...uu(25), ...big(37)]],
   ["tap dorks and main-phase trigger dorks", [...lands(16), ...many(6, tapDork), ...many(6, mainDork), ...uu(38), ...big(29)]],
   ["rituals and held answers", [...lands(16), ...many(6, ritual), ...counters(6), ...uu(20), ...big(51)]],
   ["landfall, an Omnath keeper and held answers", [...lands(30), landfall(), keeper("Keeper", OMNATH), keeper("Keeper2", OMNATH), ...counters(8, "{G}"), ...counters(4, "{1}"), ...uu(20), ...big(34)]],
@@ -68,6 +81,24 @@ describe("registered boards: the compiled form the checker keeps is the board, o
       let checked: string;
       try { checked = json(simulateLegacy(deck, o)); } finally { stableCheck.on = false; }
       expect(stableCheck.checked).toBeGreaterThan(1000);
+      expect(checked).toBe(plain);
+    }, 120_000);
+  }
+});
+
+// MAINTAINED == RECOMPUTED, ROUND 2 (#2004). Three more things are kept beside a board, and each is recomputed here at every use: the board itself, made in one pass (`boardCheck`: the reference builder makes it again and the two are compared; a board's floating flag against its sources);
+// the counting check of the pool checker (`hallCheck`: every answer it gives is asked of the matching too); and the compiled boards (`stableCheck`, as above). The decks include one with board gates; both hold-ups; the result must be the plain run's.
+describe("what the fork keeps beside a board is what a recomputation gives, at every use", () => {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+    test(`${name}; hold-up ${holdUp}`, () => {
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
+      const plain = json(simulateLegacy(deck, o));
+      boardCheck.on = true; hallCheck.on = true; stableCheck.on = true;
+      boardCheck.checked = 0; hallCheck.checked = 0;
+      let checked: string;
+      try { checked = json(simulateLegacy(deck, o)); } finally { boardCheck.on = false; hallCheck.on = false; stableCheck.on = false; }
+      expect(boardCheck.checked).toBeGreaterThan(1000);
+      expect(hallCheck.checked).toBeGreaterThan(500);
       expect(checked).toBe(plain);
     }, 120_000);
   }

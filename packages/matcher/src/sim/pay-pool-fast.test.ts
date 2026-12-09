@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { poolPayable, poolPayableSearch, type PoolStep } from "./pay-pool.js";
-import { poolPayableFast, stableBoard, stableCheck } from "./pay-pool-fast.js";
+import { hallCheck, poolPayableFast, stableBoard, stableCheck } from "./pay-pool-fast.js";
 import type { PaySource } from "./pay-ledger.js";
 import { randomTurn, rng, toPool } from "./pay-fuzz-gen.js";
 
@@ -93,6 +93,90 @@ describe("the fast pool checker equals the search", () => {
     } finally { stableCheck.on = false; }
     expect(bad.slice(0, 2)).toEqual([]);
     expect(stableCheck.checked).toBeGreaterThan(3000 * SCALE);
+  }, 240_000);
+  test("the counting check (one registered board of plain sources): equal to the search, and to the matching on every answer", () => {
+    const r = rng(0x4A11);
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+    const masks = [1, 2, 4, 8, 16, 32, 3, 12, 48, 63, 33, 0, 5, 24];
+    const bad: string[] = [];
+    let yes = 0;
+    const N = 30000 * SCALE;
+    hallCheck.on = true;
+    hallCheck.checked = 0;
+    try {
+      for (let i = 0; i < N; i++) {
+        const board: PaySource[] = [];
+        for (let j = Math.floor(r() * 9); j >= 0; j--) board.push({ key: `s${j}`, mana: r() < 0.25 ? 2 + Math.floor(r() * 2) : r() < 0.05 ? 0 : 1, colors: pick(masks) });
+        // The hold board: the board itself, a part of it (the floating mana taken off), or one where a source makes something else (a gate turned by the permanent entering) and one the board has not.
+        let hb: PaySource[] = board;
+        const kind = r();
+        if (kind < 0.35) hb = board.filter(() => r() < 0.7);
+        else if (kind < 0.6) hb = [...board.map((x) => (r() < 0.25 ? { ...x, mana: Math.floor(r() * 4) } : x)), ...(r() < 0.5 ? [{ key: "extra", mana: 1 + Math.floor(r() * 2), colors: pick(masks) }] : [])];
+        const steps: PoolStep[] = [];
+        for (let k = 1 + Math.floor(r() * 3); k > 0; k--) {
+          const pips: (number | "any")[] = [];
+          for (let q = Math.floor(r() * 4); q > 0; q--) pips.push(pick(masks.slice(0, r() < 0.1 ? 14 : 9)));
+          for (let q = Math.floor(r() * 4); q > 0; q--) pips.push("any");
+          steps.push({ board, pips });
+        }
+        const hold: Hold = { board: hb, mana: r() < 0.35 ? 0 : 1 + Math.floor(r() * 4) };
+        const want = poolPayableSearch(steps, hold);
+        stableBoard(board); stableBoard(hb);
+        if (poolPayable(steps, hold) !== want) bad.push(JSON.stringify({ want, steps, hold }));
+        if (want) yes++;
+      }
+    } finally { hallCheck.on = false; }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(yes).toBeGreaterThan(N * 0.15);
+    expect(yes).toBeLessThan(N * 0.85);
+    // The counting check answered most of them (the rest: no pip at all, or more than four real choices).
+    expect(hallCheck.checked).toBeGreaterThan(N * 0.8);
+  }, 240_000);
+  test("the general counting check (several boards and phases of plain sources): equal to the search, and to the matching on every answer", () => {
+    const r = rng(0x6E4E);
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+    const masks = [1, 2, 4, 8, 16, 32, 3, 12, 48, 63, 33, 0, 5, 24];
+    const bad: string[] = [];
+    let yes = 0, several = 0;
+    const N = 40000 * SCALE;
+    hallCheck.on = true;
+    hallCheck.checked = 0;
+    try {
+      for (let i = 0; i < N; i++) {
+        // A pool of sources; every board of the turn is a part of it (a source cast later is on the later boards; some leave), and now and then one makes something else on a later board (a gate), which the check must hand back.
+        const all: PaySource[] = [];
+        for (let j = Math.floor(r() * 9); j >= 0; j--) all.push({ key: `s${j}`, mana: r() < 0.25 ? 2 + Math.floor(r() * 2) : r() < 0.05 ? 0 : 1, colors: pick(masks) });
+        const steps: PoolStep[] = [];
+        let board = all.filter(() => r() < 0.7);
+        let phase = 0;
+        for (let k = 1 + Math.floor(r() * 4); k > 0; k--) {
+          const move = r();
+          if (move < 0.35) board = [...board, ...all.filter((x) => !board.includes(x) && r() < 0.5)];
+          else if (move < 0.45) board = board.filter(() => r() < 0.8);
+          else if (move < 0.5) board = board.map((x) => (r() < 0.3 ? { ...x, mana: 1 + Math.floor(r() * 2) } : x));
+          if (steps.length > 0 && r() < 0.25) phase++;
+          const pips: (number | "any")[] = [];
+          for (let q = Math.floor(r() * 4); q > 0; q--) pips.push(pick(masks.slice(0, r() < 0.1 ? 14 : 9)));
+          for (let q = Math.floor(r() * 4); q > 0; q--) pips.push("any");
+          steps.push({ board, pips, ...(phase > 0 || r() < 0.5 ? { phase } : {}) });
+        }
+        const hk = r();
+        const hb = hk < 0.4 ? board : hk < 0.7 ? all.filter(() => r() < 0.6) : [...board.filter(() => r() < 0.7), { key: "extra", mana: 1 + Math.floor(r() * 2), colors: pick(masks) }];
+        const hold: Hold = { board: hb, mana: r() < 0.4 ? 0 : 1 + Math.floor(r() * 4) };
+        const want = poolPayableSearch(steps, hold);
+        for (const st of steps) stableBoard(st.board);
+        stableBoard(hb);
+        if (new Set(steps.map((st) => st.board)).size > 1 || phase > 0) several++;
+        if (poolPayable(steps, hold) !== want) bad.push(JSON.stringify({ want, steps, hold }));
+        if (want) yes++;
+      }
+    } finally { hallCheck.on = false; }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(yes).toBeGreaterThan(N * 0.15);
+    expect(yes).toBeLessThan(N * 0.85);
+    expect(several).toBeGreaterThan(N * 0.4);
+    // The counting checks answered most of them (the rest: a source that changed between boards, a cap).
+    expect(hallCheck.checked).toBeGreaterThan(N * 0.6);
   }, 240_000);
   test("the check throws when a registered board is changed", () => {
     const board: PaySource[] = [{ key: "a", mana: 1, colors: 1 }, { key: "b", mana: 1, colors: 2 }];

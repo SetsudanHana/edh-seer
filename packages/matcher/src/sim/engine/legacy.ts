@@ -34,8 +34,27 @@ import {
 } from "../../goldfish.js";
 
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
-const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold");
-type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] } };
+const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
+type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
+/** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
+export const boardCheck = { on: false, checked: 0 };
+// The keys of the board's sources by index (`l3`, `r0`, `d2`): the same strings, made once.
+const keyTable = (prefix: string): ((i: number) => string) => { const t: string[] = []; return (i) => { let k = t[i]; if (k === undefined) { k = `${prefix}${i}`; t[i] = k; } return k; }; };
+const landKey = keyTable("l"), rockKey = keyTable("r"), dorkKey = keyTable("d");
+// What `boardFor` reads of a type line (the basic land types it names, as bits, and whether it says "basic"), once per line.
+const LAND_TYPES = ["plains", "island", "swamp", "mountain", "forest"] as const;
+const lineReads = new Map<string, number>();
+const readLine = (typeLine: string): number => {
+  let v = lineReads.get(typeLine);
+  if (v === undefined) {
+    const line = typeLine.toLowerCase();
+    v = line.includes("basic") ? 32 : 0;
+    LAND_TYPES.forEach((t, i) => { if (line.includes(t)) v! |= 1 << i; });
+    if (lineReads.size > 4096) lineReads.clear();
+    lineReads.set(typeLine, v);
+  }
+  return v;
+};
 const boardContents = new WeakMap<readonly PaySource[], string>();
 function contentOf(board: readonly PaySource[]): string {
   let s = boardContents.get(board);
@@ -149,12 +168,14 @@ interface OnBoardLand { name: string; cond: LandCondition; enteredTurn: number; 
 
 function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: number; types: Set<string>; opponents: number } {
   const types = new Set<string>();
-  let basics = 0;
+  let basics = 0, seen = 0;
   for (const l of lands) {
-    const line = l.typeLine.toLowerCase();
-    for (const t of ["plains", "island", "swamp", "mountain", "forest"]) if (line.includes(t)) types.add(t);
-    if (line.includes("basic")) basics++;
+    const v = readLine(l.typeLine);
+    seen |= v & 31;
+    if (v & 32) basics++;
   }
+  // In the order the types were met before (a land's types in the list's order, the lands in theirs): the set is read by membership and size only, and the order is kept all the same.
+  if (seen !== 0) for (const l of lands) { const v = readLine(l.typeLine); for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
   return { lands: lands.length, basics, types, opponents: opponents(pod) };
 }
 
@@ -1115,8 +1136,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** The part of the keeper state a verdict depends on, for the memo keys (a memo kept across games must not reuse an answer from a game without the keeper). */
       const keeperKey = (): string => { const k = keeperState(); return k === undefined ? "" : k.pass ? "|kP" : `|k${k.mask}.${k.conv}`; };
       /** THE FLOATING MANA THAT SURVIVES TO THE END OF THE TURN, exactly: with no keeper none; Upwelling all of it; else the units whose colour lies within the kept colours (as that colour) and, under a "becomes colorless|black|red" keeper, every other unit as that colour (bonus units counted). A source with several variants, or whose kept units differ in colour, cannot be one `PaySource` exactly: it is left off and counted (`keeperDropped`). */
+      /** Does the board hold floating mana? A board the builder made says so itself (`BOARD_FLOAT`); any other is asked source by source. */
+      const anyFloating = (b: readonly PaySource[]): boolean => {
+        const f = (b as Tagged)[BOARD_FLOAT];
+        if (f === undefined) return b.some(isFloating);
+        if (boardCheck.on) { boardCheck.checked++; if (f !== b.some(isFloating)) throw new Error(`legacy: a board's floating flag is ${f} and its sources say otherwise`); }
+        return f;
+      };
       const keepFloat = (b: readonly PaySource[]): readonly PaySource[] => {
-        if (!b.some(isFloating)) return b;
+        if (!anyFloating(b)) return b;
         const k = keeperState();
         if (k === undefined) return b.filter((x) => !isFloating(x));
         if (k.pass) return b;
@@ -1129,7 +1157,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** THE BOARD AT THE END OF OUR TURN (the held-mana-up check and its `standing` twin): the pool arm applies the keeper rule (`keepFloat`); the ledger arm, byte for byte the fork as it was (and the frozen `simulate`, which knows no keeper), strips every floating source. A pool-arm board that differs from the strip is an E2 event (`keeperHeld`). */
       const endBoard = (b: readonly PaySource[]): readonly PaySource[] => {
-        if (!b.some(isFloating)) return b;
+        if (!anyFloating(b)) return b;
         const strip = b.filter((x) => !isFloating(x));
         if (!poolArm) return strip;
         const kept = keepFloat(b);
@@ -1151,7 +1179,82 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let sgL = 0, sgR = 0, sgD = 0, sgB = 0, sgF = 0, sgS = 0, sgP = 0, sgN = 0, sgT = 0;
       let boardMemo: PaySource[] = [];
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
+      /** THE BOARD IN ONE PASS: what `buildBoardRef` makes (the sources of `untappedSources` with their meta, the tap bonuses hung on the source they ride), read straight off the tables, with no list in between. The same sources in the same order with the same keys, amounts, colours and bonuses;
+       *  `boardCheck` (tests) builds both at every call and throws on a difference. It also says whether any source floats (`BOARD_FLOAT`): a refund, a ritual's mana, a landfall trigger's, a rock or dork marked `floats`. */
       const buildBoard = (): PaySource[] => {
+        let fixLands = 0, fixAll = 0, fixBasics = 0;
+        for (const t of statics) if (t.turn < turn) { const f = t.fixer; if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; }
+        for (const l of lands) if (l.fixer && !(l.enteredTapped && l.enteredTurn === turn)) { const f = l.fixer; if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; }
+        fixLands |= fixAll;
+        fixBasics |= fixLands;
+        let anyBonus = false;
+        for (const b of bonuses) if (b.turn <= turn) { anyBonus = true; break; }
+        const out: PaySource[] = [];
+        // What a tap bonus reads of each source, kept only when one is out: is it a creature, and the land it is.
+        const isCreature: boolean[] = [];
+        const landAt: (OnBoardLand | undefined)[] = [];
+        let floats = refunds.length > 0 || temps.length > 0;
+        let entered = 0;
+        for (let li = 0; li < lands.length; li++) {
+          const l = lands[li]!;
+          if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
+          const m = produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
+          if (m > 0) {
+            out.push({ key: landKey(li), mana: m, colors: (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands) });
+            if (anyBonus) { isCreature.push(false); landAt.push(l); }
+          }
+        }
+        for (let ri = 0; ri < rocks.length; ri++) {
+          const r = rocks[ri]!;
+          if (!(r.turn <= turn && (r.until === undefined || turn <= r.until))) continue;
+          const mana = r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
+          if (mana > 0) {
+            out.push({ key: rockKey(ri), mana, colors: (r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors) | fixAll });
+            if (r.floats === true) floats = true;
+            if (anyBonus) { isCreature.push(false); landAt.push(undefined); }
+          }
+        }
+        for (let di = 0; di < dorks.length; di++) {
+          const d = dorks[di]!;
+          if (!(d.turn < turn && (d.until === undefined || turn <= d.until))) continue;
+          const mana = d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
+          if (mana > 0) {
+            out.push({ key: dorkKey(di), mana, colors: (d.colourGate && d.baseColors !== undefined && !holds(d.colourGate, perms) ? d.baseColors : d.colors) | fixAll });
+            if (d.floats === true) floats = true;
+            if (anyBonus) { isCreature.push(true); landAt.push(undefined); }
+          }
+        }
+        // The sources so far are taps; a landfall trigger's mana (one entry per land that entered) is not, so no tap bonus rides it.
+        const taps = out.length;
+        if (entered > 0) for (let fi = 0; fi < landfalls.length; fi++) {
+          const f = landfalls[fi]!;
+          if (f.turn > turn) continue;
+          for (let li = 0; li < lands.length; li++) if (lands[li]!.enteredTurn === turn) { out.push({ key: `f${fi}:${li}`, mana: f.mana, colors: f.colors }); floats = true; }
+        }
+        if (anyBonus) for (const b of bonuses) {
+          if (b.turn > turn) continue;
+          const landType = b.need.startsWith("land:") ? b.need.slice(5) : undefined;
+          for (let i = 0; i < taps; i++) {
+            const hit = b.need === "creature" ? isCreature[i]
+              : landType !== undefined ? landAt[i] !== undefined && (landAt[i]!.everyLandType || landAt[i]!.typeLine.toLowerCase().includes(landType))
+              : (out[i]!.colors & COLORLESS) !== 0;
+            if (!hit) continue;
+            const x = out[i]!;
+            const one = { colors: b.colors, ifColourless: b.need === "colorless" };
+            if (x.bonus === undefined) x.bonus = [one]; else (x.bonus as { colors: number; ifColourless: boolean }[]).push(one);
+          }
+        }
+        const board = refunds.length === 0 && temps.length === 0 ? out : out.concat(refunds, temps);
+        (board as Tagged)[BOARD_FLOAT] = floats;
+        if (boardCheck.on) {
+          boardCheck.checked++;
+          const ref = buildBoardRef();
+          if (contentOf(ref) !== contentOf(board)) throw new Error(`legacy: the one-pass board differs from the reference at T${turn}: ${contentOf(board)} / ${contentOf(ref)}`);
+          if (floats !== ref.some(isFloating)) throw new Error(`legacy: the built board's floating flag is ${floats} at T${turn} and its sources say otherwise`);
+        }
+        return board;
+      };
+      const buildBoardRef = (): PaySource[] => {
         const meta: SourceMeta[] = [];
         const src = untappedSources(meta);
         const out: PaySource[] = [];
