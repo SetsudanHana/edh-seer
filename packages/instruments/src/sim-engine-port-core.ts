@@ -3,10 +3,10 @@
  *  The fork (`@edh-seer/matcher/sim-engine-legacy`, called with `streams: "run"`, the pre-E1b scheme, since E1b, and `pay: "ledger"`, the pre-E2 payment check, since E2) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
  *  T15, 2,000 trials, both arms, every counter at "perGame", and compares the sha256 of the canonical full result (the entry's `SimJson` text). It is the one file besides the frozen-equality harness that may pass `castPlainSpells` to `simulate` (`castplain-fence.test.ts`).
  *
- *  It also times the three paths per game: the fork, today's options-on `simulate` and the frozen `simulate` (every option off), in the same process, for the speed table of spec section 5. */
+ *  It also times four paths per game, in the same process, for the speed table of spec section 5: `fork` (the equality arm: `streams: "run"`, `pay: "ledger"`), `on` (today's options-on `simulate`), `frozen` (every option off, the control) and `product`, the path the product runs: the entry's own `simulateCanonical` call (`pay: "pool"`, the default since E2, and per-game streams, E1b). Only `product` says what a user waits for; `fork` is there to prove equality. */
 import { simulate, type SimulateOptions, type SimulateResult } from "@edh-seer/matcher/goldfish";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
-import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, type SimEntryOptions } from "@edh-seer/matcher/sim-entry";
+import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, type SimEntryOptions } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import type { DeckInputs } from "./sim-frozen-equality-core.js";
@@ -37,6 +37,12 @@ export function forkRun(deck: PortDeck, arm: Arm, trials: number, turns: number,
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, ...counters(o.counters ?? "perGame") }),
   });
   return JSON.stringify(simResultJson(r));
+}
+
+/** THE PRODUCT'S PATH: the entry's own call, `simulateCanonical` (`packages/matcher/src/sim/entry.ts`, the `simulateLegacy(...)` call at lines 112-117), so it takes the fork's defaults, `pay: "pool"` and per-game streams, and cannot drift from the entry. Counters default to the entry's own (histograms). The canonical text of the full result. */
+export function productRun(deck: PortDeck, arm: Arm, trials: number, turns: number, o: CallOptions = {}): string {
+  const r = simulateCanonical(deck.commanders, deck.library, { trials, turns, holdUp: arm.holdUp, answers: deck.answers, protection: deck.protection, ...counters(o.counters ?? "histogram") });
+  return JSON.stringify(r.result);
 }
 
 /** TODAY'S `simulate` with the options on, called the way the entry called it before the fork: the same canonical deck, seed and counters, `castPlainSpells`, `xAsOne` and `discardToSeven` true. */
@@ -94,10 +100,10 @@ export function quantile(xs: readonly number[], q: number): number {
   return s[Math.max(0, Math.ceil(q * s.length) - 1)]!;
 }
 
-export const PATHS = ["fork", "on", "frozen"] as const;
+export const PATHS = ["fork", "on", "frozen", "product"] as const;
 export type Path = (typeof PATHS)[number];
-/** One deck-arm timed on the three paths (ms for the whole call). */
-export interface TimeRow { id: string; arm: string; fork: number; on: number; frozen: number }
+/** One deck-arm timed on the four paths (ms for the whole call). */
+export interface TimeRow { id: string; arm: string; fork: number; on: number; frozen: number; product: number }
 export interface TimeLine { set: string; path: Path; n: number; medianMs: number; p90Ms: number; maxMs: number; totalMs: number }
 
 export const setOf = (id: string): string => id.startsWith("calibration/") ? "OWN-71" : id.startsWith("precon/") ? "PRE-206" : id;
