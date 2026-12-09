@@ -22,6 +22,7 @@ import { countsAsLand } from "../../typeline.js";
 import { staticFixer } from "../../static-fixers.js";
 import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "../pay-ledger.js";
 import { poolPayable, type Plan, type PoolStep } from "../pay-pool.js";
+import { sepPayable } from "../pay-sep.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
@@ -343,9 +344,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     e2.replays++; e2.replayMs += performance.now() - t0;
     return res.bad === undefined ? res.carried : -1;
   };
+  /** The pool with ONE PHASE PER PAYMENT (`sepPayable`, `pay-sep.ts`: the same answer as `poolPayable` on phases 0,1,2,..., by a DP over the tapped set; the pool's own search explodes on a real board of 16 sources and 7 payments). `e2Fault` on "sep"/"all" can force its verdict; a solver `fault` has nothing to plant in it and is not applied. */
+  const sepAnswer = (steps: readonly PoolStep[], hold: Hold): boolean => {
+    const f = opts.e2Fault;
+    const w = f?.on ?? "asked";
+    if (f !== undefined && f.force !== undefined && (w === "all" || w === "sep")) return f.force;
+    return sepPayable(steps, hold);
+  };
   /** FLOAT, proven: a plan that replays as legal and carries mana between payments, and the pool with one phase per payment says no. */
   const floatProven = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): boolean =>
-    replayed(steps, hold, r) > 0 && !traced(steps.map((x, i) => ({ ...x, phase: i })), hold, "sep", undefined).v;
+    replayed(steps, hold, r) > 0 && !sepAnswer(steps, hold);
   const payCheck: (steps: readonly PoolStep[], hold: Hold) => boolean = !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
