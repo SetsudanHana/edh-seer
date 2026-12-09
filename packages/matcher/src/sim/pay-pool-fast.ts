@@ -23,10 +23,21 @@ interface Compiled {
   best: Int32Array;
   /** A key appears twice on the board: the reference answers. */
   dup: boolean;
+  /** The counting tables of the one-board check (`hallAnswer`), made when first asked. */
+  hall?: Hall;
 }
+
+/** UNITS BY COLOUR, COUNTED: `cols[i]` a colour set some unit of the group has, `cnts[i]` how many units have it, `n` all of them. */
+interface Group { cols: number[]; cnts: number[]; n: number }
+/** A board against one hold board: the units that only pay (`pay`), the single units of a source the hold board also has (`both`: pay a pip or be reserved), the units of sources only the hold board has (`nR`), and the sources that are on both and are a real choice (`multi`: `m` units of colour `c` tapped, or `b` reserved). */
+interface Pair { hc: Compiled; pay: Group; both: Group; nR: number; multi: { m: number; c: number; b: number }[] }
+/** `simple`: every source that makes mana is plain (one variant, whole units of one colour set); `all` every unit of the board. */
+interface Hall { simple: boolean; all: Group; pairs: Pair[] }
 
 /** TEST HOOK: when `on`, every hit of a registered board is checked against a fresh compile (it throws on a difference); `checked` counts the hits. Off in every product call. */
 export const stableCheck = { on: false, checked: 0 };
+/** TEST HOOK: when `on`, every answer the counting check gives (`hallAnswer`) is asked of the matching too, and a difference throws; `checked` counts them. Off in every product call. */
+export const hallCheck = { on: false, checked: 0 };
 
 let gen = 1;
 const keyIds = new Map<string, number>();
@@ -200,8 +211,148 @@ function accept(c: number): number {
 
 interface Cls { n: number; /** Per option, the pips each of its units may pay. */ opts: number[][]; /** Per unit position, the pips any option's unit there may pay (the relaxation). */ relax: number[] }
 
-/** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. */
+/** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. The counting check answers the turns it holds (`hallAnswer`); the matching answers the rest. */
 export function poolPayableFast(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  const h = hallAnswer(steps, hold);
+  if (h === undefined) return matchAnswer(steps, hold);
+  if (hallCheck.on) {
+    hallCheck.checked++;
+    const m = matchAnswer(steps, hold);
+    if (m !== undefined && m !== h) throw new Error(`pay-pool-fast: the counting check says ${h} and the matching ${m}`);
+  }
+  return h;
+}
+
+const newGroup = (): Group => ({ cols: [], cnts: [], n: 0 });
+const NONE: Group = newGroup();
+const addUnits = (g: Group, colour: number, k: number): void => {
+  g.n += k;
+  const at = g.cols.indexOf(colour);
+  if (at < 0) { g.cols.push(colour); g.cnts.push(k); } else g.cnts[at]! += k;
+};
+/** The units of `g` whose colours meet `X` (0..63). */
+const meet = (g: Group, X: number): number => {
+  let v = 0;
+  const cols = g.cols;
+  for (let i = 0; i < cols.length; i++) if ((cols[i]! & X) !== 0) v += g.cnts[i]!;
+  return v;
+};
+function hallOf(c: Compiled): Hall {
+  const all = newGroup();
+  let simple = true;
+  for (let i = 0; i < c.n; i++) {
+    if (c.variants[i] !== null) simple = false;
+    const u = c.plain[i];
+    if (u != null && u.length > 0) addUnits(all, u[0]!, u.length);
+  }
+  return { simple, all, pairs: [] };
+}
+function pairOf(c: Compiled, h: Hall, hc: Compiled): Pair {
+  for (let i = 0; i < h.pairs.length; i++) if (h.pairs[i]!.hc === hc) return h.pairs[i]!;
+  const p: Pair = { hc, pay: newGroup(), both: newGroup(), nR: 0, multi: [] };
+  const self = hc === c;
+  let seen = 0;
+  for (let i = 0; i < c.n; i++) {
+    const id = c.ids[i]!;
+    let b = 0;
+    if (self) b = c.best[i]!;
+    else for (let j = 0; j < hc.n; j++) if (hc.ids[j] === id) { seen++; b = hc.best[j]!; break; }
+    const u = c.plain[i];
+    const m = u == null ? 0 : u.length;
+    if (m === 0) { if (b > 0) p.nR += b; continue; }
+    if (b <= 0) addUnits(p.pay, u![0]!, m);
+    else if (m === 1 && b === 1) addUnits(p.both, u![0]!, 1);
+    else p.multi.push({ m, c: u![0]!, b });
+  }
+  // A source only the hold board has (no key is twice on a board, so `seen` counts the shared ones).
+  if (!self && seen < hc.n) for (let j = 0; j < hc.n; j++) { if (hc.best[j]! <= 0) continue; const id = hc.ids[j]!; let on = false; for (let i = 0; i < c.n; i++) if (c.ids[i] === id) { on = true; break; } if (!on) p.nR += hc.best[j]!; }
+  if (h.pairs.length >= 4) h.pairs.length = 0;
+  h.pairs.push(p);
+  return p;
+}
+/** A registered board's compiled form of this generation, or undefined (an unregistered board is the matching's). */
+function registeredOf(board: readonly PaySource[]): Compiled | undefined {
+  const c = (board as Registered)[COMPILED];
+  if (c === undefined || c.gen !== gen) return undefined;
+  if (stableCheck.on) {
+    stableCheck.checked++;
+    if (!sameCompiled(c, compile(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered");
+    if (c.gen !== gen) return undefined;
+  }
+  return c;
+}
+// The call's pips, for the counting check: the distinct coloured masks and how many pips have each.
+const hMask = [0, 0, 0, 0];
+const hCnt = [0, 0, 0, 0];
+/** THE COUNTING CHECK (Hall's theorem), for the commonest turn: one phase, every step that still has a pip to pay on ONE registered board whose sources are all plain. Then every unit of the board is tapped at the first step and may pay any pip its colours allow, so only COUNTS matter:
+ *  a set of pips is payable iff every subset A of them has at least |A| units that can pay one of A. What can pay A depends only on the union X of A's coloured masks, on whether A holds a generic pip (any paying unit) and on whether it holds a hold-up pip (any unit of a source the hold board has),
+ *  so the subsets to ask are few: per union X of the distinct coloured masks (and the empty one), the coloured pips inside X alone, and those with all the hold-up; and, when there is a generic pip, everything. A source on both boards that makes two units or more, or reserves more than it pays, is a real choice
+ *  (tapped, or reserved whole): every assignment of those is asked (at most 4 such sources; more, and the matching answers). `undefined`: not this shape. */
+function hallAnswer(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  const nb = steps.length;
+  if (nb === 0) return undefined;
+  const ph0 = steps[0]!.phase ?? 0;
+  let last = -1, D = 0, nCol = 0, g = 0;
+  for (let t = 0; t < nb; t++) {
+    const st = steps[t]!;
+    if ((st.phase ?? 0) !== ph0) return undefined;
+    const ps = st.pips;
+    if (ps.length > 0) last = t;
+    for (let i = 0; i < ps.length; i++) {
+      const m = ps[i]!;
+      if (typeof m !== "number") { g++; continue; }
+      nCol++;
+      let j = 0;
+      while (j < D && hMask[j] !== m) j++;
+      if (j < D) hCnt[j]!++;
+      else { if (D === 4 || !(m >= 0 && m < 64) || !Number.isInteger(m)) return undefined; hMask[D] = m; hCnt[D] = 1; D++; }
+    }
+  }
+  const hm = hold.mana;
+  if (hm > 0 && !Number.isInteger(hm)) return undefined;
+  const H = hm > 0 ? hm : 0;
+  const total = nCol + g + H;
+  if (last < 0 || total > 31) return undefined;
+  const board = steps[0]!.board;
+  for (let t = 1; t <= last; t++) if (steps[t]!.board !== board) return undefined;
+  const c = registeredOf(board);
+  if (c === undefined || c.dup) return undefined;
+  const h = (c.hall ??= hallOf(c));
+  if (!h.simple) return undefined;
+  if (H === 0) return counted(h.all, NONE, 0, nCol, g, 0, D, 0);
+  const hc = hold.board === board ? c : registeredOf(hold.board);
+  if (hc === undefined || hc.dup || hc.gen !== c.gen) return undefined;
+  const p = pairOf(c, h, hc);
+  const k = p.multi.length;
+  if (k === 0) return counted(p.pay, p.both, p.nR, nCol, g, H, D, 0);
+  if (k > 4) return undefined;
+  // Every assignment of the sources that are a real choice: bit i set, source i is tapped (its units only pay); clear, it is reserved whole.
+  for (let a = (1 << k) - 1; a >= 0; a--) {
+    let nR = p.nR, extra = 0;
+    for (let i = 0; i < k; i++) { const s = p.multi[i]!; if ((a >> i) & 1) extra += s.m; else nR += s.b; }
+    if (counted(p.pay, p.both, nR, nCol, g, H, D, extra, p.multi, a)) return true;
+  }
+  return false;
+}
+/** Hall's condition for one assignment: `pay` the units that only pay (plus the tapped sources of `multi`, `extra` units in all), `both` the units that pay or are reserved, `nR` the units only the hold-up can use. */
+function counted(pay: Group, both: Group, nR: number, nCol: number, g: number, H: number, D: number, extra: number, multi?: readonly { m: number; c: number; b: number }[], a = 0): boolean {
+  const nBoth = both.n;
+  const nAll = pay.n + extra + nBoth;
+  if (g > 0) { if (nCol + g > nAll) return false; if (H > 0 && nCol + g + H > nAll + nR) return false; }
+  for (let s = (1 << D) - 1; s >= 0; s--) {
+    let X = 0;
+    for (let j = 0; j < D; j++) if ((s >> j) & 1) X |= hMask[j]!;
+    let need = 0;
+    for (let j = 0; j < D; j++) if ((hMask[j]! & ~X) === 0) need += hCnt[j]!;
+    let pays = meet(pay, X);
+    if (extra > 0) for (let i = 0; i < multi!.length; i++) if (((a >> i) & 1) !== 0 && (multi![i]!.c & X) !== 0) pays += multi![i]!.m;
+    if (need > pays + (nBoth === 0 ? 0 : meet(both, X))) return false;
+    if (H > 0 && need + H > pays + nBoth + nR) return false;
+  }
+  return true;
+}
+
+function matchAnswer(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
   const nb = steps.length;
   let onePhase = true;
   for (let t = 0; t < nb; t++) { const ph = steps[t]!.phase ?? 0; phase[t] = ph; if (ph !== phase[0]) onePhase = false; }
