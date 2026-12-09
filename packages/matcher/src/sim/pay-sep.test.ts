@@ -129,6 +129,8 @@ describe("sepPayable: equals the pool with a phase per payment", () => {
     expect(no).toBeGreaterThan(turns / 10);
     expect(multi).toBeGreaterThan(turns / 10);
     expect(hold).toBeGreaterThan(turns / 10);
+    // A colour-mask-0 source (owner ruling 2026-12-09) on some payment board: the generator must keep reaching it (about 19% of turns at seed 0x5E9).
+    expect(zero).toBeGreaterThan(turns / 20);
   };
   test("5,000 random turns (bonuses, multi-unit sources, any pips, hold-ups, sources missing from boards)", () => run(5000), 600_000);
   test("with the bound off, 1,500 turns answer the same", () => run(1500, { bound: false }), 600_000);
