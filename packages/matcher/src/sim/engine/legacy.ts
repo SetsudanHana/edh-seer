@@ -38,6 +38,20 @@ const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
 export const boardCheck = { on: false, checked: 0 };
+/** Are two boards the same sources (what `contentOf` writes: key, amount, colours and tap bonuses, in order)? A hypothetical board that is the same as one already built is replaced by it (#2004 round 3), so every check of it is a check of the one board. */
+function sameBoard(a: readonly PaySource[], b: readonly PaySource[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]!, y = b[i]!;
+    if (x === y) continue;
+    if (x.key !== y.key || x.mana !== y.mana || x.colors !== y.colors) return false;
+    const p = x.bonus, q = y.bonus;
+    const n = p === undefined ? 0 : p.length;
+    if (n !== (q === undefined ? 0 : q.length)) return false;
+    for (let k = 0; k < n; k++) if (p![k]!.colors !== q![k]!.colors || !p![k]!.ifColourless !== !q![k]!.ifColourless) return false;
+  }
+  return true;
+}
 // The keys of the board's sources by index (`l3`, `r0`, `d2`): the same strings, made once.
 const keyTable = (prefix: string): ((i: number) => string) => { const t: string[] = []; return (i) => { let k = t[i]; if (k === undefined) { k = `${prefix}${i}`; t[i] = k; } return k; }; };
 const landKey = keyTable("l"), rockKey = keyTable("r"), dorkKey = keyTable("d");
@@ -716,6 +730,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const direct = poolArm && !rec && opts.memoCheck !== true;
   const aloneNow = new Map<number, boolean>();
   const noGates = boardGates.length === 0;
+  /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? */
+  const anyRitual = slots.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined);
   // Does a permanent count for some board gate of the deck (the plain choice's `helps`)? Asked of the same few permanents every turn.
   const permHelps = new Map<Perm, boolean>();
   const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)); permHelps.set(q, h); } return h; };
@@ -1083,7 +1099,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return out;
       };
-      const production = (): number => untappedSources().reduce((n: number, x) => n + x.mana, 0);
+      const productionRef = (): number => untappedSources().reduce((n: number, x) => n + x.mana, 0);
+      /** THE MANA THE BOARD MAKES, in one pass (#2004 round 3): the sum `productionRef` takes over `untappedSources`, read straight off the tables in the same order (lands, rocks, dorks, then each landfall trigger times the lands that entered). With a tap bonus out the list is still made (a bonus counts the sources it reads). `boardCheck` (tests) takes both sums and throws on a difference. */
+      const production = (): number => {
+        for (const b of bonuses) if (b.turn <= turn) return productionRef();
+        let n = 0, entered = 0;
+        for (let li = 0; li < lands.length; li++) {
+          const l = lands[li]!;
+          if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
+          const m = produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
+          if (m > 0) n += m;
+        }
+        for (const r of rocks) if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const m = r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana; if (m > 0) n += m; }
+        for (const d of dorks) if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const m = d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana; if (m > 0) n += m; }
+        if (entered > 0) for (const f of landfalls) if (f.turn <= turn) n += f.mana * entered;
+        if (boardCheck.on) { boardCheck.checked++; const ref = productionRef(); if (ref !== n) throw new Error(`legacy: the one-pass production is ${n} at T${turn} and the list's is ${ref}`); }
+        return n;
+      };
 
       // Rule 3: spend on accelerants, cheapest first, greedily. THIS RULE DOES NEARLY ALL THE WORK,
       // and it is what makes every output a ceiling: the owner's own decks hold mana up for
@@ -1270,6 +1302,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // THE BOARD IS MEMOISED ON THE LENGTHS OF THE ARRAYS IT READS. That is sound only because a turn changes the board by PUSHING to them (the land drop, a cast, a refund) and never by changing an entry in place; `boardMemoCheck`
       // (a test turns it on, `goldfish-plain.test.ts`) rebuilds the board on every hit and throws if the memo differs, which pins the assumption. The hypothetical boards of the plain choice reset the memo around themselves.
+      /** `known` in the place of `built`, a board found to be the same sources (`sameBoard`); `boardCheck` (tests) writes both out and compares them. */
+      const sameAs = (built: PaySource[], known: PaySource[]): PaySource[] => {
+        if (boardCheck.on) { boardCheck.checked++; if (contentOf(built) !== contentOf(known)) throw new Error(`legacy: two boards taken for the same differ at T${turn}: ${contentOf(built)} / ${contentOf(known)}`); }
+        return known;
+      };
       const ledgerBoard = (): PaySource[] => {
         // The permanents are read only by a board gate (`boardGates`: a gated amount, a gated colour), so in a deck with none a permanent entering leaves the board as it is.
         if (boardOk && lands.length === sgL && rocks.length === sgR && dorks.length === sgD && bonuses.length === sgB && landfalls.length === sgF && statics.length === sgS && (noGates || perms.length === sgP) && refunds.length === sgN && temps.length === sgT) {
@@ -1370,8 +1407,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
           const n = perms.length;
           perms.push(perm);
-          out = stableBoard(buildBoard());
+          out = buildBoard();
           perms.length = n;
+          // The permanent turned no gate: the board is the board as it stands (the same sources), and is asked as that one.
+          out = direct && sameBoard(out, board) ? sameAs(out, board) : stableBoard(out);
           withPerm.set(perm, out);
           return out;
         };
@@ -1430,7 +1469,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const e of cmds) if (alone(e.cost, holdUp, !e.accelerant ? e.perm : undefined)) { commander = true; nCmd++; }
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
-        if (RITUAL_NOT_PAYABLE_ALONE) {
+        // A deck with no ritual never has one in hand, so none of this is set up for it (`boardCheck`, tests: the hand is looked at all the same and must hold none).
+        if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (hand.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in hand at T${turn}`); }
+        if (RITUAL_NOT_PAYABLE_ALONE && anyRitual) {
           const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.held === undefined && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
             && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
           const addsOf = (r: DeckSlot): number[] => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
@@ -1756,6 +1797,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
       // The real board's one-entry memo is keyed by the lengths of the board's arrays, which two different hypothetical casts share, so it is reset around each hypothetical board, and the hypothetical boards are kept apart by what was cast.
       const hypo = new Map<number | string, PaySource[]>();
+      // The distinct hypothetical boards of the real board as it stands: one that is the same sources as the real board, or as one of these, is that board.
+      const hypoBoards: PaySource[][] = [];
       let hypoVer = -1;
       const boardAfter = (spellsCast: readonly number[]): PaySource[] => {
         if (boardGates.length === 0 || spellsCast.length === 0) return ledgerBoard();
@@ -1763,7 +1806,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const real = ledgerBoard();
         if (idx.length === 0) return real;
         // The hypothetical boards are of the real board as it stands (`boardVer`: any change of what a board reads makes a new one); the permanents added, as bits where they fit.
-        if (hypoVer !== boardVer) { hypo.clear(); hypoVer = boardVer; }
+        if (hypoVer !== boardVer) { hypo.clear(); hypoBoards.length = 0; hypoVer = boardVer; }
         let key: number | string = 0;
         for (const i of idx) { if (i >= 30) { key = idx.join(","); break; } key = (key as number) + (1 << i); }
         const known = hypo.get(key);
@@ -1771,8 +1814,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // Built beside the real board's memo, which is left as it was.
         const n = perms.length;
         for (const i of idx) perms.push(slotAt(i).perm!);
-        const board = stableBoard(buildBoard());
+        let board = buildBoard();
         perms.length = n;
+        if (direct) {
+          let known: PaySource[] | undefined = sameBoard(board, real) ? real : undefined;
+          for (let k = 0; known === undefined && k < hypoBoards.length; k++) if (sameBoard(board, hypoBoards[k]!)) known = hypoBoards[k];
+          if (known !== undefined) board = sameAs(board, known); else hypoBoards.push(stableBoard(board));
+        } else board = stableBoard(board);
         hypo.set(key, board);
         return board;
       };
@@ -1818,6 +1866,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const i of r) { if (i >= 26) return `${r.slice().sort((a, b) => a - b).join(",")}|${sp.slice().sort((a, b) => a - b).join(",")}`; key += (1 << i) * 67108864; }
         return key;
       };
+      /** Do the permanents of `sp` that a gate counts leave the board as it stands, whichever of them are out? Every non-empty part of them is built (`boardAfter`, which hands back the real board for the same sources) and must be the real board; more than four such permanents are not asked (the orders are). Kept per set of them. */
+      const noGateMemo = new Map<number, boolean>();
+      const turnsNoGate = (sp: readonly number[]): boolean => {
+        let bits = 0, h = 0;
+        for (const i of sp) if (helpsOf(i)) { if (i >= 30) return false; bits |= 1 << i; h++; }
+        if (h === 0) return true;
+        if (h > 4) return false;
+        let v = noGateMemo.get(bits);
+        if (v === undefined) {
+          const idx = sp.filter(helpsOf);
+          const real = ledgerBoard();
+          v = true;
+          const parts = 1 << h;
+          for (let m = 1; m < parts && v; m++) if (boardAfter(idx.filter((_, k) => ((m >> k) & 1) === 1)) !== real) v = false;
+          noGateMemo.set(bits, v);
+        }
+        return v;
+      };
       const kindOf = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean; helps: boolean }[] => [...r.map((i) => ({ i, ritual: true, helps: false })), ...sp.map((i) => ({ i, ritual: false, helps: helpsOf(i) }))];
       // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
       const freeFirst = plain.filter((i) => slotAt(i).cost!.total <= 0);
@@ -1840,13 +1906,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const key = setKey(r, sp);
           const known = choiceMemo.get(key);
           if (known !== undefined && !opts.memoCheck) return known;
-          if (direct && r.length === 0 && (noGates || !sp.some(helpsOf))) {
-            // NO RITUAL AND NO PERMANENT A GATE COUNTS: every step is paid against the board as it stands, so the canonical order (hand index) is the only one `orderedPayable` would ask, and its answer is the set's.
+          if (direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
+            // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
             const canon = sp.slice().sort((a, b) => a - b);
             const board = ledgerBoard();
             const steps = ledgerSteps.slice();
             for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
             const ok = payCheck(steps, { board: heldBoard(board, true), mana: holdUp });
+            if (boardCheck.on && !noGates) { boardCheck.checked++; if ((orderedPayable(kindOf(r, sp), orderPays, relaxedPays) !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
             choiceMemo.set(key, ok);
             return ok;
           }
