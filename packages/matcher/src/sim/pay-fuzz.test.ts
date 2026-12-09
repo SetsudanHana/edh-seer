@@ -185,7 +185,7 @@ describe("the plain choice, paid by the pool, agrees with the brute-force best s
 describe("the plan option: the verdict is unchanged, and an accepted plan is a payment the reference makes", () => {
   test("plan on equals plan off, every plan is accepted by the replay, and an accepted plan implies referencePayable (fuzz)", () => {
     const r = rng(0xBEEF5);
-    let yes = 0, carried = 0, reserved = 0;
+    let yes = 0, carried = 0, reserved = 0, noType = 0;
     const bad: string[] = [];
     for (let i = 0; i < 2500; i++) {
       const t = randomTurn(r, i % 2 === 1);
@@ -201,12 +201,15 @@ describe("the plan option: the verdict is unchanged, and an accepted plan is a p
       if (rep.bad !== undefined) { bad.push(`replay refused ${rep.bad} ${JSON.stringify({ l, plan: o.out })}`); continue; }
       if (rep.carried > 0) carried++;
       if (o.out.reserve.length > 0) reserved++;
+      // A unit of NO TYPE (a colour-mask-0 source, owner ruling 2026-12-09) paid a pip: the generator must keep reaching the case.
+      if (o.out.taps.some((x) => x.units.some((u) => u.colour === 0))) noType++;
       if (!referencePayable(t)) bad.push(`accepted plan but the reference says no ${JSON.stringify({ t, plan: o.out })}`);
     }
     expect(bad.slice(0, 2)).toEqual([]);
     expect(yes).toBeGreaterThan(500);
     expect(carried).toBeGreaterThan(50);
     expect(reserved).toBeGreaterThan(50);
+    expect(noType).toBeGreaterThan(20);
   }, 240_000);
 });
 
