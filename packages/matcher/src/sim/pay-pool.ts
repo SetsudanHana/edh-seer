@@ -24,6 +24,7 @@
  *  BOUND: one matching when no source has the third shape (every turn without a reserve, and every turn whose multi-unit sources have one option); otherwise at most the product over classes of C(n+m-1, m-1) matchings, each O(pips * edges). `stats.matchings`
  *  counts them. No budget, no fallback: the relaxation only prunes, it never decides a branch true. */
 import { PAY_COLORLESS, variantsOf, type PaySource, type PayStep } from "./pay-ledger.js";
+import { poolPayableFast } from "./pay-pool-fast.js";
 
 /** A payment and the phase it is made in (default 0: the turn's main phase). The pool empties between phases (CR 500.5). */
 export interface PoolStep extends PayStep { phase?: number }
@@ -77,7 +78,14 @@ function kuhn(units: readonly Int32Array[], pips: readonly Pip[], ownerOut?: { o
   return true;
 }
 
+/** THE CHECK. A plain question (no plan, no planted fault, no stats, no test switch) is answered by `pay-pool-fast.ts`, the same rule on integers (#2004; fuzzed equal to the search below, `pay-pool-fast.test.ts`); everything else, and a turn the fast encoding does not hold, by `poolPayableSearch`. */
 export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PoolOpts): boolean {
+  if (opts === undefined) { const v = poolPayableFast(steps, hold); if (v !== undefined) return v; }
+  return poolPayableSearch(steps, hold, opts);
+}
+
+/** The checker as the header describes it: the reference of the fast path, and the only one that returns a plan, plants a fault or counts its matchings. */
+export function poolPayableSearch(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, opts?: PoolOpts): boolean {
   const nb = steps.length;
   const fault = opts?.fault ?? 0;
   const phaseOf = steps.map((s) => s.phase ?? 0);
