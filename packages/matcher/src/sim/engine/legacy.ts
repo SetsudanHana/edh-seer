@@ -709,10 +709,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // The counting slot of each priced name (`countsForByCard`), for the cards a game has seen; and the non-extra priced costs, for `affordable`.
   const countIdx = new Map<string, number>();
   priced.forEach((x, i) => { if (countsForByCard[i]) countIdx.set(x.name, i); });
-  const shareCosts = priced.filter((x) => !x.isExtra).map((x) => x.cost?.total ?? x.manaValue);
+  const shareCosts = priced.filter((x) => !x.isExtra).map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
   const isHeld = new Uint8Array(priced.length);
   // The counting slots `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
   const everPaid = new Uint8Array(priced.length);
+  // Is a type line's front face Basic? Asked at every land drop of every game, of the deck's few type lines.
+  const basicLines = new Map<string, boolean>();
+  const isBasicLine = (typeLine: string): boolean => { let b = basicLines.get(typeLine); if (b === undefined) { b = /\bbasic\b/i.test(typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!); basicLines.set(typeLine, b); } return b; };
   const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.differing = 0; e2.float = 0; e2.planMismatch = 0; e2.replays = 0; e2.replayMs = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.keeperDropped = 0; e2.keeperHeld = 0; e2.plainTurns = []; e2.fastTurns = []; e2.castableTurns = []; e2.where = undefined; } };
   for (let t = 0; t < trials; t++) {
     if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
@@ -803,6 +806,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (let k = 0; k < whole && library.length > 0; k++) take(library.shift()!);
     };
     const lands: OnBoardLand[] = [];
+    // The lands as a conditional land reads them (`boardFor`), kept while no land has entered: `lands` only grows, and an entry is never changed.
+    let landsReadAt = -1;
+    let landsRead: ReturnType<typeof boardFor> | undefined;
+    const landsBoard = (): ReturnType<typeof boardFor> => { if (landsReadAt !== lands.length) { landsRead = boardFor(lands, pod); landsReadAt = lands.length; } return landsRead!; };
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
     const proxied = new Set<DeckSlot>();
@@ -899,7 +906,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       let landDropped = false;
       const dropLand = (): boolean => {
-        const board = boardFor(lands, pod);
+        const board = landsBoard();
         const blank = (c: DeckSlot): boolean =>
           c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
         const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
@@ -941,7 +948,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 // THE FETCHED CARD'S OWN ENTRY COUNTS TOO: a tapped fetch taps it, and a land that says it enters tapped (a Triome) enters tapped whatever fetched it, on the board as it stands (the fetchland is sacrificed, so it is not on it).
                 enteredTapped: (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board)),
                 typeLine: f.typeLine,
-                basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
+                basic: isBasicLine(f.typeLine),
                 output: f.output,
                 everyLandType: f.everyLandType,
                 colors: f.colors,
@@ -965,7 +972,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
               : opts.landsUntapped !== true && entersTapped(played.land!, board),
             typeLine: played.typeLine,
-            basic: /\bbasic\b/i.test(played.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
+            basic: isBasicLine(played.typeLine),
             output: played.output,
             everyLandType: played.everyLandType,
             colors: played.colors,
@@ -1084,7 +1091,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase), each kind and why: a ritual's mana (`temps`, spent in the step it was made); an investment's refund (`refunds`, the same); a landfall trigger's mana (`f<n>:<n>`, made when a land entered this turn);
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
       // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
-      const isFloating = (x: PaySource): boolean => temps.includes(x) || refunds.includes(x) || /^f\d+:\d+$/.test(x.key) || (/^[rd]\d+$/.test(x.key) && (x.key[0] === "r" ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true);
+      const isFloating = (x: PaySource): boolean => {
+        if ((temps.length > 0 && temps.includes(x)) || (refunds.length > 0 && refunds.includes(x))) return true;
+        // The patterns are asked only of a key whose first letter could match them (102 f, 114 r, 100 d).
+        const c0 = x.key.charCodeAt(0);
+        if (c0 === 102) return /^f\d+:\d+$/.test(x.key);
+        return (c0 === 114 || c0 === 100) && /^[rd]\d+$/.test(x.key) && (c0 === 114 ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true;
+      };
       // THE HOLD-UP IS SPENT OUTSIDE OUR MAIN PHASE, so under the pool only WHOLE UNTAPPED SOURCES can be on its board: no floating mana reaches the opponents' turn (CR 106.4: the pool empties at the end of each step and phase; 500.5). `holdOf` takes the floating kinds (`isFloating`: a ritual's mana, an investment's
       // refund, a landfall trigger's mana, a loyalty or main-phase trigger source) off a hold board. They still PAY main-phase steps, whose boards keep them. Under `pay: "ledger"` the board is as it was (a refund or a landfall add could be reserved). E2 trace `holdFloat`: a removal where the hold-up asked for mana.
       /** THE KEEPERS ON THE BATTLEFIELD (`manaRetention`): `pass` (Upwelling: nothing is lost), else the colours kept as they are (`mask`) and the colour every other unit becomes (`conv`, 0: lost). Undefined when none. Read from `perms`, so a keeper cast this turn counts from its cast. */
@@ -1464,8 +1477,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (split?.bf) {
               const f = split.bf;
               // The fetched card's own entry counts as well as the fetch's: a Triome found by an untapped fetch enters tapped.
-              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, boardFor(lands, pod)));
-              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
+              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, landsBoard()));
+              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: isBasicLine(f.typeLine), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
             } else {
               lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
             }
@@ -1639,12 +1652,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const helpsOf = (i: number): boolean => { const q = slotAt(i).perm; return q != null && helpsPerm(q); };
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
       // The real board's one-entry memo is keyed by the lengths of the board's arrays, which two different hypothetical casts share, so it is reset around each hypothetical board, and the hypothetical boards are kept apart by what was cast.
-      const hypo = new Map<string, PaySource[]>();
+      const hypo = new Map<number | string, PaySource[]>();
+      let hypoVer = -1;
       const boardAfter = (spellsCast: readonly number[]): PaySource[] => {
         if (boardGates.length === 0 || spellsCast.length === 0) return ledgerBoard();
         const idx = spellsCast.filter(helpsOf);
-        if (idx.length === 0) return ledgerBoard();
-        const key = `${sigNow()}|${idx.join(",")}`;
+        const real = ledgerBoard();
+        if (idx.length === 0) return real;
+        // The hypothetical boards are of the real board as it stands (`boardVer`: any change of what a board reads makes a new one); the permanents added, as bits where they fit.
+        if (hypoVer !== boardVer) { hypo.clear(); hypoVer = boardVer; }
+        let key: number | string = 0;
+        for (const i of idx) { if (i >= 30) { key = idx.join(","); break; } key = (key as number) + (1 << i); }
         const known = hypo.get(key);
         if (known) return known;
         // Built beside the real board's memo, which is left as it was.
@@ -1688,8 +1706,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
       const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - holdUp;
-      const witness = new Map<string, { i: number; ritual: boolean }[]>();
-      const choiceMemo = new Map<string, boolean>();
+      const witness = new Map<number | string, { i: number; ritual: boolean }[]>();
+      const choiceMemo = new Map<number | string, boolean>();
+      /** THE KEY OF A SET (the answer does not read the order it was asked in: `orderedPayable` starts from its own canonical order): its indices as bits where they fit, the sorted lists as text where they do not. */
+      const setKey = (r: readonly number[], sp: readonly number[]): number | string => {
+        let key = 0;
+        for (const i of sp) { if (i >= 26) return `${r.slice().sort((a, b) => a - b).join(",")}|${sp.slice().sort((a, b) => a - b).join(",")}`; key += 1 << i; }
+        for (const i of r) { if (i >= 26) return `${r.slice().sort((a, b) => a - b).join(",")}|${sp.slice().sort((a, b) => a - b).join(",")}`; key += (1 << i) * 67108864; }
+        return key;
+      };
       const kindOf = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean; helps: boolean }[] => [...r.map((i) => ({ i, ritual: true, helps: false })), ...sp.map((i) => ({ i, ritual: false, helps: helpsOf(i) }))];
       // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
       const freeFirst = plain.filter((i) => slotAt(i).cost!.total <= 0);
@@ -1709,7 +1734,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         mostMana(),
         (r, sp) => {
           // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
-          const key = `${r.join(",")}|${sp.join(",")}`;
+          const key = setKey(r, sp);
           const known = choiceMemo.get(key);
           if (known !== undefined && !opts.memoCheck) return known;
           if (direct && r.length === 0 && (noGates || !sp.some(helpsOf))) {
@@ -1719,20 +1744,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             const steps = ledgerSteps.slice();
             for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
             const ok = payCheck(steps, { board: heldBoard(board, true), mana: holdUp });
-            if (ok) witness.set(key, canon.map((i) => ({ i, ritual: false })));
             choiceMemo.set(key, ok);
             return ok;
           }
           const found = orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
           if (found) witness.set(key, found);
-          if (known !== undefined) stale("choice", key, known, found !== null);
+          if (known !== undefined) stale("choice", String(key), known, found !== null);
           choiceMemo.set(key, found !== null);
           return found !== null;
         },
         rankOf,
       );
       if (pick.spells.length > 0) {
-        const order = witness.get(`${pick.rituals.join(",")}|${pick.spells.join(",")}`)!;
+        // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
+        const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
         for (const x of order) {
           const c = slotAt(x.i);
           if (x.ritual) {
@@ -1921,7 +1946,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         continue;
       }
       // THE CELLS, by index (#2004). Every priced slot is its own class, so a class holds one member or none: the cells of the game's held slots (`heldIdx`, ascending: the order the whole list was walked in) each take one sample of this board, and `affordable` counts every non-extra copy as before.
-      for (let i = 0; i < shareCosts.length; i++) if (shareCosts[i]! <= made) affordable++;
+      { let lo = 0, hi = shareCosts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (shareCosts[mid]! <= made) lo = mid + 1; else hi = mid; } affordable = lo; }
       castableNow.fill(0);
       for (const i of heldIdx) {
         heldRow[i]![turn - 1]!++;

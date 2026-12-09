@@ -362,10 +362,18 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
   growUnits(nU + widest);
   const nFixed = nU;
   let nChosen = nU;
-  // The answer depends only on the multiset of the extra units (the reference's memo): kept when the search is big enough to repeat itself.
-  const memo = sources >= 4 ? new Map<string, boolean>() : undefined;
+  // A YES, FIRST: every source of every class tapped at its first option (no reserve among them) is one of the splits, so if its matching covers the pips the turn is payable and nothing is searched. A no here decides nothing.
+  {
+    let n = nFixed;
+    for (const cl of list) { const o = cl.opts[0]!; for (let j = 0; j < cl.n; j++) for (let k = 0; k < o.length; k++) UM[n++] = o[k]!; }
+    if (kuhn(n, P)) return true;
+  }
+  // The answer depends only on the multiset of the extra units (the reference's memo): kept when the search can repeat itself (two classes or more: one class never reaches the same multiset twice), and only once it has run long enough to.
+  const memoOn = list.length >= 2 && sources >= 4;
+  let memo: Map<string, boolean> | undefined;
+  let asked = 0;
   const matches = (n: number): boolean => {
-    if (memo === undefined) return kuhn(n, P);
+    if (memo === undefined) { if (!memoOn || ++asked <= 12) return kuhn(n, P); memo = new Map<string, boolean>(); }
     const key = Array.from(UM.subarray(nFixed, n)).sort((a, b) => a - b).join(",");
     let v = memo.get(key);
     if (v === undefined) { v = kuhn(n, P); memo.set(key, v); }
