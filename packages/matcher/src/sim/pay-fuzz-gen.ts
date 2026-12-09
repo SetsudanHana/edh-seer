@@ -71,7 +71,8 @@ export function randomTurn(r: () => number, widePips = false): RefTurn {
     if (x < 0.1) return { kinds, bonus: { need: pick(["colourless", "colourless", "creature", "land:Forest"] as const), colours: colours(2) } };
     if (x < 0.22) return { kinds }; // a permanent that makes no mana: a creature for a gate
     const amount = r() < 0.6 ? 1 : 1 + Math.floor(r() * 3);
-    const source: RefSource = { colours: colours(2), amount };
+    // Now and then a source with no colours at all: its mana is of NO type (owner 2026-12-09), payable into generic only.
+    const source: RefSource = { colours: r() < 0.06 ? [] : colours(2), amount };
     if (r() < 0.2) source.amountGate = { gate: gate(), amount: amount + 1 + Math.floor(r() * 2) };
     if (r() < 0.1) source.colourGate = { gate: gate(), colours: colours(1) };
     if (kinds.includes("creature") && r() < 0.35) source.sick = true;

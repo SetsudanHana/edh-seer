@@ -39,7 +39,8 @@ function tapMakes(s: ReplaySource, used: readonly number[]): boolean {
     const place = (i: number): boolean => {
       if (i === used.length) return true;
       for (let k = 0; k < slots.length; k++) {
-        if (taken[k] || (slots[k]! & used[i]!) === 0) continue;
+        // A unit of colour 0 is a unit of NO type (owner 2026-12-09): only a slot of mask 0 makes one.
+        if (taken[k] || (used[i] === 0 ? slots[k] !== 0 : (slots[k]! & used[i]!) === 0)) continue;
         taken[k] = true;
         if (place(i + 1)) return true;
         taken[k] = false;
@@ -74,7 +75,7 @@ export function replayPlan(steps: readonly ReplayStep[], hold: { board: readonly
     const board = steps[t.at]?.board;
     const s = board?.find((x) => x.key === t.key);
     if (s === undefined) return fail(`${t.key} is not on the board of payment ${t.at}`);
-    if (t.units.some((u) => bitsOf(u.colour).length !== 1 || u.colour !== bitsOf(u.colour)[0])) return fail(`${t.key}: a unit that is not one colour`);
+    if (t.units.some((u) => u.colour !== 0 && (bitsOf(u.colour).length !== 1 || u.colour !== bitsOf(u.colour)[0]))) return fail(`${t.key}: a unit that is not one colour`);
     if (!tapMakes(s, t.units.map((u) => u.colour))) return fail(`${t.key} cannot make those units at payment ${t.at}`);
     let later = 0;
     for (const u of t.units) {

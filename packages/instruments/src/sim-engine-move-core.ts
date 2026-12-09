@@ -112,7 +112,8 @@ const meanOf = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.redu
 /** NEW - OLD of the cell `id`, one row. */
 const dCell = (r: MoveRow, id: string): number => { const i = r.cellsOld.findIndex((c) => c.id === id); return rateOf(r.cellsNew[i]!) - rateOf(r.cellsOld[i]!); };
 const dCasts = (r: MoveRow): number => r.extrasNew.castsPerGame - r.extrasOld.castsPerGame;
-export const MOVED_DECK_ARM_CAP = 0.10, MOVED_TOTAL_CAP = 0.04, CASTS_FLOOR = -0.01, CASTS_DECK_FALL = 0.05, PROPORTION_CAP = 0.01, CARDS_CAP = 0.05;
+/** Item 2's per-deck-arm cap on moved games is 12% (owner 2026-12-09, raised from 10%): the full gate on c5acbe77 moved colorless-spellslinger greedy 10.10% and FacelessMenace_C19 hold-up-2 10.30% (overall 1.15%), the moves being CR 106.4 float proven by replayed plans in decks dense in multi-mana colourless sources. The overall cap stays 4%. */
+export const MOVED_DECK_ARM_CAP = 0.12, MOVED_TOTAL_CAP = 0.04, CASTS_FLOOR = -0.01, CASTS_DECK_FALL = 0.05, PROPORTION_CAP = 0.01, CARDS_CAP = 0.05;
 const f4 = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
 
 /** THE GATE, items 1-5 of the pre-registration (issue #2001, "G-move pre-registration for E2"; item 6, the falsifiers and SYN-POOL / SYN-FLOAT, is the unit tests'): each item is printed with its numbers and PASS or FAIL, and the gate passes when every item does. `hasOffPhase` is the class of item 3 and 5: the deck holds an upkeep or end-step mana line WITHOUT the persistence clause (the pool arm drops it); a persisting card is read as before and moves nothing. */

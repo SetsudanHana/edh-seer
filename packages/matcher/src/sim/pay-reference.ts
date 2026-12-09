@@ -59,7 +59,10 @@ export interface RefTurn { board: readonly RefPermanent[]; steps: readonly RefSt
 
 type Counts = readonly number[];
 const keyOf = (v: Counts): string => v.join(",");
-const zero = (): number[] => TYPES.map(() => 0);
+/** One slot per colour plus one for a unit of NO type (owner 2026-12-09): a source with no colours and an amount makes such units; they pay generic costs and nothing else. */
+const NO_TYPE = TYPES.length;
+const NONE = "-" as const;
+const zero = (): number[] => [...TYPES.map(() => 0), 0];
 
 /** How many permanents on `board` have `kind`. */
 const count = (board: readonly RefPermanent[], kind: string): number => board.filter((p) => p.kinds.includes(kind)).length;
@@ -73,19 +76,21 @@ function tapOutcomes(source: RefSource, kinds: readonly string[], board: readonl
   const bonuses = board.flatMap((p) => (p.bonus ? [p.bonus] : []));
   const seen = new Map<string, Counts>();
   // Every way to colour the `amount` mana of the tap...
-  const colourings: Mana[][] = [];
-  const colour = (left: number, picked: Mana[]): void => {
+  const colourings: (Mana | typeof NONE)[][] = [];
+  const colour = (left: number, picked: (Mana | typeof NONE)[]): void => {
     if (left === 0) { colourings.push(picked); return; }
+    // A source with no colours makes units of no type: no colour to pick, so each is one unit in the NO_TYPE slot.
+    if (colours.length === 0) { colour(left - 1, [...picked, NONE]); return; }
     for (const c of colours) colour(left - 1, [...picked, c]);
   };
   colour(amount, []);
   for (const picked of colourings) {
     // ...and every way to colour the one mana each bonus that fires adds.
     const fires = bonuses.filter((b) => !source.triggered && (b.need === "colourless" ? picked.includes("C") : kinds.includes(b.need)));
-    const add = (i: number, got: Mana[]): void => {
+    const add = (i: number, got: (Mana | typeof NONE)[]): void => {
       if (i === fires.length) {
         const v = zero();
-        for (const m of got) v[TYPES.indexOf(m)]!++;
+        for (const m of got) v[m === NONE ? NO_TYPE : TYPES.indexOf(m)]!++;
         seen.set(keyOf(v), v);
         return;
       }

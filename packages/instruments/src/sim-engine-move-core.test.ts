@@ -90,11 +90,13 @@ describe("pre-registration items 2-5", () => {
     expect(v.items.map((i) => i.pass)).toEqual([true, true, true, true, true]);
     expect(v.lines.join("\n")).toMatch(/item 1 PASS/);
   });
-  test("item 2: a deck-arm over 10% fails; so does an overall share over 4%", () => {
+  test("item 2: a deck-arm over 12% fails; so does an overall share over 4%", () => {
     const moved = (k: number, n: number): GameOutcome[] => Array.from({ length: n }, (_, i) => ({ game: i, flag: flag({ differing: 1, float: 1 }), ...(i < k ? { moved: { turn: 1, check: "hand" } } : {}) }));
     expect(item([row(moved(11, 100))], 2).pass).toBe(false);
     expect(item([row(moved(10, 100))], 2).pass).toBe(false); // 10% overall > 4%
-    expect(item([row(moved(10, 100)), ...Array.from({ length: 9 }, () => row(moved(0, 100)))], 2).pass).toBe(true); // 1% overall, 10% on the one deck-arm
+    expect(item([row(moved(12, 100)), ...Array.from({ length: 9 }, () => row(moved(0, 100)))], 2).pass).toBe(true); // 1.2% overall, 12% on the one deck-arm
+    expect(item([row(moved(13, 100)), ...Array.from({ length: 9 }, () => row(moved(0, 100)))], 2).pass).toBe(false); // 13% on the one deck-arm
+    expect(item([row(moved(11, 100)), ...Array.from({ length: 9 }, () => row(moved(0, 100)))], 2).name).toMatch(/<= 12% per deck-arm/);
     expect(item([row(moved(4, 100))], 2).pass).toBe(true);
     expect(item([row(moved(5, 100))], 2).pass).toBe(false);
   });

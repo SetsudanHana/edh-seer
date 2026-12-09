@@ -239,3 +239,15 @@ describe("with only one-unit, bonus-less sources the pool and the ledger answer 
   });
 });
 
+
+describe("a source whose colour mask is 0 makes units of no type (owner 2026-12-09)", () => {
+  test("its plan for a generic pip replays as legal", async () => {
+    const { replayPlan } = await import("./pay-replay.js");
+    const board: PaySource[] = [...Array.from({ length: 6 }, (_, i) => ({ key: `l${i}`, mana: 1, colors: C, bonus: [{ colors: C, ifColourless: true }] })), { key: "l6", mana: 1, colors: 0 }];
+    const steps: PoolStep[] = [step(board, any(5), 0), step(board, any(6), 0), step(board, any(1), 1)];
+    const hold = { board, mana: 0 };
+    const o: { out?: import("./pay-pool.js").Plan } = {};
+    expect(poolPayable(steps, hold, { plan: o })).toBe(true);
+    expect(replayPlan(steps, hold, o.out!).bad).toBeUndefined();
+  });
+});

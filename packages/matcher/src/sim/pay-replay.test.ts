@@ -103,3 +103,11 @@ describe("three planted solver faults: every wrong yes is a plan the replay refu
     expect(rightRefused).toBeLessThanOrEqual(rightYes);
   }, 240_000);
 });
+
+describe("a unit of colour 0 is a unit of no type (owner 2026-12-09)", () => {
+  const src = (colors: number) => ({ key: "a", mana: 1, colors });
+  const run = (colors: number, pip: number | "any") => replayPlan([{ board: [src(colors)], pips: [pip] }], { board: [], mana: 0 }, { taps: [{ key: "a", at: 0, units: [{ colour: 0, step: 0, pip: 0 }] }], reserve: [] });
+  test("from a mask-0 source it pays an any pip", () => { expect(run(0, "any").bad).toBeUndefined(); });
+  test("it never pays a coloured pip", () => { expect(run(0, 16).bad).toMatch(/wrong colour/); });
+  test("a coloured source cannot make it", () => { expect(run(16, "any").bad).toMatch(/cannot make/); });
+});

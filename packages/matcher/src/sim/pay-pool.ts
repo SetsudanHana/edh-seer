@@ -100,11 +100,11 @@ export function poolPayable(steps: readonly PoolStep[], hold: { board: readonly 
       const pip = pips[owner[u]!]!;
       const key = keyOfUnit(u);
       if (pip.at === nb) { reserve.add(key); continue; }
-      const c = cands(u).filter((o) => o.at >= 0 && (fault >= 2 || (o.at <= pip.at && phaseOf[o.at] === phaseOf[pip.at])) && (fault === 1 || (pip.mask === "any" ? o.mask !== 0 : (o.mask & pip.mask) !== 0))).sort((a, b) => b.at - a.at);
+      const c = cands(u).filter((o) => o.at >= 0 && (fault >= 2 || (o.at <= pip.at && phaseOf[o.at] === phaseOf[pip.at])) && (fault === 1 || (pip.mask === "any" || (o.mask & pip.mask) !== 0))).sort((a, b) => b.at - a.at);
       const prev = taps.get(key);
       const o = (prev ? c.find((x) => x.at === prev.at) : c[0]) ?? { at: -9, mask: 0 };
       const t = prev ?? { key, at: o.at, units: [] };
-      t.units.push({ colour: low(pip.mask === "any" || (o.mask & pip.mask) === 0 ? o.mask || 32 : o.mask & pip.mask), step: pip.at, pip: pip.i });
+      t.units.push({ colour: low(pip.mask === "any" || (o.mask & pip.mask) === 0 ? o.mask : o.mask & pip.mask), step: pip.at, pip: pip.i });
       taps.set(key, t);
     }
     opts!.plan!.out = { taps: [...taps.values()], reserve: [...reserve] };
