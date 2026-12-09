@@ -1,14 +1,19 @@
-/** THE REFERENCE MODEL OF ONE TURN'S PAYMENTS (rebuild unit 4.2, owner ruling 2026-12-05). A deliberately NAIVE, step-by-step simulator that follows the rules directly and shares no code with the simulation's
- *  ledger (`pay-ledger.ts`): it is what the ledger is fuzzed against (`pay-fuzz.test.ts`), because a test that shares the ledger's own model cannot catch a modelling error.
+/** THE REFERENCE MODEL OF ONE TURN'S PAYMENTS UNDER THE MANA POOL (sim event-engine unit E2, owner ruling 2026-12-07 "follow rule 106.4, drop the exact ledger"). A deliberately NAIVE, step-by-step simulator of explicit taps and an
+ *  explicit pool that shares no code with the checker (`pay-pool.ts`) and never builds a matching: it is what the checker is fuzzed against (`pay-fuzz.test.ts`). The ledger's own reference (the whole-source-to-one-payment model)
+ *  is `pay-reference-ledger.ts`.
  *
- *  THE MODEL. A board of permanents; some are mana sources, each untapped or tapped. A STEP is the casting of one card or the activation of one ability, in order. To pay a step's cost the player taps any untapped sources
- *  that exist at that moment; each source's colours and AMOUNT are read at that moment, from the board as it then stands (a board-count gate holds on the permanents there are, the source itself included), and tapping
- *  puts its WHOLE output in the pool. The cost is paid from the pool; what is left floats only inside that step (CR 106.4: the pool empties at the end of every step and phase), so every payment is its own step. That is
- *  conservative for a main phase, where a pool lasts across casts, and it is the owner's model. A tap bonus (Forsaken Monument) adds its mana only if the bonus permanent is on the battlefield when the source is tapped.
- *  What a step puts on the board comes after it is paid for: a card does not pay with what it makes. The HOLD-UP is `holdUp` mana that must still be makeable from the sources left untapped after every payment.
+ *  CR 106.4: "When an effect instructs a player to add mana, that mana goes into a player's mana pool. From there, it can be used to pay costs immediately, or it can stay in the player's mana pool as unspent mana. Each player's mana pool
+ *  empties at the end of each step and phase, and the player is said to lose this mana." CR 500.5: "As a step or phase ends, ... any unspent mana left in a player's mana pool empties."
  *
- *  THE ANSWER to "can this sequence of payments all be made?" is an EXHAUSTIVE search over which untapped sources to tap at each step, and over the colour each mana of a tap is, memoised over the (step, tapped set).
- *  It is slow on purpose and meant to be obviously right: it is small boards only. */
+ *  THE MODEL. A board of permanents; some are mana sources, each untapped or tapped. A STEP is the casting of one card or the activation of one ability, in order, and happens in a PHASE (`RefStep.phase`, default 0; the steps of
+ *  one phase are consecutive). To pay a step's cost the player taps any untapped sources that exist at that moment; each source's colours and AMOUNT are read at that moment, from the board as it then stands (a board-count gate
+ *  holds on the permanents there are, the source itself included), and tapping adds its WHOLE output to the POOL. The cost is paid from the pool, each mana paying one pip, and what is left STAYS in the pool for the next step of the
+ *  SAME phase (so one Sol Ring tapped for {C}{C} pays two {1} spells), and is lost when the phase changes. A tap bonus (Forsaken Monument) adds its mana only if the bonus permanent is on the battlefield when the source is tapped.
+ *  What a step puts on the board comes after it is paid for: a card does not pay with what it makes. Mana a RITUAL adds is a one-unit source that exists from the next step on and is gone when the phase ends. The HOLD-UP is `holdUp` mana
+ *  that must still be makeable from the sources left untapped after every payment (it is spent outside the main phase, so the pool cannot carry it, and a source tapped for a payment cannot also be held).
+ *
+ *  THE ANSWER to "can this sequence of payments all be made?" is an EXHAUSTIVE search over which untapped sources to tap at each step, over the colour each mana of a tap is, and over which mana of the pool pays which pip, memoised over
+ *  (step, tapped set, pool). It is slow on purpose and meant to be obviously right: small boards only. */
 
 export type Mana = "W" | "U" | "B" | "R" | "G" | "C";
 const TYPES: readonly Mana[] = ["W", "U", "B", "R", "G", "C"];
@@ -44,13 +49,20 @@ export interface RefPermanent {
 export interface RefCost { generic: number; pips: readonly (readonly Mana[])[] }
 
 /** One payment, and what the card it pays for puts on the board once it has been paid. */
-export interface RefStep { cost: RefCost; creates?: readonly RefPermanent[] }
+export interface RefStep {
+  cost: RefCost; creates?: readonly RefPermanent[];
+  /** The phase this payment is made in (default 0). The pool empties when it changes (CR 500.5). */
+  phase?: number;
+}
 
 export interface RefTurn { board: readonly RefPermanent[]; steps: readonly RefStep[]; holdUp: number }
 
 type Counts = readonly number[];
 const keyOf = (v: Counts): string => v.join(",");
-const zero = (): number[] => TYPES.map(() => 0);
+/** One slot per colour plus one for a unit of NO type (owner 2026-12-09): a source with no colours and an amount makes such units; they pay generic costs and nothing else. */
+const NO_TYPE = TYPES.length;
+const NONE = "-" as const;
+const zero = (): number[] => [...TYPES.map(() => 0), 0];
 
 /** How many permanents on `board` have `kind`. */
 const count = (board: readonly RefPermanent[], kind: string): number => board.filter((p) => p.kinds.includes(kind)).length;
@@ -64,19 +76,21 @@ function tapOutcomes(source: RefSource, kinds: readonly string[], board: readonl
   const bonuses = board.flatMap((p) => (p.bonus ? [p.bonus] : []));
   const seen = new Map<string, Counts>();
   // Every way to colour the `amount` mana of the tap...
-  const colourings: Mana[][] = [];
-  const colour = (left: number, picked: Mana[]): void => {
+  const colourings: (Mana | typeof NONE)[][] = [];
+  const colour = (left: number, picked: (Mana | typeof NONE)[]): void => {
     if (left === 0) { colourings.push(picked); return; }
+    // A source with no colours makes units of no type: no colour to pick, so each is one unit in the NO_TYPE slot.
+    if (colours.length === 0) { colour(left - 1, [...picked, NONE]); return; }
     for (const c of colours) colour(left - 1, [...picked, c]);
   };
   colour(amount, []);
   for (const picked of colourings) {
     // ...and every way to colour the one mana each bonus that fires adds.
     const fires = bonuses.filter((b) => !source.triggered && (b.need === "colourless" ? picked.includes("C") : kinds.includes(b.need)));
-    const add = (i: number, got: Mana[]): void => {
+    const add = (i: number, got: (Mana | typeof NONE)[]): void => {
       if (i === fires.length) {
         const v = zero();
-        for (const m of got) v[TYPES.indexOf(m)]!++;
+        for (const m of got) v[m === NONE ? NO_TYPE : TYPES.indexOf(m)]!++;
         seen.set(keyOf(v), v);
         return;
       }
@@ -103,22 +117,31 @@ function poolsOf(tapped: readonly { source: RefSource; kinds: readonly string[] 
   return [...pools.values()];
 }
 
-/** Can a pool of mana pay the cost: each pip with one mana of its set, the generic with whatever is left. */
-function pays(cost: RefCost, pool: Counts): boolean {
+/** Every pool that can be left after paying `cost` out of `pool`: each pip takes one mana of its set, the generic takes any mana left. Empty when the cost cannot be paid. */
+function leftovers(cost: RefCost, pool: Counts): Counts[] {
+  const out = new Map<string, Counts>();
   const left = [...pool];
-  const go = (i: number): boolean => {
-    if (i === cost.pips.length) return left.reduce((a, b) => a + b, 0) >= cost.generic;
+  const generic = (n: number, from: number): void => {
+    if (n === 0) { out.set(keyOf(left), [...left]); return; }
+    for (let at = from; at < left.length; at++) {
+      if (left[at]! <= 0) continue;
+      left[at]!--;
+      generic(n - 1, at);
+      left[at]!++;
+    }
+  };
+  const go = (i: number): void => {
+    if (i === cost.pips.length) { generic(cost.generic, 0); return; }
     for (const m of cost.pips[i]!) {
       const at = TYPES.indexOf(m);
       if (left[at]! <= 0) continue;
       left[at]!--;
-      const ok = go(i + 1);
+      go(i + 1);
       left[at]!++;
-      if (ok) return true;
     }
-    return false;
   };
-  return go(0);
+  go(0);
+  return [...out.values()];
 }
 
 /** CAN EVERY PAYMENT OF THE TURN BE MADE, IN ORDER, WITH `holdUp` MANA STILL MAKEABLE AFTER THEM? */
@@ -126,39 +149,53 @@ export function referencePayable(turn: RefTurn): boolean {
   // Every permanent that is ever on the board, in the order it arrives; `presentAt[i]` is how many of them are there when step i is paid.
   const all: RefPermanent[] = [...turn.board];
   const presentAt: number[] = [];
-  for (const s of turn.steps) { presentAt.push(all.length); all.push(...(s.creates ?? [])); }
+  /** The step whose payment's phase a permanent arrived in (-1: it was there at the start). */
+  const bornAt: number[] = all.map(() => -1);
+  for (const [i, s] of turn.steps.entries()) { presentAt.push(all.length); for (const p of s.creates ?? []) { all.push(p); bornAt.push(i); } }
   presentAt.push(all.length);
+  const phaseOf = (i: number): number => turn.steps[i]!.phase ?? 0;
   const memo = new Map<string, boolean>();
-  const tappable = (i: number, mask: number, upTo: number): number[] => {
+  /** The untapped sources that can be tapped at step `i`: a ritual's mana (`temporary`) is gone once the phase it was made in has ended. */
+  const tappable = (i: number, mask: number): number[] => {
     const out: number[] = [];
-    for (let k = 0; k < upTo; k++) if (all[k]!.source !== undefined && all[k]!.source!.sick !== true && (mask & (1 << k)) === 0) out.push(k);
+    for (let k = 0; k < presentAt[i]!; k++) {
+      const p = all[k]!;
+      if (p.source === undefined || p.source.sick === true || (mask & (1 << k)) !== 0) continue;
+      if (p.temporary === true && i < turn.steps.length && phaseOf(bornAt[k]!) !== phaseOf(i)) continue;
+      out.push(k);
+    }
     return out;
   };
-  const go = (i: number, mask: number): boolean => {
-    const key = `${i}:${mask}`;
+  const go = (i: number, mask: number, pool: Counts): boolean => {
+    const key = `${i}:${mask}:${keyOf(pool)}`;
     const known = memo.get(key);
     if (known !== undefined) return known;
     let ok = false;
     const board = all.slice(0, presentAt[i]!);
     if (i === turn.steps.length) {
-      // The hold-up: tap every source still untapped, and see if the best pool is big enough.
-      const left = tappable(i, mask, presentAt[i]!).filter((k) => all[k]!.temporary !== true).map((k) => ({ source: all[k]!.source!, kinds: all[k]!.kinds }));
+      // The hold-up, outside the phase: the pool is gone. Tap every source still untapped, and see if the best pool is big enough.
+      const left = tappable(i, mask).filter((k) => all[k]!.temporary !== true).map((k) => ({ source: all[k]!.source!, kinds: all[k]!.kinds }));
       ok = poolsOf(left, board).some((p) => p.reduce((a, b) => a + b, 0) >= turn.holdUp);
     } else {
-      const avail = tappable(i, mask, presentAt[i]!);
+      // The pool empties as the previous step's phase ends (CR 500.5).
+      const carried = i > 0 && phaseOf(i - 1) !== phaseOf(i) ? zero() : pool;
+      const avail = tappable(i, mask);
       const cost = turn.steps[i]!.cost;
       for (let sub = 0; sub < 1 << avail.length && !ok; sub++) {
         let m = mask;
         const taps: { source: RefSource; kinds: readonly string[] }[] = [];
         avail.forEach((k, bit) => { if (sub & (1 << bit)) { m |= 1 << k; taps.push({ source: all[k]!.source!, kinds: all[k]!.kinds }); } });
-        if (!poolsOf(taps, board).some((p) => pays(cost, p))) continue;
-        ok = go(i + 1, m);
+        for (const added of poolsOf(taps, board)) {
+          const now = carried.map((n, t) => n + added[t]!);
+          for (const rest of leftovers(cost, now)) if (go(i + 1, m, rest)) { ok = true; break; }
+          if (ok) break;
+        }
       }
     }
     memo.set(key, ok);
     return ok;
   };
-  return go(0, 0);
+  return go(0, 0, zero());
 }
 
 /** A card of a hand for the value-max question: its mana value (what a spell is worth; X at 1), its payment, what it puts on the board once paid, and, for a ritual, the colours of the mana it adds. */

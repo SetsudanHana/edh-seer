@@ -352,7 +352,7 @@ describe("protection is held whatever its type", () => {
   });
 });
 
-// ---- the review's third round: each is a case the first ledger got wrong (owner ruling 2026-12-05; the reference model, `sim/pay-reference.ts`, is what says what is right) -------------------------------------
+// ---- the review's third round: each is a case the first ledger got wrong (owner ruling 2026-12-05; the reference model, `sim/pay-reference-ledger.ts`, is what says what is right) -------------------------------------
 
 describe("the ledger against the review's repros, in the simulation", () => {
   const real = (name: string, as?: string): DeckCard => {
