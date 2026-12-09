@@ -1,7 +1,7 @@
 /** FREE (Mongo read-only). THE G-PORT OF THE ENGINE FORK (rebuild E1, #1997; spec section 4 row E1, section 5). OWN-71 + PRE-206 (and S-FIX), both arms as `sim/entry.ts` runs them: T15, 2,000 trials, the entry's seed, every counter at "perGame". For each the sha256 of the canonical full
  *  result of (a) today's `simulate` with `castPlainSpells`, `xAsOne` and `discardToSeven` on and (b) the fork, in the same process. Prints equal / DIFFER per deck and exits 1 on any difference.
  *
- *  Then the speed table (spec section 5): ms per T15 game, median / p90 / max over the deck-arms of S-FIX, OWN-71 and PRE-206, for the fork, today's options-on `simulate` and the frozen `simulate` (every option off), same process, the product call (histograms); and the PRE-206 sweep's time.
+ *  Then the speed table (spec section 5): ms per T15 game, median / p90 / max over the deck-arms of S-FIX, OWN-71 and PRE-206, for `fork` (the equality arm: run streams, ledger pay), `on` (today's options-on `simulate`), `frozen` (every option off, the control) and `product`, the path the product runs (the entry's `simulateCanonical`: pool pay, per-game streams), same process, histograms; and the PRE-206 sweep's time.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-port.ts [--skip <name>]... [--only <deck id substring>] [--trials N] [--workers N] [--no-time] [--no-equal]
  *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. Per-deck times under `--workers` share the machine. */
@@ -81,7 +81,7 @@ if (equalReplies.length > 0) {
 }
 const timeReplies = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time");
 if (timeReplies.length > 0) {
-  const rows: TimeRow[] = timeReplies.map((r) => ({ id: decks[r.deck]!.id, arm: r.arm, fork: r.fork, on: r.on, frozen: r.frozen }));
+  const rows: TimeRow[] = timeReplies.map((r) => ({ id: decks[r.deck]!.id, arm: r.arm, fork: r.fork, on: r.on, frozen: r.frozen, product: r.product }));
   for (const line of formatTimeTable(timeTable(rows, trials))) console.log(line);
 }
 console.log(`wall ${Math.round(wall)} ms on ${workers} workers; ${ok ? "PORT: EQUAL" : "PORT: DIFFERENT"}`);

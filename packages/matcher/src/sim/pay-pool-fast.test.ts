@@ -1,0 +1,121 @@
+import { describe, expect, test } from "vitest";
+import { poolPayable, poolPayableSearch, type PoolStep } from "./pay-pool.js";
+import { poolPayableFast, stableBoard, stableCheck } from "./pay-pool-fast.js";
+import type { PaySource } from "./pay-ledger.js";
+import { randomTurn, rng, toPool } from "./pay-fuzz-gen.js";
+
+// THE FAST POOL CHECKER AGAINST THE SEARCH IT REPLACES (#2004). `poolPayable` answers a plain question with `pay-pool-fast.ts`; `poolPayableSearch` is the checker as it was (itself fuzzed against the naive reference, `pay-fuzz.test.ts`).
+// The same turns are asked of both: the generator's (bonuses, gates, phases, hold-up), the same turns in ONE phase (the sim's common case), and wide boards of interchangeable many-unit sources (the class search). `FAST_FUZZ_N` scales the run.
+const SCALE = Number(process.env["FAST_FUZZ_N"] ?? 1);
+type Hold = { board: PaySource[]; mana: number };
+
+/** A wide board the generator does not make: rows of interchangeable sources of two or three units (the search's classes), plain lands, a hold-up, several payments, some boards growing between them. */
+function wideTurn(r: () => number): { steps: PoolStep[]; hold: Hold } {
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+  const masks = [1, 2, 4, 8, 16, 32, 3, 12, 48, 63, 33, 0];
+  const board: PaySource[] = [];
+  const rows = 1 + Math.floor(r() * 3);
+  for (let k = 0; k < rows; k++) {
+    const mana = 2 + Math.floor(r() * 2), colors = pick(masks), n = 1 + Math.floor(r() * 4);
+    const bonus = r() < 0.2 ? [{ colors: pick(masks), ifColourless: r() < 0.5 }] : undefined;
+    for (let j = 0; j < n; j++) board.push({ key: `m${k}.${j}`, mana, colors, ...(bonus ? { bonus } : {}) });
+  }
+  for (let j = Math.floor(r() * 6); j > 0; j--) board.push({ key: `l${j}`, mana: 1, colors: pick(masks) });
+  const nSteps = 1 + Math.floor(r() * 4);
+  const steps: PoolStep[] = [];
+  let cur = board.slice(0, Math.max(1, board.length - Math.floor(r() * 3)));
+  let phase = 0;
+  for (let i = 0; i < nSteps; i++) {
+    if (r() < 0.3) cur = board.slice(0, Math.min(board.length, cur.length + 1));
+    if (r() < 0.15) phase++;
+    const pips: (number | "any")[] = [];
+    for (let k = Math.floor(r() * 3); k > 0; k--) pips.push(pick(masks.slice(0, 9)));
+    for (let k = Math.floor(r() * 5); k > 0; k--) pips.push("any");
+    steps.push({ board: cur, pips, ...(phase > 0 || r() < 0.5 ? { phase } : {}) });
+  }
+  return { steps, hold: { board: r() < 0.8 ? board : board.slice(1), mana: r() < 0.3 ? 0 : 1 + Math.floor(r() * 4) } };
+}
+
+const same = (steps: PoolStep[], hold: Hold, bad: string[]): boolean => {
+  const want = poolPayableSearch(steps, hold);
+  const got = poolPayable(steps, hold);
+  if (want !== got) bad.push(JSON.stringify({ want, got, steps, hold }));
+  return want;
+};
+
+describe("the fast pool checker equals the search", () => {
+  for (let part = 0; part < 4; part++) {
+    test(`the generator's turns, part ${part + 1} of 4`, () => {
+      const r = rng(0xFA57 + part * 104729);
+      const bad: string[] = [];
+      let yes = 0, n = 0, handled = 0;
+      for (let i = 0; i < 4000 * SCALE; i++) {
+        const l = toPool(randomTurn(r, i % 2 === 1));
+        n++; if (same(l.steps, l.hold, bad)) yes++;
+        if (poolPayableFast(l.steps, l.hold) !== undefined) handled++;
+        // The same turn in one phase: the sim's own shape (every main-phase payment shares one pool).
+        const one = l.steps.map((s) => ({ board: s.board, pips: s.pips }));
+        n++; if (same(one, l.hold, bad)) yes++;
+        // ... and with the last payment alone in a later phase (the held card's check).
+        if (one.length > 1) { const held = one.map((s, k) => (k === one.length - 1 ? { ...s, phase: 1 } : s)); n++; if (same(held, l.hold, bad)) yes++; }
+      }
+      expect(bad.slice(0, 2)).toEqual([]);
+      expect(yes).toBeGreaterThan(n * 0.2);
+      expect(yes).toBeLessThan(n * 0.95);
+      // The fast path answered them itself (it hands a turn back only when it cannot encode it).
+      expect(handled).toBe(4000 * SCALE);
+    }, 240_000);
+  }
+  test("wide boards of interchangeable many-unit sources (the class search)", () => {
+    const r = rng(0xC1A55);
+    const bad: string[] = [];
+    let yes = 0;
+    const N = 6000 * SCALE;
+    for (let i = 0; i < N; i++) { const t = wideTurn(r); if (same(t.steps, t.hold, bad)) yes++; }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(yes).toBeGreaterThan(N * 0.1);
+    expect(yes).toBeLessThan(N * 0.9);
+  }, 240_000);
+  test("registered boards: the compiled form is what a fresh compile gives, and the answers are the same", () => {
+    const r = rng(0x57AB1E);
+    const bad: string[] = [];
+    stableCheck.on = true;
+    stableCheck.checked = 0;
+    try {
+      for (let i = 0; i < 3000 * SCALE; i++) {
+        const t = i % 3 === 0 ? wideTurn(r) : toPool(randomTurn(r, i % 2 === 1));
+        const want = poolPayableSearch(t.steps, t.hold);
+        for (const s of t.steps) stableBoard(s.board);
+        stableBoard(t.hold.board);
+        // Asked twice: the second reads only compiled boards.
+        if (poolPayable(t.steps, t.hold) !== want || poolPayable(t.steps, t.hold) !== want) bad.push(JSON.stringify({ want, t }));
+      }
+    } finally { stableCheck.on = false; }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(stableCheck.checked).toBeGreaterThan(3000 * SCALE);
+  }, 240_000);
+  test("the check throws when a registered board is changed", () => {
+    const board: PaySource[] = [{ key: "a", mana: 1, colors: 1 }, { key: "b", mana: 1, colors: 2 }];
+    stableBoard(board);
+    expect(poolPayable([{ board, pips: [1, 2] }], { board, mana: 0 })).toBe(true);
+    board[1] = { key: "b", mana: 1, colors: 4 };
+    stableCheck.on = true;
+    try { expect(() => poolPayable([{ board, pips: [1, 2] }], { board, mana: 0 })).toThrow(/registered board changed/); } finally { stableCheck.on = false; }
+  });
+  test("what the fast path cannot encode goes to the search: more than 31 pips, a key twice on a board", () => {
+    const board: PaySource[] = Array.from({ length: 40 }, (_, k) => ({ key: `l${k}`, mana: 1, colors: 1 }));
+    const many: PoolStep[] = [{ board, pips: Array.from({ length: 32 }, () => "any" as const) }];
+    expect(poolPayableFast(many, { board, mana: 0 })).toBeUndefined();
+    expect(poolPayable(many, { board, mana: 0 })).toBe(true);
+    expect(poolPayable(many, { board, mana: 9 })).toBe(false);
+    const twice: PaySource[] = [{ key: "x", mana: 1, colors: 1 }, { key: "x", mana: 2, colors: 1 }];
+    expect(poolPayableFast([{ board: twice, pips: [1] }], { board: twice, mana: 1 })).toBeUndefined();
+    expect(poolPayable([{ board: twice, pips: [1] }], { board: twice, mana: 1 })).toBe(poolPayableSearch([{ board: twice, pips: [1] }], { board: twice, mana: 1 }));
+  });
+  test("a phase that is not contiguous throws, as the search does", () => {
+    const board: PaySource[] = [{ key: "a", mana: 1, colors: 1 }];
+    const steps: PoolStep[] = [{ board, pips: ["any"], phase: 0 }, { board, pips: [], phase: 1 }, { board, pips: [], phase: 0 }];
+    expect(() => poolPayable(steps, { board, mana: 0 })).toThrow(/not contiguous/);
+    expect(() => poolPayableSearch(steps, { board, mana: 0 })).toThrow(/not contiguous/);
+  });
+});

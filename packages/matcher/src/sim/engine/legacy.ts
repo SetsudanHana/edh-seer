@@ -23,6 +23,7 @@ import { staticFixer } from "../../static-fixers.js";
 import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "../pay-ledger.js";
 import { poolPayable, type Plan, type PoolStep } from "../pay-pool.js";
 import { sepPayable } from "../pay-sep.js";
+import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
@@ -32,6 +33,9 @@ import {
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type SimulateOptions, type SimulateResult, type TapBonus,
 } from "../../goldfish.js";
 
+/** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
+const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold");
+type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] } };
 const boardContents = new WeakMap<readonly PaySource[], string>();
 function contentOf(board: readonly PaySource[]): string {
   let s = boardContents.get(board);
@@ -558,7 +562,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const countsForByCard = priced.map((s) => { const first = !seenName.has(s.name); seenName.add(s.name); return first; });
 
   // EVERY PRICED SLOT IS ITS OWN CLASS: casting and discard give a non-accelerant nonland a second channel (unit 4.2), so pooling is off under the options and each slot's cell is its own samples.
-  const classOf = priced.map((_s, i) => `U:${i}`);
+  // (So the cells are walked by slot, not by class: see `heldIdx`.)
 
   const manaAt: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const kinds: SeenKind[] = ["land", "cheap", "dear"];
@@ -577,7 +581,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const dnGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const dnPay: number[][] = Array.from({ length: turns }, () => [] as number[]);
   const dnOther: { trial: number; turn: number; cards: string[] }[] = [];
-  const dnMemo = new Map<string, boolean>();
+  const dnMemo = new Map<number | string, boolean>();
   const dnHeld: number[][] = Array.from({ length: turns }, () => [] as number[]);
   // INTERACTION HELD WITH MANA UP (`SimulateResult.heldManaUp`): the games per priced turn, the count histograms, the per-game values with "perGame", and the memo of "is this one cost payable after the turn's steps on this board".
   const hmRows = { answer: Array<number>(turns).fill(0), protection: Array<number>(turns).fill(0), answerCount: Array.from({ length: turns }, () => [] as number[]), protectionCount: Array.from({ length: turns }, () => [] as number[]) };
@@ -651,11 +655,73 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     Math.min(Infinity, ...h.filter((c) => !c.isLand).map((c) => c.manaValue)),
     commanderMv,
   );
+  // AMORTISED STATE (#2004). None of it is read by a decision: each is a cheaper name for something the run already asked for, and the answers are the ones it had.
+  // A COST, ONCE: its pips as the checker reads them (`payPips`) and a small id for the memo keys (equal costs share one, as the keys' `total|pips` text did). A cost that is absent is its mana value as generic, one object per value.
+  const costIds = new Map<string, number>();
+  const costInfo = new Map<Cost, { id: number; pips: readonly (number | "any")[] }>();
+  const infoOf = (c: Cost): { id: number; pips: readonly (number | "any")[] } => {
+    let x = costInfo.get(c);
+    if (x === undefined) {
+      const k = `${c.total}|${c.pips.join(",")}`;
+      let id = costIds.get(k);
+      if (id === undefined) { id = costIds.size; costIds.set(k, id); }
+      x = { id, pips: payPips(c.total, c.pips) };
+      costInfo.set(c, x);
+    }
+    return x;
+  };
+  const genericCosts = new Map<number, Cost>();
+  const costOf = (mv: number, cost: Cost | null | undefined): Cost => {
+    if (cost) return cost;
+    let c = genericCosts.get(mv);
+    if (c === undefined) { c = { total: mv, pips: [] }; genericCosts.set(mv, c); }
+    return c;
+  };
+  // A BOARD'S CONTENT, AS A SMALL NUMBER: the memos kept across games are keyed on what a board holds (`contentOf`), and the number stands for that text (the same text, the same number). The table is emptied only between games, with the memos that hold its numbers.
+  // (The number and the hold board below ride on the board array itself, under a symbol: a WeakMap did the same at several times the cost per question. `idEpoch` retires the numbers of an emptied table.)
+  let idEpoch = 0;
+  const contentIds = new Map<string, number>();
+  const idOfBoard = (b: readonly PaySource[]): number => {
+    const tagged = b as Tagged;
+    if (tagged[BOARD_ID] !== undefined && tagged[BOARD_EPOCH] === idEpoch) return tagged[BOARD_ID];
+    const text = contentOf(b);
+    let id = contentIds.get(text);
+    if (id === undefined) { id = contentIds.size; contentIds.set(text, id); }
+    tagged[BOARD_ID] = id; tagged[BOARD_EPOCH] = idEpoch;
+    return id;
+  };
+  // THE HOLD BOARD OF A BOARD, ONCE (`heldBoard`, in the turn): a board is never changed after it is built and nothing a hold board reads changes under it but a keeper entering (`perms`), so the answer is kept per board.
+  // DIRECT (the pool arm of a product call): the checker is cheap enough that a question is asked again rather than looked up by the board's content across games; the memos within a turn stay. The ledger arm, the trace and `memoCheck` keep every memo as it was.
+  const direct = poolArm && !rec && opts.memoCheck !== true;
+  const aloneNow = new Map<number, boolean>();
+  const noGates = boardGates.length === 0;
+  // Does a permanent count for some board gate of the deck (the plain choice's `helps`)? Asked of the same few permanents every turn.
+  const permHelps = new Map<Perm, boolean>();
+  const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)); permHelps.set(q, h); } return h; };
+  // THE PRICED CARDS' CELLS, by index instead of by name: the rows of the three hit tables, the cost each is priced at, and its cost key as a small number.
+  const heldRow = priced.map((x) => heldHits.get(x.name)!);
+  const hitRow = priced.map((x) => byCardHits.get(x.name)!);
+  const castRow = priced.map((x) => byCardCastHits.get(x.name)!);
+  const priceOf = priced.map((x) => x.cost?.total ?? x.manaValue);
+  const costKeyIds = new Map<string, number>();
+  const costKeyOf = priced.map((x) => { let id = costKeyIds.get(x.costKey); if (id === undefined) { id = costKeyIds.size; costKeyIds.set(x.costKey, id); } return id; });
+  const castableNow = new Int8Array(costKeyIds.size);
+  // The counting slot of each priced name (`countsForByCard`), for the cards a game has seen; and the non-extra priced costs, for `affordable`.
+  const countIdx = new Map<string, number>();
+  priced.forEach((x, i) => { if (countsForByCard[i]) countIdx.set(x.name, i); });
+  const shareCosts = priced.filter((x) => !x.isExtra).map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
+  const isHeld = new Uint8Array(priced.length);
+  // The counting slots `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
+  const everPaid = new Uint8Array(priced.length);
+  // Is a type line's front face Basic? Asked at every land drop of every game, of the deck's few type lines.
+  const basicLines = new Map<string, boolean>();
+  const isBasicLine = (typeLine: string): boolean => { let b = basicLines.get(typeLine); if (b === undefined) { b = /\bbasic\b/i.test(typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!); basicLines.set(typeLine, b); } return b; };
   const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.differing = 0; e2.float = 0; e2.planMismatch = 0; e2.replays = 0; e2.replayMs = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.keeperDropped = 0; e2.keeperHeld = 0; e2.plainTurns = []; e2.fastTurns = []; e2.castableTurns = []; e2.where = undefined; } };
   for (let t = 0; t < trials; t++) {
     if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
     bottomRank.clear();
+    if (contentIds.size > 30_000) { contentIds.clear(); idEpoch++; dnMemo.clear(); hmMemo.clear(); }
     // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our
     // goldfishing worse"): keep 2-4 lands and a play by turn 3 (`keepsHand`). The first mulligan is
     // FREE -- a fresh seven, nothing bottomed (CR 103.5c) -- the second goes to six, London-style:
@@ -686,7 +752,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // was scored and read as held in 5 trials of 2,000 -- not 8% of them, which is what a singleton
     // in an opening seven actually is. A zero-mana rock read 0 and would have printed 0%.
     const drawn = new Set<string>();
-    for (const c of hand) drawn.add(c.name);
+    // THE PRICED CELLS THIS GAME HOLDS (#2004): the counting slot of every priced name it has seen, and of every commander, ascending (the order the cells were always walked in).
+    isHeld.fill(0);
+    const heldIdx: number[] = [];
+    const holdName = (name: string): void => {
+      const i = countIdx.get(name);
+      if (i === undefined || isHeld[i] === 1) return;
+      isHeld[i] = 1;
+      let at = heldIdx.length;
+      heldIdx.push(i);
+      for (; at > 0 && heldIdx[at - 1]! > i; at--) heldIdx[at] = heldIdx[at - 1]!;
+      heldIdx[at] = i;
+    };
+    for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && priced[i]!.isExtra === true) holdName(priced[i]!.name);
+    const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
+    for (const c of hand) sawName(c.name);
     // Counted per COPY, not per name: forty Mountains share a name.
     const seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     for (const c of hand) seenNow[kindOf(c)]++;
@@ -697,7 +777,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
     let landsSeen = hand.filter((c) => c.isLand).length, landsPlayed = 0, landsDiscarded = 0;
     // The priced names `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
-    const everPay = new Set<string>();
+    everPaid.fill(0);
     if (opts.cardsAvailable === "perGame") availBottomed.push(bottomed);
     // A COMMANDER THAT MAKES MANA STARTS IN HAND, because the command zone is not the library: it is
     // available every game with no draw, which makes it the most reliable accelerant a deck has, and
@@ -713,7 +793,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
     const engines: { slot: DeckSlot; turn: number }[] = [];
-    const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; hand.push(c); drawn.add(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -726,6 +806,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (let k = 0; k < whole && library.length > 0; k++) take(library.shift()!);
     };
     const lands: OnBoardLand[] = [];
+    // The lands as a conditional land reads them (`boardFor`), kept while no land has entered: `lands` only grows, and an entry is never changed.
+    let landsReadAt = -1;
+    let landsRead: ReturnType<typeof boardFor> | undefined;
+    const landsBoard = (): ReturnType<typeof boardFor> => { if (landsReadAt !== lands.length) { landsRead = boardFor(lands, pod); landsReadAt = lands.length; } return landsRead!; };
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
     const proxied = new Set<DeckSlot>();
@@ -779,7 +863,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land
       // knows it -- a land whose colour is not yet there is not the colour it was credited for.
       const nowColors = (x: { colors: number; baseColors?: number; colourGate?: BoardGate }): number => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors);
-      const costOf = (mv: number, cost: Cost | null | undefined): Cost => cost ?? { total: mv, pips: [] };
       // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
       // costed as `payableAtOpen` costs them.
       // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
@@ -823,7 +906,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       let landDropped = false;
       const dropLand = (): boolean => {
-        const board = boardFor(lands, pod);
+        const board = landsBoard();
         const blank = (c: DeckSlot): boolean =>
           c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
         const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
@@ -865,7 +948,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 // THE FETCHED CARD'S OWN ENTRY COUNTS TOO: a tapped fetch taps it, and a land that says it enters tapped (a Triome) enters tapped whatever fetched it, on the board as it stands (the fetchland is sacrificed, so it is not on it).
                 enteredTapped: (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board)),
                 typeLine: f.typeLine,
-                basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
+                basic: isBasicLine(f.typeLine),
                 output: f.output,
                 everyLandType: f.everyLandType,
                 colors: f.colors,
@@ -889,7 +972,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
               : opts.landsUntapped !== true && entersTapped(played.land!, board),
             typeLine: played.typeLine,
-            basic: /\bbasic\b/i.test(played.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!),
+            basic: isBasicLine(played.typeLine),
             output: played.output,
             everyLandType: played.everyLandType,
             colors: played.colors,
@@ -1008,7 +1091,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase), each kind and why: a ritual's mana (`temps`, spent in the step it was made); an investment's refund (`refunds`, the same); a landfall trigger's mana (`f<n>:<n>`, made when a land entered this turn);
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
       // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
-      const isFloating = (x: PaySource): boolean => temps.includes(x) || refunds.includes(x) || /^f\d+:\d+$/.test(x.key) || (/^[rd]\d+$/.test(x.key) && (x.key[0] === "r" ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true);
+      const isFloating = (x: PaySource): boolean => {
+        if ((temps.length > 0 && temps.includes(x)) || (refunds.length > 0 && refunds.includes(x))) return true;
+        // The patterns are asked only of a key whose first letter could match them (102 f, 114 r, 100 d).
+        const c0 = x.key.charCodeAt(0);
+        if (c0 === 102) return /^f\d+:\d+$/.test(x.key);
+        return (c0 === 114 || c0 === 100) && /^[rd]\d+$/.test(x.key) && (c0 === 114 ? rocks : dorks)[Number(x.key.slice(1))]?.floats === true;
+      };
       // THE HOLD-UP IS SPENT OUTSIDE OUR MAIN PHASE, so under the pool only WHOLE UNTAPPED SOURCES can be on its board: no floating mana reaches the opponents' turn (CR 106.4: the pool empties at the end of each step and phase; 500.5). `holdOf` takes the floating kinds (`isFloating`: a ritual's mana, an investment's
       // refund, a landfall trigger's mana, a loyalty or main-phase trigger source) off a hold board. They still PAY main-phase steps, whose boards keep them. Under `pay: "ledger"` the board is as it was (a refund or a landfall add could be reserved). E2 trace `holdFloat`: a removal where the hold-up asked for mana.
       /** THE KEEPERS ON THE BATTLEFIELD (`manaRetention`): `pass` (Upwelling: nothing is lost), else the colours kept as they are (`mask`) and the colour every other unit becomes (`conv`, 0: lost). Undefined when none. Read from `perms`, so a keeper cast this turn counts from its cast. */
@@ -1057,7 +1146,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (rec && out !== b) heldFrom.set(out, b);
         return out;
       };
-      let boardSig = "";
+      let boardOk = false;
+      let boardVer = 0;
+      let sgL = 0, sgR = 0, sgD = 0, sgB = 0, sgF = 0, sgS = 0, sgP = 0, sgN = 0, sgT = 0;
       let boardMemo: PaySource[] = [];
       const sigNow = (): string => `${lands.length},${rocks.length},${dorks.length},${bonuses.length},${landfalls.length},${statics.length},${perms.length},${refunds.length},${temps.length}`;
       const buildBoard = (): PaySource[] => {
@@ -1077,26 +1168,40 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE BOARD IS MEMOISED ON THE LENGTHS OF THE ARRAYS IT READS. That is sound only because a turn changes the board by PUSHING to them (the land drop, a cast, a refund) and never by changing an entry in place; `boardMemoCheck`
       // (a test turns it on, `goldfish-plain.test.ts`) rebuilds the board on every hit and throws if the memo differs, which pins the assumption. The hypothetical boards of the plain choice reset the memo around themselves.
       const ledgerBoard = (): PaySource[] => {
-        const sig = sigNow();
-        if (sig === boardSig) {
-          if (boardMemoCheck.on && contentOf(buildBoard()) !== contentOf(boardMemo)) throw new Error(`goldfish: the ledger's board memo is stale at ${sig}: something changed a board in place`);
+        // The permanents are read only by a board gate (`boardGates`: a gated amount, a gated colour), so in a deck with none a permanent entering leaves the board as it is.
+        if (boardOk && lands.length === sgL && rocks.length === sgR && dorks.length === sgD && bonuses.length === sgB && landfalls.length === sgF && statics.length === sgS && (noGates || perms.length === sgP) && refunds.length === sgN && temps.length === sgT) {
+          if (boardMemoCheck.on && contentOf(buildBoard()) !== contentOf(boardMemo)) throw new Error(`goldfish: the ledger's board memo is stale at ${sigNow()}: something changed a board in place`);
           return boardMemo;
         }
-        boardSig = sig;
-        boardMemo = buildBoard();
+        boardOk = true;
+        boardVer++;
+        sgL = lands.length; sgR = rocks.length; sgD = dorks.length; sgB = bonuses.length; sgF = landfalls.length; sgS = statics.length; sgP = perms.length; sgN = refunds.length; sgT = temps.length;
+        // A board is never changed once built (the memo above rests on it too), so the checker may keep its compiled form (`stableBoard`).
+        boardMemo = stableBoard(buildBoard());
         return boardMemo;
       };
+      /** THE HOLD BOARD OF `b`, kept per board (`holdMemo`): `holdOf` of the board, its ritual mana taken off first when `dropTemps`. Under the trace it is computed afresh every time, as it was (the trace's maps are keyed on the arrays). */
+      const heldBoard = (b: readonly PaySource[], dropTemps: boolean): readonly PaySource[] => {
+        if (rec) return holdOf(dropTemps ? b.filter((x) => !temps.includes(x)) : b, holdUp);
+        const np = retainers.size === 0 ? 0 : perms.length;
+        let m = (b as Tagged)[BOARD_HOLD];
+        if (m === undefined || m.perms !== np) { m = { perms: np }; (b as Tagged)[BOARD_HOLD] = m; }
+        if (dropTemps) return (m.noTemps ??= stableBoard(holdOf(temps.length === 0 ? b : b.filter((x) => !temps.includes(x)), holdUp)));
+        return (m.whole ??= stableBoard(holdOf(b, holdUp)));
+      };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
-      const asked = new Map<string, boolean>();
+      const asked = new Map<string | number, boolean>();
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
         const c = costOf(mv, cost);
         // A COST OF NOTHING SPENDS NO MANA, so the hold-up cannot stop it (owner 2026-12-05; the plain step's `freeFirst` casts it the same way). Under the options only: `castPlain` returned above for the frozen path.
         if (c.total <= 0 && c.pips.length === 0) return true;
         const board = ledgerBoard();
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
-        const key = `${keeperKey()}${contentOf(board)}|${ledgerSteps.length}|${c.total}|${c.pips.join(",")}`;
+        const ci = infoOf(c);
+        // DIRECT: the board's version in this turn stands for its content (a rebuilt board is asked again); a deck with a mana keeper keeps the content key, which carries the keeper's state.
+        const key: string | number = direct && retainers.size === 0 && ci.id < 8192 && ledgerSteps.length < 1024 ? (boardVer * 1024 + ledgerSteps.length) * 8192 + ci.id : `${keeperKey()}${idOfBoard(board)}|${ledgerSteps.length}|${ci.id}`;
         let ok = asked.get(key);
-        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: payPips(c.total, c.pips) }], { board: holdOf(board.filter((x) => !temps.includes(x)), holdUp), mana: holdUp }); if (was !== undefined) stale("asked", key, was, ok); asked.set(key, ok); }
+        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: ci.pips }], { board: heldBoard(board, true), mana: holdUp }); if (was !== undefined) stale("asked", String(key), was, ok); asked.set(key, ok); }
         return ok;
       };
       // THE COMMIT COUNTER'S SHADOW (`LegacyOptions.commitCounter`): the turn's payments again, made by committed taps. `shTapped` the sources tapped so far, `shPool` the colours of the units they made that no payment has used. Nothing here is read by the game.
@@ -1144,24 +1249,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const paidCost = (mv: number, cost?: Cost | null): void => {
         const c = costOf(mv, cost);
         if (c.total <= 0) return;
-        if (commitOn && !shadowPay(ledgerBoard(), payPips(c.total, c.pips))) e2.commitRefused++;
-        ledgerSteps.push({ board: ledgerBoard(), pips: payPips(c.total, c.pips) });
+        if (commitOn && !shadowPay(ledgerBoard(), infoOf(c).pips)) e2.commitRefused++;
+        ledgerSteps.push({ board: ledgerBoard(), pips: infoOf(c).pips });
       };
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
       // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
       const payableAtOpen = (): { any: boolean; held: boolean; heldBits: number; standingHeld: DeckSlot[]; other: string[]; commander: boolean; ritual: boolean; cards: number; activations: number } => {
         const board = ledgerBoard();
-        const key0 = contentOf(board);
         /** The board as it stands with `perm` on it, as the plain step's `boardAfter` builds it: the hold-up of a PLAIN spell is asked of the board AFTER the spell enters, so a permanent a board gate counts can turn a gated source on and pay the reserve. The real `perms` and board memo are left as they were. */
+        aloneNow.clear();
+        const withPerm = new Map<Perm, PaySource[]>();
         const boardWith = (perm: Perm): PaySource[] => {
-          if (!boardGates.some((g) => permCounts(g, perm))) return board;
+          if (!helpsPerm(perm)) return board;
+          let out = withPerm.get(perm);
+          if (out !== undefined) return out;
+          // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
           const n = perms.length;
           perms.push(perm);
-          boardSig = "";
-          const out = ledgerBoard().slice();
+          out = stableBoard(buildBoard());
           perms.length = n;
-          boardSig = "";
+          withPerm.set(perm, out);
           return out;
         };
         const alone = (c: Cost | null | undefined, reserve: number, enters?: Perm | null, on?: readonly PaySource[]): boolean => {
@@ -1171,21 +1279,32 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const onBoard = on ?? board;
           const holdBoard = enters ? boardWith(enters) : onBoard;
           // THE KEY IS WHAT THE VERDICT READS: the board paid from, the hold board AFTER `holdOf` took the floating mana off it (which sources float depends on the game, `isFloating` reads the dork and rock tables), the reserve and the cost.
-          const hb = holdOf(holdBoard, reserve);
-          const key = `${contentOf(onBoard)}|h${contentOf(hb)}|${reserve}|${c.total}|${c.pips.join(",")}`;
+          const hb = heldBoard(holdBoard, false);
+          const ci = infoOf(c);
+          if (direct) {
+            // Within this snapshot the board, the standing board and the hold boards are fixed, so the cost, the reserve and which of the two boards pays say it all; a hold board a permanent changed is asked outright.
+            if (holdBoard !== onBoard || !(reserve >= 0 && reserve < 64 && Number.isInteger(reserve))) return payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve });
+            const k = (ci.id * 64 + reserve) * 2 + (onBoard === board ? 0 : 1);
+            let v = aloneNow.get(k);
+            if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve }); aloneNow.set(k, v); }
+            return v;
+          }
+          // The same key as a number where it fits (two board numbers, the reserve, the cost's): it does, for every deck measured.
+          const idA = idOfBoard(onBoard), idB = idOfBoard(hb);
+          const key: number | string = idA < 65536 && idB < 65536 && reserve >= 0 && reserve < 64 && Number.isInteger(reserve) && ci.id < 8192 ? ((idA * 65536 + idB) * 64 + reserve) * 8192 + ci.id : `${idA}|h${idB}|${reserve}|${ci.id}`;
           let ok = dnMemo.get(key);
           if (ok === undefined || opts.memoCheck) {
             const was = ok;
             if (dnMemo.size > 20_000) dnMemo.clear();
-            ok = payCheck([{ board: onBoard, pips: payPips(c.total, c.pips) }], { board: hb, mana: reserve });
-            if (was !== undefined) stale("do-nothing", key, was, ok);
+            ok = payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve });
+            if (was !== undefined) stale("do-nothing", String(key), was, ok);
             dnMemo.set(key, ok);
           }
           return ok;
         };
         const heldReserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
         // THE SAME HELD CARDS ON THE UNTAPPED PERMANENTS ALONE, mana a landfall trigger made left out (it floats and is gone by the end of the turn, CR 106.4): what the end-of-turn count can still see (bits 4 and 8).
-        const standing = endBoard(board);
+        const standing = stableBoard(endBoard(board));
         let held = false, ritualPayable = false, heldBits = 0;
         // HOW MANY of the payable things are cards (a held card, a plain or other card, a commander) and how many activations, for `landsInHand` (spec D1 3.7: C(T)); the booleans above are what these add up to.
         let nCards = 0, nActs = 0, nRitSpells = 0;
@@ -1221,7 +1340,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (!target || rits.length === 0) return null;
             // The hold-up of a PLAIN spell is asked of the board AFTER the spell enters (as `alone` and the plain step's `boardAfter` do); every other target is asked of the board as it stands.
             const holdBoard = enters ? boardWith(enters) : board;
-            const key = `${keeperKey()}${key0}|RR|${holdUp}|${holdBoard === board ? "" : `h${contentOf(holdBoard)}|`}${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
+            const key = `${keeperKey()}${contentOf(board)}|RR|${holdUp}|${holdBoard === board ? "" : `h${contentOf(holdBoard)}|`}${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
             const known = reached.get(key);
             if (known !== undefined && !opts.memoCheck) return known;
             const born = (i: number): PaySource[] => addsOf(rits[i]!).map((colors, k) => ({ key: `dn${i}.${k}`, mana: 1, colors }));
@@ -1358,8 +1477,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (split?.bf) {
               const f = split.bf;
               // The fetched card's own entry counts as well as the fetch's: a Triome found by an untapped fetch enters tapped.
-              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, boardFor(lands, pod)));
-              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: /\bbasic\b/i.test(f.typeLine.split(" // ")[0]!.split(/\s[—–-]\s/)[0]!), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
+              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, landsBoard()));
+              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: isBasicLine(f.typeLine), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
             } else {
               lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
             }
@@ -1530,22 +1649,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       });
       const addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
-      const helpsOf = (i: number): boolean => slotAt(i).perm != null && boardGates.some((g) => permCounts(g, slotAt(i).perm!));
+      const helpsOf = (i: number): boolean => { const q = slotAt(i).perm; return q != null && helpsPerm(q); };
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
       // The real board's one-entry memo is keyed by the lengths of the board's arrays, which two different hypothetical casts share, so it is reset around each hypothetical board, and the hypothetical boards are kept apart by what was cast.
-      const hypo = new Map<string, PaySource[]>();
+      const hypo = new Map<number | string, PaySource[]>();
+      let hypoVer = -1;
       const boardAfter = (spellsCast: readonly number[]): PaySource[] => {
+        if (boardGates.length === 0 || spellsCast.length === 0) return ledgerBoard();
         const idx = spellsCast.filter(helpsOf);
-        if (idx.length === 0) return ledgerBoard();
-        const key = `${sigNow()}|${idx.join(",")}`;
+        const real = ledgerBoard();
+        if (idx.length === 0) return real;
+        // The hypothetical boards are of the real board as it stands (`boardVer`: any change of what a board reads makes a new one); the permanents added, as bits where they fit.
+        if (hypoVer !== boardVer) { hypo.clear(); hypoVer = boardVer; }
+        let key: number | string = 0;
+        for (const i of idx) { if (i >= 30) { key = idx.join(","); break; } key = (key as number) + (1 << i); }
         const known = hypo.get(key);
         if (known) return known;
+        // Built beside the real board's memo, which is left as it was.
         const n = perms.length;
         for (const i of idx) perms.push(slotAt(i).perm!);
-        boardSig = "";
-        const board = ledgerBoard().slice();
+        const board = stableBoard(buildBoard());
         perms.length = n;
-        boardSig = "";
         hypo.set(key, board);
         return board;
       };
@@ -1560,12 +1684,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const added: number[] = [];
         for (const x of order) {
           const c = slotAt(x.i);
-          const board = [...boardAfter(added), ...temp];
-          steps.push({ board, pips: payPips(c.cost!.total, c.cost!.pips) });
+          const base = boardAfter(added);
+          steps.push({ board: temp.length === 0 ? base : [...base, ...temp], pips: infoOf(c.cost!).pips });
           if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
           else added.push(x.i);
         }
-        const ok = payCheck(steps, { board: holdOf(boardAfter(added).filter((x) => !temps.includes(x)), holdUp), mana: holdUp });
+        const ok = payCheck(steps, { board: heldBoard(boardAfter(added), true), mana: holdUp });
         if (known !== undefined) stale("order", key, known, ok);
         payMemo.set(key, ok);
         return ok;
@@ -1575,14 +1699,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const spellsIn = set.filter((x) => !x.ritual).map((x) => x.i);
         const temp: PaySource[] = [];
         for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
-        const board = [...boardAfter(spellsIn), ...temp];
-        const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: payPips(slotAt(x.i).cost!.total, slotAt(x.i).cost!.pips) }))];
-        return payCheck(steps, { board: holdOf(boardAfter(spellsIn).filter((x) => !temps.includes(x)), holdUp), mana: holdUp });
+        const base = boardAfter(spellsIn);
+        const board = temp.length === 0 ? base : [...base, ...temp];
+        const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: infoOf(slotAt(x.i).cost!).pips }))];
+        return payCheck(steps, { board: heldBoard(base, true), mana: holdUp });
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
       const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - holdUp;
-      const witness = new Map<string, { i: number; ritual: boolean }[]>();
-      const choiceMemo = new Map<string, boolean>();
+      const witness = new Map<number | string, { i: number; ritual: boolean }[]>();
+      const choiceMemo = new Map<number | string, boolean>();
+      /** THE KEY OF A SET (the answer does not read the order it was asked in: `orderedPayable` starts from its own canonical order): its indices as bits where they fit, the sorted lists as text where they do not. */
+      const setKey = (r: readonly number[], sp: readonly number[]): number | string => {
+        let key = 0;
+        for (const i of sp) { if (i >= 26) return `${r.slice().sort((a, b) => a - b).join(",")}|${sp.slice().sort((a, b) => a - b).join(",")}`; key += 1 << i; }
+        for (const i of r) { if (i >= 26) return `${r.slice().sort((a, b) => a - b).join(",")}|${sp.slice().sort((a, b) => a - b).join(",")}`; key += (1 << i) * 67108864; }
+        return key;
+      };
       const kindOf = (r: readonly number[], sp: readonly number[]): { i: number; ritual: boolean; helps: boolean }[] => [...r.map((i) => ({ i, ritual: true, helps: false })), ...sp.map((i) => ({ i, ritual: false, helps: helpsOf(i) }))];
       // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
       const freeFirst = plain.filter((i) => slotAt(i).cost!.total <= 0);
@@ -1602,19 +1734,30 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         mostMana(),
         (r, sp) => {
           // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
-          const key = `${r.join(",")}|${sp.join(",")}`;
+          const key = setKey(r, sp);
           const known = choiceMemo.get(key);
           if (known !== undefined && !opts.memoCheck) return known;
+          if (direct && r.length === 0 && (noGates || !sp.some(helpsOf))) {
+            // NO RITUAL AND NO PERMANENT A GATE COUNTS: every step is paid against the board as it stands, so the canonical order (hand index) is the only one `orderedPayable` would ask, and its answer is the set's.
+            const canon = sp.slice().sort((a, b) => a - b);
+            const board = ledgerBoard();
+            const steps = ledgerSteps.slice();
+            for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
+            const ok = payCheck(steps, { board: heldBoard(board, true), mana: holdUp });
+            choiceMemo.set(key, ok);
+            return ok;
+          }
           const found = orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
           if (found) witness.set(key, found);
-          if (known !== undefined) stale("choice", key, known, found !== null);
+          if (known !== undefined) stale("choice", String(key), known, found !== null);
           choiceMemo.set(key, found !== null);
           return found !== null;
         },
         rankOf,
       );
       if (pick.spells.length > 0) {
-        const order = witness.get(`${pick.rituals.join(",")}|${pick.spells.join(",")}`)!;
+        // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
+        const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
         for (const x of order) {
           const c = slotAt(x.i);
           if (x.ritual) {
@@ -1661,11 +1804,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pending = Math.min(Math.floor(carry + 1e-9), library.length);
         // FLOATING MANA IS GONE (`isFloating`): the answer's board is the turn's board less the ritual mana, the investment refunds and the landfall mana. The ledger's own hold-up board keeps a refund (4.2); the answer's does not, since it is paid after the turn's steps, not within one.
         const whole = ledgerBoard();
-        const board = endBoard(whole);
-        const stepsKey = ledgerSteps.map((x) => `${contentOf(x.board)}=${x.pips.join(".")}`).join(";");
-        const boardKey = contentOf(board);
+        const board = stableBoard(endBoard(whole));
+        const stepsKey = direct ? "" : ledgerSteps.map((x) => `${idOfBoard(x.board)}=${x.pips.join(".")}`).join(";");
+        const boardKey = direct ? 0 : idOfBoard(board);
         const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
-        const memoAt = new Map<string, boolean>();
+        const memoAt = new Map<number, boolean>();
         let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
         // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`rankOfSlot`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
         const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
@@ -1683,17 +1826,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let ok: boolean;
           if (cost.total <= 0 && cost.pips.length === 0) ok = true;
           else {
-            const ck = `${cost.total},${cost.pips.join(".")}`;
+            const ck = infoOf(cost).id;
             const known = memoAt.get(ck);
             if (known !== undefined) ok = known;
-            else {
+            else if (direct) {
+              // THE HELD CARD IS PAID IN ANOTHER PHASE (phase 1), as below.
+              ok = payCheck([...ledgerSteps, { board, pips: infoOf(cost).pips, phase: 1 }], { board, mana: reserve });
+              memoAt.set(ck, ok);
+            } else {
               const key = `${keeperKey()}${stepsKey}|${boardKey}|${reserve}|${ck}`;
               let m = hmMemo.get(key);
               if (m === undefined || opts.memoCheck) {
                 const was = m;
                 if (hmMemo.size > 20_000) hmMemo.clear();
                 // THE HELD CARD IS PAID IN ANOTHER PHASE (phase 1: it is cast on the opponents' turn, CR 500.5 emptied the pool when our main phase ended), so no mana floating from the turn's payments can pay it.
-                m = payCheck([...ledgerSteps, { board, pips: payPips(cost.total, cost.pips), phase: 1 }], { board, mana: reserve });
+                m = payCheck([...ledgerSteps, { board, pips: infoOf(cost).pips, phase: 1 }], { board, mana: reserve });
                 if (was !== undefined) stale("held-mana-up", key, was, m);
                 hmMemo.set(key, m);
               }
@@ -1750,14 +1897,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         burstSubsets.sort((x, y) => x.length - y.length);
         const burstFits = (c: Cost): boolean => {
           const born = (i: number): PaySource[] => burstAdds[i]!.map((colors, k) => ({ key: `b${i}.${k}`, mana: 1, colors }));
-          const commanderPips = payPips(c.total, c.pips);
+          const commanderPips = infoOf(c).pips;
           for (const R of burstSubsets) {
             const items = R.map((i) => ({ i, ritual: true, helps: false }));
             const pays = (order: readonly { i: number }[]): boolean => {
               const steps: PayStep[] = burstSteps.slice();
-              let board: PaySource[] = burstBoard.slice();
+              let board: readonly PaySource[] = burstBoard;
               for (const x of order) {
-                steps.push({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) });
+                steps.push({ board, pips: infoOf(burstRituals[x.i]!.cost!).pips });
                 board = [...board, ...born(x.i)];
               }
               return payCheck([...steps, { board, pips: commanderPips }], { board: [], mana: 0 });
@@ -1782,7 +1929,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // COLOUR IS ASKED OF THE BOARD, ONCE PER DISTINCT COST. A cost the board cannot pay is not a
       // second probability to multiply in -- it is this trial answering no.
-      const castableByCost = new Map<string, boolean>();
       let affordable = 0;
       // FORCED MODE: only the forced card's cells are meaningful (and only at forceTurn, which is
       // the one cell the caller reads); everything else is skipped for speed.
@@ -1793,48 +1939,36 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           heldHits.get(s.name)![turn - 1]++;
           if ((s.cost?.total ?? s.manaValue) > made) break;
           byCardHits.get(s.name)![turn - 1]++;
-          if (s.cost !== null && payable(untapped, s.cost)) { byCardCastHits.get(s.name)![turn - 1]++; everPay.add(s.name); }
+          if (s.cost !== null && payable(untapped, s.cost)) { byCardCastHits.get(s.name)![turn - 1]++; everPaid[i] = 1; }
           break;
         }
         payableShareAt[turn - 1].push(0);
         continue;
       }
-      // Pass 1: `affordable` (every copy, as before) and the held-member count per class.
-      const heldPerClass = new Map<string, number>();
-      for (let i = 0; i < priced.length; i++) {
-        const s = priced[i];
-        if (!s.isExtra && (s.cost?.total ?? s.manaValue) <= made) affordable++;
-        if (countsForByCard[i] && (s.isExtra === true || drawn.has(s.name))) {
-          heldPerClass.set(classOf[i], (heldPerClass.get(classOf[i]) ?? 0) + 1);
-        }
-      }
-      // Pass 2: pooled cells. Each trial contributes |held members of the class| samples of the SAME
-      // board to every member's cell -- denominator and numerators alike -- so the ratio stays the
-      // per-member conditional probability. A class with no held member contributes nothing, and its
-      // `payable` is never computed.
-      for (let i = 0; i < priced.length; i++) {
-        if (!countsForByCard[i]) continue;
-        const s = priced[i];
-        const w = heldPerClass.get(classOf[i]) ?? 0;
-        if (w === 0) continue;
-        heldHits.get(s.name)![turn - 1] += w;
-        if ((s.cost?.total ?? s.manaValue) > made) continue;
-        byCardHits.get(s.name)![turn - 1] += w;
+      // THE CELLS, by index (#2004). Every priced slot is its own class, so a class holds one member or none: the cells of the game's held slots (`heldIdx`, ascending: the order the whole list was walked in) each take one sample of this board, and `affordable` counts every non-extra copy as before.
+      { let lo = 0, hi = shareCosts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (shareCosts[mid]! <= made) lo = mid + 1; else hi = mid; } affordable = lo; }
+      castableNow.fill(0);
+      for (const i of heldIdx) {
+        heldRow[i]![turn - 1]!++;
+        if (priceOf[i]! > made) continue;
+        hitRow[i]![turn - 1]!++;
+        const s = priced[i]!;
         if (s.cost === null) continue;
-        let ok = castableByCost.get(s.costKey);
-        if (ok === undefined) { ok = payable(untapped, s.cost); castableByCost.set(s.costKey, ok); }
-        if (ok) { byCardCastHits.get(s.name)![turn - 1] += w; everPay.add(s.name); if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*${w}`); }
+        let ok = castableNow[costKeyOf[i]!]!;
+        if (ok === 0) { ok = payable(untapped, s.cost) ? 1 : 2; castableNow[costKeyOf[i]!] = ok; }
+        if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
       }
-      payableShareAt[turn - 1].push(nonlands.length > 0 ? affordable / nonlands.length : 0);
+      payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
     }
     if (ncOn) {
       // NEVER CASTABLE: each priced name (once) that this game saw by the last priced turn, and whether `byCardCastable`'s cell was a hit for it on any turn from the one it was seen. A forced run reads only the forced card (the other cells are not computed).
       let never = 0;
-      for (let i = 0; i < priced.length; i++) {
+      // The held counting slots, ascending (`heldIdx`): the slots the whole list's test kept, in its order.
+      for (const i of heldIdx) {
         const s = priced[i]!;
-        if (!countsForByCard[i] || (opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null || !(s.isExtra === true || drawn.has(s.name))) continue;
+        if ((opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null) continue;
         ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
-        if (!everPay.has(s.name)) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
+        if (everPaid[i] === 0) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
       }
       ncPerDeck[never] = (ncPerDeck[never] ?? 0) + 1;
       if (opts.neverCastable === "perGame") ncGames.push(never);

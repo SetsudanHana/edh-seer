@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { ARMS, forkRun, frozenRun, onRun, portDeck, provenanceLine, quantile, runEqual, sFix, summarisePort, timeTable, type EqualResult } from "./sim-engine-port-core.js";
+import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
+import { ARMS, forkRun, frozenRun, onRun, portDeck, productRun, provenanceLine, quantile, runEqual, sFix, summarisePort, timeTable, type EqualResult } from "./sim-engine-port-core.js";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, oracleText = ""): DeckCard =>
@@ -38,6 +39,17 @@ describe("the G-port core: the fork and today's options-on simulate, in one proc
     const deck = portDeck(DECKS[0]!);
     expect(sha(forkRun(deck, ARMS[0], 40, 6))).not.toBe(sha(forkRun(deck, ARMS[1], 40, 6)));
   });
+  test("productRun is the entry's own call: the same canonical text as simulateCanonical for the same deck, arm and seed", () => {
+    for (const d of DECKS) {
+      const deck = portDeck(d);
+      const e = simulateCanonical(deck.commanders, deck.library, { trials: 30, turns: 6, holdUp: ARMS[1].holdUp, answers: deck.answers, protection: deck.protection });
+      expect(productRun(deck, ARMS[1], 30, 6)).toBe(JSON.stringify(e.result));
+    }
+  });
+  test("productRun is not the fork's old path: per-game streams and the pool differ from `run` streams and the ledger", () => {
+    const deck = portDeck(DECKS[1]!);
+    expect(productRun(deck, ARMS[0], 200, 10, { counters: "perGame" })).not.toBe(forkRun(deck, ARMS[0], 200, 10));
+  });
   test("the frozen run is the options-off simulate on the same canonical deck and seed", () => {
     const deck = portDeck(DECKS[0]!);
     const f = JSON.parse(frozenRun(deck, ARMS[0], 30, 6)) as { plainCast?: unknown; trials: number };
@@ -66,13 +78,14 @@ describe("the report", () => {
   });
   test("the time table: ms per game over deck-arms, per set and path, and the set's total", () => {
     const rows = [
-      { id: "calibration/a", arm: "greedy", fork: 20, on: 10, frozen: 4 }, { id: "calibration/a", arm: "holdUp2", fork: 40, on: 20, frozen: 8 },
-      { id: "precon/b", arm: "greedy", fork: 2, on: 2, frozen: 2 },
+      { id: "calibration/a", arm: "greedy", fork: 20, on: 10, frozen: 4, product: 12 }, { id: "calibration/a", arm: "holdUp2", fork: 40, on: 20, frozen: 8, product: 24 },
+      { id: "precon/b", arm: "greedy", fork: 2, on: 2, frozen: 2, product: 2 },
     ];
     const t = timeTable(rows, 2000);
     const own = t.find((r) => r.set === "OWN-71" && r.path === "fork")!;
     expect(own).toMatchObject({ n: 2, medianMs: 0.01, maxMs: 0.02, totalMs: 60 });
     expect(t.find((r) => r.set === "PRE-206" && r.path === "frozen")).toMatchObject({ n: 1, totalMs: 2 });
+    expect(t.find((r) => r.set === "OWN-71" && r.path === "product")).toMatchObject({ n: 2, totalMs: 36 });
   });
 });
 
