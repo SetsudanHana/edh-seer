@@ -94,12 +94,53 @@ describe("what the fork keeps beside a board is what a recomputation gives, at e
       const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
       const plain = json(simulateLegacy(deck, o));
       boardCheck.on = true; hallCheck.on = true; stableCheck.on = true;
-      boardCheck.checked = 0; hallCheck.checked = 0;
+      boardCheck.checked = 0; hallCheck.checked = 0; hallCheck.capped = 0;
       let checked: string;
       try { checked = json(simulateLegacy(deck, o)); } finally { boardCheck.on = false; hallCheck.on = false; stableCheck.on = false; }
       expect(boardCheck.checked).toBeGreaterThan(1000);
       expect(hallCheck.checked).toBeGreaterThan(500);
+      // #2004 round 5: the total-mana no of the checker (`overCap`) was given in the game, and each one was asked of the checker too.
+      expect(hallCheck.capped).toBeGreaterThan(0);
       expect(checked).toBe(plain);
     }, 120_000);
   }
+});
+
+// #2004 round 4: a turn that ends with no held card in the hand or in the end-step draw writes its zero counts without building the end board or the cleanup's hand. Only a histogram run takes that path (a per-game run and the hooks take the whole one),
+// so the two runs here are histogram runs: the first takes the shortcut, the second (under `boardCheck`) counts every such turn whole and throws unless it counts zero. Both kinds of turn must occur.
+describe("a turn that ends with no held card counts what the whole count gives", () => {
+  const HIST = { cardsAvailable: "histogram", doNothing: "histogram", heldManaUp: "histogram", landsInHand: "histogram", neverCastable: "histogram" } as const;
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+    test(`${name}; hold-up ${holdUp}`, () => {
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...HIST } as LegacyOptions;
+      const short = simulateLegacy(deck, o);
+      boardCheck.on = true; boardCheck.quiet = 0;
+      let whole: ReturnType<typeof simulateLegacy>;
+      try { whole = simulateLegacy(deck, o); } finally { boardCheck.on = false; }
+      expect(json(whole)).toBe(json(short));
+      const turnsCounted = 300 * 8;
+      if (deck.some((c) => c.card.name === "Counter")) {
+        expect(boardCheck.quiet).toBeGreaterThan(0);
+        expect(boardCheck.quiet).toBeLessThan(turnsCounted);
+      } else expect(boardCheck.quiet).toBe(turnsCounted);
+    }, 120_000);
+  }
+});
+
+// #2004 round 4, branch review: the shortcut must stand aside under the trace. The whole path strips the end board through the keeper rule and COUNTS each floating source the keeper cannot keep as one source (`keeperDropped`), on a turn with no held card too.
+// The deck: main-phase trigger creatures that add {R} or {C} (their mana floats), a {0} Forsaken Monument (a tap for {C} adds {C}: two ways the tap comes out, so no one source says what a keeper keeps), a Leyline Tyrant keeper, and two held answers in 99 cards, so most turns end with none in hand.
+describe("under the trace a turn that ends with no held card still counts what the keeper dropped", () => {
+  const floatDork = (i: number): DeckCard => card(`Float Dork ${i}`, "Creature — Elf", 0, "{0}", manaTags([triggerLine("main-phase", "you", ["R", "C"], 1)]));
+  const monument = (i: number): DeckCard => { const m = real("Forsaken Monument"); return { ...m, card: { ...m.card, name: `Monument ${i}`, manaCost: "{0}", manaValue: 0 } as never }; };
+  const deck = [...lands(30, "Mountain"), ...many(10, floatDork), ...many(6, monument), ...many(6, (i) => keeper(`Keeper ${i}`, TYRANT)), ...counters(2, "{R}"), ...big(45)];
+  const dropped = (heldManaUp: "histogram" | "perGame"): { perGameDropped: number[]; answer: unknown } => {
+    const perGameDropped: number[] = [];
+    const r = simulateLegacy(deck, { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 7, mulligan: false, holdUp: 0, pay: "pool", heldManaUp, e2Trace: (g) => perGameDropped.push(g.keeperDropped) } as LegacyOptions);
+    return { perGameDropped, answer: r.heldManaUp!.answer };
+  };
+  test("a histogram run (the shortcut's) and a per-game run (always the whole path) count the same keeperDropped in every game", () => {
+    const hist = dropped("histogram"), whole = dropped("perGame");
+    expect(whole.perGameDropped.reduce((a, b) => a + b, 0)).toBeGreaterThan(100);
+    expect(hist.perGameDropped).toEqual(whole.perGameDropped);
+  }, 120_000);
 });

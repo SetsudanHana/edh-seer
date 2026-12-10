@@ -102,7 +102,7 @@ describe("the fast pool checker equals the search", () => {
     let yes = 0;
     const N = 30000 * SCALE;
     hallCheck.on = true;
-    hallCheck.checked = 0;
+    hallCheck.checked = 0; hallCheck.capped = 0;
     try {
       for (let i = 0; i < N; i++) {
         const board: PaySource[] = [];
@@ -131,6 +131,8 @@ describe("the fast pool checker equals the search", () => {
     expect(yes).toBeLessThan(N * 0.85);
     // The counting check answered most of them (the rest: no pip at all, or more than four real choices).
     expect(hallCheck.checked).toBeGreaterThan(N * 0.8);
+    // The total-mana no (`overCap`, #2004 round 5) gave a share of the noes, each asked of the checker too (it throws on a yes).
+    expect(hallCheck.capped).toBeGreaterThan(N * 0.05);
   }, 240_000);
   test("the general counting check (several boards and phases of plain sources): equal to the search, and to the matching on every answer", () => {
     const r = rng(0x6E4E);
@@ -140,7 +142,7 @@ describe("the fast pool checker equals the search", () => {
     let yes = 0, several = 0;
     const N = 40000 * SCALE;
     hallCheck.on = true;
-    hallCheck.checked = 0;
+    hallCheck.checked = 0; hallCheck.capped = 0;
     try {
       for (let i = 0; i < N; i++) {
         // A pool of sources; every board of the turn is a part of it (a source cast later is on the later boards; some leave), and now and then one makes something else on a later board (a gate), which the check must hand back.
@@ -177,6 +179,7 @@ describe("the fast pool checker equals the search", () => {
     expect(several).toBeGreaterThan(N * 0.4);
     // The counting checks answered most of them (the rest: a source that changed between boards, a cap).
     expect(hallCheck.checked).toBeGreaterThan(N * 0.6);
+    expect(hallCheck.capped).toBeGreaterThan(N * 0.05);
   }, 240_000);
   test("the check throws when a registered board is changed", () => {
     const board: PaySource[] = [{ key: "a", mana: 1, colors: 1 }, { key: "b", mana: 1, colors: 2 }];
@@ -202,4 +205,45 @@ describe("the fast pool checker equals the search", () => {
     expect(() => poolPayable(steps, { board, mana: 0 })).toThrow(/not contiguous/);
     expect(() => poolPayableSearch(steps, { board, mana: 0 })).toThrow(/not contiguous/);
   });
+  test("a phase that is not contiguous throws when the turn also asks for more pips than mana (the total-mana bound stands aside)", () => {
+    const board: PaySource[] = stableBoard([{ key: "a", mana: 1, colors: 1 }]);
+    const steps: PoolStep[] = [{ board, pips: ["any", "any"], phase: 0 }, { board, pips: ["any"], phase: 1 }, { board, pips: ["any"], phase: 0 }];
+    expect(() => poolPayableFast(steps, { board, mana: 0 })).toThrow(/not contiguous/);
+    expect(() => poolPayable(steps, { board, mana: 0 })).toThrow(/not contiguous/);
+    expect(() => poolPayableSearch(steps, { board, mana: 0 })).toThrow(/not contiguous/);
+  });
+  test("registered boards above 31 pips: the total-mana bound's no equals the search, and the hook compares every one with the search", () => {
+    // Above 31 pips neither encoding holds the turn, so the hook's recomputation is the reference's own search. Narrow colours keep the search quick; boards grow between payments and share keys, a hold-up is asked half the time.
+    const r = rng(20045);
+    const N = 300 * SCALE;
+    const bad: string[] = [];
+    let noes = 0, yes = 0;
+    hallCheck.on = true; hallCheck.capped = 0;
+    try {
+      for (let k = 0; k < N; k++) {
+        const colour = r() < 0.5 ? 1 : 3;
+        const all: PaySource[] = Array.from({ length: 24 + Math.floor(r() * 16) }, (_, i) => ({ key: `r${k}.${i}`, mana: r() < 0.2 ? 2 : 1, colors: colour }));
+        const first = stableBoard(all.slice(0, all.length - Math.floor(r() * 4)));
+        const second = stableBoard(all.slice());
+        const units = all.reduce((n, x) => n + x.mana, 0);
+        const holdMana = r() < 0.5 ? 0 : 1 + Math.floor(r() * 3);
+        // Pips around the units the boards make, never under 32.
+        const total = Math.max(32, units - holdMana - 3 + Math.floor(r() * 7));
+        const a = Math.floor(total / 2);
+        const pips = (n: number): (number | "any")[] => Array.from({ length: n }, () => (r() < 0.3 ? 1 : ("any" as const)));
+        const steps: PoolStep[] = [{ board: first, pips: pips(a) }, { board: second, pips: pips(total - a) }];
+        const hold = { board: second, mana: holdMana };
+        const want = poolPayableSearch(steps, hold);
+        const got = poolPayable(steps, hold);
+        if (want !== got) bad.push(JSON.stringify({ want, got, total, units, holdMana }));
+        const fast = poolPayableFast(steps, hold);
+        if (fast !== undefined && fast !== want) bad.push(JSON.stringify({ want, fast, total, units, holdMana }));
+        if (want) yes++; else noes++;
+      }
+    } finally { hallCheck.on = false; }
+    expect(bad).toEqual([]);
+    expect(yes).toBeGreaterThan(N * 0.1);
+    expect(noes).toBeGreaterThan(N * 0.1);
+    expect(hallCheck.capped).toBeGreaterThan(N * 0.1);
+  }, 120_000);
 });
