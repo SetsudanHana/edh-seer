@@ -1,0 +1,212 @@
+[
+ {
+  "card": {
+   "name": "Demonic Tutor",
+   "typeLine": "Sorcery",
+   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{B}",
+   "gameChanger": true,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221d86",
+   "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "fromZone": "library"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "name": "Thoughtcast",
+   "typeLine": "Sorcery",
+   "oracleText": "Affinity for artifacts (This spell costs {1} less to cast for each artifact you control.)\nDraw two cards.",
+   "keywords": [
+    "Affinity"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{4}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221ea6",
+   "oracleId": "cce9bbff-82dc-4b2f-addd-d6715588de20",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "affinity"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "cost-reduction",
+      "scaling": "per-permanent",
+      "scalingSubject": {
+       "control": "you",
+       "token": null,
+       "type": "artifact",
+       "zone": "battlefield"
+      },
+      "costOf": "spell"
+     },
+     "amount": "-1 for each artifact you control",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": "artifact"
+      }
+     },
+     "reduces": {
+      "mana": "{1}",
+      "self": true
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "da2278bce7d22f3e4e181bff7a62c492e725aecc7e961b8712989361442c2110",
+   "clauseSource": "grammar"
+  }
+ }
+]

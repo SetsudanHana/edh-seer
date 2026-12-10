@@ -1,0 +1,60 @@
+/** THE GAME STATE (spec 2.2), as far as E3 needs it: the clock (turn, step, active player), the mana pool, the attacker count, the zones legacy keeps (library, hand, command) and the battlefield.
+ *  One `Game` is made per run and reset per trial, so the loop allocates nothing per turn. The zones hold whatever the caller's card is (`C`: legacy.ts's `DeckSlot`, the slot reference it has always used; a CardId index when the
+ *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: counters, damage and per-turn use (nothing reads them). */
+import type { Step } from "./turn.js";
+
+/** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
+export const POOL_SLOTS = 6;
+
+/** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: none today (every fetch in the fork names its cards); a fetch that named none would put "a land" there, not a chosen one. `tapped` is how it ENTERED (a land that enters
+ *  tapped); legacy prices its mana from the ledger per turn and never taps or untaps one, so nothing changes it until E4a. */
+export interface Permanent<C = unknown> {
+  card: C | null;
+  tapped: boolean;
+  /** The turn it entered, 1-based. */
+  enteredTurn: number;
+}
+
+export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
+  /** 1-based; 0 before the first turn. */
+  turn: number;
+  step: Step;
+  /** 0 = us, 1-3 = a seat (spec 2.3, "whose step"). */
+  active: number;
+  /** Emptied at every StepEnd (CR 500.5). Nothing adds to it yet: legacy.ts prices its mana from the ledger, so the pool stays at zero until E5. */
+  pool: Int32Array;
+  /** Creatures declared as attackers this turn. Zero until O2, which is what skips declare blockers and combat damage (CR 506.1, 508.8). */
+  attackers: number;
+  /** Everything on the battlefield, in the order it entered. The board arrays legacy.ts reads are views of it, kept by its one `enter()`. */
+  battlefield: P[];
+  /** Top first (index 0 is the next draw). Made per trial by the shuffle: a reset lets go of the old one. */
+  library: C[];
+  /** The hand, in the order the cards arrived. A commander that makes mana is in it for its mana (legacy.ts treats it as the command zone's: `isExtra`). */
+  hand: C[];
+  /** Every card that has died, been sacrificed or been discarded, a resolved instant or sorcery included, in the order it went. */
+  graveyard: C[];
+  /** Nothing in legacy exiles a card, so this stays empty until a unit models one. */
+  exile: C[];
+  /** The commanders still in the command zone, the ones not in `hand`; a cast one leaves it. */
+  command: C[];
+}
+
+export function newGame<C = unknown, P extends Permanent<C> = Permanent<C>>(): Game<C, P> {
+  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [] };
+}
+
+/** Back to before turn 1, in place. */
+export function resetGame<C, P extends Permanent<C>>(g: Game<C, P>): void {
+  g.turn = 0;
+  g.step = 0 as Step;
+  g.active = 0;
+  g.pool.fill(0);
+  g.attackers = 0;
+  g.battlefield.length = 0;
+  g.command.length = 0;
+  g.graveyard.length = 0;
+  g.exile.length = 0;
+  // The library and the hand are the trial's own arrays (the shuffle makes them), so a reset only lets go of them.
+  g.library = [];
+  g.hand = [];
+}
