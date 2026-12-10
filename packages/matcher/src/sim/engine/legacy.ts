@@ -33,8 +33,8 @@ import {
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, manaFloats, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
-import { newGame, resetGame } from "./state.js";
-import { playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
+import { newGame, resetGame, type Game, type Permanent } from "./state.js";
+import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
@@ -184,6 +184,48 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
 interface OnBoardLand { name: string; cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerMask }
+
+/** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
+ *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
+type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+/** A per-source bonus; landfall mana (per EVENT, not per turn); a static colour fixer on the battlefield, nonland (a land fixer rides on its `OnBoardLand`). */
+type Bonus = { turn: number; need: TapBonus; colors: number };
+type Landfall = { turn: number; mana: number; colors: number };
+type Static = { turn: number; fixer: FixerMask };
+
+/** A PERMANENT AS LEGACY KEEPS IT (E3, spec 2.2): the generic one (`card`, `tapped`, `enteredTurn`) and the entries it brought to the board arrays. `enter` is the one place an entry is pushed to a view, so each entry belongs to exactly
+ *  one permanent and every view lists its entries in the order the permanents entered. A field is `undefined` when the permanent made no such entry (the shape is fixed, so the reads stay monomorphic). */
+export interface Bf extends Permanent<DeckSlot> {
+  land: OnBoardLand | undefined;
+  perm: Perm | undefined;
+  stat: Static | undefined;
+  landfall: Landfall | undefined;
+  bonus: Bonus | undefined;
+  rock: Mana | undefined;
+  dork: Mana | undefined;
+}
+const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => ({ card, tapped, enteredTurn: turn, land: undefined, perm: undefined, stat: undefined, landfall: undefined, bonus: undefined, rock: undefined, dork: undefined });
+
+/** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
+export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
+/** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones: no card is in two places, every card
+ *  is the deck's (or a commander), and the cards that have left the tracked zones (`gone`: a spell that resolved, a discard, a sacrificed fetchland, the land a frozen-path fetch found) are none at the opening and never come back.
+ *  Legacy keeps no graveyard or exile, so what has gone is counted, not located. Off in every product call: the sink stays null. `gone` is the largest count seen in a game, `opening` the number of games whose first event saw none gone. */
+export const zoneCheck = { on: false, checked: 0, gone: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
+
+export function deriveViews(battlefield: readonly Bf[]): BoardViews {
+  const v: BoardViews = { lands: [], perms: [], rocks: [], dorks: [], bonuses: [], landfalls: [], statics: [] };
+  for (const p of battlefield) {
+    if (p.land !== undefined) v.lands.push(p.land);
+    if (p.perm !== undefined) v.perms.push(p.perm);
+    if (p.stat !== undefined) v.statics.push(p.stat);
+    if (p.landfall !== undefined) v.landfalls.push(p.landfall);
+    if (p.bonus !== undefined) v.bonuses.push(p.bonus);
+    if (p.rock !== undefined) v.rocks.push(p.rock);
+    if (p.dork !== undefined) v.dorks.push(p.dork);
+  }
+  return v;
+}
 
 function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: number; types: Set<string>; opponents: number } {
   const types = new Set<string>();
@@ -606,7 +648,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const kindOf = (c: DeckSlot): SeenKind => seenKind(c.isLand, c.manaValue);
   const copies: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
   for (const sl of slots) copies[kindOf(sl)]++;
-  const game = newGame();
+  const game: Game<DeckSlot, Bf> = newGame<DeckSlot, Bf>();
+  const deckSet = new Set<DeckSlot>(slots);
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
   // Per priced turn, the histogram of plain spells cast by then (`SimulateResult.plainCast`): holes are zeros, filled in at the end.
   const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
@@ -767,25 +810,26 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // FREE -- a fresh seven, nothing bottomed (CR 103.5c) -- the second goes to six, London-style:
     // bottom a land from five or more, else the dearest spell, and that six is kept whatever it holds
     // (`mulligan.ts`'s shape, owner 2026-08-23).
-    let library = shuffled();
+    resetGame(game);
+    game.library = shuffled();
     const seeOff = (h: readonly DeckSlot[]): void => { if (rec) for (const c of h) if (offNames.has(c.name)) e2.offPhase = true; };
-    let hand: DeckSlot[] = library.splice(0, 7);
-    seeOff(hand);
+    game.hand = game.library.splice(0, 7);
+    seeOff(game.hand);
     // 1 when this game took the second mulligan and bottomed a card (`cardsAvailableBottomed`).
     let bottomed = 0;
-    if (opts.mulligan !== false && !keeps(hand)) {
-      library = shuffled();
-      hand = library.splice(0, 7);
-      seeOff(hand);
-      if (!keeps(hand)) {
-        library = shuffled();
-        hand = library.splice(0, 7);
-        seeOff(hand);
-        library.push(...hand.splice(bottomingPick(hand), 1));
+    if (opts.mulligan !== false && !keeps(game.hand)) {
+      game.library = shuffled();
+      game.hand = game.library.splice(0, 7);
+      seeOff(game.hand);
+      if (!keeps(game.hand)) {
+        game.library = shuffled();
+        game.hand = game.library.splice(0, 7);
+        seeOff(game.hand);
+        game.library.push(...game.hand.splice(bottomingPick(game.hand), 1));
         bottomed = 1;
       }
     }
-    if (opts.observeOpen) opts.observeOpen({ trial: t, hand: hand.map((c) => c.name), library: library.map((c) => c.name) });
+    if (opts.observeOpen) opts.observeOpen({ trial: t, hand: game.hand.map((c) => c.name), library: game.library.map((c) => c.name) });
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
     // condition and it inverted the answer on exactly the cards a deck is happiest to draw: rule 3
     // casts accelerants greedily, so `Sol Ring` had already LEFT the hand by the time the cell below
@@ -806,16 +850,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && priced[i]!.isExtra === true) holdName(priced[i]!.name);
     const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
-    for (const c of hand) sawName(c.name);
+    for (const c of game.hand) sawName(c.name);
     // Counted per COPY, not per name: forty Mountains share a name.
     const seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
-    for (const c of hand) seenNow[kindOf(c)]++;
+    for (const c of game.hand) seenNow[kindOf(c)]++;
     // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
-    let avail = hand.length;
+    let avail = game.hand.length;
     // The lands earlier fetches in this game sent to the hand (counting only): they never leave `library`, so the next fetch's bound must not count them again.
     let handLands = 0;
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
-    let landsSeen = hand.filter((c) => c.isLand).length, landsPlayed = 0, landsDiscarded = 0;
+    let landsSeen = game.hand.filter((c) => c.isLand).length, landsPlayed = 0, landsDiscarded = 0;
     // The priced names `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
     everPaid.fill(0);
     if (opts.cardsAvailable === "perGame") availBottomed.push(bottomed);
@@ -824,16 +868,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // rule 3 was never able to cast it (roadmap O1). 6 of the 71 decks have one and every one was
     // priced at zero. It is NOT shuffled in -- that would both dilute the draw and pretend it can be
     // drawn (CR 903.6, the rule `alsoPrice` already exists for) -- and it keeps its own priced row.
-    for (const e of extras) if (e.accelerant) hand.push(e);
+    for (const e of extras) if (e.accelerant) game.hand.push(e); else game.command.push(e);
     const startedAt = new Set<string>();
     // The plain spells this game has cast so far (`castPlainSpells`).
     let plainCount = 0;
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     const cmdCast = new Set<DeckSlot>();
+    /** A commander cast leaves the command zone (`game.command`). */
+    const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
     const engines: { slot: DeckSlot; turn: number }[] = [];
-    const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -843,7 +889,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       drawCarry += n;
       const whole = Math.floor(drawCarry + 1e-9);
       drawCarry -= whole;
-      for (let k = 0; k < whole && library.length > 0; k++) take(library.shift()!);
+      for (let k = 0; k < whole && game.library.length > 0; k++) take(game.library.shift()!);
     };
     const lands: OnBoardLand[] = [];
     // The lands as a conditional land reads them (`boardFor`), kept while no land has entered: `lands` only grows, and an entry is never changed.
@@ -853,31 +899,40 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
     const proxied = new Set<DeckSlot>();
-    // the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
-    // output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`
-    type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+    // THE BOARD ARRAYS BELOW ARE VIEWS OF `game.battlefield` (E3): `enter` is the only thing that pushes to them, nothing ever leaves (a sacrificed fetchland never enters; see `fetchNames`), and a view lists its entries in the order the permanents entered.
     const rocks: Mana[] = [];
     const dorks: Mana[] = [];
     // A PER-SOURCE BONUS, kept beside the sources rather than among them: it makes OTHER permanents
     // produce more, so it has no mana of its own to add (roadmap O2).
-    const bonuses: { turn: number; need: TapBonus; colors: number }[] = [];
+    const bonuses: Bonus[] = [];
     // Landfall mana is per EVENT, not per turn: it pays for each land that entered THIS turn, which
     // is the land drop and anything a fetch put down beside it.
-    const landfalls: { turn: number; mana: number; colors: number }[] = [];
+    const landfalls: Landfall[] = [];
     // STATIC COLOUR FIXERS ON THE BATTLEFIELD, nonland (a land fixer rides on its `OnBoardLand`) (#1115).
-    const statics: { turn: number; fixer: FixerMask }[] = [];
+    const statics: Static[] = [];
+    /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
+    const enter = (p: Bf, priced?: () => void): void => {
+      game.battlefield.push(p);
+      if (p.land !== undefined) lands.push(p.land);
+      if (p.perm !== undefined) perms.push(p.perm);
+      if (p.stat !== undefined) statics.push(p.stat);
+      if (priced !== undefined) priced();
+      if (p.landfall !== undefined) landfalls.push(p.landfall);
+      if (p.bonus !== undefined) bonuses.push(p.bonus);
+      if (p.rock !== undefined) rocks.push(p.rock);
+      if (p.dork !== undefined) dorks.push(p.dork);
+    };
 
     // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per trial and
     // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
-    resetGame(game);
     let drewLand = false;
     // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, the draw step's card is then the next one down (`drewLand` is read before, see below).
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
       // `observe.drewLand` PRESERVES TODAY'S VALUE: the old loop read the top of the library before the draw step's draw, and the upkeep share drew after it, so the card it saw is the one on top NOW, before the upkeep draws.
       // With the upkeep draws first (CR order) the draw step's own card is the next one down; reporting that would move `drewLand`, so it stays here. Reading the true draw-step card is a pending G-move unit (spec row E3, risk (g)).
-      drewLand = library[0]?.isLand === true;
+      drewLand = game.library[0]?.isLand === true;
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
@@ -895,11 +950,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
     hooks.handlers[Step.Cleanup] = (): void => {
-      const real = hand.filter((c) => c.isExtra !== true);
-      while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
+      const real = game.hand.filter((c) => c.isExtra !== true);
+      while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
       // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
       if (hmPredicted) {
-        const now = hand.filter((c) => c.isExtra !== true);
+        const now = game.hand.filter((c) => c.isExtra !== true);
         if (now.length !== hmPredicted.length || now.some((c, i) => c !== hmPredicted![i])) throw new Error(`goldfish: heldManaUp counted ${hmPredicted.map((c) => c.name).join(", ")} but the cleanup left ${now.map((c) => c.name).join(", ")}`);
         hmPredicted = null;
         heldUpCheck.cleanups++;
@@ -924,7 +979,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const turn = game.turn;
       if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
       if (rec) e2.turn = turn;
-      if (rec && !e2.offPhase && (hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
+      if (rec && !e2.offPhase && (game.hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
 
       // Rule 2: one land per turn, preferring whichever enters UNTAPPED given the board right now —
       // and never a land whose own gate is unmet, because that is not a land drop, it is a blank.
@@ -940,7 +995,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // costed as `payableAtOpen` costs them.
       // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
       // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !hand.includes(e)) && !cmdCast.has(e));
+      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !game.hand.includes(e)) && !cmdCast.has(e));
       const liveActivations = (): { label: string; cost: Cost }[] => {
         const out: { label: string; cost: Cost }[] = [];
         for (const e of engines) {
@@ -957,15 +1012,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const needPips = (): number[] => {
         const out: number[] = [];
-        for (const c of hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
-        for (const e of liveCommanders()) if (!hand.includes(e) && e.cost) out.push(...e.cost.pips);
+        for (const c of game.hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
+        for (const e of liveCommanders()) if (!game.hand.includes(e) && e.cost) out.push(...e.cost.pips);
         for (const x of liveActivations()) out.push(...x.cost.pips);
         return out;
       };
       // THE CHOICE OF A FETCH (owner rulings 2026-12-06): see the comment where a fetch spell is cast. The pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land
       // and nothing to the hand. An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
       const chooseFetched = (names: ReadonlySet<string>, nToHand: number): { bf: DeckSlot | undefined; hand: DeckSlot[] } => {
-        const pool0 = library.filter((x) => x.isLand && names.has(x.name));
+        const pool0 = game.library.filter((x) => x.isLand && names.has(x.name));
         // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
         const rot = runRand !== undefined && pool0.length > 0 ? Math.floor(policyRand() * pool0.length) : 0;
         const cands = runRand !== undefined ? [...pool0.slice(rot), ...pool0.slice(0, rot)] : policyShuffled(pool0);
@@ -987,25 +1042,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // whose own gate is met, the one that covers the most colours the hand wants and the board
         // cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
         const untappedIdx: number[] = [];
-        for (let i = 0; i < hand.length; i++) {
-          if (live(hand[i]) && hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(hand[i].land!, board))) untappedIdx.push(i);
+        for (let i = 0; i < game.hand.length; i++) {
+          if (live(game.hand[i]) && game.hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(game.hand[i].land!, board))) untappedIdx.push(i);
         }
         let boardColors = 0;
         for (const l of lands) boardColors |= nowColors(l);
         const demandPips: number[] = [];
-        for (const c of hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
+        for (const c of game.hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
         // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
         const untappedOrder = policyShuffled(untappedIdx);
-        const anyOf = (ok: (c: DeckSlot) => boolean): number => { const at: number[] = []; for (let i = 0; i < hand.length; i++) if (ok(hand[i]!)) at.push(i); return at.length === 0 ? -1 : tiePick(at); };
+        const anyOf = (ok: (c: DeckSlot) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : tiePick(at); };
         const idx = [
           untappedOrder.length > 0
-            ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: nowColors(hand[i]!) })), boardColors, demandPips)]
+            ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: nowColors(game.hand[i]!) })), boardColors, demandPips)]
             : -1,
           anyOf(live),
           anyOf((c) => c.isLand),
         ].find((i) => i >= 0) ?? -1;
         if (idx >= 0) {
-          const played = hand.splice(idx, 1)[0];
+          const played = game.hand.splice(idx, 1)[0];
           landsPlayed++;
           // A LAND THAT IS ITSELF THE FETCH, under plain casting (owner ruling 2026-12-06, extended to the fetchland the same day): it is sacrificed and what stands there is a REAL card chosen from the pool ITS text can find
           // (`fetchNames`), by need now and then the deck's colour weight, as a fetch spell chooses (`chooseFetched`). It enters with its own colours, type line and basic-ness, and the fetchland's own tapped entry.
@@ -1013,13 +1068,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (played.fetches && played.fetchNames !== undefined) {
             const f = chooseFetched(played.fetchNames, 0).bf;
             if (f !== undefined) {
-              library.splice(library.indexOf(f), 1);
-              lands.push({
+              game.library.splice(game.library.indexOf(f), 1);
+              const enteredTapped = (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board));
+              const bf = permanent(f, turn, enteredTapped);
+              bf.land = {
                 name: f.name,
                 cond: f.land ?? { template: "none", subtypes: [], bounces: false },
                 enteredTurn: turn,
                 // THE FETCHED CARD'S OWN ENTRY COUNTS TOO: a tapped fetch taps it, and a land that says it enters tapped (a Triome) enters tapped whatever fetched it, on the board as it stands (the fetchland is sacrificed, so it is not on it).
-                enteredTapped: (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board)),
+                enteredTapped,
                 typeLine: f.typeLine,
                 basic: isBasicLine(f.typeLine),
                 output: f.output,
@@ -1028,22 +1085,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
                 baseColors: f.baseColors,
                 colourGate: f.colourGate,
                 fixer: f.fixer,
-              });
-              perms.push(f.perm ?? FETCHED_LAND);
+              };
+              bf.perm = f.perm ?? FETCHED_LAND;
+              enter(bf);
             }
             return true;
           }
-          lands.push({
+          const dropTapped = played.fetches
+            ? played.fetchTapped === true
+              && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
+            : opts.landsUntapped !== true && entersTapped(played.land!, board);
+          const bf = permanent(played, turn, dropTapped);
+          bf.land = {
             name: played.name,
             cond: played.land!,
             enteredTurn: turn,
             // WHAT IS STANDING THERE IS THE FETCHED LAND, so its tapped state is the one that counts --
             // the fetch itself is sacrificed. Fabled Passage untaps it at four lands, which is measured
             // against the board BEFORE this drop, hence three (roadmap N12).
-            enteredTapped: played.fetches
-              ? played.fetchTapped === true
-                && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
-              : opts.landsUntapped !== true && entersTapped(played.land!, board),
+            enteredTapped: dropTapped,
             typeLine: played.typeLine,
             basic: isBasicLine(played.typeLine),
             output: played.output,
@@ -1052,13 +1112,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             baseColors: played.baseColors,
             colourGate: played.colourGate,
             fixer: played.fixer,
-          });
-          if (played.perm) perms.push(played.perm);
+          };
+          if (played.perm) bf.perm = played.perm;
+          enter(bf);
           // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
           // land, which is what cracking one actually does -- the fetch itself taps for nothing and
           // the land it finds is what is standing there.
           if (played.fetches) {
-            takeRandomLand(library, policyRand);
+            takeRandomLand(game.library, policyRand);
           }
         }
         return idx >= 0;
@@ -1488,7 +1549,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let nCards = 0, nActs = 0, nRitSpells = 0;
         const standingHeld: DeckSlot[] = [];
         const other: string[] = [];
-        for (const c of hand) {
+        for (const c of game.hand) {
           if (c.isLand || c.isExtra === true) continue;
           if (c.held === undefined && RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= c.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= c.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
@@ -1506,9 +1567,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         // A deck with no ritual never has one in hand, so none of this is set up for it (`boardCheck`, tests: the hand is looked at all the same and must hold none).
-        if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (hand.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in hand at T${turn}`); }
+        if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (game.hand.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in game.hand at T${turn}`); }
         if (RITUAL_NOT_PAYABLE_ALONE && anyRitual) {
-          const rits = hand.filter((c) => !c.isLand && c.isExtra !== true && c.held === undefined && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
+          const rits = game.hand.filter((c) => !c.isLand && c.isExtra !== true && c.held === undefined && c.cost !== null && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)
             && (c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!)).length > c.manaValue);
           const addsOf = (r: DeckSlot): number[] => r.ritual ?? Array<number>(opponentHandSize(turn)).fill(r.ritualPerOppCard!);
           const subsets: number[][] = [[]];
@@ -1548,7 +1609,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           };
           const label = (rs: DeckSlot[]): string => rs.map((r) => r.name).join(" + ");
           if (rits.length > 0) {
-            for (const c of hand) {
+            for (const c of game.hand) {
               if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined) continue;
               if (!(c.accelerant || c.draw || c.tutor || c.fixer) || alone(c.cost, holdUp)) continue;
               const r = reaches(c.cost);
@@ -1556,7 +1617,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
             // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
             const ritCards = new Set<DeckSlot>();
-            for (const c of hand) {
+            for (const c of game.hand) {
               if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined || c.accelerant || c.draw || c.tutor || c.fixer) continue;
               if (alone(c.cost, holdUp, c.perm)) continue;
               const r = reaches(c.cost, c.perm);
@@ -1587,7 +1648,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // as soon as the cards that can put one there have been cast, with the same chooser as the opening drop. It follows the opening drop and the count point of `landsInHand` / `doNothing` (the hand as the turn opened, after the opening drop): a land dropped here is on the board
       // before the next turn's count and is not in this turn's. The frozen path has one drop, at the top.
       const lateDrop = (): boolean => {
-        if (landDropped || !hand.some((c) => c.isLand)) return false;
+        if (landDropped || !game.hand.some((c) => c.isLand)) return false;
         const before = production();
         if (!dropLand()) return false;
         landDropped = true;
@@ -1596,10 +1657,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const castAccelerants = (): void => { for (;;) {
         // A HELD CARD IS NEVER CAST (#1973, D1 P5, P6), whatever else it does; `held` is set only under the options, so the frozen path never sees it. Equal mana value: `tiePick`.
-        const best = cheapestInHand(hand, (c) => !!c.accelerant && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => !!c.accelerant && c.held === undefined && canAfford(c.manaValue, c.cost));
         // NOTHING MORE IS AFFORDABLE: a land that reached the hand this turn may be played now (once: `lateDrop` has its own guard), and it may make an accelerant payable that the loop has already passed over.
         if (best < 0) { if (lateDrop()) continue; break; }
-        const cast = hand.splice(best, 1)[0];
+        const cast = game.hand.splice(best, 1)[0];
         plays++;
         pool -= cast.manaValue;
         paid(cast);
@@ -1609,9 +1670,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
         }
         const a = cast.accelerant!;
-        if (cast.fixer) statics.push({ turn, fixer: cast.fixer });
-        if (cast.perm) perms.push(cast.perm);
-        const mana = produced(cast.output, lands, perms, turn, turn, landDropped);
+        // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
+        const bf = permanent(cast, turn, false);
+        if (cast.fixer) bf.stat = { turn, fixer: cast.fixer };
+        if (cast.perm) bf.perm = cast.perm;
+        let mana = 0;
+        const price = (): void => {
+        mana = produced(cast.output, lands, perms, turn, turn, landDropped);
         const gated = {
           // AN INVESTING SOURCE carries its game's payments so far (`paid`) and, once the last is made, the turn it is ready from (`readyFrom`).
           ...(cast.output.estimated?.invest ? { paid: 0 } : {}),
@@ -1622,17 +1687,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A PER-SOURCE BONUS BRINGS NO MANA OF ITS OWN, so it goes to `bonuses` INSTEAD of the source
         // lists -- adding it to both would pay it once for existing and once per source.
         if (cast.landfall !== undefined) {
-          landfalls.push({ turn: turn + 1, mana: cast.landfall, colors: cast.colors });
+          bf.landfall = { turn: turn + 1, mana: cast.landfall, colors: cast.colors };
         }
         else if (cast.tapBonus !== undefined) {
-          bonuses.push({ turn: a.kind === "rock" ? turn : turn + 1, need: cast.tapBonus, colors: cast.colors });
+          bf.bonus = { turn: a.kind === "rock" ? turn : turn + 1, need: cast.tapBonus, colors: cast.colors };
         }
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") { rocks.push({ name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) }); pool += mana; }
-        else if (a.kind === "dork") dorks.push({ name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) });
-        else {
+        else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) };
+        else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) };
+        };
+        if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else price();
+        if (bf.rock !== undefined) pool += mana;
+        if (cast.landfall === undefined && cast.tapBonus === undefined && a.kind !== "rock" && a.kind !== "dork") {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
           // played — and it follows its own tapped state, which the spell's text states.
           // A FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL — the spell says "a basic land" or
@@ -1654,26 +1722,29 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
           if (split === null || split.bf !== undefined) {
             // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD (`split.bf`): its own colours, type line and basic-ness, as the land drop reads them, and the fetch's tapped entry. The placeholder below is for a fetch that names no card (every other fetch, and the frozen path).
+            const fetched = permanent(split?.bf ?? null, turn, fetchedTapped);
             if (split?.bf) {
               const f = split.bf;
               // The fetched card's own entry counts as well as the fetch's: a Triome found by an untapped fetch enters tapped.
               fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, landsBoard()));
-              lands.push({ name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: isBasicLine(f.typeLine), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer });
+              fetched.tapped = fetchedTapped;
+              fetched.land = { name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: isBasicLine(f.typeLine), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer };
             } else {
-              lands.push({ name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors });
+              fetched.land = { name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors };
             }
-            perms.push(split?.bf?.perm ?? FETCHED_LAND);
-            if (split === null) takeRandomLand(library, policyRand);
+            fetched.perm = split?.bf?.perm ?? FETCHED_LAND;
+            enter(fetched);
+            if (split === null) takeRandomLand(game.library, policyRand);
           }
           if (split !== null) {
             // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
             // and it is out of the library for every later draw.
-            for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) library.splice(library.indexOf(x), 1);
+            for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) game.library.splice(game.library.indexOf(x), 1);
             for (const x of split.hand) take(x);
           } else if (cast.toHand) {
             // COUNTING ONLY (the frozen path): the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
             // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
-            const got = Math.min(cast.toHand, Math.max(0, library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
+            const got = Math.min(cast.toHand, Math.max(0, game.library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
             avail += got;
             handLands += got;
           }
@@ -1686,7 +1757,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const dnSnap = dnOn ? openSnap : undefined;
       if (liOn && openSnap) {
         // LANDS IN HAND (`landsInHand`): the hand after the land drop, the cleanup and the draw, and before anything is cast; a land a land-to-hand spell put there is a real card of the hand (owner 2026-12-06).
-        const nLands = hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0);
+        const nLands = game.hand.reduce((n, c) => n + (c.isLand ? 1 : 0), 0);
         const nCast = openSnap.cards;
         (liLands[turn - 1]![nLands] = (liLands[turn - 1]![nLands] ?? 0) + 1);
         (liCast[turn - 1]![nCast] = (liCast[turn - 1]![nCast] ?? 0) + 1);
@@ -1721,14 +1792,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // A FIXER THAT MAKES NO MANA OF ITS OWN (Prismatic Omen) is cast once the mana is there, cheapest first.
       for (;;) {
-        const best = cheapestInHand(hand, (c) => !!c.fixer && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => !!c.fixer && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
         if (best < 0) break;
-        const cast = hand.splice(best, 1)[0]!;
+        const cast = game.hand.splice(best, 1)[0]!;
         plays++;
         pool -= cast.manaValue;
         paid(cast);
-        statics.push({ turn, fixer: cast.fixer! });
-        if (cast.perm) perms.push(cast.perm);
+        const bf = permanent(cast, turn, false);
+        bf.stat = { turn, fixer: cast.fixer! };
+        if (cast.perm) bf.perm = cast.perm;
+        enter(bf);
       }
 
       // Rule 3b: DRAW, after the accelerants and before any creature (owner 2026-10-07: ramp, draw,
@@ -1740,7 +1813,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // cast; else the cheapest card it may find. CEILING: a tutor that puts the card onto the
       // battlefield (Natural Order) is read as one to hand, the slower direction.
       const tutored = (may: ReadonlySet<DeckSlot>): DeckSlot | undefined => {
-        const there = library.filter((s) => may.has(s));
+        const there = game.library.filter((s) => may.has(s));
         if (there.length === 0) return undefined;
         // THE TIES (E1b): library order is the shuffle, so "the first" of equal candidates is a game-stream pick; an exact tie is `tiePick`'s instead.
         const minTies = (xs: DeckSlot[], key: (s: DeckSlot) => number): DeckSlot | undefined => {
@@ -1749,8 +1822,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           return ties.length === 0 ? undefined : tiePick(ties);
         };
         const cheapest = (xs: DeckSlot[]): DeckSlot | undefined => minTies(xs, (s) => s.manaValue);
-        if (!hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
-        const wants = extras.length > 0 ? Math.max(...extras.map((e) => e.manaValue)) : Math.max(0, ...hand.filter((c) => !c.isLand).map((c) => c.manaValue));
+        if (!game.hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
+        const wants = extras.length > 0 ? Math.max(...extras.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand).map((c) => c.manaValue));
         if (production() < wants) { const accel = cheapest(there.filter((s) => s.accelerant)); if (accel) return accel; }
         const next = production() + 1;
         const body = minTies(there.filter((s) => s.attack && s.manaValue <= next), (s) => -s.attack!.power);
@@ -1758,11 +1831,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const activatedThisTurn = new Set<DeckSlot>();
       for (;;) {
-        const best = cheapestInHand(hand, (c) => !!(c.draw || c.tutor) && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => !!(c.draw || c.tutor) && c.held === undefined && canAfford(c.manaValue, c.cost));
         const engine = engines.find((e) => {
           const act = e.slot.draw!.activated;
           return act !== undefined && !activatedThisTurn.has(e.slot) && (!act.delayed || e.turn < turn) && canAfford(act.mana, act.cost)
-            && (best < 0 || act.mana < hand[best]!.manaValue);
+            && (best < 0 || act.mana < game.hand[best]!.manaValue);
         });
         if (engine) {
           activatedThisTurn.add(engine.slot);
@@ -1774,18 +1847,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           continue;
         }
         if (best < 0) break;
-        const cast = hand.splice(best, 1)[0]!;
+        const cast = game.hand.splice(best, 1)[0]!;
         plays++;
         pool -= cast.manaValue;
         paid(cast);
-        if (cast.perm) perms.push(cast.perm);
+        if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); }
         if (cast.draw) {
           drawCards(cast.draw.once);
           if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
         }
         if (cast.tutor) {
           const found = tutored(cast.tutor);
-          if (found) { library.splice(library.indexOf(found), 1); take(found); }
+          if (found) { game.library.splice(game.library.indexOf(found), 1); take(found); }
         }
         castAccelerants();
       }
@@ -1794,7 +1867,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const untapped = untappedSources();
       const made = untapped.reduce((n, x) => n + x.mana, 0);
       if (opts.observe && turn <= turns) {
-        opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand, commanders: extras, commandersCast: cmdNow!, sources: untapped, made, pool, landsOnBoard: lands.length,
+        opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand: game.hand, commanders: extras, commandersCast: cmdNow!, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
           landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => /^l\d+$/.test(meta[i]!.key) ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
       }
@@ -1806,7 +1879,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const burstBoard = ledgerBoard();
       const burstSteps = ledgerSteps.slice();
       // A HELD ritual is never cast (#1973), so its mana is not the commander's fast start either; `held` is set only under the options.
-      const burstRituals = hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null && c.held === undefined);
+      const burstRituals = game.hand.filter((c) => (c.ritual !== undefined || c.ritualPerOppCard !== undefined) && c.cost !== null && c.held === undefined);
       // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
       // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
       const cast = new Set<number>();
@@ -1814,15 +1887,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const plain: number[] = [];
       // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, and collide with none; `cmd` marks them, and at a tie in mana value and rituals the commander is cast before a hand card (owner 2026-12-05: "then the commander, then canonical order").
       // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
-      const cmdSlots = liveCommanders().filter((e) => !hand.includes(e) && e.cost !== null);
-      const slotAt = (i: number): DeckSlot => (i < hand.length ? hand[i]! : cmdSlots[i - hand.length]!);
-      for (let i = 0; i < hand.length; i++) {
-        const c = hand[i]!;
+      const cmdSlots = liveCommanders().filter((e) => !game.hand.includes(e) && e.cost !== null);
+      const slotAt = (i: number): DeckSlot => (i < game.hand.length ? game.hand[i]! : cmdSlots[i - game.hand.length]!);
+      for (let i = 0; i < game.hand.length; i++) {
+        const c = game.hand[i]!;
         if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.ritual === undefined && c.ritualPerOppCard === undefined && c.held === undefined && c.cost !== null) plain.push(i);
       }
-      for (let k = 0; k < cmdSlots.length; k++) plain.push(hand.length + k);
+      for (let k = 0; k < cmdSlots.length; k++) plain.push(game.hand.length + k);
       const ritualsIn: { i: number; adds: number[] }[] = [];
-      hand.forEach((c, i) => {
+      game.hand.forEach((c, i) => {
         if (c.cost === null || c.held !== undefined || (c.ritual === undefined && c.ritualPerOppCard === undefined)) return;
         const adds = c.ritual ?? Array<number>(opponentHandSize(turn)).fill(c.ritualPerOppCard!);
         if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
@@ -1926,16 +1999,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (const i of freeFirst) {
         const c = slotAt(i);
         cast.add(i);
-        if (i >= hand.length) { cmdCast.add(c); cmdNow?.push(c.name); }
-        if (c.perm && !proxied.has(c)) perms.push(c.perm);
+        if (i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
+        if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
         proxied.add(c);
       }
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
       // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
-      const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
+      const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: game.hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
       const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
-        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i), cmd: i >= hand.length })),
-        ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - hand[r.i]!.cost!.total })),
+        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i), cmd: i >= game.hand.length })),
+        ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
         mostMana(),
         (r, sp) => {
           // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
@@ -1975,17 +2048,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             continue;
           }
           cast.add(x.i);
-          if (x.i >= hand.length) { cmdCast.add(c); cmdNow?.push(c.name); }
+          if (x.i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
           paid(c);
           // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
-          if (c.perm && !proxied.has(c)) perms.push(c.perm);
+          if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
           proxied.add(c);
         }
       }
       plays += cast.size + castRituals.size;
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
-      const fromHand = [...cast].filter((i) => i < hand.length).length;
-      if (cast.size > 0 || castRituals.size > 0) { hand = hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
+      const fromHand = [...cast].filter((i) => i < game.hand.length).length;
+      if (cast.size > 0 || castRituals.size > 0) { game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
       if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
       if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       if (dnSnap) {
@@ -2007,12 +2080,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let pending = 0;
         let carry = drawCarry;
         for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
-        pending = Math.min(Math.floor(carry + 1e-9), library.length);
+        pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
         // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
         // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
         let quiet = true;
-        for (const c of hand) if (c.held !== undefined && c.isExtra !== true) { quiet = false; break; }
-        for (let i = 0; quiet && i < pending; i++) { const c = library[i]!; if (c.held !== undefined && c.isExtra !== true) quiet = false; }
+        for (const c of game.hand) if (c.held !== undefined && c.isExtra !== true) { quiet = false; break; }
+        for (let i = 0; quiet && i < pending; i++) { const c = game.library[i]!; if (c.held !== undefined && c.isExtra !== true) quiet = false; }
         if (quiet && !rec && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
           hmRows.answerCount[turn - 1]![0] = (hmRows.answerCount[turn - 1]![0] ?? 0) + 1;
           hmRows.protectionCount[turn - 1]![0] = (hmRows.protectionCount[turn - 1]![0] ?? 0) + 1;
@@ -2026,12 +2099,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const memoAt = new Map<number, boolean>();
         let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
         // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`rankOfSlot`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
-        const post: DeckSlot[] = [...hand, ...library.slice(0, pending)];
+        const post: DeckSlot[] = [...game.hand, ...game.library.slice(0, pending)];
         const real = post.filter((c) => c.isExtra !== true);
         while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
         // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
         const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (c.held === "answer" ? 1 : 2) : b), 0) : 0;
-        if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += hand.length + pending - post.length; }
+        if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += game.hand.length + pending - post.length; }
         for (const c of post) {
           if (c.held === undefined || c.isExtra === true) continue;
           if (c.held === "answer") aIn++; else pIn++;
@@ -2088,7 +2161,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           hmGames.answerInHand[turn - 1]!.push(aIn); hmGames.protectionInHand[turn - 1]!.push(pIn);
           hmGames.standingKept[turn - 1]!.push(kept);
         }
-        if (boardCheck.on && quiet) { boardCheck.checked++; boardCheck.quiet++; if (aIn + pIn + aPay + pPay !== 0) throw new Error(`legacy: a turn read as holding no held card counted ${aIn + pIn} in hand and ${aPay + pPay} payable at T${turn}`); }
+        if (boardCheck.on && quiet) { boardCheck.checked++; boardCheck.quiet++; if (aIn + pIn + aPay + pPay !== 0) throw new Error(`legacy: a turn read as holding no held card counted ${aIn + pIn} in game.hand and ${aPay + pPay} payable at T${turn}`); }
         }
       }
       if (opts.cardsAvailable !== undefined) {
@@ -2096,7 +2169,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let pending = 0;
         let carry = drawCarry;
         for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
-        pending = Math.min(Math.floor(carry + 1e-9), library.length);
+        pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
         const v = avail + pending;
         const row = availRows[turn - 1]!;
         row[v] = (row[v] ?? 0) + 1;
@@ -2177,6 +2250,35 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
     };
+    if (zoneCheck.on) {
+      let goneBefore = 0;
+      const same = (name: string, got: readonly unknown[], want: readonly unknown[]): void => {
+        if (got.length !== want.length || got.some((x, i) => x !== want[i])) throw new Error(`legacy: the ${name} view (${got.length}) is not what the battlefield derives (${want.length}) at T${game.turn} step ${game.step}`);
+      };
+      hooks.sink = (kind): void => {
+        zoneCheck.checked++;
+        zoneCheck.board = game.battlefield;
+        const d = deriveViews(game.battlefield);
+        same("lands", lands, d.lands); same("perms", perms, d.perms); same("rocks", rocks, d.rocks); same("dorks", dorks, d.dorks);
+        same("bonuses", bonuses, d.bonuses); same("landfalls", landfalls, d.landfalls); same("statics", statics, d.statics);
+        const seen = new Set<DeckSlot>();
+        const put = (c: DeckSlot, zone: string): void => {
+          if (seen.has(c)) throw new Error(`legacy: ${c.name} is in two zones (one is ${zone}) at T${game.turn} step ${game.step}`);
+          if (!deckSet.has(c) && !extras.includes(c)) throw new Error(`legacy: ${c.name} in ${zone} is no card of the deck`);
+          seen.add(c);
+        };
+        for (const c of game.library) put(c, "the library");
+        for (const c of game.hand) put(c, "the hand");
+        for (const c of game.command) put(c, "the command zone");
+        for (const p of game.battlefield) if (p.card !== null) put(p.card, "the battlefield");
+        let gone = 0;
+        for (const c of slots) if (!seen.has(c)) gone++;
+        if (kind === EV_STEP_BEGIN && game.turn === 1 && game.step === Step.Untap) { if (gone === 0) zoneCheck.opening++; goneBefore = 0; }
+        if (gone < goneBefore) throw new Error(`legacy: ${goneBefore - gone} cards came back from outside the tracked zones at T${game.turn} step ${game.step}`);
+        goneBefore = gone;
+        if (gone > zoneCheck.gone) zoneCheck.gone = gone;
+      };
+    }
     hooks.handlers[Step.Main1] = (): void => { mainPhase(); if (ncOn && game.turn === turns) tallyNever(); };
     for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
   }
