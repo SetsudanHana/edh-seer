@@ -208,10 +208,10 @@ const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => 
 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
 export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
-/** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones: no card is in two places, every card
- *  is the deck's (or a commander), and the cards that have left the tracked zones (`gone`: a spell that resolved, a discard, a sacrificed fetchland, the land a frozen-path fetch found) are none at the opening and never come back.
- *  Legacy keeps no graveyard or exile, so what has gone is counted, not located. Off in every product call: the sink stays null. `gone` is the largest count seen in a game, `opening` the number of games whose first event saw none gone. */
-export const zoneCheck = { on: false, checked: 0, gone: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
+/** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
+ *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A permanent whose card is null is the land a fetch found when the library held none: it is no deck card. Off in every product call: the sink
+ *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
+export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
 export function deriveViews(battlefield: readonly Bf[]): BoardViews {
   const v: BoardViews = { lands: [], perms: [], rocks: [], dorks: [], bonuses: [], landfalls: [], statics: [] };
@@ -875,6 +875,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     const cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
+    /** `takeRandomLand` on the game's library, and the card it took (goldfish.ts's function says none): the library is read before and after into a scratch array that is reused, so no card is invented and no random number is drawn that the call did not draw. */
+    const scratch: DeckSlot[] = [];
+    const takeLand = (): DeckSlot | null => {
+      scratch.length = 0;
+      for (const c of game.library) scratch.push(c);
+      takeRandomLand(game.library, policyRand);
+      if (game.library.length === scratch.length) return null;
+      let i = 0;
+      while (i < game.library.length && game.library[i] === scratch[i]) i++;
+      return scratch[i]!;
+    };
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
@@ -928,6 +939,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
     let drewLand = false;
     // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, the draw step's card is then the next one down (`drewLand` is read before, see below).
+    // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
+    hooks.handlers[Step.Untap] = (): void => { for (const p of game.battlefield) p.tapped = false; };
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
       // `observe.drewLand` PRESERVES TODAY'S VALUE: the old loop read the top of the library before the draw step's draw, and the upkeep share drew after it, so the card it saw is the one on top NOW, before the upkeep draws.
@@ -951,7 +964,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
     hooks.handlers[Step.Cleanup] = (): void => {
       const real = game.hand.filter((c) => c.isExtra !== true);
-      while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
+      while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; }
       // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
       if (hmPredicted) {
         const now = game.hand.filter((c) => c.isExtra !== true);
@@ -1066,6 +1079,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // (`fetchNames`), by need now and then the deck's colour weight, as a fetch spell chooses (`chooseFetched`). It enters with its own colours, type line and basic-ness, and the fetchland's own tapped entry.
           // AN EMPTY POOL FINDS NOTHING: CR 701.23b -- a search for a quality may come up with nothing -- and the sacrifice is part of the cost, so the fetchland still goes to the graveyard and no land enters; the land drop is used all the same.
           if (played.fetches && played.fetchNames !== undefined) {
+            game.graveyard.push(played);
             const f = chooseFetched(played.fetchNames, 0).bf;
             if (f !== undefined) {
               game.library.splice(game.library.indexOf(f), 1);
@@ -1115,12 +1129,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           };
           if (played.perm) bf.perm = played.perm;
           enter(bf);
+          // A FETCHLAND IS SACRIFICED (CR 701.21) and the land it found is what stands there: the permanent is the found card (none when the library holds no land), the fetchland is in the graveyard.
+          if (played.fetches) { bf.card = takeLand(); game.graveyard.push(played); }
           // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
           // land, which is what cracking one actually does -- the fetch itself taps for nothing and
           // the land it finds is what is standing there.
-          if (played.fetches) {
-            takeRandomLand(game.library, policyRand);
-          }
         }
         return idx >= 0;
       };
@@ -1698,7 +1711,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) };
         else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) };
         };
-        if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else price();
+        if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
         if (cast.landfall === undefined && cast.tapBonus === undefined && a.kind !== "rock" && a.kind !== "dork") {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
@@ -1734,7 +1747,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
             fetched.perm = split?.bf?.perm ?? FETCHED_LAND;
             enter(fetched);
-            if (split === null) takeRandomLand(game.library, policyRand);
+            if (split === null) fetched.card = takeLand();
           }
           if (split !== null) {
             // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
@@ -1851,7 +1864,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
-        if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); }
+        if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); } else game.graveyard.push(cast);
         if (cast.draw) {
           drawCards(cast.draw.once);
           if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
@@ -2058,7 +2071,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       plays += cast.size + castRituals.size;
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
       const fromHand = [...cast].filter((i) => i < game.hand.length).length;
-      if (cast.size > 0 || castRituals.size > 0) { game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
+      // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard; a permanent entered above.
+      if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < game.hand.length; i++) if ((cast.has(i) || castRituals.has(i)) && !game.hand[i]!.perm) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
       if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
       if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       if (dnSnap) {
@@ -2251,7 +2265,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
     };
     if (zoneCheck.on) {
-      let goneBefore = 0;
       const same = (name: string, got: readonly unknown[], want: readonly unknown[]): void => {
         if (got.length !== want.length || got.some((x, i) => x !== want[i])) throw new Error(`legacy: the ${name} view (${got.length}) is not what the battlefield derives (${want.length}) at T${game.turn} step ${game.step}`);
       };
@@ -2271,12 +2284,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const c of game.hand) put(c, "the hand");
         for (const c of game.command) put(c, "the command zone");
         for (const p of game.battlefield) if (p.card !== null) put(p.card, "the battlefield");
+        for (const c of game.graveyard) put(c, "the graveyard");
+        for (const c of game.exile) put(c, "exile");
+        // EXACT: every card of the deck is in exactly one zone.
         let gone = 0;
         for (const c of slots) if (!seen.has(c)) gone++;
-        if (kind === EV_STEP_BEGIN && game.turn === 1 && game.step === Step.Untap) { if (gone === 0) zoneCheck.opening++; goneBefore = 0; }
-        if (gone < goneBefore) throw new Error(`legacy: ${goneBefore - gone} cards came back from outside the tracked zones at T${game.turn} step ${game.step}`);
-        goneBefore = gone;
-        if (gone > zoneCheck.gone) zoneCheck.gone = gone;
+        if (gone !== 0) throw new Error(`legacy: ${gone} cards of the deck are in no zone at T${game.turn} step ${game.step}`);
+        if (kind === EV_STEP_BEGIN && game.turn === 1 && game.step === Step.Untap) zoneCheck.opening++;
+        if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
     hooks.handlers[Step.Main1] = (): void => { mainPhase(); if (ncOn && game.turn === turns) tallyNever(); };

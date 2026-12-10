@@ -27,24 +27,24 @@ describe("the board arrays are views of the battlefield", () => {
   for (const [name, deck] of [["ramp", ramp()], ["tap dorks", dorks()]] as const) for (const pay of ["pool", "ledger"] as const) {
     test(`${name}; pay ${pay}: every view equals a fresh derivation, every step, and no card is in two zones`, () => {
       const o = { ...answerNames(deck), answers: new Set(["Charm 0"]), ...base, pay, alsoPrice: COMMANDERS(), cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions;
-      zoneCheck.on = true; zoneCheck.checked = 0; zoneCheck.gone = 0; zoneCheck.opening = 0;
+      zoneCheck.on = true; zoneCheck.checked = 0; zoneCheck.graveyard = 0; zoneCheck.opening = 0;
       let checked: unknown;
       try { checked = simulateLegacy(deck, o); } finally { zoneCheck.on = false; }
-      // 12 steps and the stub, 15 turns, 300 games; the first event of every game saw no card gone: the deck is the library and the hand.
+      // 12 steps and the stub, 15 turns, 300 games; every game's opening event was checked.
       expect(zoneCheck.checked).toBeGreaterThanOrEqual(300 * 15 * 12);
       expect(zoneCheck.opening).toBe(300);
-      // Cards DO leave the tracked zones (a resolved spell, a discard, a sacrificed fetchland): the count is not zero, and it never exceeds the deck.
-      expect(zoneCheck.gone).toBeGreaterThan(0);
-      expect(zoneCheck.gone).toBeLessThanOrEqual(deck.length);
+      // Cards DO leave play (a resolved spell, a discard, a sacrificed fetchland): the graveyard fills, and the check (every card in exactly one zone, at every event) held throughout.
+      expect(zoneCheck.graveyard).toBeGreaterThan(0);
+      expect(zoneCheck.graveyard).toBeLessThanOrEqual(deck.length);
       // The check changes nothing.
       expect(json(checked)).toBe(json(simulateLegacy(deck, o)));
     }, 300_000);
   }
 
   test("the battlefield holds one permanent per land, rock and dork, in the order they entered", () => {
-    const deck = [...many(12, (i) => ({ ...real("Forest"), card: { ...real("Forest").card, name: `Forest ${i}` } })), real("Sol Ring"), real("Llanowar Elves"), real("Llanowar Elves"), ...many(40, (i) => filler(`Big ${i}`, "Sorcery", 8, "{7}{G}"))];
+    const deck = [...many(12, (i) => ({ ...real("Forest"), card: { ...real("Forest").card, name: `Forest ${i}` } })), ...many(4, () => real("Rakdos Carnarium")), real("Sol Ring"), real("Llanowar Elves"), real("Llanowar Elves"), ...many(40, (i) => filler(`Big ${i}`, "Sorcery", 8, "{7}{G}"))];
     zoneCheck.on = true;
-    let turnsSeen = 0, rocks = 0, dorks = 0;
+    let turnsSeen = 0, rocks = 0, dorks = 0, tappedEntries = 0;
     try {
       simulateLegacy(deck, { ...answerNames(deck), ...base, trials: 40, turns: 8, mulligan: false, pay: "ledger", observe: (v) => {
         turnsSeen++;
@@ -52,7 +52,11 @@ describe("the board arrays are views of the battlefield", () => {
         // `landsOnBoard` is the lands view's length at this point of the turn: one permanent each.
         expect(bf.filter((p) => p.land !== undefined).length).toBe(v.landsOnBoard);
         for (const p of bf) {
-          if (p.land !== undefined) { expect(p.card!.name).toBe(p.land.name); expect(p.enteredTurn).toBe(p.land.enteredTurn); expect(p.tapped).toBe(p.land.enteredTapped); }
+          if (p.land !== undefined) { expect(p.card!.name).toBe(p.land.name); expect(p.enteredTurn).toBe(p.land.enteredTurn); 
+            // UNTAP (CR 502.3): it is tapped only as it entered, and only on the turn it entered; every later turn it has untapped.
+            expect(p.tapped).toBe(p.enteredTurn === v.turn ? p.land.enteredTapped : false);
+            if (p.tapped) tappedEntries++;
+          }
           if (p.rock !== undefined) { rocks++; expect(p.card!.name).toBe(p.rock.name); expect(p.enteredTurn).toBe(p.rock.turn); }
           if (p.dork !== undefined) { dorks++; expect(p.card!.name).toBe(p.dork.name); }
         }
@@ -62,6 +66,7 @@ describe("the board arrays are views of the battlefield", () => {
     } finally { zoneCheck.on = false; }
     expect(turnsSeen).toBe(40 * 8);
     // Rocks and dorks entered in some games, and a game ends with lands on the battlefield, each card exactly once.
+    expect(tappedEntries).toBeGreaterThan(0);
     expect(rocks).toBeGreaterThan(0);
     expect(dorks).toBeGreaterThan(0);
     const final = zoneCheck.board;
