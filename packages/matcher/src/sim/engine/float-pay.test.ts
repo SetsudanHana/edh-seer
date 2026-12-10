@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
-import { heldUpCheck } from "../../goldfish.js";
+import { heldUpCheck } from "./legacy-support.js";
 import { manaTags, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import type { PaySource } from "../pay-ledger.js";

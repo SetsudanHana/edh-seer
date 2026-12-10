@@ -7,8 +7,7 @@ import { noOpponentsOptions } from "./sim/entry.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { manaTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
-import { simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
 
@@ -30,7 +29,7 @@ const SYN_V = [...forests(37), ...many(62, vanilla)];
 const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
 
 /** The no-opponents preset the entry turns on (`noOpponentsOptions`), with the do-nothing counter; the answer kinds are read from the deck as the entry's caller reads them. */
-const sim = (deck: DeckCard[], o: SimulateOptions & { commanders?: DeckCard[] }): SimulateResult => {
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
@@ -81,7 +80,7 @@ describe("the DP is a distribution", () => {
 // ---- F3: identity, per game ---------------------------------------------------------------------------------------------------------------------------------
 
 /** The identity checks of D1 3.4 F3, on one result with per-game codes. Returns the violations. */
-function identity(r: SimulateResult, trials: number, turns: number): string[] {
+function identity(r: LegacyResult, trials: number, turns: number): string[] {
   const out: string[] = [];
   const dn = r.doNothing!, codes = r.doNothingGames!, pay = r.doNothingPayable!;
   for (let T = 1; T <= turns; T++) {
@@ -105,7 +104,7 @@ function identity(r: SimulateResult, trials: number, turns: number): string[] {
 describe("F3: identity per game on small decks", () => {
   const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
   const prot = card("Ward 1", "Instant", 1, "{1}");
-  const decks: { name: string; deck: DeckCard[]; commanders?: DeckCard[]; extra?: SimulateOptions }[] = [
+  const decks: { name: string; deck: DeckCard[]; commanders?: DeckCard[]; extra?: Partial<LegacyOptions> }[] = [
     { name: "SYN-V", deck: SYN_V },
     { name: "SYN-VA", deck: SYN_VA },
     { name: "SYN-CMD", deck: [...forests(37), ...many(62, blank16)], commanders: [cmd] },
@@ -120,7 +119,7 @@ describe("F3: identity per game on small decks", () => {
 
 describe("what a turn is, read from the game's own hand", () => {
   /** After the land drop and the accelerants, `observe` sees the hand and the untapped mana; with no accelerant in these decks that is the board the turn opened with, and a turn that casts nothing leaves it alone. */
-  const codesOf = (deck: DeckCard[], holdUp: number, expected: (v: { made: number; hand: readonly { name: string; isLand: boolean }[] }, T: number) => number, o: { commanders?: DeckCard[]; extra?: SimulateOptions } = {}): { wrong: string[]; seen: number[] } => {
+  const codesOf = (deck: DeckCard[], holdUp: number, expected: (v: { made: number; hand: readonly { name: string; isLand: boolean }[] }, T: number) => number, o: { commanders?: DeckCard[]; extra?: Partial<LegacyOptions> } = {}): { wrong: string[]; seen: number[] } => {
     const views: { trial: number; turn: number; made: number; hand: { name: string; isLand: boolean }[] }[] = [];
     const r = sim(deck, {
       trials: 800, turns: 10, seed: 41, holdUp, mulligan: false, doNothing: "perGame", ...(o.commanders ? { commanders: o.commanders } : {}), ...(o.extra ?? {}),
@@ -352,8 +351,8 @@ describe("a card that costs nothing", () => {
 describe("byte identity: the option only counts", () => {
   const cmd = card("Atlas", "Legendary Creature — Cat", 3, "{3}");
   const DECK = [...forests(36), ...many(20, (i) => card(`Bear ${i}`, "Creature — Bear", 2, "{1}{G}")), ...many(5, answer), ...many(20, blank16)];
-  const flat = (r: SimulateResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-  const strip = (r: SimulateResult): SimulateResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as SimulateResult; };
+  const flat = (r: LegacyResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
+  const strip = (r: LegacyResult): LegacyResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
     const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
@@ -366,9 +365,6 @@ describe("byte identity: the option only counts", () => {
       expect(("doNothingGames" in on)).toBe(mode === "perGame");
       expect(flat(strip(on))).toBe(flat(off));
     }
-  });
-  test("every option off with combatTo: the option is refused without castPlainSpells (it reads the ledger)", () => {
-    expect(() => simulate(DECK, { trials: 5, turns: 3, seed: 1, doNothing: "histogram" })).toThrow(/castPlainSpells/);
   });
   test("the entry turns it on with the preset", () => {
     const h = answerNames(DECK);

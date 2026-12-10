@@ -6,7 +6,8 @@ import { answerNames } from "./sim/held-answers.js";
 import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
-import { activationCost, bottomingIndex, boardMemoCheck, drawOf, investCost, parseCost, colorMask, simulate } from "./goldfish.js";
+import { bottomingIndex, boardMemoCheck } from "./sim/engine/legacy-support.js";
+import { activationCost, drawOf, investCost, parseCost, colorMask, simulate } from "./goldfish.js";
 import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
@@ -163,33 +164,19 @@ describe("(e) discard to seven", () => {
   });
 });
 
-// ---- (f) with no new option, nothing moves ------------------------------------------------------------------------------------------------------------------
-
-describe("(f) no new option: byte-equal to the frozen path (the same bytes as every option written off: `sim-frozen-equality` runs the full gate)", () => {
-  test("a synthetic deck with a rock, a draw spell and spells: every field equal, and no new field present", () => {
-    const deck = [...forests(36), ...many(40, vanilla), ...many(10, (i) => card(`X ${i}`, "Sorcery", 1, "{X}{G}")), ...many(10, answer), ...many(3, (i) => card(`Free ${i}`, "Artifact", 0, "{0}"))];
-    const a = JSON.stringify([...Object.entries(simulate(deck, { trials: 600, turns: 8, seed: 11, holdUp: 2 }))].map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-    const b = JSON.stringify([...Object.entries(simulate(deck, { trials: 600, turns: 8, seed: 11, holdUp: 2, xAsOne: false, discardToSeven: false }))].map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-    expect(b).toBe(a);
-    expect(a).not.toContain("plainCast");
-  });
-});
+// ---- (f) with no new option, nothing moves: until D this compared the frozen `simulate` with every options-on key written explicitly off against the call without them. D deleted the keys from its type, so the claim is a type fact (`sim/engine/castplain-fence.test.ts`) and the bytes are the gate of `sim-frozen-equality` and the frozen snapshot.
 
 // ---- pooling ---------------------------------------------------------------------------------------------------------------------------------------------
 
 describe("pooling", () => {
   // Fourteen cards share each pip pattern but not each cost: {B}, {1}{B} and {2}{B} are one pooled class on the frozen path.
   const deck = [...forests(36), ...many(60, (i) => card(`B${i}`, "Sorcery", 1 + (i % 3), ["{B}", "{1}{B}", "{2}{B}"][i % 3]!))];
-  const heldMax = (r: ReturnType<typeof simulate>): number => Math.max(...[...r.byCardHeld.values()].flat());
-  test("on the frozen path (held samples exceed the trials), off under discardToSeven whatever `pooled` says; the fork has no pooling (one sample per held copy)", () => {
+  const heldMax = (r: { byCardHeld: Map<string, number[]> }): number => Math.max(...[...r.byCardHeld.values()].flat());
+  test("on the frozen path (held samples exceed the trials); the fork has no pooling (one sample per held copy)", () => {
     const base = { trials: 300, turns: 6, seed: 4 } as const;
     expect(heldMax(simulate(deck, base))).toBeGreaterThan(300);
-    const r = simulate(deck, { ...base, discardToSeven: true, pooled: true });
-    expect(heldMax(r)).toBeLessThanOrEqual(300);
-    expect(JSON.stringify([...r.byCardHeld])).toBe(JSON.stringify([...simulate(deck, { ...base, discardToSeven: true, pooled: false }).byCardHeld]));
     expect(heldMax(sim(deck, base))).toBeLessThanOrEqual(300);
-    // xAsOne alone prices and does not cast or discard: pooling stays.
-    expect(heldMax(simulate(deck, { ...base, xAsOne: true }))).toBeGreaterThan(300);
+    // Until D the frozen `simulate` also had `discardToSeven` / `xAsOne`: pooling off under the first whatever `pooled` said, on under the second. Those options are gone from it; the fork has both folded in and no pooling at all.
   });
 });
 

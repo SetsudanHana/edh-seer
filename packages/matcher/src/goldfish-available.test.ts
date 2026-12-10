@@ -1,8 +1,8 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
-import { handMovers, landToHandOf, simulate, type SimulateOptions, type SimulateResult } from "./goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
+import { handMovers, landToHandOf } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 import { fetchTags, withTap } from "./mana-test-support.js";
 import { noOpponentsOptions, simulateCanonical } from "./sim/entry.js";
 
@@ -26,10 +26,10 @@ const blank = (i: number) => plain(`Blank 16 ${i}`, "Sorcery", "{16}", 16);
 const DECK = [...many(36, forest), ...many(20, creature), ...many(4, drawTwo), ...many(3, arena), ...many(2, tutor), ...many(2, endEngine), ...many(20, blank)];
 const commander = plain("Atlas", "Legendary Creature — Cat", "{3}", 3);
 const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection }; };
-/** The two paths the counter runs on: the fork (the no-opponents preset, folded in) and the frozen `simulate` (every option off, the only one with `combatTo`). */
-const OPTION_SETS: { name: string; run: (deck: DeckCard[], o: SimulateOptions) => SimulateResult; combat: boolean }[] = [
-  { name: "the no-opponents preset", run: (deck, o) => simulateLegacy(deck, { ...PRESET(deck), ...o } as LegacyOptions), combat: false },
-  { name: "every option off", run: (deck, o) => simulate(deck, o), combat: true },
+/** The path the counter runs on: the fork (the no-opponents preset, folded in). Until D (#1993) the frozen `simulate` carried the counter too, as a second arm ("every option off", the only one with `combatTo`); D removed the counter from it, so that arm is gone and the claims below are the fork's. */
+const fork = (deck: DeckCard[], o: Partial<LegacyOptions>): LegacyResult => simulateLegacy(deck, { ...PRESET(deck), ...o } as LegacyOptions);
+const OPTION_SETS: { name: string; run: (deck: DeckCard[], o: Partial<LegacyOptions>) => LegacyResult; combat: boolean }[] = [
+  { name: "the no-opponents preset", run: fork, combat: false },
 ];
 
 describe("F1: with draws stripped, seen(T) = 7 + T - b in every game and turn", () => {
@@ -68,17 +68,16 @@ describe("the counter sees draws and tutors", () => {
   });
   test("a tutor alone adds a card: a deck of lands, a free tutor and blanks", () => {
     const deck = [...many(40, forest), ...many(10, tutor), ...many(40, blank)];
-    const on = simulate(deck, { trials: 300, turns: 4, seed: 2, mulligan: false, cardsAvailable: "perGame" });
-    const off = simulate(deck, { trials: 300, turns: 4, seed: 2, mulligan: false, cardsAvailable: "perGame", stripDraws: true });
+    const on = fork(deck, { trials: 300, turns: 4, seed: 2, mulligan: false, cardsAvailable: "perGame" });
+    const off = fork(deck, { trials: 300, turns: 4, seed: 2, mulligan: false, cardsAvailable: "perGame", stripDraws: true });
     expect(on.cardsAvailableGames![3]!.some((v) => v > 11)).toBe(true);
     expect(new Set(off.cardsAvailableGames![3])).toEqual(new Set([11]));
   });
   test("an end-step engine's draw belongs to the turn it ends: counted at T although the discard option pays it at the top of T + 1", () => {
     const deck = [endEngine(0), ...many(60, blank)];
-    const run = (o: SimulateOptions) => simulate(deck, { trials: 1, turns: 3, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame", ...o }).cardsAvailableGames!.map((r) => r[0]);
-    expect(run({ discardToSeven: true })).toEqual([9, 11, 13]);
-    // without the option the frozen path pays it with the next upkeep, and it is counted when paid
-    expect(run({})).toEqual([8, 10, 12]);
+    // the fork has the discard folded in; the frozen path (no discard) paid it with the next upkeep and counted it when paid: [8, 10, 12], a claim of the frozen counter D removed
+    const run = fork(deck, { trials: 1, turns: 3, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" }).cardsAvailableGames!.map((r) => r[0]);
+    expect(run).toEqual([9, 11, 13]);
   });
   test("a cast card and a discarded card stay counted: more cards available than the hand ever holds", () => {
     const sizes: number[] = [];
@@ -109,18 +108,17 @@ const fetchSpell = (name: string, searched: number, entered: number): DeckCard =
 
 describe("a land-fetch that puts a land into the hand (Cultivate, Kodama's Reach)", () => {
   const FORCED = { trials: 1, turns: 4, seed: 6, mulligan: false, forceName: "Fetch 0", forceTurn: 1, cardsAvailable: "perGame" } as const;
-  const run = (fetch: DeckCard, rest: DeckCard[], o: SimulateOptions = {}) => simulate([fetch, ...rest], { ...FORCED, ...o });
+  const run = (fetch: DeckCard, rest: DeckCard[], o: Partial<LegacyOptions> = {}) => fork([fetch, ...rest], { ...FORCED, ...o });
   const rest = [...many(40, forest), ...many(30, blank)];
   test("handMovers sees the to-hand land and not the battlefield-only fetch; the swap target list includes it", () => {
     expect(handMovers(fetchSpell("Fetch 0", 2, 1), [])).toMatchObject({ toHand: true, accelerant: true, draw: false, tutor: false });
     expect(handMovers(fetchSpell("Fetch 0", 1, 1), []).toHand).toBe(false);
   });
-  test("it adds exactly one card on the turn it is cast, and nothing else in the result moves", () => {
+  test("it adds exactly one card on the turn it is cast", () => {
     const withHand = run(fetchSpell("Fetch 0", 2, 1), rest), battlefieldOnly = run(fetchSpell("Fetch 0", 1, 1), rest);
     const a = withHand.cardsAvailableGames!.map((r) => r[0]!), b = battlefieldOnly.cardsAvailableGames!.map((r) => r[0]!);
     expect(a.map((v, i) => v - b[i]!)).toEqual([1, 1, 1, 1]);
-    const strip = (r: ReturnType<typeof simulate>) => JSON.stringify(Object.entries(r).filter(([k]) => !k.startsWith("cardsAvailable")).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-    expect(strip(withHand)).toBe(strip(battlefieldOnly));
+    // Until D the frozen counter also held "and nothing else in the result moves" (the land to the hand only counted). In the fork the land is a real card taken from the library, so the games differ by construction: that claim is gone with the frozen counter.
   });
   test("stripDraws takes it out (F1's identity), and a library with no land left supplies none", () => {
     expect(run(fetchSpell("Fetch 0", 2, 1), rest, { stripDraws: true }).cardsAvailableGames!.map((r) => r[0])).toEqual([8, 9, 10, 11]);
@@ -157,7 +155,7 @@ describe("landToHandOf on toZone-less rows", () => {
 describe("two split fetches in one game never send more lands to the hand than the library holds", () => {
   test("exactly three basics: Cultivate then Kodama's Reach count one hand land in total", () => {
     const rest = [...many(3, forest), ...many(15, blank)];
-    const run = (a: number, b: number) => simulate([fetchSpell("Fetch 0", a, 1), fetchSpell("Fetch 1", b, 1), ...rest], { trials: 2000, turns: 3, seed: 5, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableGames![2]!;
+    const run = (a: number, b: number) => fork([fetchSpell("Fetch 0", a, 1), fetchSpell("Fetch 1", b, 1), ...rest], { trials: 2000, turns: 3, seed: 5, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableGames![2]!;
     const both = run(2, 2), none = run(1, 1);
     const diff = both.map((v, i) => v - none[i]!);
     expect(Math.max(...diff)).toBe(1);
@@ -170,12 +168,12 @@ describe("the end-step peek", () => {
   const half = { of: () => ({ weight: 0.5, conditional: false, basis: "test" }) } as never;
   test("a fractional carry: a half-weight end-step draw counts floor(0.5 + 0.5 T) cards by the end of turn T, as the later real draws pay them", () => {
     const deck = [gated(0), ...many(60, blank)];
-    const r = simulate(deck, { trials: 1, turns: 6, seed: 6, mulligan: false, discardToSeven: true, gates: half, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
+    const r = fork(deck, { trials: 1, turns: 6, seed: 6, mulligan: false, gates: half, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
     expect(r.cardsAvailableGames!.map((x) => x[0])).toEqual([1, 2, 3, 4, 5, 6].map((T) => 7 + T + Math.floor(0.5 + 0.5 * T + 1e-9)));
   });
   test("near the end of the library: never more cards than the deck holds, and the peek stops where the draws stop", () => {
     const deck = [endEngine(0), ...many(9, blank)];
-    const r = simulate(deck, { trials: 1, turns: 4, seed: 6, mulligan: false, discardToSeven: true, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
+    const r = fork(deck, { trials: 1, turns: 4, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, cardsAvailable: "perGame" });
     expect(r.cardsAvailableGames!.map((x) => x[0])).toEqual([9, 10, 10, 10]);
   });
 });
@@ -187,8 +185,8 @@ describe("the second mulligan is reported per game", () => {
     expect(b).toHaveLength(800);
     expect(b.some((x) => x === 1) && b.some((x) => x === 0)).toBe(true);
     for (let k = 0; k < 800; k++) for (let T = 1; T <= 5; T++) expect(r.cardsAvailableGames![T - 1]![k]).toBe(7 + T - b[k]!);
-    expect(simulate(DECK, { trials: 5, turns: 2, seed: 11, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableBottomed).toEqual([0, 0, 0, 0, 0]);
-    expect(simulate(DECK, { trials: 5, turns: 2, seed: 11, cardsAvailable: "histogram" }).cardsAvailableBottomed).toBeUndefined();
+    expect(fork(DECK, { trials: 5, turns: 2, seed: 11, mulligan: false, cardsAvailable: "perGame" }).cardsAvailableBottomed).toEqual([0, 0, 0, 0, 0]);
+    expect(fork(DECK, { trials: 5, turns: 2, seed: 11, cardsAvailable: "histogram" }).cardsAvailableBottomed).toBeUndefined();
   });
 });
 
@@ -203,7 +201,7 @@ describe("handMovers reads the simulation's own slot logic", () => {
 
 describe("byte identity: the option only counts", () => {
   test.each(OPTION_SETS)("$name: option on against off, every other field and the random stream identical", ({ run: sim, combat }) => {
-    const call = (extra: SimulateOptions) => sim(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [commander], ...(combat ? { combatTo: 12 } : {}), ...extra });
+    const call = (extra: Partial<LegacyOptions>) => sim(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [commander], ...(combat ? { combatTo: 12 } : {}), ...extra });
     const off = call({});
     expect("cardsAvailable" in off).toBe(false);
     expect("cardsAvailableGames" in off).toBe(false);

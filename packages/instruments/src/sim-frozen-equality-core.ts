@@ -1,7 +1,7 @@
 /** THE FROZEN-EQUALITY GATE'S PURE HALF (rebuild unit 4.2, #1959; spec D1 3.2 F4). No Mongo, no Node import.
  *
  *  The frozen report's two calls (`manaModel`, goldfish.ts) are `simulate(deck, { trials, turns, seed, alsoPrice, combatTo: 20, gates })` for the greedy arm and the same with `holdUp: 2` and no
- *  `combatTo` for the other. The rebuilt simulation's calls pass no `combatTo` and every new option OFF. The claim under test: the turns past `turns` draw from their own stream and combat only marks
+ *  `combatTo` for the other. The rebuilt simulation's calls pass no `combatTo`. The claim under test: the turns past `turns` draw from their own stream and combat only marks
  *  creatures, so the two are the same bytes in the five fields the report reads: `manaAt`, `byCard`, `byCardCastable`, `byCardHeld` and `seenShare`, on every priced turn. */
 import { simulate, type SimulateOptions, type SimulateResult } from "@edh-seer/matcher/goldfish";
 import type { DeckCard } from "@edh-seer/matcher/types";
@@ -16,16 +16,13 @@ export type Arm = (typeof ARMS)[number];
 /** A deck as the instrument takes it: the library, and the commanders priced beside it (`alsoPrice`). */
 export interface DeckInputs { id: string; commanders: DeckCard[]; library: DeckCard[] }
 
-/** EVERY NEW OPTION OFF, written out (not merely absent), so a field added later to this list is one an edit here must name. */
-export const NEW_OPTIONS_OFF: Pick<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven"> = { castPlainSpells: false, xAsOne: false, discardToSeven: false };
-
 /** The frozen call, as `manaModel` makes it. */
 export function frozenCall(arm: Arm, turns: number, trials = TRIALS): SimulateOptions {
   return arm === "greedy" ? { trials, turns, seed: SEED, combatTo: 20 } : { trials, turns, seed: SEED, holdUp: 2 };
 }
-/** The rebuilt call: no `combatTo`, the new options off. */
+/** The rebuilt call: no `combatTo`. (Until D it also wrote `castPlainSpells`, `xAsOne` and `discardToSeven` out as false; D deleted those options from `simulate`'s type, so there is nothing left to write off.) */
 export function newCall(arm: Arm, turns: number, trials = TRIALS): SimulateOptions {
-  return { trials, turns, seed: SEED, ...(arm === "holdUp2" ? { holdUp: 2 } : {}), ...NEW_OPTIONS_OFF };
+  return { trials, turns, seed: SEED, ...(arm === "holdUp2" ? { holdUp: 2 } : {}) };
 }
 
 /** `manaModel`'s own rule for how many turns a deck is priced to: eight, or its biggest mana value, capped at twelve. */

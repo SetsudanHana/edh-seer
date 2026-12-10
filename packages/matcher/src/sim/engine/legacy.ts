@@ -1,6 +1,6 @@
 /** THE FORK (spec section 4 row E1, #1997): a copy of `simulate` (`goldfish.ts`) restricted to the options-on path -- `castPlainSpells`, `xAsOne` and `discardToSeven` folded in as true -- with the frozen-only
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
- *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` can use it as the reference.
+ *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` and `sim-engine-move.ts` can use it as the reference; `sim-engine-port.ts` pins it (the fork digest, with `pay: "ledger"`).
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay.
  *
  *  OPEN ITEM FOR THE OWNER (E2, mana keepers): a permanent that stops mana emptying (`manaRetention`: Omnath, Locus of the Void, Leyline Tyrant, Ashling, Kruphix, ...) keeps FLOATING sources on the hold board and the end-of-turn board (`keepFloat`), but the mana a main-phase payment LEAVES in the pool (a multi-unit tap partly spent, a ritual's leftover) is not carried to the opponents' turn,
@@ -27,11 +27,14 @@ import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
-  bottomingIndex, boardMemoCheck, classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, heldUpCheck, isEveryLandType, isUnreadCard, keepsHand,
-  landToHandOf, landfallOf, manaFloats, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand, unreadVanilla,
-  colourGateOf, HELD_PAYS_FROM_RESERVE, RITUAL_NOT_PAYABLE_ALONE,
-  type Accelerant, type Cost, type ManaOutput, type SeenKind, type SimulateOptions, type SimulateResult, type TapBonus,
+  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, isEveryLandType, keepsHand,
+  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
+  colourGateOf,
+  type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
+import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, manaFloats, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
+import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
+export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
@@ -226,7 +229,6 @@ export function gameStreams(seed: number, game: number): { game: () => number; p
   return { game: rng(mix(seed, game, STREAM.GAME)), policy: rng(mix(seed, game, STREAM.POLICY)), opponent: rng(mix(seed, game, STREAM.OPPONENT)) };
 }
 
-/** The options of the fork: `SimulateOptions` less what the fork has folded in (`castPlainSpells`, `xAsOne`, `discardToSeven`) or deleted (`combatTo`, `pooled`), with the answer names required. */
 /** THE E2 EVENTS OF ONE GAME (Amendment 5 of #2001: PROVEN PAYMENTS). A game with none of them is PROVABLY the same game under `pay: "pool"` and `pay: "ledger"`.
  *  Every decision and every counter of a game reads the VERDICTS of the payment check (`payCheck`) and the cards the card readers price. A DIFFERING CHECK is one whose answer on the pool arm's boards (`poolPayable`) differs from the ledger's answer on the LEDGER arm's boards (the pool arm's boards differ from the ledger arm's in two places: the hold board with
  *  floating mana taken off (`holdOf`) and the end-of-turn board a mana keeper kept floating mana on (`endBoard`)). A game whose record moves holds at least one (closure, checked by the instrument). Each differing check is PROVEN, or it is unexplained:
@@ -292,12 +294,10 @@ export function keptUnits(x: PaySource, k: { mask: number; conv: number }): PayS
   return { key: x.key, mana: units.length, colors: units[0]! };
 }
 
-export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" | "discardToSeven" | "combatTo" | "pooled" | "answers" | "protection"> & {
-  answers: ReadonlySet<string>;
-  protection: ReadonlySet<string>;
+export type LegacyOptions = LegacyBaseOptions & {
   /** `"perGame"` (default): each game draws from its own streams (`gameStreams`), so the arms of a pair hold the same hands. `"run"`: the pre-E1b scheme, ONE stream for the run shared by the game and the policy, kept only so `sim-redraw-compare.ts` can measure the move; it adds no behaviour beyond the choice of stream. */
   streams?: "perGame" | "run";
-  /** HOW A PAYMENT IS CHECKED (E2; owner ruling 2026-12-07, "follow rule 106.4, drop the exact ledger"). `"pool"` (default): CR 106.4's mana pool, `sim/pay-pool.ts`: a tapped source's units float to later payments of the same phase, the pool empties at the phase's end. `"ledger"`: the pre-E2 whole-source-to-one-payment ledger (`sim/pay-ledger.ts`), byte for byte the fork as it was, kept so the port check and the run-mode identity tests can read the old arm until the ledger is retired. */
+  /** HOW A PAYMENT IS CHECKED (E2; owner ruling 2026-12-07, "follow rule 106.4, drop the exact ledger"). `"pool"` (default): CR 106.4's mana pool, `sim/pay-pool.ts`: a tapped source's units float to later payments of the same phase, the pool empties at the phase's end. `"ledger"`: the pre-E2 whole-source-to-one-payment ledger (`sim/pay-ledger.ts`), byte for byte the fork as it was, kept as the reference arm of `sim-redraw-compare` and of `sim-engine-move`'s old arm, and pinned byte for byte by the fork digest of `sim-engine-port.ts` (`--bank` / `--against`), until the ledger is retired. */
   pay?: "pool" | "ledger";
   /** E2 ATTRIBUTION TRACE (spec section 5, G-move): called once per game, after it, with the E2 events its trace holds. COUNTING ONLY: it changes nothing in the game, and with it unset nothing is computed (no second check, no extra memo work). See `E2Game`. */
   e2Trace?: (g: E2Game) => void;
@@ -315,7 +315,7 @@ export type LegacyOptions = Omit<SimulateOptions, "castPlainSpells" | "xAsOne" |
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
 
-export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions): SimulateResult {
+export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions): LegacyResult {
   // `alsoPrice` cards are COSTED but never SHUFFLED IN. A commander is not in the library (CR 903.6)
   // and yet "can I cast my commander on turn six" is the one question a reader looks for by name.
   // They are excluded from `payableShareAt`, which is a share OF THE DECK.

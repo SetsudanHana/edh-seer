@@ -2,8 +2,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { fetchTags, withTap } from "../../mana-test-support.js";
 import { answerNames } from "../held-answers.js";
-import { heldUpCheck, simulate } from "../../goldfish.js";
-import { noOpponentsOptions } from "../entry.js";
+import { heldUpCheck } from "./legacy-support.js";
 import { gameStreams, mix, STREAM, simulateLegacy, type LegacyOptions } from "./legacy.js";
 
 /** E1b (#1999; spec section 4 row E1b, section 5 "Random-stream discipline"): per-game streams `rng(mix(seed, game, streamId))`, so the two arms of a pair hold the same opening hand and library in every game. */
@@ -155,16 +154,7 @@ describe("the policy stream owns every tie-break", () => {
     expect(first.opens).toEqual(last.opens);
     expect(first.trace).not.toEqual(last.trace);
   });
-  test.each([0, 2])("under streams \"run\" every site this branch changed is byte for byte today's options-on `simulate` (holdUp %i), on every deck here", (holdUp) => {
-    const counters = { cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as const;
-    const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v));
-    for (const [name, deck] of Object.entries(DECKS)) {
-      const kinds = answerNames(deck);
-      const on = simulate(deck, { trials: 60, turns: 8, seed: 17, holdUp, castPlainSpells: true, answers: kinds.answers, protection: kinds.protection, xAsOne: true, discardToSeven: true, ...counters });
-      const fork = simulateLegacy(deck, { trials: 60, turns: 8, seed: 17, holdUp, streams: "run", pay: "ledger", ...noOpponentsOptions({ ...kinds, ...counters }) });
-      expect(json(fork), name).toBe(json(on));
-    }
-  });
+  // Until D this held "under streams run (and pay ledger) the fork is byte for byte the frozen `simulate` with the options on". D deleted the options-on path from `simulate`, so there is no reference left to compare with; the fork's bytes are held by the digest gate of `sim-engine-port.ts` (`--bank` / `--against`), which pins both the product's digest and the old arm's (`streams: "run"`, `pay: "ledger"`).
   test("heldManaUp on or off, the game is the same under perGame: the end-of-turn peek draws ranks from the policy stream, harmless only because nothing draws from it between the peek and the next cleanup", () => {
     const held = Array.from({ length: 8 }, (_, i) => card(`Held ${i}`, "Instant", 2, "{2}"));
     const deck = [...sameLands(20), ...held, ...Array.from({ length: 32 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))];

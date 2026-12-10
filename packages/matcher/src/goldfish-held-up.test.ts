@@ -6,8 +6,9 @@ import { exactDoNothing, heldUpCellsOver, heldUpClosedForm } from "./goldfish-pl
 import { noOpponentsOptions } from "./sim/entry.js";
 import { manaTags, ritualLine, withLines } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
-import { heldUpCheck, simulate, type SimulateResult } from "./goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
+import { simulate } from "./goldfish.js";
+import { heldUpCheck } from "./sim/engine/legacy-support.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5 (#1975; spec D1 3.5): interaction held with mana up at the end of your own turn. F1 is a closed form and F2 an exact dynamic programme (spec D1 1.2, 1.3); every `simulate` call of F1 and F2 is ONE call per test, 20,000 trials, T1-T8. */
 
@@ -31,7 +32,7 @@ const ARMS = [{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }];
 const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure";
 
 /** The no-opponents preset the entry turns on, with the held-with-mana-up counter; the answer kinds are read from the deck as the entry's caller reads them. */
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): SimulateResult => {
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
@@ -75,7 +76,7 @@ describe("the closed form and the DP are distributions", () => {
 // ---- the identity, per game -----------------------------------------------------------------------------------------------------------------------------------
 
 /** The identity checks of D1 3.5, on one result with per-game values. Returns the violations. */
-function identity(r: SimulateResult, trials: number, turns: number): string[] {
+function identity(r: LegacyResult, trials: number, turns: number): string[] {
   const out: string[] = [];
   const hm = r.heldManaUp!, g = r.heldManaUpGames!, codes = r.doNothingGames!, bits = r.doNothingHeld!;
   for (let T = 1; T <= turns; T++) {
@@ -147,7 +148,7 @@ describe("identity per game on small decks", () => {
 // ---- what a turn ends with, read from the game's own hand ---------------------------------------------------------------------------------------------------------
 
 describe("the edge cases", () => {
-  const countOf = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): SimulateResult => sim(deck, { trials: 300, turns: 6, seed: 9, mulligan: false, holdUp: 0, heldManaUp: "perGame", ...o });
+  const countOf = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): LegacyResult => sim(deck, { trials: 300, turns: 6, seed: 9, mulligan: false, holdUp: 0, heldManaUp: "perGame", ...o });
 
   test("an answer whose cost is null (no mana cost) is never payable, though it is in hand", () => {
     const free = (i: number): DeckCard => card(`Answer NoCost ${i}`, "Instant", 0, undefined, { tags: REMOVAL });
@@ -193,8 +194,8 @@ describe("the edge cases", () => {
 describe("byte identity: the option only counts", () => {
   const cmd = card("Atlas", "Legendary Creature — Cat", 3, "{3}");
   const DECK = [...forests(36), ...many(20, (i) => card(`Bear ${i}`, "Creature — Bear", 2, "{1}{G}")), ...many(5, answer), ...many(20, blank16)];
-  const flat = (r: SimulateResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
-  const strip = (r: SimulateResult): SimulateResult => { const { heldManaUp: _a, heldManaUpGames: _b, ...rest } = r; return rest as SimulateResult; };
+  const flat = (r: LegacyResult): string => JSON.stringify(Object.entries(r).map(([k, v]) => [k, v instanceof Map ? [...v] : v]));
+  const strip = (r: LegacyResult): LegacyResult => { const { heldManaUp: _a, heldManaUpGames: _b, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the preset, holdUp 0", holdUp: 0 }, { name: "the preset, holdUp 2", holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
     const { heldManaUp: _h, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
@@ -208,8 +209,7 @@ describe("byte identity: the option only counts", () => {
       expect(flat(strip(on))).toBe(flat(off));
     }
   });
-  test("every option off with combatTo: the option is refused (it reads the ledger), and the call without it is the same as ever", () => {
-    expect(() => simulate(DECK, { trials: 5, turns: 3, seed: 1, combatTo: 12, heldManaUp: "histogram" })).toThrow(/castPlainSpells/);
+  test("every option off with combatTo: the frozen call carries no heldManaUp field, and is the same as ever", () => {
     const a = simulate(DECK, { trials: 100, turns: 6, seed: 4, combatTo: 12, alsoPrice: [cmd] });
     const b = simulate(DECK, { trials: 100, turns: 6, seed: 4, combatTo: 12, alsoPrice: [cmd] });
     expect(flat(a)).toBe(flat(b));
@@ -254,7 +254,7 @@ describe("floating mana pays no answer at the end of the turn", () => {
   const answerN = (cost: number) => (i: number): DeckCard => card(`Answer ${cost} ${i}`, "Instant", cost, `{${cost}}`, { tags: REMOVAL }, "Exile target creature.");
   const named = (c: DeckCard, n: number): DeckCard[] => many(n, (i) => ({ ...structuredClone(c), card: { ...c.card, name: `${c.card.name} ${i}` } }));
   interface Row { lands: number; pool: number; made: number }
-  type Watched = { r: SimulateResult; rows: Map<string, Row> };
+  type Watched = { r: LegacyResult; rows: Map<string, Row> };
   /** One call with the independent hook on (`heldUpCheck` sums the standing mana from the game's own lands, rocks and dorks, never from the ledger's board or `isFloating`, and throws if a flagged card costs more), and the per-turn rows `observe` sees, so each test below also asserts directly from them. */
   const watch = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): Watched => {
     const rows = new Map<string, Row>();

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "./types.js";
 import { ritualLine, withLines, withTap } from "./mana-test-support.js";
-import { simulate } from "./goldfish.js";
 import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** #1973: under the no-opponents options a held answer is never cast, whatever else it does. The draw and tutor step, the accelerant and fixer steps and the ritual search all read a card by what it DOES, so each must also ask whether it is held (P5, P6). */
@@ -46,12 +45,6 @@ describe("#1973: a held card that draws is not cast", () => {
       if (code === 2) b++;
     }
     expect(b).toBeGreaterThan(100);
-  });
-
-  test("the frozen path is untouched: without the options a draw instant is cast", () => {
-    const r = simulate(DECK, { trials: 200, turns: 6, seed: 7, mulligan: false, cardsAvailable: "histogram" });
-    // some game draws beyond 7 + T, because nothing is held there
-    expect(r.cardsAvailable![5]!.length).toBeGreaterThan(7 + 6 + 1);
   });
 
   test("a held ritual is no mana for the commander's fast start", () => {

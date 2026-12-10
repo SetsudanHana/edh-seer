@@ -4,8 +4,8 @@ import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
-import { colorMask, simulate, type SimulateResult } from "./goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
+import { colorMask, simulate } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5d (#1982; spec D1 P16, section 3): UNREAD SEMANTICS. A card whose `DeckCard.tags` is null is UNREAD. Under the no-opponents preset (`castPlainSpells`) it is VANILLA: a plain spell for its printed cost and nothing else, no source of mana whatever its text says; an unread LAND is still a land
  *  drop and taps for exactly one mana of a colour taken from its BASIC LAND TYPES (CR 305.6), enters untapped, and with no basic type makes none. The result names the unread lands read by type line and every unread card.
@@ -26,13 +26,13 @@ const readForest = (i: number): DeckCard => withTap(card(`Forest ${i}`, "Basic L
 const vanilla3 = (i: number): DeckCard => card(`Vanilla 3 ${i}`, "Sorcery", 3, "", "{3}");
 
 /** The no-opponents preset, as `simulateCanonical` calls it, with per-game values. */
-const run = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] } = {}): SimulateResult => {
+const run = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] } = {}): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection, landsInHand: "perGame" });
   return simulateLegacy(deck, { trials: 400, turns: 8, seed: 20261207, ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
-const without = (r: SimulateResult): Omit<SimulateResult, "unread"> => { const { unread: _u, ...rest } = r as SimulateResult & { unread?: unknown }; return rest; };
+const without = (r: LegacyResult): Omit<LegacyResult, "unread"> => { const { unread: _u, ...rest } = r as LegacyResult & { unread?: unknown }; return rest; };
 
 /** The SYN-U observation (spec D1): per game and turn, the mana the board made against the lands played (the Sol Ring half), and, on every game-turn the unread land is on the battlefield, what the land itself contributes. */
 const synU = (unreadType: string): DeckCard[] => [...many(36, readForest), card("Unread Forest", unreadType, 0, ""), card("Sol Ring", "Artifact", 1, SOL_RING, "{1}"), ...many(61, vanilla3)];
