@@ -1,10 +1,10 @@
-/** FREE (Mongo read-only). THE G-PORT'S DIGEST GATE AND SPEED TABLE (rebuild E1, #1997, reworked in D, #1993; spec section 4 rows E1 and D, section 5). OWN-71 + PRE-206 (and S-FIX), both arms as `sim/entry.ts` runs them: T15, 2,000 trials, the entry's seed, every counter at "perGame". For each deck-arm the sha256 of the canonical full result of the product's call (`simulateCanonical`).
+/** FREE (Mongo read-only). THE G-PORT'S DIGEST GATE AND SPEED TABLE (rebuild E1, #1997, reworked in D, #1993; spec section 4 rows E1 and D, section 5). OWN-71 + PRE-206 (and S-FIX), both arms as `sim/entry.ts` runs them: T15, 2,000 trials, the entry's seed, every counter at "perGame". For each deck-arm two sha256 digests of the canonical full result: the product's call (`simulateCanonical`) and the fork's old arm (`streams: "run"`, `pay: "ledger"`, still the reference of `sim-redraw-compare` and `sim-engine-move`).
  *  `--bank <file>` writes the digests (JSON: the commit, the settings, then `digests[deck id][arm]`). `--against <file>` compares and exits 1 on any difference, naming the deck-arm. With neither it prints the digests.
  *
  *  Then the speed table (spec section 5): ms per T15 game, median / p90 / max over the deck-arms of S-FIX, OWN-71 and PRE-206, for `fork` (run streams, ledger pay), `frozen` (every option off, the control) and `product`, the path the product runs (the entry's `simulateCanonical`: pool pay, per-game streams), same process, histograms; and the PRE-206 sweep's time.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-port.ts [--bank <file> | --against <file>] [--skip <name>]... [--only <deck id substring>] [--trials N] [--workers N] [--no-time] [--no-digest]
- *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. A bank written by a shrunk run holds only the decks it ran; `--against` compares the deck-arms it runs and counts the rest. Per-deck times under `--workers` share the machine. */
+ *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. A bank written by a shrunk run holds only the decks it ran; `--against` compares the deck-arms it runs, prints "SAME (subset)" and does not fail on the rest; a full run fails if any deck-arm of the bank was not run. Per-deck times under `--workers` share the machine. */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -76,11 +76,11 @@ let ok = true;
 const rows = replies.filter((r): r is Extract<Reply, { kind: "digest" }> => r.kind === "digest").map((r) => r.row);
 if (rows.length > 0) {
   if (against !== undefined) {
-    const s = compareBank(rows, against, trials, PORT_TURNS);
+    const s = compareBank(rows, against, trials, PORT_TURNS, shrunk);
     for (const line of s.lines) console.log(line);
     ok = s.ok;
   } else {
-    for (const r of rows) console.log(`digest  ${r.id} [${r.arm}] ${r.sha256}`);
+    for (const r of rows) console.log(`digest  ${r.id} [${r.arm}] product ${r.sha256} fork ${r.forkSha256}`);
     if (values.bank !== undefined) {
       const bank = makeBank(rows, { commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), describe, legacySha256, trials, turns: PORT_TURNS });
       writeFileSync(values.bank, `${JSON.stringify(bank, null, 1)}\n`);
@@ -93,5 +93,5 @@ if (timeReplies.length > 0) {
   const timeRows: TimeRow[] = timeReplies.map((r) => ({ id: decks[r.deck]!.id, arm: r.arm, fork: r.fork, frozen: r.frozen, product: r.product }));
   for (const line of formatTimeTable(timeTable(timeRows, trials))) console.log(line);
 }
-console.log(`wall ${Math.round(wall)} ms on ${workers} workers; ${against === undefined ? "PORT: no comparison" : ok ? "PORT: SAME" : "PORT: DIFFERENT"}`);
+console.log(`wall ${Math.round(wall)} ms on ${workers} workers; ${against === undefined ? "PORT: no comparison" : !ok ? "PORT: DIFFERENT" : shrunk ? "SAME (subset)" : "PORT: SAME"}`);
 process.exit(ok ? 0 : 1);

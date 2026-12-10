@@ -14,37 +14,37 @@ export interface LegacyTurnView extends TurnView {
 
 /** The options the fork reads beyond the frozen `simulate`'s. The answer names are required: the fork holds answers and protection spells and casts the rest. */
 export interface OptionsOnOptions {
-  /** The names of the protection spells (`sim/held-answers.ts`; D1 P6), required with `castPlainSpells`: held like an answer, and kept apart from the answers because the do-nothing series count them together but tell them apart. */
+  /** The names of the protection spells (`sim/held-answers.ts`; D1 P6), required (the fork always plays plain spells): held like an answer, and kept apart from the answers because the do-nothing series count them together but tell them apart. */
   protection: ReadonlySet<string>;
-  /** The names of the cards that carry an answer kind (`sim/held-answers.ts`'s `answerNames`), required with `castPlainSpells`. Only an instant or a sorcery among them is held; a permanent is cast as a permanent. */
+  /** The names of the cards that carry an answer kind (`sim/held-answers.ts`'s `answerNames`), required. Only an instant or a sorcery among them is held; a permanent is cast as a permanent. */
   answers: ReadonlySet<string>;
   /** CARDS AVAILABLE PER TURN (rebuild unit 4.3, #1968; spec D1 3.1). COUNTING ONLY: no random number is drawn and nothing in the game changes, so with the option absent the result has neither field and every other output is byte for byte what it was.
    *  `"histogram"` fills `SimulateResult.cardsAvailable`; `"perGame"` fills it and `cardsAvailableGames` too. */
   cardsAvailable?: "histogram" | "perGame";
   /** DO-NOTHING TURNS (rebuild unit 4.4, #1971; spec D1 3.4). COUNTING ONLY, like `cardsAvailable`: no random number is drawn and nothing in the game changes, so with the option absent the result has none of its fields and every other output is byte for byte what it was.
-   *  Needs `castPlainSpells` (it asks the turn's ledger what is payable). `"histogram"` fills `SimulateResult.doNothing`; `"perGame"` fills it and the per-game fields too. */
+   *  The fork always plays plain spells, so it always has the turn's ledger to ask what is payable. `"histogram"` fills `SimulateResult.doNothing`; `"perGame"` fills it and the per-game fields too. */
   doNothing?: "histogram" | "perGame";
   /** INTERACTION HELD WITH MANA UP (rebuild unit 4.5, #1975; spec D1 3.5). COUNTING ONLY, like `doNothing`: no random number is drawn and nothing in the game changes, so with the option absent the result has none of its fields and every other output is byte for byte what it was.
-   *  Needs `castPlainSpells` (it asks the turn's ledger). `"histogram"` fills `SimulateResult.heldManaUp`; `"perGame"` fills it and `heldManaUpGames` too. */
+   *  The fork always has the turn's ledger to ask. `"histogram"` fills `SimulateResult.heldManaUp`; `"perGame"` fills it and `heldManaUpGames` too. */
   heldManaUp?: "histogram" | "perGame";
   /** LANDS IN HAND AGAINST CASTABLE SPELLS (rebuild unit 4.5c, #1979; spec D1 3.7). COUNTING ONLY, like `doNothing`: no random number is drawn and nothing in the game changes, so with the option absent the result has none of its fields and every other output is byte for byte what it was.
-   *  Needs `castPlainSpells` (C(T) asks the turn's ledger, through the same `payableAtOpen` the do-nothing series read). `"histogram"` fills `SimulateResult.landsInHand`; `"perGame"` fills it and `landsInHandGames` too. */
+   *  The fork always has the turn's ledger (C(T) asks it, through the same `payableAtOpen` the do-nothing series read). `"histogram"` fills `SimulateResult.landsInHand`; `"perGame"` fills it and `landsInHandGames` too. */
   landsInHand?: "histogram" | "perGame";
   /** CARDS NEVER CASTABLE BY THE LAST PRICED TURN (rebuild unit 4.5c, #1979; spec D1 3.8). COUNTING ONLY, like `landsInHand`; the per-turn test is `byCardCastable`'s own (the cell it counts), so a held answer is priced like any card.
-   *  Needs `castPlainSpells`. `"histogram"` fills `SimulateResult.neverCastable`; `"perGame"` fills it and `neverCastableGames` too. */
+   *  The fork always plays plain spells. `"histogram"` fills `SimulateResult.neverCastable`; `"perGame"` fills it and `neverCastableGames` too. */
   neverCastable?: "histogram" | "perGame";
   /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
   stripDraws?: boolean;
-  /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: under `castPlainSpells` an unread card is read as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
+  /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: in the fork an unread card is read as a vanilla card unless this is set, which reads it as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
   unreadAsPrinted?: boolean;
 }
 
 /** The fields the fork adds to the frozen result. */
 export interface OptionsOnResult {
-  /** PRESENT ONLY WITH `castPlainSpells`. Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
+  /** PRESENT IN EVERY RESULT OF THE FORK (it always plays plain spells). Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
-  /** PRESENT ONLY WITH `castPlainSpells` AND AN UNREAD CARD (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
+  /** PRESENT ONLY WITH AN UNREAD CARD (the fork always plays plain spells) (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
    *  land type, which tapped for one mana of the colours of their types (CR 305.6); an unread land not named there makes no mana. The field is absent from a result with no unread card. */
   unread?: { cards: string[]; landsByType: string[] };
   /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept

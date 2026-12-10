@@ -869,7 +869,7 @@ function attackOf(dc: DeckCard): { power: number; infect: boolean } | null {
   return { power, infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
 }
 
-interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), for the cleanup discard to come after it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean; /** The activation's printed mana cost, in colour (`activationCost`); absent when it could not be read as `mana`. */ cost?: Cost } }
+interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), READ ONLY BY THE FORK (`sim/engine/legacy.ts`), whose cleanup discard to seven comes after the end-step draw; the frozen `simulate` pays the whole `upkeep` share with the next upkeep and never reads it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean; /** The activation's printed mana cost, in colour (`activationCost`); absent when it could not be read as `mana`. */ cost?: Cost } }
 
 const TO_GRAVEYARD = /\b(?:it|that card|them|those cards) into your graveyard\b/i;
 
@@ -961,14 +961,14 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
   return want as SubjectFilter;
 }
 
-/** WHICH OF THE SLOT-LEVEL ABILITIES THAT MOVE A CARD TO THE HAND A DECK CARD CARRIES, read by `simulate`'s own slot logic (spec D1 3.1 F2): a draw (never a land), a tutor (never a land, never an accelerant, which a land tutor is), whether it is an accelerant, and whether a land-fetch also puts a land into the hand (`landToHandOf`). `gateDeck` is the deck the gates are judged against, as in `simulate`. */
+/** WHICH OF THE SLOT-LEVEL ABILITIES THAT MOVE A CARD TO THE HAND A DECK CARD CARRIES, read by the fork's slot logic (`sim/engine/legacy.ts`) and by the cards-available falsifier (`sim-cards-available`, spec D1 3.1 F2); the frozen `simulate` does not call it: a draw (never a land), a tutor (never a land, never an accelerant, which a land tutor is), whether it is an accelerant, and whether a land-fetch also puts a land into the hand (`landToHandOf`). `gateDeck` is the deck the gates are judged against, as in the fork. */
 export function handMovers(dc: DeckCard, gateDeck: readonly DeckCard[], gates?: GateWeigher): { draw: boolean; tutor: boolean; accelerant: boolean; toHand: boolean } {
   if (countsAsLand(dc.card)) return { draw: false, tutor: false, accelerant: false, toHand: false };
   const accelerant = !!classifyAccelerant(dc, gateDeck, true, true);
   return { draw: drawOf(dc, gates) !== null, tutor: !accelerant && tutorFilter(dc) !== null, accelerant, toHand: fetchesLand(dc) && landToHandOf(dc) > 0 };
 }
 
-/** EVERYTHING `simulate` reads off a card's tags and text EXCEPT what moves a card to the hand (`drawOf`, `tutorFilter`, `landToHandOf`), as plain data: the accelerant, ritual, static fixer, tap bonus, landfall, mana output, colours, permanent, attack, and the characteristics a tutor's filter is tested against. F2's swap must leave
+/** EVERYTHING the fork's slot logic reads off a card's tags and text EXCEPT what moves a card to the hand (`drawOf`, `tutorFilter`, `landToHandOf`), as plain data: the accelerant, ritual, static fixer, tap bonus, landfall, mana output, colours, permanent, attack, and the characteristics a tutor's filter is tested against. F2's swap must leave
  *  it as it was (spec D1 3.1): a swap that moved any of it would measure that and not the draw. Compared as JSON. */
 export function slotReadings(dc: DeckCard, gateDeck: readonly DeckCard[]): unknown {
   const isLand = countsAsLand(dc.card);

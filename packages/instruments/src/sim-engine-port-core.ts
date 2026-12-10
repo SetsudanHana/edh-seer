@@ -29,7 +29,7 @@ export interface CallOptions { counters?: "perGame" | "histogram" }
 const counters = (c: "perGame" | "histogram"): Pick<SimEntryOptions, "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable"> =>
   ({ cardsAvailable: c, doNothing: c, heldManaUp: c, landsInHand: c, neverCastable: c });
 
-/** The fork, called as the entry calls it but on the OLD stream scheme (`streams: "run"`, one stream for the run) and on the OLD payment check (`pay: "ledger"`, E2 made the pool the default): E1b (#1999) gave the entry per-game streams, so the entry's own result no longer equals `simulate`'s and the port can only be checked against the old scheme. The canonical text of the full result. */
+/** The fork's OLD ARM, called as the entry calls it but on the pre-E1b stream scheme (`streams: "run"`, one stream for the run) and the pre-E2 payment check (`pay: "ledger"`; E2 made the pool the default). It is not the product's path: it is pinned (`digestRun`) because `sim-redraw-compare` and `sim-engine-move` read it as a reference. The canonical text of the full result. */
 export function forkRun(deck: PortDeck, arm: Arm, trials: number, turns: number, o: CallOptions = {}): string {
   const c = canonicalDeck(deck.commanders, deck.library);
   const r = simulateLegacy(c.library, {
@@ -52,25 +52,25 @@ export function frozenRun(deck: PortDeck, arm: Arm, trials: number, turns: numbe
   return JSON.stringify(simResultJson(r));
 }
 
-/** THE DIGEST of one deck-arm: the sha256 of the product's canonical full result, every counter per game. */
-export function digestRun(deck: PortDeck, arm: Arm, trials: number, turns: number, hash: (s: string) => string): string {
-  return hash(productRun(deck, arm, trials, turns, { counters: "perGame" }));
+/** THE DIGESTS of one deck-arm: the sha256 of the product's canonical full result and of the fork's OLD arm (`forkRun`: `streams: "run"`, `pay: "ledger"`), every counter per game. The old arm is pinned too because `sim-redraw-compare` and `sim-engine-move` still use it as a reference. */
+export function digestRun(deck: PortDeck, arm: Arm, trials: number, turns: number, hash: (s: string) => string): { product: string; fork: string } {
+  return { product: hash(productRun(deck, arm, trials, turns, { counters: "perGame" })), fork: hash(forkRun(deck, arm, trials, turns, { counters: "perGame" })) };
 }
 
-/** One deck-arm's digest and the wall time of the call. */
-export interface DigestRow { id: string; arm: Arm["name"]; sha256: string; ms: number }
+/** One deck-arm's digests and the wall time of the call. */
+export interface DigestRow { id: string; arm: Arm["name"]; sha256: string; forkSha256: string; ms: number }
 
-/** THE BANK (`--bank`): the digests keyed by deck id and then arm, with the commit and the settings they were made at. `--against` refuses a bank made at other settings. */
-export interface Bank { commit: string; describe: string; legacySha256: string; trials: number; turns: number; digests: Record<string, Partial<Record<Arm["name"], string>>> }
+/** THE BANK (`--bank`): per deck id and arm, the product digest and the fork's old-arm digest, with the commit and the settings they were made at. `--against` refuses a bank made at other settings. */
+export interface Bank { commit: string; describe: string; legacySha256: string; trials: number; turns: number; digests: Record<string, Partial<Record<Arm["name"], { product: string; fork: string }>>> }
 export function makeBank(rows: readonly DigestRow[], meta: Pick<Bank, "commit" | "describe" | "legacySha256" | "trials" | "turns">): Bank {
   const digests: Bank["digests"] = {};
-  for (const r of rows) (digests[r.id] ??= {})[r.arm] = r.sha256;
+  for (const r of rows) (digests[r.id] ??= {})[r.arm] = { product: r.sha256, fork: r.forkSha256 };
   return { ...meta, digests };
 }
 
 export interface PortSummary { ok: boolean; lines: string[] }
-/** Compare a run against a bank. Every deck-arm RUN must be in the bank with the same digest; a deck-arm only in the bank was not run (a `--only` run) and is not a difference, but is counted. A bank at other trials or turns cannot be compared. */
-export function compareBank(rows: readonly DigestRow[], bank: Bank, trials: number, turns: number): PortSummary {
+/** Compare a run against a bank. Every deck-arm RUN must be in the bank with both digests the same. A deck-arm only in the bank was not run: on a full run (`subset` false) that FAILS; on a subset run (`--only`, `--skip`, `--trials`) it is counted and the verdict says "subset". A bank at other trials or turns cannot be compared. */
+export function compareBank(rows: readonly DigestRow[], bank: Bank, trials: number, turns: number, subset = false): PortSummary {
   const lines: string[] = [];
   if (bank.trials !== trials || bank.turns !== turns) {
     return { ok: false, lines: [`DIFFER  the bank was made at trials ${bank.trials}, turns ${bank.turns}; this run is trials ${trials}, turns ${turns}`] };
@@ -78,14 +78,17 @@ export function compareBank(rows: readonly DigestRow[], bank: Bank, trials: numb
   let same = 0, different = 0;
   for (const r of rows) {
     const want = bank.digests[r.id]?.[r.arm];
-    if (want === undefined) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] not in the bank (run ${r.sha256})`); }
-    else if (want !== r.sha256) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] bank ${want} run ${r.sha256}`); }
-    else same++;
+    if (want === undefined) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] not in the bank (product ${r.sha256}, fork ${r.forkSha256})`); continue; }
+    let bad = false;
+    if (want.product !== r.sha256) { bad = true; lines.push(`DIFFER  ${r.id} [${r.arm}] product: bank ${want.product} run ${r.sha256}`); }
+    if (want.fork !== r.forkSha256) { bad = true; lines.push(`DIFFER  ${r.id} [${r.arm}] fork (run streams, ledger pay): bank ${want.fork} run ${r.forkSha256}`); }
+    if (bad) different++; else same++;
   }
   const ran = new Set(rows.map((r) => `${r.id}\u0000${r.arm}`));
   const unrun = Object.entries(bank.digests).flatMap(([id, arms]) => Object.keys(arms).map((arm) => `${id}\u0000${arm}`)).filter((k) => !ran.has(k)).length;
-  lines.push(`deck-arms same: ${same}; differing: ${different}; in the bank but not run: ${unrun}; bank commit ${bank.commit}`);
-  return { ok: different === 0, lines };
+  if (unrun > 0 && !subset) lines.push(`DIFFER  ${unrun} deck-arm(s) of the bank were not run, on a full run`);
+  lines.push(`deck-arms same (product and fork): ${same}; differing: ${different}; in the bank but not run: ${unrun}; bank commit ${bank.commit}`);
+  return { ok: different === 0 && (subset || unrun === 0), lines };
 }
 
 /** The line that ties a run to the code it ran: `git describe --always --dirty` and the sha256 of the fork's source. */

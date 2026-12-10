@@ -154,7 +154,7 @@ describe("the policy stream owns every tie-break", () => {
     expect(first.opens).toEqual(last.opens);
     expect(first.trace).not.toEqual(last.trace);
   });
-  // Until D this held "under streams run (and pay ledger) the fork is byte for byte the frozen `simulate` with the options on". D deleted the options-on path from `simulate`, so there is no reference left to compare with; the fork's bytes are held by the digest gate of `sim-engine-port.ts` (`--bank` / `--against`).
+  // Until D this held "under streams run (and pay ledger) the fork is byte for byte the frozen `simulate` with the options on". D deleted the options-on path from `simulate`, so there is no reference left to compare with; the fork's bytes are held by the digest gate of `sim-engine-port.ts` (`--bank` / `--against`), which pins both the product's digest and the old arm's (`streams: "run"`, `pay: "ledger"`).
   test("heldManaUp on or off, the game is the same under perGame: the end-of-turn peek draws ranks from the policy stream, harmless only because nothing draws from it between the peek and the next cleanup", () => {
     const held = Array.from({ length: 8 }, (_, i) => card(`Held ${i}`, "Instant", 2, "{2}"));
     const deck = [...sameLands(20), ...held, ...Array.from({ length: 32 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))];

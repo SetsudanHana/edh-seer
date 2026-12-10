@@ -15,8 +15,8 @@ export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
   const arm = ARMS[item.arm];
   if (item.kind === "digest") {
-    const d = timed(() => digestRun(deck, arm, item.trials, PORT_TURNS, sha));
-    return { kind: "digest", deck: item.deck, row: { id: deck.id, arm: arm.name, sha256: d.out, ms: d.ms } };
+    const d = (() => { const t = performance.now(); const out = digestRun(deck, arm, item.trials, PORT_TURNS, sha); return { out, ms: performance.now() - t }; })();
+    return { kind: "digest", deck: item.deck, row: { id: deck.id, arm: arm.name, sha256: d.out.product, forkSha256: d.out.fork, ms: d.ms } };
   }
   const o = { counters: "histogram" } as const;
   const fork = timed(() => forkRun(deck, arm, item.trials, PORT_TURNS, o));
