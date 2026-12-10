@@ -33,6 +33,8 @@ import {
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, manaFloats, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
+import { newGame, resetGame } from "./state.js";
+import { playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
@@ -604,6 +606,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const kindOf = (c: DeckSlot): SeenKind => seenKind(c.isLand, c.manaValue);
   const copies: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
   for (const sl of slots) copies[kindOf(sl)]++;
+  const game = newGame();
   const seenSum: Record<SeenKind, number[]> = { land: Array(turns).fill(0), cheap: Array(turns).fill(0), dear: Array(turns).fill(0) };
   // Per priced turn, the histogram of plain spells cast by then (`SimulateResult.plainCast`): holes are zeros, filled in at the end.
   const plainRows: number[][] = Array.from({ length: turns }, () => [] as number[]);
@@ -864,28 +867,59 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // STATIC COLOUR FIXERS ON THE BATTLEFIELD, nonland (a land fixer rides on its `OnBoardLand`) (#1115).
     const statics: { turn: number; fixer: FixerMask }[] = [];
 
-    for (let turn = 1; turn <= turns; turn++) {
-      // CLEANUP OF THE TURN BEFORE (owner 2026-11-29; CR 402.2, 514.1): cut to seven in the mulligan's bottoming order. It is read here, at the top of the next turn, because everything else the previous turn read
-      // (its fast start, its castability) was taken before its cleanup. A commander in `hand` for its mana is in the command zone, not the hand.
-      // THE END STEP COMES FIRST (CR 513, then 514.1): the end-step share of an engine's draw lands before the discard, the upkeep share after the draw step. Only under the option: the frozen path draws both after the draw step.
-      if (turn > 1) {
-        for (const e of engines) if (e.turn < turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
-        const real = hand.filter((c) => c.isExtra !== true);
-        while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
-        // TEST HOOK: the hand `heldManaUp` counted at the end of the last turn is the hand this cleanup has just made.
-        if (hmPredicted) {
-          const now = hand.filter((c) => c.isExtra !== true);
-          if (now.length !== hmPredicted.length || now.some((c, i) => c !== hmPredicted![i])) throw new Error(`goldfish: heldManaUp counted ${hmPredicted.map((c) => c.name).join(", ")} but the cleanup left ${now.map((c) => c.name).join(", ")}`);
-          hmPredicted = null;
-          heldUpCheck.cleanups++;
-        }
-      }
-      // Rule 1: one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling
-      // the draw is the flattering direction by one card and is stated rather than hidden.
-      const drewLand = library[0]?.isLand === true;
-      drawCards(1);
-      // An end-step draw lands before the next turn's decisions, so it is read here with the upkeep's.
+    // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per trial and
+    // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
+    const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
+    resetGame(game);
+    let drewLand = false;
+    // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, so `drewLand` (read in the draw step, below) sees the library after it.
+    hooks.handlers[Step.Upkeep] = (): void => {
+      const turn = game.turn;
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
+    };
+    // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
+    hooks.handlers[Step.Draw] = (): void => {
+      drewLand = library[0]?.isLand === true;
+      drawCards(1);
+    };
+    // END STEP (CR 513): the end-step share of an engine's draw lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads
+    // the carry in the main handler, which has finished by now, so the read moments are unchanged.
+    hooks.handlers[Step.End] = (): void => {
+      const turn = game.turn;
+      // The E2 trace's `offPhase` is read at the end of the trial (`flushE2`): a card the LAST end step draws was never seen by the old loop, so the flag is put back (risk (e)).
+      const off = e2.offPhase;
+      for (const e of engines) if (e.turn <= turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
+      if (turn === turns) e2.offPhase = off;
+    };
+    // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
+    hooks.handlers[Step.Cleanup] = (): void => {
+      const real = hand.filter((c) => c.isExtra !== true);
+      while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; hand.splice(hand.indexOf(out), 1); if (out.isLand) landsDiscarded++; }
+      // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
+      if (hmPredicted) {
+        const now = hand.filter((c) => c.isExtra !== true);
+        if (now.length !== hmPredicted.length || now.some((c, i) => c !== hmPredicted![i])) throw new Error(`goldfish: heldManaUp counted ${hmPredicted.map((c) => c.name).join(", ")} but the cleanup left ${now.map((c) => c.name).join(", ")}`);
+        hmPredicted = null;
+        heldUpCheck.cleanups++;
+      }
+    };
+    // NEVER CASTABLE, tallied at the end of the LAST turn's main phase (E3 risk (e)): that is where the old loop left the trial, before the last end step (which now runs and draws, and would add names to `heldIdx`) had a chance to.
+    const tallyNever = (): void => {
+      // NEVER CASTABLE: each priced name (once) that this game saw by the last priced turn, and whether `byCardCastable`'s cell was a hit for it on any turn from the one it was seen. A forced run reads only the forced card (the other cells are not computed).
+      let never = 0;
+      // The held counting slots, ascending (`heldIdx`): the slots the whole list's test kept, in its order.
+      for (const i of heldIdx) {
+        const s = priced[i]!;
+        if ((opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null) continue;
+        ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
+        if (everPaid[i] === 0) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
+      }
+      ncPerDeck[never] = (ncPerDeck[never] ?? 0) + 1;
+      if (opts.neverCastable === "perGame") ncGames.push(never);
+    };
+    // PRECOMBAT MAIN (CR 505): the turn's decisions, casts and counters.
+    const mainPhase = (): void => {
+      const turn = game.turn;
       if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
       if (rec) e2.turn = turn;
       if (rec && !e2.offPhase && (hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
@@ -2124,7 +2158,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           break;
         }
         payableShareAt[turn - 1].push(0);
-        continue;
+        return;
       }
       // THE CELLS, by index (#2004). Every priced slot is its own class, so a class holds one member or none: the cells of the game's held slots (`heldIdx`, ascending: the order the whole list was walked in) each take one sample of this board, and `affordable` counts every non-extra copy as before.
       { let lo = 0, hi = shareCosts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (shareCosts[mid]! <= made) lo = mid + 1; else hi = mid; } affordable = lo; }
@@ -2140,20 +2174,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
       }
       payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
-    }
-    if (ncOn) {
-      // NEVER CASTABLE: each priced name (once) that this game saw by the last priced turn, and whether `byCardCastable`'s cell was a hit for it on any turn from the one it was seen. A forced run reads only the forced card (the other cells are not computed).
-      let never = 0;
-      // The held counting slots, ascending (`heldIdx`): the slots the whole list's test kept, in its order.
-      for (const i of heldIdx) {
-        const s = priced[i]!;
-        if ((opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null) continue;
-        ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
-        if (everPaid[i] === 0) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
-      }
-      ncPerDeck[never] = (ncPerDeck[never] ?? 0) + 1;
-      if (opts.neverCastable === "perGame") ncGames.push(never);
-    }
+    };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); if (ncOn && game.turn === turns) tallyNever(); };
+    for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
   }
 
   if (trials > 0) flushE2(trials - 1);
