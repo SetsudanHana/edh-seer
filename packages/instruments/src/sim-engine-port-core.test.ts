@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
-import { ARMS, forkRun, frozenRun, onRun, portDeck, productRun, provenanceLine, quantile, runEqual, sFix, summarisePort, timeTable, type EqualResult } from "./sim-engine-port-core.js";
+import { ARMS, compareBank, digestRun, forkRun, frozenRun, makeBank, portDeck, productRun, provenanceLine, quantile, sFix, timeTable, type DigestRow } from "./sim-engine-port-core.js";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, oracleText = ""): DeckCard =>
@@ -19,25 +19,28 @@ const DECKS = [
   { id: "syn-x", commanders: [], library: [...forests(30), card("Xspell", "Sorcery", 1, "{X}{G}"), ...sorceries(68, 5)] },
 ];
 
-describe("the G-port core: the fork and today's options-on simulate, in one process", () => {
-  test.each(DECKS)("$id: both arms, every counter per game, the canonical result hashes the same", (deck) => {
-    const r = runEqual(portDeck(deck), 40, 6, sha, () => 0);
-    expect(r.arms.map((a) => a.arm)).toEqual(ARMS.map((a) => a.name));
-    for (const a of r.arms) { expect(a.on).toMatch(/^[0-9a-f]{64}$/); expect(a.fork).toBe(a.on); }
-    expect(r.equal).toBe(true);
+describe("the G-port core: the digest of the product's full result", () => {
+  test.each(DECKS)("$id: both arms, every counter per game: a 64-hex digest of the entry's own canonical text, the same on a second run", (deck) => {
+    const d = portDeck(deck);
+    for (const arm of ARMS) {
+      const e = simulateCanonical(d.commanders, d.library, { trials: 40, turns: 6, holdUp: arm.holdUp, answers: d.answers, protection: d.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" });
+      const h = digestRun(d, arm, 40, 6, sha);
+      expect(h).toMatch(/^[0-9a-f]{64}$/);
+      expect(h).toBe(sha(JSON.stringify(e.result)));
+      expect(digestRun(d, arm, 40, 6, sha)).toBe(h);
+    }
   });
-  test("the hash covers the per-game counters: a result with one of them dropped hashes differently", () => {
+  test("the hash covers the per-game counters: a result with them at histograms hashes differently", () => {
     const deck = portDeck(DECKS[1]!);
-    const full = onRun(deck, ARMS[0], 30, 6);
-    const light = onRun(deck, ARMS[0], 30, 6, { counters: "histogram" });
+    const full = productRun(deck, ARMS[0], 30, 6, { counters: "perGame" });
+    const light = productRun(deck, ARMS[0], 30, 6, { counters: "histogram" });
     expect(full).toContain("doNothingGames");
     expect(light).not.toContain("doNothingGames");
     expect(sha(full)).not.toBe(sha(light));
-    expect(sha(forkRun(deck, ARMS[0], 30, 6))).toBe(sha(full));
   });
   test("the hash tells arms apart: a different hold-up is a different result", () => {
     const deck = portDeck(DECKS[0]!);
-    expect(sha(forkRun(deck, ARMS[0], 40, 6))).not.toBe(sha(forkRun(deck, ARMS[1], 40, 6)));
+    expect(digestRun(deck, ARMS[0], 40, 6, sha)).not.toBe(digestRun(deck, ARMS[1], 40, 6, sha));
   });
   test("productRun is the entry's own call: the same canonical text as simulateCanonical for the same deck, arm and seed", () => {
     for (const d of DECKS) {
@@ -62,14 +65,32 @@ describe("the report", () => {
   test("the provenance line names the tree and the fork's hash", () => {
     expect(provenanceLine("ae3ead30-dirty", "ab".repeat(32))).toBe(`code: git ae3ead30-dirty; sim/engine/legacy.ts sha256 ${"ab".repeat(32)}`);
   });
-  const eq = (id: string, equal: boolean, ms: [number, number]): EqualResult => ({ id, equal, arms: [{ arm: "greedy", on: "a", fork: equal ? "a" : "b", onMs: ms[0], forkMs: ms[1] }, { arm: "holdUp2", on: "c", fork: "c", onMs: ms[0], forkMs: ms[1] }] });
-  test("exit status and the differing decks are named", () => {
-    const ok = summarisePort([eq("a", true, [1, 1]), eq("b", true, [1, 1])], ["x"]);
+  const row = (id: string, arm: DigestRow["arm"], sha256: string): DigestRow => ({ id, arm, sha256, ms: 1 });
+  const rows = [row("a", "greedy", "x1"), row("a", "holdUp2", "x2"), row("b", "greedy", "y1"), row("b", "holdUp2", "y2")];
+  const meta = { commit: "abc", describe: "abc", legacySha256: "00", trials: 2000, turns: 15 };
+  test("a bank keys the digests by deck id and arm and records the commit", () => {
+    const bank = makeBank(rows, meta);
+    expect(bank.digests).toEqual({ a: { greedy: "x1", holdUp2: "x2" }, b: { greedy: "y1", holdUp2: "y2" } });
+    expect(bank.commit).toBe("abc");
+    expect(JSON.parse(JSON.stringify(bank))).toEqual(bank);
+  });
+  test("against: the same digests pass; a changed one fails and names its deck-arm; a deck-arm absent from the bank fails", () => {
+    const bank = makeBank(rows, meta);
+    const ok = compareBank(rows, bank, 2000, 15);
     expect(ok.ok).toBe(true);
-    expect(ok.lines.join("\n")).toContain("decks equal: 2; decks differing: 0; skipped: x");
-    const bad = summarisePort([eq("a", true, [1, 1]), eq("b", false, [1, 1])], []);
+    expect(ok.lines.join("\n")).toContain("deck-arms same: 4; differing: 0");
+    const bad = compareBank([rows[0]!, row("a", "holdUp2", "zz"), rows[2]!, row("c", "greedy", "q")], bank, 2000, 15);
     expect(bad.ok).toBe(false);
-    expect(bad.lines.join("\n")).toMatch(/DIFFER +b \[greedy\]/);
+    expect(bad.lines.join("\n")).toMatch(/DIFFER +a \[holdUp2\] bank x2 run zz/);
+    expect(bad.lines.join("\n")).toMatch(/DIFFER +c \[greedy\] not in the bank/);
+    expect(bad.lines.join("\n")).toContain("differing: 2; in the bank but not run: 1");
+  });
+  test("against: a subset run (--only) compares only what it ran; other settings cannot be compared", () => {
+    const bank = makeBank(rows, meta);
+    const sub = compareBank([rows[2]!, rows[3]!], bank, 2000, 15);
+    expect(sub.ok).toBe(true);
+    expect(sub.lines.join("\n")).toContain("in the bank but not run: 2");
+    expect(compareBank(rows, bank, 300, 15).ok).toBe(false);
   });
   test("nearest-rank quantiles", () => {
     expect(quantile([5, 1, 3, 2, 4], 0.5)).toBe(3);
@@ -78,8 +99,8 @@ describe("the report", () => {
   });
   test("the time table: ms per game over deck-arms, per set and path, and the set's total", () => {
     const rows = [
-      { id: "calibration/a", arm: "greedy", fork: 20, on: 10, frozen: 4, product: 12 }, { id: "calibration/a", arm: "holdUp2", fork: 40, on: 20, frozen: 8, product: 24 },
-      { id: "precon/b", arm: "greedy", fork: 2, on: 2, frozen: 2, product: 2 },
+      { id: "calibration/a", arm: "greedy", fork: 20, frozen: 4, product: 12 }, { id: "calibration/a", arm: "holdUp2", fork: 40, frozen: 8, product: 24 },
+      { id: "precon/b", arm: "greedy", fork: 2, frozen: 2, product: 2 },
     ];
     const t = timeTable(rows, 2000);
     const own = t.find((r) => r.set === "OWN-71" && r.path === "fork")!;
@@ -90,11 +111,12 @@ describe("the report", () => {
 });
 
 describe("S-FIX", () => {
-  test("under the old stream scheme the fork is byte for byte the options-on simulate on S-FIX, so every tie-break site E1b moved is identical in `run` mode (300 games, T15, both arms)", () => {
+  test("the digest of S-FIX is stable and tells the arms apart (300 games, T15)", () => {
     const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
-    const r = runEqual(portDeck(sFix(cards)), 300, 15, sha, () => 0);
-    expect(r.arms.map((a) => a.fork === a.on)).toEqual([true, true]);
-    expect(r.equal).toBe(true);
+    const deck = portDeck(sFix(cards));
+    const g = digestRun(deck, ARMS[0], 300, 15, sha);
+    expect(digestRun(deck, ARMS[0], 300, 15, sha)).toBe(g);
+    expect(digestRun(deck, ARMS[1], 300, 15, sha)).not.toBe(g);
   }, 60_000);
   test("is 99 cards: 37 nonland fixture cards, 37 basics (8, 8, 7, 7, 7) and 25 vanilla sorceries (5 each at {2} to {6})", () => {
     const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];

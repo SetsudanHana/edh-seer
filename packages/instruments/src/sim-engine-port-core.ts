@@ -1,10 +1,10 @@
-/** THE G-PORT'S PURE HALF (rebuild E1, #1997; spec section 4 row E1 and section 5). No Mongo, no Node import: the hash is the caller's.
+/** THE G-PORT'S PURE HALF (rebuild E1, #1997, reworked in D, #1993; spec section 4 rows E1 and D, and section 5). No Mongo, no Node import: the hash is the caller's.
  *
- *  The fork (`@edh-seer/matcher/sim-engine-legacy`, called with `streams: "run"`, the pre-E1b scheme, since E1b, and `pay: "ledger"`, the pre-E2 payment check, since E2) must give, byte for byte, what today's `simulate` gives with `castPlainSpells`, `xAsOne` and `discardToSeven` on. This runs both in ONE process, on the entry's own canonical deck and seed,
- *  T15, 2,000 trials, both arms, every counter at "perGame", and compares the sha256 of the canonical full result (the entry's `SimJson` text). It is the one file besides the frozen-equality harness that may pass `castPlainSpells` to `simulate` (`castplain-fence.test.ts`).
+ *  Since D the frozen `simulate` has no options-on path to be the reference, so the port is a DIGEST GATE: per deck-arm the sha256 of the canonical full result of the PRODUCT's call (the entry's `simulateCanonical`, every counter at "perGame", the entry's own canonical deck and seed, T15, 2,000 trials, the `SimJson` text), banked to a file at one commit (`--bank`) and compared at another (`--against`).
+ *  A refactor of the engine is then correct when every digest is unchanged.
  *
- *  It also times four paths per game, in the same process, for the speed table of spec section 5: `fork` (the equality arm: `streams: "run"`, `pay: "ledger"`), `on` (today's options-on `simulate`), `frozen` (every option off, the control) and `product`, the path the product runs: the entry's own `simulateCanonical` call (`pay: "pool"`, the default since E2, and per-game streams, E1b). Only `product` says what a user waits for; `fork` is there to prove equality. */
-import { simulate, type SimulateOptions, type SimulateResult } from "@edh-seer/matcher/goldfish";
+ *  It also times three paths per game, in the same process, for the speed table of spec section 5: `fork` (`streams: "run"`, `pay: "ledger"`, the pre-E1b stream scheme and pre-E2 payment check), `frozen` (every option off, the control) and `product`, the path the product runs: the entry's own `simulateCanonical` call (`pay: "pool"`, the default since E2, and per-game streams, E1b). Only `product` says what a user waits for. */
+import { simulate, type SimulateResult } from "@edh-seer/matcher/goldfish";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, type SimEntryOptions } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
@@ -45,17 +45,6 @@ export function productRun(deck: PortDeck, arm: Arm, trials: number, turns: numb
   return JSON.stringify(r.result);
 }
 
-/** TODAY'S `simulate` with the options on, called the way the entry called it before the fork: the same canonical deck, seed and counters, `castPlainSpells`, `xAsOne` and `discardToSeven` true. */
-export function onRun(deck: PortDeck, arm: Arm, trials: number, turns: number, o: CallOptions = {}): string {
-  const c = canonicalDeck(deck.commanders, deck.library);
-  const opts: SimulateOptions = {
-    trials, turns, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: arm.holdUp,
-    castPlainSpells: true, answers: deck.answers, protection: deck.protection, xAsOne: true, discardToSeven: true,
-    ...counters(o.counters ?? "perGame"),
-  };
-  return JSON.stringify(simResultJson(simulate(c.library, opts)));
-}
-
 /** THE FROZEN `simulate`: every option off, on the same canonical deck and seed (the speed table's baseline; its result is not compared). */
 export function frozenRun(deck: PortDeck, arm: Arm, trials: number, turns: number): string {
   const c = canonicalDeck(deck.commanders, deck.library);
@@ -63,36 +52,44 @@ export function frozenRun(deck: PortDeck, arm: Arm, trials: number, turns: numbe
   return JSON.stringify(simResultJson(r));
 }
 
-export interface ArmEqual { arm: Arm["name"]; on: string; fork: string; onMs: number; forkMs: number }
-export interface EqualResult { id: string; equal: boolean; arms: ArmEqual[] }
+/** THE DIGEST of one deck-arm: the sha256 of the product's canonical full result, every counter per game. */
+export function digestRun(deck: PortDeck, arm: Arm, trials: number, turns: number, hash: (s: string) => string): string {
+  return hash(productRun(deck, arm, trials, turns, { counters: "perGame" }));
+}
 
-/** One deck, both arms: the sha256 of the options-on `simulate`'s canonical result and of the fork's, and the wall time of each call. */
-export function runEqual(deck: PortDeck, trials: number, turns: number, hash: (s: string) => string, now: () => number): EqualResult {
-  const arms: ArmEqual[] = ARMS.map((arm) => {
-    let t = now();
-    const on = hash(onRun(deck, arm, trials, turns));
-    const onMs = now() - t;
-    t = now();
-    const fork = hash(forkRun(deck, arm, trials, turns));
-    return { arm: arm.name, on, fork, onMs, forkMs: now() - t };
-  });
-  return { id: deck.id, equal: arms.every((a) => a.on === a.fork), arms };
+/** One deck-arm's digest and the wall time of the call. */
+export interface DigestRow { id: string; arm: Arm["name"]; sha256: string; ms: number }
+
+/** THE BANK (`--bank`): the digests keyed by deck id and then arm, with the commit and the settings they were made at. `--against` refuses a bank made at other settings. */
+export interface Bank { commit: string; describe: string; legacySha256: string; trials: number; turns: number; digests: Record<string, Partial<Record<Arm["name"], string>>> }
+export function makeBank(rows: readonly DigestRow[], meta: Pick<Bank, "commit" | "describe" | "legacySha256" | "trials" | "turns">): Bank {
+  const digests: Bank["digests"] = {};
+  for (const r of rows) (digests[r.id] ??= {})[r.arm] = r.sha256;
+  return { ...meta, digests };
+}
+
+export interface PortSummary { ok: boolean; lines: string[] }
+/** Compare a run against a bank. Every deck-arm RUN must be in the bank with the same digest; a deck-arm only in the bank was not run (a `--only` run) and is not a difference, but is counted. A bank at other trials or turns cannot be compared. */
+export function compareBank(rows: readonly DigestRow[], bank: Bank, trials: number, turns: number): PortSummary {
+  const lines: string[] = [];
+  if (bank.trials !== trials || bank.turns !== turns) {
+    return { ok: false, lines: [`DIFFER  the bank was made at trials ${bank.trials}, turns ${bank.turns}; this run is trials ${trials}, turns ${turns}`] };
+  }
+  let same = 0, different = 0;
+  for (const r of rows) {
+    const want = bank.digests[r.id]?.[r.arm];
+    if (want === undefined) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] not in the bank (run ${r.sha256})`); }
+    else if (want !== r.sha256) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] bank ${want} run ${r.sha256}`); }
+    else same++;
+  }
+  const ran = new Set(rows.map((r) => `${r.id}\u0000${r.arm}`));
+  const unrun = Object.entries(bank.digests).flatMap(([id, arms]) => Object.keys(arms).map((arm) => `${id}\u0000${arm}`)).filter((k) => !ran.has(k)).length;
+  lines.push(`deck-arms same: ${same}; differing: ${different}; in the bank but not run: ${unrun}; bank commit ${bank.commit}`);
+  return { ok: different === 0, lines };
 }
 
 /** The line that ties a run to the code it ran: `git describe --always --dirty` and the sha256 of the fork's source. */
 export const provenanceLine = (describe: string, legacySha256: string): string => `code: git ${describe}; sim/engine/legacy.ts sha256 ${legacySha256}`;
-
-export interface PortSummary { ok: boolean; lines: string[] }
-export function summarisePort(results: readonly EqualResult[], skipped: readonly string[]): PortSummary {
-  const lines: string[] = [];
-  for (const r of results) {
-    if (r.equal) lines.push(`equal   ${r.id}  ${r.arms.map((a) => `${a.arm} ${a.fork.slice(0, 12)}`).join("  ")}`);
-    else for (const a of r.arms) if (a.on !== a.fork) lines.push(`DIFFER  ${r.id} [${a.arm}] options-on ${a.on} fork ${a.fork}`);
-  }
-  const differing = results.filter((r) => !r.equal).length;
-  lines.push(`decks equal: ${results.length - differing}; decks differing: ${differing}; skipped: ${skipped.length === 0 ? "none" : skipped.join(", ")}`);
-  return { ok: differing === 0, lines };
-}
 
 /** Nearest-rank quantile (`q` in (0, 1]). */
 export function quantile(xs: readonly number[], q: number): number {
@@ -100,10 +97,10 @@ export function quantile(xs: readonly number[], q: number): number {
   return s[Math.max(0, Math.ceil(q * s.length) - 1)]!;
 }
 
-export const PATHS = ["fork", "on", "frozen", "product"] as const;
+export const PATHS = ["fork", "frozen", "product"] as const;
 export type Path = (typeof PATHS)[number];
-/** One deck-arm timed on the four paths (ms for the whole call). */
-export interface TimeRow { id: string; arm: string; fork: number; on: number; frozen: number; product: number }
+/** One deck-arm timed on the three paths (ms for the whole call). */
+export interface TimeRow { id: string; arm: string; fork: number; frozen: number; product: number }
 export interface TimeLine { set: string; path: Path; n: number; medianMs: number; p90Ms: number; maxMs: number; totalMs: number }
 
 export const setOf = (id: string): string => id.startsWith("calibration/") ? "OWN-71" : id.startsWith("precon/") ? "PRE-206" : id;

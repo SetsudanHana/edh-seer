@@ -1,12 +1,12 @@
-/** FREE (Mongo read-only). THE G-PORT OF THE ENGINE FORK (rebuild E1, #1997; spec section 4 row E1, section 5). OWN-71 + PRE-206 (and S-FIX), both arms as `sim/entry.ts` runs them: T15, 2,000 trials, the entry's seed, every counter at "perGame". For each the sha256 of the canonical full
- *  result of (a) today's `simulate` with `castPlainSpells`, `xAsOne` and `discardToSeven` on and (b) the fork, in the same process. Prints equal / DIFFER per deck and exits 1 on any difference.
+/** FREE (Mongo read-only). THE G-PORT'S DIGEST GATE AND SPEED TABLE (rebuild E1, #1997, reworked in D, #1993; spec section 4 rows E1 and D, section 5). OWN-71 + PRE-206 (and S-FIX), both arms as `sim/entry.ts` runs them: T15, 2,000 trials, the entry's seed, every counter at "perGame". For each deck-arm the sha256 of the canonical full result of the product's call (`simulateCanonical`).
+ *  `--bank <file>` writes the digests (JSON: the commit, the settings, then `digests[deck id][arm]`). `--against <file>` compares and exits 1 on any difference, naming the deck-arm. With neither it prints the digests.
  *
- *  Then the speed table (spec section 5): ms per T15 game, median / p90 / max over the deck-arms of S-FIX, OWN-71 and PRE-206, for `fork` (the equality arm: run streams, ledger pay), `on` (today's options-on `simulate`), `frozen` (every option off, the control) and `product`, the path the product runs (the entry's `simulateCanonical`: pool pay, per-game streams), same process, histograms; and the PRE-206 sweep's time.
+ *  Then the speed table (spec section 5): ms per T15 game, median / p90 / max over the deck-arms of S-FIX, OWN-71 and PRE-206, for `fork` (run streams, ledger pay), `frozen` (every option off, the control) and `product`, the path the product runs (the entry's `simulateCanonical`: pool pay, per-game streams), same process, histograms; and the PRE-206 sweep's time.
  *
- *  Usage: npx tsx packages/instruments/src/sim-engine-port.ts [--skip <name>]... [--only <deck id substring>] [--trials N] [--workers N] [--no-time] [--no-equal]
- *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. Per-deck times under `--workers` share the machine. */
+ *  Usage: npx tsx packages/instruments/src/sim-engine-port.ts [--bank <file> | --against <file>] [--skip <name>]... [--only <deck id substring>] [--trials N] [--workers N] [--no-time] [--no-digest]
+ *  `--skip` leaves a deck out by id substring (Eldrazi Incursion's hold-up arm takes ~1,052 s: `--skip Eldrazi`, run it alone with `--only Eldrazi`). `--only`, `--trials` and `--skip` shrink the run and are printed; the gate is the default. A bank written by a shrunk run holds only the decks it ran; `--against` compares the deck-arms it runs and counts the rest. Per-deck times under `--workers` share the machine. */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 import { performance } from "node:perf_hooks";
@@ -19,18 +19,22 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { ARMS, PORT_TRIALS, formatTimeTable, portDeck, provenanceLine, sFix, summarisePort, timeTable, type EqualResult, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
+import { ARMS, PORT_TRIALS, PORT_TURNS, compareBank, formatTimeTable, makeBank, portDeck, provenanceLine, sFix, timeTable, type Bank, type DigestRow, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
 import type { Item, Reply } from "./sim-engine-port-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, skip: { type: "string", multiple: true }, workers: { type: "string" }, "no-time": { type: "boolean" }, "no-equal": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, skip: { type: "string", multiple: true }, workers: { type: "string" }, "no-time": { type: "boolean" }, "no-digest": { type: "boolean" }, bank: { type: "string" }, against: { type: "string" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [];
+if (values.bank !== undefined && values.against !== undefined) { console.error("--bank and --against are two modes: pick one"); process.exit(2); }
+if (values["no-digest"] && (values.bank !== undefined || values.against !== undefined)) { console.error("--no-digest leaves nothing to bank or compare"); process.exit(2); }
+const against = values.against === undefined ? undefined : (JSON.parse(readFileSync(values.against, "utf8")) as Bank);
 
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
 console.log(`sim-engine-port: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}`);
 const describe = execFileSync("git", ["describe", "--always", "--dirty"], { encoding: "utf8" }).trim();
-console.log(provenanceLine(describe, createHash("sha256").update(readFileSync("packages/matcher/src/sim/engine/legacy.ts")).digest("hex")));
+const legacySha256 = createHash("sha256").update(readFileSync("packages/matcher/src/sim/engine/legacy.ts")).digest("hex");
+console.log(provenanceLine(describe, legacySha256));
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
@@ -57,7 +61,7 @@ if (decks.length === 0) { console.error("no deck matched --only"); process.exit(
 const shrunk = trials !== PORT_TRIALS || values.only !== undefined || skipped.length > 0;
 console.log(`port: ${decks.length} decks resolved (${decks.filter((d) => d.id.startsWith("calibration/")).length} OWN, ${decks.filter((d) => d.id.startsWith("precon/")).length} PRE${decks[0]!.id === "S-FIX" ? ", S-FIX" : ""}); trials ${trials}; workers ${workers}${shrunk ? "  (NOT the gate's full run)" : ""}${skipped.length > 0 ? `; skipped ${skipped.length}` : ""}`);
 
-const kinds = [...(values["no-equal"] ? [] : ["equal" as const]), ...(values["no-time"] ? [] : ["time" as const])];
+const kinds = [...(values["no-digest"] ? [] : ["digest" as const]), ...(values["no-time"] ? [] : ["time" as const])];
 const items: Item[] = kinds.flatMap((kind) => decks.flatMap((_, deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials }))));
 const pool = createPool<Item, Reply>(new URL("./sim-engine-port-worker.ts", import.meta.url), { workers });
 const t0 = performance.now();
@@ -69,20 +73,25 @@ try {
 const wall = performance.now() - t0;
 
 let ok = true;
-const equalReplies = replies.filter((r): r is Extract<Reply, { kind: "equal" }> => r.kind === "equal");
-if (equalReplies.length > 0) {
-  const results: EqualResult[] = decks.map((d, i) => {
-    const arms = equalReplies.filter((r) => r.deck === i).map((r) => r.result);
-    return { id: d.id, equal: arms.every((a) => a.on === a.fork), arms };
-  });
-  const s = summarisePort(results, skipped.length > 8 ? [`${skipped.length} decks (--skip ${skip.join(", ")})`] : skipped);
-  for (const line of s.lines) console.log(line);
-  ok = s.ok;
+const rows = replies.filter((r): r is Extract<Reply, { kind: "digest" }> => r.kind === "digest").map((r) => r.row);
+if (rows.length > 0) {
+  if (against !== undefined) {
+    const s = compareBank(rows, against, trials, PORT_TURNS);
+    for (const line of s.lines) console.log(line);
+    ok = s.ok;
+  } else {
+    for (const r of rows) console.log(`digest  ${r.id} [${r.arm}] ${r.sha256}`);
+    if (values.bank !== undefined) {
+      const bank = makeBank(rows, { commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), describe, legacySha256, trials, turns: PORT_TURNS });
+      writeFileSync(values.bank, `${JSON.stringify(bank, null, 1)}\n`);
+      console.log(`banked ${rows.length} deck-arms to ${values.bank}`);
+    }
+  }
 }
 const timeReplies = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time");
 if (timeReplies.length > 0) {
-  const rows: TimeRow[] = timeReplies.map((r) => ({ id: decks[r.deck]!.id, arm: r.arm, fork: r.fork, on: r.on, frozen: r.frozen, product: r.product }));
-  for (const line of formatTimeTable(timeTable(rows, trials))) console.log(line);
+  const timeRows: TimeRow[] = timeReplies.map((r) => ({ id: decks[r.deck]!.id, arm: r.arm, fork: r.fork, frozen: r.frozen, product: r.product }));
+  for (const line of formatTimeTable(timeTable(timeRows, trials))) console.log(line);
 }
-console.log(`wall ${Math.round(wall)} ms on ${workers} workers; ${ok ? "PORT: EQUAL" : "PORT: DIFFERENT"}`);
+console.log(`wall ${Math.round(wall)} ms on ${workers} workers; ${against === undefined ? "PORT: no comparison" : ok ? "PORT: SAME" : "PORT: DIFFERENT"}`);
 process.exit(ok ? 0 : 1);
