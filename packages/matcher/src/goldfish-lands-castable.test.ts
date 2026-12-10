@@ -5,8 +5,8 @@ import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { parseGate } from "@edh-seer/tagger/gate";
-import { colourMaskOf, simulate, type SimulateResult } from "./goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
+import { colourMaskOf } from "./goldfish.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5c (#1979; spec D1 3.7 and 3.8): lands in hand against castable spells, and cards never castable by T15. Every `simulate` call is ONE call per test, 20,000 trials at most (2,000 for 3.8's F1), T1-T8. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
@@ -23,7 +23,7 @@ const S1 = 20261129;
 const LINE = 0.01;
 
 /** The no-opponents preset the entry turns on (`noOpponentsOptions`), with the options of this unit named. */
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): SimulateResult => {
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
   const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection });
@@ -75,16 +75,13 @@ describe("discard to seven cannot take a land on SYN-L", () => {
 describe("the counters", () => {
   const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
   const deck = [...forests(36), ...many(30, vanilla3), ...many(33, (i) => card(`Big 9 ${i}`, "Sorcery", 9, "{9}"))];
-  const run = (o: Partial<LegacyOptions> = {}): SimulateResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
+  const run = (o: Partial<LegacyOptions> = {}): LegacyResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
 
-  test("the options need the turn's ledger: castPlainSpells", () => {
-    expect(() => simulate(deck, { trials: 1, turns: 2, landsInHand: "histogram" })).toThrow(/castPlainSpells/);
-  });
   test("with the options absent the result has none of the fields; with them the rest of the result is byte for byte the same", () => {
     const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set() });
     const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), landsInHand: "perGame", neverCastable: "perGame" });
     for (const k of ["landsInHand", "landsInHandGames", "neverCastable", "neverCastableGames"] as const) expect(off[k]).toBeUndefined();
-    const strip = (r: SimulateResult) => { const { landsInHand: _a, landsInHandGames: _b, neverCastable: _c, neverCastableGames: _d, ...rest } = r; return JSON.stringify(rest, (_k, v) => (v instanceof Map ? [...v] : v)); };
+    const strip = (r: LegacyResult) => { const { landsInHand: _a, landsInHandGames: _b, neverCastable: _c, neverCastableGames: _d, ...rest } = r; return JSON.stringify(rest, (_k, v) => (v instanceof Map ? [...v] : v)); };
     expect(strip(on)).toBe(strip(off));
   });
   test("the histograms agree with the per-game values, and the joint marginals are the two distributions", () => {
@@ -521,7 +518,4 @@ describe("3.8 F1: SYN-OFF, a card whose colour is never made reads 100%, and a f
     expect(r.neverCastableGames!.every((n) => n === 0 || n === 1)).toBe(true);
     expect(r.neverCastableGames!.reduce((a, b) => a + b, 0)).toBe(nc.never[nc.names.indexOf("Off 1")]);
   }, 60_000);
-  test("it needs the turn's ledger", () => {
-    expect(() => simulate(SYN_OFF, { trials: 1, turns: 2, neverCastable: "histogram" })).toThrow(/castPlainSpells/);
-  });
 });

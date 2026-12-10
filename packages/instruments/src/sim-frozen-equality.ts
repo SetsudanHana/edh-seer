@@ -1,6 +1,6 @@
 /** FREE (Mongo read-only). THE FROZEN-EQUALITY GATE for the rebuilt simulation (rebuild unit 4.2, #1959; spec D1 3.2 F4).
  *
- *  Every calibration deck (OWN-71) and every precon (PRE-206), 2,000 trials, seed 20260822: the frozen greedy call (`combatTo: 20`) against the rebuilt one (no `combatTo`, every new option off), and the
+ *  Every calibration deck (OWN-71) and every precon (PRE-206), 2,000 trials, seed 20260822: the frozen greedy call (`combatTo: 20`) against the rebuilt one (no `combatTo`), and the
  *  hold-up-2 call against its rebuilt twin. `manaAt`, `byCard`, `byCardCastable`, `byCardHeld` and `seenShare` are compared byte for byte on every priced turn. Prints the decks, the number differing and the time;
  *  exit 1 on any difference.
  *

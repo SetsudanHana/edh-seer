@@ -19,7 +19,7 @@ import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { ARMS, PORT_TRIALS, PORT_TURNS, compareBank, formatTimeTable, makeBank, portDeck, provenanceLine, sFix, timeTable, type Bank, type DigestRow, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
+import { ARMS, PORT_TRIALS, PORT_TURNS, compareBank, formatTimeTable, makeBank, portDeck, provenanceLine, sFix, timeTable, type Bank, type PortDeck, type TimeRow } from "./sim-engine-port-core.js";
 import type { Item, Reply } from "./sim-engine-port-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, skip: { type: "string", multiple: true }, workers: { type: "string" }, "no-time": { type: "boolean" }, "no-digest": { type: "boolean" }, bank: { type: "string" }, against: { type: "string" } }, strict: true });

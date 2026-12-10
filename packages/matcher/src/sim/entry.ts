@@ -5,8 +5,7 @@
  *  Its import graph is held free of the banned transcendental calls by `transcendental.test.ts`
  *  (spec D1 §6). It calls the FORK (`engine/legacy.ts`, unit E1), the options-on path of `simulate` with its options folded in: the frozen report's own calls (`manaModel`) are
  *  untouched and still live in goldfish.ts. */
-import type { SimulateOptions, SimulateResult } from "../goldfish.js";
-import { simulateLegacy, type LegacyOptions } from "./engine/legacy.js";
+import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./engine/legacy.js";
 import type { DeckCard } from "../types.js";
 
 /** The resolved corpus name of a deck node: a face node is named by its physical card. */
@@ -68,12 +67,12 @@ export interface SimEntryOptions {
   landsInHand?: "histogram" | "perGame";
   /** `"perGame"` also returns the per-game count of seen cards never payable (spec D1 3.8). Default: the per-card and per-deck counts only. */
   neverCastable?: "histogram" | "perGame";
-  /** Falsifier F1's hook (`SimulateOptions.stripDraws`): off in every product call. */
+  /** Falsifier F1's hook (`LegacyOptions.stripDraws`): off in every product call. */
   stripDraws?: boolean;
-  /** The unread-semantics falsifier's hook (`SimulateOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
+  /** The unread-semantics falsifier's hook (`LegacyOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
   unreadAsPrinted?: boolean;
-  /** `SimulateOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
-  observe?: SimulateOptions["observe"];
+  /** `LegacyOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
+  observe?: LegacyOptions["observe"];
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
@@ -95,10 +94,10 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
   };
 }
 
-/** A `SimulateResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
-export type SimJson = { [K in keyof SimulateResult]: SimulateResult[K] extends Map<infer K2, infer V> ? [K2, V][] : SimulateResult[K] };
+/** A `LegacyResult` with its Maps as `[key, value]` arrays in insertion order, so `JSON.stringify` carries all of it. */
+export type SimJson = { [K in keyof LegacyResult]: LegacyResult[K] extends Map<infer K2, infer V> ? [K2, V][] : LegacyResult[K] };
 
-export function simResultJson(r: SimulateResult): SimJson {
+export function simResultJson(r: LegacyResult): SimJson {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof Map ? [...v] : v;
   return out as SimJson;
