@@ -126,3 +126,21 @@ describe("a turn that ends with no held card counts what the whole count gives",
     }, 120_000);
   }
 });
+
+// #2004 round 4, branch review: the shortcut must stand aside under the trace. The whole path strips the end board through the keeper rule and COUNTS each floating source the keeper cannot keep as one source (`keeperDropped`), on a turn with no held card too.
+// The deck: main-phase trigger creatures that add {R} or {C} (their mana floats), a {0} Forsaken Monument (a tap for {C} adds {C}: two ways the tap comes out, so no one source says what a keeper keeps), a Leyline Tyrant keeper, and two held answers in 99 cards, so most turns end with none in hand.
+describe("under the trace a turn that ends with no held card still counts what the keeper dropped", () => {
+  const floatDork = (i: number): DeckCard => card(`Float Dork ${i}`, "Creature — Elf", 0, "{0}", manaTags([triggerLine("main-phase", "you", ["R", "C"], 1)]));
+  const monument = (i: number): DeckCard => { const m = real("Forsaken Monument"); return { ...m, card: { ...m.card, name: `Monument ${i}`, manaCost: "{0}", manaValue: 0 } as never }; };
+  const deck = [...lands(30, "Mountain"), ...many(10, floatDork), ...many(6, monument), ...many(6, (i) => keeper(`Keeper ${i}`, TYRANT)), ...counters(2, "{R}"), ...big(45)];
+  const dropped = (heldManaUp: "histogram" | "perGame"): { perGameDropped: number[]; answer: unknown } => {
+    const perGameDropped: number[] = [];
+    const r = simulateLegacy(deck, { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 7, mulligan: false, holdUp: 0, pay: "pool", heldManaUp, e2Trace: (g) => perGameDropped.push(g.keeperDropped) } as LegacyOptions);
+    return { perGameDropped, answer: r.heldManaUp!.answer };
+  };
+  test("a histogram run (the shortcut's) and a per-game run (always the whole path) count the same keeperDropped in every game", () => {
+    const hist = dropped("histogram"), whole = dropped("perGame");
+    expect(whole.perGameDropped.reduce((a, b) => a + b, 0)).toBeGreaterThan(100);
+    expect(hist.perGameDropped).toEqual(whole.perGameDropped);
+  }, 120_000);
+});

@@ -1,7 +1,7 @@
 /** THE POOL CHECKER, FAST (#2004): the SAME question `pay-pool.ts` answers and the SAME answer, on integers. `poolPayable` calls it for every plain check (no plan, no planted fault, no stats) and keeps its own search as the reference
  *  (`poolPayableSearch`), which `pay-pool-fast.test.ts` fuzzes this file against. It decides nothing by itself that the reference does not: the options of every source are built by the reference's own rules (a tap per useful step and variant, a later tap of the
  *  same phase dropped when an earlier one covers it, the reserve when a hold-up is asked), the three shapes are the reference's (one option: independent units; every option at most one unit: one node; else a class of interchangeable sources and a real choice),
- *  and the choice is searched in the reference's order with the reference's relaxation. No budget, no cap that decides: a turn it cannot encode (more than 31 pips, a key twice on one board) returns `undefined` and the reference answers.
+ *  and the choice is searched in the reference's order with the reference's relaxation. No budget, no cap that decides: a turn it cannot encode (more than 31 pips, a key twice on one board) returns `undefined` and the reference answers; the one answer given above 31 pips is the "no" of `overCap` (registered boards, more pips than mana), which no encoding is needed for.
  *
  *  WHAT IS DIFFERENT IS THE REPRESENTATION. A pip is a bit (coloured pips first); a unit of mana is the SET OF PIPS it may pay, one integer: the pips at or after its tap in the tap's phase (`from[t]`) that take its colour (`accept(colour)`), or the hold-up's pips for a reserved source.
  *  The reference's row of colours per step says exactly that set (a pip at step j takes the unit iff the row has, at j, a colour of the pip's), so a matching exists here iff it exists there. Kuhn's augmenting paths run on those integers.
@@ -9,6 +9,7 @@
  *  AMORTISED: A BOARD IS COMPILED ONCE. What a board contributes (each source's interned key, its tap variants, the most it can reserve) does not depend on the question, so a caller that keeps a board unchanged registers it (`stableBoard`) and every later check reads the compiled form;
  *  an unregistered board is compiled for the call. THE INVARIANT: a registered board array and its sources are never changed afterwards. `stableCheck.on` (tests) recompiles on every hit and throws if the stored form differs. */
 import { variantsOf, type PaySource } from "./pay-ledger.js";
+import { poolPayableSearch } from "./pay-pool.js";
 
 /** One board, compiled: per source its interned key, its tap variants and the most it reserves. */
 interface Compiled {
@@ -234,8 +235,8 @@ interface Cls { n: number; /** Per option, the pips each of its units may pay. *
 /** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. The counting check answers the turns it holds (`hallAnswer`); the matching answers the rest. */
 /** MORE PIPS THAN MANA (#2004 round 5): a source is used once in a turn (tapped at one payment, or reserved whole: `pay-pool.ts`, THE RULE), and a unit pays one pip. So when the pips of every payment and the hold-up outnumber
  *  the most units every source of every board could make (a key on several boards counted once, at the most it makes on any of them), the turn is not payable, whatever the colours, the order or the phases.
- *  True only then; false says nothing. Asked of registered boards without a repeated key; the first board alone settles nearly every payable turn (`Compiled.cap`), so the marks are written only when it falls short. */
-function overCap(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[] }[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+ *  True only then; false says nothing, and a turn that breaks the contract (a phase that is not contiguous) is left to the checker, which throws. Asked of registered boards without a repeated key; the first board alone settles nearly every payable turn (`Compiled.cap`), so the marks are written only when it falls short. */
+function overCap(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean {
   const hm = hold.mana;
   if (hm > 0 && !Number.isInteger(hm)) return false;
   const nb = steps.length;
@@ -269,14 +270,18 @@ function overCap(steps: readonly { board: readonly PaySource[]; pips: readonly (
     }
     last = board;
   }
-  return last !== undefined;
+  if (last === undefined) return false;
+  // CONTRACT: a turn whose phases are not contiguous is not answered here (`matchAnswer` throws, as the reference).
+  for (let j = 2; j < nb; j++) { const ph = steps[j]!.phase ?? 0; for (let i = 0; i < j - 1; i++) if ((steps[i]!.phase ?? 0) === ph && (steps[i + 1]!.phase ?? 0) !== ph) return false; }
+  return true;
 }
 
 export function poolPayableFast(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
   if (overCap(steps, hold)) {
     if (hallCheck.on) {
       hallCheck.checked++; hallCheck.capped++;
-      const m = hallAnswer(steps, hold) ?? matchAnswer(steps, hold);
+      // Above 31 pips neither encoding holds the turn: the reference's own search is asked.
+      const m = hallAnswer(steps, hold) ?? matchAnswer(steps, hold) ?? poolPayableSearch(steps, hold);
       if (m === true) throw new Error("pay-pool-fast: more pips than mana, and the checker pays the turn");
     }
     return false;

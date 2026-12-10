@@ -1973,11 +1973,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
         pending = Math.min(Math.floor(carry + 1e-9), library.length);
         // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
-        // The counts are written and nothing else is built. A per-game run and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
+        // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
         let quiet = true;
         for (const c of hand) if (c.held !== undefined && c.isExtra !== true) { quiet = false; break; }
         for (let i = 0; quiet && i < pending; i++) { const c = library[i]!; if (c.held !== undefined && c.isExtra !== true) quiet = false; }
-        if (quiet && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
+        if (quiet && !rec && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
           hmRows.answerCount[turn - 1]![0] = (hmRows.answerCount[turn - 1]![0] ?? 0) + 1;
           hmRows.protectionCount[turn - 1]![0] = (hmRows.protectionCount[turn - 1]![0] ?? 0) + 1;
         } else {
