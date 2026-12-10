@@ -6,7 +6,7 @@ import type { Step } from "./turn.js";
 /** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
 export const POOL_SLOTS = 6;
 
-/** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: a fetch that names no card puts "a land" there, not a chosen one. `tapped` is how it ENTERED (a land that enters
+/** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: none today (every fetch in the fork names its cards); a fetch that named none would put "a land" there, not a chosen one. `tapped` is how it ENTERED (a land that enters
  *  tapped); legacy prices its mana from the ledger per turn and never taps or untaps one, so nothing changes it until E4a. */
 export interface Permanent<C = unknown> {
   card: C | null;

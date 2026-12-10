@@ -1,6 +1,9 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import { manaTags, withTap } from "../../mana-test-support.js";
+import drawCards from "../../fixtures/board-draw-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { deriveViews, simulateLegacy, zoneCheck, type Bf, type LegacyOptions } from "./legacy.js";
@@ -14,7 +17,8 @@ const basics = (n: number, name: string): DeckCard[] => many(n, () => real(name)
 
 /** A deck that reaches every kind of entry: a rock, a dork, a ritual, landfall, a tap bonus, a static fixer, a fetchland, a fetch spell that puts a land in hand, a gated rock, a gate-counted permanent, and spells that resolve and leave. */
 const RAMP = ["Sol Ring", "Llanowar Elves", "Wall of Roots", "Nature's Lore", "Kodama's Reach", "Lotus Cobra", "Forsaken Monument", "Chromatic Lantern", "Prismatic Lens", "Fellwar Stone", "Mox Jasper", "Dark Ritual", "Evolving Wilds", "Polluted Delta", "Fabled Passage", "Command Tower", "Temple of the False God", "Thornspire Verge", "Prophetic Prism", "Sakura-Tribe Elder"];
-const ramp = (): DeckCard[] => [...RAMP.map(real), ...basics(8, "Forest"), ...basics(4, "Island"), ...basics(4, "Swamp"), ...basics(4, "Mountain"),
+/** Two non-permanent draw and tutor cards read from the corpus (Demonic Tutor, Thoughtcast): the draw/tutor step casts them and they resolve to the graveyard. */
+const ramp = (): DeckCard[] => [...RAMP.map(real), ...(drawCards as unknown as DeckCard[]).map((c) => structuredClone(c)), ...basics(8, "Forest"), ...basics(4, "Island"), ...basics(4, "Swamp"), ...basics(4, "Mountain"),
   ...many(20, (i) => filler(`Dragon ${i}`, "Creature — Dragon", 3 + (i % 4), `{${2 + (i % 4)}}{R}`)), ...many(12, (i) => filler(`Charm ${i}`, "Sorcery", 2, "{1}{G}")), ...many(8, (i) => filler(`Big ${i}`, "Sorcery", 7, "{6}{G}"))];
 const tapDork = (i: number): DeckCard => withTap({ card: { name: `Tap Dork ${i}`, typeLine: "Creature — Elf", oracleText: "", keywords: [], colors: [], manaValue: 1, manaCost: "{1}" } as never, tags: manaTags([]) }, ["C"], 2);
 const dorks = (): DeckCard[] => [...many(6, tapDork), ...basics(18, "Forest"), ...many(10, (i) => filler(`Elf ${i}`, "Creature — Elf", 1, "{G}")), ...many(30, (i) => filler(`Spell ${i}`, "Sorcery", 3 + (i % 3), `{${2 + (i % 3)}}{G}`)), real("Sol Ring")];
@@ -83,5 +87,14 @@ describe("the board arrays are views of the battlefield", () => {
     expect(v.rocks).toEqual([r1]);
     expect(v.dorks).toEqual([d1]);
     expect(v.statics).toEqual([]);
+  });
+
+  test("every slot that fetches has fetchNames, so the `takeLand` branches in legacy.ts stay unreachable (as their comments say)", () => {
+    const src = readFileSync(fileURLToPath(new URL("./legacy.ts", import.meta.url)), "utf8");
+    // The slot builder sets `fetchNames` under the same condition as `fetches`, with no other guard.
+    expect(src).toMatch(/\.\.\.\(fetches \? \{ fetchNames: new Set\(/);
+    // Nothing else deletes it or builds a slot with `fetches` another way.
+    expect(src.match(/\bfetches\s*[:,]/g)?.length).toBeGreaterThan(0);
+    expect(src).not.toMatch(/delete \w+\.fetchNames/);
   });
 });

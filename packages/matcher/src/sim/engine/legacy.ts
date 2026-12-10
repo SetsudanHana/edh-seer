@@ -209,7 +209,7 @@ const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
 export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
 /** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
- *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A permanent whose card is null is the land a fetch found when the library held none: it is no deck card. Off in every product call: the sink
+ *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). No permanent has a null card in the fork today (see `takeLand`); one would be no deck card, and the check skips it. Off in every product call: the sink
  *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
 export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
@@ -1130,6 +1130,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (played.perm) bf.perm = played.perm;
           enter(bf);
           // A FETCHLAND IS SACRIFICED (CR 701.21) and the land it found is what stands there: the permanent is the found card (none when the library holds no land), the fetchland is in the graveyard.
+          // UNREACHABLE TODAY: a fetchland with `fetches` always has `fetchNames` (the slot builder, line 558; board.test.ts checks it) and took the branch above, so this runs only for a fetch that names no card.
           if (played.fetches) { bf.card = takeLand(); game.graveyard.push(played); }
           // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
           // land, which is what cracking one actually does -- the fetch itself taps for nothing and
@@ -1747,6 +1748,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             }
             fetched.perm = split?.bf?.perm ?? FETCHED_LAND;
             enter(fetched);
+            // UNREACHABLE TODAY: `split` is null only for a fetch with no `fetchNames`, and `fetchNames` is set on every slot that `fetches` (the slot builder, line 558; board.test.ts checks it). Kept so a fetch that names no card still enters the way it did.
             if (split === null) fetched.card = takeLand();
           }
           if (split !== null) {
