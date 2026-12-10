@@ -1,7 +1,7 @@
 /** THE STEP LOOP (spec 2.3, 2.8). Every turn walks every step in CR order; each step emits StepBegin, runs its handler (the turn-based actions), and emits StepEnd, which empties the pool (CR 500.5).
  *  After our cleanup comes the seat-turn stub: seat 3's end step only, no priority, an empty marker (spec 2.8; H2 later spends there).
  *
- *  Dispatch is a table read and a call: the handlers are built once per run by the caller, the events carry three integers to one sink, and nothing here allocates. This module is generic; what a step DOES for the
+ *  Dispatch is a table read and a call: the handlers are built once per trial by the caller, the events carry three integers to one sink, and nothing here allocates. This module is generic; what a step DOES for the
  *  legacy sim lives in `legacy.ts`. No priority and no stack yet (E5a), so a step with no handler is simply its two events. */
 import type { Game } from "./state.js";
 

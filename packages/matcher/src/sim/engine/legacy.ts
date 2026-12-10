@@ -872,14 +872,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
     resetGame(game);
     let drewLand = false;
-    // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, so `drewLand` (read in the draw step, below) sees the library after it.
+    // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, the draw step's card is then the next one down (`drewLand` is read before, see below).
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
+      // `observe.drewLand` PRESERVES TODAY'S VALUE: the old loop read the top of the library before the draw step's draw, and the upkeep share drew after it, so the card it saw is the one on top NOW, before the upkeep draws.
+      // With the upkeep draws first (CR order) the draw step's own card is the next one down; reporting that would move `drewLand`, so it stays here. Reading the true draw-step card is a pending G-move unit (spec row E3, risk (g)).
+      drewLand = library[0]?.isLand === true;
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
-      drewLand = library[0]?.isLand === true;
       drawCards(1);
     };
     // END STEP (CR 513): the end-step share of an engine's draw lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads

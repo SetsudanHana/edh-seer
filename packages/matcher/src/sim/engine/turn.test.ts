@@ -44,6 +44,16 @@ describe("step loop (E3)", () => {
     expect(b.log.filter((e) => e.startsWith("B:")).map((e) => e.split(":")[1])).toContain("declare-blockers");
   });
 
+  it("with an attacker, every step runs in CR order: declare attackers, declare blockers, combat damage, end of combat (CR 508-511)", () => {
+    const { hooks, log, game } = recorder();
+    game.attackers = 1;
+    playRound(game, hooks, 1);
+    const begins = log.filter((e) => e.startsWith("B:") && e.endsWith(":0")).map((e) => e.split(":")[1]);
+    expect(begins).toEqual(NAMES);
+    const i = log.indexOf("B:declare-attackers:0");
+    expect(log.slice(i, i + 8)).toEqual(["B:declare-attackers:0", "E:declare-attackers:0", "B:declare-blockers:0", "E:declare-blockers:0", "B:combat-damage:0", "E:combat-damage:0", "B:end-of-combat:0", "E:end-of-combat:0"]);
+  });
+
   it("empties the pool at every StepEnd (CR 500.5), the stub's too", () => {
     const { hooks, poolAtEnd, game } = recorder();
     for (let s = 0; s < STEP_COUNT; s++) hooks.handlers[s] = () => { game.pool[2] = 3; };

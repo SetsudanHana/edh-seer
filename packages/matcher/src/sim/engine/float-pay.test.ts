@@ -395,3 +395,48 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
   });
 });
 
+
+/** E3 (spec 4 row E3, risks (e) and (g)): the step loop runs every turn's end step and cleanup, and the upkeep draws before the draw step, yet the counters read what the old loop read. */
+describe("E3 step loop keeps the old read moments", () => {
+  const you = { control: "you", token: null };
+  const engine = (name: string, verb: "upkeep" | "end-step"): DeckCard => card(name, "Enchantment", 0, "{0}", { abilities: [{ kind: "triggered", trigger: { verbs: [verb], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never);
+
+  test("(g) observe.drewLand is the top of the library BEFORE the upkeep draws, as before the step loop (the true draw-step card is a pending G-move unit)", () => {
+    const deck = [...lands(5), engine("Arena", "upkeep"), ...many(5, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
+    const open = new Map<number, { hand: string[]; library: string[] }>();
+    const seen: { trial: number; drewLand: boolean }[] = [];
+    sim(deck, { trials: 400, turns: 2, seed: 3, mulligan: false, observeOpen: (x) => open.set(x.trial, { hand: [...x.hand], library: [...x.library] }), observe: (v) => { if (v.turn === 2) seen.push({ trial: v.trial, drewLand: v.drewLand }); } });
+    let checked = 0, differs = 0;
+    for (const s of seen) {
+      const o = open.get(s.trial)!;
+      if (!o.hand.includes("Arena")) continue; // cast on turn 1 only from the opening hand: the T1 draw is library[0], the T2 draw-step card (before the upkeep draw) is library[1]
+      checked++;
+      const want = o.library[1]!.startsWith("Forest");
+      if (o.library[2]!.startsWith("Forest") !== want) differs++;
+      expect(s.drewLand, `trial ${s.trial}`).toBe(want);
+    }
+    expect(checked).toBeGreaterThan(50);
+    expect(differs, "the trials where the two candidate cards differ in landness are the ones that bite").toBeGreaterThan(10);
+  });
+
+  test("(e) the last end step's draw does not set e2.offPhase (the old loop never drew it)", () => {
+    const deck = [...lands(8), engine("End Engine", "end-step"), trigger("Upkeep G", "upkeep", "you")];
+    const flags = new Map<number, boolean>();
+    const inHand = new Set<number>();
+    sim(deck, { trials: 600, turns: 1, seed: 8, mulligan: false, e2Trace: (g) => flags.set(g.trial, g.offPhase), observeOpen: (x) => { if (x.hand.includes("Upkeep G")) inHand.add(x.trial); }, observe: (v) => { if (v.hand.some((c) => c.name === "Upkeep G")) inHand.add(v.trial); } });
+    let clean = 0;
+    for (const [trial, off] of flags) if (!inHand.has(trial)) { clean++; expect(off, `trial ${trial}`).toBe(false); }
+    expect(clean).toBeGreaterThan(50);
+  });
+
+  test("(e) neverCastable counts only what the game saw by its last main phase: a card drawn at the last end step is not seen", () => {
+    const deck = [...lands(8), engine("End Engine", "end-step"), card("Late Blank", "Sorcery", 16, "{16}")];
+    const held = new Set<number>();
+    const r = sim(deck, { trials: 600, turns: 1, seed: 8, mulligan: false, neverCastable: "perGame", observeOpen: (x) => { if (x.hand.includes("Late Blank")) held.add(x.trial); }, observe: (v) => { if (v.hand.some((c) => c.name === "Late Blank")) held.add(v.trial); } });
+    const nc = r.neverCastable!;
+    const i = nc.names.indexOf("Late Blank");
+    expect(i).toBeGreaterThanOrEqual(0);
+    expect(nc.seen[i]).toBe(held.size);
+    expect(held.size).toBeLessThan(600);
+  });
+});
