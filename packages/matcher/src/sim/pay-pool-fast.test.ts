@@ -102,7 +102,7 @@ describe("the fast pool checker equals the search", () => {
     let yes = 0;
     const N = 30000 * SCALE;
     hallCheck.on = true;
-    hallCheck.checked = 0;
+    hallCheck.checked = 0; hallCheck.capped = 0;
     try {
       for (let i = 0; i < N; i++) {
         const board: PaySource[] = [];
@@ -131,6 +131,8 @@ describe("the fast pool checker equals the search", () => {
     expect(yes).toBeLessThan(N * 0.85);
     // The counting check answered most of them (the rest: no pip at all, or more than four real choices).
     expect(hallCheck.checked).toBeGreaterThan(N * 0.8);
+    // The total-mana no (`overCap`, #2004 round 5) gave a share of the noes, each asked of the checker too (it throws on a yes).
+    expect(hallCheck.capped).toBeGreaterThan(N * 0.05);
   }, 240_000);
   test("the general counting check (several boards and phases of plain sources): equal to the search, and to the matching on every answer", () => {
     const r = rng(0x6E4E);
@@ -140,7 +142,7 @@ describe("the fast pool checker equals the search", () => {
     let yes = 0, several = 0;
     const N = 40000 * SCALE;
     hallCheck.on = true;
-    hallCheck.checked = 0;
+    hallCheck.checked = 0; hallCheck.capped = 0;
     try {
       for (let i = 0; i < N; i++) {
         // A pool of sources; every board of the turn is a part of it (a source cast later is on the later boards; some leave), and now and then one makes something else on a later board (a gate), which the check must hand back.
@@ -177,6 +179,7 @@ describe("the fast pool checker equals the search", () => {
     expect(several).toBeGreaterThan(N * 0.4);
     // The counting checks answered most of them (the rest: a source that changed between boards, a cap).
     expect(hallCheck.checked).toBeGreaterThan(N * 0.6);
+    expect(hallCheck.capped).toBeGreaterThan(N * 0.05);
   }, 240_000);
   test("the check throws when a registered board is changed", () => {
     const board: PaySource[] = [{ key: "a", mana: 1, colors: 1 }, { key: "b", mana: 1, colors: 2 }];

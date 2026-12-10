@@ -94,11 +94,13 @@ describe("what the fork keeps beside a board is what a recomputation gives, at e
       const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
       const plain = json(simulateLegacy(deck, o));
       boardCheck.on = true; hallCheck.on = true; stableCheck.on = true;
-      boardCheck.checked = 0; hallCheck.checked = 0;
+      boardCheck.checked = 0; hallCheck.checked = 0; hallCheck.capped = 0;
       let checked: string;
       try { checked = json(simulateLegacy(deck, o)); } finally { boardCheck.on = false; hallCheck.on = false; stableCheck.on = false; }
       expect(boardCheck.checked).toBeGreaterThan(1000);
       expect(hallCheck.checked).toBeGreaterThan(500);
+      // #2004 round 5: the total-mana no of the checker (`overCap`) was given in the game, and each one was asked of the checker too.
+      expect(hallCheck.capped).toBeGreaterThan(0);
       expect(checked).toBe(plain);
     }, 120_000);
   }

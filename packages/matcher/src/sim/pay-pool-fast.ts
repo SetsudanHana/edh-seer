@@ -23,6 +23,8 @@ interface Compiled {
   best: Int32Array;
   /** A key appears twice on the board: the reference answers. */
   dup: boolean;
+  /** The most units the board's sources make together (`overCap`). */
+  cap: number;
   /** The counting tables of the one-board check (`hallAnswer`), made when first asked. */
   hall?: Hall;
 }
@@ -40,7 +42,7 @@ interface Kinds { boards: Compiled[]; phases: number[]; hc: Compiled | undefined
 /** TEST HOOK: when `on`, every hit of a registered board is checked against a fresh compile (it throws on a difference); `checked` counts the hits. Off in every product call. */
 export const stableCheck = { on: false, checked: 0 };
 /** TEST HOOK: when `on`, every answer the counting check gives (`hallAnswer`) is asked of the matching too, and a difference throws; `checked` counts them. Off in every product call. */
-export const hallCheck = { on: false, checked: 0 };
+export const hallCheck = { on: false, checked: 0, /** The noes `overCap` gave (#2004 round 5), each asked of the matching too. */ capped: 0 };
 
 let gen = 1;
 const keyIds = new Map<string, number>();
@@ -64,11 +66,15 @@ let dupSeq = 0;
 let qStamp = new Int32Array(256);
 let qSlot = new Int32Array(256);
 let qSeq = 0;
+// The marks of a call's total-mana count (`overCap`): the most units a key met in it makes.
+let capStamp = new Int32Array(256);
+let capBest = new Int32Array(256);
+let capSeq = 0;
 const eUnits: (readonly number[] | null)[] = [], eB: number[] = [], eOpts: number[] = [], ePh0: number[] = [], ePh1: number[] = [], eS0: number[] = [], eS1: number[] = [];
 const idOf = (key: string): number => {
   let id = keyIds.get(key);
   if (id === undefined) {
-    if (keyIds.size >= MAX_KEYS) { keyIds.clear(); gen++; srcStamp.fill(0); dupStamp.fill(0); qStamp.fill(0); }
+    if (keyIds.size >= MAX_KEYS) { keyIds.clear(); gen++; srcStamp.fill(0); dupStamp.fill(0); qStamp.fill(0); capStamp.fill(0); }
     id = keyIds.size;
     keyIds.set(key, id);
     if (id >= srcStamp.length) {
@@ -77,6 +83,8 @@ const idOf = (key: string): number => {
       const d = new Int32Array(dupStamp.length * 2); d.set(dupStamp); dupStamp = d;
       const q = new Int32Array(qStamp.length * 2); q.set(qStamp); qStamp = q;
       qSlot = new Int32Array(qStamp.length);
+      const e = new Int32Array(capStamp.length * 2); e.set(capStamp); capStamp = e;
+      capBest = new Int32Array(capStamp.length);
     }
   }
   return id;
@@ -116,7 +124,9 @@ function compile(board: readonly PaySource[]): Compiled {
   if (dupSeq >= 0x7ffffff0) { dupStamp.fill(0); dupSeq = 0; }
   const st = ++dupSeq;
   for (let i = 0; i < n; i++) { if (dupStamp[ids[i]!] === st) { dup = true; break; } dupStamp[ids[i]!] = st; }
-  return { gen: g, n, ids, plain, variants, best, dup };
+  let cap = 0;
+  for (let i = 0; i < n; i++) cap += best[i]!;
+  return { gen: g, n, ids, plain, variants, best, dup, cap };
 }
 
 const sameCompiled = (a: Compiled, b: Compiled): boolean => {
@@ -222,7 +232,55 @@ function accept(c: number): number {
 interface Cls { n: number; /** Per option, the pips each of its units may pay. */ opts: number[][]; /** Per unit position, the pips any option's unit there may pay (the relaxation). */ relax: number[] }
 
 /** The pool's answer (see `poolPayable`), or `undefined` when this encoding does not hold the turn and the reference must answer. The counting check answers the turns it holds (`hallAnswer`); the matching answers the rest. */
+/** MORE PIPS THAN MANA (#2004 round 5): a source is used once in a turn (tapped at one payment, or reserved whole: `pay-pool.ts`, THE RULE), and a unit pays one pip. So when the pips of every payment and the hold-up outnumber
+ *  the most units every source of every board could make (a key on several boards counted once, at the most it makes on any of them), the turn is not payable, whatever the colours, the order or the phases.
+ *  True only then; false says nothing. Asked of registered boards without a repeated key; the first board alone settles nearly every payable turn (`Compiled.cap`), so the marks are written only when it falls short. */
+function overCap(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[] }[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+  const hm = hold.mana;
+  if (hm > 0 && !Number.isInteger(hm)) return false;
+  const nb = steps.length;
+  let need = hm > 0 ? hm : 0;
+  for (let t = 0; t < nb; t++) need += steps[t]!.pips.length;
+  if (need === 0) return false;
+  let cap = 0, st = 0, g = 0;
+  let last: readonly PaySource[] | undefined;
+  // The hold board's sources count only when a hold-up is asked (a reserve of nothing reserves no source).
+  const end = hm > 0 ? nb + 1 : nb;
+  for (let t = 0; t < end; t++) {
+    const board = t < nb ? steps[t]!.board : hold.board;
+    if (board === last) continue;
+    const c = registeredOf(board);
+    if (c === undefined || c.dup) return false;
+    if (last === undefined) {
+      cap = c.cap;
+      if (cap >= need) return false;
+      g = c.gen;
+      if (capSeq >= 0x7ffffff0) { capStamp.fill(0); capSeq = 0; }
+      st = ++capSeq;
+      for (let i = 0; i < c.n; i++) { const id = c.ids[i]!; capStamp[id] = st; capBest[id] = c.best[i]!; }
+    } else {
+      if (c.gen !== g) return false;
+      for (let i = 0; i < c.n; i++) {
+        const id = c.ids[i]!, b = c.best[i]!;
+        if (capStamp[id] !== st) { capStamp[id] = st; capBest[id] = b; cap += b; }
+        else if (b > capBest[id]!) { cap += b - capBest[id]!; capBest[id] = b; }
+      }
+      if (cap >= need) return false;
+    }
+    last = board;
+  }
+  return last !== undefined;
+}
+
 export function poolPayableFast(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  if (overCap(steps, hold)) {
+    if (hallCheck.on) {
+      hallCheck.checked++; hallCheck.capped++;
+      const m = hallAnswer(steps, hold) ?? matchAnswer(steps, hold);
+      if (m === true) throw new Error("pay-pool-fast: more pips than mana, and the checker pays the turn");
+    }
+    return false;
+  }
   const h = hallAnswer(steps, hold);
   if (h === undefined) return matchAnswer(steps, hold);
   if (hallCheck.on) {
