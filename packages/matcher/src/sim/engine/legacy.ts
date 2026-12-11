@@ -313,6 +313,8 @@ export type LegacyOptions = LegacyBaseOptions & {
   /** THE STRICTER COMMIT COUNTER (E4b, `commit.ts`; counting only, decides nothing, needs no trace): EVERY payment check the game asks (`payCheck`: the canAfford of an accelerant, the plain choice's order and relaxed checks, the held and do-nothing checks, the hold-up ones) is also asked of committed taps in cast order (`committedPayable`), on the same steps and hold-up.
    *  A check today's hindsight says yes to and committed taps say no to is DIFFERING; the reverse is `reverse` (it must be 0: committed taps are one way the pool arm may pay). Delivered per game to `commitTrace`. The shared answer memos are cleared per game while it is on, so every game asks its own checks. Off: one boolean test per check, nothing allocated. */
   commitChecks?: boolean;
+  /** HOW THE TAPS ARE CHOSEN (E4b, spec 2.7 "committed taps"). `"hindsight"` (default): every payment check is asked of the pool (`poolPayable`), which may re-choose every earlier tap of the turn. `"committed"`: each check's verdict is `committedPayable` (`commit.ts`) on exactly the steps and hold-up the check is asked, whole sources tapped at each payment and never taken back; the hold-up is the check's hold board. `pay: "ledger"` forces hindsight. With `e2Trace` the trace counters still compare the pool and the ledger (they describe hindsight); the game is answered by committed taps. The function is chosen once per call, no guard per site. */
+  taps?: "hindsight" | "committed";
   /** Per game, after it (needs `commitChecks`). `flagged` is `differing > 0`. */
   commitTrace?: (g: CommitGame) => void;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
@@ -399,7 +401,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** FLOAT, proven: a plan that replays as legal and carries mana between payments, and the pool with one phase per payment says no. */
   const floatProven = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): boolean =>
     replayed(steps, hold, r) > 0 && !sepAnswer(steps, hold);
-  const payCheckBase: (steps: readonly PoolStep[], hold: Hold) => boolean = !rec
+  const committedTaps = opts.taps === "committed" && opts.pay !== "ledger";
+  const payCheckBase: (steps: readonly PoolStep[], hold: Hold) => boolean = committedTaps && !rec ? committedPayable : !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
       const real = poolPayable(steps, hold);
@@ -433,7 +436,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       }
       else if (opts.e2Sample && (steps.some((x) => x.board.some(multiUnit)) || hold.board.some(multiUnit))) opts.e2Sample(steps, hold, A.v);
-      return opts.pay === "ledger" ? l : real;
+      // Traced and committed: the trace's own counters (the pool's plans against the ledger) still run, as a record of what hindsight would say; the game is answered by committed taps.
+      return committedTaps ? committedPayable(steps, hold) : opts.pay === "ledger" ? l : real;
   };
   // THE STRICTER COMMIT COUNTER (`LegacyOptions.commitChecks`): every check also asked of committed taps. A shadow: the verdict returned is `payCheckBase`'s. Off, `payCheck` is `payCheckBase` itself.
   const ccOn = opts.commitChecks === true && opts.commitTrace !== undefined;
