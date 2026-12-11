@@ -317,3 +317,26 @@ export function tapsMarkdown(v: TapsVerdict, commit: string): string[] {
   if (v.violations.length === 0) out.push("none"); else for (const x of v.violations) out.push(`- ${x.deck} [${x.arm}] ${x.cell.id} (${x.cell.rule}): ${x.cell.old.toFixed(4)} -> ${x.cell.now.toFixed(4)}`);
   return out;
 }
+
+// --- `--mode timings` (E4b task 11): OLD = the flip commit's games (dumped by `--mode timings-dump`), NEW = the literal timings, game by game.
+export interface TimingsRow { deck: string; arm: string; games: number; moved: number; movedShare: number; /** Moved games in which the NEW run put no fixer, landfall or tap-bonus permanent on the battlefield. */ movedNoTimingCard: number; firstNoTimingCard: number[]; /** Games with at least one such permanent. */ gamesWithTimingCard: number; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras }
+export interface TimingsVerdict { deckArms: number; games: number; moved: number; deckArmsMoved: number; movedNoTimingCard: number; overall: TapsCell[]; worst: TimingsRow[]; noTimingCardRows: TimingsRow[] }
+export function evaluateTimings(rows: readonly TimingsRow[], show = 15): TimingsVerdict {
+  const asTaps = rows.map((r) => ({ ...r, flaggedGames: 0, movedUnflagged: 0, firstUnflagged: [], cap: null, oldMs: 0, newMs: 0 }) as unknown as TapsRow);
+  // The owner's direction for these is "either": the cells are reported, none is a gate.
+  const overall = tapsCells(asTaps).map((c) => ({ ...c, rule: "either", ok: true }));
+  return {
+    deckArms: rows.length, games: rows.reduce((n, r) => n + r.games, 0), moved: rows.reduce((n, r) => n + r.moved, 0), deckArmsMoved: rows.filter((r) => r.moved > 0).length, movedNoTimingCard: rows.reduce((n, r) => n + r.movedNoTimingCard, 0),
+    overall, worst: rows.slice().sort((a, b) => b.movedShare - a.movedShare || (a.deck < b.deck ? -1 : 1)).slice(0, show), noTimingCardRows: rows.filter((r) => r.movedNoTimingCard > 0),
+  };
+}
+export function timingsMarkdown(v: TimingsVerdict, oldCommit: string, newCommit: string): string[] {
+  const out = [`# E4b literal timings: OLD ${oldCommit} (the flip) vs NEW ${newCommit} (task 11)`, "", "Both with committed taps, paired by game (same seed, per-game streams). A game is moved when any per-game record differs. Owner direction for these cells: \"either\" (no cap).", "",
+    `deck-arms ${v.deckArms}; with at least one moved game: ${v.deckArmsMoved}. Moved games ${v.moved} of ${v.games} (${p2(v.games === 0 ? 0 : v.moved / v.games)}). **Moved games in which the NEW run had no fixer, landfall or tap-bonus permanent: ${v.movedNoTimingCard}.**`, "",
+    "## Headline cells, all deck-arms pooled", "", "| cell | OLD | NEW | delta |", "|---|---|---|---|",
+    ...v.overall.map((c) => `| ${c.id} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${c.delta >= 0 ? "+" : ""}${c.delta.toFixed(4)} |`), "",
+    `## ${v.worst.length} deck-arms with the largest moved share`, "", "| deck | arm | moved | movedShare | games with a timing card |", "|---|---|---|---|---|",
+    ...v.worst.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved}/${r.games} | ${p2(r.movedShare)} | ${r.gamesWithTimingCard} |`), "", "## Moved games with no timing card", ""];
+  if (v.noTimingCardRows.length === 0) out.push("none"); else for (const r of v.noTimingCardRows) out.push(`- ${r.deck} [${r.arm}]: ${r.movedNoTimingCard} moved game(s) with none${r.firstNoTimingCard.length > 0 ? ` (first: games ${r.firstNoTimingCard.join(", ")})` : ""}`);
+  return out;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -196,5 +196,20 @@ describe("--mode commit: the prereg caps and directions", () => {
     expect(names(tr({ cellsNew: [mana(51), dn(11)] }))).toEqual(["mana>=6@T6"]);
     expect(names(tr({ cellsNew: [mana(49), dn(9)] }))).toEqual(["doNothing(a)@T4"]);
     expect(evaluateTaps([tr({ cellsNew: [mana(51), dn(9)] })]).pass).toBe(false);
+  });
+});
+
+describe("--mode timings: moved games against the permanents that carry a timing", () => {
+  const cellsOf2 = (k: number) => [{ id: "mana>=6@T6" as const, n: 100, k }];
+  const tr = (o: Partial<TimingsRow> = {}): TimingsRow => ({ deck: "precon/X", arm: "greedy", games: 100, moved: 4, movedShare: 0.04, movedNoTimingCard: 0, firstNoTimingCard: [], gamesWithTimingCard: 30, cellsOld: cellsOf2(50), cellsNew: cellsOf2(52), extrasOld: { castsPerGame: 3, castableTurnShare: 0.5 }, extrasNew: { castsPerGame: 3.1, castableTurnShare: 0.5 }, ...o });
+  test("moved games with a timing card are reported, the cells are 'either' (none is a violation), and a moved game with none is counted and named", () => {
+    const v = evaluateTimings([tr(), tr({ deck: "precon/Y", moved: 0, movedShare: 0 })]);
+    expect(v.moved).toBe(4);
+    expect(v.deckArmsMoved).toBe(1);
+    expect(v.movedNoTimingCard).toBe(0);
+    expect(v.overall.every((c) => c.ok)).toBe(true);
+    const bad = evaluateTimings([tr({ movedNoTimingCard: 2, firstNoTimingCard: [7, 9] })]);
+    expect(bad.movedNoTimingCard).toBe(2);
+    expect(timingsMarkdown(bad, "aaa", "bbb").join("\n")).toMatch(/precon\/X \[greedy\]: 2 moved game\(s\) with none \(first: games 7, 9\)/);
   });
 });

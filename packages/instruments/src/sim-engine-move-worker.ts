@@ -9,8 +9,9 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "timings"; deck: number; arm: 0 | 1; hashes: string[]; timing: number[]; cells: Cell[]; extras: Extras; ms: number }
   | { kind: "taps-digest"; deck: number; arm: 0 | 1; sha256: string }
   | { kind: "taps-time"; deck: number; arm: 0 | 1; hindsight: number; committed: number }
   | { kind: "taps"; deck: number; arm: 0 | 1; games: number; moved: number; flaggedGames: number; movedUnflagged: number; firstUnflagged: TapsUnflagged[]; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
@@ -136,6 +137,27 @@ function tapsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kin
   return { kind: "taps", deck: 0, arm: a, games: trials, moved, flaggedGames, movedUnflagged, firstUnflagged, cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
 }
 
+/** `--mode timings-dump` and `--mode timings` (E4b task 11): one deck-arm on the product path (committed taps) with the E2 trace, and per game a short hash of the whole per-game record (every column `compareRecords` reads, the hand at every turn, the plain-cast, burst and castable columns): two runs on different code are compared game by game by their hashes. `timing`: the permanents the game put on the battlefield that carry a static fixer, a landfall trigger or a tap bonus (0 on code that does not count them). */
+function timingsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "timings" }> {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const hands: number[][] = [], flags: E2Game[] = [];
+  const t0 = performance.now();
+  const r = simulateLegacy(c.library, {
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay: "pool", taps: "committed",
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
+    e2Trace: (g: E2Game) => { flags[g.trial] = g; },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+  });
+  const hashes: string[] = [], timing: number[] = [];
+  for (let g = 0; g < trials; g++) {
+    const rec = recordOf(r as unknown as Shape, hands, flags[g] as unknown as E2Flag | undefined, g, PORT_TURNS);
+    hashes.push(createHash("sha1").update(JSON.stringify(rec)).digest("hex").slice(0, 12));
+    timing.push((flags[g] as { timingCards?: number } | undefined)?.timingCards ?? 0);
+  }
+  const x = r as unknown as Shape;
+  return { kind: "timings", deck: 0, arm: a, hashes, timing, cells: cellsOf(r as never), extras: extrasOf(x.plainCast[PORT_TURNS - 1] ?? [], x.doNothingPayable), ms: performance.now() - t0 };
+}
+
 /** `--mode commit-time`: the product call (histograms, no trace) with hindsight and with committed taps, ALTERNATING (H C H C), so a slow second does not fall on one path; the two paths' times in ms, two rounds summed. */
 function tapsTime(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "taps-time" }> {
   const call = (committed: boolean): number => { const t = performance.now(); const c = canonicalDeck(deck.commanders, deck.library); simulateLegacy(c.library, { trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay: "pool", taps: committed ? "committed" as const : "hindsight" as const, ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection }) }); return performance.now() - t; };
@@ -156,6 +178,7 @@ function tapsDigest(deck: PortDeck, a: 0 | 1, trials: number, defaultTaps: boole
 
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "timings") return { ...timingsRun(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "taps-digest") return { ...tapsDigest(deck, item.arm, item.trials, item.defaultTaps === true), deck: item.deck };
   if (item.kind === "taps-time") return { ...tapsTime(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "taps") return { ...tapsRun(deck, item.arm, item.trials), deck: item.deck };
