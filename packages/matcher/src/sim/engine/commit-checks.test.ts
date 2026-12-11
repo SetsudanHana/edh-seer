@@ -30,12 +30,13 @@ describe("the stricter commit counter", () => {
     expect(n).toBeLessThan(250);
     expect(cc.every((g) => g.checks > 0 && g.reverse === 0)).toBe(true);
   });
-  test("it is stricter than E2's counter: some game has a differing CHECK and no payment E2's counter refused", () => {
+  test("on the synthetic dual-land case: a game flagged by a check with no refused payment exists, and every game E2's counter refused is flagged", () => {
+    // NARROWED TO THIS CASE. On real decks E2's counter is NOT a subset of this one (Tramplesaurus Rex holdUp2: 31 of 300 E2-refused games are not flagged here; unify-all-the-universes greedy: 68 of 400): E2's shadow colours units greedily (a W/R land tapped for {R} before {W}), and on hold-up arms it counts the hold-up on the board before the cast permanents enter.
+    // Here, two duals and single-pip sorceries, neither effect exists, so E2's refusals are all real and the check-only flags are the point.
     const { cc, e2 } = runCc([...duals(), ...spells()]);
     const byTrial = new Map(e2.map((g) => [g.trial, g]));
     const checkOnly = cc.filter((g) => g.flagged && byTrial.get(g.trial)!.commitRefused === 0);
     expect(checkOnly.length, "games flagged by a check that led to no refused payment").toBeGreaterThan(0);
-    // ...and every game E2's counter refused a payment in is flagged here too (a payment is a check).
     expect(e2.filter((g) => g.commitRefused > 0).every((g) => cc[g.trial]!.flagged)).toBe(true);
   });
   test("a deck with one land type and single-colour spells has no differing check", () => {
