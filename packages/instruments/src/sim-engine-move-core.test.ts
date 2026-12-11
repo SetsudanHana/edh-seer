@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -150,5 +150,22 @@ describe("the report", () => {
     expect(cols("S-FIX    now").slice(2, 3)).toEqual(["1"]);
     expect(cols("S-FIX    now")[3]).toBe("2.000");
     expect(cols("PRE-206  old")[3]).toBe("2.000");
+  });
+});
+
+describe("summariseCommit (E4b task 7)", () => {
+  const rows = [commitRowOf("a", "greedy", { games: 100, flaggedGames: 20, checks: 500, commitDifferingChecks: 30, commitReverse: 0 }), commitRowOf("b", "greedy", { games: 100, flaggedGames: 2, checks: 500, commitDifferingChecks: 2, commitReverse: 0 }), commitRowOf("c", "holdUp2", { games: 100, flaggedGames: 6, checks: 500, commitDifferingChecks: 6, commitReverse: 0 })];
+  test("the cap is the flagged share plus one point; the summary counts the deck-arms over 12% and over 4%", () => {
+    expect(rows[0]!.cap).toBeCloseTo(0.21, 10);
+    const s = summariseCommit(rows);
+    expect(s.overallShare).toBeCloseTo(28 / 300, 10);
+    expect(s.median).toBeCloseTo(0.06, 10);
+    expect(s.max).toBeCloseTo(0.2, 10);
+    expect([s.over12, s.over4, s.reverseTotal]).toEqual([1, 2, 0]);
+    expect(s.top10.map((r) => r.deck)).toEqual(["a", "c", "b"]);
+  });
+  test("a deck-arm with fewer flagged games than E2's commit games is reported", () => {
+    const s = summariseCommit(rows, new Map([["a|greedy", 20], ["b|greedy", 3], ["c|holdUp2", 6]]));
+    expect(s.belowE2).toEqual([{ deck: "b", arm: "greedy", now: 2, e2: 3 }]);
   });
 });

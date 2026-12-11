@@ -25,10 +25,10 @@ import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { evaluateMove, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -46,7 +46,7 @@ const graphHash = createHash("sha256");
 for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
 console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 3 instrument files, sha256 ${graphHash.digest("hex")}`);
 const dirty = describe.endsWith("-dirty");
-if (dirty && !values["allow-dirty"]) { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
+if (dirty && !values["allow-dirty"] && values.mode !== "commit-count") { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
 
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
@@ -83,6 +83,33 @@ const classOf = (d: PortDeck): { multi: boolean; off: boolean } => {
 };
 
 // The slow decks first, so they do not start last.
+// `--mode commit-count` (E4b task 7): the stricter commit counter over every deck-arm on the product path; writes `--json`, compares with `--e2-json` (the E2 gate's rows), exits 1 on a commitReverse or a deck-arm below E2's commit share.
+if (values.mode === "commit-count") {
+  const order0 = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  const items0: Item[] = order0.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "commit", trials, ...(values["verify-digest"] ? { verify: true } : {}) })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const pool0 = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const w0 = performance.now();
+  let rep0: Reply[];
+  try { await pool0.broadcast(decks); rep0 = await pool0.map(items0); } finally { await pool0.close(); }
+  const crows: CommitRow[] = [];
+  for (let d = 0; d < decks.length; d++) for (let a = 0; a < ARMS.length; a++) {
+    const r = rep0.find((x): x is Extract<Reply, { kind: "commit" }> => x.kind === "commit" && x.deck === d && x.arm === a)!;
+    crows.push(commitRowOf(decks[d]!.id, ARMS[a]!.name, r));
+  }
+  const e2rows = values["e2-json"] === undefined ? undefined : (JSON.parse(readFileSync(values["e2-json"], "utf8")) as { rows: { deck: string; arm: string; summary: { commitGames: number } }[] }).rows;
+  const sum = summariseCommit(crows, e2rows === undefined ? undefined : new Map(e2rows.map((r) => [`${r.deck}|${r.arm}`, r.summary.commitGames])));
+  const pc = (x: number): string => `${(100 * x).toFixed(2)}%`;
+  console.log(`commit-count: ${sum.deckArms} deck-arms, ${sum.games} games; flagged ${sum.flaggedGames} (${pc(sum.overallShare)}); median ${pc(sum.median)}, max ${pc(sum.max)}; over 12%: ${sum.over12}, over 4%: ${sum.over4}; commitReverse ${sum.reverseTotal}`);
+  console.log("top 10 deck-arms by flagged share:");
+  for (const r of sum.top10) console.log(`  ${r.deck.padEnd(46)} ${r.arm.padEnd(7)} ${pc(r.flaggedShare)}  (${r.flaggedGames}/${r.games}; cap ${pc(r.cap)}; differing checks ${r.commitDifferingChecks} of ${r.checks})`);
+  console.log(e2rows === undefined ? "no --e2-json: E2 comparison skipped" : `deck-arms BELOW E2's commit share: ${sum.belowE2.length}${sum.belowE2.slice(0, 10).map((x) => `\n  ${x.deck} ${x.arm}: now ${x.now} < E2 ${x.e2}`).join("")}`);
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: crows, summary: sum }, null, 1));
+  console.log(`wall ${Math.round(performance.now() - w0)} ms on ${workers} workers; worker time ${(rep0.reduce((n, r) => n + (r.kind === "commit" ? r.ms : 0), 0) / 1000).toFixed(1)} s`);
+  const unequal = rep0.filter((r) => r.kind === "commit" && r.digestEqual === false).length;
+  if (values["verify-digest"]) console.log(`digest with the counter on equals the digest with it off: ${unequal === 0 ? "YES, all deck-arms" : `NO, ${unequal} deck-arm(s)`}`);
+  process.exit(sum.reverseTotal === 0 && sum.belowE2.length === 0 && unequal === 0 ? 0 : 1);
+}
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];
 const items: Item[] = kinds.flatMap((kind) => order.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind, trials, ...(values["no-memo-check"] ? { memoCheck: false } : {}) }))));

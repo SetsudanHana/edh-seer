@@ -9,10 +9,11 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time"; trials: number; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
   | { kind: "game"; deck: number; arm: 0 | 1; summary: ArmSummary; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
-  | { kind: "time"; deck: number; arm: 0 | 1; now: number; old: number; frozen: number };
+  | { kind: "time"; deck: number; arm: 0 | 1; now: number; old: number; frozen: number }
+  | { kind: "commit"; deck: number; arm: 0 | 1; games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number; ms: number; /** Set only with `verify`: the result with the counter on is byte for byte the result with it off. */ digestEqual?: boolean };
 
 let decks: PortDeck[] = [];
 
@@ -85,8 +86,28 @@ function refCheck(reservoir: readonly Sampled[]): RefSample {
 }
 type E2Game = import("@edh-seer/matcher/sim-engine-legacy").E2Game;
 
+/** `--mode commit-count` (E4b task 7): one deck-arm on the product path (`pay: "pool"`, no trace) with the stricter commit counter (`commitChecks`): per game, every payment check also asked of committed taps. Counting only. */
+function commitCount(deck: PortDeck, a: 0 | 1, trials: number, verify: boolean): Extract<Reply, { kind: "commit" }> {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  let flaggedGames = 0, games = 0, checks = 0, commitDifferingChecks = 0, commitReverse = 0;
+  const t0 = performance.now();
+  const base = {
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame" as const, pay: "pool" as const,
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
+  };
+  const r = simulateLegacy(c.library, {
+    ...base, commitChecks: true,
+    commitTrace: (g) => { games++; checks += g.checks; commitDifferingChecks += g.differing; commitReverse += g.reverse; if (g.flagged) flaggedGames++; },
+  });
+  const ms = performance.now() - t0;
+  const hash = (x: unknown): string => createHash("sha256").update(JSON.stringify(simResultJson(x as never))).digest("hex");
+  const digestEqual = verify ? hash(r) === hash(simulateLegacy(c.library, base)) : undefined;
+  return { kind: "commit", deck: 0, arm: a, games, flaggedGames, checks, commitDifferingChecks, commitReverse, ms, ...(digestEqual === undefined ? {} : { digestEqual }) };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "commit") return { ...commitCount(deck, item.arm, item.trials, item.verify === true), deck: item.deck };
   if (item.kind === "time") {
     const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
     const hist = (pay: "pool" | "ledger"): number => timed(() => { const c = canonicalDeck(deck.commanders, deck.library); simulateLegacy(c.library, { trials: item.trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[item.arm].holdUp, streams: "perGame", pay, ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection }) }); });
