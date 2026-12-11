@@ -240,12 +240,12 @@ export function speedLines(rows: readonly SpeedRow[], trials: number): string[] 
 }
 
 /** ONE DECK-ARM OF `--mode commit-count` (E4b task 7): the stricter commit counter's games and flags. `cap` is the deck-arm's flagged share plus one percentage point, the move cap the owner ruled (pre-registered before committed taps are built). */
-export interface CommitRow { deck: string; arm: string; games: number; flaggedGames: number; flaggedShare: number; checks: number; commitDifferingChecks: number; commitReverse: number; cap: number }
-export const commitRowOf = (deck: string, arm: string, r: { games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number }): CommitRow => {
+export interface CommitRow { deck: string; arm: string; games: number; flaggedGames: number; flaggedShare: number; checks: number; commitDifferingChecks: number; commitReverse: number; cap: number; /** With `--verify-digest`: the result with the counter on is byte for byte the result with it off; null when not asked. */ digestEqual: boolean | null }
+export const commitRowOf = (deck: string, arm: string, r: { games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number; digestEqual?: boolean }): CommitRow => {
   const flaggedShare = r.games === 0 ? 0 : r.flaggedGames / r.games;
-  return { deck, arm, games: r.games, flaggedGames: r.flaggedGames, flaggedShare, checks: r.checks, commitDifferingChecks: r.commitDifferingChecks, commitReverse: r.commitReverse, cap: flaggedShare + 0.01 };
+  return { deck, arm, games: r.games, flaggedGames: r.flaggedGames, flaggedShare, checks: r.checks, commitDifferingChecks: r.commitDifferingChecks, commitReverse: r.commitReverse, cap: flaggedShare + 0.01, digestEqual: r.digestEqual ?? null };
 };
-export interface CommitSummary { deckArms: number; games: number; flaggedGames: number; overallShare: number; median: number; max: number; over12: number; over4: number; reverseTotal: number; top10: CommitRow[]; /** Deck-arms whose flagged games are FEWER than E2's commit counter's (the new counter is stricter, so each is a bug). */ belowE2: { deck: string; arm: string; now: number; e2: number }[] }
+export interface CommitSummary { deckArms: number; games: number; flaggedGames: number; overallShare: number; median: number; max: number; over12: number; over4: number; reverseTotal: number; digestMismatches: number; top10: CommitRow[]; /** Deck-arms whose flagged games are FEWER than E2's commit counter's. REPORT ONLY: E2's shadow over-refuses (it colours units greedily, a W/R land tapped for {R} before {W}; and on hold-up arms it counts the hold-up on the board before the cast permanents enter), so it is not a lower bound on this counter. */ belowE2: { deck: string; arm: string; now: number; e2: number }[] }
 /** `e2` maps "deck|arm" to the E2 gate's `summary.commitGames` for it (games in which E2's counter refused a payment). */
 export function summariseCommit(rows: readonly CommitRow[], e2?: ReadonlyMap<string, number>): CommitSummary {
   const shares = rows.map((r) => r.flaggedShare).sort((a, b) => a - b);
@@ -254,7 +254,7 @@ export function summariseCommit(rows: readonly CommitRow[], e2?: ReadonlyMap<str
   const belowE2 = e2 === undefined ? [] : rows.flatMap((r) => { const base = e2.get(`${r.deck}|${r.arm}`); return base !== undefined && r.flaggedGames < base ? [{ deck: r.deck, arm: r.arm, now: r.flaggedGames, e2: base }] : []; });
   return {
     deckArms: rows.length, games, flaggedGames: flagged, overallShare: games === 0 ? 0 : flagged / games, median: mid, max: shares.length === 0 ? 0 : shares[shares.length - 1]!,
-    over12: rows.filter((r) => r.flaggedShare > 0.12).length, over4: rows.filter((r) => r.flaggedShare > 0.04).length, reverseTotal: rows.reduce((n, r) => n + r.commitReverse, 0),
+    over12: rows.filter((r) => r.flaggedShare > 0.12).length, over4: rows.filter((r) => r.flaggedShare > 0.04).length, reverseTotal: rows.reduce((n, r) => n + r.commitReverse, 0), digestMismatches: rows.filter((r) => r.digestEqual === false).length,
     top10: rows.slice().sort((a, b) => b.flaggedShare - a.flaggedShare || (a.deck < b.deck ? -1 : 1)).slice(0, 10), belowE2,
   };
 }

@@ -164,6 +164,11 @@ describe("summariseCommit (E4b task 7)", () => {
     expect([s.over12, s.over4, s.reverseTotal]).toEqual([1, 2, 0]);
     expect(s.top10.map((r) => r.deck)).toEqual(["a", "c", "b"]);
   });
+  test("a digest difference is counted per deck-arm; the below-E2 list is data, not a verdict", () => {
+    const r = [commitRowOf("a", "greedy", { games: 10, flaggedGames: 1, checks: 5, commitDifferingChecks: 1, commitReverse: 0, digestEqual: true }), commitRowOf("b", "greedy", { games: 10, flaggedGames: 1, checks: 5, commitDifferingChecks: 1, commitReverse: 0, digestEqual: false }), commitRowOf("c", "greedy", { games: 10, flaggedGames: 1, checks: 5, commitDifferingChecks: 1, commitReverse: 0 })];
+    expect(r.map((x) => x.digestEqual)).toEqual([true, false, null]);
+    expect(summariseCommit(r).digestMismatches).toBe(1);
+  });
   test("a deck-arm with fewer flagged games than E2's commit games is reported", () => {
     const s = summariseCommit(rows, new Map([["a|greedy", 20], ["b|greedy", 3], ["c|holdUp2", 6]]));
     expect(s.belowE2).toEqual([{ deck: "b", arm: "greedy", now: 2, e2: 3 }]);
