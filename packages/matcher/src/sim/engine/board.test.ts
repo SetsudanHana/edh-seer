@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import { manaTags, withTap } from "../../mana-test-support.js";
@@ -89,12 +87,4 @@ describe("the board arrays are views of the battlefield", () => {
     expect(v.statics).toEqual([]);
   });
 
-  test("every slot that fetches has fetchNames, so the `takeLand` branches in legacy.ts stay unreachable (as their comments say)", () => {
-    const src = readFileSync(fileURLToPath(new URL("./legacy.ts", import.meta.url)), "utf8");
-    // The slot builder sets `fetchNames` under the same condition as `fetches`, with no other guard.
-    expect(src).toMatch(/\.\.\.\(fetches \? \{ fetchNames: new Set\(/);
-    // Nothing else deletes it or builds a slot with `fetches` another way.
-    expect(src.match(/\bfetches\s*[:,]/g)?.length).toBeGreaterThan(0);
-    expect(src).not.toMatch(/delete \w+\.fetchNames/);
-  });
 });

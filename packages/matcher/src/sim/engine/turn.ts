@@ -53,6 +53,8 @@ function runStep(g: Game, h: TurnHooks, step: Step, active: number, body: null |
 /** Our turn: every step in order. Declare blockers and combat damage are skipped when no creature attacked (CR 506.1, 508.8). */
 export function playTurn(g: Game, h: TurnHooks, turn: number): void {
   g.turn = turn;
+  g.landsPlayed = 0;
+  g.landsAllowed = 1;
   const hs = h.handlers;
   for (let s = 0; s < STEP_COUNT; s++) {
     if ((s === Step.DeclareBlockers || s === Step.CombatDamage) && g.attackers === 0) continue;

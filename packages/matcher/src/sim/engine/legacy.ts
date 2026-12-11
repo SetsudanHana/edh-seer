@@ -1,6 +1,6 @@
 /** THE FORK (spec section 4 row E1, #1997): a copy of `simulate` (`goldfish.ts`) restricted to the options-on path -- `castPlainSpells`, `xAsOne` and `discardToSeven` folded in as true -- with the frozen-only
  *  branches deleted (combat and `combatTo`, `pooled`, the colour-blind proxies and burst). `sim/entry.ts` runs this; the frozen `simulate` stays in `goldfish.ts` for the frozen report.
- *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (`takeRandomLand`, the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` and `sim-engine-move.ts` can use it as the reference; `sim-engine-port.ts` pins it (the fork digest, with `pay: "ledger"`).
+ *  E1 changed no behaviour. E1b (#1999) gives every game its own streams, `rng(mix(seed, game, id))`: the game stream (shuffles, mulligans), the policy stream (the fetch's pick, and every tie-break among candidates whose keys tie: the cheapest accelerant, fixer, draw or tutor of equal mana value, the tutor's target, the land drop, `choosePlain`'s last key) and the reserved opponent stream. `streams: "run"` is the old one-stream scheme (one stream, ties by hand order), kept byte for byte so `packages/instruments/src/sim-redraw-compare.ts` and `sim-engine-move.ts` can use it as the reference; `sim-engine-port.ts` pins it (the fork digest, with `pay: "ledger"`).
  *  The falsifier hooks `forceName`, `stripDraws`, `unreadAsPrinted` and `observe` stay.
  *
  *  OPEN ITEM FOR THE OWNER (E2, mana keepers): a permanent that stops mana emptying (`manaRetention`: Omnath, Locus of the Void, Leyline Tyrant, Ashling, Kruphix, ...) keeps FLOATING sources on the hold board and the end-of-turn board (`keepFloat`), but the mana a main-phase payment LEAVES in the pool (a multi-unit tap partly spent, a ritual's leftover) is not carried to the opponents' turn,
@@ -11,8 +11,7 @@ import type { DeckCard } from "../../types.js";
 import { castableManaCost } from "../../split-cost.js";
 import { COLORS } from "../../mana-audit.js";
 import { boardCount, permCounts, permOf, type BoardGate, type Perm } from "../../gate.js";
-import { classifyLand, entersTapped, type LandCondition } from "../../land-conditions.js";
-import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
+import type { LandCondition } from "../../land-conditions.js";
 import { DEFAULT_POD_SIZE, opponents } from "../../format.js";
 import { ratesOf } from "../../rate.js";
 import { characteristicsSubject } from "../../edges.js";
@@ -27,13 +26,16 @@ import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
-  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, frontTypeLine, isEveryLandType, keepsHand,
-  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, pickLand, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
+  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchesLand, frontTypeLine, isEveryLandType, keepsHand,
+  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
   colourGateOf,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, manaFloats, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
+import { compileDefs, entersTappedBy } from "./compile.js";
+import { activateFetch, playLand, type LandRules } from "./land.js";
+import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
@@ -116,18 +118,8 @@ interface DeckSlot {
   attack?: { power: number; infect: boolean };
   /** A NON-LAND TUTOR: the library cards its own search filter may find, filled in once per deck. */
   tutor?: Set<DeckSlot>;
-  /** A fetchland removes the land it finds from the library. */
-  fetches: boolean;
   /** A land-fetch spell that ALSO puts lands into the hand (`landToHandOf`). Under `castPlainSpells` the land is a real card moved from the library to the hand (owner 2026-12-06); otherwise (the frozen path) it is counted by `cardsAvailable` and nothing else. */
   toHand?: number;
-  /** The land this fetch FINDS arrives tapped -- Evolving Wilds and the Landscape cycle. */
-  fetchTapped?: boolean;
-  /** The land this fetch finds is a BASIC one: its text says "basic" (Rampant Growth, Cultivate). */
-  fetchesBasic?: boolean;
-  /** UNDER `castPlainSpells` ONLY, on a fetch: the names of the deck's lands its text can find (`fetchableLands`: basic only, a named land type, a shared type), the one filter every fetched land is chosen under (owner 2026-12-06). */
-  fetchNames?: Set<string>;
-  /** ...unless you already control this many lands: Fabled Passage's own untap clause. */
-  fetchUntapsAt?: number;
   /** A tap-replacement that pays PER QUALIFYING SOURCE rather than once: Forsaken Monument reads
    *  every permanent tapped for {C}, Leyline of Abundance every creature tapped for mana. A land
    *  AURA is deliberately absent -- it enchants ONE land, so its bonus is its own amount and it is
@@ -135,7 +127,6 @@ interface DeckSlot {
   tapBonus?: TapBonus;
   /** Mana per LAND ENTERING, which is one land drop a turn plus anything a fetch puts down. */
   landfall?: number;
-  land?: LandCondition;
   accelerant?: Accelerant | null;
   /** AN ANSWER INSTANT OR SORCERY, held all game under the no-opponents preset (`castPlainSpells`; owner 2026-11-29). Absent otherwise. */
   held?: "answer" | "protection";
@@ -176,6 +167,9 @@ function colourGateFields(dc: DeckCard, deck: readonly DeckCard[]): { colourGate
   return colourGate ? { colourGate, baseColors: colourMaskOf(dc, deck, false, true) } : {};
 }
 
+/** The `cond` of a land entry: it is read by nothing (see `OnBoardLand`), so every entry shares one. */
+const NO_COND: LandCondition = { template: "none", subtypes: [], bounces: false };
+
 /** A land a fetch SPELL put onto the battlefield: a land, and nothing the model knows more of (`lands` types it nothing either). */
 // CEILING: not basic (a fetch may bring a basic; a gate that asks for a basic land under-claims it).
 const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new Set(), land: true, manaValue: 0, basic: false, power: null };
@@ -183,7 +177,7 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 /** Lands on the battlefield, as a conditional land reads them at the moment it would enter. */
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
-interface OnBoardLand { name: string; cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerMask }
+interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerMask }
 
 /** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
  *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
@@ -209,7 +203,7 @@ const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
 export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
 /** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
- *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). No permanent has a null card in the fork today (see `takeLand`); one would be no deck card, and the check skips it. Off in every product call: the sink
+ *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A land-fetch COMMANDER's land is a placeholder permanent (no deck card): its `card` is the land `takeLand` took out of the library, or null when the library held none, and the check skips a null. Off in every product call: the sink
  *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
 export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
@@ -552,13 +546,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       ...(!fetches && !(isLand && opts.landColours !== undefined) ? colourGateFields(dc, gateDeck) : {}),
       perm: permOf(dc),
       ...fixerOf(dc),
-      fetches,
-      fetchTapped: fetches && fetchTappedOf(dc) && opts.landsUntapped !== true,
-      ...(fetches && /\bbasic\b/i.test(dc.card.oracleText ?? "") ? { fetchesBasic: true } : {}),
-      ...(fetches ? { fetchNames: new Set(fetchableLands(dc.card.oracleText ?? "", deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }))).map((x) => x.name)) } : {}),
       ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
-      ...(fetches && fetchUntapsOf(dc) ? { fetchUntapsAt: FETCH_UNTAP_LANDS } : {}),
       ...(fetches && !isLand && opts.stripDraws !== true && landToHandOf(dc) > 0 ? { toHand: landToHandOf(dc) } : {}),
       // A SPLIT CARD'S JOINED COST IS NOT A COST ANYONE PAYS — see `split-cost.ts`. Identical to
       // `manaCost` for every other card, and `costKey` follows it so the memo cannot key two
@@ -568,13 +557,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       ...(!isLand && !(vanillaUnread && isUnreadCard(dc)) && (heldProtection.has(dc.card.name) || (heldAnswers.has(dc.card.name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))))
         // PROTECTION IS HELD WHATEVER ITS TYPE (D1 P6: never cast under this preset, equipment and auras included); an ANSWER only as an instant or a sorcery (owner 2026-11-29).
         ? { held: heldProtection.has(dc.card.name) && !heldAnswers.has(dc.card.name) ? "protection" as const : "answer" as const } : {}),
-      ...(isLand ? { land: classifyLand(dc.card, dc.tags) } : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
+      ...(isLand ? {} : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
       ...(ritual.length > 0 ? { ritual } : {}),
       ...(oppRitual > 0 ? { ritualPerOppCard: oppRitual } : {}),
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
       ...(!isLand && opts.stripDraws !== true && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
     };
   });
+  // THE COMPILED DECK (E4a, compile.ts): the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell, once per deck.
+  const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true);
   // WHAT EACH TUTOR MAY FIND, asked once per deck: the card's printed characteristics against the
   // search's filter -- the same test a tutor edge makes (`edges.ts`). A card with no tags is never
   // found, because nothing says what it is.
@@ -612,7 +603,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       colors: colourMaskOf(dc, gateDeck, true, true),
       ...colourGateFields(dc, gateDeck),
       perm: permOf(dc),
-      fetches: false,
       cost: parseCost(castableManaCost(dc.card), true),
       costKey: castableManaCost(dc.card) ?? "",
       accelerant: classifyAccelerant(dc, gateDeck, true, true),
@@ -701,7 +691,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
   const prefixK = opts.forceName !== undefined && !slots.some((s) => s.tutor)
-    ? Math.min(slots.length, 7 + forceTurn + slots.filter((s) => s.fetches).length + drawBound + 1)
+    ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + drawBound + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
   const commanderMv = Math.min(Infinity, ...extras.map((e) => e.manaValue));
@@ -856,8 +846,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     for (const c of game.hand) seenNow[kindOf(c)]++;
     // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
     let avail = game.hand.length;
-    // The lands earlier fetches in this game sent to the hand (counting only): they never leave `library`, so the next fetch's bound must not count them again.
-    let handLands = 0;
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
     let landsSeen = game.hand.filter((c) => c.isLand).length, landsPlayed = 0, landsDiscarded = 0;
     // The priced names `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
@@ -874,8 +862,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let plainCount = 0;
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     const cmdCast = new Set<DeckSlot>();
-    /** A commander cast leaves the command zone (`game.command`). */
-    /** `takeRandomLand` on the game's library, and the card it took (goldfish.ts's function says none): the library is read before and after into a scratch array that is reused, so no card is invented and no random number is drawn that the call did not draw. */
+    /** `takeRandomLand` on the game's library, and the card it took (goldfish.ts's function says none): the library is read before and after into a scratch array that is reused, so no card is invented and no random number is drawn that the call did not draw.
+     *  Only a land-fetch COMMANDER reaches it (it has no compiled def, so it finds a placeholder land and no chosen one; see where a fetch spell is cast). */
     const scratch: DeckSlot[] = [];
     const takeLand = (): DeckSlot | null => {
       scratch.length = 0;
@@ -886,6 +874,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       while (i < game.library.length && game.library[i] === scratch[i]) i++;
       return scratch[i]!;
     };
+    /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
@@ -910,7 +899,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
     const proxied = new Set<DeckSlot>();
-    // THE BOARD ARRAYS BELOW ARE VIEWS OF `game.battlefield` (E3): `enter` is the only thing that pushes to them, nothing ever leaves (a sacrificed fetchland never enters; see `fetchNames`), and a view lists its entries in the order the permanents entered.
+    // THE BOARD ARRAYS BELOW ARE VIEWS OF `game.battlefield` (E3): `enter` is the only thing that pushes to them, and a view lists its entries in the order the permanents entered.
     const rocks: Mana[] = [];
     const dorks: Mana[] = [];
     // A PER-SOURCE BONUS, kept beside the sources rather than among them: it makes OTHER permanents
@@ -933,6 +922,56 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (p.rock !== undefined) rocks.push(p.rock);
       if (p.dork !== undefined) dorks.push(p.dork);
     };
+    // LAND PLAY AND THE LAND POLICY (E4a), built once per trial. THE RULES SIDE (`land.ts`) moves the cards; `make` is the entry: the replacement (`compile.ts`: enters tapped, CR 614.12) is applied on the board as it stands BEFORE the land, and the permanent carries the entry the views read.
+    // A fetchland that is PLAYED brings no land entry: it is sacrificed to its own activation at once, and the land it finds is what stands there (a land that is FOUND always brings one).
+    const landRules: LandRules<DeckSlot, Bf> = {
+      make: (card, effectTapped, fetched) => {
+        const def = deckDefs.of.get(card)!;
+        const tapped = effectTapped || entersTappedBy(def, landsBoard());
+        const bf = permanent(card, game.turn, tapped);
+        if (fetched || def.activated.length === 0) {
+          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: card.output, everyLandType: card.everyLandType, colors: card.colors, baseColors: card.baseColors, colourGate: card.colourGate, fixer: card.fixer };
+          if (fetched) bf.perm = card.perm ?? FETCHED_LAND; else if (card.perm) bf.perm = card.perm;
+        }
+        return bf;
+      },
+      enter,
+      landsOnBoard: () => lands.length,
+    };
+    // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
+    // costed as `payableAtOpen` costs them.
+    // (Built once per trial: they read `game.turn`, so the closure is made once and no per-turn closure is stored.)
+    // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
+    // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
+    const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !game.hand.includes(e)) && !cmdCast.has(e));
+    const liveActivations = (): { label: string; cost: Cost }[] => {
+      const out: { label: string; cost: Cost }[] = [];
+      for (const e of engines) {
+        const act = e.slot.draw!.activated;
+        if (act !== undefined && (!act.delayed || e.turn < game.turn)) out.push({ label: `${e.slot.name} (activation)`, cost: costOf(act.mana, act.cost) });
+      }
+      for (const r of [...rocks, ...dorks]) {
+        const inv = r.out?.estimated?.invest;
+        if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > game.turn) continue;
+        if (inv.taps && r.turn >= game.turn && dorks.includes(r)) continue;
+        out.push({ label: "an investment (activation)", cost: costOf(inv.mana, r.out!.estimated!.investCost) });
+      }
+      return out;
+    };
+    const needPips = (): number[] => {
+      const out: number[] = [];
+      for (const c of game.hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
+      for (const e of liveCommanders()) if (!game.hand.includes(e) && e.cost) out.push(...e.cost.pips);
+      for (const x of liveActivations()) out.push(...x.cost.pips);
+      return out;
+    };
+    const policyEnv: LandPolicyEnv<DeckSlot> = {
+      game, defs: deckDefs.of, lands, landsBoard,
+      // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land knows it -- a land whose colour is not yet there is not the colour it was credited for.
+      nowColors: (x) => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors),
+      needPips, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
+    };
+    const policy = makeLandPolicy(policyEnv);
 
     // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per trial and
     // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
@@ -1001,145 +1040,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // gate counts the land itself, hence `lands.length + 1`.
       // GREEDY AND OCCASIONALLY WRONG BEYOND THAT — a player with spare mana banks the untapped land
       // and plays the tapped one first. Direction pessimistic, and small.
-      // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land
-      // knows it -- a land whose colour is not yet there is not the colour it was credited for.
-      const nowColors = (x: { colors: number; baseColors?: number; colourGate?: BoardGate }): number => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors);
-      // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
-      // costed as `payableAtOpen` costs them.
-      // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
-      // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-      const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(e.accelerant && !game.hand.includes(e)) && !cmdCast.has(e));
-      const liveActivations = (): { label: string; cost: Cost }[] => {
-        const out: { label: string; cost: Cost }[] = [];
-        for (const e of engines) {
-          const act = e.slot.draw!.activated;
-          if (act !== undefined && (!act.delayed || e.turn < turn)) out.push({ label: `${e.slot.name} (activation)`, cost: costOf(act.mana, act.cost) });
-        }
-        for (const r of [...rocks, ...dorks]) {
-          const inv = r.out?.estimated?.invest;
-          if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > turn) continue;
-          if (inv.taps && r.turn >= turn && dorks.includes(r)) continue;
-          out.push({ label: "an investment (activation)", cost: costOf(inv.mana, r.out!.estimated!.investCost) });
-        }
-        return out;
-      };
-      const needPips = (): number[] => {
-        const out: number[] = [];
-        for (const c of game.hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
-        for (const e of liveCommanders()) if (!game.hand.includes(e) && e.cost) out.push(...e.cost.pips);
-        for (const x of liveActivations()) out.push(...x.cost.pips);
-        return out;
-      };
-      // THE CHOICE OF A FETCH (owner rulings 2026-12-06): see the comment where a fetch spell is cast. The pool is the library's lands the fetch's text can find; the hand lands (a split fetch) are chosen first, then the battlefield land; a pool of one gives the battlefield land
-      // and nothing to the hand. An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled (the first tied card of a uniform order is a uniform pick), under "run" it is rotated by a random offset, as it always was. Nothing is removed from the library here.
-      const chooseFetched = (names: ReadonlySet<string>, nToHand: number): { bf: DeckSlot | undefined; hand: DeckSlot[] } => {
-        const pool0 = game.library.filter((x) => x.isLand && names.has(x.name));
-        // Under "run" the pool is rotated by one random offset (the old scheme, byte for byte; a rotation is NOT uniform over a tied subset). Under "perGame" the pool is in a uniformly random order, so the first of any tied set is a uniform pick from it.
-        const rot = runRand !== undefined && pool0.length > 0 ? Math.floor(policyRand() * pool0.length) : 0;
-        const cands = runRand !== undefined ? [...pool0.slice(rot), ...pool0.slice(0, rot)] : policyShuffled(pool0);
-        let bc = 0;
-        for (const l of lands) bc |= nowColors(l);
-        const demand = needPips();
-        const choose = (): DeckSlot => { const j = pickLand(cands.map((x) => ({ colors: x.colors })), bc, demand, cands.map(landWeight)); const [x] = cands.splice(j, 1); bc |= x!.colors; return x!; };
-        const toHand: DeckSlot[] = [];
-        for (let k = 0; k < Math.min(nToHand, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
-        return { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
-      };
-      let landDropped = false;
+      // THE LAND DROP (rule 2): one land per turn, chosen by the policy (`policy.ts`: the untapped one that covers the colours wanted, a land whose gate is unmet never over one that is met -- Temple of the False God is the fifth land, owner 2026-08-25), played as a special action (`land.ts`),
+      // and a fetchland is activated at once: sacrificed to the graveyard (CR 701.21), the land its text finds put onto the battlefield (the policy's choice, owner rulings 2026-12-06). The land drop is used even when the search finds nothing (CR 701.23b).
       const dropLand = (): boolean => {
-        const board = landsBoard();
-        const blank = (c: DeckSlot): boolean =>
-          c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
-        const live = (c: DeckSlot): boolean => c.isLand && !blank(c);
-        // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and
-        // whose own gate is met, the one that covers the most colours the hand wants and the board
-        // cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
-        const untappedIdx: number[] = [];
-        for (let i = 0; i < game.hand.length; i++) {
-          if (live(game.hand[i]) && game.hand[i].land !== undefined && (opts.landsUntapped === true || !entersTapped(game.hand[i].land!, board))) untappedIdx.push(i);
-        }
-        let boardColors = 0;
-        for (const l of lands) boardColors |= nowColors(l);
-        const demandPips: number[] = [];
-        for (const c of game.hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
-        // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
-        const untappedOrder = policyShuffled(untappedIdx);
-        const anyOf = (ok: (c: DeckSlot) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : tiePick(at); };
-        const idx = [
-          untappedOrder.length > 0
-            ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: nowColors(game.hand[i]!) })), boardColors, demandPips)]
-            : -1,
-          anyOf(live),
-          anyOf((c) => c.isLand),
-        ].find((i) => i >= 0) ?? -1;
-        if (idx >= 0) {
-          const played = game.hand.splice(idx, 1)[0];
-          landsPlayed++;
-          // A LAND THAT IS ITSELF THE FETCH, under plain casting (owner ruling 2026-12-06, extended to the fetchland the same day): it is sacrificed and what stands there is a REAL card chosen from the pool ITS text can find
-          // (`fetchNames`), by need now and then the deck's colour weight, as a fetch spell chooses (`chooseFetched`). It enters with its own colours, type line and basic-ness, and the fetchland's own tapped entry.
-          // AN EMPTY POOL FINDS NOTHING: CR 701.23b -- a search for a quality may come up with nothing -- and the sacrifice is part of the cost, so the fetchland still goes to the graveyard and no land enters; the land drop is used all the same.
-          if (played.fetches && played.fetchNames !== undefined) {
-            game.graveyard.push(played);
-            const f = chooseFetched(played.fetchNames, 0).bf;
-            if (f !== undefined) {
-              game.library.splice(game.library.indexOf(f), 1);
-              const enteredTapped = (played.fetchTapped === true && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)) || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, board));
-              const bf = permanent(f, turn, enteredTapped);
-              bf.land = {
-                name: f.name,
-                cond: f.land ?? { template: "none", subtypes: [], bounces: false },
-                enteredTurn: turn,
-                // THE FETCHED CARD'S OWN ENTRY COUNTS TOO: a tapped fetch taps it, and a land that says it enters tapped (a Triome) enters tapped whatever fetched it, on the board as it stands (the fetchland is sacrificed, so it is not on it).
-                enteredTapped,
-                typeLine: f.typeLine,
-                basic: isBasicLine(f.typeLine),
-                output: f.output,
-                everyLandType: f.everyLandType,
-                colors: f.colors,
-                baseColors: f.baseColors,
-                colourGate: f.colourGate,
-                fixer: f.fixer,
-              };
-              bf.perm = f.perm ?? FETCHED_LAND;
-              enter(bf);
-            }
-            return true;
-          }
-          const dropTapped = played.fetches
-            ? played.fetchTapped === true
-              && !(played.fetchUntapsAt !== undefined && board.lands >= played.fetchUntapsAt)
-            : opts.landsUntapped !== true && entersTapped(played.land!, board);
-          const bf = permanent(played, turn, dropTapped);
-          bf.land = {
-            name: played.name,
-            cond: played.land!,
-            enteredTurn: turn,
-            // WHAT IS STANDING THERE IS THE FETCHED LAND, so its tapped state is the one that counts --
-            // the fetch itself is sacrificed. Fabled Passage untaps it at four lands, which is measured
-            // against the board BEFORE this drop, hence three (roadmap N12).
-            enteredTapped: dropTapped,
-            typeLine: played.typeLine,
-            basic: isBasicLine(played.typeLine),
-            output: played.output,
-            everyLandType: played.everyLandType,
-            colors: played.colors,
-            baseColors: played.baseColors,
-            colourGate: played.colourGate,
-            fixer: played.fixer,
-          };
-          if (played.perm) bf.perm = played.perm;
-          enter(bf);
-          // A FETCHLAND IS SACRIFICED (CR 701.21) and the land it found is what stands there: the permanent is the found card (none when the library holds no land), the fetchland is in the graveyard.
-          // UNREACHABLE TODAY: a fetchland with `fetches` always has `fetchNames` (the slot builder, line 558; board.test.ts checks it) and took the branch above, so this runs only for a fetch that names no card.
-          if (played.fetches) { bf.card = takeLand(); game.graveyard.push(played); }
-          // A FETCHLAND TAKES ITS LAND OUT OF THE DECK (owner, 2026-08-25). Board +1 land, library -1
-          // land, which is what cracking one actually does -- the fetch itself taps for nothing and
-          // the land it finds is what is standing there.
-        }
-        return idx >= 0;
+        const idx = policy.chooseLand();
+        if (idx < 0) return false;
+        const played = playLand(game, idx, landRules, null);
+        if (played === null) return false;
+        landsPlayed++;
+        const act = policy.chooseActivation(played.card!);
+        if (act !== null) activateFetch(game, played, act, landRules, policy);
+        return true;
       };
       const firstDrop = dropLand();
-      landDropped = firstDrop;
       // A land contributes unless it entered TAPPED this very turn. A rock pays the turn it lands
       // (CR 302.6); a dork waits one.
       // `meta` (the ledger, `castPlainSpells` only) is filled parallel to the result: the physical source each entry is the tap of (`key`, stable across a turn's boards), and for a tap bonus the entry it is a bonus of
@@ -1164,11 +1077,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTapped && l.enteredTurn === turn) continue;
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
+          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) push(m, (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands), false, l, `l${li}`);
         }
         const now = (r: Mana): { mana: number; colors: number } => ({
-          mana: r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana,
+          mana: r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana,
           colors: r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors,
         });
         rocks.forEach((r, ri) => { if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const x = now(r); if (x.mana > 0) push(x.mana, x.colors | fixAll, false, undefined, `r${ri}`); } });
@@ -1218,11 +1131,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
+          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) n += m;
         }
-        for (const r of rocks) if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const m = r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana; if (m > 0) n += m; }
-        for (const d of dorks) if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const m = d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana; if (m > 0) n += m; }
+        for (const r of rocks) if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const m = r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana; if (m > 0) n += m; }
+        for (const d of dorks) if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const m = d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana; if (m > 0) n += m; }
         if (entered > 0) for (const f of landfalls) if (f.turn <= turn) n += f.mana * entered;
         if (boardCheck.on) { boardCheck.checked++; const ref = productionRef(); if (ref !== n) throw new Error(`legacy: the one-pass production is ${n} at T${turn} and the list's is ${ref}`); }
         return n;
@@ -1341,7 +1254,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
+          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) {
             out.push({ key: landKey(li), mana: m, colors: (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands) });
             if (anyBonus) { isCreature.push(false); landAt.push(l); }
@@ -1350,7 +1263,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let ri = 0; ri < rocks.length; ri++) {
           const r = rocks[ri]!;
           if (!(r.turn <= turn && (r.until === undefined || turn <= r.until))) continue;
-          const mana = r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
+          const mana = r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
           if (mana > 0) {
             out.push({ key: rockKey(ri), mana, colors: (r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors) | fixAll });
             if (r.floats === true) floats = true;
@@ -1360,7 +1273,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let di = 0; di < dorks.length; di++) {
           const d = dorks[di]!;
           if (!(d.turn < turn && (d.until === undefined || turn <= d.until))) continue;
-          const mana = d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
+          const mana = d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
           if (mana > 0) {
             out.push({ key: dorkKey(di), mana, colors: (d.colourGate && d.baseColors !== undefined && !holds(d.colourGate, perms) ? d.baseColors : d.colors) | fixAll });
             if (d.floats === true) floats = true;
@@ -1662,10 +1575,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // as soon as the cards that can put one there have been cast, with the same chooser as the opening drop. It follows the opening drop and the count point of `landsInHand` / `doNothing` (the hand as the turn opened, after the opening drop): a land dropped here is on the board
       // before the next turn's count and is not in this turn's. The frozen path has one drop, at the top.
       const lateDrop = (): boolean => {
-        if (landDropped || !game.hand.some((c) => c.isLand)) return false;
+        if (game.landsPlayed >= game.landsAllowed || !game.hand.some((c) => c.isLand)) return false;
         const before = production();
         if (!dropLand()) return false;
-        landDropped = true;
         pool += production() - before;
         return true;
       };
@@ -1690,7 +1602,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cast.perm) bf.perm = cast.perm;
         let mana = 0;
         const price = (): void => {
-        mana = produced(cast.output, lands, perms, turn, turn, landDropped);
+        mana = produced(cast.output, lands, perms, turn, turn, game.landsPlayed > 0);
         const gated = {
           // AN INVESTING SOURCE carries its game's payments so far (`paid`) and, once the last is made, the turn it is ready from (`readyFrom`).
           ...(cast.output.estimated?.invest ? { paid: 0 } : {}),
@@ -1715,55 +1627,40 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
         if (cast.landfall === undefined && cast.tapBonus === undefined && a.kind !== "rock" && a.kind !== "dork") {
-          // A FETCHED LAND DOES NOT CONSUME THE LAND DROP — it is put onto the battlefield, not
-          // played — and it follows its own tapped state, which the spell's text states.
-          // A FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL — the spell says "a basic land" or
-          // "a Forest" and the trial never chooses one. It counts as a LAND and as NEITHER a basic
-          // nor a type, which is the pessimistic direction for every other conditional land on the
-          // board: fewer suppliers means more of them enter tapped. Stated rather than guessed.
-          // ...EXCEPT WHEN THE TEXT SAYS "basic" (`fetchesBasic`): every land it can find is a basic land, so the fetched one carries the supertype and a
-          // basics-only static fixer (Pulse of Llanowar) reaches it. It still names no basic type, so type conditions read it as before.
-          // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
-          // A FETCHED LAND'S IDENTITY IS UNKNOWN, but its COLOUR is not: the spell names what it may
-          // find, and `fetchMaskOf` reads that against the lands this deck actually holds.
-          // (ALL OF THE ABOVE IS FOR A FETCH THAT NAMES NO CARD: the frozen path. Under plain casting a fetch chooses real cards, below, and its battlefield land is the chosen card with its own colours and type line.)
-          // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (`fetchNames`: basic only, a land type, a shared type) -- and the player CHOOSES them,
-          // by two things in order. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
+          // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
+          // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
+          // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (basic only, a land type, a shared type) -- and the player CHOOSES them,
+          // by two things in order, in `policy.ts`. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
           // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled, under "run" it is rotated by a random offset, as it always was.
           // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
-          let split: { bf: DeckSlot | undefined; hand: DeckSlot[] } | null = null;
-          if (cast.fetchNames !== undefined) split = chooseFetched(cast.fetchNames, cast.toHand ?? 0);
+          // A LAND-FETCH COMMANDER HAS NO COMPILED DEF (`compileDefs` reads the library's slots; the commanders are `extras`, priced from `alsoPrice`) and so no pool: it takes the placeholder path below, as it always has (main 0e017dbc), where the
+          // FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL -- the spell says "a basic land" or "a Forest" and the trial never chooses one. It counts as a LAND and as NEITHER a basic nor a type, which is the pessimistic direction for every other conditional land on the
+          // board: fewer suppliers means more of them enter tapped. Stated rather than guessed; its COLOUR is known (`fetchMaskOf` reads what it may find against the lands this deck holds).
+          // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
+          const def = deckDefs.of.get(cast);
+          const split = def === undefined ? null : policy.chooseFetched(def.searchNames!, cast.toHand ?? 0);
           let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
-          if (split === null || split.bf !== undefined) {
-            // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD (`split.bf`): its own colours, type line and basic-ness, as the land drop reads them, and the fetch's tapped entry. The placeholder below is for a fetch that names no card (every other fetch, and the frozen path).
-            const fetched = permanent(split?.bf ?? null, turn, fetchedTapped);
-            if (split?.bf) {
-              const f = split.bf;
-              // The fetched card's own entry counts as well as the fetch's: a Triome found by an untapped fetch enters tapped.
-              fetchedTapped = fetchedTapped || (opts.landsUntapped !== true && f.land !== undefined && entersTapped(f.land, landsBoard()));
-              fetched.tapped = fetchedTapped;
-              fetched.land = { name: f.name, cond: f.land ?? { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: f.typeLine, basic: isBasicLine(f.typeLine), output: f.output, everyLandType: f.everyLandType, colors: f.colors, baseColors: f.baseColors, colourGate: f.colourGate, fixer: f.fixer };
-            } else {
-              fetched.land = { name: "", cond: { template: "none", subtypes: [], bounces: false }, enteredTurn: turn, enteredTapped: a.fetchTapped === true && opts.landsUntapped !== true, typeLine: cast.fetchesBasic === true ? "Basic Land" : "", basic: cast.fetchesBasic === true, output: { amount: 1 }, everyLandType: false, colors: cast.colors };
-            }
-            fetched.perm = split?.bf?.perm ?? FETCHED_LAND;
+          if (split === null) {
+            // The placeholder: a land with no name and no type, its colours the commander's (`cast.colors`); the land it found is a random land taken out of the library (`takeLand`: the permanent's card, null when the library holds none). A commander's `toHand` is never set, so nothing goes to the hand.
+            const fetched = permanent(null, turn, fetchedTapped);
+            fetched.land = { name: "", cond: NO_COND, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: "", basic: false, output: { amount: 1 }, everyLandType: false, colors: cast.colors };
+            fetched.perm = FETCHED_LAND;
             enter(fetched);
-            // UNREACHABLE TODAY: `split` is null only for a fetch with no `fetchNames`, and `fetchNames` is set on every slot that `fetches` (the slot builder, line 558; board.test.ts checks it). Kept so a fetch that names no card still enters the way it did.
-            if (split === null) fetched.card = takeLand();
+            fetched.card = takeLand();
+            if (!fetchedTapped) pool += 1;
+          } else if (split.bf !== undefined) {
+            // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD: its own colours, type line and basic-ness, as the land drop reads them, the fetch's tapped entry and its own (a Triome found by an untapped fetch enters tapped).
+            const fetched = landRules.make(split.bf, a.fetchTapped === true && opts.landsUntapped !== true, true);
+            fetchedTapped = fetched.tapped;
+            enter(fetched);
           }
+          // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
+          // and it is out of the library for every later draw.
           if (split !== null) {
-            // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
-            // and it is out of the library for every later draw.
             for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) game.library.splice(game.library.indexOf(x), 1);
             for (const x of split.hand) take(x);
-          } else if (cast.toHand) {
-            // COUNTING ONLY (the frozen path): the land the spell puts into the hand reaches it, bounded by the lands the library still holds (basic ones when the text says "basic"). No card moves and no random number is drawn.
-            // The battlefield land is already out of `library` (`takeRandomLand`); the hand lands of earlier fetches are not, so they are subtracted.
-            const got = Math.min(cast.toHand, Math.max(0, game.library.filter((x) => x.isLand && (cast.fetchesBasic !== true || /\bbasic\b/i.test(x.typeLine))).length - handLands));
-            avail += got;
-            handLands += got;
+            if (split.bf !== undefined && !fetchedTapped) pool += 1;
           }
-          if ((split === null || split.bf !== undefined) && !fetchedTapped) pool += 1;
         }
       } };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
@@ -2157,9 +2054,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (heldUpCheck.on && cost.total > 0) {
               // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
               let standing = 0;
-              for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += produced(l.output, lands, perms, turn, l.enteredTurn, landDropped);
-              for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, landDropped, r.readyFrom) : r.mana;
-              for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, landDropped, d.readyFrom) : d.mana;
+              for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+              for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
+              for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
               // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
               if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
               if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);

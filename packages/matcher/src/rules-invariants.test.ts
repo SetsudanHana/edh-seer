@@ -119,6 +119,9 @@ const TESTED: Record<string, string> = {
   "502": "sim/engine/turn.test.ts — the untap step is the first step of the turn",
   "502.3": "sim/engine/board.test.ts — 502.3: every permanent untaps in the untap step (a land that entered tapped is tapped on its own turn and untapped on every later one)",
   "608.2n": "sim/engine/board.test.ts — 608.2n: a resolved instant or sorcery goes to the graveyard, so the zone check finds every card of the deck in exactly one zone at every step",
+  "116.2a": "sim/engine/land.test.ts — playing a land is a special action: the land goes from the hand to the battlefield, counts against the turn's land plays, and a `land-play` event follows",
+  "305.2": "sim/engine/land.test.ts — one land play a turn: a second land is refused while `landsAllowed` is 1, and allowed when the turn allows two; a land a search puts onto the battlefield is no play",
+  "614.12": "sim/engine/land.test.ts — a land that enters tapped does so as it enters: a tapland enters tapped, a checkland tapped on an empty board and untapped under its condition",
   "701.21": "sim/engine/board.test.ts — 701.21: a sacrificed fetchland goes to the graveyard and the land it found is the permanent that enters",
   "503": "sim/engine/turn.test.ts — the upkeep step follows the untap step",
   "504": "sim/engine/turn.test.ts — the draw step follows the upkeep step",
@@ -137,7 +140,7 @@ const TESTED: Record<string, string> = {
 const PROSE: Record<string, string> = {
   "106.1b": "mana colours", "107.4c": "hybrid mana", "107.14": "energy symbol is a counter on a player (subject.test asserts the player-counter gate)", "114.2": "emblem recipient (tagger asserts it)", "118.7": "costs paid once",
   "120.3": "damage to a player", "202.3b": "mana value of a split card", "205.2a": "type line", "205.3": "subtypes", "205.4a": "supertypes",
-  "302.6": "a creature's summoning sickness", "305.1": "land play", "500.5": "unspent mana empties as a step ends (sim/pay-reference.test.ts: the pool empties between phases; sim/pay-pool.test.ts)", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase", "513": "end step (an end-step draw lands before the cleanup discard: goldfish-plain.test.ts asserts the order)",
+  "302.6": "a creature's summoning sickness", "305.1": "land play", "601": "casting a spell (a land-fetch spell is cast and resolves; sim/engine/land.test.ts covers the fetchland, which is an activation, not a cast)", "500.5": "unspent mana empties as a step ends (sim/pay-reference.test.ts: the pool empties between phases; sim/pay-pool.test.ts)", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase", "513": "end step (an end-step draw lands before the cleanup discard: goldfish-plain.test.ts asserts the order)",
   "603.4": "intervening if", "603.6c": "leaves the battlefield", "613": "layers: OPEN", "613.1f": "layer 6: ability-adding and ability-removing effects (edges.ts, a granted ability applies once on the battlefield)", "700.6": "historic",
   "700.8": "party", "700.9": "modified", "701.17": "mill", "701.22": "scry", "701.23a": "search", "701.23b": "an empty search", "701.25": "surveil",
   "701.34": "proliferate", "701.5": "cast (tagger asserts the emit)", "701.6": "counter (verbs.ts: counter-spell reads \"counters a spell\")", "702": "keyword abilities", "702.179": "speed", "702.62": "suspend (goldfish.ts: a suspended card is never cast from hand for its printed cost)", "704.5d": "a token in a graveyard ceases to exist",
