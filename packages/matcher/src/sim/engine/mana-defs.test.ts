@@ -86,3 +86,16 @@ test("a tap bonus compiles to a triggered mana ability on tapped-for-mana, for a
   expect(at("Forest").triggeredMana).toEqual([]);
   expect(at("Sol Ring").triggeredMana).toEqual([]);
 });
+
+test("landfall mana compiles to an enters trigger on a land filter that adds mana, for a deck card and a commander", () => {
+  const cmds = [real("Omnath, Locus of the Void")];
+  const slots = fixture.map((d) => ({ name: d.card.name }));
+  const xs = [{ name: "cmd" }];
+  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
+  const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
+  const cobra = at("Lotus Cobra");
+  expect(cobra.triggers).toEqual([{ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana: 1, colors: cobra.manaAbilities[0]!.colors } }]);
+  expect(defs.of.get(xs[0]!)!.triggers.map((t) => t.effect.mana)).toEqual([2]);
+  expect(at("Forest").triggers).toEqual([]);
+  expect(at("Sol Ring").triggers).toEqual([]);
+});

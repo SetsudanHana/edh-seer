@@ -30,6 +30,8 @@ const TESTED: Record<string, string> = {
   "708.3": "face-down-1682.test.ts — a card put onto the battlefield face down is turned face down before it enters, so it satisfies no 'When this creature enters'; a class trigger still hears the 2/2 (#1682)",
   "107.4f": "copy-source.test.ts — a Phyrexian mana symbol is paid with 2 life, so Verrak (copies an ability paid with life) reaches Birthing Pod (#1650)",
   "721.2a": "lines.test.ts — a Station row's threshold counts charge counters, so a Station trigger row is no loop line (#1349)",
+  "605.1b": "sim/engine/mana-defs.test.ts — a tap bonus (Forsaken Monument, Leyline of Abundance, Crypt Ghast, Nissa) compiles to a triggered mana ability on tapped-for-mana, on a deck card and on a commander (E4b)",
+  "603.3": "sim/engine/mana-defs.test.ts — landfall mana (Lotus Cobra, Omnath) compiles to an ordinary enters trigger, not a mana ability; it will use the stack when E5a lands",
   "603.1": "partners-core.test.ts — a claimsNothing ability is still a triggered ability: a copier is offered the copies|triggered key (#1253)",
   "113.6": "implied.test.ts — a creature only under a condition enters, attacks and connects as no creature; its cast stays a creature spell (#797)",
   "118.6": "castability.test.ts — a card with no mana cost is refused; a {0} card and a multi-face card are not (#978)",

@@ -4,7 +4,7 @@
 import type { DeckCard } from "../../types.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colorMask, colourGateOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, landfallOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, manaFloats } from "./legacy-support.js";
@@ -35,9 +35,15 @@ export type StaticDef = FixerDef;
  *  It pays PER QUALIFYING SOURCE rather than once; `need` says which sources qualify and `colors` is the mana it adds. A land AURA is deliberately absent (it enchants ONE land, so its bonus is its own amount and it is priced as an ordinary dork, roadmap O2). Compiled for the deck's nonland cards and for the commanders. */
 export interface TappedForManaDef { trigger: "tapped-for-mana"; need: TapBonus; colors: number }
 
+/** LANDFALL MANA IS AN ORDINARY TRIGGER (spec 2.2, A10): "whenever a land enters under your control, add ..." (Lotus Cobra, Omnath, Locus of the Void) is a triggered ability on `enters` for a land, and what it adds goes to the pool; it is not a mana ability (CR 605.1b needs it to trigger off a mana ability's activation, and a land entering is not one), so once the stack lands (E5a) it goes through it (CR 603.3). Today the fork counts it as it always has, with no stack.
+ *  `mana` is the amount per land that entered (the land drop and anything a fetch puts down); `colors` is what it adds. Compiled for the deck's nonland cards and the commanders. */
+export interface TriggerDef { kinds: "enters"[]; filter: { land: true }; effect: { kind: "add-mana"; mana: number; colors: number } }
+
 export interface CardDef {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
+  /** Triggered abilities the engine reads: landfall mana. */
+  triggers: TriggerDef[];
   /** The triggered mana abilities (CR 605.1b): a tap bonus. */
   triggeredMana: TappedForManaDef[];
   statics: StaticDef[];
@@ -49,6 +55,8 @@ export interface CardDef {
 const NONE: ReplacementDef[] = [];
 const NONE_STATIC: StaticDef[] = [];
 const NONE_TRIGGERED: TappedForManaDef[] = [];
+const NONE_TRIGGERS: TriggerDef[] = [];
+const landfallTrigger = (mana: number, colors: number): TriggerDef => ({ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana, colors } });
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
 export interface DeckDefs<S> { of: Map<S, CardDef>; fetchSlots: number }
@@ -95,7 +103,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names });
+    const lf = isLand ? 0 : landfallOf(dc, gateDeck, true);
+    of.set(slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -106,7 +115,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       floats: manaFloats(dc, gateDeck, true),
     };
     const tb = tapBonusOf(dc);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
+    const lf = landfallOf(dc, gateDeck, true);
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
   });
   return { of, fetchSlots };
 }
