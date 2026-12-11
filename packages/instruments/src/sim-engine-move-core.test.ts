@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -172,5 +172,29 @@ describe("summariseCommit (E4b task 7)", () => {
   test("a deck-arm with fewer flagged games than E2's commit games is reported", () => {
     const s = summariseCommit(rows, new Map([["a|greedy", 20], ["b|greedy", 3], ["c|holdUp2", 6]]));
     expect(s.belowE2).toEqual([{ deck: "b", arm: "greedy", now: 2, e2: 3 }]);
+  });
+});
+
+describe("--mode commit: the prereg caps and directions", () => {
+  const mana = (k: number) => ({ id: "mana>=6@T6" as const, n: 100, k });
+  const dn = (k: number) => ({ id: "doNothing(a)@T4" as const, n: 100, k });
+  const tr = (o: Partial<TapsRow> = {}): TapsRow => ({ deck: "precon/X", arm: "greedy", games: 100, moved: 3, movedShare: 0.03, flaggedGames: 10, movedUnflagged: 0, firstUnflagged: [], cap: 0.11, cellsOld: [mana(50), dn(10)], cellsNew: [mana(49), dn(11)], extrasOld: { castsPerGame: 3, castableTurnShare: 0.5 }, extrasNew: { castsPerGame: 2.99, castableTurnShare: 0.5 }, oldMs: 1, newMs: 1, ...o });
+  test("inside the cap, no unflagged moved game, directions held: pass", () => {
+    const v = evaluateTaps([tr()]);
+    expect(v.pass).toBe(true);
+    expect(v.passing).toBe(1);
+  });
+  test("a moved share over the cap, a moved game with no flagged check, and a deck-arm with no cap each fail", () => {
+    expect(evaluateTaps([tr({ movedShare: 0.12 })]).failing).toHaveLength(1);
+    expect(evaluateTaps([tr({ movedUnflagged: 1, firstUnflagged: [{ game: 4, turn: 2, check: "mana" }] })]).pass).toBe(false);
+    expect(evaluateTaps([tr({ cap: null })]).pass).toBe(false);
+    expect(tapsMarkdown(evaluateTaps([tr({ movedUnflagged: 1, firstUnflagged: [{ game: 4, turn: 2, check: "mana" }] })]), "abc").join("\n")).toMatch(/game 4 turn 2 mana/);
+  });
+  test("directions: casts may rise by 0.01 at most, P(mana>=6@T6) may not rise, do-nothing (a) may not fall; each is named with its deck-arm", () => {
+    const names = (r: TapsRow): string[] => evaluateTaps([r]).violations.filter((x) => x.deck !== "ALL").map((x) => x.cell.id);
+    expect(names(tr({ extrasNew: { castsPerGame: 3.02, castableTurnShare: 0.5 } }))).toEqual(["casts/game T1-T15"]);
+    expect(names(tr({ cellsNew: [mana(51), dn(11)] }))).toEqual(["mana>=6@T6"]);
+    expect(names(tr({ cellsNew: [mana(49), dn(9)] }))).toEqual(["doNothing(a)@T4"]);
+    expect(evaluateTaps([tr({ cellsNew: [mana(51), dn(9)] })]).pass).toBe(false);
   });
 });

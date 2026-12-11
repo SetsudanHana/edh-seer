@@ -4,6 +4,8 @@
  *  Each deck-arm runs OLD traced, NEW traced, NEW bare and NEW under `memoCheck` (about 2x the cost of the unchecked pair); `--no-memo-check` skips the last and the run says NOT THE GATE.
  *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T15 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
  *
+ *  `--mode commit` (E4b task 9): OLD = product pool, hindsight taps; NEW = committed taps; per deck-arm the moved games, the prereg cap (`--caps`), the moved games holding no flagged check, and the headline cells against the prereg directions (`--json`, `--md`). `--mode commit-time`: hindsight vs committed per-game cost. `--mode commit-count`: the stricter commit counter.
+ *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -25,10 +27,10 @@ import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { commitRowOf, evaluateMove, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, evaluateTaps, tapsMarkdown, type TapsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -110,6 +112,45 @@ if (values.mode === "commit-count") {
   const unequal = sum.digestMismatches;
   if (values["verify-digest"]) console.log(`digest with the counter on equals the digest with it off: ${unequal === 0 ? "YES, all deck-arms" : `NO, ${unequal} deck-arm(s)`}`);
   process.exit(sum.reverseTotal === 0 && unequal === 0 ? 0 : 1);
+}
+// `--mode commit` (E4b task 9): OLD = product pool with hindsight taps, NEW = the same with committed taps, game by game, against the pre-registered caps (`--caps` the commit-count JSON, `rows[].cap`). Writes `--json` and `--md`; exit 1 on any failing deck-arm or direction violation.
+if (values.mode === "commit") {
+  if (values.caps === undefined) { console.error("--mode commit needs --caps <e4b-commit-count.json>"); process.exit(2); }
+  const caps = new Map((JSON.parse(readFileSync(values.caps, "utf8")) as { rows: { deck: string; arm: string; cap: number }[] }).rows.map((r) => [`${r.deck}|${r.arm}`, r.cap]));
+  const orderT = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  const itemsT: Item[] = orderT.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "taps", trials })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolT = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wT = performance.now();
+  let repT: Reply[];
+  try { await poolT.broadcast(decks); repT = await poolT.map(itemsT); } finally { await poolT.close(); }
+  const trows: TapsRow[] = [];
+  for (let d = 0; d < decks.length; d++) for (let a = 0; a < ARMS.length; a++) {
+    const r = repT.find((x): x is Extract<Reply, { kind: "taps" }> => x.kind === "taps" && x.deck === d && x.arm === a)!;
+    const id = decks[d]!.id, arm = ARMS[a]!.name;
+    trows.push({ deck: id, arm, games: r.games, moved: r.moved, movedShare: r.games === 0 ? 0 : r.moved / r.games, flaggedGames: r.flaggedGames, movedUnflagged: r.movedUnflagged, firstUnflagged: r.firstUnflagged, cap: caps.get(`${id}|${arm}`) ?? null, cellsOld: r.cellsOld, cellsNew: r.cellsNew, extrasOld: r.extrasOld, extrasNew: r.extrasNew, oldMs: r.oldMs, newMs: r.newMs });
+  }
+  const vT = evaluateTaps(trows);
+  const md = tapsMarkdown(vT, commit);
+  for (const line of md) console.log(line);
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, caps: values.caps, rows: trows, verdict: { pass: vT.pass, deckArms: vT.deckArms, passing: vT.passing, failing: vT.failing.map((r) => `${r.deck}|${r.arm}`), movedTotal: vT.movedTotal, games: vT.games, movedUnflaggedTotal: vT.movedUnflaggedTotal, overall: vT.overall, violations: vT.violations } }, null, 1));
+  if (values.md) writeFileSync(values.md, `${md.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wT)} ms on ${workers} workers; ${vT.pass ? "PASS" : "FAIL"}${shrunk ? " (NOT the full run)" : ""}`);
+  process.exit(vT.pass ? 0 : 1);
+}
+// `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
+if (values.mode === "commit-time") {
+  const orderC = decks.map((_, i) => i);
+  const itemsC: Item[] = orderC.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "taps-time", trials })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolC = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  let repC: Reply[];
+  try { await poolC.broadcast(decks); repC = await poolC.map(itemsC); } finally { await poolC.close(); }
+  const tt = repC.filter((r): r is Extract<Reply, { kind: "taps-time" }> => r.kind === "taps-time");
+  const hs = tt.reduce((n, r) => n + r.hindsight, 0), cs = tt.reduce((n, r) => n + r.committed, 0), games = tt.length * 2 * trials;
+  const ratios = tt.map((r) => r.committed / r.hindsight).sort((a, b) => a - b);
+  console.log(`taps time: ${tt.length} deck-arms x ${trials} games x 2 alternating rounds; hindsight ${(hs / games * 1000).toFixed(1)} us/game, committed ${(cs / games * 1000).toFixed(1)} us/game; ratio committed/hindsight ${(cs / hs).toFixed(3)}; per deck-arm ratio median ${ratios[Math.floor(ratios.length / 2)]!.toFixed(3)}, min ${ratios[0]!.toFixed(3)}, max ${ratios[ratios.length - 1]!.toFixed(3)}`);
+  process.exit(0);
 }
 const order = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
 const kinds = ["game" as const, ...(values["no-time"] ? [] : ["time" as const])];

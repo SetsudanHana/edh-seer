@@ -7,10 +7,12 @@ import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson } from "@e
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
-import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
+import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "taps-time"; deck: number; arm: 0 | 1; hindsight: number; committed: number }
+  | { kind: "taps"; deck: number; arm: 0 | 1; games: number; moved: number; flaggedGames: number; movedUnflagged: number; firstUnflagged: TapsUnflagged[]; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
   | { kind: "game"; deck: number; arm: 0 | 1; summary: ArmSummary; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
   | { kind: "time"; deck: number; arm: 0 | 1; now: number; old: number; frozen: number }
   | { kind: "commit"; deck: number; arm: 0 | 1; games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number; ms: number; /** Set only with `verify`: the result with the counter on is byte for byte the result with it off. */ digestEqual?: boolean };
@@ -105,8 +107,46 @@ function commitCount(deck: PortDeck, a: 0 | 1, trials: number, verify: boolean):
   return { kind: "commit", deck: 0, arm: a, games, flaggedGames, checks, commitDifferingChecks, commitReverse, ms, ...(digestEqual === undefined ? {} : { digestEqual }) };
 }
 
+/** `--mode commit` (E4b task 9): one deck-arm twice on the product pool, paired by game. OLD = hindsight taps with the stricter counter on (which games hold a flagged check) and the E2 trace (the per-game plain-cast columns); NEW = `taps: "committed"` with the trace. A game MOVED when any per-game record differs (`compareRecords`, as E2's move mode); a moved game with no flagged check is `movedUnflagged`. */
+function tapsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "taps" }> {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const go = (committed: boolean): { r: Shape; hands: number[][]; flags: E2Flag[]; flagged: boolean[]; ms: number; cells: Cell[] } => {
+    const hands: number[][] = [], flags: E2Flag[] = [], flagged: boolean[] = [];
+    const t0 = performance.now();
+    const r = simulateLegacy(c.library, {
+      trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay: "pool", ...(committed ? { taps: "committed" as const } : {}),
+      ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
+      e2Trace: (g: E2Game) => { flags[g.trial] = g; },
+      ...(committed ? {} : { commitChecks: true, commitTrace: (g: { trial: number; flagged: boolean }) => { flagged[g.trial] = g.flagged; } }),
+      observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+    });
+    return { r: r as unknown as Shape, hands, flags, flagged, ms: performance.now() - t0, cells: cellsOf(r as never) };
+  };
+  const old = go(false), now = go(true);
+  let moved = 0, flaggedGames = 0, movedUnflagged = 0;
+  const firstUnflagged: TapsUnflagged[] = [];
+  for (let g = 0; g < trials; g++) {
+    const m = compareRecords(recordOf(old.r, old.hands, old.flags[g], g, PORT_TURNS), recordOf(now.r, now.hands, now.flags[g], g, PORT_TURNS));
+    const f = old.flagged[g] === true;
+    if (f) flaggedGames++;
+    if (m) { moved++; if (!f) { movedUnflagged++; if (firstUnflagged.length < 5) firstUnflagged.push({ game: g, turn: m.turn, check: m.check }); } }
+  }
+  const extras = (x: Shape): Extras => extrasOf(x.plainCast[PORT_TURNS - 1] ?? [], x.doNothingPayable);
+  return { kind: "taps", deck: 0, arm: a, games: trials, moved, flaggedGames, movedUnflagged, firstUnflagged, cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
+}
+
+/** `--mode commit-time`: the product call (histograms, no trace) with hindsight and with committed taps, ALTERNATING (H C H C), so a slow second does not fall on one path; the two paths' times in ms, two rounds summed. */
+function tapsTime(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "taps-time" }> {
+  const call = (committed: boolean): number => { const t = performance.now(); const c = canonicalDeck(deck.commanders, deck.library); simulateLegacy(c.library, { trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay: "pool", ...(committed ? { taps: "committed" as const } : {}), ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection }) }); return performance.now() - t; };
+  let hindsight = 0, committed = 0;
+  for (let i = 0; i < 2; i++) { hindsight += call(false); committed += call(true); }
+  return { kind: "taps-time", deck: 0, arm: a, hindsight, committed };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "taps-time") return { ...tapsTime(deck, item.arm, item.trials), deck: item.deck };
+  if (item.kind === "taps") return { ...tapsRun(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "commit") return { ...commitCount(deck, item.arm, item.trials, item.verify === true), deck: item.deck };
   if (item.kind === "time") {
     const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };

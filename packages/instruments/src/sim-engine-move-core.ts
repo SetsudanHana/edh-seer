@@ -258,3 +258,62 @@ export function summariseCommit(rows: readonly CommitRow[], e2?: ReadonlyMap<str
     top10: rows.slice().sort((a, b) => b.flaggedShare - a.flaggedShare || (a.deck < b.deck ? -1 : 1)).slice(0, 10), belowE2,
   };
 }
+
+// --- `--mode commit` (E4b task 9): OLD = the product pool with hindsight taps, NEW = the same with committed taps (`taps: "committed"`), game by game, against the pre-registered caps (`e4b-prereg.md`).
+/** A moved game that held no flagged check (the OLD run, `commitChecks` on, same game): committed taps changed a game in which no check of the stricter counter differed. Must not exist. */
+export interface TapsUnflagged { game: number; turn: number; check: string }
+export interface TapsRow {
+  deck: string; arm: string; games: number; moved: number; movedShare: number; flaggedGames: number; movedUnflagged: number; firstUnflagged: TapsUnflagged[];
+  /** The prereg cap for this deck-arm (`e4b-commit-count.json` `rows[].cap`); null when the JSON has no such row (a failure). */
+  cap: number | null; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number;
+}
+/** The prereg directions, `+` the value may not rise (casts: by more than 0.01), `-` may not fall; the rest are "either" and are reported only. */
+export const TAPS_DIRECTIONS: readonly { id: string; rule: "fall-or-stay" | "rise-or-stay" | "casts" | "either" }[] = [
+  { id: "casts/game T1-T15", rule: "casts" }, { id: "mana>=6@T6", rule: "fall-or-stay" },
+  { id: "doNothing(a)@T4", rule: "rise-or-stay" }, { id: "doNothing(a)@T8", rule: "rise-or-stay" },
+  { id: "mean-cards@T8", rule: "either" }, { id: "doNothing(b)@T4", rule: "either" }, { id: "doNothing(b)@T8", rule: "either" }, { id: "held-mana-up@T8", rule: "either" }, { id: "lands-in-hand>=2@T5", rule: "either" },
+];
+export interface TapsCell { id: string; rule: string; old: number; now: number; delta: number; ok: boolean }
+/** The cells of a set of deck-arms pooled (counts summed, the mean of casts over the deck-arms; every deck-arm has the same games), each against its prereg direction. A proportion is compared on the counts, so a tie is exact. */
+export function tapsCells(rows: readonly TapsRow[]): TapsCell[] {
+  const out: TapsCell[] = [];
+  for (const d of TAPS_DIRECTIONS) {
+    let old = 0, now = 0, ko = 0, kn = 0;
+    if (d.id.startsWith("casts")) { old = rows.reduce((a, r) => a + r.extrasOld.castsPerGame, 0) / Math.max(1, rows.length); now = rows.reduce((a, r) => a + r.extrasNew.castsPerGame, 0) / Math.max(1, rows.length); }
+    else {
+      let no = 0, nn = 0, so = 0, sn = 0;
+      for (const r of rows) { const co = r.cellsOld.find((c) => c.id === d.id), cn = r.cellsNew.find((c) => c.id === d.id); if (co === undefined || cn === undefined) continue; if (co.k !== undefined) { ko += co.k; kn += cn.k!; } no += co.n; nn += cn.n; so += co.k ?? co.sum!; sn += cn.k ?? cn.sum!; }
+      old = no === 0 ? 0 : so / no; now = nn === 0 ? 0 : sn / nn;
+    }
+    const delta = now - old;
+    const ok = d.rule === "casts" ? delta <= 0.01 : d.rule === "fall-or-stay" ? (kn <= ko) : d.rule === "rise-or-stay" ? (kn >= ko) : true;
+    out.push({ id: d.id, rule: d.rule, old, now, delta, ok });
+  }
+  return out;
+}
+export const tapsRowPass = (r: TapsRow): boolean => r.cap !== null && r.movedShare <= r.cap && r.movedUnflagged === 0;
+export interface TapsVerdict { pass: boolean; deckArms: number; passing: number; failing: TapsRow[]; movedTotal: number; games: number; movedUnflaggedTotal: number; overall: TapsCell[]; violations: { deck: string; arm: string; cell: TapsCell }[]; worst: TapsRow[] }
+export function evaluateTaps(rows: readonly TapsRow[], show = 15): TapsVerdict {
+  const failing = rows.filter((r) => !tapsRowPass(r));
+  const overall = tapsCells(rows);
+  const violations = [...rows.flatMap((r) => tapsCells([r]).filter((c) => !c.ok).map((cell) => ({ deck: r.deck, arm: r.arm, cell }))), ...overall.filter((c) => !c.ok).map((cell) => ({ deck: "ALL", arm: "-", cell }))];
+  return {
+    pass: failing.length === 0 && violations.length === 0, deckArms: rows.length, passing: rows.length - failing.length, failing, movedTotal: rows.reduce((n, r) => n + r.moved, 0), games: rows.reduce((n, r) => n + r.games, 0),
+    movedUnflaggedTotal: rows.reduce((n, r) => n + r.movedUnflagged, 0), overall, violations, worst: rows.slice().sort((a, b) => b.movedShare - a.movedShare || (a.deck < b.deck ? -1 : 1)).slice(0, show),
+  };
+}
+const p2 = (x: number): string => `${(100 * x).toFixed(2)}%`;
+/** The move table, markdown: the overall rows, the pass and fail counts, the largest movedShare against the cap, every failure and direction violation. */
+export function tapsMarkdown(v: TapsVerdict, commit: string): string[] {
+  const out = [`# E4b taps: committed vs hindsight (task 9), commit ${commit}`, "", `OLD = product pool, hindsight taps; NEW = product pool, committed taps. Every game paired (same seed, per-game streams).`, "",
+    `deck-arms ${v.deckArms}: PASS ${v.passing}, FAIL ${v.failing.length}. Moved games ${v.movedTotal} of ${v.games} (${p2(v.games === 0 ? 0 : v.movedTotal / v.games)}). Moved games with no flagged check: ${v.movedUnflaggedTotal}. Direction violations: ${v.violations.length}.`, "",
+    "## Overall (all deck-arms pooled)", "", "| cell | prereg direction | OLD | NEW | delta | ok |", "|---|---|---|---|---|---|",
+    ...v.overall.map((c) => `| ${c.id} | ${c.rule} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${c.delta >= 0 ? "+" : ""}${c.delta.toFixed(4)} | ${c.ok ? "yes" : "NO"} |`), "",
+    `## ${v.worst.length} deck-arms with the largest movedShare`, "", "| deck | arm | moved | movedShare | cap | movedUnflagged | pass |", "|---|---|---|---|---|---|---|",
+    ...v.worst.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved}/${r.games} | ${p2(r.movedShare)} | ${r.cap === null ? "none" : p2(r.cap)} | ${r.movedUnflagged} | ${tapsRowPass(r) ? "yes" : "NO"} |`), "",
+    "## Failing deck-arms", ""];
+  if (v.failing.length === 0) out.push("none"); else for (const r of v.failing) out.push(`- ${r.deck} [${r.arm}]: moved ${p2(r.movedShare)} (cap ${r.cap === null ? "none" : p2(r.cap)}), movedUnflagged ${r.movedUnflagged}${r.firstUnflagged.length > 0 ? `, first: ${r.firstUnflagged.map((u) => `game ${u.game} turn ${u.turn} ${u.check}`).join("; ")}` : ""}`);
+  out.push("", "## Direction violations", "");
+  if (v.violations.length === 0) out.push("none"); else for (const x of v.violations) out.push(`- ${x.deck} [${x.arm}] ${x.cell.id} (${x.cell.rule}): ${x.cell.old.toFixed(4)} -> ${x.cell.now.toFixed(4)}`);
+  return out;
+}
