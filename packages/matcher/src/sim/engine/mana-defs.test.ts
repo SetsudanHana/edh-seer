@@ -59,3 +59,16 @@ test("every card and every commander has one compiled mana ability, and a comman
   expect(at("Llanowar Elves").floats).toBe(false);
   expect(defs.of.get(xs[1]!)!.manaAbilities[0]!.colourGate).toBeDefined();
 });
+
+test("a static colour fixer compiles to a StaticDef on the deck's card and not on a commander", () => {
+  const lantern = real("Chromatic Lantern");
+  const slots = fixture.map((d) => ({ name: d.card.name }));
+  const xs = [{ name: "cmd" }];
+  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [lantern], slots: xs });
+  const st = defs.of.get(slots.find((s) => s.name === "Chromatic Lantern")!)!.statics;
+  expect(st.length).toBe(1);
+  expect(st[0]!.kind).toBe("fixer");
+  expect(st[0]!.mask).toBe(31);
+  expect(defs.of.get(slots.find((s) => s.name === "Forest")!)!.statics).toEqual([]);
+  expect(defs.of.get(xs[0]!)!.statics).toEqual([]);
+});

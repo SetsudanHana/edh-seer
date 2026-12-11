@@ -4,10 +4,11 @@
 import type { DeckCard } from "../../types.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colourGateOf, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, manaFloats } from "./legacy-support.js";
+import { staticFixer } from "../../static-fixers.js";
 
 /** "This land enters tapped", with its condition (`unless you control an Island or a Swamp`): applied as the land enters (CR 614.12), so it is already tapped when it arrives. The condition reads the board as it stands before the land. */
 export interface EntersTappedDef { kind: "enters-tapped"; cond: LandCondition }
@@ -26,15 +27,21 @@ export interface ManaAbility { output: ManaOutput; colors: number; baseColors: n
 /** What the mana abilities are compiled against: the deck the board-count gates are read in (`gateDeck`: the library and the commanders), the cheapest nonland (settles every mana-value restriction), whether an unread card is read as vanilla, and the option that makes every land tap for one fixed colour mask. */
 export interface ManaContext { gateDeck: readonly DeckCard[]; cheapest: number; vanillaUnread: boolean; landColours: number | undefined }
 
+/** A STATIC COLOUR FIXER (#1115; Chromatic Lantern, Prismatic Omen, Urborg, Chromatic Orrery): while the permanent is on the battlefield the lands (`lands`), the basic lands (`basics`) or all mana (`all-mana`) it covers also make the colours in `mask`. Compiled for the deck's cards, a land among them, not for a commander (as the fork has always read it). */
+export interface FixerDef { kind: "fixer"; mask: number; covers: "lands" | "all-mana" | "basics" }
+export type StaticDef = FixerDef;
+
 export interface CardDef {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
+  statics: StaticDef[];
   replacements: ReplacementDef[];
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
 }
 const NONE: ReplacementDef[] = [];
+const NONE_STATIC: StaticDef[] = [];
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
 export interface DeckDefs<S> { of: Map<S, CardDef>; fetchSlots: number }
@@ -78,7 +85,9 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const activated: ActivatedDef[] = isLand && names !== undefined
       ? [{ cost: { sacrificeSelf: true }, effect: { kind: "search-put", names, tapped: fetchTappedOf(dc) && !landsUntapped, untapsAt: fetchUntapsOf(dc) ? FETCH_UNTAP_LANDS : undefined } }]
       : [];
-    of.set(slots[i]!, { manaAbilities: [ability], replacements, activated, searchNames: isLand ? undefined : names });
+    const fx = staticFixer(dc);
+    const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
+    of.set(slots[i]!, { manaAbilities: [ability], statics, replacements, activated, searchNames: isLand ? undefined : names });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -88,7 +97,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       everyLandType: false,
       floats: manaFloats(dc, gateDeck, true),
     };
-    of.set(extras.slots[i]!, { manaAbilities: [ability], replacements: NONE, activated: [], searchNames: undefined });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
   });
   return { of, fetchSlots };
 }

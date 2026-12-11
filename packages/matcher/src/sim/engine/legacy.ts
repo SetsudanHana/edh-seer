@@ -18,7 +18,6 @@ import { characteristicsSubject } from "../../edges.js";
 import { subjectMatches } from "../../subject.js";
 import { buildHierarchy } from "../../hierarchy.js";
 import { countsAsLand } from "../../typeline.js";
-import { staticFixer } from "../../static-fixers.js";
 import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "../pay-ledger.js";
 import { poolPayable, type Plan, type PoolStep } from "../pay-pool.js";
 import { sepPayable } from "../pay-sep.js";
@@ -26,13 +25,13 @@ import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
-  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchesLand, frontTypeLine, keepsHand,
+  classifyAccelerant, colourMaskOf, drawOf, fetchesLand, frontTypeLine, keepsHand,
   landToHandOf, landfallOf, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
-import { compileDefs, entersTappedBy, type ManaAbility } from "./compile.js";
+import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -119,14 +118,6 @@ interface DeckSlot {
   accelerant?: Accelerant | null;
   /** AN ANSWER INSTANT OR SORCERY, held all game under the no-opponents preset (`castPlainSpells`; owner 2026-11-29). Absent otherwise. */
   held?: "answer" | "protection";
-  /** A STATIC COLOUR FIXER (#1115): while on the battlefield, the lands (or all mana) also make these colours. */
-  fixer?: FixerMask;
-}
-interface FixerMask { mask: number; covers: "lands" | "all-mana" | "basics" }
-
-function fixerOf(dc: DeckCard): { fixer?: FixerMask } {
-  const f = staticFixer(dc);
-  return f ? { fixer: { mask: colorMask(f.colours), covers: f.covers } } : {};
 }
 
 interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), for the cleanup discard to come after it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean; /** The activation's printed mana cost, in colour (`activationCost`); absent when it could not be read as `mana`. */ cost?: Cost } }
@@ -160,7 +151,7 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 /** Lands on the battlefield, as a conditional land reads them at the moment it would enter. */
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
-interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerMask }
+interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef }
 
 /** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
  *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
@@ -168,7 +159,7 @@ type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: 
 /** A per-source bonus; landfall mana (per EVENT, not per turn); a static colour fixer on the battlefield, nonland (a land fixer rides on its `OnBoardLand`). */
 type Bonus = { turn: number; need: TapBonus; colors: number };
 type Landfall = { turn: number; mana: number; colors: number };
-type Static = { turn: number; fixer: FixerMask };
+type Static = { turn: number; fixer: FixerDef };
 
 /** A PERMANENT AS LEGACY KEEPS IT (E3, spec 2.2): the generic one (`card`, `tapped`, `enteredTurn`) and the entries it brought to the board arrays. `enter` is the one place an entry is pushed to a view, so each entry belongs to exactly
  *  one permanent and every view lists its entries in the order the permanents entered. A field is `undefined` when the permanent made no such entry (the shape is fixed, so the reads stay monomorphic). */
@@ -513,7 +504,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       typeLine: dc.card.typeLine ?? "",
       isLand,
       perm: permOf(dc),
-      ...fixerOf(dc),
       ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
       ...(fetches && !isLand && opts.stripDraws !== true && landToHandOf(dc) > 0 ? { toHand: landToHandOf(dc) } : {}),
@@ -577,6 +567,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
+  /** Does the card carry a static colour fixer (`compile.ts`)? A commander never does. */
+  const isFixer = (s: DeckSlot): boolean => deckDefs.of.get(s)!.statics.length > 0;
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
   // so a dual land of the two heaviest colours outweighs either basic.
   const colourWeight = Array<number>(COLORS.length).fill(0);
@@ -894,7 +886,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bf = permanent(card, game.turn, tapped);
         if (fetched || def.activated.length === 0) {
           const m = def.manaAbilities[0]!;
-          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: card.fixer };
+          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0] };
           if (fetched) bf.perm = card.perm ?? FETCHED_LAND; else if (card.perm) bf.perm = card.perm;
         }
         return bf;
@@ -1033,7 +1025,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // covers tap for its colours, from the turn AFTER it is cast (the audit's `manaValue < turn` clock) or
         // the turn its land taps. CEILING: a land with no mana ability of its own (a fetch) gains none.
         let fixLands = 0, fixAll = 0, fixBasics = 0;
-        const fixes = (f: FixerMask): void => { if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; };
+        const fixes = (f: FixerDef): void => { if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; };
         for (const t of statics) if (t.turn < turn) fixes(t.fixer);
         for (const l of lands) if (l.fixer && !(l.enteredTapped && l.enteredTurn === turn)) fixes(l.fixer);
         fixLands |= fixAll;
@@ -1445,7 +1437,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (c.held === undefined && RITUAL_NOT_PAYABLE_ALONE && (c.ritual !== undefined || c.ritualPerOppCard !== undefined)) { if (alone(c.cost, holdUp)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= c.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= c.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
-          else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !c.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
+          else if (alone(c.cost, holdUp, !c.accelerant && !c.draw && !c.tutor && !isFixer(c) ? c.perm : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
           if (alone(x.cost, holdUp)) { other.push(x.label); nActs++; }
@@ -1502,14 +1494,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (rits.length > 0) {
             for (const c of game.hand) {
               if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined) continue;
-              if (!(c.accelerant || c.draw || c.tutor || c.fixer) || alone(c.cost, holdUp)) continue;
+              if (!(c.accelerant || c.draw || c.tutor || isFixer(c)) || alone(c.cost, holdUp)) continue;
               const r = reaches(c.cost);
               if (r) { other.push(`${label(r)} -> ${c.name}`); nCards++; }
             }
             // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
             const ritCards = new Set<DeckSlot>();
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined || c.accelerant || c.draw || c.tutor || c.fixer) continue;
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.ritual !== undefined || c.ritualPerOppCard !== undefined || c.accelerant || c.draw || c.tutor || isFixer(c)) continue;
               if (alone(c.cost, holdUp, c.perm)) continue;
               const r = reaches(c.cost, c.perm);
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
@@ -1560,10 +1552,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
         }
         const a = cast.accelerant!;
-        const cm = manaOf(cast);
+        const castDef = deckDefs.of.get(cast)!;
+        const cm = castDef.manaAbilities[0]!;
         // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
         const bf = permanent(cast, turn, false);
-        if (cast.fixer) bf.stat = { turn, fixer: cast.fixer };
+        if (castDef.statics.length > 0) bf.stat = { turn, fixer: castDef.statics[0]! };
         if (cast.perm) bf.perm = cast.perm;
         let mana = 0;
         const price = (): void => {
@@ -1669,14 +1662,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // A FIXER THAT MAKES NO MANA OF ITS OWN (Prismatic Omen) is cast once the mana is there, cheapest first.
       for (;;) {
-        const best = cheapestInHand(game.hand, (c) => !!c.fixer && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => isFixer(c) && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
         if (best < 0) break;
         const cast = game.hand.splice(best, 1)[0]!;
         plays++;
         pool -= cast.manaValue;
         paid(cast);
         const bf = permanent(cast, turn, false);
-        bf.stat = { turn, fixer: cast.fixer! };
+        bf.stat = { turn, fixer: deckDefs.of.get(cast)!.statics[0]! };
         if (cast.perm) bf.perm = cast.perm;
         enter(bf);
       }
@@ -1768,7 +1761,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const slotAt = (i: number): DeckSlot => (i < game.hand.length ? game.hand[i]! : cmdSlots[i - game.hand.length]!);
       for (let i = 0; i < game.hand.length; i++) {
         const c = game.hand[i]!;
-        if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !c.fixer && c.ritual === undefined && c.ritualPerOppCard === undefined && c.held === undefined && c.cost !== null) plain.push(i);
+        if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && !c.tutor && !isFixer(c) && c.ritual === undefined && c.ritualPerOppCard === undefined && c.held === undefined && c.cost !== null) plain.push(i);
       }
       for (let k = 0; k < cmdSlots.length; k++) plain.push(game.hand.length + k);
       const ritualsIn: { i: number; adds: number[] }[] = [];
