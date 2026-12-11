@@ -53,6 +53,10 @@ describe("hand cases", () => {
     expect(commitTaps(["any"], [src("a", 2, W | U)], [W | U, W])).toEqual({ taps: [], pool: [W | U] });
     expect(commitTaps(["any", "any"], [src("a", 2, W | U)], [W | U, W])).toEqual({ taps: [], pool: [] });
   });
+  test("ties among equally flexible sources tap the one making more units, then the earlier on the board", () => {
+    expect(commitTaps(["any"], [src("a", 1, G | W), src("b", 1, G | U)])!.taps).toEqual([0]);
+    expect(commitTaps(["any"], [src("a", 1, G | W), src("b", 2, G | U)])!.taps).toEqual([1]);
+  });
   test("an empty cost is paid by nothing", () => { expect(commitTaps([], [src("a", 1, G)])).toEqual({ taps: [], pool: [] }); });
 });
 

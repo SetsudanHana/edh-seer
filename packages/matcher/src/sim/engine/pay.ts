@@ -3,7 +3,7 @@
  *    a pip is a colour set, `"any"` is generic; a unit of no colour pays generic only).
  *  - `commitTaps(pips, board, pool)`: the sources to tap, LEAST FLEXIBLE FIRST (a source with fewer colours is tapped before one with more, so the flexible ones stay untapped for what comes next), and the pool left over. It never fails when `canPayNow` says yes: it is built on the same exact search.
  *  Units, variants and bonuses are read as the ledger reads them (`variantsOf`, `pay-ledger.ts`): a tap bonus adds a unit per tap, a conditional one only when the tap made {C}. Neither input is mutated.
- *  THE ORDER, and why it is least-flexible-first: sources are tried for removal from the tap set most flexible first (colour count, then index); a source stays only if the cost cannot be paid without it, given every narrower source still on offer. So no tapped source has an untapped, strictly narrower one that could take its place (swapping it in would leave a cost unpayable at the moment the wider one was tested, and the set only shrinks after).
+ *  THE ORDER, and why it is least-flexible-first: sources are tried for removal from the tap set most flexible first (colour count; among equals the one making fewer units, then the later one on the board, so ties tap the earlier source and the one making more); a source stays only if the cost cannot be paid without it, given every narrower source still on offer. So no tapped source has an untapped, strictly narrower one that could take its place (swapping it in would leave a cost unpayable at the moment the wider one was tested, and the set only shrinks after).
  *  SPEED: the search keeps its state in module variables (one thread, no re-entry), allocates nothing per node, dedupes identical sources and identical units at a node, and is cut by a count bound. The per-call allocations are the result and one small copy of the pips and the pool. */
 import { variantsOf, type PaySource } from "../pay-ledger.js";
 
@@ -167,7 +167,8 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   // Most flexible first: a source is dropped if the cost is still payable without it; what stays is needed.
   const order: number[] = [];
   for (let s = 0; s < board.length; s++) order.push(s);
-  order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || a - b);
+  // Ties among equally flexible sources: the one with fewer units is dropped first (the one making more is kept to be tapped), then the later one on the board (the earlier is tapped).
+  order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || unitsMax(board[a]!) - unitsMax(board[b]!) || b - a);
   for (const s of order) {
     on[s] = 0;
     if (!search(board, on, pool)) on[s] = 1;

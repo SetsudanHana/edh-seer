@@ -33,6 +33,7 @@ import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, is
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
+import { committedPayable } from "./commit.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
@@ -236,6 +237,8 @@ export function gameStreams(seed: number, game: number): { game: () => number; p
  *   - anything else is `unexplained`: a ledger yes with a pool no (`ledgerOnly`), a yes with no plan, a plan the replay refuses.
  *  `offPhase`: the hand held a card whose ungated mana is added at the beginning of upkeep or the end step (it is read as no mana under the pool: it empties at the step's end, CR 500.5), at any priced turn; the gate wants 0 of them. The trace costs extra checks (the plan, the replay, the one-phase-per-payment ask), so it is for the gate, never a product call. */
 const hashOf = (h: number, s: string): number => { let x = h ^ 2166136261; for (let i = 0; i < s.length; i++) x = Math.imul(x ^ s.charCodeAt(i), 16777619); return (x ^ 59) >>> 0; };
+/** One game of the stricter commit counter (`LegacyOptions.commitChecks`). */
+export interface CommitGame { trial: number; /** Payment checks the game asked. */ checks: number; /** Checks hindsight said yes to and committed taps no. */ differing: number; /** Checks committed taps said yes to and hindsight no (must be 0). */ reverse: number; flagged: boolean }
 export interface E2Game {
   trial: number;
   /** Checks whose answer on the pool arm's boards differs from the ledger's on the ledger arm's boards. Each is proven (below) or counted in `unexplained`. */
@@ -307,6 +310,11 @@ export type LegacyOptions = LegacyBaseOptions & {
   e2Sample?: (steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }, verdict: boolean) => void;
   /** E2 COMMIT COUNTER (report-only, spec 2.7 "Today is different (A3b)"; needs `e2Trace`, which delivers it as `commitRefused`). A SHADOW of the turn's payments that decides nothing: each payment the game makes is also made by COMMITTED TAPS, sources chosen at that payment, least flexible first (fewest colours, then most units), the units a tap makes left in a pool for the later payments of the turn, and a source tapped stays tapped. A payment the game made (`canAfford` re-asked one joint matching over the whole turn with hindsight and allowed it) that the committed taps cannot pay from the pool's leftover and the untapped sources, hold-up kept, is counted and is not committed. Sizes unit E4b. Off: nothing is computed. */
   commitCounter?: boolean;
+  /** THE STRICTER COMMIT COUNTER (E4b, `commit.ts`; counting only, decides nothing, needs no trace): EVERY payment check the game asks (`payCheck`: the canAfford of an accelerant, the plain choice's order and relaxed checks, the held and do-nothing checks, the hold-up ones) is also asked of committed taps in cast order (`committedPayable`), on the same steps and hold-up.
+   *  A check today's hindsight says yes to and committed taps say no to is DIFFERING; the reverse is `reverse` (it must be 0: committed taps are one way the pool arm may pay). Delivered per game to `commitTrace`. The shared answer memos are cleared per game while it is on, so every game asks its own checks. Off: one boolean test per check, nothing allocated. */
+  commitChecks?: boolean;
+  /** Per game, after it (needs `commitChecks`). `flagged` is `differing > 0`. */
+  commitTrace?: (g: CommitGame) => void;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
   observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
@@ -391,7 +399,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** FLOAT, proven: a plan that replays as legal and carries mana between payments, and the pool with one phase per payment says no. */
   const floatProven = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): boolean =>
     replayed(steps, hold, r) > 0 && !sepAnswer(steps, hold);
-  const payCheck: (steps: readonly PoolStep[], hold: Hold) => boolean = !rec
+  const payCheckBase: (steps: readonly PoolStep[], hold: Hold) => boolean = !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {
       const real = poolPayable(steps, hold);
@@ -426,7 +434,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       else if (opts.e2Sample && (steps.some((x) => x.board.some(multiUnit)) || hold.board.some(multiUnit))) opts.e2Sample(steps, hold, A.v);
       return opts.pay === "ledger" ? l : real;
-  };  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
+  };
+  // THE STRICTER COMMIT COUNTER (`LegacyOptions.commitChecks`): every check also asked of committed taps. A shadow: the verdict returned is `payCheckBase`'s. Off, `payCheck` is `payCheckBase` itself.
+  const ccOn = opts.commitChecks === true && opts.commitTrace !== undefined;
+  const cc = { checks: 0, differing: 0, reverse: 0 };
+  const payCheck: (steps: readonly PoolStep[], hold: Hold) => boolean = !ccOn ? payCheckBase : (steps, hold) => {
+    const v = payCheckBase(steps, hold);
+    cc.checks++;
+    const c = committedPayable(steps, hold);
+    if (v && !c) cc.differing++; else if (!v && c) cc.reverse++;
+    return v;
+  };
+  const flushCc = (trial: number): void => { if (ccOn) { opts.commitTrace!({ trial, checks: cc.checks, differing: cc.differing, reverse: cc.reverse, flagged: cc.differing > 0 }); cc.checks = 0; cc.differing = 0; cc.reverse = 0; } };
+  // TIES (E1b; spec section 4 row E1b and section 2.6 item 4; owner ruling M4, "TIES: a separate random policy stream"). Where the policy's keys tie, the order among the tied candidates is a uniformly random order drawn from the game's POLICY stream, never hand order (which is the shuffle, i.e. the
   // game stream). Under `streams: "run"` nothing is drawn and the first tied candidate wins as it always did: that scheme is the old-scheme reference and stays byte for byte what it was.
   // THE BOTTOMING ORDER'S TIES (`bottomingIndex`, goldfish.ts: a land when the hand holds five or more, else the costliest nonland, the first of equals) are broken by a per-game RANK on every card: one number from the policy stream, drawn the first time the card is a candidate for
   // bottoming and kept for the rest of the game (`bottomRank`, reset at the top of each game). The end-of-turn peek (`post`) and the next cleanup read the same ranks, so they cut the same cards; neither draws a fresh number per call. Under "run" it is `bottomingIndex` itself.
@@ -732,6 +752,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const flushE2 = (trial: number): void => { if (rec) { const { turn: _t, ...g } = e2; opts.e2Trace!({ trial, ...g }); e2.differing = 0; e2.float = 0; e2.planMismatch = 0; e2.replays = 0; e2.replayMs = 0; e2.unexplained = 0; e2.ledgerOnly = 0; e2.offPhase = false; e2.holdFloat = 0; e2.commitRefused = 0; e2.keeperDropped = 0; e2.keeperHeld = 0; e2.plainTurns = []; e2.fastTurns = []; e2.castableTurns = []; e2.where = undefined; } };
   for (let t = 0; t < trials; t++) {
     if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
+    if (ccOn) { if (t > 0) flushCc(t - 1); dnMemo.clear(); hmMemo.clear(); }
     if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
     bottomRank.clear();
     if (contentIds.size > 30_000) { contentIds.clear(); idEpoch++; dnMemo.clear(); hmMemo.clear(); }
@@ -2145,6 +2166,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   }
 
   if (trials > 0) flushE2(trials - 1);
+  if (trials > 0) flushCc(trials - 1);
 
   // OVER THE TRIALS THAT HELD THE CARD, never over every trial. A zero denominator reads 0 and
   // `castability.ts` refuses it on the count rather than on the value.
