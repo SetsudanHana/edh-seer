@@ -4,7 +4,7 @@
 import type { DeckCard } from "../../types.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colorMask, colourGateOf, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, manaFloats } from "./legacy-support.js";
@@ -31,9 +31,15 @@ export interface ManaContext { gateDeck: readonly DeckCard[]; cheapest: number; 
 export interface FixerDef { kind: "fixer"; mask: number; covers: "lands" | "all-mana" | "basics" }
 export type StaticDef = FixerDef;
 
+/** A TAP BONUS IS A TRIGGERED MANA ABILITY (CR 605.1b): "whenever a permanent is tapped for mana, add ..." (Forsaken Monument: each permanent tapped for {C}; Leyline of Abundance: each creature; Crypt Ghast, Nissa, Who Shakes the World: each land of a type) triggers off a mana ability's activation and adds mana, so it is itself a mana ability.
+ *  It pays PER QUALIFYING SOURCE rather than once; `need` says which sources qualify and `colors` is the mana it adds. A land AURA is deliberately absent (it enchants ONE land, so its bonus is its own amount and it is priced as an ordinary dork, roadmap O2). Compiled for the deck's nonland cards and for the commanders. */
+export interface TappedForManaDef { trigger: "tapped-for-mana"; need: TapBonus; colors: number }
+
 export interface CardDef {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
+  /** The triggered mana abilities (CR 605.1b): a tap bonus. */
+  triggeredMana: TappedForManaDef[];
   statics: StaticDef[];
   replacements: ReplacementDef[];
   activated: ActivatedDef[];
@@ -42,6 +48,7 @@ export interface CardDef {
 }
 const NONE: ReplacementDef[] = [];
 const NONE_STATIC: StaticDef[] = [];
+const NONE_TRIGGERED: TappedForManaDef[] = [];
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
 export interface DeckDefs<S> { of: Map<S, CardDef>; fetchSlots: number }
@@ -87,7 +94,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       : [];
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
-    of.set(slots[i]!, { manaAbilities: [ability], statics, replacements, activated, searchNames: isLand ? undefined : names });
+    const tb = isLand ? undefined : tapBonusOf(dc);
+    of.set(slots[i]!, { manaAbilities: [ability], triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -97,7 +105,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       everyLandType: false,
       floats: manaFloats(dc, gateDeck, true),
     };
-    of.set(extras.slots[i]!, { manaAbilities: [ability], statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
+    const tb = tapBonusOf(dc);
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
   });
   return { of, fetchSlots };
 }

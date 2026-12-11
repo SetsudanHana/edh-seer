@@ -72,3 +72,17 @@ test("a static colour fixer compiles to a StaticDef on the deck's card and not o
   expect(defs.of.get(slots.find((s) => s.name === "Forest")!)!.statics).toEqual([]);
   expect(defs.of.get(xs[0]!)!.statics).toEqual([]);
 });
+
+test("a tap bonus compiles to a triggered mana ability on tapped-for-mana, for a deck card and a commander", () => {
+  const cmds = [real("Crypt Ghast")];
+  const slots = fixture.map((d) => ({ name: d.card.name }));
+  const xs = [{ name: "cmd" }];
+  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
+  const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
+  expect(at("Forsaken Monument").triggeredMana).toEqual([{ trigger: "tapped-for-mana", need: "colorless", colors: at("Forsaken Monument").manaAbilities[0]!.colors }]);
+  expect(at("Leyline of Abundance").triggeredMana.map((t) => t.need)).toEqual(["creature"]);
+  expect(at("Nissa, Who Shakes the World").triggeredMana.map((t) => t.need)).toEqual(["land:forest"]);
+  expect(defs.of.get(xs[0]!)!.triggeredMana.map((t) => t.need)).toEqual(["land:swamp"]);
+  expect(at("Forest").triggeredMana).toEqual([]);
+  expect(at("Sol Ring").triggeredMana).toEqual([]);
+});

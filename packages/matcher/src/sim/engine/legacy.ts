@@ -26,7 +26,7 @@ import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   classifyAccelerant, colourMaskOf, drawOf, fetchesLand, frontTypeLine, keepsHand,
-  landToHandOf, landfallOf, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
+  landToHandOf, landfallOf, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, takeRandomLand,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
@@ -108,11 +108,6 @@ interface DeckSlot {
   tutor?: Set<DeckSlot>;
   /** A land-fetch spell that ALSO puts lands into the hand (`landToHandOf`). Under `castPlainSpells` the land is a real card moved from the library to the hand (owner 2026-12-06); otherwise (the frozen path) it is counted by `cardsAvailable` and nothing else. */
   toHand?: number;
-  /** A tap-replacement that pays PER QUALIFYING SOURCE rather than once: Forsaken Monument reads
-   *  every permanent tapped for {C}, Leyline of Abundance every creature tapped for mana. A land
-   *  AURA is deliberately absent -- it enchants ONE land, so its bonus is its own amount and it is
-   *  priced as an ordinary dork (roadmap O2). */
-  tapBonus?: TapBonus;
   /** Mana per LAND ENTERING, which is one land drop a turn plus anything a fetch puts down. */
   landfall?: number;
   accelerant?: Accelerant | null;
@@ -494,7 +489,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const isLand = countsAsLand(dc.card);
     // A land-fetch SPELL searches the library too, so it fixes colours and thins by the same fact.
     const fetches = fetchesLand(dc);
-    const tapBonus = isLand ? undefined : tapBonusOf(dc);
     const landfall = isLand ? 0 : landfallOf(dc, gateDeck, true);
     const ritual = isLand ? [] : ritualUnits(dc);
     const oppRitual = isLand ? 0 : opponentHandRitual(dc);
@@ -504,7 +498,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       typeLine: dc.card.typeLine ?? "",
       isLand,
       perm: permOf(dc),
-      ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
       ...(fetches && !isLand && opts.stripDraws !== true && landToHandOf(dc) > 0 ? { toHand: landToHandOf(dc) } : {}),
       // A SPLIT CARD'S JOINED COST IS NOT A COST ANYONE PAYS — see `split-cost.ts`. Identical to
@@ -545,7 +538,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // derived mana lines a library slot does; what stays different is `isExtra`, so the commander never
   // enters the `payableShare` denominator of a deck it is not in.
   const extras: DeckSlot[] = (alsoPrice ?? []).map((dc) => {
-    const tapBonus = tapBonusOf(dc);
     const landfall = landfallOf(dc, gateDeck, true);
     return {
       name: dc.card.name,
@@ -556,7 +548,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       cost: parseCost(castableManaCost(dc.card), true),
       costKey: castableManaCost(dc.card) ?? "",
       accelerant: classifyAccelerant(dc, gateDeck, true, true),
-      ...(tapBonus ? { tapBonus } : {}),
       ...(landfall > 0 ? { landfall } : {}),
       // THE COMMANDER ATTACKS TOO: it is cast from the command zone like any creature it holds.
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
@@ -1554,6 +1545,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const a = cast.accelerant!;
         const castDef = deckDefs.of.get(cast)!;
         const cm = castDef.manaAbilities[0]!;
+        const tapTrigger = castDef.triggeredMana[0];
         // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
         const bf = permanent(cast, turn, false);
         if (castDef.statics.length > 0) bf.stat = { turn, fixer: castDef.statics[0]! };
@@ -1573,8 +1565,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cast.landfall !== undefined) {
           bf.landfall = { turn: turn + 1, mana: cast.landfall, colors: cm.colors };
         }
-        else if (cast.tapBonus !== undefined) {
-          bf.bonus = { turn: a.kind === "rock" ? turn : turn + 1, need: cast.tapBonus, colors: cm.colors };
+        // THE TAP BONUS (a triggered mana ability, CR 605.1b, `compile.ts`) is on the board from the turn after the cast, a rock's from the turn it lands: today's timing, kept byte-equal (E4b plan: literal timing is a separate owner decision).
+        else if (tapTrigger !== undefined) {
+          bf.bonus = { turn: a.kind === "rock" ? turn : turn + 1, need: tapTrigger.need, colors: tapTrigger.colors };
         }
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
@@ -1582,9 +1575,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns - 1 } : {}) };
         else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns } : {}) };
         };
-        if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
+        if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || tapTrigger !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
-        if (cast.landfall === undefined && cast.tapBonus === undefined && a.kind !== "rock" && a.kind !== "dork") {
+        if (cast.landfall === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork") {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
           // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
           // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (basic only, a land type, a shared type) -- and the player CHOOSES them,
