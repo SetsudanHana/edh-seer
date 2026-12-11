@@ -7,7 +7,7 @@ import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
 import { colorMask, colourGateOf, landfallOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
-import { isUnreadCard, manaFloats } from "./legacy-support.js";
+import { isUnreadCard, loyaltyMana, manaFloats } from "./legacy-support.js";
 import { staticFixer } from "../../static-fixers.js";
 
 /** "This land enters tapped", with its condition (`unless you control an Island or a Swamp`): applied as the land enters (CR 614.12), so it is already tapped when it arrives. The condition reads the board as it stands before the land. */
@@ -20,9 +20,11 @@ export interface SearchPutEffect { kind: "search-put"; names: ReadonlySet<string
 /** A non-mana activated clause. The cost of a fetchland is its own sacrifice and nothing else: the fork has never charged the mana or life a fetch prints (`isFetchSource` keeps a card that costs more than it pays out of the model), so the def does not either. */
 export interface ActivatedDef { cost: { sacrificeSelf: true }; effect: SearchPutEffect }
 
-/** A MANA ABILITY (CR 605.1a): what a permanent taps for. Every card carries one (a card that makes no mana carries the zero-amount output the fork has always read), compiled once per deck; the fields were the fork's `DeckSlot.output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats`.
+/** `limits` marks a LOYALTY ability (CR 606.3: main phase, once a turn per planeswalker; a loyalty ability is no mana ability under CR 605.1a, but the fork has always priced a walker's mana as a source). Loyalty COUNTERS are not modelled (E7c): the fork prices the amount once a turn and no state says it was used, so none is kept.
+ *  A MANA ABILITY (CR 605.1a): what a permanent taps for. Every card carries one (a card that makes no mana carries the zero-amount output the fork has always read), compiled once per deck; the fields were the fork's `DeckSlot.output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats`.
  *  `colors` is what the source can make, as a mask (a fetchland carries what it can FIND); `baseColors` and `colourGate` are present only on a source whose colours wait on a board-count gate (the colours before the gate holds); `floats` is set under the options on a source whose mana floats (`manaFloats`). */
-export interface ManaAbility { output: ManaOutput; colors: number; baseColors: number | undefined; colourGate: BoardGate | undefined; everyLandType: boolean; floats: boolean }
+export interface ActivationLimits { loyalty: true; timing: "sorcery"; oncePerTurn: true }
+export interface ManaAbility { limits: ActivationLimits | undefined; output: ManaOutput; colors: number; baseColors: number | undefined; colourGate: BoardGate | undefined; everyLandType: boolean; floats: boolean }
 
 /** What the mana abilities are compiled against: the deck the board-count gates are read in (`gateDeck`: the library and the commanders), the cheapest nonland (settles every mana-value restriction), whether an unread card is read as vanilla, and the option that makes every land tap for one fixed colour mask. */
 export interface ManaContext { gateDeck: readonly DeckCard[]; cheapest: number; vanillaUnread: boolean; landColours: number | undefined }
@@ -52,6 +54,7 @@ export interface CardDef {
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
 }
+const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
 const NONE: ReplacementDef[] = [];
 const NONE_STATIC: StaticDef[] = [];
 const NONE_TRIGGERED: TappedForManaDef[] = [];
@@ -94,6 +97,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       ...(!fetches && !landFixed ? colourGateFields(dc, gateDeck) : { colourGate: undefined, baseColors: undefined }),
       everyLandType: isEveryLandType(dc.card.typeLine, dc.card.oracleText),
       floats: manaFloats(dc, gateDeck, true),
+      limits: loyaltyMana(dc, gateDeck, true) ? LOYALTY : undefined,
     };
     const replacements: ReplacementDef[] = isLand && !landsUntapped ? [{ kind: "enters-tapped", cond: classifyLand(dc.card, dc.tags) }] : NONE;
     const names = fetches ? new Set(fetchableLands(dc.card.oracleText ?? "", lib).map((x) => x.name)) : undefined;
@@ -113,6 +117,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       ...colourGateFields(dc, gateDeck),
       everyLandType: false,
       floats: manaFloats(dc, gateDeck, true),
+      limits: loyaltyMana(dc, gateDeck, true) ? LOYALTY : undefined,
     };
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);

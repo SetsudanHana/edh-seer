@@ -19,6 +19,13 @@ export function manaFloats(dc: DeckCard, deck?: readonly DeckCard[], perGame = f
   return best(priced.filter(floating)) > best(priced.filter((l) => !floating(l)));
 }
 
+/** IS THE SOURCE'S MANA A LOYALTY ABILITY (CR 606.3: main phase, empty stack, once a turn per planeswalker)? The same reading as `manaFloats`, narrowed: a source that floats, has a loyalty line among its paying lines and no phase trigger among them. A walker's mana floats because of its loyalty line, so for a walker this is `manaFloats` and a loyalty line; a card with both a loyalty line and a phase trigger is left unmarked.
+ *  Read by `compile.ts` into `ManaAbility.limits`; nothing in the fork's pricing reads it (the amount is priced once a turn already, which is the once-per-turn limit). */
+export function loyaltyMana(dc: DeckCard, deck?: readonly DeckCard[], perGame = false): boolean {
+  const pays = playableLines(dc, deck, perGame).filter((l) => l.source === "activated" || l.source === "static-grant" || l.source === "aura-trigger" || isPhaseTrigger(l));
+  return pays.some(isLoyaltyAbility) && !pays.some(isPhaseTrigger) && manaFloats(dc, deck, perGame);
+}
+
 /** TEST HOOK: when `on`, the ledger's board memo is checked against a fresh build on every hit (see `ledgerBoard`). Off in every product call. */
 export const boardMemoCheck = { on: false };
 

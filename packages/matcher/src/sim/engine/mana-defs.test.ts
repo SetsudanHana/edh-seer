@@ -11,7 +11,7 @@ import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
-const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo"];
+const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
 const GOLDEN: Record<string, string> = {
   "Llanowar Elves": "a6c27e0d3074caf8133763c33fd5485fc9ca03aeb4da771239b9f00bd5d33daf",
   "Sol Ring": "36ff3d7134c15c634ded5d226ad99055e7bacd275826bc7145d24d23f45dfd38",
@@ -25,6 +25,9 @@ const GOLDEN: Record<string, string> = {
   "Chromatic Lantern": "8343c2b7e8cb126d09b1437d506ff33ca2164064247b78c68f74e0ac48fb34c3",
   "Wood Elves": "4450aa4304f3d545fb9d99e7b58a0624f8ca68e809a4621223a52dd8e75273f6",
   "Thran Dynamo": "e5b7b70982c57c1a7a53d69fe4e4818df26a97f913638e333d5cb88ce13a6bbd",
+  "Chandra, Torch of Defiance": "34f285cac669966346bbb6dc3d187dc4f01eab9b619ce9a09cd1a3b4fa31be3d",
+  "Nissa, Who Shakes the World": "88aa6f3651d5817dc866033cae87eb3dec2b4f0dd171c397e7649e3af71d0ea8",
+  "Hulking Raptor": "55b6d17f828ee4a1b7a3dc41353471ee384fcc29f7e0b184b120506a1b4a370c",
 };
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
@@ -98,4 +101,15 @@ test("landfall mana compiles to an enters trigger on a land filter that adds man
   expect(defs.of.get(xs[0]!)!.triggers.map((t) => t.effect.mana)).toEqual([2]);
   expect(at("Forest").triggers).toEqual([]);
   expect(at("Sol Ring").triggers).toEqual([]);
+});
+
+test("a walker's loyalty mana compiles to a ManaAbility limited to loyalty, sorcery timing, once a turn; a phase trigger and a tap source are not", () => {
+  const slots = fixture.map((d) => ({ name: d.card.name }));
+  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] });
+  const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!.manaAbilities[0]!;
+  for (const n of ["Chandra, Torch of Defiance", "Ugin, Eye of the Storms", "Domri, Anarch of Bolas"]) {
+    expect(at(n).limits, n).toEqual({ loyalty: true, timing: "sorcery", oncePerTurn: true });
+    expect(at(n).floats, n).toBe(true);
+  }
+  for (const n of ["Hulking Raptor", "Sol Ring", "Llanowar Elves", "Forest"]) expect(at(n).limits, n).toBeUndefined();
 });

@@ -5,7 +5,7 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
-/** A LAND-FETCH COMMANDER IS CAST DOWN THE PLACEHOLDER PATH (E4a review). `compileDefs` reads the library's slots, so a commander (`alsoPrice`, priced as an `extra`) has no compiled def and no search pool; `classifyAccelerant` still calls Wood Elves a land-fetch ("When this creature enters, search your library
+/** A LAND-FETCH COMMANDER IS CAST DOWN THE PLACEHOLDER PATH (E4a review). `compileDefs` reads the library's slots, so a commander (`alsoPrice`, priced as an `extra`) has a compiled def with no search pool (`searchNames` undefined); `classifyAccelerant` still calls Wood Elves a land-fetch ("When this creature enters, search your library
  *  for a Forest card, put that card onto the battlefield", read from the fixture), so it is cast in the opening hand and puts a placeholder land (no name, no type) onto the battlefield and takes a random land out of the library. That is main 0e017dbc's behaviour byte for byte: the pinned digest was computed on 0e017dbc in a
  *  throwaway worktree. At 0efd9fc4 (the first E4a commit) the cast threw `TypeError: ... reading 'searchNames'`. */
 const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
