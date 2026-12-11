@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { PaySource } from "../pay-ledger.js";
 import { BIT, MANAS, maskOf, randomTurn, rng, toPool } from "../pay-fuzz-gen.js";
+import { variantsOf } from "../pay-ledger.js";
 import { referencePayable, type RefPermanent, type RefTurn } from "../pay-reference.js";
 import { canPayNow, commitTaps, type PayPip } from "./pay.js";
 
@@ -45,9 +46,31 @@ describe("hand cases", () => {
     expect(canPayNow(["any"], [src("n", 1, 0)])).toBe(true);
     expect(canPayNow([G], [src("n", 1, 0)])).toBe(false);
   });
+  test("the leftover does not depend on the order of the pool: a generic pip spends the narrowest unit, the widest stays", () => {
+    expect(commitTaps(["any"], [], [W | U, W])).toEqual({ taps: [], pool: [W | U] });
+    expect(commitTaps(["any"], [], [W, W | U])).toEqual({ taps: [], pool: [W | U] });
+    // A tap that overpays leaves the widest units: the dual pays nothing here, the single colours do.
+    expect(commitTaps(["any"], [src("a", 2, W | U)], [W | U, W])).toEqual({ taps: [], pool: [W | U] });
+    expect(commitTaps(["any", "any"], [src("a", 2, W | U)], [W | U, W])).toEqual({ taps: [], pool: [] });
+  });
   test("an empty cost is paid by nothing", () => { expect(commitTaps([], [src("a", 1, G)])).toEqual({ taps: [], pool: [] }); });
 });
 
+/** The units a tap set can have made: every combination of one variant per tapped source, each as the multiset of unit colour sets (sorted). */
+function madeBy(board: readonly PaySource[], taps: readonly number[], pool: readonly number[]): number[][] {
+  let all: number[][] = [pool.slice()];
+  for (const k of taps) {
+    const vs = variantsOf(board[k]!);
+    all = all.flatMap((a) => vs.map((v) => [...a, ...v]));
+  }
+  return all.map((a) => a.sort((x, y) => x - y));
+}
+/** `inner` as a sub-multiset of `outer` (both sorted): what is left of `outer` once it is taken out, or null. */
+function without(outer: readonly number[], inner: readonly number[]): number[] | null {
+  const rest = outer.slice();
+  for (const u of inner) { const i = rest.indexOf(u); if (i < 0) return null; rest.splice(i, 1); }
+  return rest;
+}
 const popcount = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
 /** One payment from a generated turn: the board as the pay step reads it, the cost, and a random pool (each unit a colour set, or none). */
 function instance(t: RefTurn, r: () => number): { board: readonly PaySource[]; pips: PayPip[]; pool: number[]; ref: RefTurn } {
@@ -88,9 +111,17 @@ describe("committed taps against the reference model", () => {
         // Every permanent stays (a gate counts it); only the tapped sources may still be tapped.
         const sub: RefTurn = { ...x.ref, board: x.ref.board.map((p, k) => (tappedKeys.has(k) || p.source === undefined ? p : { ...p, source: undefined })) };
         if (!referencePayable(sub)) bad.push(`P2 taps do not pay ${JSON.stringify({ x, c })}`);
-        let lo = x.pool.length, hi = x.pool.length;
-        for (const k of c.taps) { const s = x.board[k]!; const bonus = s.bonus?.length ?? 0; lo += s.mana; hi += s.mana + bonus; }
-        if (c.pool.length + x.pips.length < lo || c.pool.length + x.pips.length > hi) bad.push(`P2 leftover pool has the wrong size ${JSON.stringify({ x, c })}`);
+        // The leftover by composition: for some choice of one variant per tapped source, (the pool and the made units) less the leftover is a set of units that pays the cost by itself.
+        const composed = madeBy(x.board, c.taps, x.pool).some((made) => { const used = without(made, [...c.pool].sort((p, q) => p - q)); return used !== null && canPayNow(x.pips, [], used); });
+        if (!composed) bad.push(`P2 leftover pool is not what the taps made less the cost ${JSON.stringify({ x, c })}`);
+        // THE LEFTOVER'S ORDER, for a cost of generic pips only: the cost spends the narrowest units of everything the taps and the pool made, so what is left is the WIDEST (by colour count, then mask), whichever variant of a tap was made. For a cost with coloured pips the composition check above is what is promised: a coloured pip takes the narrowest unit that fits,
+        // and which of several equally narrow units (U or W) stays is not an optimum any order can give for every later pip, so no claim is made about it.
+        if (x.pips.every((p) => p === "any")) {
+          const key = (u: number): number => popcount(u) * 64 + u;
+          const left = [...c.pool].sort((p, q) => key(p) - key(q));
+          const widest = madeBy(x.board, c.taps, x.pool).some((made) => { const sorted = made.slice().sort((p, q) => key(p) - key(q)); return JSON.stringify(sorted.slice(x.pips.length)) === JSON.stringify(left); });
+          if (!widest) bad.push(`P4 leftover is not the widest units ${JSON.stringify({ x, c })}`);
+        }
         if (JSON.stringify([x.board, x.pips, x.pool]) !== before) bad.push("an input was mutated");
         // Property 3: no tapped source can be swapped for an untapped, strictly narrower one and still pay.
         for (const a of c.taps) for (let b = 0; b < x.board.length; b++) {
