@@ -27,7 +27,7 @@ import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchesLand, frontTypeLine, isEveryLandType, keepsHand,
-  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf,
+  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
   colourGateOf,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
@@ -203,7 +203,7 @@ const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
 export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
 /** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
- *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). No permanent has a null card in the fork today; one would be no deck card, and the check skips it. Off in every product call: the sink
+ *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A land-fetch COMMANDER's land is a placeholder permanent (no deck card): its `card` is the land `takeLand` took out of the library, or null when the library held none, and the check skips a null. Off in every product call: the sink
  *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
 export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
@@ -862,6 +862,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let plainCount = 0;
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     const cmdCast = new Set<DeckSlot>();
+    /** `takeRandomLand` on the game's library, and the card it took (goldfish.ts's function says none): the library is read before and after into a scratch array that is reused, so no card is invented and no random number is drawn that the call did not draw.
+     *  Only a land-fetch COMMANDER reaches it (it has no compiled def, so it finds a placeholder land and no chosen one; see where a fetch spell is cast). */
+    const scratch: DeckSlot[] = [];
+    const takeLand = (): DeckSlot | null => {
+      scratch.length = 0;
+      for (const c of game.library) scratch.push(c);
+      takeRandomLand(game.library, policyRand);
+      if (game.library.length === scratch.length) return null;
+      let i = 0;
+      while (i < game.library.length && game.library[i] === scratch[i]) i++;
+      return scratch[i]!;
+    };
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
@@ -1621,10 +1633,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // by two things in order, in `policy.ts`. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
           // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled, under "run" it is rotated by a random offset, as it always was.
           // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
-          // EVERY LAND-FETCH SPELL HAS A POOL: `classifyAccelerant` calls a card a land-fetch under the same test (`isFetchSource`) that compiles its `searchNames`.
-          const split = policy.chooseFetched(deckDefs.of.get(cast)!.searchNames!, cast.toHand ?? 0);
-          let fetchedTapped = false;
-          if (split.bf !== undefined) {
+          // A LAND-FETCH COMMANDER HAS NO COMPILED DEF (`compileDefs` reads the library's slots; the commanders are `extras`, priced from `alsoPrice`) and so no pool: it takes the placeholder path below, as it always has (main 0e017dbc), where the
+          // FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL -- the spell says "a basic land" or "a Forest" and the trial never chooses one. It counts as a LAND and as NEITHER a basic nor a type, which is the pessimistic direction for every other conditional land on the
+          // board: fewer suppliers means more of them enter tapped. Stated rather than guessed; its COLOUR is known (`fetchMaskOf` reads what it may find against the lands this deck holds).
+          // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
+          const def = deckDefs.of.get(cast);
+          const split = def === undefined ? null : policy.chooseFetched(def.searchNames!, cast.toHand ?? 0);
+          let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
+          if (split === null) {
+            // The placeholder: a land with no name and no type, its colours the commander's (`cast.colors`); the land it found is a random land taken out of the library (`takeLand`: the permanent's card, null when the library holds none). A commander's `toHand` is never set, so nothing goes to the hand.
+            const fetched = permanent(null, turn, fetchedTapped);
+            fetched.land = { name: "", cond: NO_COND, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: "", basic: false, output: { amount: 1 }, everyLandType: false, colors: cast.colors };
+            fetched.perm = FETCHED_LAND;
+            enter(fetched);
+            fetched.card = takeLand();
+            if (!fetchedTapped) pool += 1;
+          } else if (split.bf !== undefined) {
             // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD: its own colours, type line and basic-ness, as the land drop reads them, the fetch's tapped entry and its own (a Triome found by an untapped fetch enters tapped).
             const fetched = landRules.make(split.bf, a.fetchTapped === true && opts.landsUntapped !== true, true);
             fetchedTapped = fetched.tapped;
@@ -1632,9 +1656,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
           // and it is out of the library for every later draw.
-          for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) game.library.splice(game.library.indexOf(x), 1);
-          for (const x of split.hand) take(x);
-          if (split.bf !== undefined && !fetchedTapped) pool += 1;
+          if (split !== null) {
+            for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) game.library.splice(game.library.indexOf(x), 1);
+            for (const x of split.hand) take(x);
+            if (split.bf !== undefined && !fetchedTapped) pool += 1;
+          }
         }
       } };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.

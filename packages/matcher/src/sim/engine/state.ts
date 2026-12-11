@@ -6,7 +6,7 @@ import type { Step } from "./turn.js";
 /** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
 export const POOL_SLOTS = 6;
 
-/** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: none today (every fetch in the fork names its cards); a fetch that named none would put "a land" there, not a chosen one. `tapped` is how it ENTERED (a land that enters
+/** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: the placeholder land a land-fetch commander finds (it has no compiled pool, so no land is chosen), whose card is the land taken out of the library, or null when it holds none. `tapped` is how it ENTERED (a land that enters
  *  tapped); legacy prices its mana from the ledger per turn and never taps one: E4a sets it as a land enters, from its compiled replacement (`compile.ts`), and the untap step clears it. */
 export interface Permanent<C = unknown> {
   card: C | null;
