@@ -7,7 +7,7 @@ import type { Step } from "./turn.js";
 export const POOL_SLOTS = 6;
 
 /** A permanent on the battlefield (spec 2.2). `card` is null for a permanent that is no card of the deck: none today (every fetch in the fork names its cards); a fetch that named none would put "a land" there, not a chosen one. `tapped` is how it ENTERED (a land that enters
- *  tapped); legacy prices its mana from the ledger per turn and never taps or untaps one, so nothing changes it until E4a. */
+ *  tapped); legacy prices its mana from the ledger per turn and never taps one: E4a sets it as a land enters, from its compiled replacement (`compile.ts`), and the untap step clears it. */
 export interface Permanent<C = unknown> {
   card: C | null;
   tapped: boolean;
@@ -25,6 +25,9 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
   pool: Int32Array;
   /** Creatures declared as attackers this turn. Zero until O2, which is what skips declare blockers and combat damage (CR 506.1, 508.8). */
   attackers: number;
+  /** The lands played this turn and the most the turn allows (CR 305.2: one, until an effect adds more). `turn.ts` resets both as a turn begins. Only a PLAYED land counts: a land a search puts onto the battlefield does not (CR 305.2). */
+  landsPlayed: number;
+  landsAllowed: number;
   /** Everything on the battlefield, in the order it entered. The board arrays legacy.ts reads are views of it, kept by its one `enter()`. */
   battlefield: P[];
   /** Top first (index 0 is the next draw). Made per trial by the shuffle: a reset lets go of the old one. */
@@ -40,7 +43,7 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
 }
 
 export function newGame<C = unknown, P extends Permanent<C> = Permanent<C>>(): Game<C, P> {
-  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [] };
+  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, landsPlayed: 0, landsAllowed: 1, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [] };
 }
 
 /** Back to before turn 1, in place. */
@@ -50,6 +53,8 @@ export function resetGame<C, P extends Permanent<C>>(g: Game<C, P>): void {
   g.active = 0;
   g.pool.fill(0);
   g.attackers = 0;
+  g.landsPlayed = 0;
+  g.landsAllowed = 1;
   g.battlefield.length = 0;
   g.command.length = 0;
   g.graveyard.length = 0;
