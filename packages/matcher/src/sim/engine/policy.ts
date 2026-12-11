@@ -7,11 +7,11 @@
 import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import { pickLand, type Cost } from "../../goldfish.js";
-import { entersTappedBy, type ActivatedDef, type CardDef } from "./compile.js";
+import { entersTappedBy, type ActivatedDef, type CardDef, type ManaAbility } from "./compile.js";
 import type { Game } from "./state.js";
 
 /** What the choice reads of a card of the deck. */
-export interface PolicySlot { name: string; isLand: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; output: { needsLands?: number }; cost: Cost | null }
+export interface PolicySlot { name: string; isLand: boolean; cost: Cost | null }
 
 export interface LandPolicyEnv<S extends PolicySlot> {
   game: Game<S>;
@@ -21,6 +21,8 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   landsBoard(): LandBoard;
   /** The colours a source makes with the board as it stands (a gated source makes its gated colours once its gate holds). */
   nowColors(x: { colors: number; baseColors?: number; colourGate?: BoardGate }): number;
+  /** The mana ability of a card (`compile.ts`): what it taps for, and its gate. */
+  manaOf(card: S): ManaAbility;
   /** The pips of everything available to the player now (hand, commanders, priced activations). Set each turn by the caller: it reads the turn's own state. */
   needPips: () => number[];
   /** `runStream`: the one-stream scheme (`streams: "run"`), where a tie falls to hand order and a pool is rotated by a random offset. */
@@ -29,7 +31,7 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   rand(): number;
   shuffled<T>(xs: readonly T[]): T[];
   tiePick<T>(xs: readonly T[]): T;
-  landWeight(x: { colors: number }): number;
+  landWeight(card: S): number;
 }
 
 export interface LandPolicy<S> {
@@ -48,7 +50,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       const board = env.landsBoard();
       const lands = env.lands;
       const blank = (c: S): boolean =>
-        c.output.needsLands !== undefined && lands.length + 1 < c.output.needsLands;
+        env.manaOf(c).output.needsLands !== undefined && lands.length + 1 < env.manaOf(c).output.needsLands!;
       const live = (c: S): boolean => c.isLand && !blank(c);
       // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and whose own gate is met, the one that covers the most colours the hand wants and the board cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
       const untappedIdx: number[] = [];
@@ -65,7 +67,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
       return [
         untappedOrder.length > 0
-          ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: env.nowColors(game.hand[i]!) })), boardColors, demandPips)]!
+          ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: env.nowColors(env.manaOf(game.hand[i]!)) })), boardColors, demandPips)]!
           : -1,
         anyOf(live),
         anyOf((c) => c.isLand),
@@ -82,7 +84,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       let bc = 0;
       for (const l of env.lands) bc |= env.nowColors(l);
       const demand = env.needPips();
-      const choose = (): S => { const j = pickLand(cands.map((x) => ({ colors: x.colors })), bc, demand, cands.map(env.landWeight)); const [x] = cands.splice(j, 1); bc |= x!.colors; return x!; };
+      const choose = (): S => { const j = pickLand(cands.map((x) => ({ colors: env.manaOf(x).colors })), bc, demand, cands.map((x) => env.landWeight(x))); const [x] = cands.splice(j, 1); bc |= env.manaOf(x!).colors; return x!; };
       const toHand: S[] = [];
       for (let k = 0; k < Math.min(nToHand, Math.max(0, cands.length - 1)); k++) toHand.push(choose());
       return { bf: cands.length > 0 ? choose() : undefined, hand: toHand };

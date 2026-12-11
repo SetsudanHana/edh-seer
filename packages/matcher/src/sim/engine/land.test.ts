@@ -12,13 +12,14 @@ const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as D
 const checkland = (): DeckCard => ({ card: { name: "Drowned Catacomb", typeLine: "Land", oracleText: "This land enters tapped unless you control an Island or a Swamp.\n{T}: Add {U} or {B}.", keywords: [], colors: [], manaValue: 0 } as never, tags: null });
 
 interface Slot { name: string }
+const compile = (deck: DeckCard[], slots: Slot[], untapped: boolean): DeckDefs<Slot> => compileDefs(deck, slots, untapped, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] });
 type Perm = Permanent<Slot>;
 const board = (lands: string[]) => ({ lands: lands.length, basics: lands.length, types: new Set(lands.map((l) => l.toLowerCase())), opponents: 3 });
 
 /** A deck, its slots and compiled defs, a game, and rules that make a permanent whose `tapped` is the effect's or the card's replacement (on the lands in `held`). */
 function setup(deck: DeckCard[], held: string[] = []): { slots: Slot[]; defs: DeckDefs<Slot>; g: Game<Slot, Perm>; rules: LandRules<Slot, Perm>; at: (n: string) => Slot } {
   const slots = deck.map((d) => ({ name: d.card.name }));
-  const defs = compileDefs(deck, slots, false);
+  const defs = compile(deck, slots, false);
   const g = newGame<Slot, Perm>();
   g.turn = 3; g.landsAllowed = 1;
   const rules: LandRules<Slot, Perm> = {
@@ -81,9 +82,9 @@ describe("the enters-tapped replacement (CR 614.12)", () => {
   test("a basic has a replacement-free def that enters untapped, and landsUntapped compiles every land to no replacement", () => {
     const deck = [real("Forest"), real("Rakdos Carnarium")];
     const slots = deck.map((d) => ({ name: d.card.name }));
-    const off = compileDefs(deck, slots, true);
+    const off = compile(deck, slots, true);
     expect(entersTappedBy(off.of.get(slots[1]!)!, board([]))).toBe(false);
-    const on = compileDefs(deck, slots, false);
+    const on = compile(deck, slots, false);
     expect(entersTappedBy(on.of.get(slots[0]!)!, board([]))).toBe(false);
     expect(entersTappedBy(on.of.get(slots[1]!)!, board([]))).toBe(true);
   });

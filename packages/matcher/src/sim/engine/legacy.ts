@@ -26,14 +26,13 @@ import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
-  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchMaskOf, fetchesLand, frontTypeLine, isEveryLandType, keepsHand,
-  landToHandOf, landfallOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
-  colourGateOf,
+  classifyAccelerant, colorMask, colourMaskOf, drawOf, fetchesLand, frontTypeLine, keepsHand,
+  landToHandOf, landfallOf, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, tapBonusOf, takeRandomLand,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
-import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, manaFloats, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
+import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
-import { compileDefs, entersTappedBy } from "./compile.js";
+import { compileDefs, entersTappedBy, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -85,19 +84,9 @@ function contentOf(board: readonly PaySource[]): string {
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
 interface DeckSlot {
   name: string;
-  /** Its mana floats (`manaFloats`); set only under `castPlainSpells`. */
-  floats?: true;
   manaValue: number;
   typeLine: string;
   isLand: boolean;
-  output: ManaOutput;
-  everyLandType: boolean;
-  /** Colours this source can make, as a mask. A fetchland carries what it can FIND. */
-  colors: number;
-  /** ...before its board-count gate is met: `colors` less the colours only a gated line makes (Tainted Peak's {B}/{R}, Mox Jasper's any colour). Present only on a source with
-   *  a `colourGate`; the source makes `colors` on the turns the gate holds on the battlefield. */
-  baseColors?: number;
-  colourGate?: BoardGate;
   /** The permanent this card is once it is on the battlefield, for the board-count gates (`gate.ts`); null for an instant or sorcery. */
   perm: Perm | null;
   /** The card's own cost, parsed once. `null` for a land or an X cost. */
@@ -160,12 +149,6 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
   return want as SubjectFilter;
 }
 
-
-/** THE GATE ITS COLOURS WAIT ON and the colours before it (see `DeckSlot.colourGate`), or nothing. */
-function colourGateFields(dc: DeckCard, deck: readonly DeckCard[]): { colourGate?: BoardGate; baseColors?: number } {
-  const colourGate = colourGateOf(dc, deck, true);
-  return colourGate ? { colourGate, baseColors: colourMaskOf(dc, deck, false, true) } : {};
-}
 
 /** The `cond` of a land entry: it is read by nothing (see `OnBoardLand`), so every entry shares one. */
 const NO_COND: LandCondition = { template: "none", subtypes: [], bounces: false };
@@ -232,13 +215,6 @@ function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: n
   // In the order the types were met before (a land's types in the list's order, the lands in theirs): the set is read by membership and size only, and the order is kept all the same.
   if (seen !== 0) for (const l of lands) { const v = readLine(l.typeLine); for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
   return { lands: lands.length, basics, types, opponents: opponents(pod) };
-}
-
-/** A source whose mana is restricted to a mana value (`needsMinMV`) is worth its face only in a deck holding nothing below it, else one (as `goldfish.ts`'s own `spendable`). */
-function spendable(o: ManaOutput, cheapestNonland: number): ManaOutput {
-  if (o.needsMinMV === undefined) return o;
-  const { needsMinMV, ...rest } = o;
-  return cheapestNonland >= needsMinMV ? rest : { ...rest, amount: 1 };
 }
 
 const holds = (g: BoardGate, perms: readonly Perm[]): boolean => boardCount(g, perms) >= g.need;
@@ -530,20 +506,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const tapBonus = isLand ? undefined : tapBonusOf(dc);
     const landfall = isLand ? 0 : landfallOf(dc, gateDeck, true);
     const ritual = isLand ? [] : ritualUnits(dc);
-    // AN UNREAD LAND WITH NO BASIC LAND TYPE MAKES NO MANA (unit 4.5d): CR 305.6 gives the tap to a basic land type and the engine has read nothing else. It is still a land drop.
-    const noMana = vanillaUnread && isLand && isUnreadCard(dc) && colourMaskOf(dc, gateDeck, true, true) === 0;
-    const output = noMana ? { amount: 0 } : spendable(manaOutput(dc, gateDeck, true), cheapest);
     const oppRitual = isLand ? 0 : opponentHandRitual(dc);
     return {
       name: dc.card.name,
       manaValue: dc.card.manaValue ?? 0,
       typeLine: dc.card.typeLine ?? "",
       isLand,
-      output,
-      ...(manaFloats(dc, gateDeck, true) ? { floats: true as const } : {}),
-      everyLandType: isEveryLandType(dc.card.typeLine, dc.card.oracleText),
-      colors: isLand && opts.landColours !== undefined ? opts.landColours : fetches ? fetchMaskOf(dc, deck) : colourMaskOf(dc, gateDeck, true, true),
-      ...(!fetches && !(isLand && opts.landColours !== undefined) ? colourGateFields(dc, gateDeck) : {}),
       perm: permOf(dc),
       ...fixerOf(dc),
       ...(tapBonus ? { tapBonus } : {}),
@@ -564,8 +532,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       ...(!isLand && opts.stripDraws !== true && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
     };
   });
-  // THE COMPILED DECK (E4a, compile.ts): the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell, once per deck.
-  const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true);
   // WHAT EACH TUTOR MAY FIND, asked once per deck: the card's printed characteristics against the
   // search's filter -- the same test a tutor edge makes (`edges.ts`). A card with no tags is never
   // found, because nothing says what it is.
@@ -591,17 +557,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const extras: DeckSlot[] = (alsoPrice ?? []).map((dc) => {
     const tapBonus = tapBonusOf(dc);
     const landfall = landfallOf(dc, gateDeck, true);
-    const output = spendable(manaOutput(dc, gateDeck, true), cheapest);
     return {
       name: dc.card.name,
       manaValue: dc.card.manaValue ?? 0,
       typeLine: dc.card.typeLine ?? "",
       isLand: false,
-      output,
-      ...(manaFloats(dc, gateDeck, true) ? { floats: true as const } : {}),
-      everyLandType: false,
-      colors: colourMaskOf(dc, gateDeck, true, true),
-      ...colourGateFields(dc, gateDeck),
       perm: permOf(dc),
       cost: parseCost(castableManaCost(dc.card), true),
       costKey: castableManaCost(dc.card) ?? "",
@@ -614,14 +574,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
   });
   const priced = [...nonlands, ...extras];
+  // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell.
+  const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
+  const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
   // so a dual land of the two heaviest colours outweighs either basic.
   const colourWeight = Array<number>(COLORS.length).fill(0);
   for (const sl of priced) for (const pip of sl.cost?.pips ?? []) for (let i = 0; i < COLORS.length; i++) if ((pip & (1 << i)) !== 0) colourWeight[i]!++;
-  const landWeight = (x: { colors: number }): number => colourWeight.reduce((n, w, i) => n + ((x.colors & (1 << i)) !== 0 ? w : 0), 0);
+  const landWeight = (x: DeckSlot): number => { const colors = manaOf(x).colors; return colourWeight.reduce((n, w, i) => n + ((colors & (1 << i)) !== 0 ? w : 0), 0); };
   // THE BOARD-COUNT GATES IN THIS DECK (owner 2026-10-13: timed turn by turn). The game counts the permanents it puts onto the battlefield -- the lands it plays, the rocks and dorks and draw spells it casts, a fetched land, the plain spells the ledger paid for --
   // and a source's gate holds on a turn when `need` of the permanents the gate names are out. The fork has no proxy for a permanent the model does not cast: under the options the plain step IS the cast.
-  const boardGates = [...new Map([...slots, ...extras].flatMap((x) => [x.output.gated?.gate, x.colourGate]).filter((g): g is BoardGate => g !== undefined).map((g) => [JSON.stringify(g), g] as const)).values()];
+  const boardGates = [...new Map([...slots, ...extras].flatMap((x) => [manaOf(x).output.gated?.gate, manaOf(x).colourGate]).filter((g): g is BoardGate => g !== undefined).map((g) => [JSON.stringify(g), g] as const)).values()];
   // A PROBABILITY IS PER CARD, NOT PER COPY (roadmap N1). `byCardHits` keys on NAME, so a deck
   // running 30 Dragon's Approach accumulated 30 hits per trial-turn and printed 2,934%. The event
   // "this card is castable" is a property of the board and the COST, which every copy shares, so it
@@ -930,7 +893,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const tapped = effectTapped || entersTappedBy(def, landsBoard());
         const bf = permanent(card, game.turn, tapped);
         if (fetched || def.activated.length === 0) {
-          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: card.output, everyLandType: card.everyLandType, colors: card.colors, baseColors: card.baseColors, colourGate: card.colourGate, fixer: card.fixer };
+          const m = def.manaAbilities[0]!;
+          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: card.fixer };
           if (fetched) bf.perm = card.perm ?? FETCHED_LAND; else if (card.perm) bf.perm = card.perm;
         }
         return bf;
@@ -969,7 +933,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       game, defs: deckDefs.of, lands, landsBoard,
       // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land knows it -- a land whose colour is not yet there is not the colour it was credited for.
       nowColors: (x) => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors),
-      needPips, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
+      manaOf, needPips, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
     };
     const policy = makeLandPolicy(policyEnv);
 
@@ -1596,33 +1560,34 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
         }
         const a = cast.accelerant!;
+        const cm = manaOf(cast);
         // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
         const bf = permanent(cast, turn, false);
         if (cast.fixer) bf.stat = { turn, fixer: cast.fixer };
         if (cast.perm) bf.perm = cast.perm;
         let mana = 0;
         const price = (): void => {
-        mana = produced(cast.output, lands, perms, turn, turn, game.landsPlayed > 0);
+        mana = produced(cm.output, lands, perms, turn, turn, game.landsPlayed > 0);
         const gated = {
           // AN INVESTING SOURCE carries its game's payments so far (`paid`) and, once the last is made, the turn it is ready from (`readyFrom`).
-          ...(cast.output.estimated?.invest ? { paid: 0 } : {}),
+          ...(cm.output.estimated?.invest ? { paid: 0 } : {}),
           // A LANDS-COUNTED GATE (Sceptre of Eternal Glory) is priced every turn too: the source is re-priced against the lands on the board, not frozen at its cast-turn value.
-          ...(cast.output.gated || cast.output.speed || cast.output.estimated || cast.output.needsLands !== undefined ? { out: cast.output } : {}),
-          ...(cast.colourGate && cast.baseColors !== undefined ? { colourGate: cast.colourGate, baseColors: cast.baseColors } : {}),
+          ...(cm.output.gated || cm.output.speed || cm.output.estimated || cm.output.needsLands !== undefined ? { out: cm.output } : {}),
+          ...(cm.colourGate && cm.baseColors !== undefined ? { colourGate: cm.colourGate, baseColors: cm.baseColors } : {}),
         };
         // A PER-SOURCE BONUS BRINGS NO MANA OF ITS OWN, so it goes to `bonuses` INSTEAD of the source
         // lists -- adding it to both would pay it once for existing and once per source.
         if (cast.landfall !== undefined) {
-          bf.landfall = { turn: turn + 1, mana: cast.landfall, colors: cast.colors };
+          bf.landfall = { turn: turn + 1, mana: cast.landfall, colors: cm.colors };
         }
         else if (cast.tapBonus !== undefined) {
-          bf.bonus = { turn: a.kind === "rock" ? turn : turn + 1, need: cast.tapBonus, colors: cast.colors };
+          bf.bonus = { turn: a.kind === "rock" ? turn : turn + 1, need: cast.tapBonus, colors: cm.colors };
         }
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns - 1 } : {}) };
-        else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cast.floats ? { floats: true as const } : {}), turn, mana, colors: cast.colors, ...gated, ...(cast.output.turns !== undefined ? { until: turn + cast.output.turns } : {}) };
+        else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns - 1 } : {}) };
+        else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns } : {}) };
         };
         if (bf.stat !== undefined || bf.perm !== undefined || cast.landfall !== undefined || cast.tapBonus !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
@@ -1633,17 +1598,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // by two things in order, in `policy.ts`. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
           // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled, under "run" it is rotated by a random offset, as it always was.
           // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
-          // A LAND-FETCH COMMANDER HAS NO COMPILED DEF (`compileDefs` reads the library's slots; the commanders are `extras`, priced from `alsoPrice`) and so no pool: it takes the placeholder path below, as it always has (main 0e017dbc), where the
+          // A LAND-FETCH COMMANDER HAS A DEF BUT NO SEARCH POOL (`compileDefs` compiles the commanders, `extras`, priced from `alsoPrice`, for their mana abilities only; `searchNames` is `undefined` on them): it takes the placeholder path below, as it always has (main 0e017dbc), where the
           // FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL -- the spell says "a basic land" or "a Forest" and the trial never chooses one. It counts as a LAND and as NEITHER a basic nor a type, which is the pessimistic direction for every other conditional land on the
           // board: fewer suppliers means more of them enter tapped. Stated rather than guessed; its COLOUR is known (`fetchMaskOf` reads what it may find against the lands this deck holds).
           // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
-          const def = deckDefs.of.get(cast);
-          const split = def === undefined ? null : policy.chooseFetched(def.searchNames!, cast.toHand ?? 0);
+          const def = deckDefs.of.get(cast)!;
+          const split = def.searchNames === undefined ? null : policy.chooseFetched(def.searchNames, cast.toHand ?? 0);
           let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
           if (split === null) {
             // The placeholder: a land with no name and no type, its colours the commander's (`cast.colors`); the land it found is a random land taken out of the library (`takeLand`: the permanent's card, null when the library holds none). A commander's `toHand` is never set, so nothing goes to the hand.
             const fetched = permanent(null, turn, fetchedTapped);
-            fetched.land = { name: "", cond: NO_COND, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: "", basic: false, output: { amount: 1 }, everyLandType: false, colors: cast.colors };
+            fetched.land = { name: "", cond: NO_COND, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: "", basic: false, output: { amount: 1 }, everyLandType: false, colors: cm.colors };
             fetched.perm = FETCHED_LAND;
             enter(fetched);
             fetched.card = takeLand();

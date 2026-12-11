@@ -4,8 +4,10 @@
 import type { DeckCard } from "../../types.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { fetchTappedOf, fetchUntapsOf, fetchesLand } from "../../goldfish.js";
+import { colourGateOf, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
+import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
+import { isUnreadCard, manaFloats } from "./legacy-support.js";
 
 /** "This land enters tapped", with its condition (`unless you control an Island or a Swamp`): applied as the land enters (CR 614.12), so it is already tapped when it arrives. The condition reads the board as it stands before the land. */
 export interface EntersTappedDef { kind: "enters-tapped"; cond: LandCondition }
@@ -17,7 +19,16 @@ export interface SearchPutEffect { kind: "search-put"; names: ReadonlySet<string
 /** A non-mana activated clause. The cost of a fetchland is its own sacrifice and nothing else: the fork has never charged the mana or life a fetch prints (`isFetchSource` keeps a card that costs more than it pays out of the model), so the def does not either. */
 export interface ActivatedDef { cost: { sacrificeSelf: true }; effect: SearchPutEffect }
 
+/** A MANA ABILITY (CR 605.1a): what a permanent taps for. Every card carries one (a card that makes no mana carries the zero-amount output the fork has always read), compiled once per deck; the fields were the fork's `DeckSlot.output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats`.
+ *  `colors` is what the source can make, as a mask (a fetchland carries what it can FIND); `baseColors` and `colourGate` are present only on a source whose colours wait on a board-count gate (the colours before the gate holds); `floats` is set under the options on a source whose mana floats (`manaFloats`). */
+export interface ManaAbility { output: ManaOutput; colors: number; baseColors: number | undefined; colourGate: BoardGate | undefined; everyLandType: boolean; floats: boolean }
+
+/** What the mana abilities are compiled against: the deck the board-count gates are read in (`gateDeck`: the library and the commanders), the cheapest nonland (settles every mana-value restriction), whether an unread card is read as vanilla, and the option that makes every land tap for one fixed colour mask. */
+export interface ManaContext { gateDeck: readonly DeckCard[]; cheapest: number; vanillaUnread: boolean; landColours: number | undefined }
+
 export interface CardDef {
+  /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
+  manaAbilities: ManaAbility[];
   replacements: ReplacementDef[];
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
@@ -25,25 +36,59 @@ export interface CardDef {
 }
 const NONE: ReplacementDef[] = [];
 
-/** The compiled deck: a def for every land and every fetch card, keyed by the deck's slot (a card with no def has no replacement and no activation), and how many slots fetch (the forced-mode shuffle's bound reads it). */
+/** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
 export interface DeckDefs<S> { of: Map<S, CardDef>; fetchSlots: number }
 
-/** `slots[i]` is `deck[i]`'s slot. `landsUntapped` is the option that reads every land and every fetched land as untapped: it compiles to no replacement and an untapped search. */
-export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], landsUntapped: boolean): DeckDefs<S> {
+/** A source whose mana is restricted to a mana value (`needsMinMV`) is worth its face only in a deck holding nothing below it, else one (as `goldfish.ts`'s own `spendable`). */
+function spendable(o: ManaOutput, cheapestNonland: number): ManaOutput {
+  if (o.needsMinMV === undefined) return o;
+  const { needsMinMV, ...rest } = o;
+  return cheapestNonland >= needsMinMV ? rest : { ...rest, amount: 1 };
+}
+
+/** THE GATE ITS COLOURS WAIT ON and the colours before it, or nothing. */
+function colourGateFields(dc: DeckCard, deck: readonly DeckCard[]): { colourGate: BoardGate | undefined; baseColors: number | undefined } {
+  const colourGate = colourGateOf(dc, deck, true);
+  return colourGate ? { colourGate, baseColors: colourMaskOf(dc, deck, false, true) } : { colourGate: undefined, baseColors: undefined };
+}
+
+/** `slots[i]` is `deck[i]`'s slot; `extras.slots[i]` is `extras.cards[i]`'s (a commander, priced and cast from the command zone). `landsUntapped` is the option that reads every land and every fetched land as untapped: it compiles to no replacement and an untapped search.
+ *  A commander gets a mana ability and nothing else: no replacement, no activation and no search pool (a land-fetch commander takes the placeholder path in `legacy.ts`, as it always has). */
+export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], landsUntapped: boolean, mana: ManaContext, extras: { cards: readonly DeckCard[]; slots: readonly S[] }): DeckDefs<S> {
   const of = new Map<S, CardDef>();
   const lib = deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }));
+  const { gateDeck, cheapest, vanillaUnread, landColours } = mana;
   let fetchSlots = 0;
   deck.forEach((dc, i) => {
     const isLand = countsAsLand(dc.card);
     const fetches = fetchesLand(dc);
     if (fetches) fetchSlots++;
-    if (!isLand && !fetches) return;
+    // AN UNREAD LAND WITH NO BASIC LAND TYPE MAKES NO MANA (unit 4.5d): CR 305.6 gives the tap to a basic land type and the engine has read nothing else. It is still a land drop.
+    const noMana = vanillaUnread && isLand && isUnreadCard(dc) && colourMaskOf(dc, gateDeck, true, true) === 0;
+    const landFixed = isLand && landColours !== undefined;
+    const ability: ManaAbility = {
+      output: noMana ? { amount: 0 } : spendable(manaOutput(dc, gateDeck, true), cheapest),
+      colors: landFixed ? landColours : fetches ? fetchMaskOf(dc, deck) : colourMaskOf(dc, gateDeck, true, true),
+      ...(!fetches && !landFixed ? colourGateFields(dc, gateDeck) : { colourGate: undefined, baseColors: undefined }),
+      everyLandType: isEveryLandType(dc.card.typeLine, dc.card.oracleText),
+      floats: manaFloats(dc, gateDeck, true),
+    };
     const replacements: ReplacementDef[] = isLand && !landsUntapped ? [{ kind: "enters-tapped", cond: classifyLand(dc.card, dc.tags) }] : NONE;
     const names = fetches ? new Set(fetchableLands(dc.card.oracleText ?? "", lib).map((x) => x.name)) : undefined;
     const activated: ActivatedDef[] = isLand && names !== undefined
       ? [{ cost: { sacrificeSelf: true }, effect: { kind: "search-put", names, tapped: fetchTappedOf(dc) && !landsUntapped, untapsAt: fetchUntapsOf(dc) ? FETCH_UNTAP_LANDS : undefined } }]
       : [];
-    of.set(slots[i]!, { replacements, activated, searchNames: isLand ? undefined : names });
+    of.set(slots[i]!, { manaAbilities: [ability], replacements, activated, searchNames: isLand ? undefined : names });
+  });
+  extras.cards.forEach((dc, i) => {
+    const ability: ManaAbility = {
+      output: spendable(manaOutput(dc, gateDeck, true), cheapest),
+      colors: colourMaskOf(dc, gateDeck, true, true),
+      ...colourGateFields(dc, gateDeck),
+      everyLandType: false,
+      floats: manaFloats(dc, gateDeck, true),
+    };
+    of.set(extras.slots[i]!, { manaAbilities: [ability], replacements: NONE, activated: [], searchNames: undefined });
   });
   return { of, fetchSlots };
 }
