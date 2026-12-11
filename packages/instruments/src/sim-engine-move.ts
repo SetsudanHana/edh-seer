@@ -30,7 +30,7 @@ import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from
 import { commitRowOf, evaluateMove, evaluateTaps, tapsMarkdown, type TapsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, bank: { type: "string" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -137,6 +137,25 @@ if (values.mode === "commit") {
   if (values.md) writeFileSync(values.md, `${md.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wT)} ms on ${workers} workers; ${vT.pass ? "PASS" : "FAIL"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vT.pass ? 0 : 1);
+}
+// `--mode commit-digest [--bank FILE | --against FILE]`: the sha256 of every deck-arm's full result under taps "committed" (no trace). Bank them on one commit, compare on another: a speed change that keeps every verdict leaves them all equal. Exit 1 on a difference.
+if (values.mode === "commit-digest") {
+  const itemsD: Item[] = decks.flatMap((_, deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "taps-digest", trials })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolD = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  let repD: Reply[];
+  try { await poolD.broadcast(decks); repD = await poolD.map(itemsD); } finally { await poolD.close(); }
+  const got: Record<string, string> = {};
+  for (const r of repD) if (r.kind === "taps-digest") got[`${decks[r.deck]!.id}|${ARMS[r.arm]!.name}`] = r.sha256;
+  if (values.bank) { writeFileSync(values.bank, JSON.stringify({ commit, describe, trials, digests: got }, null, 1)); console.log(`banked ${Object.keys(got).length} committed digests to ${values.bank}`); }
+  let diff = 0, missing = 0;
+  if (values.against) {
+    const bank = (JSON.parse(readFileSync(values.against, "utf8")) as { commit: string; trials: number; digests: Record<string, string> });
+    if (bank.trials !== trials) { console.log(`bank has ${bank.trials} trials, this run ${trials}`); process.exit(1); }
+    for (const [k, h] of Object.entries(got)) { const b = bank.digests[k]; if (b === undefined) missing++; else if (b !== h) { diff++; if (diff <= 10) console.log(`DIFFERENT ${k}`); } }
+    console.log(`committed digests against the bank of ${bank.commit}: same ${Object.keys(got).length - diff - missing}, differing ${diff}, not in the bank ${missing}`);
+  }
+  process.exit(diff === 0 && missing === 0 ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

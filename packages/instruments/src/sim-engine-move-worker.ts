@@ -9,8 +9,9 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "taps-digest"; deck: number; arm: 0 | 1; sha256: string }
   | { kind: "taps-time"; deck: number; arm: 0 | 1; hindsight: number; committed: number }
   | { kind: "taps"; deck: number; arm: 0 | 1; games: number; moved: number; flaggedGames: number; movedUnflagged: number; firstUnflagged: TapsUnflagged[]; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
   | { kind: "game"; deck: number; arm: 0 | 1; summary: ArmSummary; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number }
@@ -143,8 +144,19 @@ function tapsTime(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { ki
   return { kind: "taps-time", deck: 0, arm: a, hindsight, committed };
 }
 
+/** `--mode commit-digest`: sha256 of the full product result (`simResultJson`) with `taps: "committed"`, no trace. A verdict-identical speed change leaves every one of these as it was. */
+function tapsDigest(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "taps-digest" }> {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const r = simulateLegacy(c.library, {
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, streams: "perGame", pay: "pool", taps: "committed",
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
+  });
+  return { kind: "taps-digest", deck: 0, arm: a, sha256: createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "taps-digest") return { ...tapsDigest(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "taps-time") return { ...tapsTime(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "taps") return { ...tapsRun(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "commit") return { ...commitCount(deck, item.arm, item.trials, item.verify === true), deck: item.deck };
