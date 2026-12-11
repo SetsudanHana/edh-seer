@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
-import { simulateCanonical } from "../entry.js";
+import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 
 /** E4b task 8 and 10: `LegacyOptions.taps`. "hindsight" answers every payment check by the pool; "committed" (the default under pay "pool" since the flip, owner ruling 2026-12-11) answers by `commit.ts` `committedPayable`. */
@@ -45,5 +45,12 @@ describe("LegacyOptions.taps", () => {
     const j = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v));
     // An option entry.ts does not know is not passed on.
     expect(j(simulateCanonical(cmd, d, { trials: 40, turns: 4, ...none, taps: "committed" } as never).result)).toBe(j(e.result));
+    // It can fail: on the dual-land deck the product equals simulateLegacy with taps committed on the canonical options entry.ts builds, and differs from the hindsight run.
+    const dual = deck();
+    const entry = simulateCanonical(cmd, dual, { trials: 1000, turns: 3, ...none } as never);
+    const c = canonicalDeck(cmd, dual);
+    const legacy = (taps: "committed" | "hindsight"): string => j(simResultJson(simulateLegacy(c.library, { trials: 1000, turns: 3, seed: seedOfText(c.text), alsoPrice: c.commanders, ...noOpponentsOptions(none), taps })));
+    expect(j(entry.result)).toBe(legacy("committed"));
+    expect(j(entry.result)).not.toBe(legacy("hindsight"));
   });
 });

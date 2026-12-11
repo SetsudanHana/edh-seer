@@ -25,4 +25,10 @@ describe("literal timings", () => {
     const r = play(deck, 5);
     expect(r.manaAt[4]![0]).toBe(10);
   });
+  test("a land fixer that entered tapped fixes the turn it entered: a static ability applies whether or not its permanent is tapped (CR 604.2): Forest, then a tapped Swamp-maker, and the {B} spell in hand is cast on turn 2", () => {
+    const tappedUrborg: DeckCard = { ...real("Forest"), card: { ...real("Forest").card, name: "Tapped Urborg", oracleText: "This land enters tapped.\n{T}: Add {B}.\nEach land is a Swamp in addition to its other land types." }, tags: { ...real("Forest").tags, staticFixer: { colours: ["B"], covers: "lands" } } as never };
+    const deck = [real("Forest"), tappedUrborg, spell("Black 0", "{B}", 1), ...junk(4), ...junk(10)];
+    const r = play(deck, 2);
+    expect(r.plainCast![1]!.reduce((n, g, k) => (k >= 1 ? n + g : n), 0)).toBe(1);
+  });
 });

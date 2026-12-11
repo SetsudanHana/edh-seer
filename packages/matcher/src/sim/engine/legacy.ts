@@ -1042,7 +1042,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let fixLands = 0, fixAll = 0, fixBasics = 0;
         const fixes = (f: FixerDef): void => { if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; };
         for (const t of statics) if (t.turn <= turn) fixes(t.fixer);
-        for (const l of lands) if (l.fixer && !(l.enteredTapped && l.enteredTurn === turn)) fixes(l.fixer);
+        for (const l of lands) if (l.fixer) fixes(l.fixer);
         fixLands |= fixAll;
         fixBasics |= fixLands;
         for (let li = 0; li < lands.length; li++) {
@@ -1212,7 +1212,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const buildBoard = (): PaySource[] => {
         let fixLands = 0, fixAll = 0, fixBasics = 0;
         for (const t of statics) if (t.turn <= turn) { const f = t.fixer; if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; }
-        for (const l of lands) if (l.fixer && !(l.enteredTapped && l.enteredTurn === turn)) { const f = l.fixer; if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; }
+        for (const l of lands) if (l.fixer) { const f = l.fixer; if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; }
         fixLands |= fixAll;
         fixBasics |= fixLands;
         let anyBonus = false;
