@@ -17,8 +17,9 @@ const bitsOf = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n
 const variantCache = new WeakMap<PaySource, number[][]>();
 // A unit's spending order: the narrowest first (fewest colours, then the mask), so a generic pip takes the narrowest unit that fits and what is left over is the widest.
 const keyOf = (u: number): number => bitsOf(u) * 64 + u;
-const variantsFor = (s: PaySource): number[][] => { let v = variantCache.get(s); if (v === undefined) { v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); variantCache.set(s, v); } return v; };
-const unitsMax = (s: PaySource): number => { let m = 0; for (const v of variantsFor(s)) if (v.length > m) m = v.length; return m; };
+const maxCache = new WeakMap<PaySource, number>();
+const variantsFor = (s: PaySource): number[][] => { let v = variantCache.get(s); if (v === undefined) { v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); variantCache.set(s, v); let m = 0; for (const x of v) if (x.length > m) m = x.length; maxCache.set(s, m); } return v; };
+export const unitsMax = (s: PaySource): number => { let m = maxCache.get(s); if (m === undefined) { variantsFor(s); m = maxCache.get(s)!; } return m; };
 
 function same(a: PaySource, b: PaySource): boolean {
   if (a === b) return true;
@@ -37,9 +38,12 @@ let gOn: Uint8Array = new Uint8Array(0);
 let gTapped: Uint8Array = new Uint8Array(0);
 let gAvail: number[] = [];
 let gMore = 0;
+// The unions of the pips' colour sets (see `coverable`).
+let gUnions: number[] = [];
 
 /** Drop the references the search keeps between calls, so a finished call retains neither the board nor the pool. */
-function release(): void { gBoard = NO_BOARD; gOn = NO_BYTES; gTapped = NO_BYTES; gAvail = []; gPips = []; gMore = 0; }
+function release(): void { gBoard = NO_BOARD; gOn = NO_BYTES; gTapped = NO_BYTES; gAvail = NO_NUMS; gPips = NO_NUMS; gMore = 0; gUnions = NO_NUMS; }
+const NO_NUMS: number[] = [];
 const NO_BOARD: readonly PaySource[] = [];
 const NO_BYTES = new Uint8Array(0);
 
@@ -98,54 +102,86 @@ function rec(k: number): boolean {
 
 /** Sort the pips narrowest first (the fewest colours are the hardest to place), generic last. */
 function setPips(pips: readonly PayPip[]): void {
-  gPips = pips.map((p) => (p === "any" ? ANY : p));
-  gPips.sort((a, b) => (a === ANY ? 1 : b === ANY ? -1 : bitsOf(a) - bitsOf(b)));
+  // In place, narrowest first (insertion sort: a cost has a handful of pips), generic last.
+  const g = gPips = PIPS;
+  g.length = 0;
+  for (let i = 0; i < pips.length; i++) {
+    const p = pips[i]!;
+    const v = p === "any" ? ANY : p;
+    let j = g.length;
+    g.push(v);
+    while (j > 0 && rankOf(g[j - 1]!) > rankOf(v)) { g[j] = g[j - 1]!; j--; }
+    g[j] = v;
+  }
+  gUnions = UNIONS;
+  gUnions.length = 0;
+  for (const m of g) {
+    if (m === ANY) continue;
+    const n = gUnions.length;
+    if (!gUnions.includes(m)) gUnions.push(m);
+    for (let i = 0; i < n; i++) { const u = gUnions[i]! | m; if (!gUnions.includes(u)) gUnions.push(u); }
+  }
 }
+const PIPS: number[] = [], UNIONS: number[] = [];
+const rankOf = (p: number): number => (p === ANY ? 1 << 20 : bitsOf(p));
 
-/** NECESSARY conditions, cheap, each a reason the search could never succeed (never a cap: a case that passes them is searched to the end). Units in all: the pool plus every enabled source's largest output must cover the pips. Hall's condition over the colours: for every set S of colours, the pips whose colour set lies inside S can only be paid by units that share a colour with S, and a source can make at most
+/** NECESSARY conditions, cheap, each a reason the search could never succeed (never a cap: a case that passes them is searched to the end). Units in all: the pool plus every enabled source's largest output must cover the pips. Hall's condition over the colours: for every set S of colours that is a union of pips' colour sets (any other S is no stronger: the union S' of the pips inside S has the same pips and no more units sharing a colour with it), the pips whose colour set lies inside S can only be paid by units that share a colour with S, and a source can make at most
  *  its largest output of them. */
 function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly number[]): boolean {
   const n = gPips.length;
   let units = pool.length;
-  for (let s = 0; s < board.length; s++) if (on[s] === 1) units += unitsMax(board[s]!);
+  // The enabled sources' largest output and colours, once per call (not once per set of colours).
+  let m = 0;
+  for (let s = 0; s < board.length; s++) {
+    if (on[s] === 0) continue;
+    const src = board[s]!;
+    const u = unitsMax(src);
+    units += u;
+    let colours = src.colors;
+    if (src.bonus !== undefined) for (const b of src.bonus) colours |= b.colors;
+    sU[m] = u; sC[m] = colours; m++;
+  }
   if (units < n) return false;
-  let coloured = 0;
-  for (let i = 0; i < n; i++) if (gPips[i] !== ANY) coloured++;
-  if (coloured === 0) return true;
-  for (let S = 1; S < 64; S++) {
+  if (gUnions.length === 0) return true;
+  for (let si = 0; si < gUnions.length; si++) {
+    const S = gUnions[si]!;
     let need = 0;
-    for (let i = 0; i < n; i++) { const m = gPips[i]!; if (m !== ANY && (m & ~S) === 0) need++; }
-    if (need === 0) continue;
+    for (let i = 0; i < n; i++) { const p = gPips[i]!; if (p !== ANY && (p & ~S) === 0) need++; }
     let have = 0;
     for (let i = 0; i < pool.length; i++) if ((pool[i]! & S) !== 0) have++;
-    for (let s = 0; s < board.length && have < need; s++) {
-      if (on[s] === 0) continue;
-      const src = board[s]!;
-      let colours = src.colors;
-      if (src.bonus !== undefined) for (const b of src.bonus) colours |= b.colors;
-      if ((colours & S) !== 0) have += unitsMax(src);
-    }
+    for (let i = 0; i < m && have < need; i++) if ((sC[i]! & S) !== 0) have += sU[i]!;
     if (have < need) return false;
   }
   return true;
 }
+// Scratch for `coverable` (one thread, no re-entry).
+const sU: number[] = [], sC: number[] = [];
 
-function search(board: readonly PaySource[], on: Uint8Array, pool: readonly number[]): boolean {
+function search(board: readonly PaySource[], on: Uint8Array, pool: readonly number[], keepWitness = false): boolean {
   if (!coverable(board, on, pool)) return false;
   gBoard = board; gOn = on;
-  gTapped = new Uint8Array(board.length);
-  gAvail = pool.slice();
+  // The tapped flags: a new array when the caller keeps the witness (`commitTaps`), else one scratch array, cleared.
+  if (keepWitness) gTapped = new Uint8Array(board.length);
+  else { if (TAPPED.length < board.length) TAPPED = new Uint8Array(board.length * 2); else TAPPED.fill(0, 0, board.length); gTapped = TAPPED; }
+  const a = gAvail = AVAIL;
+  a.length = 0;
+  for (let i = 0; i < pool.length; i++) a.push(pool[i]!);
   gMore = 0;
   for (let s = 0; s < board.length; s++) if (on[s] === 1) gMore += unitsMax(board[s]!);
   return rec(0);
 }
+let TAPPED = new Uint8Array(64);
+const AVAIL: number[] = [];
+let ON = new Uint8Array(64);
 
 /** Can the sources of `board` (all untapped), tapped now, plus `pool` (one colour set per unit) pay `pips`? */
 export function canPayNow(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): boolean {
   if (pips.length === 0) return true;
   setPips(pips);
-  const on = new Uint8Array(board.length).fill(1);
-  const ok = search(board, on, pool);
+  if (ON.length < board.length) ON = new Uint8Array(board.length * 2);
+  const on = ON.fill(1, 0, board.length);
+  // Only generic pips: every unit pays one, so the cost is payable exactly when the units, the pool and every tap's largest output, number the pips (`coverable`'s first test; the search would find the taps).
+  const ok = gUnions.length === 0 ? coverable(board, on, pool) : search(board, on, pool);
   release();
   return ok;
 }
@@ -163,15 +199,18 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   setPips(pips);
   const on = new Uint8Array(board.length).fill(1);
   if (pips.length === 0) return { taps: [], pool: pool.slice() };
-  if (!search(board, on, pool)) { release(); return null; }
+  if (!search(board, on, pool, true)) { release(); return null; }
   // Most flexible first: a source is dropped if the cost is still payable without it; what stays is needed.
   const order: number[] = [];
   for (let s = 0; s < board.length; s++) order.push(s);
   // Ties among equally flexible sources: the one with fewer units is dropped first (the one making more is kept to be tapped), then the later one on the board (the earlier is tapped).
   order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || unitsMax(board[a]!) - unitsMax(board[b]!) || b - a);
+  // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
+  let witness = gTapped;
   for (const s of order) {
     on[s] = 0;
-    if (!search(board, on, pool)) on[s] = 1;
+    if (witness[s] === 0) continue;
+    if (search(board, on, pool, true)) witness = gTapped; else on[s] = 1;
   }
   // The kept set is exactly what the cost needs, so every kept source is tapped. The plan is made with ALL their units already in the pool (not tapped as the search meets a need), so a generic pip spends the narrowest unit of everything made and the widest are left.
   const taps: number[] = [];
