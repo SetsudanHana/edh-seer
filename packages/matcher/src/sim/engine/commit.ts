@@ -3,7 +3,7 @@
  *  then by most colours (the most flexible kept); if both fail, an exact search over every set of whole sources that covers the hold-up. The payment is refused only if no reserve lets it be paid.
  *  `committedPayable` runs a whole turn's steps (the shape `payCheck` is asked) through it, in order. It is a function of its arguments alone: the one cached turn (`Frame`s) only skips work for the same step fields, hold board and hold-up, and nothing is mutated. Speed changes keep every verdict, held equal to the procedure as it stood at f81f08c8 (`commit-reference.ts`, `commit-fuzz.test.ts`). */
 import type { PaySource } from "../pay-ledger.js";
-import type { PoolStep } from "../pay-pool.js";
+import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { canPayNow, commitTaps, unitsMax, type PayPip } from "./pay.js";
 
 const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
@@ -114,8 +114,8 @@ const sameBoard = (a: readonly PaySource[], b: readonly PaySource[]): boolean =>
 /** Drop the cached turn (tests, and a caller that wants nothing retained). */
 export function releaseCommitted(): void { cache = null; }
 
-/** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
-export function committedPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+/** The turn's steps, without the hindsight pre-check (the prefix cache of `Frame`s applies). */
+function committedPayableFresh(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
   let frames: Frame[] = [];
   let k = 0;
   const c = cache;
@@ -152,4 +152,26 @@ export function committedPayable(steps: readonly PoolStep[], hold: { board: read
   // The hold-up after the last step is checked by `lastStepPayable` itself; with no step to pay, the hold-up is asked of the board as it stands.
   if (hold.mana > 0 && !lastDone) { let n = 0; for (const x of hold.board) if (!tapped.has(x.key)) n += unitsOf(x); if (n < hold.mana) return false; }
   return true;
+}
+
+/** THE HINDSIGHT-NO FAST PATH. Claim: whenever committed taps pay a turn, `poolPayable` (hindsight, CR 106.4: any choice of taps with the pool, the hold-up kept as whole sources) pays it too, so a "no" from `poolPayable` is a "no" here, and it is cheap (about 2% of a game; the committed search is not).
+ *  PROOF. Read a committed payment as an assignment and show it is one of the assignments `poolPayable` accepts, rule by rule (pay-pool.ts header): (1) each source is tapped at most once, at a step whose board holds it, and then makes what that board makes of it, a variant of `variantsOf`: committed taps are keyed by `key` and taken only from the step's own board, minus the keys tapped before; the variant is one `variantsFor` gives, the pool's own list.
+ *  (2) A unit a tap makes pays one pip of that step or of a LATER step of the SAME phase, never an earlier step or another phase: committed spends the pool only at the steps after the tap, and empties it when a step's phase differs from the previous one (CR 500.5); with contiguous phases that is "later step of the same phase". (3) A unit pays one pip if it shares a colour with the pip, or the pip is generic: `fits` is the pool's own test (`(unit & pip) !== 0`, or "any"). (4) Each source is used one way: tapped, or kept; the hold-up is `hold.mana` generic pips paid by reserved sources, each making the MOST it can (`unitsMax` = the longest variant, the pool's `best`),
+ *  a reserved source being on `hold.board`, untapped by every payment: committed checks, at every step and at the end, that the hold-up units of the hold sources it has NOT tapped (by key) number `hold.mana`, and a source it has not tapped is untapped at every payment. A hold source on no step's board (floating mana is off the hold board, the board is not off the hold) is free in both. Units of a reserve are not units of a tap (the hold pips are at step `nb`, which no tap reaches): committed counts them separately, and never spends one on a step. So the committed assignment, with the untapped hold sources as the reserve, is a matching the pool's search could return; the pool is exact, so it says yes.
+ *  Where the pool might be STRICTER, and why it is not: a tap at a step with no pips (the pool allows it, committed does not make one: a restriction); a later tap dropped as dominated by an earlier one (only prunes assignments an equal one remains for); the reserve dropped when `hold.mana` is 0 (nothing to reserve); a source seen on several boards (read at the step it is tapped at, as committed does); `overCap` (a "no" given only when the units cannot number the pips, which committed also cannot).
+ *  PRECONDITIONS the pool also relies on: a `key` names one source (the fork keys them by kind and index, never twice on a board) and the phases of a turn are contiguous (else `poolPayable` throws; the guard below leaves such a turn to the committed search alone). `commit-fuzz.test.ts` holds committed-yes => pool-yes on 20,000 random turns, and the digests of all 556 deck-arms under taps "committed" are those from before this path. */
+const contiguous = (steps: readonly PoolStep[]): boolean => {
+  let prev = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
+  for (let i = 1; i < steps.length; i++) {
+    const ph = steps[i]!.phase ?? 0;
+    if (ph === prev) continue;
+    for (let j = 0; j < i; j++) if ((steps[j]!.phase ?? 0) === ph) return false;
+    prev = ph;
+  }
+  return true;
+};
+/** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
+export function committedPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+  if (contiguous(steps) && !poolPayable(steps, hold)) return false;
+  return committedPayableFresh(steps, hold);
 }

@@ -3,8 +3,9 @@ import { BIT, rng } from "../pay-fuzz-gen.js";
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
+import { poolPayable } from "../pay-pool.js";
 import { committedPayable, releaseCommitted } from "./commit.js";
-import { commitTaps, type PayPip } from "./pay.js";
+import { canPayNow, commitTaps, type PayPip } from "./pay.js";
 
 /** E4b speed round: the optimised committed taps are VERDICT-IDENTICAL to the procedure as it stood at f81f08c8 (`commit-reference.ts`, a copy kept for this test only): the same taps and leftover pool from `commitTaps`, the same verdict from `committedPayable`, on random boards, pips, phases and hold-ups, and on the sequences of checks a turn asks (the same steps and one more, the same hold board), which is what the prefix cache serves. */
 const COLOURS = [BIT.W, BIT.U, BIT.B, BIT.R, BIT.G] as const;
@@ -39,6 +40,20 @@ describe("committed taps are verdict-identical to the f81f08c8 procedure", () =>
     }
     expect(paid).toBeGreaterThan(500);
   });
+  test("canPayNow (with its greedy sufficient test) says yes exactly when the old exhaustive commitTaps finds a payment: 6000 random payments", () => {
+    const r = rng(0xe4b4), g = gen(r);
+    let yes = 0, no = 0;
+    for (let n = 0; n < 6000; n++) {
+      const board = Array.from({ length: 1 + Math.floor(r() * 7) }, g.source);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask);
+      const p = g.pips();
+      const a = canPayNow(p, board, pool), b = referenceCommitTaps(p, board, pool) !== null;
+      expect(a, `case ${n}`).toBe(b);
+      if (b) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(1000);
+    expect(no).toBeGreaterThan(1000);
+  });
   test("committedPayable: the same verdict on 3000 turns, each asked as a growing run of checks (prefix cache hits and misses), with and without a hold-up", () => {
     const r = rng(0xe4b2), g = gen(r);
     let yes = 0, no = 0, calls = 0;
@@ -71,5 +86,30 @@ describe("committed taps are verdict-identical to the f81f08c8 procedure", () =>
     expect(yes).toBeGreaterThan(1000);
     expect(no).toBeGreaterThan(1000);
     expect(calls).toBeGreaterThan(10000);
+  }, 120_000);
+  test("committed yes implies pool yes (the hindsight-no fast path rests on it): 20000 random turns with phases, hold-ups, multi-unit sources, tap bonuses and hold sources that are on no step's board", () => {
+    const r = rng(0xe4b3), g = gen(r);
+    let yes = 0, no = 0, poolOnly = 0;
+    for (let t = 0; t < 20000; t++) {
+      releaseCommitted();
+      let board: PaySource[] = Array.from({ length: 1 + Math.floor(r() * 6) }, g.source);
+      const extras = Array.from({ length: Math.floor(r() * 3) }, g.source);
+      const hb = [...board.filter(() => r() < 0.6), ...extras.filter(() => r() < 0.7)];
+      const hold = { board: hb, mana: Math.floor(r() * 4) };
+      const n = 1 + Math.floor(r() * 4);
+      const cut = Math.floor(r() * (n + 1));
+      const steps: PoolStep[] = [];
+      for (let k = 0; k < n; k++) {
+        steps.push({ board, pips: g.pips(), ...(k >= cut ? { phase: 1 } : {}) });
+        if (r() < 0.5) board = [...board, g.source()];
+      }
+      const c = committedPayable(steps, hold), p = poolPayable(steps, hold);
+      if (c) expect(p, `turn ${t}`).toBe(true);
+      if (c) yes++; else no++;
+      if (p && !c) poolOnly++;
+    }
+    expect(yes).toBeGreaterThan(3000);
+    expect(no).toBeGreaterThan(3000);
+    expect(poolOnly, "hindsight pays turns committed taps do not (the property is one-way)").toBeGreaterThan(0);
   }, 120_000);
 });
