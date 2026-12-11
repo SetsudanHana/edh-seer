@@ -14,7 +14,7 @@ const card = (name: string, typeLine: string, manaValue: number, manaCost?: stri
 });
 const lands = (n: number, name = "Forest"): DeckCard[] => Array.from({ length: n }, (_, i) => card(`${name} ${i}`, `Basic Land — ${name}`, 0));
 const many = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), ...o } as LegacyOptions);
 const real = (name: string): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === name)!);
 const PER_GAME = { cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as const;
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
@@ -296,12 +296,12 @@ describe("a keeper changes the hold board, so no memo may outlive the game that 
   test.each([["Omnath, Locus of the Void", CORPUS.omnathVoid], ["Leyline Tyrant", CORPUS.tyrant], ["no keeper", ""]])("%s: the result with the trace on equals the result with it off, every field", (_n, text) => {
     const deck = keeperDeck(text);
     const o = { ...answerNames(deck), trials: 3000, turns: 4, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, ...PER_GAME } as LegacyOptions;
-    const { unread: _a, ...off } = simulateLegacy(deck, o);
-    const { unread: _b, ...on } = simulateLegacy(deck, { ...o, e2Trace: () => {} });
+    const { unread: _a, ...off } = simulateLegacy(deck, { taps: "hindsight", ...o });
+    const { unread: _b, ...on } = simulateLegacy(deck, { taps: "hindsight", ...o, e2Trace: () => {} });
     expect(Object.keys(off).filter((k) => json((off as Record<string, unknown>)[k]) !== json((on as Record<string, unknown>)[k]))).toEqual([]);
   });
   test("the keeper does change the result against no keeper (the memo test is not vacuous)", () => {
-    const run = (text: string) => { const deck = keeperDeck(text); const { unread: _u, ...r } = simulateLegacy(deck, { ...answerNames(deck), trials: 3000, turns: 4, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, ...PER_GAME } as LegacyOptions); return r; };
+    const run = (text: string) => { const deck = keeperDeck(text); const { unread: _u, ...r } = simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), trials: 3000, turns: 4, seed: 9, mulligan: false, holdUp: 1, forceName: "Landfall", forceTurn: 1, ...PER_GAME } as LegacyOptions); return r; };
     expect(json(run(CORPUS.omnathVoid))).not.toBe(json(run("")));
   });
 });
@@ -331,7 +331,7 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
   const answerAt = (keeper: string, cost: string, pay: "pool" | "ledger" = "pool", trace?: (g: E2Game) => void, e2Fault?: LegacyOptions["e2Fault"]): number[] => {
     const deck = [...lands(36, "Island"), ...heldAnswer(cost), ...many(53, (i) => card(`B ${i}`, "Sorcery", 16, "{16}"))];
     const cmds = [trigger("Landfall", "enters", "a land you control", 1), { ...card("Keeper", "Legendary Creature", 0, "{0}"), card: { ...card("Keeper", "Legendary Creature", 0, "{0}").card, oracleText: keeper } }];
-    return simulateLegacy(deck, { trials: 2000, turns: 3, seed: 9, mulligan: false, holdUp: 1, answers: new Set(["Counter"]), protection: new Set(), heldManaUp: "histogram", pay, ...(trace ? { e2Trace: trace } : {}), ...(e2Fault ? { e2Fault } : {}), alsoPrice: cmds } as unknown as LegacyOptions).heldManaUp!.answer;
+    return simulateLegacy(deck, { taps: "hindsight", trials: 2000, turns: 3, seed: 9, mulligan: false, holdUp: 1, answers: new Set(["Counter"]), protection: new Set(), heldManaUp: "histogram", pay, ...(trace ? { e2Trace: trace } : {}), ...(e2Fault ? { e2Fault } : {}), alsoPrice: cmds } as unknown as LegacyOptions).heldManaUp!.answer;
   };
   test("no keeper or a colourless keeper: the landfall {G} cannot pay a {G} answer; a green keeper keeps it", () => {
     expect(answerAt("", "{G}")).toEqual([0, 0, 0]);
@@ -383,7 +383,7 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
     const deck = [...lands(26, "Island"), real("Sol Ring"), trigger("Landfall", "enters", "a land you control", 1), keeper("Keeper"), keeper("Keeper2"), ...many(8, () => card("Counter", "Instant", 1, "{1}{G}", manaTags([]))), ...many(20, (i) => card(`UU ${i}`, "Sorcery", 2, "{U}{U}")), ...many(41, (i) => card(`B16 ${i}`, "Sorcery", 16, "{16}"))];
     const play = (pay: "pool" | "ledger"): E2Game[] => {
       const out: E2Game[] = [];
-      simulateLegacy(deck, { ...answerNames(deck), answers: new Set(["Counter"]), trials: 1500, turns: 6, seed: 4, mulligan: false, holdUp: 2, pay, ...PER_GAME, e2Trace: (g) => out.push(g) } as LegacyOptions);
+      simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), answers: new Set(["Counter"]), trials: 1500, turns: 6, seed: 4, mulligan: false, holdUp: 2, pay, ...PER_GAME, e2Trace: (g) => out.push(g) } as LegacyOptions);
       return out;
     };
     const pool = play("pool"), ledger = play("ledger");

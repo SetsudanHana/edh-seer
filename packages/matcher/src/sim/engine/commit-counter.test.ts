@@ -10,7 +10,7 @@ const card = (name: string, typeLine: string, manaValue: number, manaCost?: stri
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(producedMana ? { producedMana } : {}) } as never,
   tags: null,
 });
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), ...o } as LegacyOptions);
 const run = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): E2Game[] => {
   const out: E2Game[] = [];
   sim(deck, { trials: 300, turns: 2, seed: 4, mulligan: false, e2Trace: (g) => out.push(g), commitCounter: true, ...o });
@@ -43,7 +43,7 @@ describe("the commit counter", () => {
     const deck = [...Array.from({ length: 3 }, (_, i) => forest(i)), ring, card("GOne", "Sorcery", 2, "{1}{G}"), ...Array.from({ length: 94 }, (_, i) => card(`Blank ${i}`, "Sorcery", 16, "{16}"))];
     const out: E2Game[] = [];
     // The game stream is pinned high, so the hand is the same every time: the deck's first seven cards in the order that leaves the Ring and the sorcery for turn 3 (the reviewer's probe).
-    simulateLegacy(deck, { ...answerNames(deck), trials: 1, turns: 4, seed: 1, mulligan: false, holdUp: 2, e2Trace: (g) => out.push(g), commitCounter: true, streamsFor: () => ({ game: () => 0.999999, policy: () => 0.5, opponent: () => 0.5 }) } as LegacyOptions);
+    simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), trials: 1, turns: 4, seed: 1, mulligan: false, holdUp: 2, e2Trace: (g) => out.push(g), commitCounter: true, streamsFor: () => ({ game: () => 0.999999, policy: () => 0.5, opponent: () => 0.5 }) } as LegacyOptions);
     expect(out).toHaveLength(1);
     expect(out[0]!.commitRefused).toBe(0);
   });

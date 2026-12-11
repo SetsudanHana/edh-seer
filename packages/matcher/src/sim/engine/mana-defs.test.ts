@@ -32,7 +32,7 @@ const GOLDEN: Record<string, string> = {
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
   const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions;
-  return createHash("sha256").update(json(simulateLegacy(structuredClone(d), o))).digest("hex");
+  return createHash("sha256").update(json(simulateLegacy(structuredClone(d), { taps: "hindsight", ...o }))).digest("hex");
 };
 test.each(COMMANDERS)("a deck with %s as the commander is byte for byte main's", (cmd) => {
   const got = run(cmd);

@@ -313,7 +313,7 @@ export type LegacyOptions = LegacyBaseOptions & {
   /** THE STRICTER COMMIT COUNTER (E4b, `commit.ts`; counting only, decides nothing, needs no trace): EVERY payment check the game asks (`payCheck`: the canAfford of an accelerant, the plain choice's order and relaxed checks, the held and do-nothing checks, the hold-up ones) is also asked of committed taps in cast order (`committedPayable`), on the same steps and hold-up.
    *  A check today's hindsight says yes to and committed taps say no to is DIFFERING; the reverse is `reverse` (it must be 0: committed taps are one way the pool arm may pay). Delivered per game to `commitTrace`. The shared answer memos are cleared per game while it is on, so every game asks its own checks. Off: one boolean test per check, nothing allocated. */
   commitChecks?: boolean;
-  /** HOW THE TAPS ARE CHOSEN (E4b, spec 2.7 "committed taps"). `"hindsight"` (default): every payment check is asked of the pool (`poolPayable`), which may re-choose every earlier tap of the turn. `"committed"`: each check's verdict is `committedPayable` (`commit.ts`) on exactly the steps and hold-up the check is asked, whole sources tapped at each payment and never taken back; the hold-up is the check's hold board. `pay: "ledger"` forces hindsight. With `e2Trace` the trace counters still compare the pool and the ledger (they describe hindsight); the game is answered by committed taps. The function is chosen once per call, no guard per site. */
+  /** HOW THE TAPS ARE CHOSEN (E4b, spec 2.7 "committed taps"). `"hindsight"`: every payment check is asked of the pool (`poolPayable`), which may re-choose every earlier tap of the turn. `"committed"` (default under `pay: "pool"`, owner ruling 2026-12-11 "flip now", #1993 E4b task 10): each check's verdict is `committedPayable` (`commit.ts`) on exactly the steps and hold-up the check is asked, whole sources tapped at each payment and never taken back; the hold-up is the check's hold board. `pay: "ledger"` forces hindsight. With `e2Trace` the trace counters still compare the pool and the ledger (they describe hindsight); the game is answered by committed taps. The function is chosen once per call, no guard per site. */
   taps?: "hindsight" | "committed";
   /** Per game, after it (needs `commitChecks`). `flagged` is `differing > 0`. */
   commitTrace?: (g: CommitGame) => void;
@@ -401,7 +401,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** FLOAT, proven: a plan that replays as legal and carries mana between payments, and the pool with one phase per payment says no. */
   const floatProven = (steps: readonly PoolStep[], hold: Hold, r: { v: boolean; plan?: Plan }): boolean =>
     replayed(steps, hold, r) > 0 && !sepAnswer(steps, hold);
-  const committedTaps = opts.taps === "committed" && opts.pay !== "ledger";
+  const committedTaps = opts.taps !== "hindsight" && opts.pay !== "ledger";
   const payCheckBase: (steps: readonly PoolStep[], hold: Hold) => boolean = committedTaps && !rec ? committedPayable : !rec
     ? (opts.pay === "ledger" ? (steps, hold) => turnPayable(steps, hold) : (steps, hold) => poolPayable(steps, hold))
     : (steps, hold) => {

@@ -5,7 +5,7 @@ import { answerNames } from "../held-answers.js";
 import { simulateCanonical } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 
-/** E4b task 8: `LegacyOptions.taps`. "hindsight" (default) is today's game; "committed" answers every payment check by `commit.ts` `committedPayable`. */
+/** E4b task 8 and 10: `LegacyOptions.taps`. "hindsight" answers every payment check by the pool; "committed" (the default under pay "pool" since the flip, owner ruling 2026-12-11) answers by `commit.ts` `committedPayable`. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}) } as never,
   tags: null,
@@ -19,23 +19,25 @@ const run = (o: Partial<LegacyOptions>) => { const d = deck(); return simulateLe
 const digest = (o: Partial<LegacyOptions>): string => JSON.stringify(run(o), (_k, v) => (v instanceof Map ? [...v] : v));
 
 describe("LegacyOptions.taps", () => {
-  test("the default is hindsight: no option and taps hindsight give one digest", () => {
-    expect(digest({ taps: "hindsight" })).toBe(digest({}));
+  test("the default is committed (the flip, owner ruling 2026-12-11): no option and taps committed give one digest, and hindsight is another", () => {
+    expect(digest({ taps: "committed" })).toBe(digest({}));
+    expect(digest({ taps: "hindsight" })).not.toBe(digest({}));
   });
   test("committed refuses the dual-land case in some games: its result differs, and the games that move are a minority", () => {
-    expect(digest({ taps: "committed" })).not.toBe(digest({}));
-    const a = run({}), b = run({ taps: "committed" });
+    expect(digest({ taps: "committed" })).not.toBe(digest({ taps: "hindsight" }));
+    const a = run({ taps: "hindsight" }), b = run({ taps: "committed" });
     // Committed taps pay a subset of what hindsight pays (commitReverse 0), so nothing is gained.
     const casts = (r: typeof a): number => [...r.byCard.values()].reduce((n, xs) => n + xs.reduce((m, x) => m + x, 0), 0);
     expect(casts(b)).toBeLessThanOrEqual(casts(a));
   });
   test("committed under pay ledger equals hindsight (the fork never changes)", () => {
     expect(digest({ pay: "ledger", taps: "committed" })).toBe(digest({ pay: "ledger" }));
+    expect(digest({ pay: "ledger", taps: "hindsight" })).toBe(digest({ pay: "ledger" }));
   });
   test("committed with the E2 trace on is the committed game with it off", () => {
     expect(digest({ taps: "committed", e2Trace: () => {} })).toBe(digest({ taps: "committed" }));
   });
-  test("simulateCanonical (entry.ts) has no taps option and is the hindsight game", () => {
+  test("simulateCanonical (entry.ts) has no taps option: a taps option passed is not read, and the product takes the default (committed)", () => {
     const d = deck();
     const cmd = [card("Cmdr", "Legendary Creature", 2, "{1}{G}")];
     const none = { answers: new Set<string>(), protection: new Set<string>() };

@@ -11,7 +11,7 @@ const card = (name: string, typeLine: string, manaValue: number, manaCost?: stri
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(producedMana ? { producedMana } : {}) } as never,
   tags: null,
 });
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), ...o } as LegacyOptions);
 const runCc = (deck: DeckCard[], o: Partial<LegacyOptions> = {}): { cc: CommitGame[]; e2: E2Game[] } => {
   const cc: CommitGame[] = [], e2: E2Game[] = [];
   sim(deck, { trials: 300, turns: 2, seed: 4, mulligan: false, e2Trace: (g) => e2.push(g), commitCounter: true, commitChecks: true, commitTrace: (g) => cc.push(g), ...o });
@@ -49,7 +49,7 @@ describe("the stricter commit counter", () => {
     const forest = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land \u2014 Forest", 0, undefined, ["G"]);
     const deck = [...Array.from({ length: 3 }, (_, i) => forest(i)), ring, card("GOne", "Sorcery", 2, "{1}{G}"), ...Array.from({ length: 94 }, (_, i) => card(`Blank ${i}`, "Sorcery", 16, "{16}"))];
     const cc: CommitGame[] = [];
-    simulateLegacy(deck, { ...answerNames(deck), trials: 1, turns: 4, seed: 1, mulligan: false, holdUp: 2, commitChecks: true, commitTrace: (g) => cc.push(g), streamsFor: () => ({ game: () => 0.999999, policy: () => 0.5, opponent: () => 0.5 }) } as LegacyOptions);
+    simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), trials: 1, turns: 4, seed: 1, mulligan: false, holdUp: 2, commitChecks: true, commitTrace: (g) => cc.push(g), streamsFor: () => ({ game: () => 0.999999, policy: () => 0.5, opponent: () => 0.5 }) } as LegacyOptions);
     expect(cc).toHaveLength(1);
     expect(cc[0]!.checks).toBeGreaterThan(0);
     expect(cc[0]!.differing).toBe(0);
