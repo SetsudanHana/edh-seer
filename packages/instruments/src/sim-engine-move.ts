@@ -27,10 +27,10 @@ import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { commitRowOf, evaluateMove, evaluateTaps, tapsMarkdown, type TapsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -137,6 +137,48 @@ if (values.mode === "commit") {
   if (values.md) writeFileSync(values.md, `${md.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wT)} ms on ${workers} workers; ${vT.pass ? "PASS" : "FAIL"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vT.pass ? 0 : 1);
+}
+// `--mode timings-dump` (run on the OLD commit) and `--mode timings --old FILE` (run on the NEW one): E4b task 11, the literal timings. The dump holds, per deck-arm, a short hash of every game's whole record and the headline cells; `timings` runs the same on this commit, compares game by game and counts the moved games that hold no fixer, landfall or tap-bonus permanent (`E2Game.timingCards`). Writes `--json` and `--md`; exit 1 if any moved game holds none.
+if (values.mode === "timings-dump" || values.mode === "timings") {
+  const orderM = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  const itemsM: Item[] = orderM.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "timings", trials })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolM = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wM = performance.now();
+  let repM: Reply[];
+  try { await poolM.broadcast(decks); repM = await poolM.map(itemsM); } finally { await poolM.close(); }
+  const got = new Map<string, Extract<Reply, { kind: "timings" }>>();
+  for (const r of repM) if (r.kind === "timings") got.set(`${decks[r.deck]!.id}|${ARMS[r.arm]!.name}`, r);
+  if (values.mode === "timings-dump") {
+    const rowsD = [...got].map(([k, r]) => ({ key: k, hashes: r.hashes, cells: r.cells, extras: r.extras }));
+    writeFileSync(values.json ?? "timings-dump.json", JSON.stringify({ commit, describe, trials, rows: rowsD }));
+    console.log(`dumped ${rowsD.length} deck-arms to ${values.json ?? "timings-dump.json"}`);
+    process.exit(0);
+  }
+  if (values.old === undefined) { console.error("--mode timings needs --old <dump from the old commit>"); process.exit(2); }
+  const dump = JSON.parse(readFileSync(values.old, "utf8")) as { commit: string; trials: number; rows: { key: string; hashes: string[]; cells: TimingsRow["cellsOld"]; extras: TimingsRow["extrasOld"] }[] };
+  if (dump.trials !== trials) { console.error(`the dump has ${dump.trials} trials, this run ${trials}`); process.exit(2); }
+  const oldBy = new Map(dump.rows.map((r) => [r.key, r]));
+  const trowsT: TimingsRow[] = [];
+  for (const [k, r] of got) {
+    const o = oldBy.get(k);
+    if (o === undefined) { console.error(`${k} is not in the dump`); process.exit(2); }
+    const [deckId, armName] = k.split("|") as [string, string];
+    let moved = 0, noCard = 0, withCard = 0;
+    const first: number[] = [];
+    for (let g = 0; g < trials; g++) {
+      if (r.timing[g]! > 0) withCard++;
+      if (o.hashes[g] !== r.hashes[g]) { moved++; if (r.timing[g] === 0) { noCard++; if (first.length < 5) first.push(g); } }
+    }
+    trowsT.push({ deck: deckId, arm: armName, games: trials, moved, movedShare: trials === 0 ? 0 : moved / trials, movedNoTimingCard: noCard, firstNoTimingCard: first, gamesWithTimingCard: withCard, cellsOld: o.cells, cellsNew: r.cells, extrasOld: o.extras, extrasNew: r.extras });
+  }
+  const vT = evaluateTimings(trowsT);
+  const mdT = timingsMarkdown(vT, dump.commit.slice(0, 8), commit);
+  for (const line of mdT) console.log(line);
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, oldCommit: dump.commit, rows: trowsT, verdict: vT }, null, 1));
+  if (values.md) writeFileSync(values.md, `${mdT.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wM)} ms on ${workers} workers`);
+  process.exit(vT.movedNoTimingCard === 0 ? 0 : 1);
 }
 // `--mode commit-digest [--bank FILE | --against FILE]`: the sha256 of every deck-arm's full result under taps "committed" (no trace). Bank them on one commit, compare on another: a speed change that keeps every verdict leaves them all equal. Exit 1 on a difference.
 if (values.mode === "commit-digest") {

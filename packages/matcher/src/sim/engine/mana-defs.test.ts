@@ -6,35 +6,35 @@ import { answerNames } from "../held-answers.js";
 import { compileDefs } from "./compile.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
-/** THE MANA ABILITIES, STATICS AND TRIGGERS OF A CARD ARE COMPILED, AND NOTHING MOVED (E4b tasks 1-4, byte-equal). Each case runs the goldfish-cards fixture as the library with one commander (`alsoPrice`, an extra) of a kind the board reads differently: a dork, a rock, a gated rock, a floating dork, a landfall dork, a tap-bonus rock and dork, a static fixer, a land-fetch commander.
- *  The digests were computed on main 042df6d2 (before any E4b change), so a case that moves a byte fails. The commanders are real fixture cards; no card text is written here. */
+/** THE MANA ABILITIES, STATICS AND TRIGGERS OF A CARD ARE COMPILED (E4b tasks 1-4, byte-equal then; re-pinned at the literal timings, E4b task 11). Each case runs the goldfish-cards fixture as the library with one commander (`alsoPrice`, an extra) of a kind the board reads differently: a dork, a rock, a gated rock, a floating dork, a landfall dork, a tap-bonus rock and dork, a static fixer, a land-fetch commander.
+ *  The digests were computed on main 042df6d2 (before any E4b change) and held through tasks 1-10 (hindsight taps, today's timings). The literal timings (fixers and tap bonuses from the turn they enter, landfall for the lands after the source; owner ruling "Fix them inside E4b", 2026-12-11) move every case, because the fixture library holds fixer, tap-bonus and landfall cards: they are re-pinned at that commit, still with taps "hindsight", and a case that moves a byte fails. The commanders are real fixture cards; no card text is written here. */
 const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "a6c27e0d3074caf8133763c33fd5485fc9ca03aeb4da771239b9f00bd5d33daf",
-  "Sol Ring": "36ff3d7134c15c634ded5d226ad99055e7bacd275826bc7145d24d23f45dfd38",
-  "Mox Jasper": "41a33288260451ae5d5fde8062db32536c476aca3c92e2d5e8b9abef024d0bac",
-  "Muerra, Trash Tactician": "185a63af9f2b8775dbfd35ff6133c5dba12501b9fff64dfc6dd0d3c7fc32043b",
-  "Lotus Cobra": "cf85612e3d10298736b3517358a00ae8807f49340e1383a6b811088c9f51e2bc",
-  "Omnath, Locus of the Void": "bde68454202edb9f8b8f19b7b66328702c52fb6a20850ffd07a19eb6002d50de",
-  "Forsaken Monument": "5aae03390c5524da6002914842377cef99a7798c7fcf2adc84ed0baef2d1f550",
-  "Leyline of Abundance": "ee676f53caebb7d1c5d972844a9f35b09a413a3b4b2cd4c196129eee8f88f76f",
-  "Crypt Ghast": "3a6ab8f73937a463a95de087d55dda8261bf9d6551ba9504f453364f67b6d3a3",
-  "Chromatic Lantern": "8343c2b7e8cb126d09b1437d506ff33ca2164064247b78c68f74e0ac48fb34c3",
-  "Wood Elves": "4450aa4304f3d545fb9d99e7b58a0624f8ca68e809a4621223a52dd8e75273f6",
-  "Thran Dynamo": "e5b7b70982c57c1a7a53d69fe4e4818df26a97f913638e333d5cb88ce13a6bbd",
-  "Chandra, Torch of Defiance": "34f285cac669966346bbb6dc3d187dc4f01eab9b619ce9a09cd1a3b4fa31be3d",
-  "Nissa, Who Shakes the World": "88aa6f3651d5817dc866033cae87eb3dec2b4f0dd171c397e7649e3af71d0ea8",
-  "Hulking Raptor": "55b6d17f828ee4a1b7a3dc41353471ee384fcc29f7e0b184b120506a1b4a370c",
+  "Llanowar Elves": "d2d482808b742c46bb9397e797d707a8bf2f8d531170fec8883e296d792cac8b",
+  "Sol Ring": "1f3eb595d28b39163103ef0d03c0e2b3cee4ceac00d3ef92ea45a1c77ee2e104",
+  "Mox Jasper": "5b1d8fe627f0b42d4518c85700266e1a4a7af29fd6d28fa729f6687a614d7606",
+  "Muerra, Trash Tactician": "822f9f141dc20629dd2a84577d36c326df1bbe24bad3946e697202fb144f9376",
+  "Lotus Cobra": "7ce1d877c6473f02868be55ca5597ba06b40746ccc83524d7b6afd4b06d78da4",
+  "Omnath, Locus of the Void": "d4cd51e048b1038e55b3d419feab9e1936d4d847058d20a9d5b896e48129f8fa",
+  "Forsaken Monument": "fed8559086b918b38d4d1bb20067c6df13ca9e039706df25af05b91cf32d773c",
+  "Leyline of Abundance": "0c73d1da644e92d6806f19bc05506ccb643ee08acc5ac9c60b4c931de73c2fa7",
+  "Crypt Ghast": "e04ef1ec8076e41d28533554ab6f89d72d6ff25ca26e0e1d7bf1a770e53419a7",
+  "Chromatic Lantern": "2a289a6f2fda558bf50f135346f3759c9b2ae2b077db87efbf3937aaa12a36d2",
+  "Wood Elves": "c822a06e615ea41df3a7f5d1db582211dba49a53292574155995007dfedd87f3",
+  "Thran Dynamo": "41cc860c6c5fe6a57854f970de60071a728c71b8e9f0f93a6906efa04d00a258",
+  "Chandra, Torch of Defiance": "0a0d33cf918aba69e776b4e23d297cd4e0159b1d757ff6b0d8a2c387a9507a8f",
+  "Nissa, Who Shakes the World": "9e54cd2b669b9fc88b02c50c55b31c85a9aabdb847c22c5f8374def299c80c82",
+  "Hulking Raptor": "b1eedbed0583a589889991011c76f49ec7fc11de77340ea4a98e51ebae909d1e",
 };
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
   const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions;
   return createHash("sha256").update(json(simulateLegacy(structuredClone(d), { taps: "hindsight", ...o }))).digest("hex");
 };
-test.each(COMMANDERS)("a deck with %s as the commander is byte for byte main's", (cmd) => {
+test.each(COMMANDERS)("a deck with %s as the commander is byte for byte the pinned one", (cmd) => {
   const got = run(cmd);
   if (process.env.PRINT_DIGEST) console.log(`GOLD ${JSON.stringify(cmd)}: ${JSON.stringify(got)},`);
   expect(got).toBe(GOLDEN[cmd]);
