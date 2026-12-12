@@ -18,8 +18,24 @@ const variantCache = new WeakMap<PaySource, number[][]>();
 // A unit's spending order: the narrowest first (fewest colours, then the mask), so a generic pip takes the narrowest unit that fits and what is left over is the widest.
 const keyOf = (u: number): number => bitsOf(u) * 64 + u;
 const maxCache = new WeakMap<PaySource, number>();
-const variantsFor = (s: PaySource): number[][] => { let v = variantCache.get(s); if (v === undefined) { v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); variantCache.set(s, v); let m = 0; for (const x of v) if (x.length > m) m = x.length; maxCache.set(s, m); } return v; };
-export const unitsMax = (s: PaySource): number => { let m = maxCache.get(s); if (m === undefined) { variantsFor(s); m = maxCache.get(s)!; } return m; };
+const compute = (s: PaySource): number[][] => { const v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); let m = 0; for (const x of v) if (x.length > m) m = x.length; maxCache.set(s, m); return v; };
+// A source with no bonus comes out as `variantsOf` makes it from its mana and colours alone, so it is cached by those two numbers (a board is rebuilt every turn, so a per-object cache misses on every new board; this one is hit for the life of the process). The arrays are shared and never written to by a reader.
+const plainVariants: (number[][] | undefined)[] = [], plainMax: number[] = [];
+const plainIndex = (s: PaySource): number => (s.bonus === undefined && s.mana >= 0 && s.mana < 256 && s.colors >= 0 && s.colors < 64 && Number.isInteger(s.mana) && Number.isInteger(s.colors) ? s.mana * 64 + s.colors : -1);
+export const variantsFor = (s: PaySource): number[][] => {
+  const i = plainIndex(s);
+  if (i >= 0) { let v = plainVariants[i]; if (v === undefined) { v = compute(s); plainVariants[i] = v; plainMax[i] = maxCache.get(s)!; } return v; }
+  let v = variantCache.get(s);
+  if (v === undefined) { v = compute(s); variantCache.set(s, v); }
+  return v;
+};
+export const unitsMax = (s: PaySource): number => {
+  const i = plainIndex(s);
+  if (i >= 0) { const m = plainMax[i]; if (m !== undefined) return m; variantsFor(s); return plainMax[i]!; }
+  let m = maxCache.get(s);
+  if (m === undefined) { variantsFor(s); m = maxCache.get(s)!; }
+  return m;
+};
 
 function same(a: PaySource, b: PaySource): boolean {
   if (a === b) return true;
