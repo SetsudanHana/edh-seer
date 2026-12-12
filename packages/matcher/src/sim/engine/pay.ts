@@ -240,7 +240,10 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   setPips(pips);
   const on = new Uint8Array(board.length).fill(1);
   if (pips.length === 0) return { taps: [], pool: pool.slice() };
-  if (!search(board, on, pool, true)) { release(); return null; }
+  // With no bonus on the board `coverable` is the whole answer (see `search`), and the search is not run: the loop below tries every source by it.
+  if (!coverable(board, on, pool)) { release(); return null; }
+  const counting = !gBonus;
+  if (!counting && !search(board, on, pool, true)) { release(); return null; }
   // Most flexible first: a source is dropped if the cost is still payable without it; what stays is needed.
   const order: number[] = [];
   for (let s = 0; s < board.length; s++) order.push(s);
@@ -248,10 +251,9 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || unitsMax(board[a]!) - unitsMax(board[b]!) || b - a);
   // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
   let witness = gTapped;
-  // With no bonus on the board (the search above read it) `coverable` says exactly what the search would (see `search`), so every source is tried by it, and no witness is kept (a witness is only a way to skip the tries the search would answer yes).
-  const counting = !gBonus;
   for (const s of order) {
     on[s] = 0;
+    // Every source is tried, and no witness is kept: a witness is only a way to skip the tries the search would answer yes.
     if (counting) { if (!coverable(board, on, pool)) on[s] = 1; continue; }
     if (witness[s] === 0) continue;
     if (search(board, on, pool, true)) witness = gTapped; else on[s] = 1;
