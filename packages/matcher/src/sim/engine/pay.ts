@@ -158,13 +158,13 @@ function setPips(pips: readonly PayPip[]): void {
 const PIPS: number[] = [], UNIONS: number[] = [];
 const rankOf = (p: number): number => (p === ANY ? 1 << 20 : bitsOf(p));
 
-/** NECESSARY conditions, cheap, each a reason the search could never succeed (never a cap: a case that passes them is searched to the end). Units in all: the pool plus every enabled source's largest output must cover the pips. Hall's condition over the colours: for every set S of colours that is a union of pips' colour sets (any other S is no stronger: the union S' of the pips inside S has the same pips and no more units sharing a colour with it), the pips whose colour set lies inside S can only be paid by units that share a colour with S, and a source can make at most
+/** NECESSARY conditions, cheap, each a reason the search could never succeed (never a cap: a case that passes them is searched to the end, except on a board with no tap bonus, where they are also sufficient: see `search`). Units in all: the pool plus every enabled source's largest output must cover the pips. Hall's condition over the colours: for every set S of colours that is a union of pips' colour sets (any other S is no stronger: the union S' of the pips inside S has the same pips and no more units sharing a colour with it), the pips whose colour set lies inside S can only be paid by units that share a colour with S, and a source can make at most
  *  its largest output of them. */
 function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly number[]): boolean {
   const n = gPips.length;
   let units = pool.length;
   // The enabled sources' largest output and colours, once per call (not once per set of colours).
-  let m = 0, sum = 0;
+  let m = 0, sum = 0, bonus = false;
   for (let s = 0; s < board.length; s++) {
     if (on[s] === 0) continue;
     const src = board[s]!;
@@ -172,10 +172,11 @@ function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly n
     units += u;
     sum += u;
     let colours = src.colors;
-    if (src.bonus !== undefined) for (const b of src.bonus) colours |= b.colors;
+    if (src.bonus !== undefined) { bonus = true; for (const b of src.bonus) colours |= b.colors; }
     sU[m] = u; sC[m] = colours; m++;
   }
   gSum = sum;
+  gBonus = bonus;
   if (units < n) return false;
   if (gUnions.length === 0) return true;
   for (let si = 0; si < gUnions.length; si++) {
@@ -193,9 +194,13 @@ function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly n
 const sU: number[] = [], sC: number[] = [];
 // The largest output of every enabled source of the board `coverable` last read (`search` calls it first, on the same board and set).
 let gSum = 0;
+// Did the enabled sources `coverable` last read include one with a tap bonus (the only source whose tap can come out more than one way)?
+let gBonus = false;
 
 function search(board: readonly PaySource[], on: Uint8Array, pool: readonly number[], keepWitness = false): boolean {
   if (!coverable(board, on, pool)) return false;
+  // NO SOURCE WITH A BONUS: every tap comes out one way, so the units are fixed (the pool and each source's output, all of one colour set) and the payment is a matching of pips to units that share a colour (generic: any). By Hall's theorem such a matching exists exactly when for every set of pips the units that can pay one of them number as many, and `coverable` has just checked it for every union of the pips' colour sets (the strongest set for each union) and for the total: the search would only find the matching `coverable` has shown to be there. A caller that wants the witness (the taps) still searches.
+  if (!keepWitness && !gBonus) return true;
   gBoard = board; gOn = on;
   // The tapped flags: a new array when the caller keeps the witness (`commitTaps`), else one scratch array, cleared.
   if (keepWitness) gTapped = new Uint8Array(board.length);
@@ -243,8 +248,11 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || unitsMax(board[a]!) - unitsMax(board[b]!) || b - a);
   // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
   let witness = gTapped;
+  // With no bonus on the board (the search above read it) `coverable` says exactly what the search would (see `search`), so every source is tried by it, and no witness is kept (a witness is only a way to skip the tries the search would answer yes).
+  const counting = !gBonus;
   for (const s of order) {
     on[s] = 0;
+    if (counting) { if (!coverable(board, on, pool)) on[s] = 1; continue; }
     if (witness[s] === 0) continue;
     if (search(board, on, pool, true)) witness = gTapped; else on[s] = 1;
   }
