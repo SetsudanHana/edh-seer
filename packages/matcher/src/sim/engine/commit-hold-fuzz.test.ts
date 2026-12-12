@@ -1,0 +1,140 @@
+import { describe, expect, test } from "vitest";
+import { BIT, rng } from "../pay-fuzz-gen.js";
+import type { PaySource } from "../pay-ledger.js";
+import type { PoolStep } from "../pay-pool.js";
+import { commitStep, committedPayable, lastStepPayable, releaseCommitted } from "./commit.js";
+import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
+import type { PayPip } from "./pay.js";
+
+/** H1 task 1: the cost-set hold-up is EXACT. `commitStep`, `lastStepPayable` and `committedPayable` with `costs` are held to a brute-force reference that tries every subset of the hold sources (`commit-hold-reference.ts`), on random small boards, pools, payments and one to three costs, with colour-bound pips ({U}{U}), hybrid pips, {C} and generic. */
+const COLOURS = [BIT.W, BIT.U, BIT.B, BIT.R, BIT.G] as const;
+const gen = (r: () => number) => {
+  const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+  let id = 0;
+  const source = (): PaySource => {
+    const x = r(), key = `s${id++}`;
+    if (x < 0.1) return { key, mana: 2, colors: BIT.C };
+    if (x < 0.18) return { key, mana: 1, colors: pick(COLOURS), bonus: [{ colors: pick(COLOURS), ifColourless: r() < 0.3 }] };
+    if (x < 0.28) return { key, mana: 1, colors: BIT.C };
+    if (x < 0.36) return { key, mana: 1, colors: pick(COLOURS) | pick(COLOURS) };
+    return { key, mana: 1, colors: pick(COLOURS) };
+  };
+  // A pip: generic, one colour, hybrid (two colours), or colourless-only {C}.
+  const pip = (): PayPip => { const x = r(); return x < 0.35 ? "any" : x < 0.7 ? pick(COLOURS) : x < 0.85 ? pick(COLOURS) | pick(COLOURS) : BIT.C; };
+  const pips = (max: number): PayPip[] => Array.from({ length: Math.floor(r() * (max + 1)) }, pip);
+  const costs = (): PayPip[][] => Array.from({ length: 1 + Math.floor(r() * 3) }, () => { const c = pips(3); if (c.length === 0 && r() < 0.8) c.push(pip()); return c; });
+  const mask = (): number => pick(COLOURS) | (r() < 0.2 ? pick(COLOURS) : 0);
+  return { source, pips, costs, mask, pick };
+};
+
+/** A board of 1-7 sources (a duplicate pair now and then: the identical-source skip), a hold of some of them plus 0-2 sources off the board (floating mana). */
+const scene = (r: () => number, g: ReturnType<typeof gen>) => {
+  const board = Array.from({ length: 1 + Math.floor(r() * 7) }, g.source);
+  if (r() < 0.3) board.push(...board.slice(0, 2).map((x, i) => ({ ...x, key: `dup${i}x${board.length}` })));
+  const hold = [...board.filter(() => r() < 0.8), ...Array.from({ length: r() < 0.25 ? 1 + Math.floor(r() * 2) : 0 }, g.source)];
+  return { board, hold };
+};
+
+describe("cost-set hold-up: exact against every subset of the hold sources", () => {
+  test("commitStep (the exact taps, in the documented order), lastStepPayable and the rule's own verdict agree on 8000 random payments", () => {
+    const r = rng(0x41f1), g = gen(r);
+    let yes = 0, no = 0, plainKept = 0, searched = 0, refused = 0;
+    for (let n = 0; n < 8000; n++) {
+      const { board, hold } = scene(r, g);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask);
+      const pips = g.pips(4), costs = g.costs();
+      const want = refHoldAllows(pips, board, pool, hold, costs);
+      const step = commitStep(pips, board, pool, hold, costs);
+      expect(step !== null, `step verdict ${n}`).toBe(want);
+      expect(lastStepPayable(pips, board, pool, hold, costs), `last ${n}`).toBe(want);
+      expect(step, `taps ${n}`).toEqual(refCommitStepCosts(pips, board, pool, hold, costs));
+      if (want) yes++; else no++;
+      const plain = commitStep(pips, board, pool, hold, []);
+      if (step !== null && plain !== null && JSON.stringify(step) === JSON.stringify(plain)) plainKept++; else if (step !== null) searched++;
+      if (plain !== null && step === null) refused++;
+    }
+    expect(yes).toBeGreaterThan(2000);
+    expect(no).toBeGreaterThan(2000);
+    // Both branches are drawn: the plain choice kept, a reserve search that changed the taps, and a payment the hold refused although it can be paid.
+    expect(plainKept).toBeGreaterThan(500);
+    expect(searched).toBeGreaterThan(50);
+    expect(refused).toBeGreaterThan(300);
+  }, 120_000);
+
+  test("an empty cost set is the numeric path with 0", () => {
+    const r = rng(0x41f2), g = gen(r);
+    for (let n = 0; n < 1500; n++) {
+      const { board, hold } = scene(r, g);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask), pips = g.pips(4);
+      expect(commitStep(pips, board, pool, hold, [])).toEqual(commitStep(pips, board, pool, hold, 0));
+      expect(lastStepPayable(pips, board, pool, hold, [])).toBe(lastStepPayable(pips, board, pool, hold, 0));
+    }
+  });
+
+  test("committedPayable: the same verdict as the stepped reference on 3000 turns asked as growing runs of checks, the costs changing between checks on the same hold board (the turn cache keys on the costs)", () => {
+    const r = rng(0x41f3), g = gen(r);
+    let yes = 0, no = 0, calls = 0, swapped = 0;
+    for (let t = 0; t < 3000; t++) {
+      releaseCommitted();
+      const { board: base, hold: holdBoard } = scene(r, g);
+      const first = g.costs();
+      // Cost sets that share a first cost, or all but one pip of it, and differ after: a key that looks at less than the whole list is caught.
+      const costSets = [first, [first[0]!, ...g.costs()], [first[0]!.slice(0, -1), ...first.slice(1)], g.costs(), []];
+      const done: PoolStep[] = [];
+      let board = base;
+      const checks = 2 + Math.floor(r() * 5);
+      let lastCosts = -1;
+      for (let c = 0; c < checks; c++) {
+        const fresh: PoolStep = { board, pips: g.pips(3), ...(r() < 0.2 ? { phase: 1 } : {}) };
+        for (let q = 0; q < 2; q++) {
+          // The same hold board, different costs, with the same steps asked again: a frame kept from another cost set would be reused wrongly.
+          const ci = Math.floor(r() * costSets.length);
+          if (lastCosts !== -1 && ci !== lastCosts) swapped++;
+          lastCosts = ci;
+          const costs = r() < 0.3 ? costSets[ci]!.map((x) => x.slice()) : costSets[ci]!;
+          const steps = r() < 0.2 ? done.slice(0, Math.floor(r() * (done.length + 1))) : [...done, fresh];
+          const a = committedPayable(steps, { board: holdBoard, costs }), b = refCommittedPayableCosts(steps, { board: holdBoard, costs });
+          calls++;
+          expect(a, `turn ${t} check ${c}.${q}`).toBe(b);
+          if (b) yes++; else no++;
+        }
+        if (r() < 0.6) done.push(fresh);
+        if (r() < 0.3) board = [...board, g.source()];
+      }
+    }
+    expect(yes).toBeGreaterThan(1500);
+    expect(no).toBeGreaterThan(1500);
+    expect(calls).toBeGreaterThan(10000);
+    expect(swapped).toBeGreaterThan(3000);
+  }, 120_000);
+
+  test("a cost set of one generic cost n is the numeric hold n when the hold sources make one unit each", () => {
+    const r = rng(0x41f4), g = gen(r);
+    for (let n = 0; n < 2000; n++) {
+      const { board, hold } = scene(r, g);
+      const one = hold.map((x, i) => ({ ...x, mana: 1, colors: x.colors === BIT.C ? BIT.C : x.colors, key: x.key, ...(i >= 0 ? { bonus: undefined } : {}) }));
+      const board1 = board.map((x) => one.find((y) => y.key === x.key) ?? { ...x, mana: 1, bonus: undefined });
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask), pips = g.pips(3);
+      const m = 1 + Math.floor(r() * 3);
+      const num = lastStepPayable(pips, board1, pool, one, m);
+      const set = lastStepPayable(pips, board1, pool, one, [Array<PayPip>(m).fill("any")]);
+      expect(set, `case ${n}`).toBe(num);
+    }
+  });
+  test("a cache warmed with one cost set is not reused for another that shares its first cost: 20000 pairs, two steps, the same hold board", () => {
+    const r = rng(0x41f5), g = gen(r);
+    let differ = 0;
+    for (let n = 0; n < 20000; n++) {
+      releaseCommitted();
+      const board = Array.from({ length: 2 + Math.floor(r() * 4) }, g.source);
+      const a = g.costs(), b = [a[0]!, ...g.costs()];
+      const steps: PoolStep[] = [{ board, pips: g.pips(2) }, { board, pips: g.pips(2) }];
+      const hold = { board };
+      committedPayable(steps, { ...hold, costs: a });
+      const got = committedPayable(steps, { ...hold, costs: b }), want = refCommittedPayableCosts(steps, { ...hold, costs: b });
+      expect(got, `pair ${n}`).toBe(want);
+      if (want !== refCommittedPayableCosts(steps, { ...hold, costs: a })) differ++;
+    }
+    expect(differ, "pairs on which the two cost sets give different verdicts").toBeGreaterThan(300);
+  }, 120_000);
+});
