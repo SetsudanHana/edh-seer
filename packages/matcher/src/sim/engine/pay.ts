@@ -22,9 +22,25 @@ const compute = (s: PaySource): number[][] => { const v = variantsOf(s); for (co
 // A source with no bonus comes out as `variantsOf` makes it from its mana and colours alone, so it is cached by those two numbers (a board is rebuilt every turn, so a per-object cache misses on every new board; this one is hit for the life of the process). The arrays are shared and never written to by a reader.
 const plainVariants: (number[][] | undefined)[] = [], plainMax: number[] = [];
 const plainIndex = (s: PaySource): number => (s.bonus === undefined && s.mana >= 0 && s.mana < 256 && s.colors >= 0 && s.colors < 64 && Number.isInteger(s.mana) && Number.isInteger(s.colors) ? s.mana * 64 + s.colors : -1);
+// A source WITH a bonus (a tap bonus: Nissa, Forsaken Monument; one to three entries) is cached by its content too, as one number: the length, the mana and colours, then each entry's colours and condition. A longer list keeps the per-object cache.
+const bonusEntries = new Map<number, { v: number[][]; m: number }>();
+const bonusKey = (s: PaySource): number => {
+  const bonus = s.bonus!;
+  const n = bonus.length;
+  if (n > 3 || s.mana < 0 || s.mana >= 256 || s.colors < 0 || s.colors >= 64) return -1;
+  let k = n * 16384 + s.mana * 64 + s.colors;
+  for (let i = 0; i < n; i++) { const b = bonus[i]!; if (b.colors < 0 || b.colors >= 64) return -1; k = k * 128 + b.colors * 2 + (b.ifColourless ? 1 : 0); }
+  return k;
+};
+const entryOfBonus = (s: PaySource, k: number): { v: number[][]; m: number } => {
+  let e = bonusEntries.get(k);
+  if (e === undefined) { const v = compute(s); e = { v, m: maxCache.get(s)! }; bonusEntries.set(k, e); }
+  return e;
+};
 export const variantsFor = (s: PaySource): number[][] => {
   const i = plainIndex(s);
   if (i >= 0) { let v = plainVariants[i]; if (v === undefined) { v = compute(s); plainVariants[i] = v; plainMax[i] = maxCache.get(s)!; } return v; }
+  if (s.bonus !== undefined) { const k = bonusKey(s); if (k >= 0) return entryOfBonus(s, k).v; }
   let v = variantCache.get(s);
   if (v === undefined) { v = compute(s); variantCache.set(s, v); }
   return v;
@@ -32,6 +48,7 @@ export const variantsFor = (s: PaySource): number[][] => {
 export const unitsMax = (s: PaySource): number => {
   const i = plainIndex(s);
   if (i >= 0) { const m = plainMax[i]; if (m !== undefined) return m; variantsFor(s); return plainMax[i]!; }
+  if (s.bonus !== undefined) { const k = bonusKey(s); if (k >= 0) return entryOfBonus(s, k).m; }
   let m = maxCache.get(s);
   if (m === undefined) { variantsFor(s); m = maxCache.get(s)!; }
   return m;

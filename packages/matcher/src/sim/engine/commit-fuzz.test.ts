@@ -126,6 +126,17 @@ describe("#2014: the content-keyed variants of a source with no bonus", () => {
         expect(unitsMax(src)).toBe(Math.max(0, ...want.map((x) => x.length)));
       }
     }
+    // Every bonus source of one to three entries (and a fourth, which keeps the per-object cache) reads as variantsOf makes it; two sources that differ in one entry's colours or condition never share an answer.
+    const entries = [{ colors: BIT.G, ifColourless: false }, { colors: BIT.G, ifColourless: true }, { colors: BIT.U, ifColourless: false }, { colors: BIT.U | BIT.G, ifColourless: true }];
+    for (const mana of [0, 1, 2]) for (const colors of [BIT.C, BIT.G, BIT.G | BIT.U, BIT.C | BIT.G]) {
+      for (let n = 1; n <= 4; n++) for (let pick = 0; pick < 4 ** n; pick++) {
+        const bonus = Array.from({ length: n }, (_, i) => entries[Math.floor(pick / 4 ** i) % 4]!);
+        const src: PaySource = { key: "x", mana, colors, bonus };
+        const want = variantsOf(src); for (const x of want) x.sort((a, b) => keyOf(a) - keyOf(b));
+        expect(variantsFor(src)).toEqual(want);
+        expect(unitsMax(src)).toBe(Math.max(0, ...want.map((x) => x.length)));
+      }
+    }
     const b1: PaySource = { key: "b1", mana: 1, colors: BIT.G, bonus: [{ colors: BIT.G, ifColourless: false }] };
     const b2: PaySource = { key: "b2", mana: 1, colors: BIT.G, bonus: [{ colors: BIT.U, ifColourless: false }] };
     expect(variantsFor(b1)).toEqual([[BIT.G, BIT.G]]);
