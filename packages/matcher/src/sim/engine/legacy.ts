@@ -33,7 +33,7 @@ import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, is
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedPayable, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedPayable, committedProbe, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow } from "./pay.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -1366,7 +1366,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const c of game.hand) if (heldInstants.has(c) && c.isExtra !== true && c.cost !== null) key += `${infoOf(c.cost).id},`;
         if (key === "") return NO_RESERVE;
         const board = ledgerBoard();
-        const k = `${boardVer}|${key}`;
+        const k = `${boardVer}|${ledgerSteps.length}|${key}`;
         let r = resMemo.get(k);
         if (r === undefined || opts.memoCheck) {
           const was = r;
@@ -1378,7 +1378,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (!heldInstants.has(c) || c.isExtra === true || c.cost === null) continue;
             // H1-CEILING-SPOT: printed mana cost for held instants; alternative costs (CR 118.9) wait for CF3.
             const info = infoOf(c.cost);
-            if (c.cost.total > low || !canPayNow(info.pips, hb)) continue;
+            // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
+            if (c.cost.total > low || !canPayNow(info.pips, hb) || !committedProbe(ledgerSteps, { board: hb, costs: [info.pips] })) continue;
             if (c.cost.total < low) { low = c.cost.total; costs.length = 0; seen.clear(); }
             if (!seen.has(info.id)) { seen.add(info.id); costs.push(info.pips); }
           }

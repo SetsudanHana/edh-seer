@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BIT, rng } from "../pay-fuzz-gen.js";
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
-import { commitStep, committedPayable, lastStepPayable, releaseCommitted } from "./commit.js";
+import { commitStep, committedPayable, committedProbe, lastStepPayable, releaseCommitted } from "./commit.js";
 import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
 import type { PayPip } from "./pay.js";
 
@@ -137,4 +137,20 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     }
     expect(differ, "pairs on which the two cost sets give different verdicts").toBeGreaterThan(300);
   }, 120_000);
+  test("committedProbe gives committedPayable's verdict and leaves the turn's cached frames alone: 3000 turns", () => {
+    const r = rng(0x41f6), g = gen(r);
+    let yes = 0, no = 0;
+    for (let t = 0; t < 3000; t++) {
+      releaseCommitted();
+      const { board, hold } = scene(r, g);
+      const steps: PoolStep[] = [{ board, pips: g.pips(2) }, { board, pips: g.pips(2) }, { board, pips: g.pips(2) }];
+      const own = { board: hold, costs: g.costs() }, side = { board: hold, costs: g.costs() };
+      committedPayable(steps, own);
+      expect(committedProbe(steps, side), `probe ${t}`).toBe(refCommittedPayableCosts(steps, side));
+      expect(committedPayable(steps, own), `own after probe ${t}`).toBe(refCommittedPayableCosts(steps, own));
+      if (refCommittedPayableCosts(steps, side)) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(500);
+    expect(no).toBeGreaterThan(500);
+  });
 });

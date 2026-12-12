@@ -94,7 +94,8 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
   const pays = (s: readonly PaySource[]): boolean => { for (const r of costs) if (canPayNow(r, s)) return true; return false; };
   if (!pays(hold)) return null;
   let cap = 0;
-  for (const r of costs) if (r.length > cap) cap = r.length;
+  let minLen = Infinity;
+  for (const r of costs) { if (r.length > cap) cap = r.length; if (r.length < minLen) minLen = r.length; }
   if (cap > keep.length) cap = keep.length;
   // What a source can make: at most `kU` units, of the colours `kM` (its own and its bonus entries'; a superset, a conditional bonus counted whether or not it applies). `sufM[i]`: every colour the sources from i on can make; `maxU` the most units any one makes.
   const kU = keep.map(unitsMax), kM = keep.map(coloursOf);
@@ -140,8 +141,10 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
       for (let j = from; j < i; j++) if (sameSource(keep[j]!, keep[i]!)) { seen = true; break; }
       if (seen) continue;
       const tu2 = tu + kU[i]!;
-      if (tu2 > spare) continue;
-      const units2 = units + kU[i]!, um2 = um | kM[i]!, name2 = named ? name + (1 << i) : -1;
+      const units2 = units + kU[i]!;
+      // T must still make the units the cheapest cost lacks and stay within the spare units: both necessary.
+      if (tu2 + (units2 < minLen ? minLen - units2 : 0) > spare) continue;
+      const um2 = um | kM[i]!, name2 = named ? name + (1 << i) : -1;
       if (!could(units2, um2, left - 1, sufM[i + 1]!)) continue;
       chosen.push(i);
       // A set that pays is not extended: its payment was asked at its own size.
@@ -151,6 +154,8 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
     }
     return null;
   };
+  // Even the cheapest cost needs units the off-board sources lack, more than T may make: no payment pays and leaves it.
+  if (minLen - offU > spare) return null;
   for (let k = 0; k <= cap; k++) { const r = dfs(0, k, 0, offU, offM, 0); if (r !== null) return r; }
   return null;
 }
@@ -219,13 +224,13 @@ const sameBoard = (a: readonly PaySource[], b: readonly PaySource[]): boolean =>
 export function releaseCommitted(): void { cache = null; }
 
 /** The turn's steps, without the hindsight pre-check (the prefix cache of `Frame`s applies). */
-function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec): boolean {
+function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep = true): boolean {
   const hc: HoldCosts | null = "costs" in hold && hold.costs.length > 0 ? hold.costs : null;
   const hm = "costs" in hold ? 0 : hold.mana;
   const hv: number | HoldCosts = hc !== null ? hc : hm;
   let frames: Frame[] = [];
   let k = 0;
-  const c = cache;
+  const c = keep ? cache : null;
   if (c !== null && c.hm === hm && sameCosts(c.hc, hc) && sameBoard(c.hb, hold.board)) {
     const f = c.frames;
     const m = Math.min(f.length, steps.length);
@@ -237,7 +242,7 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec): bool
   // The phase the state is in: the first step's, until a step of another phase empties the pool.
   let phase = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
   if (k > 0) phase = frames[k - 1]!.phase;
-  if (k > 0 && !frames[k - 1]!.ok) { cache = { hb: hold.board, hm, hc, frames }; return false; }
+  if (k > 0 && !frames[k - 1]!.ok) { if (keep) cache = { hb: hold.board, hm, hc, frames }; return false; }
   let last = -1;
   for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.pips.length > 0) { last = i; break; }
   let result = true, lastDone = false;
@@ -254,7 +259,7 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec): bool
     pool = r.pool;
     frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: true });
   }
-  cache = { hb: hold.board, hm, hc, frames };
+  if (keep) cache = { hb: hold.board, hm, hc, frames };
   if (!result) return false;
   // The hold-up after the last step is checked by `lastStepPayable` itself; with no step to pay, the hold-up is asked of the board as it stands.
   if (hc !== null && !lastDone) { const rest = hold.board.filter((x) => !tapped.has(x.key)); if (!hc.some((r) => canPayNow(r, rest))) return false; }
@@ -278,9 +283,22 @@ const contiguous = (steps: readonly PoolStep[]): boolean => {
   }
   return true;
 };
+/** The hold the hindsight pre-check is asked: a numeric hold as it is; a cost set as `min |r|` generic units. Committed taps that keep some r untapped keep at least |r| units makeable from whole sources, which is `min |r|` units, so a hindsight "no" on it is a "no" (the proof above, with the reserve being the untapped sources that pay r). */
+const poolHold = (hold: HoldSpec): { board: readonly PaySource[]; mana: number } => {
+  if (!("costs" in hold)) return hold;
+  let m = Infinity;
+  for (const r of hold.costs) if (r.length < m) m = r.length;
+  return { board: hold.board, mana: m === Infinity ? 0 : m };
+};
+
 /** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
 export function committedPayable(steps: readonly PoolStep[], hold: HoldSpec): boolean {
-  // A cost-set hold asks more than no hold at all, and committed taps with no hold are paid by hindsight too (the proof above), so a hindsight "no" with the hold dropped is a "no".
-  if (contiguous(steps) && !poolPayable(steps, "costs" in hold ? { board: hold.board, mana: 0 } : hold)) return false;
+  if (contiguous(steps) && !poolPayable(steps, poolHold(hold))) return false;
   return committedPayableFresh(steps, hold);
+}
+
+/** `committedPayable` that leaves the cached turn as it was: for a side question about the same turn (is this cost payable together with the steps?) that would otherwise throw away the frames the turn's own checks are resumed from. Same verdict. */
+export function committedProbe(steps: readonly PoolStep[], hold: HoldSpec): boolean {
+  if (contiguous(steps) && !poolPayable(steps, poolHold(hold))) return false;
+  return committedPayableFresh(steps, hold, false);
 }

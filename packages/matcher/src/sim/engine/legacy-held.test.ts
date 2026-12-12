@@ -167,3 +167,48 @@ describe("holdUp held: the reserve changes inside a phase with the hand (memo ke
     expect(json(a)).toBe(json(simulateLegacy(deck, o)));
   }, 120_000);
 });
+
+describe("holdUp held: R is judged on the board the turn's committed steps leave", () => {
+  // The reviewer's case: a {U} draw spell taps the Island; it draws a held {U} instant; a held {G}{G} instant is in hand. The whole board pays {U}, but the Island is already spent, so the reserve cannot be {U}.
+  const deck = [...islands(6), ...forests(14), ...instant("Counter GG", "{G}{G}", 2, 6), ...instant("Counter U", "{U}", 1, 8), ...many(8, (i) => drawer(`Draw U ${i}`, "{U}", 1)), ...many(30, (i) => card(`Vanilla G ${i}`, "Creature — Bear", 1, "{G}"))];
+  const o = base(["Counter GG", "Counter U"], { holdUp: "held", trials: 4000, turns: 6 });
+  const { turns, res } = trace(deck, o);
+  test("in every phase the committed steps replay under the phase's final R, or the phase is marked under-reserved", () => {
+    let replayed = 0, marked = 0;
+    for (const g of turns) {
+      if (g.under) { marked++; expect(g.hold.costs, `trial ${g.trial} T${g.turn}`).toEqual([]); continue; }
+      replayed++;
+      left(g); // throws if the phase's own step is refused by its own hold
+    }
+    expect(replayed).toBeGreaterThan(5000);
+    expect(marked).toBeGreaterThan(300);
+    expect(res.underReserved!.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(marked);
+  });
+  test("memoCheck finds no stale memo on this deck: the reserve memo is keyed on the committed steps too (a step taps the Island the held {U} instant would have used)", () => {
+    const m = { ...o, trials: 1500, doNothing: "perGame" } as LegacyOptions;
+    expect(json(simulateLegacy(deck, { ...m, memoCheck: true }))).toBe(json(simulateLegacy(deck, m)));
+  }, 120_000);
+  test("a cheaper off-colour instant drawn after a colour-bound step is not the reserve: R is the dearer one the board still pays, or empty with the turn under-reserved, and a later {G} play is still made", () => {
+    let dearer = 0, empty = 0;
+    for (const g of turns) {
+      const uStep = g.steps.findIndex((s) => s.pips.length === 1 && s.pips[0] === BIT.U);
+      if (!g.heldInstants.includes("Counter U") || uStep < 0 || g.hold.board.filter((x) => x.colors === BIT.U).length !== 1) continue;
+      // the whole board pays {U}, the Island is spent by the step
+      if (!g.steps.slice(uStep + 1).some((s) => s.pips.length === 1 && s.pips[0] === BIT.G)) continue;
+      expect(g.hold.costs, `trial ${g.trial} T${g.turn}`).not.toEqual([[BIT.U]]);
+      if (g.under) { empty++; expect(g.hold.costs).toEqual([]); } else { dearer++; expect(g.hold.costs).toEqual([[BIT.G, BIT.G]]); }
+    }
+    expect(dearer + empty).toBeGreaterThan(20);
+  });
+});
+
+describe("holdUp held: a held protection spell that is not an instant reserves nothing", () => {
+  test("it plays identically to holdUp 0", () => {
+    const deck = [...forests(18), ...islands(8), ...many(10, () => card("Ward U", "Enchantment", 2, "{U}{U}", manaTags([]))), ...vanilla(63)];
+    const o = (holdUp: LegacyOptions["holdUp"]): LegacyOptions => ({ ...base([], { holdUp, doNothing: "perGame" }), protection: new Set(["Ward U"]) });
+    const strip = (r: Record<string, unknown>): string => { const { underReserved: _u, underReservedGames: _g, ...rest } = r; return json(rest); };
+    const a = simulateLegacy(deck, o(0)), b = simulateLegacy(deck, o("held"));
+    expect(strip(b as never)).toBe(strip(a as never));
+    expect(b.underReserved).toEqual(Array(8).fill(0));
+  });
+});
