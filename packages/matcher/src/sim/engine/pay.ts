@@ -82,6 +82,8 @@ const NO_BYTES = new Uint8Array(0);
 
 const fits = (pip: number, unit: number): boolean => pip === ANY || (unit & pip) !== 0;
 
+/** Empty a scratch array and keep its storage (`length = 0` gives the storage up, and the next push allocates it again). */
+function clear(a: number[]): void { while (a.length > 0) a.pop(); }
 function removeAt(a: number[], i: number): number { const u = a[i]!; const last = a.length - 1; a[i] = a[last]!; a.pop(); return u; }
 function putBack(a: number[], i: number, u: number): void { if (i === a.length) a.push(u); else { a.push(a[i]!); a[i] = u; } }
 
@@ -137,7 +139,7 @@ function rec(k: number): boolean {
 function setPips(pips: readonly PayPip[]): void {
   // In place, narrowest first (insertion sort: a cost has a handful of pips), generic last.
   const g = gPips = PIPS;
-  g.length = 0;
+  clear(g);
   for (let i = 0; i < pips.length; i++) {
     const p = pips[i]!;
     const v = p === "any" ? ANY : p;
@@ -147,7 +149,7 @@ function setPips(pips: readonly PayPip[]): void {
     g[j] = v;
   }
   gUnions = UNIONS;
-  gUnions.length = 0;
+  clear(gUnions);
   for (const m of g) {
     if (m === ANY) continue;
     const n = gUnions.length;
@@ -206,7 +208,7 @@ function search(board: readonly PaySource[], on: Uint8Array, pool: readonly numb
   if (keepWitness) gTapped = new Uint8Array(board.length);
   else { if (TAPPED.length < board.length) TAPPED = new Uint8Array(board.length * 2); else TAPPED.fill(0, 0, board.length); gTapped = TAPPED; }
   const a = gAvail = AVAIL;
-  a.length = 0;
+  clear(a);
   for (let i = 0; i < pool.length; i++) a.push(pool[i]!);
   gMore = gSum;
   return rec(0);
