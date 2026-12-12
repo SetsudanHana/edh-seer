@@ -947,18 +947,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
     let drewLand = false;
-    // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, the draw step's card is then the next one down (`drewLand` is read before, see below).
+    // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, so the draw step's card is the one under the upkeep draws.
     // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
     hooks.handlers[Step.Untap] = (): void => { for (const p of game.battlefield) p.tapped = false; };
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
-      // `observe.drewLand` PRESERVES TODAY'S VALUE: the old loop read the top of the library before the draw step's draw, and the upkeep share drew after it, so the card it saw is the one on top NOW, before the upkeep draws.
-      // With the upkeep draws first (CR order) the draw step's own card is the next one down; reporting that would move `drewLand`, so it stays here. Reading the true draw-step card is a pending G-move unit (spec row E3, risk (g)).
-      drewLand = game.library[0]?.isLand === true;
       for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
+      // `observe.drewLand` is the card THIS draw takes (owner 2026-12-10: the G-move unit after E3's risk (g)). `drawCards(1)` always takes at least one card (the carry is never negative), and the first one it takes is the top now.
+      // Before this unit it was read at the top of upkeep, so on a deck with an upkeep draw it named the card the upkeep share took instead.
+      drewLand = game.library[0]?.isLand === true;
       drawCards(1);
     };
     // END STEP (CR 513): the end-step share of an engine's draw lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads
