@@ -21,15 +21,15 @@ const maxCache = new WeakMap<PaySource, number>();
 const compute = (s: PaySource): number[][] => { const v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); let m = 0; for (const x of v) if (x.length > m) m = x.length; maxCache.set(s, m); return v; };
 // A source with no bonus comes out as `variantsOf` makes it from its mana and colours alone, so it is cached by those two numbers (a board is rebuilt every turn, so a per-object cache misses on every new board; this one is hit for the life of the process). The arrays are shared and never written to by a reader.
 const plainVariants: (number[][] | undefined)[] = [], plainMax: number[] = [];
-const plainIndex = (s: PaySource): number => (s.bonus === undefined && s.mana >= 0 && s.mana < 256 && s.colors >= 0 && s.colors < 64 && Number.isInteger(s.mana) && Number.isInteger(s.colors) ? s.mana * 64 + s.colors : -1);
+const plainIndex = (s: PaySource): number => (s.bonus === undefined && (s.mana & 255) === s.mana && (s.colors & 63) === s.colors ? s.mana * 64 + s.colors : -1);
 // A source WITH a bonus (a tap bonus: Nissa, Forsaken Monument; one to three entries) is cached by its content too, as one number: the length, the mana and colours, then each entry's colours and condition. A longer list keeps the per-object cache.
 const bonusEntries = new Map<number, { v: number[][]; m: number }>();
 const bonusKey = (s: PaySource): number => {
   const bonus = s.bonus!;
   const n = bonus.length;
-  if (n > 3 || s.mana < 0 || s.mana >= 256 || s.colors < 0 || s.colors >= 64) return -1;
+  if (n > 3 || (s.mana & 255) !== s.mana || (s.colors & 63) !== s.colors) return -1;
   let k = n * 16384 + s.mana * 64 + s.colors;
-  for (let i = 0; i < n; i++) { const b = bonus[i]!; if (b.colors < 0 || b.colors >= 64) return -1; k = k * 128 + b.colors * 2 + (b.ifColourless ? 1 : 0); }
+  for (let i = 0; i < n; i++) { const b = bonus[i]!; if ((b.colors & 63) !== b.colors) return -1; k = k * 128 + b.colors * 2 + (b.ifColourless ? 1 : 0); }
   return k;
 };
 const entryOfBonus = (s: PaySource, k: number): { v: number[][]; m: number } => {
@@ -164,16 +164,18 @@ function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly n
   const n = gPips.length;
   let units = pool.length;
   // The enabled sources' largest output and colours, once per call (not once per set of colours).
-  let m = 0;
+  let m = 0, sum = 0;
   for (let s = 0; s < board.length; s++) {
     if (on[s] === 0) continue;
     const src = board[s]!;
     const u = unitsMax(src);
     units += u;
+    sum += u;
     let colours = src.colors;
     if (src.bonus !== undefined) for (const b of src.bonus) colours |= b.colors;
     sU[m] = u; sC[m] = colours; m++;
   }
+  gSum = sum;
   if (units < n) return false;
   if (gUnions.length === 0) return true;
   for (let si = 0; si < gUnions.length; si++) {
@@ -189,6 +191,8 @@ function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly n
 }
 // Scratch for `coverable` (one thread, no re-entry).
 const sU: number[] = [], sC: number[] = [];
+// The largest output of every enabled source of the board `coverable` last read (`search` calls it first, on the same board and set).
+let gSum = 0;
 
 function search(board: readonly PaySource[], on: Uint8Array, pool: readonly number[], keepWitness = false): boolean {
   if (!coverable(board, on, pool)) return false;
@@ -199,8 +203,7 @@ function search(board: readonly PaySource[], on: Uint8Array, pool: readonly numb
   const a = gAvail = AVAIL;
   a.length = 0;
   for (let i = 0; i < pool.length; i++) a.push(pool[i]!);
-  gMore = 0;
-  for (let s = 0; s < board.length; s++) if (on[s] === 1) gMore += unitsMax(board[s]!);
+  gMore = gSum;
   return rec(0);
 }
 let TAPPED = new Uint8Array(64);
