@@ -9,7 +9,7 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
   | { kind: "timings"; deck: number; arm: 0 | 1; hashes: string[]; timing: number[]; cells: Cell[]; extras: Extras; ms: number }
   | { kind: "taps-digest"; deck: number; arm: 0 | 1; sha256: string }
@@ -138,12 +138,12 @@ function tapsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kin
 }
 
 /** `--mode timings-dump` and `--mode timings` (E4b task 11): one deck-arm on the product path (committed taps) with the E2 trace, and per game a short hash of the whole per-game record (every column `compareRecords` reads, the hand at every turn, the plain-cast, burst and castable columns): two runs on different code are compared game by game by their hashes. `timing`: the permanents the game put on the battlefield that carry a static fixer, a landfall trigger or a tap bonus (0 on code that does not count them). */
-function timingsRun(deck: PortDeck, a: 0 | 1, trials: number, fork: boolean): Extract<Reply, { kind: "timings" }> {
+function timingsRun(deck: PortDeck, a: 0 | 1, trials: number, fork: boolean, forkPerGame: boolean): Extract<Reply, { kind: "timings" }> {
   const c = canonicalDeck(deck.commanders, deck.library);
   const hands: number[][] = [], flags: E2Game[] = [];
   const t0 = performance.now();
   const r = simulateLegacy(c.library, {
-    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, ...(fork ? { streams: "run" as const, pay: "ledger" as const } : { streams: "perGame" as const, pay: "pool" as const, taps: "committed" as const }),
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, ...(fork ? { streams: forkPerGame ? "perGame" as const : "run" as const, pay: "ledger" as const } : { streams: "perGame" as const, pay: "pool" as const, taps: "committed" as const }),
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
     e2Trace: (g: E2Game) => { flags[g.trial] = g; },
     observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
@@ -178,7 +178,7 @@ function tapsDigest(deck: PortDeck, a: 0 | 1, trials: number, defaultTaps: boole
 
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
-  if (item.kind === "timings") return { ...timingsRun(deck, item.arm, item.trials, item.fork === true), deck: item.deck };
+  if (item.kind === "timings") return { ...timingsRun(deck, item.arm, item.trials, item.fork === true, item.forkPerGame === true), deck: item.deck };
   if (item.kind === "taps-digest") return { ...tapsDigest(deck, item.arm, item.trials, item.defaultTaps === true), deck: item.deck };
   if (item.kind === "taps-time") return { ...tapsTime(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "taps") return { ...tapsRun(deck, item.arm, item.trials), deck: item.deck };

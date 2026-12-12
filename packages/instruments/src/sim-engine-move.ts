@@ -30,7 +30,7 @@ import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -141,7 +141,7 @@ if (values.mode === "commit") {
 // `--mode timings-dump` (run on the OLD commit) and `--mode timings --old FILE` (run on the NEW one): E4b task 11, the literal timings. The dump holds, per deck-arm, a short hash of every game's whole record and the headline cells; `timings` runs the same on this commit, compares game by game and counts the moved games that hold no fixer, landfall or tap-bonus permanent (`E2Game.timingCards`). Writes `--json` and `--md`; exit 1 if any moved game holds none.
 if (values.mode === "timings-dump" || values.mode === "timings") {
   const orderM = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
-  const itemsM: Item[] = orderM.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "timings", trials, ...(values.fork ? { fork: true } : {}) })));
+  const itemsM: Item[] = orderM.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "timings", trials, ...(values.fork ? { fork: true, ...(values["fork-per-game"] ? { forkPerGame: true } : {}) } : {}) })));
   setFlagsFromString("--max-old-space-size=2560");
   const poolM = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
   const wM = performance.now();
