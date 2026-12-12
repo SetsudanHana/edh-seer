@@ -16,8 +16,8 @@ export const PRECON_DECKS: readonly string[] = [
 ];
 export const TRIALS = 2000;
 export const TURNS = 15;
-/** The two policy arms, as `manaModel` runs them. They share ONE seed (the entry derives it from the deck alone). */
-export const ARMS = [{ name: "greedy" }, { name: "holdUp2", holdUp: 2 }] as const;
+/** The arms, all through the entry's own call, sharing ONE seed (the entry derives it from the deck alone): greedy, `holdUp2` (the numeric hold-up 2, the pair's OLD second arm, kept as the reference the H1 move measures against) and `holdUp` (the product's hold-up arm since H1, `holdUp: "held"`). */
+export const ARMS = [{ name: "greedy" }, { name: "holdUp2", holdUp: 2 }, { name: "holdUp", holdUp: "held" }] as const;
 export type ArmName = (typeof ARMS)[number]["name"];
 
 /** A deck as the entry takes it: resolved commanders and library, in any order. */
@@ -29,7 +29,7 @@ export interface DeckInputs {
   protection: string[];
 }
 
-export type SimulateFn = (commanders: readonly DeckCard[], library: readonly DeckCard[], opts: { trials: number; turns: number; holdUp?: number; answers: ReadonlySet<string>; protection: ReadonlySet<string> }) => unknown;
+export type SimulateFn = (commanders: readonly DeckCard[], library: readonly DeckCard[], opts: { trials: number; turns: number; holdUp?: number | "held"; answers: ReadonlySet<string>; protection: ReadonlySet<string> }) => unknown;
 
 /** One deck's run: the serialised JSON of each arm (the BYTES compared) and the wall time of the two arms. */
 export interface DeckRun { id: string; bytes: Record<ArmName, string>; ms: number }

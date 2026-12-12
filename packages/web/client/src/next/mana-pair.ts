@@ -1,7 +1,7 @@
 import type { SimJson } from "@edh-seer/matcher/sim-entry";
 import { manaPerTurn, wholePercent } from "@edh-seer/matcher/sim-mana-per-turn";
 
-/** THE MANA FIGURE'S MODEL (rebuild unit 4.6, spec D1 row 3.2 and the pair rule P19). From a pair of simulation runs (greedy and hold-up-2, one seed), per turn:
+/** THE MANA FIGURE'S MODEL (rebuild unit 4.6, spec D1 row 3.2 and the pair rule P19). From a pair of simulation runs (greedy and hold-up, one seed), per turn:
  *  P(at least m mana) for m = 1..maxMana, and the median with quartiles of the mana the board could tap (`manaAt`), for BOTH arms.
  *
  *  ROUNDING: whole percents only, half up, from the integer COUNT of games (`wholePercent` of unit 4.5b, never a float: 570 of 2,000 is 29, not 28). The counts come from `manaPerTurn` (4.5b), the one summary of a run.
@@ -24,9 +24,9 @@ export interface ManaTurn {
   median: number; p25: number; p75: number;
 }
 export interface ManaArm { trials: number; turns: ManaTurn[] }
-export type ArmName = "greedy" | "holdUp2";
+export type ArmName = "greedy" | "holdUp";
 /** Both arms are required; there is no optional field and no constructor that takes one. */
-export interface ManaPair { readonly seed: number; readonly maxMana: number; readonly greedy: ManaArm; readonly holdUp2: ManaArm }
+export interface ManaPair { readonly seed: number; readonly maxMana: number; readonly greedy: ManaArm; readonly holdUp: ManaArm }
 
 /** The 95% half-width in z of a binomial proportion. */
 export const Z95 = 1.96;
@@ -53,14 +53,14 @@ function maxManaOf(runs: readonly Pick<SimJson, "manaAt">[]): number {
   return Math.min(MAX_MANA_SHOWN, Math.floor(top));
 }
 
-/** Builds the pair, or throws. Both arms are required by the type; the runtime check is for JSON that lost one. The two arguments are the pair's two runs: `SimPairResult.greedy` and `.holdUp2`. */
-export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt">; holdUp2: Pick<SimJson, "manaAt"> }): ManaPair {
-  const { greedy, holdUp2 } = pair;
-  if (!greedy || !holdUp2) throw new Error("a mana figure is a pair: greedy and hold-up-2 together, never one arm");
-  const maxMana = maxManaOf([greedy, holdUp2]);
-  const g = armOf(greedy, maxMana), h = armOf(holdUp2, maxMana);
+/** Builds the pair, or throws. Both arms are required by the type; the runtime check is for JSON that lost one. The two arguments are the pair's two runs: `SimPairResult.greedy` and `.holdUp`. */
+export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt">; holdUp: Pick<SimJson, "manaAt"> }): ManaPair {
+  const { greedy, holdUp } = pair;
+  if (!greedy || !holdUp) throw new Error("a mana figure is a pair: greedy and hold-up together, never one arm");
+  const maxMana = maxManaOf([greedy, holdUp]);
+  const g = armOf(greedy, maxMana), h = armOf(holdUp, maxMana);
   if (g.trials !== h.trials || g.turns.length !== h.turns.length) throw new Error("the two arms must have the same trial count and turn count");
-  return { seed: pair.seed, maxMana, greedy: g, holdUp2: h };
+  return { seed: pair.seed, maxMana, greedy: g, holdUp: h };
 }
 
 /** The 95% half-width, in probability, of P(at least m) at a cell: 1.96 times the binomial standard error at the trial count.
@@ -68,12 +68,12 @@ export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt">
 export function halfWidth(pair: ManaPair, turn: number, m: number): number {
   const n = pair.greedy.trials;
   const var1 = (a: ManaArm): number => { const p = a.turns[turn - 1]!.atLeast[m - 1]!.p; return p * (1 - p); };
-  return Z95 * Math.sqrt(Math.max(var1(pair.greedy), var1(pair.holdUp2)) / n);
+  return Z95 * Math.sqrt(Math.max(var1(pair.greedy), var1(pair.holdUp)) / n);
 }
 
-/** The signed gap greedy minus hold-up-2 at a cell, in probability. */
+/** The signed gap greedy minus hold-up at a cell, in probability. */
 export function armGap(pair: ManaPair, turn: number, m: number): number {
-  return pair.greedy.turns[turn - 1]!.atLeast[m - 1]!.p - pair.holdUp2.turns[turn - 1]!.atLeast[m - 1]!.p;
+  return pair.greedy.turns[turn - 1]!.atLeast[m - 1]!.p - pair.holdUp.turns[turn - 1]!.atLeast[m - 1]!.p;
 }
 
 /** Do the arms differ by more than the CI at this cell? (turn and m are 1-based.) */

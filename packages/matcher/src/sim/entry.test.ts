@@ -96,7 +96,7 @@ describe("simulateCanonical", () => {
   });
 });
 
-describe("simulatePair (unit 4.6: greedy and hold-up-2 always go out together)", () => {
+describe("simulatePair (unit 4.6: greedy and hold-up always go out together; H1: the hold-up arm is holdUp \"held\")", () => {
   const readLand = (name: string): DeckCard => mk(name, "Land", 0, { tags: manaTags([tapFor(["G"])]) });
   const rock = mk("Sol Ring", "Artifact", 1, { tags: manaTags([tapFor(["C", "C"])]) });
   const lib = (): DeckCard[] => [...Array.from({ length: 30 }, () => readLand("Forest")), rock, rock, ...Array.from({ length: 12 }, () => mk("Ogre", "Creature", 3))];
@@ -109,14 +109,24 @@ describe("simulatePair (unit 4.6: greedy and hold-up-2 always go out together)",
     expect(p.seed).toBe(seedOfText(p.text));
     expect(p.text).toBe(g.text);
   });
-  test("each arm equals simulateCanonical with that holdUp, byte for byte", () => {
+  test("each arm equals simulateCanonical with that holdUp, byte for byte: greedy is 0, the hold-up arm is \"held\" (H1)", () => {
     const p = simulatePair(cmd, lib(), base);
     expect(JSON.stringify(p.greedy)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 0 }).result));
-    expect(JSON.stringify(p.holdUp2)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 2 }).result));
-    expect(JSON.stringify(p.greedy)).not.toBe(JSON.stringify(p.holdUp2));
+    expect(JSON.stringify(p.holdUp)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: "held" }).result));
   });
-  test("the arms come in a fixed order: greedy, then holdUp2", () => {
-    expect(Object.keys(simulatePair(cmd, lib(), base))).toEqual(["seed", "text", "greedy", "holdUp2"]);
+  test("the hold-up arm carries the under-reserved counter, the greedy arm does not; the numeric arm of the entry is unchanged and has none", () => {
+    const p = simulatePair(cmd, lib(), base);
+    expect(p.holdUp.underReserved).toBeDefined();
+    expect("underReserved" in p.greedy).toBe(false);
+    expect("underReserved" in simulateCanonical(cmd, lib(), { ...base, holdUp: 2 }).result).toBe(false);
+  });
+  test("with no held instant in the deck the hold-up arm is the greedy arm, every field but the counter (spec 2.7)", () => {
+    const p = simulatePair(cmd, lib(), base);
+    const { underReserved: _u, ...rest } = p.holdUp;
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(p.greedy));
+  });
+  test("the arms come in a fixed order: greedy, then holdUp", () => {
+    expect(Object.keys(simulatePair(cmd, lib(), base))).toEqual(["seed", "text", "greedy", "holdUp"]);
   });
   test("a single arm is refused at the type and at run time", () => {
     // @ts-expect-error holdUp is not an option of the pair

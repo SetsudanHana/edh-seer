@@ -4,10 +4,11 @@
  *  Beside it: the residual split into commander-only and OTHER (a policy gap: named by deck, turn and card), and the mean share of each series at T4 and T8 as context. */
 import { simulateCanonical, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
+import { holdIdentityViolations, type IdentityReport } from "@edh-seer/matcher/sim-hold-identity";
 import type { DeckInputs } from "./sim-frozen-equality-core.js";
 
 export type { DeckInputs };
-export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp2", holdUp: 2 }] as const;
+export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp", holdUp: "held" }] as const;
 export type Arm = (typeof ARMS)[number];
 export const TURNS = 15;
 export const TRIALS = 2000;
@@ -100,4 +101,40 @@ export function summarise(reports: readonly DnReport[]): DnSummary {
     ...context.map((x) => `  ${x.arm} T${x.turn}: a ${(100 * x.a).toFixed(1)}%  b ${(100 * x.b).toFixed(1)}%  c ${(100 * x.c).toFixed(1)}%`),
   ];
   return { deckArms: reports.length, gameTurns, violations, residual, commanderOnly, otherResidual: residual - commanderOnly, context, others, ok: reports.length > 0 && violations === 0, lines };
+}
+
+// ---- THE PER-GAME IDENTITY OF THE HOLD-UP ARM (H1; spec 2.7 and 6.1, D1 3.4 F1 re-derived; owner r4 F11) ------------------------------------------------------------------
+
+/** One deck: the greedy arm and the hold-up arm (`"held"`) with every per-game counter on, the two records compared game by game on every turn before the first turn a held instant is in hand (`holdIdentityViolations`). Zero tolerance. */
+export interface IdentityRow {
+  deck: string; trials: number; turns: number; violations: number; firstViolation?: string; compared: number;
+  /** Games with no held instant in hand on any turn through the horizon: their WHOLE record was compared. */
+  wholeRecordGames: number;
+  /** Games whose first held turn is T: `firstHeld[T - 1]`, T = 1..turns; the rest are `wholeRecordGames`. */
+  firstHeld: number[];
+  /** Per turn, games whose turn the hold-up arm counted under-reserved (a held instant in hand, none payable). */
+  underReserved: number[];
+}
+
+export function identityRun(deck: DeckInputs, trials = TRIALS, turns = TURNS, run: (d: DeckInputs, holdUp: 0 | "held", t: number, n: number) => SimEntryResult["result"] = (d, h, t, n) => {
+  const held = answerNames([...d.commanders, ...d.library]);
+  return simulateCanonical(d.commanders, d.library, { trials: t, turns: n, holdUp: h, answers: held.answers, protection: held.protection, doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame" }).result;
+}): IdentityRow {
+  const g = run(deck, 0, trials, turns), h = run(deck, "held", trials, turns);
+  const r: IdentityReport = holdIdentityViolations(g as never, h as never, trials, turns);
+  const firstHeld = Array<number>(turns).fill(0);
+  for (const f of h.firstHeldTurn ?? []) if (f > 0) firstHeld[f - 1]!++;
+  return { deck: deck.id, trials, turns, violations: r.violations, ...(r.first ? { firstViolation: r.first } : {}), compared: r.compared, wholeRecordGames: r.wholeRecordGames, firstHeld, underReserved: h.underReserved ?? [] };
+}
+
+export function summariseIdentity(rows: readonly IdentityRow[]): { ok: boolean; lines: string[] } {
+  const violations = rows.reduce((n, r) => n + r.violations, 0);
+  const noHeld = rows.filter((r) => r.wholeRecordGames === r.trials);
+  const lines = [
+    `identity: ${rows.length} decks, ${rows.reduce((n, r) => n + r.compared, 0)} per-game record cells compared (greedy against hold-up, every turn before the first held instant in hand); violations: ${violations}`,
+    ...rows.filter((r) => r.violations > 0).map((r) => `  VIOLATION ${r.deck}: ${r.violations}; first ${r.firstViolation}`),
+    `decks with no held instant in any game through the horizon (the whole record compared): ${noHeld.length}`,
+    `games compared whole (no held instant ever in hand): ${rows.reduce((n, r) => n + r.wholeRecordGames, 0)} of ${rows.reduce((n, r) => n + r.trials, 0)}`,
+  ];
+  return { ok: rows.length > 0 && violations === 0, lines };
 }

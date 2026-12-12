@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE MANA SPREAD (rebuild unit 4.5b; spec D1 3.2, "reported, not pass/fail"). Per deck, on the cell P(>= 6 mana on turn 6): greedy against hold-up-2, and greedy against the same deck with its accelerants made inert, all through the entry's own call
+/** FREE (Mongo read-only). THE MANA SPREAD (rebuild unit 4.5b; spec D1 3.2, "reported, not pass/fail"). Per deck, on the cell P(>= 6 mana on turn 6): greedy against hold-up, and greedy against the same deck with its accelerants made inert, all through the entry's own call
  *  (`simulateCanonical`: canonical deck, its seed, the no-opponents options with plain spells on). Prints the worst profile spread, the median ramp signal and the share of decks whose spread reaches it. Exit 0 always: it reports, it does not gate.
  *
  *  Usage: npx tsx packages/instruments/src/sim-mana-spread.ts [--set own|pre|both] [--only <deck id substring>] [--trials N] [--workers N]

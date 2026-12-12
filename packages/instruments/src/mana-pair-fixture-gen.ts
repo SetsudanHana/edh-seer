@@ -1,6 +1,7 @@
 /** FREE (no Mongo). GENERATES `packages/web/client/src/next/mana-pair-fixture.ts` (rebuild unit 4.6, spec D1 3.2 F5): a REAL `simulatePair` run on the synthetic deck SYN-PAIR, the mana columns of both arms only.
- *  SYN-PAIR: 34 read Forests, 12 read two-mana rocks (each taps for one colourless), 53 vanilla three-mana creatures, no commander. A rock cannot be cast on turn 2 with two mana kept back,
- *  so hold-up-2 lags greedy by a wide margin on the early cells; the generator refuses to write unless some cell differs by more than the CI.
+ *  SYN-PAIR: 34 read Forests, 12 read two-mana rocks (each taps for one colourless), 12 `Answer 2` (an instant at {2}, named in `answers`, so HELD), 41 vanilla three-mana creatures, no commander. Since H1 the hold-up arm
+ *  keeps mana back only for a held instant in hand, so the fixture deck holds some: with an `Answer 2` in hand a rock cannot be cast on turn 2 (two Forests, two kept back), and hold-up lags greedy on the early cells;
+ *  the generator refuses to write unless some cell differs by more than the CI.
  *  Usage: npx tsx packages/instruments/src/mana-pair-fixture-gen.ts   (deterministic: the seed is the deck's canonical seed) */
 import { writeFileSync } from "node:fs";
 import { simulatePair } from "@edh-seer/matcher/sim-entry";
@@ -9,8 +10,8 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 export const SYN_PAIR_TRIALS = 400;
 export const SYN_PAIR_TURNS = 6;
 
-const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null): DeckCard =>
-  ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}) } as never, tags });
+const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard =>
+  ({ card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}) } as never, tags });
 const tapFor = (colours: string[]): NonNullable<DeckCard["tags"]> => ({
   oracleId: "syn-pair", schemaVersion: 0, promptVersion: 0, model: "test",
   characteristics: { types: [], subtypes: [], supertypes: [], keywords: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false },
@@ -19,20 +20,24 @@ const tapFor = (colours: string[]): NonNullable<DeckCard["tags"]> => ({
     colours: colours.filter((c) => c !== "C"), colourless: colours.includes("C") ? 1 : 0, anyColour: null, amount: { fixed: 1, scales: null }, net: 1, unread: false, gate: null, restriction: null, timing: "now", producesToken: null, trigger: null }],
 } as unknown as NonNullable<DeckCard["tags"]>);
 
+/** The removal tags `sim-dp-confirm-core.ts`'s SYN-VA gives its `Answer 2`: a read card, so the sim does not take it for an unread vanilla. */
+const REMOVAL = { abilities: [{ kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" }] } as unknown as NonNullable<DeckCard["tags"]>;
+
 export function synPair(): DeckCard[] {
   return [
     ...Array.from({ length: 34 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0, undefined, tapFor(["G"]))),
     ...Array.from({ length: 12 }, (_, i) => card(`Stone ${i}`, "Artifact", 2, "{2}", tapFor(["C"]))),
-    ...Array.from({ length: 53 }, (_, i) => card(`Ogre ${i}`, "Creature", 3, "{3}")),
+    ...Array.from({ length: 12 }, (_, i) => card(`Answer ${i}`, "Instant", 2, "{2}", REMOVAL, "Exile target creature.")),
+    ...Array.from({ length: 41 }, (_, i) => card(`Ogre ${i}`, "Creature", 3, "{3}")),
   ];
 }
 
 if (process.argv[1]?.endsWith("mana-pair-fixture-gen.ts")) {
-  const p = simulatePair([], synPair(), { trials: SYN_PAIR_TRIALS, turns: SYN_PAIR_TURNS, answers: new Set(), protection: new Set() });
+  const p = simulatePair([], synPair(), { trials: SYN_PAIR_TRIALS, turns: SYN_PAIR_TURNS, answers: new Set(synPair().filter((c) => c.card.name.startsWith("Answer ")).map((c) => c.card.name)), protection: new Set() });
   // The same test as `armsDiffer` in web/client/src/next/mana-pair.ts (instruments cannot import the web package): gap against 1.96 SE at the trial count, the larger arm's SE. ManaPair.test.tsx asserts it again with the model itself.
   let w: { turn: number; m: number; gapPp: number; halfWidthPp: number } | null = null;
   p.greedy.manaAt.forEach((g, ti) => {
-    const h = p.holdUp2.manaAt[ti]!, n = g.length;
+    const h = p.holdUp.manaAt[ti]!, n = g.length;
     for (let m = 1; m <= 10; m++) {
       const pg = g.filter((v) => v >= m).length / n, ph = h.filter((v) => v >= m).length / n;
       const hw = 1.96 * Math.sqrt(Math.max(pg * (1 - pg), ph * (1 - ph)) / n), gap = Math.abs(pg - ph);
@@ -45,11 +50,11 @@ if (process.argv[1]?.endsWith("mana-pair-fixture-gen.ts")) {
   const cols = (a: { manaAt: number[][] }): string => `[\n${a.manaAt.map((c) => `    [${c.join(",")}],`).join("\n")}\n  ]`;
   const out = `/** GENERATED by packages/instruments/src/mana-pair-fixture-gen.ts (rebuild unit 4.6): the mana columns of a real \`simulatePair\` run on the synthetic deck SYN-PAIR, ${SYN_PAIR_TRIALS} trials, ${SYN_PAIR_TURNS} turns, seed ${p.seed}.
  *  Do not edit by hand; run \`npx tsx packages/instruments/src/mana-pair-fixture-gen.ts\`. One column per turn, one value per trial: the mana the board could tap. */
-export const MANA_PAIR_FIXTURE_DECK = "SYN-PAIR: 34 Forest, 12 two-mana rocks, 53 three-mana creatures";
+export const MANA_PAIR_FIXTURE_DECK = "SYN-PAIR: 34 Forest, 12 two-mana rocks, 12 two-mana instant answers (held), 41 three-mana creatures";
 export const MANA_PAIR_FIXTURE = {
   seed: ${p.seed},
   greedy: { manaAt: ${cols(p.greedy)} },
-  holdUp2: { manaAt: ${cols(p.holdUp2)} },
+  holdUp: { manaAt: ${cols(p.holdUp)} },
 };
 `;
   writeFileSync("packages/web/client/src/next/mana-pair-fixture.ts", out);

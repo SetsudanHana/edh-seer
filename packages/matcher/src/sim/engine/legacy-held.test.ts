@@ -78,6 +78,17 @@ describe("holdUp held: SYN-HOLD (spec 6.4)", () => {
     expect(held.res.underReservedGames!.map((r) => r.reduce((a, b) => a + b, 0))).toEqual(perTurn);
     expect(held.res.underReservedGames!.every((r) => r.length === 400)).toBe(true);
   });
+  test("firstHeldTurn[trial] is the first turn whose phase ended with a held instant in hand (0: none), the same turn the trace names", () => {
+    const first = new Map<number, number>();
+    for (const g of held.turns) if (g.heldInstants.length > 0 && !first.has(g.trial)) first.set(g.trial, g.turn);
+    const f = held.res.firstHeldTurn!;
+    expect(f).toHaveLength(400);
+    for (let k = 0; k < 400; k++) expect(f[k], `trial ${k}`).toBe(first.get(k) ?? 0);
+    expect(f.some((x) => x > 0) && f.some((x) => x === 0)).toBe(true);
+    // present only under "held" with the per-game flag
+    expect("firstHeldTurn" in trace(deck, base(["Counter U"], { holdUp: "held" })).res).toBe(false);
+    expect("firstHeldTurn" in trace(deck, base(["Counter U"], { holdUp: 2, doNothing: "perGame" })).res).toBe(false);
+  });
   test("before the first Counter U is in hand the record equals greedy's on every turn", () => {
     const greedy = trace(deck, base(["Counter U"], { holdUp: 0 }));
     const first = new Map<number, number>();
@@ -99,7 +110,7 @@ describe("holdUp held: SYN-HOLD (spec 6.4)", () => {
 });
 
 describe("holdUp held: identity with greedy where nothing is held", () => {
-  const strip = (r: Record<string, unknown>): string => { const { underReserved: _u, underReservedGames: _g, ...rest } = r; return json(rest); };
+  const strip = (r: Record<string, unknown>): string => { const { underReserved: _u, underReservedGames: _g, firstHeldTurn: _f, ...rest } = r; return json(rest); };
   test.each([
     ["no held card at all", [...forests(18), ...islands(8), ...vanilla(40), ...vanilla(33, "{1}{G}", 2)], [] as string[]],
     ["held sorceries only (a held sorcery reserves nothing)", [...forests(18), ...islands(8), ...many(10, () => card("Wrath U", "Sorcery", 2, "{U}{U}", manaTags([]))), ...vanilla(63)], ["Wrath U"]],
@@ -206,7 +217,7 @@ describe("holdUp held: a held protection spell that is not an instant reserves n
   test("it plays identically to holdUp 0", () => {
     const deck = [...forests(18), ...islands(8), ...many(10, () => card("Ward U", "Enchantment", 2, "{U}{U}", manaTags([]))), ...vanilla(63)];
     const o = (holdUp: LegacyOptions["holdUp"]): LegacyOptions => ({ ...base([], { holdUp, doNothing: "perGame" }), protection: new Set(["Ward U"]) });
-    const strip = (r: Record<string, unknown>): string => { const { underReserved: _u, underReservedGames: _g, ...rest } = r; return json(rest); };
+    const strip = (r: Record<string, unknown>): string => { const { underReserved: _u, underReservedGames: _g, firstHeldTurn: _f, ...rest } = r; return json(rest); };
     const a = simulateLegacy(deck, o(0)), b = simulateLegacy(deck, o("held"));
     expect(strip(b as never)).toBe(strip(a as never));
     expect(b.underReserved).toEqual(Array(8).fill(0));

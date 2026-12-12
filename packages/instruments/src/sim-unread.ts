@@ -1,7 +1,7 @@
 /** FREE (Mongo read-only). THE UNREAD-SEMANTICS FALSIFIER (rebuild unit 4.5d, #1982; spec D1 P16, section 3). An unread card (`DeckCard.tags` null) is vanilla under the no-opponents preset.
  *
  *  1. SYN-U, the D1 gate: 36 read Forests, an unread `Land -- Forest`, an unread Sol Ring with its printed text and 61 Vanilla 3, 2,000 trials, through the entry's own call. FAIL (exit 1) if the Sol Ring adds mana in any game or the unread land fails to tap, in any game-turn T1-T8.
- *  2. OWN-71 + PRE-206, both arms (greedy, hold-up-2): the unread cards and unread lands each deck holds, and the change the unread semantics make to P(at least 6 mana on T6), the entry's run against the same run with the unread cards read as printed (same seed).
+ *  2. OWN-71 + PRE-206, both arms (greedy, hold-up): the unread cards and unread lands each deck holds, and the change the unread semantics make to P(at least 6 mana on T6), the entry's run against the same run with the unread cards read as printed (same seed).
  *  Prints DERIVE_VERSION and the commit.
  *
  *  Usage: npx tsx packages/instruments/src/sim-unread.ts [--only <deck id substring>] [--trials N] [--workers N] [--no-syn]

@@ -646,6 +646,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // H1 (`holdUp: "held"`): per priced turn, the games whose turn was under-reserved (a held instant in hand and none payable by the hold board), and per game with `doNothing: "perGame"`. R's content is named by `reserveIds`, for memo keys.
   const urRows = Array<number>(turns).fill(0);
   const urGames: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  const fhTurn = Array<number>(trials).fill(0);
   const reserveIds = new Map<string, HeldReserve>();
   const dnHeld: number[][] = Array.from({ length: turns }, () => [] as number[]);
   // INTERACTION HELD WITH MANA UP (`SimulateResult.heldManaUp`): the games per priced turn, the count histograms, the per-game values with "perGame", and the memo of "is this one cost payable after the turn's steps on this board".
@@ -2040,7 +2041,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (heldMode && turn <= turns) {
         // H1: the phase's decisions found a held instant in hand and none payable. Counted per turn; per game with `doNothing: "perGame"`.
         if (underTurn) urRows[turn - 1]!++;
-        if (opts.doNothing === "perGame") urGames[turn - 1]!.push(underTurn ? 1 : 0);
+        if (opts.doNothing === "perGame") {
+          urGames[turn - 1]!.push(underTurn ? 1 : 0);
+          if (fhTurn[t] === 0 && game.hand.some((c) => heldInstants.has(c))) fhTurn[t] = turn;
+        }
       }
       if (opts.holdTrace && turn <= turns) {
         const R = reserveNow();
@@ -2301,7 +2305,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ...(opts.neverCastable === "perGame" ? { neverCastableGames: ncGames } : {}),
     plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)),
     ...(heldMode ? { underReserved: urRows } : {}),
-    ...(heldMode && opts.doNothing === "perGame" ? { underReservedGames: urGames } : {}),
+    ...(heldMode && opts.doNothing === "perGame" ? { underReservedGames: urGames, firstHeldTurn: fhTurn } : {}),
     ...(unreadMark ? { unread: unreadMark } : {}),
   };
 }

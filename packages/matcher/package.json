@@ -85,6 +85,7 @@
     "./sim-engine-legacy": "./src/sim/engine/legacy.ts",
     "./sim-pay-reference-board": "./src/sim/pay-reference-board.ts",
     "./sim-held-answers": "./src/sim/held-answers.ts",
+    "./sim-hold-identity": "./src/sim/hold-identity.ts",
     "./sim-mana-per-turn": "./src/sim/mana-per-turn.ts",
     "./goldfish-plain-dp": "./src/goldfish-plain-dp.ts",
     "./wincon": "./src/wincon.ts",
