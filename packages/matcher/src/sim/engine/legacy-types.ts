@@ -44,6 +44,10 @@ export interface OptionsOnResult {
   /** PRESENT IN EVERY RESULT OF THE FORK (it always plays plain spells). Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
+  /** PRESENT ONLY UNDER `holdUp: "held"` (H1). Per priced turn (`[turn - 1]`), the number of games whose main phase was UNDER-RESERVED: a held instant was in hand at a decision and the untapped whole sources could pay none of them, so the reserve was empty. */
+  underReserved?: number[];
+  /** PRESENT ONLY UNDER `holdUp: "held"` WITH `doNothing: "perGame"`. `[turn - 1][trial]`: 1 when that game's turn was under-reserved, else 0. */
+  underReservedGames?: number[][];
   /** PRESENT ONLY WITH AN UNREAD CARD (the fork always plays plain spells) (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
    *  land type, which tapped for one mana of the colours of their types (CR 305.6); an unread land not named there makes no mana. The field is absent from a result with no unread card. */
   unread?: { cards: string[]; landsByType: string[] };
