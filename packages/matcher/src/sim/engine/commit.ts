@@ -1,0 +1,177 @@
+/** THE COMMITTED PAYMENT PROCEDURE (E4b, spec 2.7 "committed taps"; used by the stricter commit counter now and by `taps: "committed"` later, so a game with no flagged check is the same game under both). Each payment taps WHOLE sources, chosen at that payment and never taken back; what a tap makes and the payment does not use stays in the pool for the rest of the phase and is gone when the phase changes (CR 106.4, 500.5).
+ *  THE PROCEDURE for one payment (`commitStep`): `commitTaps` (pay.ts, least flexible first) on the sources still untapped, with the pool. The HOLD-UP (`holdMana` generic, spent outside our main phase) is whole untapped sources, each making the most it can: if the plain choice leaves too few, the payment is made again with sources reserved for it, first by most units (a Sol Ring is kept up and the lands tapped),
+ *  then by most colours (the most flexible kept); if both fail, an exact search over every set of whole sources that covers the hold-up. The payment is refused only if no reserve lets it be paid.
+ *  `committedPayable` runs a whole turn's steps (the shape `payCheck` is asked) through it, in order. It is a function of its arguments alone: the one cached turn (`Frame`s) only skips work for the same step fields, hold board and hold-up, and nothing is mutated. Speed changes keep every verdict, held equal to the procedure as it stood at f81f08c8 (`commit-reference.ts`, `commit-fuzz.test.ts`). */
+import type { PaySource } from "../pay-ledger.js";
+import { poolPayable, type PoolStep } from "../pay-pool.js";
+import { canPayNow, commitTaps, unitsMax, type PayPip } from "./pay.js";
+
+const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
+/** The most units one tap of `x` can make (cached per source object, `pay.ts`). */
+const unitsOf = unitsMax;
+
+const sameSource = (a: PaySource, b: PaySource): boolean => {
+  if (a.mana !== b.mana || a.colors !== b.colors) return false;
+  const p = a.bonus ?? [], q = b.bonus ?? [];
+  return p.length === q.length && p.every((x, i) => x.colors === q[i]!.colors && x.ifColourless === q[i]!.ifColourless);
+};
+
+export interface CommitResult { /** Keys of the sources tapped by this payment. */ tapped: string[]; /** The pool after it. */ pool: number[] }
+
+/** Pay `pips` from `board` (the untapped sources) and `pool`, keeping `holdMana` units makeable from the untapped sources of `hold` (`board` and `hold` share keys). */
+export function commitStep(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], hold: readonly PaySource[], holdMana: number): CommitResult | null {
+  const take = (b: readonly PaySource[]): { tapped: string[]; pool: number[] } | null => {
+    const c = commitTaps(pips, b, pool);
+    return c === null ? null : { tapped: c.taps.map((i) => b[i]!.key), pool: c.pool };
+  };
+  const plain = take(board);
+  if (holdMana <= 0) return plain;
+  const left = (tapped: readonly string[]): number => { let n = 0; for (const x of hold) if (!tapped.includes(x.key)) n += unitsOf(x); return n; };
+  // A payment that cannot be made even with nothing reserved cannot be made with something reserved.
+  if (plain === null) return null;
+  if (left(plain.tapped) >= holdMana) return plain;
+  const keep = hold.filter((x) => board.some((y) => y.key === x.key));
+  // Hold sources this payment's board does not hold (floating mana is off the hold board, not the other way) are never tapped by it and count toward the hold-up as they stand.
+  let off = 0;
+  for (const x of hold) if (!keep.includes(x)) off += unitsOf(x);
+  const orders: ((a: PaySource, b: PaySource) => number)[] = [
+    (a, b) => unitsOf(b) - unitsOf(a) || bits(a.colors) - bits(b.colors) || (a.key < b.key ? -1 : 1),
+    (a, b) => bits(b.colors) - bits(a.colors) || unitsOf(b) - unitsOf(a) || (a.key < b.key ? -1 : 1),
+  ];
+  for (const order of orders) {
+    const reserved = new Set<string>();
+    let units = off;
+    for (const x of keep.slice().sort(order)) { if (units >= holdMana) break; reserved.add(x.key); units += unitsOf(x); }
+    const r = take(board.filter((x) => !reserved.has(x.key)));
+    if (r !== null && left(r.tapped) >= holdMana) return r;
+  }
+  // THE EXACT SEARCH, when both orders fail: is there ANY set of whole untapped sources, with units (and the off-board ones) enough for the hold-up, such that the payment still pays from the rest and the pool? The sets are built in board order and stop as soon as they reach the hold-up (every inclusion-minimal set is among them; a bigger one only shrinks the board), identical sources are tried once per position, (a payment that cannot be made even with nothing reserved was refused above).
+  // The hold-up is a few units, so the sets are few.
+  const sorted = keep.slice().sort((a, b) => a.colors - b.colors || a.mana - b.mana || (a.key < b.key ? -1 : 1));
+  const chosen: PaySource[] = [];
+  const dfs = (from: number, units: number): CommitResult | null => {
+    if (units >= holdMana) {
+      const ids = new Set(chosen.map((x) => x.key));
+      const r = take(board.filter((x) => !ids.has(x.key)));
+      return r !== null && left(r.tapped) >= holdMana ? r : null;
+    }
+    for (let i = from; i < sorted.length; i++) {
+      const x = sorted[i]!;
+      // The same source as the one just passed over at this depth gives the same sets.
+      if (i > from && sameSource(sorted[i - 1]!, x)) continue;
+      chosen.push(x);
+      const r = dfs(i + 1, units + unitsOf(x));
+      chosen.pop();
+      if (r !== null) return r;
+    }
+    return null;
+  };
+  return dfs(0, off);
+}
+
+/** THE LAST STEP OF A CHECK, only its verdict (nothing reads the taps after it): is there a set of whole untapped sources, `reserve`, with units (and the off-board ones) enough for the hold-up, such that the payment still pays from the rest and the pool? That is exactly when `commitStep` returns a result: its plain choice, when it leaves the hold-up, is one such set (the sources it leaves untapped), and every other result it returns is one by construction; and when none exists it returns null. So the same sets are tried (the two fixed orders, then every inclusion-minimal set) with `canPayNow` (one search each) in place of `commitTaps` (one search per source of the board). `committed-fuzz` holds it equal to `commitStep`. */
+export function lastStepPayable(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], hold: readonly PaySource[], holdMana: number): boolean {
+  if (!canPayNow(pips, board, pool)) return false;
+  if (holdMana <= 0) return true;
+  const keep = hold.filter((x) => board.some((y) => y.key === x.key));
+  let off = 0;
+  for (const x of hold) if (!keep.includes(x)) off += unitsOf(x);
+  if (off >= holdMana) return true;
+  let all = off;
+  for (const x of keep) all += unitsOf(x);
+  if (all < holdMana) return false;
+  const orders: ((a: PaySource, b: PaySource) => number)[] = [
+    (a, b) => unitsOf(b) - unitsOf(a) || bits(a.colors) - bits(b.colors) || (a.key < b.key ? -1 : 1),
+    (a, b) => bits(b.colors) - bits(a.colors) || unitsOf(b) - unitsOf(a) || (a.key < b.key ? -1 : 1),
+  ];
+  for (const order of orders) {
+    const reserved = new Set<string>();
+    let units = off;
+    for (const x of keep.slice().sort(order)) { if (units >= holdMana) break; reserved.add(x.key); units += unitsOf(x); }
+    if (units >= holdMana && canPayNow(pips, board.filter((x) => !reserved.has(x.key)), pool)) return true;
+  }
+  const sorted = keep.slice().sort((a, b) => a.colors - b.colors || a.mana - b.mana || (a.key < b.key ? -1 : 1));
+  const chosen: PaySource[] = [];
+  const dfs = (from: number, units: number): boolean => {
+    if (units >= holdMana) { const ids = new Set(chosen.map((x) => x.key)); return canPayNow(pips, board.filter((x) => !ids.has(x.key)), pool); }
+    for (let i = from; i < sorted.length; i++) {
+      const x = sorted[i]!;
+      if (i > from && sameSource(sorted[i - 1]!, x)) continue;
+      chosen.push(x);
+      const r = dfs(i + 1, units + unitsOf(x));
+      chosen.pop();
+      if (r) return true;
+    }
+    return false;
+  };
+  return dfs(0, off);
+}
+
+/** THE TURN'S STATE AFTER ONE STEP, kept so the next check, which asks the same steps and one more, resumes from it instead of replaying the turn. A frame is valid for a step with the same `board`, `pips` and phase (a step's fields are never changed after it is made) and the same hold board and hold-up. */
+interface Frame { board: readonly PaySource[]; pips: readonly PayPip[]; phase: number; /** The phase the state is in after this step. */ tapped: ReadonlySet<string>; pool: readonly number[]; /** False: this step could not be paid, so no later step can be. */ ok: boolean }
+let cache: { hb: readonly PaySource[]; hm: number; frames: Frame[] } | null = null;
+const sameBoard = (a: readonly PaySource[], b: readonly PaySource[]): boolean => { if (a === b) return true; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
+/** Drop the cached turn (tests, and a caller that wants nothing retained). */
+export function releaseCommitted(): void { cache = null; }
+
+/** The turn's steps, without the hindsight pre-check (the prefix cache of `Frame`s applies). */
+function committedPayableFresh(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+  let frames: Frame[] = [];
+  let k = 0;
+  const c = cache;
+  if (c !== null && c.hm === hold.mana && sameBoard(c.hb, hold.board)) {
+    const f = c.frames;
+    const m = Math.min(f.length, steps.length);
+    while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
+    frames = f.slice(0, k);
+  }
+  let tapped: ReadonlySet<string> = k > 0 ? frames[k - 1]!.tapped : new Set<string>();
+  let pool: readonly number[] = k > 0 ? frames[k - 1]!.pool : [];
+  // The phase the state is in: the first step's, until a step of another phase empties the pool.
+  let phase = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
+  if (k > 0) phase = frames[k - 1]!.phase;
+  if (k > 0 && !frames[k - 1]!.ok) { cache = { hb: hold.board, hm: hold.mana, frames }; return false; }
+  let last = -1;
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.pips.length > 0) { last = i; break; }
+  let result = true, lastDone = false;
+  for (let i = k; i < steps.length; i++) {
+    const st = steps[i]!;
+    const ph = st.phase ?? 0;
+    if (ph !== phase) { pool = []; phase = ph; }
+    if (st.pips.length === 0) { frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: true }); continue; }
+    const board = tapped.size === 0 ? st.board : st.board.filter((x) => !tapped.has(x.key));
+    if (i === last) { if (!lastStepPayable(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hold.mana)) result = false; lastDone = true; break; }
+    const r = commitStep(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hold.mana);
+    if (r === null) { frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: false }); result = false; break; }
+    if (r.tapped.length > 0) { const t = new Set(tapped); for (const key of r.tapped) t.add(key); tapped = t; }
+    pool = r.pool;
+    frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: true });
+  }
+  cache = { hb: hold.board, hm: hold.mana, frames };
+  if (!result) return false;
+  // The hold-up after the last step is checked by `lastStepPayable` itself; with no step to pay, the hold-up is asked of the board as it stands.
+  if (hold.mana > 0 && !lastDone) { let n = 0; for (const x of hold.board) if (!tapped.has(x.key)) n += unitsOf(x); if (n < hold.mana) return false; }
+  return true;
+}
+
+/** THE HINDSIGHT-NO FAST PATH. Claim: whenever committed taps pay a turn, `poolPayable` (hindsight, CR 106.4: any choice of taps with the pool, the hold-up kept as whole sources) pays it too, so a "no" from `poolPayable` is a "no" here, and it is cheap (about 2% of a game; the committed search is not).
+ *  PROOF. Read a committed payment as an assignment and show it is one of the assignments `poolPayable` accepts, rule by rule (pay-pool.ts header): (1) each source is tapped at most once, at a step whose board holds it, and then makes what that board makes of it, a variant of `variantsOf`: committed taps are keyed by `key` and taken only from the step's own board, minus the keys tapped before; the variant is one `variantsFor` gives, the pool's own list.
+ *  (2) A unit a tap makes pays one pip of that step or of a LATER step of the SAME phase, never an earlier step or another phase: committed spends the pool only at the steps after the tap, and empties it when a step's phase differs from the previous one (CR 500.5); with contiguous phases that is "later step of the same phase". (3) A unit pays one pip if it shares a colour with the pip, or the pip is generic: `fits` is the pool's own test (`(unit & pip) !== 0`, or "any"). (4) Each source is used one way: tapped, or kept; the hold-up is `hold.mana` generic pips paid by reserved sources, each making the MOST it can (`unitsMax` = the longest variant, the pool's `best`),
+ *  a reserved source being on `hold.board`, untapped by every payment: committed checks, at every step and at the end, that the hold-up units of the hold sources it has NOT tapped (by key) number `hold.mana`, and a source it has not tapped is untapped at every payment. A hold source on no step's board (floating mana is off the hold board, the board is not off the hold) is free in both. Units of a reserve are not units of a tap (the hold pips are at step `nb`, which no tap reaches): committed counts them separately, and never spends one on a step. So the committed assignment, with the untapped hold sources as the reserve, is a matching the pool's search could return; the pool is exact, so it says yes.
+ *  Where the pool might be STRICTER, and why it is not: a tap at a step with no pips (the pool allows it, committed does not make one: a restriction); a later tap dropped as dominated by an earlier one (only prunes assignments an equal one remains for); the reserve dropped when `hold.mana` is 0 (nothing to reserve); a source seen on several boards (read at the step it is tapped at, as committed does); `overCap` (a "no" given only when the units cannot number the pips, which committed also cannot).
+ *  PRECONDITIONS the pool also relies on: a `key` names one source (the fork keys them by kind and index, never twice on a board) and the phases of a turn are contiguous (else `poolPayable` throws; the guard below leaves such a turn to the committed search alone). `commit-fuzz.test.ts` holds committed-yes => pool-yes on 20,000 random turns, and the digests of all 556 deck-arms under taps "committed" are those from before this path. */
+const contiguous = (steps: readonly PoolStep[]): boolean => {
+  let prev = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
+  for (let i = 1; i < steps.length; i++) {
+    const ph = steps[i]!.phase ?? 0;
+    if (ph === prev) continue;
+    for (let j = 0; j < i; j++) if ((steps[j]!.phase ?? 0) === ph) return false;
+    prev = ph;
+  }
+  return true;
+};
+/** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
+export function committedPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
+  if (contiguous(steps) && !poolPayable(steps, hold)) return false;
+  return committedPayableFresh(steps, hold);
+}

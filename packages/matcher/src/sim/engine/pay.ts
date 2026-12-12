@@ -1,0 +1,224 @@
+/** COMMITTED TAPS (spec 2.7, E4b; NOT WIRED into `legacy.ts` yet: a later task reads it behind `LegacyOptions.taps`). Two questions the engine asks at every priority, over the board of UNTAPPED sources and the mana pool (CR 106.4):
+ *  - `canPayNow(pips, board, pool)`: can these sources, tapped now, plus the pool, pay this cost? EXACT, not a greedy: a source's tap adds its WHOLE output to the pool (CR 605.3b: mana abilities resolve at once), so the answer is a choice of which sources to tap and which colour each unit is, and the units must cover the pips (one unit pays one pip;
+ *    a pip is a colour set, `"any"` is generic; a unit of no colour pays generic only).
+ *  - `commitTaps(pips, board, pool)`: the sources to tap, LEAST FLEXIBLE FIRST (a source with fewer colours is tapped before one with more, so the flexible ones stay untapped for what comes next), and the pool left over. It never fails when `canPayNow` says yes: it is built on the same exact search.
+ *  Units, variants and bonuses are read as the ledger reads them (`variantsOf`, `pay-ledger.ts`): a tap bonus adds a unit per tap, a conditional one only when the tap made {C}. Neither input is mutated.
+ *  THE ORDER, and why it is least-flexible-first: sources are tried for removal from the tap set most flexible first (colour count; among equals the one making fewer units, then the later one on the board, so ties tap the earlier source and the one making more); a source stays only if the cost cannot be paid without it, given every narrower source still on offer. So no tapped source has an untapped, strictly narrower one that could take its place (swapping it in would leave a cost unpayable at the moment the wider one was tested, and the set only shrinks after).
+ *  SPEED: the search keeps its state in module variables (one thread, no re-entry), allocates nothing per node, dedupes identical sources and identical units at a node, and is cut by a count bound. The per-call allocations are the result and one small copy of the pips and the pool. */
+import { variantsOf, type PaySource } from "../pay-ledger.js";
+
+export type PayPip = number | "any";
+export interface Committed { /** Indices into `board` of the sources to tap. */ taps: number[]; /** The pool after the payment: the units the taps added and the pool had, less the ones that paid. */ pool: number[] }
+
+const ANY = -1;
+const bitsOf = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
+
+// The ways one tap comes out, per source object (a board is built once a turn and its sources are asked many times).
+const variantCache = new WeakMap<PaySource, number[][]>();
+// A unit's spending order: the narrowest first (fewest colours, then the mask), so a generic pip takes the narrowest unit that fits and what is left over is the widest.
+const keyOf = (u: number): number => bitsOf(u) * 64 + u;
+const maxCache = new WeakMap<PaySource, number>();
+const variantsFor = (s: PaySource): number[][] => { let v = variantCache.get(s); if (v === undefined) { v = variantsOf(s); for (const x of v) x.sort((a, b) => keyOf(a) - keyOf(b)); variantCache.set(s, v); let m = 0; for (const x of v) if (x.length > m) m = x.length; maxCache.set(s, m); } return v; };
+export const unitsMax = (s: PaySource): number => { let m = maxCache.get(s); if (m === undefined) { variantsFor(s); m = maxCache.get(s)!; } return m; };
+
+function same(a: PaySource, b: PaySource): boolean {
+  if (a === b) return true;
+  if (a.mana !== b.mana || a.colors !== b.colors) return false;
+  const p = a.bonus, q = b.bonus;
+  const n = p === undefined ? 0 : p.length;
+  if (n !== (q === undefined ? 0 : q.length)) return false;
+  for (let i = 0; i < n; i++) if (p![i]!.colors !== q![i]!.colors || p![i]!.ifColourless !== q![i]!.ifColourless) return false;
+  return true;
+}
+
+// THE SEARCH'S STATE.
+let gPips: number[] = [];
+let gBoard: readonly PaySource[] = [];
+let gOn: Uint8Array = new Uint8Array(0);
+let gTapped: Uint8Array = new Uint8Array(0);
+let gAvail: number[] = [];
+let gMore = 0;
+// The unions of the pips' colour sets (see `coverable`).
+let gUnions: number[] = [];
+
+/** Drop the references the search keeps between calls, so a finished call retains neither the board nor the pool. */
+function release(): void { gBoard = NO_BOARD; gOn = NO_BYTES; gTapped = NO_BYTES; gAvail = NO_NUMS; gPips = NO_NUMS; gMore = 0; gUnions = NO_NUMS; }
+const NO_NUMS: number[] = [];
+const NO_BOARD: readonly PaySource[] = [];
+const NO_BYTES = new Uint8Array(0);
+
+const fits = (pip: number, unit: number): boolean => pip === ANY || (unit & pip) !== 0;
+
+function removeAt(a: number[], i: number): number { const u = a[i]!; const last = a.length - 1; a[i] = a[last]!; a.pop(); return u; }
+function putBack(a: number[], i: number, u: number): void { if (i === a.length) a.push(u); else { a.push(a[i]!); a[i] = u; } }
+
+function rec(k: number): boolean {
+  const n = gPips.length;
+  if (k === n) return true;
+  if (n - k > gAvail.length + gMore) return false;
+  const pip = gPips[k]!;
+  // A unit already in the pool or made by a source already tapped, the narrowest that fits first (so the leftover is the widest), one try per distinct unit.
+  let prev = -1;
+  for (;;) {
+    let at = -1, best = 1 << 30;
+    for (let i = 0; i < gAvail.length; i++) {
+      const u = gAvail[i]!;
+      if (!fits(pip, u)) continue;
+      const key = keyOf(u);
+      if (key > prev && key < best) { best = key; at = i; }
+    }
+    if (at < 0) break;
+    prev = best;
+    const u = removeAt(gAvail, at);
+    if (rec(k + 1)) return true;
+    putBack(gAvail, at, u);
+  }
+  // A source tapped now: its whole output joins the pool, one of its units pays this pip.
+  for (let s = 0; s < gBoard.length; s++) {
+    if (gOn[s] !== 1 || gTapped[s] === 1) continue;
+    let dup = false;
+    for (let t = 0; t < s; t++) if (gOn[t] === 1 && gTapped[t] === 0 && same(gBoard[t]!, gBoard[s]!)) { dup = true; break; }
+    if (dup) continue;
+    const src = gBoard[s]!;
+    const max = unitsMax(src);
+    for (const v of variantsFor(src)) {
+      for (let q = 0; q < v.length; q++) {
+        const u = v[q]!;
+        if (!fits(pip, u)) continue;
+        let dupU = false;
+        for (let r = 0; r < q; r++) if (v[r] === u) { dupU = true; break; }
+        if (dupU) continue;
+        gTapped[s] = 1; gMore -= max;
+        const was = gAvail.length;
+        for (let r = 0; r < v.length; r++) if (r !== q) gAvail.push(v[r]!);
+        if (rec(k + 1)) return true;
+        gAvail.length = was;
+        gTapped[s] = 0; gMore += max;
+      }
+    }
+  }
+  return false;
+}
+
+/** Sort the pips narrowest first (the fewest colours are the hardest to place), generic last. */
+function setPips(pips: readonly PayPip[]): void {
+  // In place, narrowest first (insertion sort: a cost has a handful of pips), generic last.
+  const g = gPips = PIPS;
+  g.length = 0;
+  for (let i = 0; i < pips.length; i++) {
+    const p = pips[i]!;
+    const v = p === "any" ? ANY : p;
+    let j = g.length;
+    g.push(v);
+    while (j > 0 && rankOf(g[j - 1]!) > rankOf(v)) { g[j] = g[j - 1]!; j--; }
+    g[j] = v;
+  }
+  gUnions = UNIONS;
+  gUnions.length = 0;
+  for (const m of g) {
+    if (m === ANY) continue;
+    const n = gUnions.length;
+    if (!gUnions.includes(m)) gUnions.push(m);
+    for (let i = 0; i < n; i++) { const u = gUnions[i]! | m; if (!gUnions.includes(u)) gUnions.push(u); }
+  }
+}
+const PIPS: number[] = [], UNIONS: number[] = [];
+const rankOf = (p: number): number => (p === ANY ? 1 << 20 : bitsOf(p));
+
+/** NECESSARY conditions, cheap, each a reason the search could never succeed (never a cap: a case that passes them is searched to the end). Units in all: the pool plus every enabled source's largest output must cover the pips. Hall's condition over the colours: for every set S of colours that is a union of pips' colour sets (any other S is no stronger: the union S' of the pips inside S has the same pips and no more units sharing a colour with it), the pips whose colour set lies inside S can only be paid by units that share a colour with S, and a source can make at most
+ *  its largest output of them. */
+function coverable(board: readonly PaySource[], on: Uint8Array, pool: readonly number[]): boolean {
+  const n = gPips.length;
+  let units = pool.length;
+  // The enabled sources' largest output and colours, once per call (not once per set of colours).
+  let m = 0;
+  for (let s = 0; s < board.length; s++) {
+    if (on[s] === 0) continue;
+    const src = board[s]!;
+    const u = unitsMax(src);
+    units += u;
+    let colours = src.colors;
+    if (src.bonus !== undefined) for (const b of src.bonus) colours |= b.colors;
+    sU[m] = u; sC[m] = colours; m++;
+  }
+  if (units < n) return false;
+  if (gUnions.length === 0) return true;
+  for (let si = 0; si < gUnions.length; si++) {
+    const S = gUnions[si]!;
+    let need = 0;
+    for (let i = 0; i < n; i++) { const p = gPips[i]!; if (p !== ANY && (p & ~S) === 0) need++; }
+    let have = 0;
+    for (let i = 0; i < pool.length; i++) if ((pool[i]! & S) !== 0) have++;
+    for (let i = 0; i < m && have < need; i++) if ((sC[i]! & S) !== 0) have += sU[i]!;
+    if (have < need) return false;
+  }
+  return true;
+}
+// Scratch for `coverable` (one thread, no re-entry).
+const sU: number[] = [], sC: number[] = [];
+
+function search(board: readonly PaySource[], on: Uint8Array, pool: readonly number[], keepWitness = false): boolean {
+  if (!coverable(board, on, pool)) return false;
+  gBoard = board; gOn = on;
+  // The tapped flags: a new array when the caller keeps the witness (`commitTaps`), else one scratch array, cleared.
+  if (keepWitness) gTapped = new Uint8Array(board.length);
+  else { if (TAPPED.length < board.length) TAPPED = new Uint8Array(board.length * 2); else TAPPED.fill(0, 0, board.length); gTapped = TAPPED; }
+  const a = gAvail = AVAIL;
+  a.length = 0;
+  for (let i = 0; i < pool.length; i++) a.push(pool[i]!);
+  gMore = 0;
+  for (let s = 0; s < board.length; s++) if (on[s] === 1) gMore += unitsMax(board[s]!);
+  return rec(0);
+}
+let TAPPED = new Uint8Array(64);
+const AVAIL: number[] = [];
+let ON = new Uint8Array(64);
+
+/** Can the sources of `board` (all untapped), tapped now, plus `pool` (one colour set per unit) pay `pips`? */
+export function canPayNow(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): boolean {
+  if (pips.length === 0) return true;
+  setPips(pips);
+  if (ON.length < board.length) ON = new Uint8Array(board.length * 2);
+  const on = ON.fill(1, 0, board.length);
+  // Only generic pips: every unit pays one, so the cost is payable exactly when the units, the pool and every tap's largest output, number the pips (`coverable`'s first test; the search would find the taps).
+  const ok = gUnions.length === 0 ? coverable(board, on, pool) : search(board, on, pool);
+  release();
+  return ok;
+}
+const NO_POOL: readonly number[] = [];
+
+/** The units of every source in `taps` in the pool, one variant each (the first that lets the cost be paid), and the cost paid from them alone. */
+function planWith(taps: readonly number[], i: number, base: number[], board: readonly PaySource[]): boolean {
+  if (i === taps.length) { gAvail = base.slice(); return rec(0); }
+  for (const v of variantsFor(board[taps[i]!]!)) if (planWith(taps, i + 1, base.concat(v), board)) return true;
+  return false;
+}
+
+/** The taps that pay `pips`, least flexible first, and the pool left; `null` when `canPayNow` is false. */
+export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): Committed | null {
+  setPips(pips);
+  const on = new Uint8Array(board.length).fill(1);
+  if (pips.length === 0) return { taps: [], pool: pool.slice() };
+  if (!search(board, on, pool, true)) { release(); return null; }
+  // Most flexible first: a source is dropped if the cost is still payable without it; what stays is needed.
+  const order: number[] = [];
+  for (let s = 0; s < board.length; s++) order.push(s);
+  // Ties among equally flexible sources: the one with fewer units is dropped first (the one making more is kept to be tapped), then the later one on the board (the earlier is tapped).
+  order.sort((a, b) => bitsOf(board[b]!.colors) - bitsOf(board[a]!.colors) || unitsMax(board[a]!) - unitsMax(board[b]!) || b - a);
+  // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
+  let witness = gTapped;
+  for (const s of order) {
+    on[s] = 0;
+    if (witness[s] === 0) continue;
+    if (search(board, on, pool, true)) witness = gTapped; else on[s] = 1;
+  }
+  // The kept set is exactly what the cost needs, so every kept source is tapped. The plan is made with ALL their units already in the pool (not tapped as the search meets a need), so a generic pip spends the narrowest unit of everything made and the widest are left.
+  const taps: number[] = [];
+  for (let s = 0; s < board.length; s++) if (on[s] === 1) taps.push(s);
+  gBoard = board; gOn = NO_BYTES; gTapped = NO_BYTES; gMore = 0;
+  if (!planWith(taps, 0, pool.slice(), board)) throw new Error("pay: a tap set found payable has no plan");
+  // The widest units are left, in the order they would be spent (narrowest first): one canonical leftover whatever the order of the inputs.
+  const left = gAvail.slice().sort((a, b) => keyOf(a) - keyOf(b));
+  release();
+  return { taps, pool: left };
+}

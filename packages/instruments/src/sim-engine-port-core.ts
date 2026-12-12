@@ -75,18 +75,19 @@ export function compareBank(rows: readonly DigestRow[], bank: Bank, trials: numb
   if (bank.trials !== trials || bank.turns !== turns) {
     return { ok: false, lines: [`DIFFER  the bank was made at trials ${bank.trials}, turns ${bank.turns}; this run is trials ${trials}, turns ${turns}`] };
   }
-  let same = 0, different = 0;
+  let same = 0, different = 0, productDiff = 0, forkDiff = 0;
   for (const r of rows) {
     const want = bank.digests[r.id]?.[r.arm];
     if (want === undefined) { different++; lines.push(`DIFFER  ${r.id} [${r.arm}] not in the bank (product ${r.sha256}, fork ${r.forkSha256})`); continue; }
     let bad = false;
-    if (want.product !== r.sha256) { bad = true; lines.push(`DIFFER  ${r.id} [${r.arm}] product: bank ${want.product} run ${r.sha256}`); }
-    if (want.fork !== r.forkSha256) { bad = true; lines.push(`DIFFER  ${r.id} [${r.arm}] fork (run streams, ledger pay): bank ${want.fork} run ${r.forkSha256}`); }
+    if (want.product !== r.sha256) { bad = true; productDiff++; lines.push(`DIFFER  ${r.id} [${r.arm}] product: bank ${want.product} run ${r.sha256}`); }
+    if (want.fork !== r.forkSha256) { bad = true; forkDiff++; lines.push(`DIFFER  ${r.id} [${r.arm}] fork (run streams, ledger pay): bank ${want.fork} run ${r.forkSha256}`); }
     if (bad) different++; else same++;
   }
   const ran = new Set(rows.map((r) => `${r.id}\u0000${r.arm}`));
   const unrun = Object.entries(bank.digests).flatMap(([id, arms]) => Object.keys(arms).map((arm) => `${id}\u0000${arm}`)).filter((k) => !ran.has(k)).length;
   if (unrun > 0 && !subset) lines.push(`DIFFER  ${unrun} deck-arm(s) of the bank were not run, on a full run`);
+  lines.push(`fork digests (run streams, ledger pay) differing: ${forkDiff} of ${rows.length}; product digests differing: ${productDiff} of ${rows.length}`);
   lines.push(`deck-arms same (product and fork): ${same}; differing: ${different}; in the bank but not run: ${unrun}; bank commit ${bank.commit}`);
   return { ok: different === 0 && (subset || unrun === 0), lines };
 }

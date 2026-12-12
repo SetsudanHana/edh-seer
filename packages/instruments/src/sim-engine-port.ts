@@ -26,7 +26,6 @@ const { values } = parseArgs({ options: { trials: { type: "string" }, only: { ty
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [];
-if (values.bank !== undefined && values.against !== undefined) { console.error("--bank and --against are two modes: pick one"); process.exit(2); }
 if (values["no-digest"] && (values.bank !== undefined || values.against !== undefined)) { console.error("--no-digest leaves nothing to bank or compare"); process.exit(2); }
 const against = values.against === undefined ? undefined : (JSON.parse(readFileSync(values.against, "utf8")) as Bank);
 
@@ -79,13 +78,12 @@ if (rows.length > 0) {
     const s = compareBank(rows, against, trials, PORT_TURNS, shrunk);
     for (const line of s.lines) console.log(line);
     ok = s.ok;
-  } else {
-    for (const r of rows) console.log(`digest  ${r.id} [${r.arm}] product ${r.sha256} fork ${r.forkSha256}`);
-    if (values.bank !== undefined) {
-      const bank = makeBank(rows, { commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), describe, legacySha256, trials, turns: PORT_TURNS });
-      writeFileSync(values.bank, `${JSON.stringify(bank, null, 1)}\n`);
-      console.log(`banked ${rows.length} deck-arms to ${values.bank}`);
-    }
+  } else for (const r of rows) console.log(`digest  ${r.id} [${r.arm}] product ${r.sha256} fork ${r.forkSha256}`);
+  // `--bank` with `--against`: compare and write in one run (the flip, E4b task 10: the new bank is written from the run that is compared with the old one).
+  if (values.bank !== undefined) {
+    const bank = makeBank(rows, { commit: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(), describe, legacySha256, trials, turns: PORT_TURNS });
+    writeFileSync(values.bank, `${JSON.stringify(bank, null, 1)}\n`);
+    console.log(`banked ${rows.length} deck-arms to ${values.bank}`);
   }
 }
 const timeReplies = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time");

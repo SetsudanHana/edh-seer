@@ -238,3 +238,105 @@ export function speedLines(rows: readonly SpeedRow[], trials: number): string[] 
   }
   return out;
 }
+
+/** ONE DECK-ARM OF `--mode commit-count` (E4b task 7): the stricter commit counter's games and flags. `cap` is the deck-arm's flagged share plus one percentage point, the move cap the owner ruled (pre-registered before committed taps are built). */
+export interface CommitRow { deck: string; arm: string; games: number; flaggedGames: number; flaggedShare: number; checks: number; commitDifferingChecks: number; commitReverse: number; cap: number; /** With `--verify-digest`: the result with the counter on is byte for byte the result with it off; null when not asked. */ digestEqual: boolean | null }
+export const commitRowOf = (deck: string, arm: string, r: { games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number; digestEqual?: boolean }): CommitRow => {
+  const flaggedShare = r.games === 0 ? 0 : r.flaggedGames / r.games;
+  return { deck, arm, games: r.games, flaggedGames: r.flaggedGames, flaggedShare, checks: r.checks, commitDifferingChecks: r.commitDifferingChecks, commitReverse: r.commitReverse, cap: flaggedShare + 0.01, digestEqual: r.digestEqual ?? null };
+};
+export interface CommitSummary { deckArms: number; games: number; flaggedGames: number; overallShare: number; median: number; max: number; over12: number; over4: number; reverseTotal: number; digestMismatches: number; top10: CommitRow[]; /** Deck-arms whose flagged games are FEWER than E2's commit counter's. REPORT ONLY: E2's shadow over-refuses (it colours units greedily, a W/R land tapped for {R} before {W}; and on hold-up arms it counts the hold-up on the board before the cast permanents enter), so it is not a lower bound on this counter. */ belowE2: { deck: string; arm: string; now: number; e2: number }[] }
+/** `e2` maps "deck|arm" to the E2 gate's `summary.commitGames` for it (games in which E2's counter refused a payment). */
+export function summariseCommit(rows: readonly CommitRow[], e2?: ReadonlyMap<string, number>): CommitSummary {
+  const shares = rows.map((r) => r.flaggedShare).sort((a, b) => a - b);
+  const mid = shares.length === 0 ? 0 : shares.length % 2 === 1 ? shares[(shares.length - 1) / 2]! : (shares[shares.length / 2 - 1]! + shares[shares.length / 2]!) / 2;
+  const games = rows.reduce((n, r) => n + r.games, 0), flagged = rows.reduce((n, r) => n + r.flaggedGames, 0);
+  const belowE2 = e2 === undefined ? [] : rows.flatMap((r) => { const base = e2.get(`${r.deck}|${r.arm}`); return base !== undefined && r.flaggedGames < base ? [{ deck: r.deck, arm: r.arm, now: r.flaggedGames, e2: base }] : []; });
+  return {
+    deckArms: rows.length, games, flaggedGames: flagged, overallShare: games === 0 ? 0 : flagged / games, median: mid, max: shares.length === 0 ? 0 : shares[shares.length - 1]!,
+    over12: rows.filter((r) => r.flaggedShare > 0.12).length, over4: rows.filter((r) => r.flaggedShare > 0.04).length, reverseTotal: rows.reduce((n, r) => n + r.commitReverse, 0), digestMismatches: rows.filter((r) => r.digestEqual === false).length,
+    top10: rows.slice().sort((a, b) => b.flaggedShare - a.flaggedShare || (a.deck < b.deck ? -1 : 1)).slice(0, 10), belowE2,
+  };
+}
+
+// --- `--mode commit` (E4b task 9): OLD = the product pool with hindsight taps, NEW = the same with committed taps (`taps: "committed"`), game by game, against the pre-registered caps (`e4b-prereg.md`).
+/** A moved game that held no flagged check (the OLD run, `commitChecks` on, same game): committed taps changed a game in which no check of the stricter counter differed. Must not exist. */
+export interface TapsUnflagged { game: number; turn: number; check: string }
+export interface TapsRow {
+  deck: string; arm: string; games: number; moved: number; movedShare: number; flaggedGames: number; movedUnflagged: number; firstUnflagged: TapsUnflagged[];
+  /** The prereg cap for this deck-arm (`e4b-commit-count.json` `rows[].cap`); null when the JSON has no such row (a failure). */
+  cap: number | null; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras; oldMs: number; newMs: number;
+}
+/** The prereg directions, `+` the value may not rise (casts: by more than 0.01), `-` may not fall; the rest are "either" and are reported only. */
+export const TAPS_DIRECTIONS: readonly { id: string; rule: "fall-or-stay" | "rise-or-stay" | "casts" | "either" }[] = [
+  { id: "casts/game T1-T15", rule: "casts" }, { id: "mana>=6@T6", rule: "fall-or-stay" },
+  { id: "doNothing(a)@T4", rule: "rise-or-stay" }, { id: "doNothing(a)@T8", rule: "rise-or-stay" },
+  { id: "mean-cards@T8", rule: "either" }, { id: "doNothing(b)@T4", rule: "either" }, { id: "doNothing(b)@T8", rule: "either" }, { id: "held-mana-up@T8", rule: "either" }, { id: "lands-in-hand>=2@T5", rule: "either" },
+];
+export interface TapsCell { id: string; rule: string; old: number; now: number; delta: number; ok: boolean }
+/** The cells of a set of deck-arms pooled (counts summed, the mean of casts over the deck-arms; every deck-arm has the same games), each against its prereg direction. A proportion is compared on the counts, so a tie is exact. */
+export function tapsCells(rows: readonly TapsRow[]): TapsCell[] {
+  const out: TapsCell[] = [];
+  for (const d of TAPS_DIRECTIONS) {
+    let old = 0, now = 0, ko = 0, kn = 0;
+    if (d.id.startsWith("casts")) { old = rows.reduce((a, r) => a + r.extrasOld.castsPerGame, 0) / Math.max(1, rows.length); now = rows.reduce((a, r) => a + r.extrasNew.castsPerGame, 0) / Math.max(1, rows.length); }
+    else {
+      let no = 0, nn = 0, so = 0, sn = 0;
+      for (const r of rows) { const co = r.cellsOld.find((c) => c.id === d.id), cn = r.cellsNew.find((c) => c.id === d.id); if (co === undefined || cn === undefined) continue; if (co.k !== undefined) { ko += co.k; kn += cn.k!; } no += co.n; nn += cn.n; so += co.k ?? co.sum!; sn += cn.k ?? cn.sum!; }
+      old = no === 0 ? 0 : so / no; now = nn === 0 ? 0 : sn / nn;
+    }
+    const delta = now - old;
+    const ok = d.rule === "casts" ? delta <= 0.01 : d.rule === "fall-or-stay" ? (kn <= ko) : d.rule === "rise-or-stay" ? (kn >= ko) : true;
+    out.push({ id: d.id, rule: d.rule, old, now, delta, ok });
+  }
+  return out;
+}
+export const tapsRowPass = (r: TapsRow): boolean => r.cap !== null && r.movedShare <= r.cap && r.movedUnflagged === 0;
+export interface TapsVerdict { pass: boolean; deckArms: number; passing: number; failing: TapsRow[]; movedTotal: number; games: number; movedUnflaggedTotal: number; overall: TapsCell[]; violations: { deck: string; arm: string; cell: TapsCell }[]; worst: TapsRow[] }
+export function evaluateTaps(rows: readonly TapsRow[], show = 15): TapsVerdict {
+  const failing = rows.filter((r) => !tapsRowPass(r));
+  const overall = tapsCells(rows);
+  const violations = [...rows.flatMap((r) => tapsCells([r]).filter((c) => !c.ok).map((cell) => ({ deck: r.deck, arm: r.arm, cell }))), ...overall.filter((c) => !c.ok).map((cell) => ({ deck: "ALL", arm: "-", cell }))];
+  return {
+    pass: failing.length === 0 && violations.length === 0, deckArms: rows.length, passing: rows.length - failing.length, failing, movedTotal: rows.reduce((n, r) => n + r.moved, 0), games: rows.reduce((n, r) => n + r.games, 0),
+    movedUnflaggedTotal: rows.reduce((n, r) => n + r.movedUnflagged, 0), overall, violations, worst: rows.slice().sort((a, b) => b.movedShare - a.movedShare || (a.deck < b.deck ? -1 : 1)).slice(0, show),
+  };
+}
+const p2 = (x: number): string => `${(100 * x).toFixed(2)}%`;
+/** The move table, markdown: the overall rows, the pass and fail counts, the largest movedShare against the cap, every failure and direction violation. */
+export function tapsMarkdown(v: TapsVerdict, commit: string): string[] {
+  const out = [`# E4b taps: committed vs hindsight (task 9), commit ${commit}`, "", `OLD = product pool, hindsight taps; NEW = product pool, committed taps. Every game paired (same seed, per-game streams).`, "",
+    `deck-arms ${v.deckArms}: PASS ${v.passing}, FAIL ${v.failing.length}. Moved games ${v.movedTotal} of ${v.games} (${p2(v.games === 0 ? 0 : v.movedTotal / v.games)}). Moved games with no flagged check: ${v.movedUnflaggedTotal}. Direction violations: ${v.violations.length}.`, "",
+    "## Overall (all deck-arms pooled)", "", "| cell | prereg direction | OLD | NEW | delta | ok |", "|---|---|---|---|---|---|",
+    ...v.overall.map((c) => `| ${c.id} | ${c.rule} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${c.delta >= 0 ? "+" : ""}${c.delta.toFixed(4)} | ${c.ok ? "yes" : "NO"} |`), "",
+    `## ${v.worst.length} deck-arms with the largest movedShare`, "", "| deck | arm | moved | movedShare | cap | movedUnflagged | pass |", "|---|---|---|---|---|---|---|",
+    ...v.worst.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved}/${r.games} | ${p2(r.movedShare)} | ${r.cap === null ? "none" : p2(r.cap)} | ${r.movedUnflagged} | ${tapsRowPass(r) ? "yes" : "NO"} |`), "",
+    "## Failing deck-arms", ""];
+  if (v.failing.length === 0) out.push("none"); else for (const r of v.failing) out.push(`- ${r.deck} [${r.arm}]: moved ${p2(r.movedShare)} (cap ${r.cap === null ? "none" : p2(r.cap)}), movedUnflagged ${r.movedUnflagged}${r.firstUnflagged.length > 0 ? `, first: ${r.firstUnflagged.map((u) => `game ${u.game} turn ${u.turn} ${u.check}`).join("; ")}` : ""}`);
+  out.push("", "## Direction violations", "");
+  if (v.violations.length === 0) out.push("none"); else for (const x of v.violations) out.push(`- ${x.deck} [${x.arm}] ${x.cell.id} (${x.cell.rule}): ${x.cell.old.toFixed(4)} -> ${x.cell.now.toFixed(4)}`);
+  return out;
+}
+
+// --- `--mode timings` (E4b task 11): OLD = the flip commit's games (dumped by `--mode timings-dump`), NEW = the literal timings, game by game.
+export interface TimingsRow { deck: string; arm: string; games: number; moved: number; movedShare: number; /** Moved games in which the NEW run put no fixer, landfall or tap-bonus permanent on the battlefield. */ movedNoTimingCard: number; firstNoTimingCard: number[]; /** Games with at least one such permanent. */ gamesWithTimingCard: number; cellsOld: Cell[]; cellsNew: Cell[]; extrasOld: Extras; extrasNew: Extras }
+export interface TimingsVerdict { deckArms: number; games: number; moved: number; deckArmsMoved: number; movedNoTimingCard: number; overall: TapsCell[]; worst: TimingsRow[]; noTimingCardRows: TimingsRow[] }
+export function evaluateTimings(rows: readonly TimingsRow[], show = 15): TimingsVerdict {
+  const asTaps = rows.map((r) => ({ ...r, flaggedGames: 0, movedUnflagged: 0, firstUnflagged: [], cap: null, oldMs: 0, newMs: 0 }) as unknown as TapsRow);
+  // The owner's direction for these is "either": the cells are reported, none is a gate.
+  const overall = tapsCells(asTaps).map((c) => ({ ...c, rule: "either", ok: true }));
+  return {
+    deckArms: rows.length, games: rows.reduce((n, r) => n + r.games, 0), moved: rows.reduce((n, r) => n + r.moved, 0), deckArmsMoved: rows.filter((r) => r.moved > 0).length, movedNoTimingCard: rows.reduce((n, r) => n + r.movedNoTimingCard, 0),
+    overall, worst: rows.slice().sort((a, b) => b.movedShare - a.movedShare || (a.deck < b.deck ? -1 : 1)).slice(0, show), noTimingCardRows: rows.filter((r) => r.movedNoTimingCard > 0),
+  };
+}
+export function timingsMarkdown(v: TimingsVerdict, oldCommit: string, newCommit: string): string[] {
+  const out = [`# E4b literal timings: OLD ${oldCommit} (the flip) vs NEW ${newCommit} (task 11)`, "", "Both with committed taps, paired by game (same seed, per-game streams). A game is moved when any per-game record differs. Owner direction for these cells: \"either\" (no cap).", "",
+    `deck-arms ${v.deckArms}; with at least one moved game: ${v.deckArmsMoved}. Moved games ${v.moved} of ${v.games} (${p2(v.games === 0 ? 0 : v.moved / v.games)}). **Moved games in which the NEW run had no fixer, landfall or tap-bonus permanent: ${v.movedNoTimingCard}.**`, "",
+    "## Headline cells, all deck-arms pooled", "", "| cell | OLD | NEW | delta |", "|---|---|---|---|",
+    ...v.overall.map((c) => `| ${c.id} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${c.delta >= 0 ? "+" : ""}${c.delta.toFixed(4)} |`), "",
+    `## ${v.worst.length} deck-arms with the largest moved share`, "", "| deck | arm | moved | movedShare | games with a timing card |", "|---|---|---|---|---|",
+    ...v.worst.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved}/${r.games} | ${p2(r.movedShare)} | ${r.gamesWithTimingCard} |`), "", "## Moved games with no timing card", ""];
+  if (v.noTimingCardRows.length === 0) out.push("none"); else for (const r of v.noTimingCardRows) out.push(`- ${r.deck} [${r.arm}]: ${r.movedNoTimingCard} moved game(s) with none${r.firstNoTimingCard.length > 0 ? ` (first: games ${r.firstNoTimingCard.join(", ")})` : ""}`);
+  return out;
+}

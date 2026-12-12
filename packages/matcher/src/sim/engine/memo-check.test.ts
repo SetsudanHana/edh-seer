@@ -49,9 +49,9 @@ const DECKS: [string, DeckCard[]][] = [
 ];
 
 describe("fresh vs memo: no memo hit differs from a recomputation", () => {
-  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) for (const pay of ["pool", "ledger"] as const) {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) for (const pay of ["pool", "ledger", "committed"] as const) {
     test(`${name}; hold-up ${holdUp}; pay ${pay}`, () => {
-      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 5, mulligan: false, holdUp, pay, ...PER_GAME } as LegacyOptions;
+      const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 5, mulligan: false, holdUp, ...(pay === "committed" ? { pay: "pool", taps: "committed" } : pay === "pool" ? { pay: "pool", taps: "hindsight" } : { pay }), ...PER_GAME } as LegacyOptions;
       const checked = simulateLegacy(deck, { ...o, memoCheck: true });
       // The check changes nothing: the same run with the memos in charge is the same result.
       expect(json(checked)).toBe(json(simulateLegacy(deck, o)));
