@@ -5,7 +5,8 @@ import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
 import { poolPayable } from "../pay-pool.js";
 import { committedPayable, releaseCommitted } from "./commit.js";
-import { canPayNow, commitTaps, type PayPip } from "./pay.js";
+import { variantsOf } from "../pay-ledger.js";
+import { canPayNow, commitTaps, unitsMax, variantsFor, type PayPip } from "./pay.js";
 
 /** E4b speed round: the optimised committed taps are VERDICT-IDENTICAL to the procedure as it stood at f81f08c8 (`commit-reference.ts`, a copy kept for this test only): the same taps and leftover pool from `commitTaps`, the same verdict from `committedPayable`, on random boards, pips, phases and hold-ups, and on the sequences of checks a turn asks (the same steps and one more, the same hold board), which is what the prefix cache serves. */
 const COLOURS = [BIT.W, BIT.U, BIT.B, BIT.R, BIT.G] as const;
@@ -112,4 +113,34 @@ describe("committed taps are verdict-identical to the f81f08c8 procedure", () =>
     expect(no).toBeGreaterThan(3000);
     expect(poolOnly, "hindsight pays turns committed taps do not (the property is one-way)").toBeGreaterThan(0);
   }, 120_000);
+});
+
+describe("#2014: the content-keyed variants of a source with no bonus", () => {
+  test("every (mana, colours) a plain source can have reads as variantsOf makes it (sorted narrowest first), whichever object it is asked of, and a bonus source is not shared", () => {
+    const keyOf = (u: number): number => { let n = 0; for (let m = u; m !== 0; m &= m - 1) n++; return n * 64 + u; };
+    for (let mana = 0; mana <= 6; mana++) for (let colors = 0; colors < 64; colors++) {
+      for (let again = 0; again < 2; again++) {
+        const src: PaySource = { key: `k${again}`, mana, colors };
+        const want = variantsOf(src); for (const x of want) x.sort((a, b) => keyOf(a) - keyOf(b));
+        expect(variantsFor(src)).toEqual(want);
+        expect(unitsMax(src)).toBe(Math.max(0, ...want.map((x) => x.length)));
+      }
+    }
+    // Every bonus source of one to three entries (and a fourth, which keeps the per-object cache) reads as variantsOf makes it; two sources that differ in one entry's colours or condition never share an answer.
+    const entries = [{ colors: BIT.G, ifColourless: false }, { colors: BIT.G, ifColourless: true }, { colors: BIT.U, ifColourless: false }, { colors: BIT.U | BIT.G, ifColourless: true }];
+    for (const mana of [0, 1, 2]) for (const colors of [BIT.C, BIT.G, BIT.G | BIT.U, BIT.C | BIT.G]) {
+      for (let n = 1; n <= 4; n++) for (let pick = 0; pick < 4 ** n; pick++) {
+        const bonus = Array.from({ length: n }, (_, i) => entries[Math.floor(pick / 4 ** i) % 4]!);
+        const src: PaySource = { key: "x", mana, colors, bonus };
+        const want = variantsOf(src); for (const x of want) x.sort((a, b) => keyOf(a) - keyOf(b));
+        expect(variantsFor(src)).toEqual(want);
+        expect(unitsMax(src)).toBe(Math.max(0, ...want.map((x) => x.length)));
+      }
+    }
+    const b1: PaySource = { key: "b1", mana: 1, colors: BIT.G, bonus: [{ colors: BIT.G, ifColourless: false }] };
+    const b2: PaySource = { key: "b2", mana: 1, colors: BIT.G, bonus: [{ colors: BIT.U, ifColourless: false }] };
+    expect(variantsFor(b1)).toEqual([[BIT.G, BIT.G]]);
+    expect(variantsFor(b2)).toEqual([[BIT.G, BIT.U].sort((a, b) => keyOf(a) - keyOf(b))]);
+    expect(unitsMax(b1)).toBe(2);
+  });
 });
