@@ -401,7 +401,7 @@ describe("E3 step loop keeps the old read moments", () => {
   const you = { control: "you", token: null };
   const engine = (name: string, verb: "upkeep" | "end-step"): DeckCard => card(name, "Enchantment", 0, "{0}", { abilities: [{ kind: "triggered", trigger: { verbs: [verb], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never);
 
-  test("(g) observe.drewLand is the top of the library BEFORE the upkeep draws, as before the step loop (the true draw-step card is a pending G-move unit)", () => {
+  test("(g) observe.drewLand is the card the draw step draws, under the upkeep draws (owner 2026-12-10; it was the top before the upkeep draws until this unit)", () => {
     const deck = [...lands(5), engine("Arena", "upkeep"), ...many(5, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
     const open = new Map<number, { hand: string[]; library: string[] }>();
     const seen: { trial: number; drewLand: boolean }[] = [];
@@ -409,10 +409,10 @@ describe("E3 step loop keeps the old read moments", () => {
     let checked = 0, differs = 0;
     for (const s of seen) {
       const o = open.get(s.trial)!;
-      if (!o.hand.includes("Arena")) continue; // cast on turn 1 only from the opening hand: the T1 draw is library[0], the T2 draw-step card (before the upkeep draw) is library[1]
+      if (!o.hand.includes("Arena")) continue; // cast on turn 1 only from the opening hand: the T1 draw is library[0], T2's upkeep draw is library[1], T2's draw-step card is library[2]
       checked++;
-      const want = o.library[1]!.startsWith("Forest");
-      if (o.library[2]!.startsWith("Forest") !== want) differs++;
+      const want = o.library[2]!.startsWith("Forest");
+      if (o.library[1]!.startsWith("Forest") !== want) differs++;
       expect(s.drewLand, `trial ${s.trial}`).toBe(want);
     }
     expect(checked).toBeGreaterThan(50);
