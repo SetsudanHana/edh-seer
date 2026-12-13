@@ -378,13 +378,17 @@ describe("L1 cast-trigger move", () => {
 });
 
 describe("L2 scaling move", () => {
-  const row = (over: Partial<ScaleRow> = {}): ScaleRow => ({ deck: "calibration/x", arm: "greedy", inScope: true, games: 100, moved: 10, strict: 8, loose: 2, unattributed: 0, firstUnattributed: [], paid: 40, castsOld: 8, castsNew: 9, castDiff: 1, castSe: 0.1, oldMs: 1, newMs: 1, ...over });
+  const row = (over: Partial<ScaleRow> = {}): ScaleRow => ({ deck: "calibration/x", arm: "greedy", inScope: true, games: 100, moved: 10, strict: 7, helperOnly: 1, loose: 2, unattributed: 0, firstUnattributed: [], paid: 40, castsOld: 8, castsNew: 9, castDiff: 1, castSe: 0.1, oldMs: 1, newMs: 1, ...over });
   test("a game is attributed by a payment at or before its first differing turn; turn 0 (a per-game column) by any", () => {
     expect(scaleAttributed(3, 3)).toBe(true);
     expect(scaleAttributed(3, 4)).toBe(true);
     expect(scaleAttributed(4, 3)).toBe(false);
     expect(scaleAttributed(0, 3)).toBe(false);
     expect(scaleAttributed(5, 0)).toBe(true);
+  });
+  test("the markdown names the helper-only class: a read source on the battlefield and no payment that tapped it", () => {
+    const md = scalingMarkdown(evaluateScaling([row()]), "abc", [row()]).join("\n");
+    expect(md).toContain("helper only");
   });
   test("a moved out-of-scope deck and an unattributed game each fail their gate; a fall is reported by name and gates nothing", () => {
     expect(evaluateScaling([row(), row({ inScope: false, moved: 0 })]).pass).toBe(true);
@@ -402,7 +406,7 @@ describe("L2 scaling move", () => {
   test("the gate-2 detail counts strict and loose separately; the markdown lists the in-scope decks only", () => {
     const rows = [row(), row({ deck: "precon/y", inScope: false, moved: 0 })];
     const v = evaluateScaling(rows);
-    expect(v.gates[1]!.detail).toContain("strict 8; loose only 2");
+    expect(v.gates[1]!.detail).toContain("strict 7; helper-only 1; loose only 2");
     const md = scalingMarkdown(v, "abc", rows).join("\n");
     expect(md).toContain("calibration/x");
     expect(md).not.toContain("| precon/y");

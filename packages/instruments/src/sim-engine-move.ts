@@ -11,7 +11,7 @@
  *
  *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T15 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
  *
- *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment (or the turn's mana count) a read scaling source with units other than the old value took part in (strict), or such a source in hand or the command zone (loose; both counts reported) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
+ *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
@@ -300,8 +300,8 @@ if (values.mode === "scaling") {
   }
   const vS = evaluateScaling(rowsS);
   const pcS = (x: number): string => `${(100 * x).toFixed(2)}%`;
-  console.log(`${"deck".padEnd(46)} arm    scope  moved     paid  strict loose unattr  casts OLD -> NEW   diff (se)`);
-  for (const r of rowsS.filter((x) => x.inScope || x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${r.inScope ? "in " : "out"}   ${pcS(r.moved / r.games).padStart(7)} ${String(r.paid).padStart(8)} ${String(r.strict).padStart(6)} ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)}  ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})`);
+  console.log(`${"deck".padEnd(46)} arm    scope  moved     paid  strict helper loose unattr  casts OLD -> NEW   diff (se)`);
+  for (const r of rowsS.filter((x) => x.inScope || x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${r.inScope ? "in " : "out"}   ${pcS(r.moved / r.games).padStart(7)} ${String(r.paid).padStart(8)} ${String(r.strict).padStart(6)} ${String(r.helperOnly).padStart(6)} ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)}  ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})`);
   for (const line of vS.lines) console.log(line);
   const speedS: CastSpeedRow[] = repS.filter((r): r is Extract<Reply, { kind: "scaling-time" }> => r.kind === "scaling-time").map((r) => ({ id: decks[r.deck]!.id, off: r.off, on: r.on, inScope: scopeS(r.deck) })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const speedLinesS = speedS.length > 0 ? castSpeedLines(speedS, trials) : [];

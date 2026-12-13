@@ -521,11 +521,12 @@ export function castSpeedLines(rows: readonly CastSpeedRow[], trials: number): s
 }
 
 // --- `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on, both arms (greedy, held) through the product call (cast-trigger mana on in both), game by game, against `l2-prereg`.
-/** A moved game is STRICTLY attributed when, at or before its first differing turn, a payment could be made by a literally read scaling source whose literal units differ from the old value, or the turn's mana was counted with one on the battlefield (the `mana` column: a source a tutor put into play moves it on a turn with no payment) (`firstPay`: the first turn the engine's `scalingTrace` named one, 0 when none); LOOSELY when such a source was also in hand or in the command zone then (`firstSource`: the plan considered it). `turn` 0: only a per-game column differs, which any such payment explains. */
+/** A moved game is STRICTLY attributed when, at or before its first differing turn, a payment TAPPED a literally read scaling source whose literal units differ from the old value (`firstPay`: the first turn the engine's `scalingTrace` named such a use, kind "pay"; 0 when none). HELPER ONLY when no payment did but a read source stood on the battlefield by then (`firstBoard`: kind "board", where the turn's mana is counted: a permanent that raises the count, or a source a tutor put into play, moves the `mana` column or a later turn with no payment of its own); LOOSELY when such a source was only in hand or in the command zone (`firstSource`: the plan considered it). `turn` 0: only a per-game column differs, which any such payment explains. */
 export const scaleAttributed = (first: number, turn: number): boolean => first > 0 && (turn === 0 || first <= turn);
 export interface ScaleRow {
   deck: string; arm: "greedy" | "held"; /** The deck holds a card with a scaling line the engine reads literally. */ inScope: boolean; games: number; moved: number;
-  /** Moved games with a payment by a differing read source at or before the first differing turn. */ strict: number;
+  /** Moved games with a payment that tapped a differing read source at or before the first differing turn. */ strict: number;
+  /** Moved games not strict but with a read source on the battlefield at or before it (no traced use of it). */ helperOnly: number;
   /** Moved games not strictly attributed but with such a source in hand or in the command zone at or before it. */ loose: number;
   unattributed: number; firstUnattributed: { trial: number; turn: number; check: string }[];
   /** Games in which some payment named a differing read source (NEW). */ paid: number; castsOld: number; castsNew: number; castDiff: number; castSe: number; oldMs: number; newMs: number;
@@ -534,10 +535,10 @@ export interface ScaleVerdict { pass: boolean; gates: CastGate[]; falls: { deck:
 export function evaluateScaling(rows: readonly ScaleRow[]): ScaleVerdict {
   const out = rows.filter((r) => !r.inScope), inn = rows.filter((r) => r.inScope);
   const leaked = out.filter((r) => r.moved > 0);
-  const strict = inn.reduce((n, r) => n + r.strict, 0), loose = inn.reduce((n, r) => n + r.loose, 0), unattributed = inn.reduce((n, r) => n + r.unattributed, 0);
+  const strict = inn.reduce((n, r) => n + r.strict, 0), helperOnly = inn.reduce((n, r) => n + r.helperOnly, 0), loose = inn.reduce((n, r) => n + r.loose, 0), unattributed = inn.reduce((n, r) => n + r.unattributed, 0);
   const gates: CastGate[] = [
     { id: 1, name: "decks with no literally read scaling source: every per-game record identical, both arms", pass: leaked.length === 0, detail: `${out.length} deck-arms checked; ${leaked.length} moved${leaked.length > 0 ? `: ${leaked.slice(0, 10).map((r) => `${r.deck} [${r.arm}] ${r.moved}`).join("; ")}` : ""}` },
-    { id: 2, name: "every moved game of an in-scope deck has, at or before its first differing turn, a payment (or the turn's mana count) a read scaling source with differing units took part in (strict), or such a source in hand or the command zone (loose)", pass: unattributed === 0, detail: `${inn.length} deck-arm(s); moved ${inn.reduce((n, r) => n + r.moved, 0)}; strict ${strict}; loose only ${loose}; UNATTRIBUTED ${unattributed}` },
+    { id: 2, name: "every moved game of an in-scope deck has, at or before its first differing turn, a payment tapped a read scaling source with differing units (strict), or such a source stood on the battlefield (helper only: no traced use), or was in hand or the command zone (loose)", pass: unattributed === 0, detail: `${inn.length} deck-arm(s); moved ${inn.reduce((n, r) => n + r.moved, 0)}; strict ${strict}; helper-only ${helperOnly}; loose only ${loose}; UNATTRIBUTED ${unattributed}` },
   ];
   // The direction is EITHER (prereg): a fall is reported by name when it exceeds 2 standard errors, it is no gate.
   const falls = inn.filter((r) => r.castDiff < 0 && -r.castDiff > 2 * r.castSe).map((r) => ({ deck: r.deck, arm: r.arm, diff: r.castDiff, se: r.castSe }));
@@ -551,6 +552,6 @@ export function evaluateScaling(rows: readonly ScaleRow[]): ScaleVerdict {
 export function scalingMarkdown(v: ScaleVerdict, commit: string, rows: readonly ScaleRow[]): string[] {
   const sgn = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
   return [`# L2 move: scaling mana read literally, off vs on (commit ${commit})`, "", "OLD = the product call, `scalingLiteral` off; NEW = on. Both arms, paired per game (same seed, per-game streams).", "", "## Gates", "", ...v.gates.map((g) => `- gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "", `Falls by more than 2 se: ${v.falls.length}`, "",
-    "## In-scope decks", "", "| deck | arm | moved | strict | loose only | unattributed | casts OLD | casts NEW | diff (se) |", "|---|---|---|---|---|---|---|---|---|",
-    ...rows.filter((r) => r.inScope).map((r) => `| ${r.deck} | ${r.arm} | ${r.moved} / ${r.games} | ${r.strict} | ${r.loose} | ${r.unattributed} | ${r.castsOld.toFixed(3)} | ${r.castsNew.toFixed(3)} | ${sgn(r.castDiff)} (${r.castSe.toFixed(4)}) |`)];
+    "## In-scope decks", "", "| deck | arm | moved | strict | helper only | loose only | unattributed | casts OLD | casts NEW | diff (se) |", "|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.filter((r) => r.inScope).map((r) => `| ${r.deck} | ${r.arm} | ${r.moved} / ${r.games} | ${r.strict} | ${r.helperOnly} | ${r.loose} | ${r.unattributed} | ${r.castsOld.toFixed(3)} | ${r.castsNew.toFixed(3)} | ${sgn(r.castDiff)} (${r.castSe.toFixed(4)}) |`)];
 }

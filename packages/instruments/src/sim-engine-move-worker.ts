@@ -323,40 +323,41 @@ function castTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "cast-
 /** `--mode scaling`: one arm of the product call (cast-trigger mana on) with `scalingLiteral` as given; the first turn a payment could be made by a read source with differing units, and the first turn such a source was in hand. */
 function scaleArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean) {
   const c = canonicalDeck(deck.commanders, deck.library);
-  const hands: number[][] = [], plains: number[][] = [], firstPay: number[] = [], firstSource: number[] = [];
+  const hands: number[][] = [], plains: number[][] = [], firstPay: number[] = [], firstBoard: number[] = [], firstSource: number[] = [];
   const sources = new Set([...deck.commanders, ...deck.library].filter((dc) => readScaling(dc, deck.library).def !== undefined).map((dc) => dc.card.name));
   const cmdSource = deck.commanders.some((dc) => sources.has(dc.card.name));
   const t0 = performance.now();
   const r = simulateLegacy(c.library, {
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
-    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", castTriggerMana: true, scalingLiteral: flag, ...(flag ? { scalingTrace: (e: { trial: number; turn: number }) => { if ((firstPay[e.trial] ?? 0) === 0) firstPay[e.trial] = e.turn; } } : {}) }),
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", castTriggerMana: true, scalingLiteral: flag, ...(flag ? { scalingTrace: (e: { trial: number; turn: number; kind: "pay" | "board" }) => { const a = e.kind === "pay" ? firstPay : firstBoard; if ((a[e.trial] ?? 0) === 0) a[e.trial] = e.turn; } } : {}) }),
     holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
     observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
   });
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
-  return { rec, casts, firstPay, firstSource, inScope: sources.size > 0, ms: performance.now() - t0 };
+  return { rec, casts, firstPay, firstBoard, firstSource, inScope: sources.size > 0, ms: performance.now() - t0 };
 }
 function scaleRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "scaling" }> {
   const rows: Omit<ScaleRow, "deck">[] = [];
   for (const holdUp of [0, "held"] as const) {
     const old = scaleArm(deck, trials, holdUp, false), now = scaleArm(deck, trials, holdUp, true);
-    let moved = 0, strict = 0, loose = 0, unattributed = 0, paid = 0;
+    let moved = 0, strict = 0, helperOnly = 0, loose = 0, unattributed = 0, paid = 0;
     const firstUnattributed: { trial: number; turn: number; check: string }[] = [];
     for (let g = 0; g < trials; g++) {
-      const fp = now.firstPay[g] ?? 0, fs = now.firstSource[g] ?? 0;
+      const fp = now.firstPay[g] ?? 0, fb = now.firstBoard[g] ?? 0, fs = now.firstSource[g] ?? 0;
       if (fp > 0) paid++;
       const m = compareRecords(old.rec(g), now.rec(g));
       if (!m) continue;
       moved++;
       if (scaleAttributed(fp, m.turn)) strict++;
+      else if (scaleAttributed(fb, m.turn)) helperOnly++;
       else if (scaleAttributed(fs, m.turn)) loose++;
       else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
     }
     const co = Array.from({ length: trials }, (_, g) => old.casts(g)), cn = Array.from({ length: trials }, (_, g) => now.casts(g));
     const st = pairedStats(co, cn);
     const mean = (xs: number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
-    rows.push({ arm: holdUp === 0 ? "greedy" : "held", inScope: now.inScope, games: trials, moved, strict, loose, unattributed, firstUnattributed, paid, castsOld: mean(co), castsNew: mean(cn), castDiff: st.mean, castSe: st.se, oldMs: old.ms, newMs: now.ms });
+    rows.push({ arm: holdUp === 0 ? "greedy" : "held", inScope: now.inScope, games: trials, moved, strict, helperOnly, loose, unattributed, firstUnattributed, paid, castsOld: mean(co), castsNew: mean(cn), castDiff: st.mean, castSe: st.se, oldMs: old.ms, newMs: now.ms });
   }
   return { kind: "scaling", deck: 0, rows };
 }

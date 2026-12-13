@@ -355,7 +355,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
-  scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number }) => void;
+  scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
@@ -1234,25 +1234,40 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** THE HOLD BOARD THE PLAIN STEP'S CHOICE JUDGED ITS PAYMENTS ON (the board after every permanent of the set is out: `orderPays`, `relaxedPays`); null outside it. A permanent a gate counts can turn on a source the reserve leans on, so the taps are decided on this board, not on the one before the cast. */
       let stampHold: readonly PaySource[] | null = null;
       /** A PAYMENT MADE. Under "held" the step carries the taps it was committed with (spec 2.7: tapped permanents are state, never re-planned), decided under the reserve it was asked under; the numeric arms push it bare and every check re-plans it, as before. */
-      /** L2 ATTRIBUTION (counting only): at a payment, every literally read scaling source on the battlefield that could pay it (it is out, untapped by the model's own rules of the turn: the conditions of `buildBoard`) whose literal units differ from the old value. */
-      const traceScale = (): void => {
+      /** L2 ATTRIBUTION (counting only), PAYMENTS: a read scaling source that a payment step TAPPED (the step's committed taps) and whose units on that step's board differ from the old value. A source that was merely on the battlefield is no use of it. */
+      const traceTapped = (board: readonly PaySource[], tapped: readonly string[]): void => {
+        for (const key of tapped) {
+          const idx = Number(key.slice(1));
+          const sc = key[0] === "l" ? lands[idx]?.scale : key[0] === "r" ? rocks[idx]?.scale : key[0] === "d" ? dorks[idx]?.scale : undefined;
+          if (sc === undefined) continue;
+          const units = board.find((x) => x.key === key)?.mana;
+          if (units !== undefined && units !== sc.old) opts.scalingTrace!({ trial: t, turn, source: sc.def.name, units, old: sc.old, kind: "pay" });
+        }
+      };
+      /** L2 ATTRIBUTION (counting only), THE BOARD: every read scaling source on the battlefield where the turn's mana is counted (`made`), the units it reads there. */
+      const traceBoard = (): void => {
         const on = (r: { scale?: ScaleRead | undefined; turn: number; until?: number }, dork: boolean): void => {
           const s0 = r.scale;
           if (s0 === undefined || !(dork ? r.turn < turn : r.turn <= turn) || (r.until !== undefined && turn > r.until)) return;
-          const u = scaleNow(s0);
-          if (u !== s0.old) opts.scalingTrace!({ trial: t, turn, source: s0.def.name, units: u, old: s0.old });
+          opts.scalingTrace!({ trial: t, turn, source: s0.def.name, units: scaleNow(s0), old: s0.old, kind: "board" });
         };
-        for (const l of lands) if (l.scale !== undefined && !(l.enteredTapped && l.enteredTurn === turn)) { const u = scaleNow(l.scale); if (u !== l.scale.old) opts.scalingTrace!({ trial: t, turn, source: l.scale.def.name, units: u, old: l.scale.old }); }
+        for (const l of lands) if (l.scale !== undefined && !(l.enteredTapped && l.enteredTurn === turn)) opts.scalingTrace!({ trial: t, turn, source: l.scale.def.name, units: scaleNow(l.scale), old: l.scale.old, kind: "board" });
         for (const r of rocks) on(r, false);
         for (const d of dorks) on(d, true);
       };
+      /** Counting only: the committed taps of the numeric (greedy) arms, which stamp none, worked out as the held arm's are, so a payment's use of a source is named the same way. */
+      const traceSteps: HeldStep[] = [];
       const pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
-        if (opts.scalingTrace !== undefined && scaleOn && pips.length > 0) traceScale();
-        if (!heldMode) { ledgerSteps.push({ board, pips }); return; }
+        if (!heldMode) {
+          if (opts.scalingTrace !== undefined && scaleOn && pips.length > 0) { const st = stampStep(traceSteps, board, pips, board, []); traceSteps.push(st); if (st.taps !== undefined) traceTapped(board, st.taps.tapped); }
+          ledgerSteps.push({ board, pips });
+          return;
+        }
         const R = stampR ?? reserveNow();
         const st = stampStep(ledgerSteps, board, pips, stampHold ?? heldBoard(board, true), typeof R === "number" ? [] : R.costs);
         if (opts.memoCheck && pips.length > 0 && st.taps === undefined) throw new Error(`legacy: a committed step of ${pips.length} pip(s) could not be stamped with taps at T${turn} (a later check would re-plan it)`);
         ledgerSteps.push(st);
+        if (opts.scalingTrace !== undefined && scaleOn && st.taps !== undefined) traceTapped(board, st.taps.tapped);
       };
       /** `holdUp: "held"`: a decision of this phase found held instants in hand and none payable (`reserveNow`). */
       let underTurn = false;
@@ -1955,6 +1970,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const cmdNow: string[] | undefined = opts.observe ? [] : undefined;
       const untapped = untappedSources();
       const made = untapped.reduce((n, x) => n + x.mana, 0);
+      // L2 attribution: the turn's mana (`made`) counts every read source on the battlefield at this point, tapped for a payment or not.
+      if (opts.scalingTrace !== undefined && scaleOn) traceBoard();
       if (opts.observe && turn <= turns) {
         opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand: game.hand, commanders: extras, commandersCast: cmdNow!, sources: untapped, made, pool, landsOnBoard: lands.length,
           tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
@@ -2267,10 +2284,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
       const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: game.hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
-      // L2: PAYABILITY IS NOT MONOTONE WHEN A PERMANENT OF THE CHOICE RAISES A SCALING SOURCE AND THE SPELLS ARE PAID IN JOINT RUNS. The choice prunes a chosen set that is not payable unless a later candidate `helps` (a permanent that changes a board): it assumes adding a spell that changes no board never makes an unpayable set payable.
-      // A helper splits the joint runs (`jointRuns`: a spell a gate counts is a step of its own), and a run is paid as one exact step: {A, B, Z} (A and B one run, Z the helper after it) can be payable where {B, Z} is not (B alone is its own greedy step, which can starve Z), so the prune would lose a set phase 1 found
-      // and phase 2 would find none (a null choice: ElvenEmpire_KHC trial 1165 turn 11). With a helper among the candidates, in a deck that reads a scaling tap, every candidate is marked a helper: nothing is pruned for want of one, the choice still prunes on the mana bound. Off in a deck that reads none, so every flag-off game is as it was.
-      const scaleMix = scaleOn && jointOn && plain.some(helpsOf);
+      // L2: PAYABILITY IS NOT MONOTONE WITH A SCALING SOURCE ON THE BATTLEFIELD, AND THE CHOICE ASSUMES IT IS. The choice prunes a chosen set that is not payable unless a later candidate `helps` (a permanent that changes a board): it assumes adding a spell that changes no board never makes an unpayable set payable. Two ways that fails, each a null choice (a crash) when phase 2 asks the sets in another order than phase 1:
+      // (1) a multi-unit source of one colour of any (Arbor Adherent's X of any one color) is tapped whole by the first step that wants it and its other units wait in the pool, so {B, C} paid in turn can fail where {A, B, C} is paid (seed 14 of the engine test, T5);
+      // (2) a helper splits the joint runs (`jointRuns`: a spell a gate counts is a step of its own), and a run is paid as one exact step: {A, B, Z} (A and B one run, Z the helper after it) can be payable where {B, Z} is not (ElvenEmpire_KHC trial 1165 turn 11).
+      // So with a read scaling source standing (`scaleLive`), or a helper among the candidates under the joint runs, every candidate is marked a helper: nothing is pruned for want of one, the choice still prunes on the mana bound. Off in a deck that reads none, and while none stands, so every flag-off game is as it was.
+      const scaleMix = scaleOn && (scaleLive > 0 || (jointOn && plain.some(helpsOf)));
       const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
         rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= game.hand.length })),
         ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
@@ -2472,8 +2490,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         row[v] = (row[v] ?? 0) + 1;
         if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
       }
-      // L2 attribution: the turn's mana (`made`, the `mana` column) counts every read source on the battlefield, paid or not.
-      if (opts.scalingTrace !== undefined && scaleOn) traceScale();
       manaAt[turn - 1].push(made);
       // ONE TURN'S BURST, IN COLOUR (owner 2026-10-06: "we can not be colorblind regarding rituals"): the first turn the commander's own cost fits is that trial's start. It is the turn's own ledger, below.
       if (fastFirst.size > 0 && opts.forceName === undefined) {
