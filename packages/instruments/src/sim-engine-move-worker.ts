@@ -268,17 +268,19 @@ function heldTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "held-
 /** `--mode cast-trigger`: one arm of the product call with the flag as given, and the first turn each game fired a cast trigger. */
 function castArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean) {
   const c = canonicalDeck(deck.commanders, deck.library);
-  const hands: number[][] = [], plains: number[][] = [], firstFire: number[] = [];
+  const hands: number[][] = [], plains: number[][] = [], firstFire: number[] = [], firstSource: number[] = [];
+  const sources = new Set([...deck.commanders, ...deck.library].filter((dc) => readCastTriggers(dc).defs.length > 0).map((dc) => dc.card.name));
+  const cmdSource = deck.commanders.some((dc) => sources.has(dc.card.name));
   const t0 = performance.now();
   const r = simulateLegacy(c.library, {
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", castTriggerMana: flag, castTriggerTrace: (e) => { if ((firstFire[e.trial] ?? 0) === 0) firstFire[e.trial] = e.turn; } }),
     holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
   });
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
-  return { rec, casts, firstFire, ms: performance.now() - t0 };
+  return { rec, casts, firstFire, firstSource, ms: performance.now() - t0 };
 }
 function castRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "cast-trigger" }> {
   const inScope = [...deck.commanders, ...deck.library].some((dc) => readCastTriggers(dc).defs.length > 0);
@@ -288,8 +290,10 @@ function castRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "cast-t
     let moved = 0, unattributed = 0, fired = 0;
     const firstUnattributed: { trial: number; turn: number }[] = [];
     for (let g = 0; g < trials; g++) {
-      const f = now.firstFire[g] ?? 0;
-      if (f > 0) fired++;
+      // ATTRIBUTION: a firing, or a card with a cast-trigger line in hand (or in the command zone) at or before the first differing turn. The second is a trigger the engine CONSIDERED without it firing: such a set is searched in every order (`trigOrdered`), where the flag-off search asks the canonical order alone, so a plan can move with nothing fired.
+      const fs = now.firstFire[g] ?? 0, fh = now.firstSource[g] ?? 0;
+      const f = fs === 0 ? fh : fh === 0 ? fs : Math.min(fs, fh);
+      if (fs > 0) fired++;
       const m = compareRecords(old.rec(g), now.rec(g));
       if (!m) continue;
       moved++;

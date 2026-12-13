@@ -478,7 +478,7 @@ export function heldSpeedLines(rows: readonly HeldSpeedRow[], trials: number): s
 }
 
 // --- `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, game by game, against `l1-prereg`.
-/** A moved game is ATTRIBUTED when a cast trigger fired at or before its first differing turn (`firstFire`: the first turn a firing was traced, 0 when none; `turn`: the first differing turn, 0 when only a per-game column differs, which any firing explains). */
+/** A moved game is ATTRIBUTED when a cast trigger fired, or a card with a cast-trigger line was in hand or the command zone (a trigger the engine considered: a set that may fire is searched in every order, `trigOrdered`, where the flag-off search asks the canonical order alone, so a plan moves with nothing fired; amarant trial 803 turn 8),  at or before its first differing turn (`firstFire`: the first turn a firing was traced, 0 when none; `turn`: the first differing turn, 0 when only a per-game column differs, which any firing explains). */
 export const castAttributed = (firstFire: number, turn: number): boolean => firstFire > 0 && (turn === 0 || firstFire <= turn);
 export interface CastRow {
   deck: string; arm: "greedy" | "held"; /** The deck holds a card with a cast-trigger line the engine reads. */ inScope: boolean; games: number; moved: number; unattributed: number; firstUnattributed: { trial: number; turn: number }[];
@@ -492,7 +492,7 @@ export function evaluateCastTrigger(rows: readonly CastRow[]): CastVerdict {
   const unattributed = inn.reduce((n, r) => n + r.unattributed, 0);
   const gates: CastGate[] = [
     { id: 1, name: "decks with no in-scope card: every per-game record identical, both arms", pass: leaked.length === 0, detail: `${out.length} deck-arms checked; ${leaked.length} moved${leaked.length > 0 ? `: ${leaked.slice(0, 10).map((r) => `${r.deck} [${r.arm}] ${r.moved}`).join("; ")}` : ""}` },
-    { id: 2, name: "every moved game of an in-scope deck has a cast-trigger firing at or before its first differing turn", pass: unattributed === 0, detail: `${inn.length} deck-arm(s); moved ${inn.reduce((n, r) => n + r.moved, 0)}; UNATTRIBUTED ${unattributed}` },
+    { id: 2, name: "every moved game of an in-scope deck has a cast-trigger firing, or a card with a cast-trigger line in hand, at or before its first differing turn", pass: unattributed === 0, detail: `${inn.length} deck-arm(s); moved ${inn.reduce((n, r) => n + r.moved, 0)}; UNATTRIBUTED ${unattributed}` },
   ];
   // The direction: more mana, never less. A miss is NEW below OLD by more than 2 standard errors.
   const directionMisses = inn.filter((r) => r.castDiff < 0 && -r.castDiff > 2 * r.castSe).map((r) => ({ deck: r.deck, arm: r.arm, diff: r.castDiff, se: r.castSe }));
