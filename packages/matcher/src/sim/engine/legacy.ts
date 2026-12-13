@@ -1210,7 +1210,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // Mana a RITUAL cast this turn added (owner 2026-12-05): one source per mana, born with the ritual's payment, usable by every payment after it. Temporary: it is not on the hold-up's board, for it is gone by the time the turn ends.
       const temps: PaySource[] = [];
       // L1, CAST-TRIGGER MANA: the spells cast this turn (all of them: "your first spell each turn" counts every one), and the firing of the battlefield's cast triggers for a spell just PAID. The units are born into `temps` (the ritual's shape: one source per mana, usable by every payment after it)
-      // with key `c<n>` (the phase empties them: `isFloating`) or `k<n>` (Birgi: "until end of turn, you don't lose this mana", so the end-of-turn board keeps it; the opponents' turn does not, `temps` are never on a hold board). The trigger resolves ABOVE the spell on the stack (CR 603.3), so this is called after the payment and before the spell enters.
+      // with key `c<n>`: floating (`isFloating`), so the phase empties them (CR 106.4) and no hold board or end-of-turn board has them, except through a keeper of mana (`keepFloat`). Birgi's "until end of turn, you don't lose this mana" is gone by the opponents' turn, where the held instant is cast. The trigger resolves ABOVE the spell on the stack (CR 603.3), so this is called after the payment and before the spell enters.
       let casts = 0;
       const fired: CastTrigDef[] = [];
       const onCast = (c: DeckSlot): void => {
@@ -1220,7 +1220,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           fired.length = 0;
           fire(castTrigs, kindsOfSlot(c), casts, fired);
           for (const d of fired) {
-            for (let k = 0; k < d.mana; k++) temps.push({ key: `${d.keeps ? "k" : "c"}${temps.length}`, mana: 1, colors: d.colors });
+            for (let k = 0; k < d.mana; k++) temps.push({ key: `c${temps.length}`, mana: 1, colors: d.colors });
             opts.castTriggerTrace?.({ trial: t, turn, source: d.name, spell: c.name, castIndex: casts, units: d.mana });
           }
         }
@@ -1230,9 +1230,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
       // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
       const isFloating = (x: PaySource): boolean => {
-        // A cast trigger's `k` unit ("until end of turn, you don't lose this mana") is not floating: it stays to the end step.
-        if (temps.length > 0 && temps.includes(x)) return x.key.charCodeAt(0) !== 107;
-        if (refunds.length > 0 && refunds.includes(x)) return true;
+        if ((temps.length > 0 && temps.includes(x)) || (refunds.length > 0 && refunds.includes(x))) return true;
         // The patterns are asked only of a key whose first letter could match them (102 f, 114 r, 100 d).
         const c0 = x.key.charCodeAt(0);
         if (c0 === 102) return /^f\d+:\d+$/.test(x.key);
@@ -1312,7 +1310,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // What a tap bonus reads of each source, kept only when one is out: is it a creature, and the land it is.
         const isCreature: boolean[] = [];
         const landAt: (OnBoardLand | undefined)[] = [];
-        let floats = refunds.length > 0 || (temps.length > 0 && (!castOn || temps.some((x) => x.key.charCodeAt(0) !== 107)));
+        let floats = refunds.length > 0 || temps.length > 0;
         let entered = 0;
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
@@ -2094,8 +2092,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         return false;
       };
-      /** Could casting spell `i` ever matter to a trigger (it matches a standing one, or it is one)? The choice then does not assume a smaller set pays when a bigger one does (mana made by a cast pays later casts). */
-      const trigHelps = (i: number): boolean => castOn && (castDefs.get(slotAt(i)) !== undefined || castTrigs.some((e) => matchesKinds(e.def, kindOfIdx(i))));
+      /** Could casting spell `i` ever matter to a trigger: it is one, it matches one standing on the battlefield, or it matches one carried by another candidate of this step (cast first, that one's trigger fires on `i`)? The choice then does not assume a smaller set pays when a bigger one does (mana made by a cast pays later casts). */
+      const trigHelps = (i: number): boolean => {
+        if (!castOn) return false;
+        if (castDefs.get(slotAt(i)) !== undefined) return true;
+        const k = kindOfIdx(i);
+        if (castTrigs.some((e) => matchesKinds(e.def, k))) return true;
+        for (const j of plain) { if (j === i) continue; const ds = castDefs.get(slotAt(j)); if (ds !== undefined && ds.some((d) => matchesKinds(d, k))) return true; }
+        return false;
+      };
       /** An upper bound on the mana the casts of the candidates can make, for the choice's cap (counts ignored). */
       const trigBound = (): number => {
         if (!castOn) return 0;
@@ -2108,8 +2113,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return n;
       };
       /** One order of a set, paid step by step with the mana each cast makes born after its payment. Memoised per order. */
-      const trigSim = (order: readonly { i: number; ritual: boolean }[]): boolean => {
-        const key = `T${keeperKey()}${order.map((x) => `${x.i}${x.ritual ? "r" : ""}`).join(",")}`;
+      const trigSim = (order: readonly { i: number; ritual: boolean }[], final: boolean): boolean => {
+        const key = `T${final ? "F" : "P"}${keeperKey()}${order.map((x) => `${x.i}${x.ritual ? "r" : ""}`).join(",")}`;
         const known = payMemo.get(key);
         if (known !== undefined && !opts.memoCheck) return known;
         const steps = ledgerSteps.slice();
@@ -2127,24 +2132,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           got.length = 0;
           fire(live, kindOfIdx(x.i), count, got);
           count++;
-          for (const d of got) for (let k = 0; k < d.mana; k++) born.push({ key: `${d.keeps ? "k" : "c"}${temps.length + born.length}`, mana: 1, colors: d.colors });
+          for (const d of got) for (let k = 0; k < d.mana; k++) born.push({ key: `c${temps.length + born.length}`, mana: 1, colors: d.colors });
           const own = x.ritual ? undefined : castDefs.get(c);
           if (own !== undefined) for (const d of own) live.push({ def: d, n: 0 });
         }
-        const ok = payCheck(steps, holdArg(heldBoard(boardAfter(added), true), PR));
+        // A PREFIX is judged on its steps alone (a permanent cast later can turn on a source the reserve needs, so the hold is asked of a complete order only, as `orderedPayable` does).
+        const ok = payCheck(steps, final ? holdArg(heldBoard(boardAfter(added), true), PR) : { board: [], mana: 0 });
         if (known !== undefined) stale("trig-order", key, known, ok);
         payMemo.set(key, ok);
         return ok;
       };
       /** The first order of `items` that `trigSim` pays, or null. Canonical order first (rituals, then hand index); a prefix whose steps cannot be paid is cut, interchangeable siblings (the same cost and card types, nothing a gate or a trigger reads) are tried once.
-       *  CEILING: at most 400 prefixes are tried per set (L1); a set whose only paying order lies beyond that reads as unpayable. Measured at 2000 trials, both arms: amarant 10 of 24710 searches, kuja 0 of 27890, otterly 0 of 729. The commander burst counter (`fastFirst`) also ignores cast-trigger mana, on purpose: it is a counter and decides nothing. */
+       *  CEILING: at most 3000 prefixes are tried per set (L1); a set whose only paying order lies beyond that reads as unpayable. A prefix is cut on its steps alone and the hold is asked of complete orders only, so no order is missed for a reserve a later permanent would free. Measured at 2000 trials, both arms, the three in-scope decks (amarant 51636 searches, kuja 49479, otterly 1359): 0 hits (the earlier cap of 400 was hit 14, 11 and 3 times). The commander burst counter (`fastFirst`) also ignores cast-trigger mana, on purpose: it is a counter and decides nothing. */
       const trigOrdered = <T extends { i: number; ritual: boolean }>(items: readonly T[]): T[] | null => {
         const canon = items.slice().sort((a, b) => Number(b.ritual) - Number(a.ritual) || a.i - b.i);
         const used = new Array<boolean>(canon.length).fill(false);
         const sigOf = (x: T): string => x.ritual ? `r${x.i}` : (castDefs.get(slotAt(x.i)) !== undefined || helpsOf(x.i)) ? `u${x.i}` : `s${infoOf(slotAt(x.i).cost!).id}:${kindOfIdx(x.i)}`;
-        let budget = 400;
+        let budget = 3000;
         const go = (prefix: T[]): T[] | null => {
-          if (prefix.length === canon.length) return prefix;
           const tried = new Set<string>();
           for (let k = 0; k < canon.length; k++) {
             if (used[k]) continue;
@@ -2154,7 +2159,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             tried.add(sig);
             if (budget-- <= 0) return null;
             const next = [...prefix, x];
-            if (!trigSim(next)) continue;
+            if (!trigSim(next, next.length === canon.length)) continue;
+            if (next.length === canon.length) return next;
             used[k] = true;
             const r = go(next);
             used[k] = false;
@@ -2162,7 +2168,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           return null;
         };
-        return go([]);
+        return canon.length === 0 ? [] : go([]);
       };
       // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
       const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: game.hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;

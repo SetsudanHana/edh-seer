@@ -2,6 +2,7 @@
  *  the PRODUCT engine makes when a spell WE cast matches the line's subject. `legacy.ts` owns the board and the payments; this module reads a card's lines into definitions and answers, for one cast, how much mana the
  *  definitions on the battlefield make. No state is kept here: the caller holds the counts, so the same function answers the real cast and every hypothetical order the plain choice asks about.
  *
+ *  BIRGI'S "Until end of turn, you don't lose this mana" is NOT read as keeping it: it ends in our cleanup and the pool empties (CR 106.4), while the held instant is cast on an opponent's turn (spec 2.7, 2.8). Only a keeper of mana on the battlefield (`manaRetention`) carries trigger mana further, as for every other floating unit.
  *  THE RULE (CR 603.3: a triggered ability goes on the stack above the spell that triggered it and resolves first): the mana enters the pool AFTER the triggering spell is paid, so it can never pay the spell that caused it.
  *  `fire` is asked after a payment; the units it returns are born then, and pay every later payment in the same phase.
  *
@@ -31,8 +32,6 @@ export interface CastTrigDef {
   /** Units of mana one firing adds, each of `colors`. */
   mana: number;
   colors: number;
-  /** "Until end of turn, you don't lose this mana as steps and phases end" (Birgi): the mana survives to our end step. */
-  keeps: boolean;
 }
 
 /** The types of the front face of a cast card, as `KIND` bits. */
@@ -44,7 +43,6 @@ export function kindsOf(typeLine: string): number {
 }
 
 const NTH: Record<string, number> = { second: 2, third: 3, fourth: 4, fifth: 5 };
-const KEEPS = /\bwhenever you cast [^\n]*\badd\b[^\n]*?\.\s*until end of turn, you don'?t lose this mana as steps and phases end\./i;
 
 /** The cast-trigger lines of a card, read, and the ones left unread with the reason. */
 export function readCastTriggers(dc: DeckCard): { defs: CastTrigDef[]; unread: string[] } {
@@ -54,13 +52,13 @@ export function readCastTriggers(dc: DeckCard): { defs: CastTrigDef[]; unread: s
   for (const l of dc.tags?.manaLines ?? []) {
     if (l.source !== "trigger" || l.trigger?.event !== "cast") continue;
     const no = (why: string): void => { unread.push(`${name}: ${why}`); };
-    const read = readLine(l, name, KEEPS.test(dc.card.oracleText ?? ""), no);
+    const read = readLine(l, name, no);
     if (read !== null) defs.push(read);
   }
   return { defs, unread };
 }
 
-function readLine(l: ManaLine, name: string, keeps: boolean, no: (why: string) => void): CastTrigDef | null {
+function readLine(l: ManaLine, name: string, no: (why: string) => void): CastTrigDef | null {
   if (l.face !== 0) { no("a back-face trigger"); return null; }
   if (l.unread) { no("the line is unread"); return null; }
   if (l.restriction !== null) { no("restricted mana"); return null; }
@@ -91,7 +89,7 @@ function readLine(l: ManaLine, name: string, keeps: boolean, no: (why: string) =
     if (m === null) { no(`the gate "${l.gate.text ?? l.gate.kind}"`); return null; }
     nth = NTH[m[1]!.toLowerCase()]!;
   }
-  return { name, filter, first, nth, mana: amount, colors, keeps };
+  return { name, filter, first, nth, mana: amount, colors };
 }
 
 /** A definition on the battlefield with its count: the matching casts of this turn since it entered. */

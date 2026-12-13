@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
-import { manaTags, ritualLine, triggerLine } from "../../mana-test-support.js";
+import { manaTags, ritualLine, tapFor, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { kindsOf, readCastTriggers } from "./cast-trigger.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
-/** L1 (#1993): cast-trigger mana. The trigger resolves above the spell (CR 603.3), so its mana pays only LATER payments; it empties with the phase (CR 106.4) unless the card or a keeper keeps it. */
+/** L1 (#1993): cast-trigger mana. The trigger resolves above the spell (CR 603.3), so its mana pays only LATER payments; it empties with the phase (CR 106.4) unless a keeper of mana holds it. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard => ({
   card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}) } as never,
   tags,
@@ -29,9 +29,9 @@ describe("cast-trigger mana: the reading", () => {
     expect(kindsOf("Instant")).toBe(2);
     expect(kindsOf("Legendary Creature — God // Legendary Artifact")).toBe(1);
   });
-  test("the lines of the test cards read: Birgi keeps its mana, the others do not; a scaling or unknown gate is left unread with a reason", () => {
-    expect(readCastTriggers(birgi()).defs).toMatchObject([{ name: "Birgi", filter: 0, first: false, nth: 0, mana: 1, colors: 8, keeps: true }]);
-    expect(readCastTriggers(urabrask()).defs).toMatchObject([{ filter: 6, keeps: false }]);
+  test("the lines of the test cards read; a scaling or unknown gate is left unread with a reason", () => {
+    expect(readCastTriggers(birgi()).defs).toMatchObject([{ name: "Birgi", filter: 0, first: false, nth: 0, mana: 1, colors: 8 }]);
+    expect(readCastTriggers(urabrask()).defs).toMatchObject([{ filter: 6 }]);
     const first = trig("Rodeo", "your first spell each turn", 2, "Whenever you cast your first spell each turn, add {R}{R}.");
     expect(readCastTriggers(first).defs).toMatchObject([{ first: true, mana: 2 }]);
     const third = trig("Ashling", "an instant or sorcery spell", 4, "x", { gate: { kind: "unknown", text: "it's the third time" } as never });
@@ -79,14 +79,24 @@ describe("cast-trigger mana: rituals are spells too", () => {
   });
 });
 
-describe("cast-trigger mana: it empties with the phase unless something keeps it (CR 106.4)", () => {
+describe("cast-trigger mana: a smaller set unpayable does not mean a bigger one is (the choice may not prune on it)", () => {
+  // Three free sources of G and one Mountain on the board (Moxen cast for {0}), a hand of Birgi {2}{R}, Y {R} and Z {G}: [Birgi, Y] needs two red and has one, [Birgi, Z, Y] pays all three (Birgi's trigger on Z makes the R for Y). Y and Z take either hand order over the games.
+  test("Birgi, a {R} spell and a {G} spell on 3 Forest-Moxen and a Mountain: all three are cast in every game, whatever the hand order", () => {
+    const mox = (i: number): DeckCard => card(`Mox ${i}`, "Artifact", 0, "{0}", manaTags([tapFor(["G"])]));
+    const deck = [trig("Birgi", "a spell", 1, BIRGI_TEXT, {}, "{2}{R}", 3), card("Y", "Creature — Imp", 1, "{R}"), card("Z", "Creature — Imp", 1, "{G}"), ...mountains(1), mox(0), mox(1), mox(2)];
+    expect(new Set(castBy(simulateLegacy(deck, base([], { trials: 60, mulligan: false }))))).toEqual(new Set([3]));
+  });
+});
+
+describe("cast-trigger mana: it empties with the phase unless a keeper holds it (CR 106.4)", () => {
   const counter = (): DeckCard => card("Counter R", "Instant", 1, "{R}", manaTags([]));
   const held = (t: DeckCard): number => {
     const deck = [t, ...mountains(1), ...sorceries(1), counter(), ...fillers(3)];
     const r = simulateLegacy(deck, base(["Counter R"], { heldManaUp: "histogram", trials: 10 }));
     return r.heldManaUp!.answer[0]!;
   };
-  test("Birgi's mana (until end of turn) pays the held instant at the end step", () => { expect(held(birgi())).toBe(10); });
+  // The held instant is cast on the opponents' turn (the end step of the seat before ours): "until end of turn" ended in our cleanup and the pool emptied (CR 106.4), so Birgi's mana is gone.
+  test("Birgi's mana (until end of turn) does not reach the held instant on the opponents' turn", () => { expect(held(birgi())).toBe(0); });
   test("a phase-bound trigger's mana (Urabrask) does not", () => { expect(held(urabrask())).toBe(0); });
   test("a keeper of red (Electro) keeps it", () => { expect(held(electro())).toBe(10); });
   test("with the flag off nothing is left over", () => { expect(simulateLegacy([birgi(), ...mountains(1), ...sorceries(1), counter(), ...fillers(3)], base(["Counter R"], { heldManaUp: "histogram", trials: 10, castTriggerMana: false })).heldManaUp!.answer[0]).toBe(0); });
