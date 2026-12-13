@@ -223,3 +223,15 @@ describe("holdUp held: a held protection spell that is not an instant reserves n
     expect(b.underReserved).toEqual(Array(8).fill(0));
   });
 });
+
+describe("holdUp held: a set the choice asks is paid as one joint step, so payability is monotone in it (precon/BuiltFromScratch_C14 crashed)", () => {
+  const mountains = (n: number): DeckCard[] => many(n, (i) => ({ ...card(`Mountain ${i}`, "Basic Land — Mountain", 0), card: { ...card(`Mountain ${i}`, "Basic Land — Mountain", 0).card, producedMana: ["R"] } as never }));
+  const named = (n: string): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === n)!);
+  const spell = (name: string, cost: string, mv: number, n: number): DeckCard[] => many(n, () => card(name, "Artifact", mv, cost));
+  // Red lands, colourless rocks, a {R}{R}{1} held instant and spells of {3}, {1}{R}, {1}, {R}{R}: the greedy tap of a generic step takes red lands a later {R} step and the reserve then need.
+  const mixes: DeckCard[][] = [0, 1, 2, 3, 4, 5].map((k) => [...mountains(14 + k * 2), named("Sol Ring"), named("Prismatic Lens"), ...instant("Red Counter", "{R}{R}{1}", 3, 8), ...spell("Tome", "{3}", 3, 6), ...spell("Welder", "{1}{R}", 2, 6), ...spell("Bauble", "{1}", 1, 4), ...spell("Hellkite", "{R}{R}", 2, 4), ...vanilla(60 - 2 * k)]);
+  test("no game of 6 red-and-rocks decks crashes under held (the choice asks sets whose verdicts must agree between its two phases)", () => {
+    for (const [k, deck] of mixes.entries()) expect(() => simulateLegacy(deck, base(["Red Counter"], { holdUp: "held", trials: 600, turns: 14, seed: 100 + k }))).not.toThrow();
+  }, 120_000);
+});
+

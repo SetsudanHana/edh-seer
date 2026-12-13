@@ -1911,6 +1911,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE RESERVE OF THIS PLAIN STEP: the hand and the board are fixed until a cast, so every check below keeps the one R (`reserveNow`).
       const PR = reserveNow();
       const payMemo = new Map<string, boolean>();
+      /** H1 "held": THE SPELLS OF ONE RUN ARE ONE JOINT PAYMENT. Payability of a set of steps under committed taps is not monotone (a step's own greedy tap choice can starve a later step the set could pay), and the choice (`choosePlain`) assumes it is. With a reserve to keep (a non-empty R: with none the replay is the numeric one, which the identity of an empty hold needs), a run of consecutive plain spells that no gate counts is paid as ONE step, its pips together: a single step is decided exactly (`commitStep` is exact over tap choices), and a joint payment that pays stays payable when a pip is taken away. A ritual, and a spell a gate counts, stays a step of its own, as does every spell outside "held". */
+      const jointOn = heldMode && typeof PR !== "number" && PR.costs.length > 0;
+      const jointRuns = (order: readonly { i: number; ritual: boolean }[]): { i: number; ritual: boolean }[][] => {
+        const out: { i: number; ritual: boolean }[][] = [];
+        let run: { i: number; ritual: boolean }[] | null = null;
+        for (const x of order) {
+          if (!jointOn || x.ritual || helpsOf(x.i)) { out.push([x]); run = null; continue; }
+          if (run === null) { run = [x]; out.push(run); } else run.push(x);
+        }
+        return out;
+      };
+      /** The pips of a joint run, in hand-index order whatever order the run was asked in: the taps of the one step are a function of the set. */
+      const runPips = (g: readonly { i: number }[]): (number | "any")[] => g.slice().sort((a, b) => a.i - b.i).flatMap((x) => infoOf(costOf(slotAt(x.i).manaValue, slotAt(x.i).cost)).pips);
       const orderPays = (order: readonly { i: number; ritual: boolean }[]): boolean => {
         const key = `${keeperKey()}${order.map((x) => x.i).join(",")}`;
         const known = payMemo.get(key);
@@ -1918,12 +1931,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const steps = ledgerSteps.slice();
         const temp: PaySource[] = [];
         const added: number[] = [];
-        for (const x of order) {
-          const c = slotAt(x.i);
+        for (const g of jointRuns(order)) {
           const base = boardAfter(added);
-          steps.push({ board: temp.length === 0 ? base : [...base, ...temp], pips: infoOf(c.cost!).pips });
-          if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
-          else added.push(x.i);
+          const pips = g.length === 1 ? infoOf(slotAt(g[0]!.i).cost!).pips : runPips(g);
+          steps.push({ board: temp.length === 0 ? base : [...base, ...temp], pips });
+          for (const x of g) {
+            if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
+            else added.push(x.i);
+          }
         }
         const ok = payCheck(steps, holdArg(heldBoard(boardAfter(added), true), PR));
         if (known !== undefined) stale("order", key, known, ok);
@@ -1937,7 +1952,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const x of set) if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => temp.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
         const base = boardAfter(spellsIn);
         const board = temp.length === 0 ? base : [...base, ...temp];
-        const steps = [...ledgerSteps, ...set.map((x) => ({ board, pips: infoOf(slotAt(x.i).cost!).pips }))];
+        const own = set.map((x) => ({ board, pips: infoOf(slotAt(x.i).cost!).pips }));
+        // "held": the spells no gate counts are one joint step, as `orderPays` pays them (`jointRuns`).
+        const joint = jointOn && spellsIn.length > 1 && !spellsIn.some(helpsOf);
+        const steps = [...ledgerSteps, ...(joint ? [...set.filter((x) => x.ritual).map((x) => ({ board, pips: infoOf(slotAt(x.i).cost!).pips })), { board, pips: runPips(set.filter((x) => !x.ritual)) }] : own)];
         return payCheck(steps, holdArg(heldBoard(base, true), PR));
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
@@ -1996,7 +2014,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             const canon = sp.slice().sort((a, b) => a - b);
             const board = ledgerBoard();
             const steps = ledgerSteps.slice();
-            for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
+            if (jointOn && canon.length > 1 && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
+            else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
             const ok = payCheck(steps, holdArg(heldBoard(board, true), PR));
             if (boardCheck.on && !noGates) { boardCheck.checked++; if ((orderedPayable(kindOf(r, sp), orderPays, relaxedPays) !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
             choiceMemo.set(key, ok);
@@ -2013,7 +2032,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (pick.spells.length > 0) {
         // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
         const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
-        for (const x of order) {
+        for (const g of jointRuns(order)) {
+          // A joint run is paid once, before any of its permanents enters, as `orderPays` asked it.
+          if (g.length > 1) {
+            const pips = runPips(g);
+            if (commitOn && !shadowPay(ledgerBoard(), pips)) e2.commitRefused++;
+            ledgerSteps.push({ board: ledgerBoard(), pips });
+          }
+          for (const x of g) {
           const c = slotAt(x.i);
           if (x.ritual) {
             const rc = c.cost!;
@@ -2025,10 +2051,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           cast.add(x.i);
           if (x.i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
-          paid(c);
+          if (g.length === 1) paid(c);
           // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
           if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
           proxied.add(c);
+          }
         }
       }
       plays += cast.size + castRituals.size;

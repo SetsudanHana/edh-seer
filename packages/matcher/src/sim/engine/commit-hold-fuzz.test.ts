@@ -153,4 +153,35 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     expect(yes).toBeGreaterThan(500);
     expect(no).toBeGreaterThan(500);
   });
+
+  test("a set of spells paid as ONE joint step is monotone: payable(S) implies payable(S minus any spell), against the brute-force reference", () => {
+    const r = rng(0x41f5), g = gen(r);
+    let jointYes = 0, jointNo = 0, checked = 0;
+    for (let t = 0; t < 4000; t++) {
+      const { board, hold } = scene(r, g);
+      const earlier: PoolStep[] = Array.from({ length: Math.floor(r() * 3) }, () => ({ board, pips: g.pips(2) }));
+      const set = Array.from({ length: 2 + Math.floor(r() * 3) }, () => g.pips(3).filter(() => true)).filter((p) => p.length > 0);
+      if (set.length < 2) continue;
+      const hd = { board: hold, costs: g.costs() };
+      const joint = (xs: readonly PayPip[][]): boolean => refCommittedPayableCosts([...earlier, { board, pips: xs.flat() }], hd);
+      if (joint(set)) {
+        jointYes++;
+        for (let k = 0; k < set.length; k++) { checked++; expect(joint(set.filter((_, j) => j !== k)), `joint ${t} minus ${k}`).toBe(true); }
+      } else jointNo++;
+    }
+    expect(jointYes).toBeGreaterThan(200);
+    expect(jointNo).toBeGreaterThan(500);
+    expect(checked).toBeGreaterThan(600);
+  }, 180_000);
+
+  test("the per-step replay depends on the order the same spells are replayed in (5 red lands, 3 colourless rocks, a reserve of {R}{R}{1}: {3} then {1}{R} is refused, {1}{R} then {3} is paid), which the joint step does not", () => {
+    const board: PaySource[] = [...Array.from({ length: 5 }, (_, i) => ({ key: `l${i}`, mana: 1, colors: BIT.R })), ...Array.from({ length: 3 }, (_, i) => ({ key: `r${i}`, mana: 1, colors: BIT.C }))];
+    const hd = { board, costs: [[BIT.R, BIT.R, "any" as PayPip]] };
+    const tome: PayPip[] = ["any", "any", "any"], welder: PayPip[] = ["any", BIT.R];
+    const per = (xs: PayPip[][]): boolean => refCommittedPayableCosts(xs.map((pips) => ({ board, pips })), hd);
+    expect(per([tome, welder])).toBe(false);
+    expect(per([welder, tome])).toBe(true);
+    expect(refCommittedPayableCosts([{ board, pips: [...tome, ...welder] }], hd)).toBe(true);
+    expect(refCommittedPayableCosts([{ board, pips: [...welder, ...tome] }], hd)).toBe(true);
+  });
 });
