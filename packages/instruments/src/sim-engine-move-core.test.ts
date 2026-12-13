@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { attributeMoved, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -273,7 +273,7 @@ describe("H1 held move: direction", () => {
 });
 
 const hrow = (o: Partial<HeldRow> = {}): HeldRow => ({
-  deck: "precon/X", cls: "1", cheapest: 1, games: 100, greedyMoved: 0, holdMoved: 10, attributed: { empty: 6, cheaper: 4, dearer: 0, "colour-bound": 0 }, unattributed: 0, firstUnattributed: [],
+  deck: "precon/X", cls: "1", cheapest: 1, games: 100, greedyMoved: 0, holdMoved: 10, attributed: { empty: 6, cheaper: 4, dearer: 0, "colour-bound": 0 }, unattributed: 0, firstUnattributed: [], strict: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, untraced: 0 }, firstStrictUnattributed: [], strictTurn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 0 },
   noHeld: false, digestEqualToGreedy: false, castsOld: 3, castsNew: 3.2, castDiff: 0.2, castSe: 0.05, underShare: 0.1, movedShare: 0.1, namesOutsideClass: 0, oldMs: 1, newMs: 1, ...o,
 });
 
@@ -317,5 +317,25 @@ describe("H1 held move: the speed table", () => {
     expect(lines.join("\n")).toContain("2.00x");
     expect(lines.join("\n")).toContain("precon/B");
     expect(lines.join("\n")).toContain("1.25x");
+  });
+});
+
+describe("H1 held move: strict attribution (reported, not gated)", () => {
+  test("the kind of R on the first differing turn itself", () => {
+    expect(strictAttribution(["empty", "empty", "any2", "dearer"], 3)).toEqual({ kind: "any2", turn: 3, turn0: false });
+    expect(strictAttribution(["empty", "any2", "dearer"], 3)).toEqual({ kind: "dearer", turn: 3, turn0: false });
+    expect(strictAttribution(["empty"], 3)).toEqual({ kind: "untraced", turn: 3, turn0: false });
+  });
+  test("turn 0 reads the last turn whose R is not any2, or n/a", () => {
+    expect(strictAttribution(["empty", "cheaper", "any2"], 0)).toEqual({ kind: "cheaper", turn: 2, turn0: true });
+    expect(strictAttribution(["any2", undefined, "any2"], 0)).toEqual({ kind: "n/a", turn: 0, turn0: true });
+  });
+  test("evaluateHeld totals it, lists the strict-unattributed, and does not gate on it", () => {
+    const v = evaluateHeld([hrow({ strict: { any2: 3, empty: 5, cheaper: 1, dearer: 0, "colour-bound": 1, untraced: 0 }, firstStrictUnattributed: [{ trial: 7, turn: 4 }], strictTurn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 2 } })]);
+    expect(v.strict.unattributed).toBe(3);
+    expect(v.strict.turn0["n/a"]).toBe(2);
+    expect(v.pass).toBe(true);
+    expect(v.lines.some((l) => l.startsWith("  STRICT-UNATTRIBUTED precon/X trial 7 first turn 4"))).toBe(true);
+    expect(heldMarkdown(v, "abc").join("\n")).toContain("Strict attribution");
   });
 });

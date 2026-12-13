@@ -369,6 +369,13 @@ export function attributeMoved(kinds: readonly (ReserveKind | undefined)[], firs
   for (let i = 0; i < limit; i++) { const k = kinds[i]; if (k !== undefined && k !== "any2") return { kind: k, turn: i + 1 }; }
   return null;
 }
+/** STRICT ATTRIBUTION (reported, not gated; added after the gate was frozen because the registered one is nearly vacuous: turn 1 usually holds no instant, so R is empty and `attributeMoved` finds a turn that may have nothing to do with the difference). The kind of R on the first differing turn itself. Turn 0 (only a per-game column differs) has no such turn: it reads the LAST turn whose R is not any2, or "n/a" when none is. A turn with no trace is "untraced". */
+export type StrictKind = ReserveKind | "untraced" | "n/a";
+export function strictAttribution(kinds: readonly (ReserveKind | undefined)[], firstTurn: number): { kind: StrictKind; turn: number; turn0: boolean } {
+  if (firstTurn > 0) return { kind: kinds[firstTurn - 1] ?? "untraced", turn: firstTurn, turn0: false };
+  for (let i = kinds.length - 1; i >= 0; i--) { const k = kinds[i]; if (k !== undefined && k !== "any2") return { kind: k, turn: i + 1, turn0: true }; }
+  return { kind: "n/a", turn: 0, turn0: true };
+}
 /** The paired difference NEW - OLD: mean and standard error (sample variance, n - 1). */
 export function pairedStats(old: readonly number[], now: readonly number[]): { n: number; mean: number; se: number } {
   const n = Math.min(old.length, now.length);
@@ -390,13 +397,18 @@ export function directionVerdict(c: HeldClass, mean: number, se: number): "ok" |
 export interface HeldRow {
   deck: string; cls: HeldClass; /** The cheapest printed mana value among the held instants; null with none. */ cheapest: number | null; games: number;
   greedyMoved: number; holdMoved: number; attributed: Record<Exclude<ReserveKind, "any2" | "empty"> | "empty", number>; unattributed: number; firstUnattributed: { trial: number; turn: number }[];
+  /** STRICT attribution of the moved hold-up games with a first differing turn (turn > 0): the R kind on that turn. `any2` here is the strict-unattributed count; `untraced` is a turn with no trace. */
+  strict: Record<ReserveKind | "untraced", number>; firstStrictUnattributed: { trial: number; turn: number }[];
+  /** Moved games whose only difference is a per-game column (turn 0): the last turn whose R is not any2, or n/a. Counted apart from `strict`. */
+  strictTurn0: Record<Exclude<ReserveKind, "any2"> | "n/a", number>;
   /** The class is none (no held instant in the deck). */ noHeld: boolean; /** No game of the run held an instant at the end of any main phase (`firstHeldTurn` all 0): the hold-up arm is greedy's whole game. */ neverHeld?: boolean;
   /** sha256 of the per-game records: hold-up NEW equals greedy NEW. */ digestEqualToGreedy: boolean;
   castsOld: number; castsNew: number; castDiff: number; castSe: number; underShare: number; movedShare: number;
   /** Held-instant names the engine's trace showed that the instrument's reading of the deck does not (must be 0: the class is read as the engine reads). */ namesOutsideClass: number; oldMs: number; newMs: number;
 }
 export interface HeldGate { id: number; name: string; pass: boolean; detail: string }
-export interface HeldVerdict { pass: boolean; gates: HeldGate[]; directionMisses: { deck: string; cls: HeldClass; diff: number; se: number }[]; lines: string[]; byClass: { cls: HeldClass; decks: number; meanDiff: number; misses: number }[] }
+export interface StrictTotals { byKind: Record<ReserveKind | "untraced", number>; turn0: Record<Exclude<ReserveKind, "any2"> | "n/a", number>; unattributed: number }
+export interface HeldVerdict { pass: boolean; strict: StrictTotals; gates: HeldGate[]; directionMisses: { deck: string; cls: HeldClass; diff: number; se: number }[]; lines: string[]; byClass: { cls: HeldClass; decks: number; meanDiff: number; misses: number }[] }
 const UNATTRIBUTED_SHOW = 20;
 export function evaluateHeld(rows: readonly HeldRow[]): HeldVerdict {
   const sum = (f: (r: HeldRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
@@ -414,11 +426,19 @@ export function evaluateHeld(rows: readonly HeldRow[]): HeldVerdict {
   const lines: string[] = [];
   for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
   lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T15, hold-up arm NEW vs OLD, against the class direction (a miss is a move against it by more than 2 standard errors): ${directionMisses.length} miss(es) of ${rows.length} decks${directionMisses.length > 0 ? `: ${directionMisses.slice(0, 15).map((m) => `${m.deck} [${m.cls}] ${m.diff >= 0 ? "+" : ""}${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
+  const strict: StrictTotals = { byKind: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, untraced: 0 }, turn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 0 }, unattributed: 0 };
+  for (const r of rows) { for (const k of Object.keys(strict.byKind) as (keyof StrictTotals["byKind"])[]) strict.byKind[k] += r.strict[k]; for (const k of Object.keys(strict.turn0) as (keyof StrictTotals["turn0"])[]) strict.turn0[k] += r.strictTurn0[k]; }
+  strict.unattributed = strict.byKind.any2;
+  const sk = strict.byKind, s0 = strict.turn0;
+  lines.push(`STRICT attribution (reported, not gated): R kind on the first differing turn itself: any2 ${sk.any2} / empty ${sk.empty} / cheaper ${sk.cheaper} / dearer ${sk.dearer} / colour-bound ${sk["colour-bound"]} / untraced ${sk.untraced}; STRICT-UNATTRIBUTED (R == any2 on that turn) ${strict.unattributed}`);
+  lines.push(`STRICT turn 0 (only a per-game column differs; the last turn whose R is not any2): empty ${s0.empty} / cheaper ${s0.cheaper} / dearer ${s0.dearer} / colour-bound ${s0["colour-bound"]} / n/a ${s0["n/a"]}`);
+  let shownS = 0;
+  for (const r of rows) for (const u of r.firstStrictUnattributed) if (shownS++ < UNATTRIBUTED_SHOW) lines.push(`  STRICT-UNATTRIBUTED ${r.deck} trial ${u.trial} first turn ${u.turn}`);
   const outside = sum((r) => r.namesOutsideClass);
   lines.push(`class reading ${outside === 0 ? "PASS" : "MISS"}: held-instant names the engine's trace showed that the instrument's class reading lacks: ${outside}`);
   let shown = 0;
   for (const r of rows) for (const u of r.firstUnattributed) if (shown++ < UNATTRIBUTED_SHOW) lines.push(`  UNATTRIBUTED ${r.deck} trial ${u.trial} first turn ${u.turn}`);
-  return { pass: gates.every((g) => g.pass), gates, directionMisses, lines, byClass };
+  return { pass: gates.every((g) => g.pass), strict, gates, directionMisses, lines, byClass };
 }
 
 const pc = (x: number): string => `${(100 * x).toFixed(2)}%`;
@@ -426,6 +446,10 @@ const sg = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
 export function heldMarkdown(v: HeldVerdict, commit: string, rows: readonly HeldRow[] = []): string[] {
   const out = [`# H1 move: OLD hold-up 2 vs NEW "held" (commit ${commit})`, "", "OLD = product pool, committed taps, `holdUp: 2`; NEW = the same with `holdUp: \"held\"`; greedy is the control. Paired per game (same seed, per-game streams).", "", "## Gates", "", ...v.gates.map((g) => `- gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "",
     "## Direction by class (mean plain casts by T15, hold-up arm, NEW - OLD)", "", "| class | decks | mean diff | direction | misses |", "|---|---|---|---|---|", ...v.byClass.map((c) => `| ${c.cls} | ${c.decks} | ${sg(c.meanDiff)} | ${directionOf(c.cls)} | ${c.misses} |`), "",
+    "## Strict attribution (reported, not gated)", "", "The R kind on the first differing turn itself (the registered gate accepts any earlier turn at or before it).", "",
+    "| any2 (strict-unattributed) | empty | cheaper | dearer | colour-bound | untraced |", "|---|---|---|---|---|---|", `| ${v.strict.byKind.any2} | ${v.strict.byKind.empty} | ${v.strict.byKind.cheaper} | ${v.strict.byKind.dearer} | ${v.strict.byKind["colour-bound"]} | ${v.strict.byKind.untraced} |`, "",
+    `Turn 0 (only a per-game column differs), the last turn whose R is not any2: empty ${v.strict.turn0.empty}, cheaper ${v.strict.turn0.cheaper}, dearer ${v.strict.turn0.dearer}, colour-bound ${v.strict.turn0["colour-bound"]}, n/a ${v.strict.turn0["n/a"]}.`, "",
+    ...(rows.some((r) => r.firstStrictUnattributed.length > 0) ? ["Strict-unattributed games (up to 20):", "", ...rows.flatMap((r) => r.firstStrictUnattributed.map((u) => `- ${r.deck} trial ${u.trial} first turn ${u.turn}`)).slice(0, UNATTRIBUTED_SHOW), ""] : []),
     "## Direction misses", ""];
   if (v.directionMisses.length === 0) out.push("none"); else for (const m of v.directionMisses) out.push(`- ${m.deck} [${m.cls}] ${sg(m.diff)} (se ${m.se.toFixed(4)})`);
   if (rows.length > 0) out.push("", "## Per deck", "", "| deck | class | moved | unattributed | empty | cheaper | dearer | colour-bound | casts OLD | casts NEW | diff (se) | under-reserved |", "|---|---|---|---|---|---|---|---|---|---|---|---|",

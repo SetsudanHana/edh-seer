@@ -10,7 +10,7 @@ import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
-import { attributeMoved, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
+import { attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
 export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
@@ -220,11 +220,16 @@ function heldRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "held" 
   let greedyMoved = 0, holdMoved = 0, unattributed = 0, outside = 0;
   const attributed = { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0 };
   const firstUnattributed: { trial: number; turn: number }[] = [];
+  const strict = { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, untraced: 0 }, strictTurn0 = { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 0 };
+  const firstStrictUnattributed: { trial: number; turn: number }[] = [];
   for (let g = 0; g < trials; g++) {
     if (compareRecords(greedyOld.rec(g), greedyNew.rec(g))) greedyMoved++;
     const m = compareRecords(old.rec(g), now.rec(g));
     if (!m) continue;
     holdMoved++;
+    const sa = strictAttribution(now.kinds[g] ?? [], m.turn);
+    if (sa.turn0) strictTurn0[sa.kind as keyof typeof strictTurn0]++;
+    else { strict[sa.kind as keyof typeof strict]++; if (sa.kind === "any2" && firstStrictUnattributed.length < 20) firstStrictUnattributed.push({ trial: g, turn: m.turn }); }
     const a = attributeMoved(now.kinds[g] ?? [], m.turn);
     if (a) attributed[a.kind]++;
     else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn }); }
@@ -237,7 +242,7 @@ function heldRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "held" 
   const ur = now.r.underReserved ?? [];
   const never = (now.r.firstHeldTurn ?? []).length === trials && (now.r.firstHeldTurn ?? []).every((x) => x === 0);
   const row: Omit<HeldRow, "deck"> = {
-    cls, cheapest: costs.size === 0 ? null : Math.min(...costs.values()), games: trials, greedyMoved, holdMoved, attributed, unattributed, firstUnattributed, noHeld: cls === "none", neverHeld: never,
+    cls, cheapest: costs.size === 0 ? null : Math.min(...costs.values()), games: trials, greedyMoved, holdMoved, attributed, unattributed, firstUnattributed, strict, firstStrictUnattributed, strictTurn0, noHeld: cls === "none", neverHeld: never,
     digestEqualToGreedy: now.digest() === greedyNew.digest(), castsOld: mean(co), castsNew: mean(cn), castDiff: st.mean, castSe: st.se,
     underShare: trials === 0 ? 0 : ur.reduce((n, x) => n + x, 0) / (trials * PORT_TURNS), movedShare: trials === 0 ? 0 : holdMoved / trials, namesOutsideClass: outside, oldMs: old.ms, newMs: now.ms,
   };

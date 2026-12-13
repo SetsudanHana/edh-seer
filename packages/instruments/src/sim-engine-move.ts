@@ -235,7 +235,7 @@ if (values.mode === "held") {
   for (const line of speedLinesH) console.log(line);
   const mdH = heldMarkdown(vH, commit, hrows);
   if (speedLinesH.length > 0) mdH.push("", "## Speed", "", "```", ...speedLinesH, "```");
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: hrows, speed: speedH, verdict: { pass: vH.pass, gates: vH.gates, directionMisses: vH.directionMisses, byClass: vH.byClass } }, null, 1));
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: hrows, speed: speedH, verdict: { pass: vH.pass, strict: vH.strict, gates: vH.gates, directionMisses: vH.directionMisses, byClass: vH.byClass } }, null, 1));
   if (values.md) writeFileSync(values.md, `${mdH.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wH)} ms on ${workers} workers; ${vH.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vH.pass ? 0 : 1);
