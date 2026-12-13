@@ -209,8 +209,43 @@ export function lastStepPayable(pips: readonly PayPip[], board: readonly PaySour
   return dfs(0, off);
 }
 
+/** THE TAPS A STEP WAS COMMITTED WITH (H1, "held"): the keys it tapped, the pool it left, and what it was decided under (`hold` board and `costs` R_i). A step that carries them is replayed AS THEY WERE, never re-planned under the reserve or the hold board of a later check; the current reserve is judged only on the sources they leave. A step without them (every numeric-hold step) is re-planned by every check, as it always was. */
+export interface StepTaps { tapped: readonly string[]; pool: readonly number[]; hold: readonly PaySource[]; costs: HoldCosts }
+export type HeldStep = PoolStep & { taps?: StepTaps };
+const tapsOf = (st: PoolStep): StepTaps | undefined => (st as HeldStep).taps;
+
+/** The state the turn's committed steps leave: the sources tapped and the pool (steps that carry no taps are skipped: the "held" ledger stamps every step). */
+function stateOf(steps: readonly PoolStep[]): { tapped: Set<string>; pool: number[] } {
+  const tapped = new Set<string>();
+  let pool: number[] = [];
+  for (const st of steps) { const t = tapsOf(st); if (t === undefined) continue; for (const k of t.tapped) tapped.add(k); pool = t.pool.slice(); }
+  return { tapped, pool };
+}
+
+/** COMMIT A PAYMENT: the step paying `pips` from `board` after `steps`, decided under the reserve `costs` on `hold` (the hold board as it stands), carrying the taps it makes. The same choice `committedPayable` would make for it as the last step. A payment the reserve refuses (it was asked and found payable, so this does not happen) is left without taps. */
+export function stampStep(steps: readonly PoolStep[], board: readonly PaySource[], pips: readonly PayPip[], hold: readonly PaySource[], costs: HoldCosts): HeldStep {
+  const { tapped, pool } = stateOf(steps);
+  const r = commitStep(pips, tapped.size === 0 ? board : board.filter((x) => !tapped.has(x.key)), pool, tapped.size === 0 ? hold : hold.filter((x) => !tapped.has(x.key)), costs);
+  return r === null ? { board, pips } : { board, pips, taps: { tapped: r.tapped, pool: r.pool, hold, costs } };
+}
+
+/** MEMO CHECK: replaying every stamped step under its own R_i, on the hold board it was decided on, from the state the steps before it left, reproduces the taps and the pool it carries. Returns the index of the first step that does not, or -1. */
+export function replayStamped(steps: readonly PoolStep[]): number {
+  const tapped = new Set<string>();
+  let pool: number[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]!, t = tapsOf(st);
+    if (t === undefined) continue;
+    const r = commitStep(st.pips, st.board.filter((x) => !tapped.has(x.key)), pool, t.hold.filter((x) => !tapped.has(x.key)), t.costs);
+    if (r === null || r.tapped.length !== t.tapped.length || r.tapped.some((k, j) => k !== t.tapped[j]) || r.pool.length !== t.pool.length || r.pool.some((c, j) => c !== t.pool[j])) return i;
+    for (const k of t.tapped) tapped.add(k);
+    pool = t.pool.slice();
+  }
+  return -1;
+}
+
 /** THE TURN'S STATE AFTER ONE STEP, kept so the next check, which asks the same steps and one more, resumes from it instead of replaying the turn. A frame is valid for a step with the same `board`, `pips` and phase (a step's fields are never changed after it is made) and the same hold board and hold-up. */
-interface Frame { board: readonly PaySource[]; pips: readonly PayPip[]; phase: number; /** The phase the state is in after this step. */ tapped: ReadonlySet<string>; pool: readonly number[]; /** False: this step could not be paid, so no later step can be. */ ok: boolean }
+interface Frame { board: readonly PaySource[]; pips: readonly PayPip[]; taps: StepTaps | undefined; phase: number; /** The phase the state is in after this step. */ tapped: ReadonlySet<string>; pool: readonly number[]; /** False: this step could not be paid, so no later step can be. */ ok: boolean }
 let cache: { hb: readonly PaySource[]; hm: number; hc: HoldCosts | null; frames: Frame[] } | null = null;
 /** Two cost sets are the same hold when they list the same costs in the same order (a cached frame depends on the costs' content, never their identity). */
 const sameCosts = (a: HoldCosts | null, b: HoldCosts | null): boolean => {
@@ -234,7 +269,7 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
   if (c !== null && c.hm === hm && sameCosts(c.hc, hc) && sameBoard(c.hb, hold.board)) {
     const f = c.frames;
     const m = Math.min(f.length, steps.length);
-    while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
+    while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.taps === tapsOf(steps[k]!) && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
     frames = f.slice(0, k);
   }
   let tapped: ReadonlySet<string> = k > 0 ? frames[k - 1]!.tapped : new Set<string>();
@@ -250,14 +285,22 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
     const st = steps[i]!;
     const ph = st.phase ?? 0;
     if (ph !== phase) { pool = []; phase = ph; }
-    if (st.pips.length === 0) { frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: true }); continue; }
+    if (st.pips.length === 0) { frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: true }); continue; }
+    const fixed = tapsOf(st);
+    if (fixed !== undefined) {
+      // A COMMITTED STEP keeps its taps (spec 2.7: tapped permanents are state, never re-planned): they and the pool it left are applied as they were, whatever the hold is now.
+      if (fixed.tapped.length > 0) { const t = new Set(tapped); for (const key of fixed.tapped) t.add(key); tapped = t; }
+      pool = fixed.pool;
+      frames.push({ board: st.board, pips: st.pips, taps: fixed, phase, tapped, pool, ok: true });
+      continue;
+    }
     const board = tapped.size === 0 ? st.board : st.board.filter((x) => !tapped.has(x.key));
     if (i === last) { if (!lastStepPayable(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hv)) result = false; lastDone = true; break; }
     const r = commitStep(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hv);
-    if (r === null) { frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: false }); result = false; break; }
+    if (r === null) { frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: false }); result = false; break; }
     if (r.tapped.length > 0) { const t = new Set(tapped); for (const key of r.tapped) t.add(key); tapped = t; }
     pool = r.pool;
-    frames.push({ board: st.board, pips: st.pips, phase, tapped, pool, ok: true });
+    frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: true });
   }
   if (keep) cache = { hb: hold.board, hm, hc, frames };
   if (!result) return false;

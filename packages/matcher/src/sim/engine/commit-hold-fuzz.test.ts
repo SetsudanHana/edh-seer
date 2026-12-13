@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BIT, rng } from "../pay-fuzz-gen.js";
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
-import { commitStep, committedPayable, committedProbe, lastStepPayable, releaseCommitted } from "./commit.js";
+import { commitStep, committedPayable, committedProbe, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep } from "./commit.js";
 import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
 import type { PayPip } from "./pay.js";
 
@@ -223,5 +223,38 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     // The numeric joint step is monotone too (a single step is exact).
     expect(jointBroken).toBe(0);
     void checked;
+  }, 180_000);
+
+  test("a stamped step keeps its taps: the turn judged under ANOTHER reserve or a grown hold board is the stored taps, then the new payment on what they leave (reference), and replayStamped reproduces every stamp under its own R_i", () => {
+    const r = rng(0x41f7), g = gen(r);
+    let yes = 0, no = 0, moved = 0;
+    for (let t = 0; t < 3000; t++) {
+      releaseCommitted();
+      const { board, hold } = scene(r, g);
+      const steps: HeldStep[] = [];
+      for (let n = 1 + Math.floor(r() * 3); n > 0; n--) {
+        const grown = r() < 0.3 ? [...hold, g.source()] : hold;
+        const st = stampStep(steps, board, g.pips(2), grown, r() < 0.5 ? [] : g.costs());
+        if (st.taps !== undefined) steps.push(st);
+      }
+      expect(replayStamped(steps), `stamps ${t}`).toBe(-1);
+      // A different reserve (and a hold board that has grown) judges the next payment on what the stored taps leave.
+      const now = [...hold, ...(r() < 0.3 ? [g.source()] : [])], costs = g.costs(), pips = g.pips(3);
+      const tapped = new Set(steps.flatMap((st) => [...st.taps!.tapped]));
+      const pool = steps.length > 0 ? [...steps[steps.length - 1]!.taps!.pool] : [];
+      const rest = (xs: PaySource[]): PaySource[] => xs.filter((x) => !tapped.has(x.key));
+      const want = pips.length === 0 ? true : refHoldAllows(pips, rest(board), pool, rest(now), costs);
+      const turn: HeldStep[] = [...steps, { board, pips }];
+      const got = pips.length === 0 ? true : committedPayable(turn, { board: now, costs });
+      // The last-step check is the exact one-step rule; with no pips the turn is judged on the hold alone.
+      if (pips.length > 0) expect(got, `next ${t}`).toBe(want);
+      if (want) yes++; else no++;
+      // A re-plan under the new reserve would sometimes move a tap (what the stamps forbid).
+      const replanned = steps.map((st) => ({ board: st.board, pips: st.pips }));
+      if (replanned.length > 0 && !committedPayable([...replanned, { board, pips }], { board: now, costs }) && want) moved++;
+    }
+    expect(yes).toBeGreaterThan(300);
+    expect(no).toBeGreaterThan(300);
+    void moved;
   }, 180_000);
 });

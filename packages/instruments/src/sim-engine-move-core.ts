@@ -354,12 +354,17 @@ export type HeldDirection = "rise" | "fall" | "none";
 export const directionOf = (c: HeldClass): HeldDirection => (c === "3+" ? "fall" : c === "2" ? "none" : "rise");
 
 export type PayPipLike = number | "any";
-export type ReserveKind = "any2" | "empty" | "cheaper" | "dearer" | "colour-bound";
-/** What a turn's reserve R is, against the OLD arm's "any 2 generic": exactly [[any, any]] is `any2`; a colour pip anywhere is `colour-bound`; no member is `empty`; else the generic size of the cheapest member decides `cheaper` or `dearer`. */
+/** A reserve with a colour pip is colour-bound, split by the generic size of its cheapest member (fewer than 2, exactly 2, more than 2) so the any2 comparison reads through it. */
+export const COLOUR_BOUND = ["colour-bound-cheaper", "colour-bound-2", "colour-bound-dearer"] as const;
+export type ColourBoundKind = (typeof COLOUR_BOUND)[number];
+export type ReserveKind = "any2" | "empty" | "cheaper" | "dearer" | ColourBoundKind;
+/** The three colour-bound counts of a record, added: the total the single `colour-bound` kind used to carry. */
+export const colourBoundTotal = (r: Readonly<Record<ColourBoundKind, number>>): number => r["colour-bound-cheaper"] + r["colour-bound-2"] + r["colour-bound-dearer"];
+/** What a turn's reserve R is, against the OLD arm's "any 2 generic": exactly [[any, any]] is `any2`; a colour pip anywhere is `colour-bound-cheaper` / `colour-bound-2` / `colour-bound-dearer` by the size of its cheapest member; no member is `empty`; else the generic size of the cheapest member decides `cheaper` or `dearer`. */
 export function reserveKind(costs: readonly (readonly PayPipLike[])[]): ReserveKind {
   if (costs.length === 0) return "empty";
-  if (costs.some((c) => c.some((p) => typeof p === "number"))) return "colour-bound";
   const n = Math.min(...costs.map((c) => c.length));
+  if (costs.some((c) => c.some((p) => typeof p === "number"))) return n < 2 ? "colour-bound-cheaper" : n > 2 ? "colour-bound-dearer" : "colour-bound-2";
   return n < 2 ? "cheaper" : n > 2 ? "dearer" : "any2";
 }
 export interface Attribution { kind: Exclude<ReserveKind, "any2">; turn: number }
@@ -426,12 +431,12 @@ export function evaluateHeld(rows: readonly HeldRow[]): HeldVerdict {
   const lines: string[] = [];
   for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
   lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T15, hold-up arm NEW vs OLD, against the class direction (a miss is a move against it by more than 2 standard errors): ${directionMisses.length} miss(es) of ${rows.length} decks${directionMisses.length > 0 ? `: ${directionMisses.slice(0, 15).map((m) => `${m.deck} [${m.cls}] ${m.diff >= 0 ? "+" : ""}${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
-  const strict: StrictTotals = { byKind: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, untraced: 0 }, turn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 0 }, unattributed: 0 };
+  const strict: StrictTotals = { byKind: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, untraced: 0 }, turn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 0 }, unattributed: 0 };
   for (const r of rows) { for (const k of Object.keys(strict.byKind) as (keyof StrictTotals["byKind"])[]) strict.byKind[k] += r.strict[k]; for (const k of Object.keys(strict.turn0) as (keyof StrictTotals["turn0"])[]) strict.turn0[k] += r.strictTurn0[k]; }
   strict.unattributed = strict.byKind.any2;
   const sk = strict.byKind, s0 = strict.turn0;
-  lines.push(`STRICT attribution (reported, not gated): R kind on the first differing turn itself: any2 ${sk.any2} / empty ${sk.empty} / cheaper ${sk.cheaper} / dearer ${sk.dearer} / colour-bound ${sk["colour-bound"]} / untraced ${sk.untraced}; STRICT-UNATTRIBUTED (R == any2 on that turn) ${strict.unattributed}`);
-  lines.push(`STRICT turn 0 (only a per-game column differs; the last turn whose R is not any2): empty ${s0.empty} / cheaper ${s0.cheaper} / dearer ${s0.dearer} / colour-bound ${s0["colour-bound"]} / n/a ${s0["n/a"]}`);
+  lines.push(`STRICT attribution (reported, not gated): R kind on the first differing turn itself: any2 ${sk.any2} / empty ${sk.empty} / cheaper ${sk.cheaper} / dearer ${sk.dearer} / colour-bound ${colourBoundTotal(sk)} (cheaper ${sk["colour-bound-cheaper"]} / 2 ${sk["colour-bound-2"]} / dearer ${sk["colour-bound-dearer"]}) / untraced ${sk.untraced}; STRICT-UNATTRIBUTED (R == any2 on that turn) ${strict.unattributed}`);
+  lines.push(`STRICT turn 0 (only a per-game column differs; the last turn whose R is not any2): empty ${s0.empty} / cheaper ${s0.cheaper} / dearer ${s0.dearer} / colour-bound ${colourBoundTotal(s0)} (cheaper ${s0["colour-bound-cheaper"]} / 2 ${s0["colour-bound-2"]} / dearer ${s0["colour-bound-dearer"]}) / n/a ${s0["n/a"]}`);
   let shownS = 0;
   for (const r of rows) for (const u of r.firstStrictUnattributed) if (shownS++ < UNATTRIBUTED_SHOW) lines.push(`  STRICT-UNATTRIBUTED ${r.deck} trial ${u.trial} first turn ${u.turn}`);
   const outside = sum((r) => r.namesOutsideClass);
@@ -447,13 +452,13 @@ export function heldMarkdown(v: HeldVerdict, commit: string, rows: readonly Held
   const out = [`# H1 move: OLD hold-up 2 vs NEW "held" (commit ${commit})`, "", "OLD = product pool, committed taps, `holdUp: 2`; NEW = the same with `holdUp: \"held\"`; greedy is the control. Paired per game (same seed, per-game streams).", "", "## Gates", "", ...v.gates.map((g) => `- gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "",
     "## Direction by class (mean plain casts by T15, hold-up arm, NEW - OLD)", "", "| class | decks | mean diff | direction | misses |", "|---|---|---|---|---|", ...v.byClass.map((c) => `| ${c.cls} | ${c.decks} | ${sg(c.meanDiff)} | ${directionOf(c.cls)} | ${c.misses} |`), "",
     "## Strict attribution (reported, not gated)", "", "The R kind on the first differing turn itself (the registered gate accepts any earlier turn at or before it).", "",
-    "| any2 (strict-unattributed) | empty | cheaper | dearer | colour-bound | untraced |", "|---|---|---|---|---|---|", `| ${v.strict.byKind.any2} | ${v.strict.byKind.empty} | ${v.strict.byKind.cheaper} | ${v.strict.byKind.dearer} | ${v.strict.byKind["colour-bound"]} | ${v.strict.byKind.untraced} |`, "",
-    `Turn 0 (only a per-game column differs), the last turn whose R is not any2: empty ${v.strict.turn0.empty}, cheaper ${v.strict.turn0.cheaper}, dearer ${v.strict.turn0.dearer}, colour-bound ${v.strict.turn0["colour-bound"]}, n/a ${v.strict.turn0["n/a"]}.`, "",
+    "| any2 (strict-unattributed) | empty | cheaper | dearer | colour-bound (total) | colour-bound-cheaper | colour-bound-2 | colour-bound-dearer | untraced |", "|---|---|---|---|---|---|---|---|---|", `| ${v.strict.byKind.any2} | ${v.strict.byKind.empty} | ${v.strict.byKind.cheaper} | ${v.strict.byKind.dearer} | ${colourBoundTotal(v.strict.byKind)} | ${v.strict.byKind["colour-bound-cheaper"]} | ${v.strict.byKind["colour-bound-2"]} | ${v.strict.byKind["colour-bound-dearer"]} | ${v.strict.byKind.untraced} |`, "",
+    `Turn 0 (only a per-game column differs), the last turn whose R is not any2: empty ${v.strict.turn0.empty}, cheaper ${v.strict.turn0.cheaper}, dearer ${v.strict.turn0.dearer}, colour-bound ${colourBoundTotal(v.strict.turn0)} (cheaper ${v.strict.turn0["colour-bound-cheaper"]}, 2 ${v.strict.turn0["colour-bound-2"]}, dearer ${v.strict.turn0["colour-bound-dearer"]}), n/a ${v.strict.turn0["n/a"]}.`, "",
     ...(rows.some((r) => r.firstStrictUnattributed.length > 0) ? ["Strict-unattributed games (up to 20):", "", ...rows.flatMap((r) => r.firstStrictUnattributed.map((u) => `- ${r.deck} trial ${u.trial} first turn ${u.turn}`)).slice(0, UNATTRIBUTED_SHOW), ""] : []),
     "## Direction misses", ""];
   if (v.directionMisses.length === 0) out.push("none"); else for (const m of v.directionMisses) out.push(`- ${m.deck} [${m.cls}] ${sg(m.diff)} (se ${m.se.toFixed(4)})`);
-  if (rows.length > 0) out.push("", "## Per deck", "", "| deck | class | moved | unattributed | empty | cheaper | dearer | colour-bound | casts OLD | casts NEW | diff (se) | under-reserved |", "|---|---|---|---|---|---|---|---|---|---|---|---|",
-    ...rows.map((r) => `| ${r.deck} | ${r.cls} | ${pc(r.movedShare)} | ${r.unattributed} | ${r.attributed.empty} | ${r.attributed.cheaper} | ${r.attributed.dearer} | ${r.attributed["colour-bound"]} | ${r.castsOld.toFixed(3)} | ${r.castsNew.toFixed(3)} | ${sg(r.castDiff)} (${r.castSe.toFixed(4)}) | ${pc(r.underShare)} |`));
+  if (rows.length > 0) out.push("", "## Per deck", "", "| deck | class | moved | unattributed | empty | cheaper | dearer | colour-bound-cheaper | colour-bound-2 | colour-bound-dearer | casts OLD | casts NEW | diff (se) | under-reserved |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.deck} | ${r.cls} | ${pc(r.movedShare)} | ${r.unattributed} | ${r.attributed.empty} | ${r.attributed.cheaper} | ${r.attributed.dearer} | ${r.attributed["colour-bound-cheaper"]} | ${r.attributed["colour-bound-2"]} | ${r.attributed["colour-bound-dearer"]} | ${r.castsOld.toFixed(3)} | ${r.castsNew.toFixed(3)} | ${sg(r.castDiff)} (${r.castSe.toFixed(4)}) | ${pc(r.underShare)} |`));
   const un = rows.filter((r) => r.unattributed > 0);
   out.push("", "## Unattributed moved games", "");
   if (un.length === 0) out.push("none"); else for (const r of un) out.push(`- ${r.deck}: ${r.unattributed}${r.firstUnattributed.length > 0 ? ` (first: ${r.firstUnattributed.map((u) => `trial ${u.trial} turn ${u.turn}`).join("; ")})` : ""}`);

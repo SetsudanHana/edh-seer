@@ -235,3 +235,26 @@ describe("holdUp held: a set the choice asks is paid as one joint step, so payab
   }, 120_000);
 });
 
+describe("holdUp held: a step keeps the taps it was committed with (spec 2.7: tapped permanents are state, never re-planned)", () => {
+  // One Island, many Forests; a {1} draw spell that finds Counter U AFTER it tapped. {1} is paid with the Island (no held instant was in hand: the plain choice, ties by board position), so the Island is committed, the turn is under-reserved and a {G}{G} spell is cast. A replay that re-plans the draw under R = {U} taps a Forest instead, judges R payable and refuses {G}{G}.
+  const deck = [...islands(1), ...forests(30), ...instant("Counter U", "{U}", 1, 8), ...many(10, (i) => drawer(`Cheap Draw ${i}`, "{1}", 1)), ...many(10, (i) => card(`GG Bear ${i}`, "Creature — Bear", 2, "{G}{G}")), ...vanilla(8)];
+  const held = trace(deck, base(["Counter U"], { holdUp: "held", doNothing: "perGame", trials: 8000, turns: 6, seed: 21 }));
+  test("a Counter U drawn after the Island was committed leaves the turn under-reserved and the {G}{G} spell is cast", () => {
+    let n = 0, cast = 0;
+    for (const g of held.turns) {
+      const first = g.steps[0];
+      if (first === undefined || first.pips.length !== 1 || first.pips[0] !== "any" || g.openHeld !== 0 || !g.heldInstants.includes("Counter U")) continue;
+      const tap = commitStep(first.pips, first.board, [], g.hold.board, []);
+      const island = g.hold.board.find((x) => x.colors === BIT.U);
+      if (tap === null || island === undefined || !tap.tapped.includes(island.key)) continue;
+      n++;
+      if (g.trial === 30 && g.turn === 2) throw new Error(JSON.stringify({ steps: g.steps.map((x) => ({ pips: x.pips, taps: (x as never as { taps?: unknown }).taps === undefined ? null : ((x as never as { taps: { tapped: string[] } }).taps.tapped) })), hold: g.hold, hi: g.heldInstants, under: g.under, board: first.board.map((b) => b.key + ":" + b.colors) }));
+      expect(g.under, `trial ${g.trial} T${g.turn}: the Island is committed`).toBe(true);
+      expect(g.hold.costs).toEqual([]);
+      if (g.steps.some((st) => st.pips.length === 2 && st.pips.every((p) => p === BIT.G))) cast++;
+    }
+    expect(n).toBeGreaterThan(10);
+    expect(cast).toBeGreaterThan(0);
+  }, 120_000);
+});
+

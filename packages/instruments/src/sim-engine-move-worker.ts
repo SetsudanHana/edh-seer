@@ -218,9 +218,9 @@ function heldRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "held" 
   const costs = heldInstantCosts(deck);
   const cls = heldClassOf([...costs.values()]);
   let greedyMoved = 0, holdMoved = 0, unattributed = 0, outside = 0;
-  const attributed = { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0 };
+  const attributed = { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0 };
   const firstUnattributed: { trial: number; turn: number }[] = [];
-  const strict = { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, untraced: 0 }, strictTurn0 = { empty: 0, cheaper: 0, dearer: 0, "colour-bound": 0, "n/a": 0 };
+  const strict = { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, untraced: 0 }, strictTurn0 = { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 0 };
   const firstStrictUnattributed: { trial: number; turn: number }[] = [];
   for (let g = 0; g < trials; g++) {
     if (compareRecords(greedyOld.rec(g), greedyNew.rec(g))) greedyMoved++;

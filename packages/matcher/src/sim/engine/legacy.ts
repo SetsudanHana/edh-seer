@@ -33,7 +33,7 @@ import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, is
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedPayable, committedProbe, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedPayable, committedProbe, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow } from "./pay.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -307,7 +307,7 @@ const countOf = (r: Reserve): number => (typeof r === "number" ? r : r.mv);
 const NO_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: false };
 const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
-export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
+export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The held instants in hand when the phase opened (after the turn's draw), before any cast. */ openHeld: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them. */
@@ -1162,7 +1162,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // EVERY STEP IS PAID AGAINST THE BOARD AS IT STOOD THEN: `paid` takes the board's snapshot at the moment the payment is made (before the card it pays for enters), and `canAfford` asks `turnPayable` whether the steps so far,
       // this one against the board as it stands, and the hold-up could all be paid. A source the board did not have at a step cannot pay it; a gate counts the permanents there were; a bonus counts if it was out.
       // UNDER `pay: "pool"` (E2, the default) THE SAME STEPS ARE ASKED OF `poolPayable` (CR 106.4: a unit a tap made pays a LATER step of the same phase; 500.5: the pool empties at the phase's end): every step of this array is in the turn's main phase (phase 0, the default), and the one payment made in another phase is the held card's at the end of the turn (`phase: 1`, below).
-      const ledgerSteps: PayStep[] = [];
+      const ledgerSteps: HeldStep[] = [];
+      const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
+      /** THE RESERVE THE PLAIN STEP BEING COMMITTED WAS DECIDED UNDER (`PR`); null outside it, where the reserve as it stands is the one the payment was asked under. */
+      let stampR: Reserve | null = null;
+      /** A PAYMENT MADE. Under "held" the step carries the taps it was committed with (spec 2.7: tapped permanents are state, never re-planned), decided under the reserve it was asked under; the numeric arms push it bare and every check re-plans it, as before. */
+      const pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
+        if (!heldMode) { ledgerSteps.push({ board, pips }); return; }
+        const R = stampR ?? reserveNow();
+        ledgerSteps.push(stampStep(ledgerSteps, board, pips, heldBoard(board, true), typeof R === "number" ? [] : R.costs));
+      };
       /** `holdUp: "held"`: a decision of this phase found held instants in hand and none payable (`reserveNow`). */
       let underTurn = false;
       // Mana the turn's own payments added that is not a tap (an investment's refund), as one-shot sources born with the payment.
@@ -1394,6 +1403,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           resMemo.set(k, r);
         }
         // MEMOCHECK: the committed steps replay under the reserve just read (a reserve that refused a step already paid would make every later check fail silently); an empty reserve replays under no hold.
+        if (opts.memoCheck) { const bad = replayStamped(ledgerSteps); if (bad !== -1) throw new Error(`legacy: step ${bad} of the committed steps does not replay under the reserve it was decided under, at T${turn}`); }
         if (opts.memoCheck && !committedProbe(ledgerSteps, { board: heldBoard(board, true), costs: r.under ? [] : r.costs })) throw new Error(`legacy: the committed steps do not replay under the reserve at T${turn} (under ${r.under}, costs ${JSON.stringify(r.costs)}, ${ledgerSteps.length} steps)`);
         if (r.under) underTurn = true;
         return r;
@@ -1462,7 +1472,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const c = costOf(mv, cost);
         if (c.total <= 0) return;
         if (commitOn && !shadowPay(ledgerBoard(), infoOf(c).pips)) e2.commitRefused++;
-        ledgerSteps.push({ board: ledgerBoard(), pips: infoOf(c).pips });
+        pushStep(ledgerBoard(), infoOf(c).pips);
       };
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
@@ -2034,12 +2044,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (pick.spells.length > 0) {
         // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
         const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
+        stampR = PR;
         for (const g of jointRuns(order)) {
           // A joint run is paid once, before any of its permanents enters, as `orderPays` asked it.
           if (g.length > 1) {
             const pips = runPips(g);
             if (commitOn && !shadowPay(ledgerBoard(), pips)) e2.commitRefused++;
-            ledgerSteps.push({ board: ledgerBoard(), pips });
+            pushStep(ledgerBoard(), pips);
           }
           for (const x of g) {
           const c = slotAt(x.i);
@@ -2060,6 +2071,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
         }
       }
+      stampR = null;
       plays += cast.size + castRituals.size;
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
       const fromHand = [...cast].filter((i) => i < game.hand.length).length;
@@ -2077,7 +2089,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       if (opts.holdTrace && turn <= turns) {
         const R = reserveNow();
-        opts.holdTrace({ trial: t, turn, steps: ledgerSteps, hold: { board: heldBoard(ledgerBoard(), true), costs: typeof R === "number" ? [] : R.costs }, heldInstants: game.hand.filter((c) => heldInstants.has(c)).map((c) => c.name), under: typeof R !== "number" && R.under, plays, landsOnBoard: lands.length, plain: plainCount });
+        opts.holdTrace({ trial: t, turn, steps: ledgerSteps, hold: { board: heldBoard(ledgerBoard(), true), costs: typeof R === "number" ? [] : R.costs }, heldInstants: game.hand.filter((c) => heldInstants.has(c)).map((c) => c.name), under: typeof R !== "number" && R.under, plays, landsOnBoard: lands.length, plain: plainCount, openHeld });
       }
       if (dnSnap) {
         // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then).
@@ -2111,7 +2123,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // FLOATING MANA IS GONE (`isFloating`): the answer's board is the turn's board less the ritual mana, the investment refunds and the landfall mana. The ledger's own hold-up board keeps a refund (4.2); the answer's does not, since it is paid after the turn's steps, not within one.
         const whole = ledgerBoard();
         const board = stableBoard(endBoard(whole));
-        const stepsKey = direct ? "" : ledgerSteps.map((x) => `${idOfBoard(x.board)}=${x.pips.join(".")}`).join(";");
+        const stepsKey = direct ? "" : ledgerSteps.map((x) => `${idOfBoard(x.board)}=${x.pips.join(".")}${x.taps === undefined ? "" : `@${x.taps.tapped.join(".")}`}`).join(";");
         const boardKey = direct ? 0 : idOfBoard(board);
         const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
         const memoAt = new Map<number, boolean>();

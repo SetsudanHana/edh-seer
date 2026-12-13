@@ -226,8 +226,8 @@ if (values.mode === "held") {
   const vH = evaluateHeld(hrows);
   const speedH: HeldSpeedRow[] = repH.filter((r): r is Extract<Reply, { kind: "held-time" }> => r.kind === "held-time").map((r) => ({ id: decks[r.deck]!.id, pair: r.pair, frozenPair: r.frozenPair, held: r.held, hold2: r.hold2 })).sort((a, b) => (a.id < b.id ? -1 : 1));
   const pcH = (x: number): string => `${(100 * x).toFixed(2)}%`;
-  console.log(`${"deck".padEnd(46)} cls  cheap  moved    unattr  attributed(empty/cheaper/dearer/colour)  casts OLD -> NEW   diff (se)          under-reserved`);
-  for (const r of hrows) console.log(`${r.deck.padEnd(46)} ${r.cls.padEnd(4)} ${String(r.cheapest ?? "-").padEnd(5)} ${pcH(r.movedShare).padStart(7)} ${String(r.unattributed).padStart(7)}  ${[r.attributed.empty, r.attributed.cheaper, r.attributed.dearer, r.attributed["colour-bound"]].join("/").padEnd(36)} ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})  ${pcH(r.underShare)}`);
+  console.log(`${"deck".padEnd(46)} cls  cheap  moved    unattr  attributed(empty/cheaper/dearer/cb-cheaper/cb-2/cb-dearer)  casts OLD -> NEW   diff (se)          under-reserved`);
+  for (const r of hrows) console.log(`${r.deck.padEnd(46)} ${r.cls.padEnd(4)} ${String(r.cheapest ?? "-").padEnd(5)} ${pcH(r.movedShare).padStart(7)} ${String(r.unattributed).padStart(7)}  ${[r.attributed.empty, r.attributed.cheaper, r.attributed.dearer, r.attributed["colour-bound-cheaper"], r.attributed["colour-bound-2"], r.attributed["colour-bound-dearer"]].join("/").padEnd(36)} ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})  ${pcH(r.underShare)}`);
   console.log("by class (mean plain casts by T15, hold-up arm, NEW - OLD):");
   for (const c of vH.byClass) console.log(`  class ${c.cls.padEnd(4)} ${String(c.decks).padStart(3)} decks  mean diff ${(c.meanDiff >= 0 ? "+" : "") + c.meanDiff.toFixed(4)}  misses ${c.misses}`);
   for (const line of vH.lines) console.log(line);
