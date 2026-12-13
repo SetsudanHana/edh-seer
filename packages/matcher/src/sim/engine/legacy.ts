@@ -811,13 +811,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const aloneNow = new Map<number, boolean>();
   /** `aloneNow` for a cost-set reserve (`holdUp: "held"`), keyed on the text of the reserve, the cost and which board pays. */
   const aloneHeld = new Map<string, boolean>();
-  const noGates = boardGates.length === 0 && !scaleOn;
+  /** No board gate in the deck, and (L2) no literally read scaling source on the battlefield: nothing reads `perms`. A source entering turns it off for the rest of the game (`enter`); it is reset with each game. */
+  let noGates = boardGates.length === 0;
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? */
   const anyRitual = slots.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined);
   // Does a permanent count for some board gate of the deck (the plain choice's `helps`)? Asked of the same few permanents every turn.
   const permHelps = new Map<Perm, boolean>();
   const scaleRules = [...scaleDefs.values()].map((r) => r.def.rule);
-  const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)) || (scaleOn && scaleRules.some((r) => contributes(r, q, factsFor))); permHelps.set(q, h); } return h; };
+  const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)); permHelps.set(q, h); } return h || (scaleLive > 0 && scaleHelps(q)); };
+  /** L2: can this permanent raise the count of some scaling source? Asked only while one is on the battlefield (`scaleLive`): with none, no board reads `perms` for a count, so no permanent helps. */
+  const scaleHelps = (q: Perm): boolean => { let h = permScaleHelps.get(q); if (h === undefined) { h = scaleRules.some((r) => contributes(r, q, factsFor)); permScaleHelps.set(q, h); } return h; };
+  const permScaleHelps = new Map<Perm, boolean>();
+  /** The literally read scaling taps on this game's battlefield. */
+  let scaleLive = 0;
   // THE PRICED CARDS' CELLS, by index instead of by name: the rows of the three hit tables, the cost each is priced at, and its cost key as a small number.
   const heldRow = priced.map((x) => heldHits.get(x.name)!);
   const hitRow = priced.map((x) => byCardHits.get(x.name)!);
@@ -946,6 +952,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landsBoard = (): ReturnType<typeof boardFor> => { if (landsReadAt !== lands.length) { landsRead = boardFor(lands, pod); landsReadAt = lands.length; } return landsRead!; };
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
+    scaleLive = 0;
+    noGates = boardGates.length === 0;
     // L2: the units a scaling tap adds on the board as it stands (`perms`, which a hypothetical board of `boardAfter` pushes onto: it is counted with the permanents it adds).
     const scaleNow = (r: ScaleRead): number => unitsOn(r.def, perms, factsFor);
     const proxied = new Set<DeckSlot>();
@@ -974,6 +982,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (rec && (p.stat !== undefined || p.landfall !== undefined || p.bonus !== undefined)) e2.timingCards++;
       if (p.rock !== undefined) rocks.push(p.rock);
       if (p.dork !== undefined) dorks.push(p.dork);
+      if (scaleOn && (p.land?.scale !== undefined || p.rock?.scale !== undefined || p.dork?.scale !== undefined)) { scaleLive++; noGates = false; }
       const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
       if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
     };
