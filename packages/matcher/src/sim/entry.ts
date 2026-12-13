@@ -129,12 +129,14 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
  *  Until H1 the second arm was `holdUp2`, a fixed two mana kept whether or not an instant was in hand; that arm is still `simulateCanonical(..., { holdUp: 2 })`.
  *  There is no `holdUp` here: the type forbids a single arm. There is no `combatTo` either (it is not an option of the entry at all). */
 export type SimPairOptions = Omit<SimEntryOptions, "holdUp"> & { holdUp?: never };
+/** L1 (#1993): the PAIR is the product call (the web ManaPair, `precon-sim-cache.mts`), so it reads cast-trigger mana as mana unless the caller says `castTriggerMana: false` (the move instrument's OLD arm). `simulateCanonical` keeps its default (off), so the banked digests of the G-port and frozen-equality are the flag-off game, as H1 kept the numeric arm there. */
 /** The arms in a fixed order: `greedy`, then `holdUp`. The hold-up arm alone carries `underReserved`. */
 export interface SimPairResult { seed: number; text: string; greedy: SimJson; holdUp: SimJson }
 
 export function simulatePair(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimPairOptions): SimPairResult {
   if ((opts as { holdUp?: unknown }).holdUp !== undefined) throw new Error("simulatePair runs the pair: it takes no holdUp, a single arm is not an output");
-  const greedy = simulateCanonical(commanders, library, { ...opts, holdUp: 0 });
-  const held = simulateCanonical(commanders, library, { ...opts, holdUp: "held" });
+  const o = { ...opts, castTriggerMana: opts.castTriggerMana ?? true };
+  const greedy = simulateCanonical(commanders, library, { ...o, holdUp: 0 });
+  const held = simulateCanonical(commanders, library, { ...o, holdUp: "held" });
   return { seed: greedy.seed, text: greedy.text, greedy: greedy.result, holdUp: held.result };
 }

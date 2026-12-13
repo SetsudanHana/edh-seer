@@ -308,7 +308,7 @@ function castTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "cast-
   const o = { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection };
   let off = 0, on = 0;
   for (let i = 0; i < 3; i++) {
-    const a = timed(() => simulatePair(deck.commanders, deck.library, o)), b = timed(() => simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: true }));
+    const a = timed(() => simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: false })), b = timed(() => simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: true }));
     if (i > 0) { off += a; on += b; }
   }
   return { kind: "cast-trigger-time", deck: 0, off: off / 2, on: on / 2 };

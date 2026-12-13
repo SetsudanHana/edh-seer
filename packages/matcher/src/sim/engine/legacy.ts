@@ -1436,7 +1436,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const seen = new Set<number>();
           for (const c of game.hand) {
             if (!heldInstants.has(c) || c.isExtra === true || c.cost === null) continue;
-            // H1-CEILING-SPOT: printed mana cost for held instants; alternative costs (CR 118.9) wait for CF3.
+            // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1; alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and cost reducers are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
             const info = infoOf(c.cost);
             // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
             if (c.cost.total > low || !canPayNow(info.pips, hb) || !committedProbe(ledgerSteps, { board: hb, costs: [info.pips] })) continue;
@@ -2137,7 +2137,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return ok;
       };
       /** The first order of `items` that `trigSim` pays, or null. Canonical order first (rituals, then hand index); a prefix whose steps cannot be paid is cut, interchangeable siblings (the same cost and card types, nothing a gate or a trigger reads) are tried once.
-       *  L1-CEILING-SPOT: at most 400 prefixes are tried per set; a set whose only paying order lies beyond that is read as unpayable. */
+       *  CEILING: at most 400 prefixes are tried per set (L1); a set whose only paying order lies beyond that reads as unpayable. Measured at 2000 trials, both arms: amarant 10 of 24710 searches, kuja 0 of 27890, otterly 0 of 729. The commander burst counter (`fastFirst`) also ignores cast-trigger mana, on purpose: it is a counter and decides nothing. */
       const trigOrdered = <T extends { i: number; ritual: boolean }>(items: readonly T[]): T[] | null => {
         const canon = items.slice().sort((a, b) => Number(b.ritual) - Number(a.ritual) || a.i - b.i);
         const used = new Array<boolean>(canon.length).fill(false);
