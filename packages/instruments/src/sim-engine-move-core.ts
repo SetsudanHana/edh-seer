@@ -476,3 +476,46 @@ export function heldSpeedLines(rows: readonly HeldSpeedRow[], trials: number): s
   out.push(`${"TOTAL".padEnd(46)} ${per(s((r) => r.pair))} ${per(s((r) => r.frozenPair))} ${x(s((r) => r.pair), s((r) => r.frozenPair)).padStart(7)} ${per(s((r) => r.held))} ${per(s((r) => r.hold2))} ${x(s((r) => r.held), s((r) => r.hold2)).padStart(7)}`);
   return out;
 }
+
+// --- `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, game by game, against `l1-prereg`.
+/** A moved game is ATTRIBUTED when a cast trigger fired, or a card with a cast-trigger line was in hand or the command zone (a trigger the engine considered: a set that may fire is searched in every order, `trigOrdered`, where the flag-off search asks the canonical order alone, so a plan moves with nothing fired; amarant trial 803 turn 8),  at or before its first differing turn (`firstFire`: the first turn a firing was traced, 0 when none; `turn`: the first differing turn, 0 when only a per-game column differs, which any firing explains). */
+export const castAttributed = (firstFire: number, turn: number): boolean => firstFire > 0 && (turn === 0 || firstFire <= turn);
+export interface CastRow {
+  deck: string; arm: "greedy" | "held"; /** The deck holds a card with a cast-trigger line the engine reads. */ inScope: boolean; games: number; moved: number; unattributed: number; firstUnattributed: { trial: number; turn: number }[];
+  /** Games in which a cast trigger fired (NEW). */ fired: number; castsOld: number; castsNew: number; castDiff: number; castSe: number; oldMs: number; newMs: number;
+}
+export interface CastGate { id: number; name: string; pass: boolean; detail: string }
+export interface CastVerdict { pass: boolean; gates: CastGate[]; directionMisses: { deck: string; arm: string; diff: number; se: number }[]; lines: string[] }
+export function evaluateCastTrigger(rows: readonly CastRow[]): CastVerdict {
+  const out = rows.filter((r) => !r.inScope), inn = rows.filter((r) => r.inScope);
+  const leaked = out.filter((r) => r.moved > 0);
+  const unattributed = inn.reduce((n, r) => n + r.unattributed, 0);
+  const gates: CastGate[] = [
+    { id: 1, name: "decks with no in-scope card: every per-game record identical, both arms", pass: leaked.length === 0, detail: `${out.length} deck-arms checked; ${leaked.length} moved${leaked.length > 0 ? `: ${leaked.slice(0, 10).map((r) => `${r.deck} [${r.arm}] ${r.moved}`).join("; ")}` : ""}` },
+    { id: 2, name: "every moved game of an in-scope deck has a cast-trigger firing, or a card with a cast-trigger line in hand, at or before its first differing turn", pass: unattributed === 0, detail: `${inn.length} deck-arm(s); moved ${inn.reduce((n, r) => n + r.moved, 0)}; UNATTRIBUTED ${unattributed}` },
+  ];
+  // The direction: more mana, never less. A miss is NEW below OLD by more than 2 standard errors.
+  const directionMisses = inn.filter((r) => r.castDiff < 0 && -r.castDiff > 2 * r.castSe).map((r) => ({ deck: r.deck, arm: r.arm, diff: r.castDiff, se: r.castSe }));
+  const lines: string[] = [];
+  for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
+  lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T15, NEW vs OLD, on the in-scope decks, both arms (a miss is a fall by more than 2 standard errors): ${directionMisses.length} miss(es) of ${inn.length} deck-arm(s)${directionMisses.length > 0 ? `: ${directionMisses.map((m) => `${m.deck} [${m.arm}] ${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
+  for (const r of inn) for (const u of r.firstUnattributed.slice(0, 5)) lines.push(`  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${u.trial} first turn ${u.turn}`);
+  return { pass: gates.every((g) => g.pass), gates, directionMisses, lines };
+}
+export function castMarkdown(v: CastVerdict, commit: string, rows: readonly CastRow[]): string[] {
+  const sgn = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
+  return [`# L1 move: cast-trigger mana off vs on (commit ${commit})`, "", "OLD = the product call, `castTriggerMana` off; NEW = on. Both arms, paired per game (same seed, per-game streams).", "", "## Gates", "", ...v.gates.map((g) => `- gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "", `Direction misses: ${v.directionMisses.length}`, "",
+    "## In-scope decks", "", "| deck | arm | moved | fired | unattributed | casts OLD | casts NEW | diff (se) |", "|---|---|---|---|---|---|---|---|",
+    ...rows.filter((r) => r.inScope).map((r) => `| ${r.deck} | ${r.arm} | ${r.moved} / ${r.games} | ${r.fired} | ${r.unattributed} | ${r.castsOld.toFixed(3)} | ${r.castsNew.toFixed(3)} | ${sgn(r.castDiff)} (${r.castSe.toFixed(4)}) |`)];
+}
+/** The cast-trigger speed table: per sampled deck the product pair call with the flag off and on, ms per game; the ratio per deck and in total. */
+export interface CastSpeedRow { id: string; off: number; on: number; inScope: boolean }
+export function castSpeedLines(rows: readonly CastSpeedRow[], trials: number): string[] {
+  const per = (ms: number): string => (ms / trials).toFixed(3).padStart(8);
+  const x = (a: number, b: number): string => `${(b === 0 ? 0 : a / b).toFixed(3)}x`.padStart(8);
+  const out = [`ms per T15 game, product pair call (greedy + held), flag off vs on, same load, ${rows.length} deck(s)`, `${"deck".padEnd(46)} ${"off".padStart(8)} ${"on".padStart(8)} ${"on/off".padStart(8)}`];
+  for (const r of rows) out.push(`${r.id.padEnd(46)} ${per(r.off)} ${per(r.on)} ${x(r.on, r.off)}${r.inScope ? "  (in scope)" : ""}`);
+  const s = (f: (r: CastSpeedRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
+  out.push(`${"TOTAL".padEnd(46)} ${per(s((r) => r.off))} ${per(s((r) => r.on))} ${x(s((r) => r.on), s((r) => r.off))}`);
+  return out;
+}

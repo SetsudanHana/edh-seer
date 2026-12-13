@@ -118,8 +118,8 @@ export interface IdentityRow {
 
 export function identityRun(deck: DeckInputs, trials = TRIALS, turns = TURNS, run: (d: DeckInputs, holdUp: 0 | "held", t: number, n: number) => SimEntryResult["result"] = (d, h, t, n) => {
   const held = answerNames([...d.commanders, ...d.library]);
-  return simulateCanonical(d.commanders, d.library, { trials: t, turns: n, holdUp: h, answers: held.answers, protection: held.protection, doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame" }).result;
-}): IdentityRow {
+  return simulateCanonical(d.commanders, d.library, { trials: t, turns: n, holdUp: h, answers: held.answers, protection: held.protection, doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame", ...(castTriggerMana ? { castTriggerMana: true } : {}) }).result;
+}, castTriggerMana = false): IdentityRow {
   const g = run(deck, 0, trials, turns), h = run(deck, "held", trials, turns);
   const r: IdentityReport = holdIdentityViolations(g as never, h as never, trials, turns);
   const firstHeld = Array<number>(turns).fill(0);

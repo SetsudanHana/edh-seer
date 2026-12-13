@@ -72,12 +72,16 @@ export interface SimEntryOptions {
   stripDraws?: boolean;
   /** The unread-semantics falsifier's hook (`LegacyOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
   unreadAsPrinted?: boolean;
+  /** L1 (#1993): `LegacyOptions.castTriggerMana`, cast-trigger mana is mana (Birgi). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
+  castTriggerMana?: boolean;
+  /** `LegacyOptions.castTriggerTrace` (counting only): the firings, for the move instrument's attribution. */
+  castTriggerTrace?: LegacyOptions["castTriggerTrace"];
   /** `LegacyOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
   observe?: LegacyOptions["observe"];
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted" | "castTriggerMana" | "castTriggerTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -92,6 +96,8 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     neverCastable: o.neverCastable ?? "histogram",
     ...(o.stripDraws ? { stripDraws: true } : {}),
     ...(o.unreadAsPrinted ? { unreadAsPrinted: true } : {}),
+    ...(o.castTriggerMana ? { castTriggerMana: true } : {}),
+    ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
   };
 }
 
@@ -123,12 +129,14 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
  *  Until H1 the second arm was `holdUp2`, a fixed two mana kept whether or not an instant was in hand; that arm is still `simulateCanonical(..., { holdUp: 2 })`.
  *  There is no `holdUp` here: the type forbids a single arm. There is no `combatTo` either (it is not an option of the entry at all). */
 export type SimPairOptions = Omit<SimEntryOptions, "holdUp"> & { holdUp?: never };
+/** L1 (#1993): the PAIR is the product call (the web ManaPair, `precon-sim-cache.mts`), so it reads cast-trigger mana as mana unless the caller says `castTriggerMana: false` (the move instrument's OLD arm). `simulateCanonical` keeps its default (off), so the banked digests of the G-port and frozen-equality are the flag-off game, as H1 kept the numeric arm there. */
 /** The arms in a fixed order: `greedy`, then `holdUp`. The hold-up arm alone carries `underReserved`. */
 export interface SimPairResult { seed: number; text: string; greedy: SimJson; holdUp: SimJson }
 
 export function simulatePair(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimPairOptions): SimPairResult {
   if ((opts as { holdUp?: unknown }).holdUp !== undefined) throw new Error("simulatePair runs the pair: it takes no holdUp, a single arm is not an output");
-  const greedy = simulateCanonical(commanders, library, { ...opts, holdUp: 0 });
-  const held = simulateCanonical(commanders, library, { ...opts, holdUp: "held" });
+  const o = { ...opts, castTriggerMana: opts.castTriggerMana ?? true };
+  const greedy = simulateCanonical(commanders, library, { ...o, holdUp: 0 });
+  const held = simulateCanonical(commanders, library, { ...o, holdUp: "held" });
   return { seed: greedy.seed, text: greedy.text, greedy: greedy.result, holdUp: held.result };
 }

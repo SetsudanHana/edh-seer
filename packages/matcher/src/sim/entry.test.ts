@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../types.js";
-import { manaTags, tapFor } from "../mana-test-support.js";
+import { manaTags, tapFor, triggerLine } from "../mana-test-support.js";
 import { canonicalDeck, fnv1a32Utf8, seedOfText, simulateCanonical, simulatePair } from "./entry.js";
 
 const mk = (name: string, typeLine = "Land", manaValue = 0, extra: Partial<DeckCard> = {}): DeckCard => ({
@@ -111,8 +111,8 @@ describe("simulatePair (unit 4.6: greedy and hold-up always go out together; H1:
   });
   test("each arm equals simulateCanonical with that holdUp, byte for byte: greedy is 0, the hold-up arm is \"held\" (H1)", () => {
     const p = simulatePair(cmd, lib(), base);
-    expect(JSON.stringify(p.greedy)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 0 }).result));
-    expect(JSON.stringify(p.holdUp)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: "held" }).result));
+    expect(JSON.stringify(p.greedy)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: 0, castTriggerMana: true }).result));
+    expect(JSON.stringify(p.holdUp)).toBe(JSON.stringify(simulateCanonical(cmd, lib(), { ...base, holdUp: "held", castTriggerMana: true }).result));
   });
   test("the hold-up arm carries the under-reserved counter, the greedy arm does not; the numeric arm of the entry is unchanged and has none", () => {
     const p = simulatePair(cmd, lib(), base);
@@ -124,6 +124,17 @@ describe("simulatePair (unit 4.6: greedy and hold-up always go out together; H1:
     const p = simulatePair(cmd, lib(), base);
     const { underReserved: _u, ...rest } = p.holdUp;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(p.greedy));
+  });
+  test("L1: the pair reads cast-trigger mana as mana; the canonical entry does not unless asked; the pair can opt out", () => {
+    const costed = (dc: DeckCard): DeckCard => ({ ...dc, card: { ...dc.card, manaCost: "{G}" } as never });
+    const birgi = costed(mk("Birgi", "Creature", 1, { tags: manaTags([triggerLine("cast", "a spell", ["G"], 1)]) }));
+    const deck = [...lib(), birgi, ...Array.from({ length: 8 }, (_, i) => costed(mk(`Imp ${i}`, "Creature", 1)))];
+    const o = { ...base, trials: 150, turns: 8 };
+    const j = (x: unknown): string => JSON.stringify(x);
+    const on = simulatePair(cmd, deck, o), off = simulatePair(cmd, deck, { ...o, castTriggerMana: false });
+    expect(j(on.greedy)).toBe(j(simulateCanonical(cmd, deck, { ...o, holdUp: 0, castTriggerMana: true }).result));
+    expect(j(off.greedy)).toBe(j(simulateCanonical(cmd, deck, { ...o, holdUp: 0 }).result));
+    expect(j(on.greedy)).not.toBe(j(off.greedy));
   });
   test("the arms come in a fixed order: greedy, then holdUp", () => {
     expect(Object.keys(simulatePair(cmd, lib(), base))).toEqual(["seed", "text", "greedy", "holdUp"]);

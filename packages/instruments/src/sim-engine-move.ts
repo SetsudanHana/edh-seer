@@ -9,6 +9,8 @@
  *
  *  `--mode held` (H1, #1993): OLD = the product's hold-up arm at numeric `holdUp: 2`, NEW = `holdUp: "held"`, both pay "pool" with committed taps, 277 decks, per game; greedy is the control. Gates: greedy OLD = NEW, every moved hold-up game attributed (a turn at or before its first difference whose reserve is not exactly [[any,any]]), no-held-instant decks NEW digest = greedy digest; direction of mean plain casts by deck class (reported, a miss is listed and not an exit). `--json`, `--md`, `--no-time` (skips the speed table on a fixed sample of decks). Exit 1 on a gate miss, after the files are written.
  *
+ *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T15 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
+ *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -26,11 +28,11 @@ import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { manaOutput, playableLines, tapBonusOf } from "@edh-seer/matcher/goldfish";
-import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
+import { readCastTriggers, upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
@@ -239,6 +241,41 @@ if (values.mode === "held") {
   if (values.md) writeFileSync(values.md, `${mdH.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wH)} ms on ${workers} workers; ${vH.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vH.pass ? 0 : 1);
+}
+// `--mode cast-trigger` (L1, #1993): see the header. Writes `--json` and `--md` first, then exits 1 on a gate miss.
+if (values.mode === "cast-trigger") {
+  const cdecks = decks.map((d, i) => ({ d, i })).filter((x) => x.d.id !== "S-FIX").map((x) => x.i);
+  const orderC = cdecks.sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  // THE SPEED SAMPLE: every k-th deck of the id-sorted list, at most 8, plus the decks that hold an in-scope card (read from the cards), so the same decks are timed on every run.
+  const sortedC = [...orderC].sort((a, b) => (decks[a]!.id < decks[b]!.id ? -1 : 1));
+  const strideC = Math.max(1, Math.ceil(sortedC.length / 8));
+  const scopeC = (i: number): boolean => [...decks[i]!.commanders, ...decks[i]!.library].some((dc) => readCastTriggers(dc).defs.length > 0);
+  const sampleC = values["no-time"] ? [] : sortedC.filter((i, k) => k % strideC === 0 || scopeC(i));
+  const itemsCT: Item[] = [...orderC.map((deck): Item => ({ deck, arm: 0, kind: "cast-trigger", trials })), ...sampleC.map((deck): Item => ({ deck, arm: 0, kind: "cast-trigger-time", trials }))];
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolCT = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wCT = performance.now();
+  let repCT: Reply[];
+  try { await poolCT.broadcast(decks); repCT = await poolCT.map(itemsCT); } finally { await poolCT.close(); }
+  const crowsCT: CastRow[] = [];
+  for (const d of [...orderC].sort((a, b) => a - b)) {
+    const r = repCT.find((x): x is Extract<Reply, { kind: "cast-trigger" }> => x.kind === "cast-trigger" && x.deck === d)!;
+    for (const row of r.rows) crowsCT.push({ deck: decks[d]!.id, ...row });
+  }
+  const vCT = evaluateCastTrigger(crowsCT);
+  const pcCT = (x: number): string => `${(100 * x).toFixed(2)}%`;
+  console.log(`${"deck".padEnd(46)} arm    scope  moved     fired    unattr  casts OLD -> NEW   diff (se)`);
+  for (const r of crowsCT.filter((x) => x.inScope || x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${r.inScope ? "in " : "out"}   ${pcCT(r.moved / r.games).padStart(7)} ${String(r.fired).padStart(8)} ${String(r.unattributed).padStart(7)}  ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})`);
+  for (const line of vCT.lines) console.log(line);
+  const speedCT: CastSpeedRow[] = repCT.filter((r): r is Extract<Reply, { kind: "cast-trigger-time" }> => r.kind === "cast-trigger-time").map((r) => ({ id: decks[r.deck]!.id, off: r.off, on: r.on, inScope: scopeC(r.deck) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const speedLinesCT = speedCT.length > 0 ? castSpeedLines(speedCT, trials) : [];
+  for (const line of speedLinesCT) console.log(line);
+  const mdCT = castMarkdown(vCT, commit, crowsCT);
+  if (speedLinesCT.length > 0) mdCT.push("", "## Speed", "", "```", ...speedLinesCT, "```");
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: crowsCT, speed: speedCT, verdict: { pass: vCT.pass, gates: vCT.gates, directionMisses: vCT.directionMisses } }, null, 1));
+  if (values.md) writeFileSync(values.md, `${mdCT.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wCT)} ms on ${workers} workers; ${vCT.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
+  process.exit(vCT.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

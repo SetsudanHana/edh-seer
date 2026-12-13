@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, colourBoundTotal, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { castAttributed, castMarkdown, castSpeedLines, evaluateCastTrigger, type CastRow, attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, colourBoundTotal, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -342,5 +342,37 @@ describe("H1 held move: strict attribution (reported, not gated)", () => {
     expect(v.lines.some((l) => l.startsWith("  STRICT-UNATTRIBUTED precon/X trial 7 first turn 4"))).toBe(true);
     expect(v.lines.some((l) => l.includes("colour-bound 1 (cheaper 0 / 2 1 / dearer 0)"))).toBe(true);
     expect(heldMarkdown(v, "abc").join("\n")).toContain("Strict attribution");
+  });
+});
+
+describe("L1 cast-trigger move", () => {
+  const row = (over: Partial<CastRow> = {}): CastRow => ({ deck: "calibration/x", arm: "greedy", inScope: true, games: 100, moved: 10, unattributed: 0, firstUnattributed: [], fired: 40, castsOld: 8, castsNew: 9, castDiff: 1, castSe: 0.1, oldMs: 1, newMs: 1, ...over });
+  test("a game is attributed by a firing at or before its first differing turn; turn 0 (a per-game column) by any firing", () => {
+    expect(castAttributed(3, 3)).toBe(true);
+    expect(castAttributed(3, 4)).toBe(true);
+    expect(castAttributed(4, 3)).toBe(false);
+    expect(castAttributed(0, 3)).toBe(false);
+    expect(castAttributed(5, 0)).toBe(true);
+    expect(castAttributed(0, 0)).toBe(false);
+  });
+  test("a moved out-of-scope deck, an unattributed in-scope game and a fall by more than 2 se each fail their own item", () => {
+    expect(evaluateCastTrigger([row(), row({ inScope: false, moved: 0, castDiff: 0 })]).pass).toBe(true);
+    const leak = evaluateCastTrigger([row({ inScope: false, moved: 1 })]);
+    expect(leak.gates[0]!.pass).toBe(false);
+    expect(leak.pass).toBe(false);
+    const un = evaluateCastTrigger([row({ unattributed: 2, firstUnattributed: [{ trial: 4, turn: 2 }] })]);
+    expect(un.gates[1]!.pass).toBe(false);
+    expect(un.lines.join("\n")).toContain("UNATTRIBUTED calibration/x [greedy] trial 4");
+    const fall = evaluateCastTrigger([row({ castDiff: -0.5, castSe: 0.1 })]);
+    expect(fall.pass).toBe(true);
+    expect(fall.directionMisses).toHaveLength(1);
+    expect(evaluateCastTrigger([row({ castDiff: -0.1, castSe: 0.1 })]).directionMisses).toHaveLength(0);
+  });
+  test("the markdown names the in-scope decks and the speed table its ratio", () => {
+    const rows = [row(), row({ deck: "precon/y", inScope: false, moved: 0 })];
+    const md = castMarkdown(evaluateCastTrigger(rows), "abc", rows).join("\n");
+    expect(md).toContain("calibration/x");
+    expect(md).not.toContain("| precon/y");
+    expect(castSpeedLines([{ id: "precon/y", off: 100, on: 110, inScope: false }], 100).join("\n")).toContain("1.100x");
   });
 });
