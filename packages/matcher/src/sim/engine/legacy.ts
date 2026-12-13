@@ -2258,8 +2258,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
       const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: game.hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
+      // L2: PAYABILITY IS NOT MONOTONE WHEN A PERMANENT OF THE CHOICE RAISES A SCALING SOURCE AND THE SPELLS ARE PAID IN JOINT RUNS. The choice prunes a chosen set that is not payable unless a later candidate `helps` (a permanent that changes a board): it assumes adding a spell that changes no board never makes an unpayable set payable.
+      // A helper splits the joint runs (`jointRuns`: a spell a gate counts is a step of its own), and a run is paid as one exact step: {A, B, Z} (A and B one run, Z the helper after it) can be payable where {B, Z} is not (B alone is its own greedy step, which can starve Z), so the prune would lose a set phase 1 found
+      // and phase 2 would find none (a null choice: ElvenEmpire_KHC trial 1165 turn 11). With a helper among the candidates, in a deck that reads a scaling tap, every candidate is marked a helper: nothing is pruned for want of one, the choice still prunes on the mana bound. Off in a deck that reads none, so every flag-off game is as it was.
+      const scaleMix = scaleOn && jointOn && plain.some(helpsOf);
       const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
-        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i) || trigHelps(i), cmd: i >= game.hand.length })),
+        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= game.hand.length })),
         ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
         mostMana(),
         (r, sp) => {
