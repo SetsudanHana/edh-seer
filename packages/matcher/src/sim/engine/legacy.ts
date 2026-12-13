@@ -26,12 +26,13 @@ import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
   classifyAccelerant, colourMaskOf, drawOf, fetchesLand, frontTypeLine, keepsHand,
-  landToHandOf, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, takeRandomLand,
+  landToHandOf, manaOutput, opponentHandRitual, opponentHandSize, parseCost, payable, playableLines, produced, rng, ritualUnits, seenKind, takeRandomLand,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
+import { contributes, factsOf, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { committedHeadroom, committedPayable, committedProbe, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
@@ -40,6 +41,7 @@ import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
+export { readScaling } from "./scaling.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
@@ -148,11 +150,13 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 /** Lands on the battlefield, as a conditional land reads them at the moment it would enter. */
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
-interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef }
+interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef; /** L2: the literal reading of a scaling tap (`scaling.ts`); absent for every other land. */ scale?: ScaleRead }
 
 /** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
  *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
-type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number };
+type Mana = { name?: string; floats?: true; turn: number; until?: number; mana: number; colors: number; out?: ManaOutput; baseColors?: number; colourGate?: BoardGate; paid?: number; readyFrom?: number; /** L2: the literal reading of a scaling tap. */ scale?: ScaleRead };
+/** A scaling tap read literally (L2): its definition, and the units the old model gave it (`max(floor, 1)`), for the trace. */
+export interface ScaleRead { def: ScaleDef; old: number }
 /** A per-source bonus; landfall mana (per EVENT, not per turn); a static colour fixer on the battlefield, nonland (a land fixer rides on its `OnBoardLand`). */
 type Bonus = { turn: number; need: TapBonus; colors: number };
 /** `turn`: the turn the source entered; `at`: how many lands were on the battlefield then (the lands that enter after it are the ones at an index of `at` or more, CR 603.2: a trigger triggers on events after it is on the battlefield). */
@@ -348,6 +352,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerMana?: boolean;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
+  /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
+  scalingLiteral?: boolean;
+  /** L2 ATTRIBUTION HOOK (counting only): called at every payment step with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
+  scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
@@ -392,6 +400,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const heldMode = opts.holdUp === "held";
   const castFlag = opts.castTriggerMana === true;
   if (castFlag && (opts.pay === "ledger" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: castTriggerMana is asked of the pool arm only (no ledger arm, no e2 trace, no commit counters)");
+  const scaleFlag = opts.scalingLiteral === true;
+  if (scaleFlag && (opts.pay === "ledger" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: scalingLiteral is asked of the pool arm only (no ledger arm, no e2 trace, no commit counters)");
   /** L1: the cast-trigger lines of each slot that has any (beside the slot, not a field of it: the slot's field count only falls, `deckslot-fields.test.ts`). Empty when the flag is off. */
   const castDefs = new Map<DeckSlot, CastTrigDef[]>();
   if (heldMode && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error('simulateLegacy: holdUp "held" is asked of committed taps under pay "pool" only (no ledger arm, no hindsight, no e2 trace, no commit counter)');
@@ -620,6 +630,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     (alsoPrice ?? []).forEach((dc, i) => { const { defs } = readCastTriggers(dc); if (defs.length > 0) castDefs.set(extras[i]!, defs); });
   }
   const castOn = castDefs.size > 0;
+  /** L2: the scaling taps this deck reads literally, beside the slot (not a field of it: `deckslot-fields.test.ts`). Empty when the flag is off. The facts a count reads of a permanent that its `Perm` does not carry (colours, mana symbols) are kept per `Perm`, for the permanents of cards that are read. */
+  const scaleDefs = new Map<DeckSlot, ScaleRead>();
+  const permFacts = new WeakMap<Perm, PermFacts>();
+  if (scaleFlag) {
+    const read = (dc: DeckCard, sl: DeckSlot): void => { const { def } = readScaling(dc, gateDeck); if (def !== undefined) scaleDefs.set(sl, { def, old: deckDefs0(dc) }); };
+    const deckDefs0 = (dc: DeckCard): number => manaOutput(dc, gateDeck, true).amount;
+    deck.forEach((dc, i) => read(dc, slots[i]!));
+    (alsoPrice ?? []).forEach((dc, i) => read(dc, extras[i]!));
+    // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
+    if (scaleDefs.size > 0) {
+      deck.forEach((dc, i) => { const p = slots[i]!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
+      (alsoPrice ?? []).forEach((dc, i) => { const p = extras[i]!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
+    }
+  }
+  const scaleOn = scaleDefs.size > 0;
+  const factsFor = (p: Perm): PermFacts | undefined => permFacts.get(p);
   const kindCache = new Map<string, number>();
   const kindsOfSlot = (c: DeckSlot): number => { let k = kindCache.get(c.typeLine); if (k === undefined) { k = kindsOf(c.typeLine); kindCache.set(c.typeLine, k); } return k; };
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell.
@@ -785,12 +811,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const aloneNow = new Map<number, boolean>();
   /** `aloneNow` for a cost-set reserve (`holdUp: "held"`), keyed on the text of the reserve, the cost and which board pays. */
   const aloneHeld = new Map<string, boolean>();
-  const noGates = boardGates.length === 0;
+  const noGates = boardGates.length === 0 && !scaleOn;
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? */
   const anyRitual = slots.some((c) => c.ritual !== undefined || c.ritualPerOppCard !== undefined);
   // Does a permanent count for some board gate of the deck (the plain choice's `helps`)? Asked of the same few permanents every turn.
   const permHelps = new Map<Perm, boolean>();
-  const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)); permHelps.set(q, h); } return h; };
+  const scaleRules = [...scaleDefs.values()].map((r) => r.def.rule);
+  const helpsPerm = (q: Perm): boolean => { let h = permHelps.get(q); if (h === undefined) { h = boardGates.some((g) => permCounts(g, q)) || (scaleOn && scaleRules.some((r) => contributes(r, q, factsFor))); permHelps.set(q, h); } return h; };
   // THE PRICED CARDS' CELLS, by index instead of by name: the rows of the three hit tables, the cost each is priced at, and its cost key as a small number.
   const heldRow = priced.map((x) => heldHits.get(x.name)!);
   const hitRow = priced.map((x) => byCardHits.get(x.name)!);
@@ -919,6 +946,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landsBoard = (): ReturnType<typeof boardFor> => { if (landsReadAt !== lands.length) { landsRead = boardFor(lands, pod); landsReadAt = lands.length; } return landsRead!; };
     // THE PERMANENTS ON THE BATTLEFIELD, as a board-count gate reads them (see `boardGates`), and the proxies already counted in them.
     const perms: Perm[] = [];
+    // L2: the units a scaling tap adds on the board as it stands (`perms`, which a hypothetical board of `boardAfter` pushes onto: it is counted with the permanents it adds).
+    const scaleNow = (r: ScaleRead): number => unitsOn(r.def, perms, factsFor);
     const proxied = new Set<DeckSlot>();
     // THE BOARD ARRAYS BELOW ARE VIEWS OF `game.battlefield` (E3): `enter` is the only thing that pushes to them, and a view lists its entries in the order the permanents entered.
     const rocks: Mana[] = [];
@@ -957,7 +986,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bf = permanent(card, game.turn, tapped);
         if (fetched || def.activated.length === 0) {
           const m = def.manaAbilities[0]!;
-          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0] };
+          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
           if (fetched) bf.perm = card.perm ?? FETCHED_LAND; else if (card.perm) bf.perm = card.perm;
         }
         return bf;
@@ -1105,11 +1134,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTapped && l.enteredTurn === turn) continue;
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+          const m = l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) push(m, (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands), false, l, `l${li}`);
         }
         const now = (r: Mana): { mana: number; colors: number } => ({
-          mana: r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana,
+          mana: r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana,
           colors: r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors,
         });
         rocks.forEach((r, ri) => { if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const x = now(r); if (x.mana > 0) push(x.mana, x.colors | fixAll, false, undefined, `r${ri}`); } });
@@ -1160,11 +1189,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+          const m = l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) n += m;
         }
-        for (const r of rocks) if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const m = r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana; if (m > 0) n += m; }
-        for (const d of dorks) if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const m = d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana; if (m > 0) n += m; }
+        for (const r of rocks) if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const m = r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana; if (m > 0) n += m; }
+        for (const d of dorks) if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const m = d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana; if (m > 0) n += m; }
         if (entered > 0) for (const f of landfalls) if (f.turn <= turn) n += f.mana * enteredSince(f.at);
         if (boardCheck.on) { boardCheck.checked++; const ref = productionRef(); if (ref !== n) throw new Error(`legacy: the one-pass production is ${n} at T${turn} and the list's is ${ref}`); }
         return n;
@@ -1196,7 +1225,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** THE HOLD BOARD THE PLAIN STEP'S CHOICE JUDGED ITS PAYMENTS ON (the board after every permanent of the set is out: `orderPays`, `relaxedPays`); null outside it. A permanent a gate counts can turn on a source the reserve leans on, so the taps are decided on this board, not on the one before the cast. */
       let stampHold: readonly PaySource[] | null = null;
       /** A PAYMENT MADE. Under "held" the step carries the taps it was committed with (spec 2.7: tapped permanents are state, never re-planned), decided under the reserve it was asked under; the numeric arms push it bare and every check re-plans it, as before. */
+      /** L2 ATTRIBUTION (counting only): at a payment, every literally read scaling source on the battlefield that could pay it (it is out, untapped by the model's own rules of the turn: the conditions of `buildBoard`) whose literal units differ from the old value. */
+      const traceScale = (): void => {
+        const on = (r: { scale?: ScaleRead | undefined; turn: number; until?: number }, dork: boolean): void => {
+          const s0 = r.scale;
+          if (s0 === undefined || !(dork ? r.turn < turn : r.turn <= turn) || (r.until !== undefined && turn > r.until)) return;
+          const u = scaleNow(s0);
+          if (u !== s0.old) opts.scalingTrace!({ trial: t, turn, source: s0.def.name, units: u, old: s0.old });
+        };
+        for (const l of lands) if (l.scale !== undefined && !(l.enteredTapped && l.enteredTurn === turn)) { const u = scaleNow(l.scale); if (u !== l.scale.old) opts.scalingTrace!({ trial: t, turn, source: l.scale.def.name, units: u, old: l.scale.old }); }
+        for (const r of rocks) on(r, false);
+        for (const d of dorks) on(d, true);
+      };
       const pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
+        if (opts.scalingTrace !== undefined && scaleOn && pips.length > 0) traceScale();
         if (!heldMode) { ledgerSteps.push({ board, pips }); return; }
         const R = stampR ?? reserveNow();
         const st = stampStep(ledgerSteps, board, pips, stampHold ?? heldBoard(board, true), typeof R === "number" ? [] : R.costs);
@@ -1315,7 +1357,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTurn === turn) { entered++; if (l.enteredTapped) continue; }
-          const m = produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+          const m = l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
           if (m > 0) {
             out.push({ key: landKey(li), mana: m, colors: (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands) });
             if (anyBonus) { isCreature.push(false); landAt.push(l); }
@@ -1324,7 +1366,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let ri = 0; ri < rocks.length; ri++) {
           const r = rocks[ri]!;
           if (!(r.turn <= turn && (r.until === undefined || turn <= r.until))) continue;
-          const mana = r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
+          const mana = r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
           if (mana > 0) {
             out.push({ key: rockKey(ri), mana, colors: (r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors) | fixAll });
             if (r.floats === true) floats = true;
@@ -1334,7 +1376,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let di = 0; di < dorks.length; di++) {
           const d = dorks[di]!;
           if (!(d.turn < turn && (d.until === undefined || turn <= d.until))) continue;
-          const mana = d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
+          const mana = d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
           if (mana > 0) {
             out.push({ key: dorkKey(di), mana, colors: (d.colourGate && d.baseColors !== undefined && !holds(d.colourGate, perms) ? d.baseColors : d.colors) | fixAll });
             if (d.floats === true) floats = true;
@@ -1723,7 +1765,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cast.perm) bf.perm = cast.perm;
         let mana = 0;
         const price = (): void => {
-        mana = produced(cm.output, lands, perms, turn, turn, game.landsPlayed > 0);
+        const scaleRead = scaleDefs.get(cast);
+        mana = scaleRead !== undefined ? scaleNow(scaleRead) : produced(cm.output, lands, perms, turn, turn, game.landsPlayed > 0);
         const gated = {
           // AN INVESTING SOURCE carries its game's payments so far (`paid`) and, once the last is made, the turn it is ready from (`readyFrom`).
           ...(cm.output.estimated?.invest ? { paid: 0 } : {}),
@@ -1744,8 +1787,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CEILING: a GATED rock's pool credit (`pool += mana`) is priced ONCE, at the moment it is cast, from the permanents on the board then (`produced`). An enabler cast LATER THE SAME
         // TURN (a Dragon after Mox Jasper) does not add that turn's mana to the pool: the rock pays from the next turn on, when `produced` is asked again. An under-claim by at most
         // the rock's amount on its cast turn, the safe direction. Karsten and the audit never see it (their closed form counts it from the turn after).
-        else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns - 1 } : {}) };
-        else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns } : {}) };
+        else if (a.kind === "rock") bf.rock = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(scaleRead !== undefined ? { scale: scaleRead } : {}), ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns - 1 } : {}) };
+        else if (a.kind === "dork") bf.dork = { name: cast.name, ...(cm.floats ? { floats: true as const } : {}), turn, mana, colors: cm.colors, ...gated, ...(scaleRead !== undefined ? { scale: scaleRead } : {}), ...(cm.output.turns !== undefined ? { until: turn + cm.output.turns } : {}) };
         };
         if (bf.stat !== undefined || bf.perm !== undefined || landTrigger !== undefined || tapTrigger !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
@@ -1947,7 +1990,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const hypoBoards: PaySource[][] = [];
       let hypoVer = -1;
       const boardAfter = (spellsCast: readonly number[]): PaySource[] => {
-        if (boardGates.length === 0 || spellsCast.length === 0) return ledgerBoard();
+        if (noGates || spellsCast.length === 0) return ledgerBoard();
         const idx = spellsCast.filter(helpsOf);
         const real = ledgerBoard();
         if (idx.length === 0) return real;
@@ -2127,7 +2170,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  With no permanent of the set that a gate counts, every board of those steps is `ledgerBoard()` as it stands (`boardAfter`) and the units born by the casts BEFORE that step, one source of one unit each: a ritual's `adds` and the units the triggers make. What the last cast makes is on no step's board.
        *  So the born units an order can spend are at most `mostOverSet` (cast-trigger.ts, with its proof), and `committedHeadroom` (commit.ts, with its proof) bounds the rest: a paid order has pips + h <= headroom + born, h being what the reserve needs at least (the numeric hold-up, or the shortest cost of R; `heldBoard` of the board is the hold board every such order is asked on).
        *  More than that: every complete order is refused, and the search answers null. Only that answer is taken here; the count never says yes.
-       *  ASKED ONLY of committed taps with no trace and no commit counter (they count the checks the search makes), and never of a set with a permanent a gate counts (its boards differ by order: the search decides). The turn's steps, the board, the reserve, the casts so far and the battlefield's triggers do not change during the choice, so the headroom and the live counts are read once.
+       *  ASKED ONLY of committed taps with no trace and no commit counter (they count the checks the search makes), and never of a set with a permanent a gate counts (its boards differ by order: the search decides).
+       *  L2 (a scaling tap read literally): a source's units then follow the board, so a permanent that can raise one (`contributes`, scaling.ts) is a permanent a gate counts for this purpose (`helpsPerm`, and `noGates` is false in a deck that reads one): such a set is never refused by the count, the search decides, and the proof above is left as it was. THE CHOICE: the headroom EXCLUDES the case, it does not take the largest board a source can reach. With no such permanent in the set, every board of the set's steps is `ledgerBoard()` as it stands, the same source objects, which is what the claim of `committedHeadroom` assumes; the boards of the turn's steps already made list the same source with the units it had then, never more than it has now (every count is monotone in the permanents, which only enter), and `committedHeadroom` takes the most over them. The turn's steps, the board, the reserve, the casts so far and the battlefield's triggers do not change during the choice, so the headroom and the live counts are read once.
        *  Under `memoCheck` the search runs all the same, and a set the count refused that an order pays throws. */
       const countOn = castOn && committedTaps && !rec && !ccOn;
       let trigRoom: number | undefined;
@@ -2381,9 +2425,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (heldUpCheck.on && cost.total > 0) {
               // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
               let standing = 0;
-              for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
-              for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
-              for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
+              for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+              for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
+              for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
               // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
               if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
               if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);

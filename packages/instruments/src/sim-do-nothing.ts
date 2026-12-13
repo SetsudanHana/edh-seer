@@ -6,7 +6,7 @@
  *  `--identity` (H1; spec 6.1, D1 3.4 F1 re-derived) runs the OTHER check instead: per deck, the greedy arm and the hold-up arm (`holdUp: "held"`) with every per-game counter on, the two per-game records EQUAL on every turn before the first turn a held instant is in hand, zero
  *  tolerance (`holdIdentityViolations`); a deck with no held instant has its whole record compared. Exit 1 on any difference.
  *
- *  Usage: npx tsx packages/instruments/src/sim-do-nothing.ts [--only <deck id substring>] [--trials N] [--workers N] [--identity [--cast-trigger]]
+ *  Usage: npx tsx packages/instruments/src/sim-do-nothing.ts [--only <deck id substring>] [--trials N] [--workers N] [--identity [--cast-trigger] [--scaling]]
  *  `--only` and `--trials` shrink a smoke run and are printed; the gate is the default (2,000 trials). Decks are loaded as `sim-frozen-equality.ts` loads them. */
 import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -22,7 +22,7 @@ import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, TRIALS, TURNS, summarise, summariseIdentity, type DeckInputs } from "./sim-do-nothing-core.js";
 import type { Item, Reply } from "./sim-do-nothing-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, workers: { type: "string" }, identity: { type: "boolean", default: false }, "cast-trigger": { type: "boolean", default: false } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string" }, workers: { type: "string" }, identity: { type: "boolean", default: false }, "cast-trigger": { type: "boolean", default: false }, scaling: { type: "boolean", default: false } }, strict: true });
 const fullTrials = TRIALS;
 const trials = values.trials ? Number(values.trials) : fullTrials;
 const workers = values.workers ? Number(values.workers) : 4;
@@ -50,7 +50,7 @@ if (decks.length === 0) { console.error("no deck matched --only"); process.exit(
 const shrunk = trials !== fullTrials || values.only !== undefined;
 console.log(`do-nothing: ${decks.length} decks resolved; trials ${trials}; workers ${workers}${shrunk ? "  (NOT the gate's full run)" : ""}`);
 
-const items: Item[] = values.identity ? decks.map((_, deck): Item => ({ deck, arm: 0, trials, identity: true, ...(values["cast-trigger"] ? { castTrigger: true as const } : {}) })) : decks.flatMap((_, deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, trials })));
+const items: Item[] = values.identity ? decks.map((_, deck): Item => ({ deck, arm: 0, trials, identity: true, ...(values["cast-trigger"] ? { castTrigger: true as const } : {}), ...(values.scaling ? { scaling: true as const } : {}) })) : decks.flatMap((_, deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, trials })));
 const pool = createPool<Item, Reply>(new URL("./sim-do-nothing-worker.ts", import.meta.url), { workers });
 const t0 = performance.now();
 let results: Reply[];

@@ -222,7 +222,7 @@ function stateOf(steps: readonly PoolStep[]): { tapped: Set<string>; pool: numbe
   return { tapped, pool };
 }
 
-/** THE MOST PIPS MORE STEPS CAN ASK FOR (#2023): a count, for a caller that wants to refuse a set of further payments without asking for them. CLAIM: let E be steps appended to `steps`, every board of E being sources of `board` (the board as it stands) and sources born later (keys on no board here, `b` units in all,
+/** THE MOST PIPS MORE STEPS CAN ASK FOR (#2023): a count, for a caller that wants to refuse a set of further payments without asking for them. CLAIM: let E be steps appended to `steps`, every board of E being sources of `board` (the board as it stands; L2: a scaling source read literally has units that follow the board, so the claim is asked only of a set none of whose permanents can raise one, as it is asked only of a set no gate counts, `legacy.ts trigOver`) and sources born later (keys on no board here, `b` units in all,
  *  each source counted at `unitsMax`), and let the hold be asked on the board `hold` given here, for `h` units (a numeric hold of h; a cost set whose every cost has at least h pips; 0 for none). If `committedPayable([...steps, ...E], hold)` is true, then (pips of E) + h <= `committedHeadroom(steps, board, hold) + b`.
  *  So more than that is a "no" from committed taps, whatever the order of E.
  *  PROOF, from `committedPayableFresh` (a yes of `committedPayable` is a yes of it). Let m be the last step of `steps` that has pips and carries taps (none: m = -1). A step with taps is applied as stamped: after step m the pool is exactly `taps.pool` and the tapped keys are those of the stamped steps up to m,
