@@ -184,4 +184,44 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     expect(refCommittedPayableCosts([{ board, pips: [...tome, ...welder] }], hd)).toBe(true);
     expect(refCommittedPayableCosts([{ board, pips: [...welder, ...tome] }], hd)).toBe(true);
   });
+
+  test("NUMERIC holds 0-3, the per-step path the numeric engine uses: payable(S) implies payable(S minus any spell), one step per spell: no counterexample in 452 random and 1151 red-lands-and-rocks payable sets (the non-monotone case is the cost-set hold's)", () => {
+    const r = rng(0x41f6), g = gen(r);
+    let payable = 0, checked = 0, broken = 0, jointBroken = 0;
+    for (let t = 0; t < 6000; t++) {
+      const { board, hold } = scene(r, g);
+      const earlier: PoolStep[] = Array.from({ length: Math.floor(r() * 3) }, () => ({ board, pips: g.pips(2) }));
+      const set = Array.from({ length: 2 + Math.floor(r() * 3) }, () => g.pips(3)).filter((p) => p.length > 0);
+      if (set.length < 2) continue;
+      const mana = Math.floor(r() * 4);
+      const perStep = (xs: readonly PayPip[][]): boolean => committedPayable([...earlier, ...xs.map((pips) => ({ board, pips }))], { board: hold, mana });
+      const joint = (xs: readonly PayPip[][]): boolean => committedPayable([...earlier, { board, pips: xs.flat() }], { board: hold, mana });
+      if (perStep(set)) {
+        payable++;
+        for (let k = 0; k < set.length; k++) { checked++; if (!perStep(set.filter((_, j) => j !== k))) { broken++; break; } }
+      }
+      if (joint(set)) for (let k = 0; k < set.length; k++) if (!joint(set.filter((_, j) => j !== k))) { jointBroken++; break; }
+    }
+    // THE TARGETED GENERATOR: red lands and colourless rocks (the board the crash was found on), generic and red pips, holds 0-3.
+    let tPayable = 0, tBroken = 0;
+    const first: string[] = [];
+    for (let t = 0; t < 6000; t++) {
+      const lands = 2 + Math.floor(r() * 6), rocks = Math.floor(r() * 4);
+      const board: PaySource[] = [...Array.from({ length: lands }, (_, i) => ({ key: `l${i}`, mana: 1, colors: BIT.R })), ...Array.from({ length: rocks }, (_, i) => ({ key: `r${i}`, mana: 1, colors: BIT.C }))];
+      const earlier: PoolStep[] = Array.from({ length: Math.floor(r() * 3) }, () => ({ board, pips: Array.from({ length: 1 + Math.floor(r() * 3) }, () => "any" as PayPip) }));
+      const set = Array.from({ length: 2 + Math.floor(r() * 3) }, () => Array.from({ length: 1 + Math.floor(r() * 3) }, () => (r() < 0.6 ? "any" : BIT.R) as PayPip));
+      const mana = Math.floor(r() * 4);
+      const perStep = (xs: readonly PayPip[][]): boolean => committedPayable([...earlier, ...xs.map((pips) => ({ board, pips }))], { board, mana });
+      if (!perStep(set)) continue;
+      tPayable++;
+      for (let k = 0; k < set.length; k++) if (!perStep(set.filter((_, j) => j !== k))) { tBroken++; if (first.length < 3) first.push(JSON.stringify({ lands, rocks, mana, earlier: earlier.map((e) => e.pips), set, minus: k })); break; }
+    }
+    expect(tPayable).toBeGreaterThan(800);
+    expect({ tBroken, first }).toEqual({ tBroken: 0, first: [] });
+    expect(payable).toBeGreaterThan(300);
+    expect(broken).toBe(0);
+    // The numeric joint step is monotone too (a single step is exact).
+    expect(jointBroken).toBe(0);
+    void checked;
+  }, 180_000);
 });

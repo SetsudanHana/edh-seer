@@ -1393,6 +1393,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (was !== undefined) stale("reserve", k, { costs: was.costs, under: was.under }, { costs: r.costs, under: r.under });
           resMemo.set(k, r);
         }
+        // MEMOCHECK: the committed steps replay under the reserve just read (a reserve that refused a step already paid would make every later check fail silently); an empty reserve replays under no hold.
+        if (opts.memoCheck && !committedProbe(ledgerSteps, { board: heldBoard(board, true), costs: r.under ? [] : r.costs })) throw new Error(`legacy: the committed steps do not replay under the reserve at T${turn} (under ${r.under}, costs ${JSON.stringify(r.costs)}, ${ledgerSteps.length} steps)`);
         if (r.under) underTurn = true;
         return r;
       };
