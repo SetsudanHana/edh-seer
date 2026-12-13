@@ -110,6 +110,55 @@ export function fire(live: readonly LiveTrig[], kinds: number, casts: number, ou
   }
 }
 
+/** THE MOST UNITS THE CASTS OF A SET CAN MAKE FOR ONE ANOTHER, OVER EVERY ORDER OF IT (#2023): an upper bound on what an order's casts make BEFORE ITS LAST ONE (what the last cast makes is born after every payment of the set, CR 603.3, and pays none of them), for a count that refuses a set before its orders are searched.
+ *  `live` is the battlefield (counts as they stand), `casts` the spells cast earlier this turn; of cast j, `kinds[j]` its types, `own[j]` the definitions it carries itself (they stand from its cast on, at count 0, and so fire on the casts AFTER it only; a ritual carries none) and `adds[j]` the units a ritual adds when it is cast (0 for a spell).
+ *  WHY NO ORDER MAKES MORE. The whole order, line by line of `fire`: a definition fires only on a cast that matches it, m of the set for a battlefield one, at most the m' OTHER casts of the set for one the set carries; a "first spell" line fires only on a cast with none before it this turn, which is at most the first cast of the order
+ *  and only when `casts` is 0, and never for a line the set carries (its own cast came before); an Nth-time line fires on the one cast that brings its count to N exactly, so at most once, and only if the count is below N now and the matching casts can reach it; any other line (PLAIN) fires at most once per matching cast.
+ *  Each firing adds `mana` units, and each ritual its `adds`: that is `total`. THE LAST CAST x: its own `adds` are made last; a plain battlefield line fires on every matching cast, so the firing on x is one of the m counted; a plain line carried by another cast y fires on at most the matching casts after y, x among them, so of the m' counted at most m' - 1 are before the last
+ *  and the lines x carries itself never fire at all. So what is made before the last cast is at most `total - waste(x)`, waste(x) = adds of x + everything counted for the lines x carries + `mana` of every plain battlefield line and every plain line of ANOTHER cast that x matches (the terms are of different lines, or of different casts of one line, so none is taken off twice);
+ *  whichever cast is last, that is at most `total` less the smallest waste. */
+export function mostOverSet(live: readonly LiveTrig[], casts: number, kinds: readonly number[], own: readonly (readonly CastTrigDef[] | undefined)[], adds: readonly number[]): number {
+  let total = 0;
+  for (const e of live) {
+    const d = e.def;
+    let m = 0;
+    for (const k of kinds) if (matchesKinds(d, k)) m++;
+    if (m === 0) continue;
+    if (d.first) { if (casts === 0) total += d.mana; }
+    else if (d.nth !== 0) { if (e.n < d.nth && e.n + m >= d.nth) total += d.mana; }
+    else total += d.mana * m;
+  }
+  // What the lines carried by cast j were counted for: none of it is made when j is the last cast.
+  let ownMade: number[] | undefined;
+  for (let j = 0; j < own.length; j++) {
+    const ds = own[j];
+    if (ds === undefined) continue;
+    let made = 0;
+    for (const d of ds) {
+      if (d.first) continue;
+      let m = 0;
+      for (let i = 0; i < kinds.length; i++) if (i !== j && matchesKinds(d, kinds[i]!)) m++;
+      if (d.nth !== 0) { if (m >= d.nth) made += d.mana; }
+      else made += d.mana * m;
+    }
+    if (made > 0) { (ownMade ??= new Array<number>(own.length).fill(0))[j] = made; total += made; }
+  }
+  for (const a of adds) total += a;
+  let least = Infinity;
+  for (let x = 0; x < kinds.length && least > 0; x++) {
+    let w = adds[x]! + (ownMade === undefined ? 0 : ownMade[x]!);
+    const k = kinds[x]!;
+    for (const e of live) { const d = e.def; if (!d.first && d.nth === 0 && matchesKinds(d, k)) w += d.mana; }
+    for (let j = 0; j < own.length; j++) {
+      const ds = own[j];
+      if (j === x || ds === undefined) continue;
+      for (const d of ds) if (!d.first && d.nth === 0 && matchesKinds(d, k)) w += d.mana;
+    }
+    if (w < least) least = w;
+  }
+  return least === Infinity ? total : total - least;
+}
+
 /** The most one cast of `kinds` can add, ignoring the counts: an upper bound, for the choice's cap. */
 export function mostFrom(defs: readonly CastTrigDef[], kinds: number): number {
   let n = 0;

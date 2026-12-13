@@ -31,10 +31,10 @@ import {
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
-import { fire, kindsOf, matchesKinds, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
+import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedPayable, committedProbe, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedHeadroom, committedPayable, committedProbe, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow } from "./pay.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -2066,27 +2066,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
       // L1, CAST-TRIGGER MANA IN THE CHOICE. `mayFire(set)`: can some cast of this set make trigger mana, given the triggers on the battlefield (their counts as they stand) and the trigger permanents of the set itself (they trigger the casts AFTER them)? A set that cannot is
       // asked exactly as it was with the flag off (`orderedPayable`, joint runs). One that can is asked by `trigOrdered`: a depth-first search over the orders (the canonical order first, a prefix cut when its steps cannot be paid) that makes each cast's mana after its payment (`trigSim`).
-      const kindOfIdx = (i: number): number => kindsOfSlot(slotAt(i));
+      // The card at an index does not change while the choice is made (the hand and the command zone are as they stand until the picked set is cast), so its types, its own cast-trigger lines and the number of its pips are read once per index (#2023: `mayFire` is asked of every set the choice asks).
+      const kindAt: number[] = [];
+      const kindOfIdx = (i: number): number => (kindAt[i] ??= kindsOfSlot(slotAt(i)));
+      const ownAt: (CastTrigDef[] | null)[] = [];
+      const ownOfIdx = (i: number): CastTrigDef[] | null => { let d = ownAt[i]; if (d === undefined) { d = castDefs.get(slotAt(i)) ?? null; ownAt[i] = d; } return d; };
+      const pipsAt: number[] = [];
+      const pipsOfIdx = (i: number): number => (pipsAt[i] ??= infoOf(slotAt(i).cost!).pips.length);
       const mayFire = (r: readonly number[], sp: readonly number[]): boolean => {
         if (!castOn) return false;
-        const all = [...r, ...sp];
-        const kinds = all.map(kindOfIdx);
         for (const e of castTrigs) {
-          const d = e.def, n0 = e.nTurn === turn ? e.n : 0;
+          const d = e.def;
           let m = 0;
-          for (const k of kinds) if (matchesKinds(d, k)) m++;
+          for (const i of r) if (matchesKinds(d, kindOfIdx(i))) m++;
+          for (const i of sp) if (matchesKinds(d, kindOfIdx(i))) m++;
           if (m === 0) continue;
           if (d.first) { if (casts === 0) return true; continue; }
-          if (d.nth !== 0) { if (n0 < d.nth && n0 + m >= d.nth) return true; continue; }
+          if (d.nth !== 0) { const n0 = e.nTurn === turn ? e.n : 0; if (n0 < d.nth && n0 + m >= d.nth) return true; continue; }
           return true;
         }
         for (const i of sp) {
-          const defs = castDefs.get(slotAt(i));
-          if (defs === undefined) continue;
+          const defs = ownOfIdx(i);
+          if (defs === null) continue;
           for (const d of defs) {
             if (d.first) continue;
             let m = 0;
-            for (const j of all) if (j !== i && matchesKinds(d, kindOfIdx(j))) m++;
+            for (const j of r) if (matchesKinds(d, kindOfIdx(j))) m++;
+            for (const j of sp) if (j !== i && matchesKinds(d, kindOfIdx(j))) m++;
             if (m > 0 && (d.nth === 0 || m >= d.nth)) return true;
           }
         }
@@ -2095,22 +2101,58 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** Could casting spell `i` ever matter to a trigger: it is one, it matches one standing on the battlefield, or it matches one carried by another candidate of this step (cast first, that one's trigger fires on `i`)? The choice then does not assume a smaller set pays when a bigger one does (mana made by a cast pays later casts). */
       const trigHelps = (i: number): boolean => {
         if (!castOn) return false;
-        if (castDefs.get(slotAt(i)) !== undefined) return true;
+        if (ownOfIdx(i) !== null) return true;
         const k = kindOfIdx(i);
         if (castTrigs.some((e) => matchesKinds(e.def, k))) return true;
-        for (const j of plain) { if (j === i) continue; const ds = castDefs.get(slotAt(j)); if (ds !== undefined && ds.some((d) => matchesKinds(d, k))) return true; }
+        for (const j of plain) { if (j === i) continue; const ds = ownOfIdx(j); if (ds !== null && ds.some((d) => matchesKinds(d, k))) return true; }
         return false;
       };
       /** An upper bound on the mana the casts of the candidates can make, for the choice's cap (counts ignored). */
       const trigBound = (): number => {
         if (!castOn) return 0;
         const defs = castTrigs.map((e) => e.def);
-        for (const i of plain) { const d = castDefs.get(slotAt(i)); if (d !== undefined) defs.push(...d); }
+        for (const i of plain) { const d = ownOfIdx(i); if (d !== null) defs.push(...d); }
         if (defs.length === 0) return 0;
-        const kinds = [...plain, ...ritualsIn.map((x) => x.i)].map(kindOfIdx);
         let n = 0;
-        for (const d of defs) { const m = kinds.filter((k) => matchesKinds(d, k)).length; n += d.first || d.nth !== 0 ? (m > 0 ? d.mana : 0) : d.mana * m; }
+        for (const d of defs) {
+          let m = 0;
+          for (const i of plain) if (matchesKinds(d, kindOfIdx(i))) m++;
+          for (const x of ritualsIn) if (matchesKinds(d, kindOfIdx(x.i))) m++;
+          n += d.first || d.nth !== 0 ? (m > 0 ? d.mana : 0) : d.mana * m;
+        }
         return n;
+      };
+      /** THE COUNT BEFORE THE SEARCH (#2023): true when no order of the set can be paid because its pips and the hold-up number more than the mana there can be, so `trigOrdered` is not asked. Measured at 2,000 trials, both arms: of the sets the search refused, the count refuses 43,678 of 44,070 on kuja, 45,032 of 45,461 on amarant and 1,281 of 1,350 on otterly, and the order checks fall from 419,984 to 8,944 on kuja; every per-game record is what it was.
+       *  SOUND BY COUNTING, not by asking the payer of a looser turn (committed taps are not monotone in their sources, so a bigger board proves nothing; a count is monotone by construction). The set is paid only if `trigSim` pays a COMPLETE order of it: the turn's steps and one step per cast, under the hold `holdArg(heldBoard(...), PR)`.
+       *  With no permanent of the set that a gate counts, every board of those steps is `ledgerBoard()` as it stands (`boardAfter`) and the units born by the casts BEFORE that step, one source of one unit each: a ritual's `adds` and the units the triggers make. What the last cast makes is on no step's board.
+       *  So the born units an order can spend are at most `mostOverSet` (cast-trigger.ts, with its proof), and `committedHeadroom` (commit.ts, with its proof) bounds the rest: a paid order has pips + h <= headroom + born, h being what the reserve needs at least (the numeric hold-up, or the shortest cost of R; `heldBoard` of the board is the hold board every such order is asked on).
+       *  More than that: every complete order is refused, and the search answers null. Only that answer is taken here; the count never says yes.
+       *  ASKED ONLY of committed taps with no trace and no commit counter (they count the checks the search makes), and never of a set with a permanent a gate counts (its boards differ by order: the search decides). The turn's steps, the board, the reserve, the casts so far and the battlefield's triggers do not change during the choice, so the headroom and the live counts are read once.
+       *  Under `memoCheck` the search runs all the same, and a set the count refused that an order pays throws. */
+      const countOn = castOn && committedTaps && !rec && !ccOn;
+      let trigRoom: number | undefined;
+      let trigLive: LiveTrig[] | undefined;
+      // The set as `mostOverSet` reads it, refilled per question (nothing keeps them).
+      const overKinds: number[] = [], overOwn: (readonly CastTrigDef[] | undefined)[] = [], overAdds: number[] = [];
+      const trigOver = (r: readonly number[], sp: readonly number[]): boolean => {
+        if (!countOn) return false;
+        if (!noGates) for (const i of sp) if (helpsOf(i)) return false;
+        if (trigRoom === undefined) {
+          const board = ledgerBoard();
+          let h = 0;
+          if (typeof PR === "number") h = PR; else if (PR.costs.length > 0) { h = Infinity; for (const c of PR.costs) if (c.length < h) h = c.length; }
+          trigRoom = committedHeadroom(ledgerSteps, board, h > 0 ? heldBoard(board, true) : undefined) - h;
+        }
+        let room = trigRoom;
+        for (const i of r) room -= pipsOfIdx(i);
+        for (const i of sp) room -= pipsOfIdx(i);
+        // Payable by count before any mana a cast makes: the search decides.
+        if (room >= 0) return false;
+        const kinds = overKinds, own = overOwn, adds = overAdds;
+        kinds.length = 0; own.length = 0; adds.length = 0;
+        for (const i of r) { kinds.push(kindOfIdx(i)); own.push(undefined); adds.push(addsOf.get(i)!.length); }
+        for (const i of sp) { kinds.push(kindOfIdx(i)); own.push(ownOfIdx(i) ?? undefined); adds.push(0); }
+        return room + mostOverSet((trigLive ??= castTrigs.map((e) => ({ def: e.def, n: e.nTurn === turn ? e.n : 0 }))), casts, kinds, own, adds) < 0;
       };
       /** One order of a set, paid step by step with the mana each cast makes born after its payment. Memoised per order. */
       const trigSim = (order: readonly { i: number; ritual: boolean }[], final: boolean): boolean => {
@@ -2194,7 +2236,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             choiceMemo.set(key, ok);
             return ok;
           }
-          const found = fires ? trigOrdered(kindOf(r, sp)) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
+          const over = fires && trigOver(r, sp);
+          if (over && opts.memoCheck && trigOrdered(kindOf(r, sp)) !== null) throw new Error(`legacy: a set the count refuses before the order search is paid by an order at T${turn} (rituals ${r.join(",")}; spells ${sp.join(",")})`);
+          const found = over ? null : fires ? trigOrdered(kindOf(r, sp)) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
           if (found) witness.set(key, found);
           if (known !== undefined) stale("choice", String(key), known, found !== null);
           choiceMemo.set(key, found !== null);
