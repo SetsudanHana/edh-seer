@@ -31,6 +31,7 @@ import {
 } from "../../goldfish.js";
 import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
+import { fire, kindsOf, matchesKinds, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
 import { compileDefs, entersTappedBy, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { committedPayable, committedProbe, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
@@ -38,6 +39,7 @@ import { canPayNow } from "./pay.js";
 import { makeLandPolicy, type LandPolicyEnv } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
+export { readCastTriggers } from "./cast-trigger.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
@@ -167,18 +169,22 @@ export interface Bf extends Permanent<DeckSlot> {
   bonus: Bonus | undefined;
   rock: Mana | undefined;
   dork: Mana | undefined;
+  /** L1: the cast-trigger entries this permanent brought (one per line). */
+  ctrig?: CastTrig[] | undefined;
 }
-const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => ({ card, tapped, enteredTurn: turn, land: undefined, perm: undefined, stat: undefined, landfall: undefined, bonus: undefined, rock: undefined, dork: undefined });
+/** A cast-trigger line on the battlefield: the definition, the count of matching casts this turn since it entered (`n`, valid when `nTurn` is the turn). */
+export interface CastTrig extends LiveTrig { nTurn: number }
+const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => ({ card, tapped, enteredTurn: turn, land: undefined, perm: undefined, stat: undefined, landfall: undefined, bonus: undefined, rock: undefined, dork: undefined, ctrig: undefined });
 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
-export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[] }
+export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[]; castTrigs: CastTrig[] }
 /** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
  *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A land-fetch COMMANDER's land is a placeholder permanent (no deck card): its `card` is the land `takeLand` took out of the library, or null when the library held none, and the check skips a null. Off in every product call: the sink
  *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
 export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
 export function deriveViews(battlefield: readonly Bf[]): BoardViews {
-  const v: BoardViews = { lands: [], perms: [], rocks: [], dorks: [], bonuses: [], landfalls: [], statics: [] };
+  const v: BoardViews = { lands: [], perms: [], rocks: [], dorks: [], bonuses: [], landfalls: [], statics: [], castTrigs: [] };
   for (const p of battlefield) {
     if (p.land !== undefined) v.lands.push(p.land);
     if (p.perm !== undefined) v.perms.push(p.perm);
@@ -187,6 +193,7 @@ export function deriveViews(battlefield: readonly Bf[]): BoardViews {
     if (p.bonus !== undefined) v.bonuses.push(p.bonus);
     if (p.rock !== undefined) v.rocks.push(p.rock);
     if (p.dork !== undefined) v.dorks.push(p.dork);
+    if (p.ctrig !== undefined) v.castTrigs.push(...p.ctrig);
   }
   return v;
 }
@@ -337,6 +344,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   commitTrace?: (g: CommitGame) => void;
   /** FALSIFIER HOOK (E1b), counting only: called once per game with the names of the kept opening hand and of the library behind it, before the first turn. Changes nothing in the game. */
   observeOpen?: (g: { trial: number; hand: readonly string[]; library: readonly string[] }) => void;
+  /** L1 (#1993, owner r3 Q6a): cast-trigger mana is mana. A permanent with a derived mana line `source: "trigger"`, `trigger.event: "cast"` ("Whenever you cast a spell, add {R}": Birgi) adds it when a spell WE cast matches, AFTER that spell is paid (CR 603.3), to pay every later payment of the phase; it empties with the phase (CR 106.4) unless the card ("Until end of turn, you don't lose this mana") or a keeper says otherwise. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
+  castTriggerMana?: boolean;
+  /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
+  castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
@@ -379,6 +390,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let gameRand: () => number = runRand ?? (() => 0);
   let policyRand: () => number = runRand ?? (() => 0);
   const heldMode = opts.holdUp === "held";
+  const castFlag = opts.castTriggerMana === true;
+  if (castFlag && (opts.pay === "ledger" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: castTriggerMana is asked of the pool arm only (no ledger arm, no e2 trace, no commit counters)");
+  /** L1: the cast-trigger lines of each slot that has any (beside the slot, not a field of it: the slot's field count only falls, `deckslot-fields.test.ts`). Empty when the flag is off. */
+  const castDefs = new Map<DeckSlot, CastTrigDef[]>();
   if (heldMode && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error('simulateLegacy: holdUp "held" is asked of committed taps under pay "pool" only (no ledger arm, no hindsight, no e2 trace, no commit counter)');
   /** The numeric hold-up; 0 under "held", where every site reads `reserveNow()` instead. */
   const holdUp: number = heldMode ? 0 : (opts.holdUp as number | undefined) ?? 0;
@@ -599,6 +614,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
   });
   const priced = [...nonlands, ...extras];
+  /** L1: does any card of the deck or its commanders carry a cast-trigger line the model reads? With none every cast-trigger path below is skipped and the game is the flag-off game. */
+  if (castFlag) {
+    deck.forEach((dc, i) => { if (!slots[i]!.isLand) { const { defs } = readCastTriggers(dc); if (defs.length > 0) castDefs.set(slots[i]!, defs); } });
+    (alsoPrice ?? []).forEach((dc, i) => { const { defs } = readCastTriggers(dc); if (defs.length > 0) castDefs.set(extras[i]!, defs); });
+  }
+  const castOn = castDefs.size > 0;
+  const kindCache = new Map<string, number>();
+  const kindsOfSlot = (c: DeckSlot): number => { let k = kindCache.get(c.typeLine); if (k === undefined) { k = kindsOf(c.typeLine); kindCache.set(c.typeLine, k); } return k; };
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland and the pool of every fetch spell.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
@@ -908,6 +931,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const landfalls: Landfall[] = [];
     // STATIC COLOUR FIXERS ON THE BATTLEFIELD, nonland (a land fixer rides on its `OnBoardLand`) (#1115).
     const statics: Static[] = [];
+    // L1: the cast-trigger lines on the battlefield, in the order they entered.
+    const castTrigs: CastTrig[] = [];
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
@@ -920,6 +945,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (rec && (p.stat !== undefined || p.landfall !== undefined || p.bonus !== undefined)) e2.timingCards++;
       if (p.rock !== undefined) rocks.push(p.rock);
       if (p.dork !== undefined) dorks.push(p.dork);
+      const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
+      if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
     };
     // LAND PLAY AND THE LAND POLICY (E4a), built once per trial. THE RULES SIDE (`land.ts`) moves the cards; `make` is the entry: the replacement (`compile.ts`: enters tapped, CR 614.12) is applied on the board as it stands BEFORE the land, and the permanent carries the entry the views read.
     // A fetchland that is PLAYED brings no land entry: it is sacrificed to its own activation at once, and the land it finds is what stands there (a land that is FOUND always brings one).
@@ -1182,11 +1209,30 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const refunds: PaySource[] = [];
       // Mana a RITUAL cast this turn added (owner 2026-12-05): one source per mana, born with the ritual's payment, usable by every payment after it. Temporary: it is not on the hold-up's board, for it is gone by the time the turn ends.
       const temps: PaySource[] = [];
+      // L1, CAST-TRIGGER MANA: the spells cast this turn (all of them: "your first spell each turn" counts every one), and the firing of the battlefield's cast triggers for a spell just PAID. The units are born into `temps` (the ritual's shape: one source per mana, usable by every payment after it)
+      // with key `c<n>` (the phase empties them: `isFloating`) or `k<n>` (Birgi: "until end of turn, you don't lose this mana", so the end-of-turn board keeps it; the opponents' turn does not, `temps` are never on a hold board). The trigger resolves ABOVE the spell on the stack (CR 603.3), so this is called after the payment and before the spell enters.
+      let casts = 0;
+      const fired: CastTrigDef[] = [];
+      const onCast = (c: DeckSlot): void => {
+        if (!castOn) return;
+        if (castTrigs.length > 0) {
+          for (const e of castTrigs) if (e.nTurn !== turn) { e.nTurn = turn; e.n = 0; }
+          fired.length = 0;
+          fire(castTrigs, kindsOfSlot(c), casts, fired);
+          for (const d of fired) {
+            for (let k = 0; k < d.mana; k++) temps.push({ key: `${d.keeps ? "k" : "c"}${temps.length}`, mana: 1, colors: d.colors });
+            opts.castTriggerTrace?.({ trial: t, turn, source: d.name, spell: c.name, castIndex: casts, units: d.mana });
+          }
+        }
+        casts++;
+      };
       // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase), each kind and why: a ritual's mana (`temps`, spent in the step it was made); an investment's refund (`refunds`, the same); a landfall trigger's mana (`f<n>:<n>`, made when a land entered this turn);
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
       // CHECKED, NOT FLOATING OR NOT READ: `ManaLine.timing` is read by no matcher code; `restriction`, an unread line, `cost.sacrificeSelf` and a resource-paid cost are refused by `playableLines`; a `trigger` line is accepted only as landfall, a phase trigger or a tap-replacement (`tapped-for-mana`, made with the tap); a `gate` is a board condition, not a timing.
       const isFloating = (x: PaySource): boolean => {
-        if ((temps.length > 0 && temps.includes(x)) || (refunds.length > 0 && refunds.includes(x))) return true;
+        // A cast trigger's `k` unit ("until end of turn, you don't lose this mana") is not floating: it stays to the end step.
+        if (temps.length > 0 && temps.includes(x)) return x.key.charCodeAt(0) !== 107;
+        if (refunds.length > 0 && refunds.includes(x)) return true;
         // The patterns are asked only of a key whose first letter could match them (102 f, 114 r, 100 d).
         const c0 = x.key.charCodeAt(0);
         if (c0 === 102) return /^f\d+:\d+$/.test(x.key);
@@ -1266,7 +1312,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // What a tap bonus reads of each source, kept only when one is out: is it a creature, and the land it is.
         const isCreature: boolean[] = [];
         const landAt: (OnBoardLand | undefined)[] = [];
-        let floats = refunds.length > 0 || temps.length > 0;
+        let floats = refunds.length > 0 || (temps.length > 0 && (!castOn || temps.some((x) => x.key.charCodeAt(0) !== 107)));
         let entered = 0;
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
@@ -1662,6 +1708,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
+        onCast(cast);
         // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card.
         if (cast.draw) {
           drawCards(cast.draw.once);
@@ -1788,6 +1835,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
+        onCast(cast);
         const bf = permanent(cast, turn, false);
         bf.stat = { turn, fixer: deckDefs.of.get(cast)!.statics[0]! };
         if (cast.perm) bf.perm = cast.perm;
@@ -1841,6 +1889,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
+        onCast(cast);
         if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); } else game.graveyard.push(cast);
         if (cast.draw) {
           drawCards(cast.draw.once);
@@ -1929,11 +1978,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const payMemo = new Map<string, boolean>();
       /** H1 "held": THE SPELLS OF ONE RUN ARE ONE JOINT PAYMENT. Payability of a set of steps under committed taps is not monotone (a step's own greedy tap choice can starve a later step the set could pay), and the choice (`choosePlain`) assumes it is. With a reserve to keep (a non-empty R: with none the replay is the numeric one, which the identity of an empty hold needs), a run of consecutive plain spells that no gate counts is paid as ONE step, its pips together: a single step is decided exactly (`commitStep` is exact over tap choices), and a joint payment that pays stays payable when a pip is taken away. A ritual, and a spell a gate counts, stays a step of its own, as does every spell outside "held". */
       const jointOn = heldMode && typeof PR !== "number" && PR.costs.length > 0;
+      /** L1: the chosen set fires a cast trigger, so every spell of it is its own step (the mana a cast makes pays only the casts after it). */
+      let noJoint = false;
       const jointRuns = (order: readonly { i: number; ritual: boolean }[]): { i: number; ritual: boolean }[][] => {
         const out: { i: number; ritual: boolean }[][] = [];
         let run: { i: number; ritual: boolean }[] | null = null;
         for (const x of order) {
-          if (!jointOn || x.ritual || helpsOf(x.i)) { out.push([x]); run = null; continue; }
+          if (!jointOn || noJoint || x.ritual || helpsOf(x.i)) { out.push([x]); run = null; continue; }
           if (run === null) { run = [x]; out.push(run); } else run.push(x);
         }
         return out;
@@ -1975,7 +2026,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return payCheck(steps, holdArg(heldBoard(base, true), PR));
       };
       // What the choice may pay at most: every source on the biggest board the cast could make, less the hold-up.
-      const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - countOf(PR);
+      const mostMana = (): number => boardAfter(plain.filter(helpsOf)).reduce((n, x) => n + x.mana + (x.bonus?.length ?? 0), 0) - countOf(PR) + trigBound();
       const witness = new Map<number | string, { i: number; ritual: boolean }[]>();
       const choiceMemo = new Map<number | string, boolean>();
       /** THE KEY OF A SET (the answer does not read the order it was asked in: `orderedPayable` starts from its own canonical order): its indices as bits where they fit, the sorted lists as text where they do not. */
@@ -2010,14 +2061,113 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const c = slotAt(i);
         cast.add(i);
         if (i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
+        onCast(c);
         if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
         proxied.add(c);
       }
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
+      // L1, CAST-TRIGGER MANA IN THE CHOICE. `mayFire(set)`: can some cast of this set make trigger mana, given the triggers on the battlefield (their counts as they stand) and the trigger permanents of the set itself (they trigger the casts AFTER them)? A set that cannot is
+      // asked exactly as it was with the flag off (`orderedPayable`, joint runs). One that can is asked by `trigOrdered`: a depth-first search over the orders (the canonical order first, a prefix cut when its steps cannot be paid) that makes each cast's mana after its payment (`trigSim`).
+      const kindOfIdx = (i: number): number => kindsOfSlot(slotAt(i));
+      const mayFire = (r: readonly number[], sp: readonly number[]): boolean => {
+        if (!castOn) return false;
+        const all = [...r, ...sp];
+        const kinds = all.map(kindOfIdx);
+        for (const e of castTrigs) {
+          const d = e.def, n0 = e.nTurn === turn ? e.n : 0;
+          let m = 0;
+          for (const k of kinds) if (matchesKinds(d, k)) m++;
+          if (m === 0) continue;
+          if (d.first) { if (casts === 0) return true; continue; }
+          if (d.nth !== 0) { if (n0 < d.nth && n0 + m >= d.nth) return true; continue; }
+          return true;
+        }
+        for (const i of sp) {
+          const defs = castDefs.get(slotAt(i));
+          if (defs === undefined) continue;
+          for (const d of defs) {
+            if (d.first) continue;
+            let m = 0;
+            for (const j of all) if (j !== i && matchesKinds(d, kindOfIdx(j))) m++;
+            if (m > 0 && (d.nth === 0 || m >= d.nth)) return true;
+          }
+        }
+        return false;
+      };
+      /** Could casting spell `i` ever matter to a trigger (it matches a standing one, or it is one)? The choice then does not assume a smaller set pays when a bigger one does (mana made by a cast pays later casts). */
+      const trigHelps = (i: number): boolean => castOn && (castDefs.get(slotAt(i)) !== undefined || castTrigs.some((e) => matchesKinds(e.def, kindOfIdx(i))));
+      /** An upper bound on the mana the casts of the candidates can make, for the choice's cap (counts ignored). */
+      const trigBound = (): number => {
+        if (!castOn) return 0;
+        const defs = castTrigs.map((e) => e.def);
+        for (const i of plain) { const d = castDefs.get(slotAt(i)); if (d !== undefined) defs.push(...d); }
+        if (defs.length === 0) return 0;
+        const kinds = [...plain, ...ritualsIn.map((x) => x.i)].map(kindOfIdx);
+        let n = 0;
+        for (const d of defs) { const m = kinds.filter((k) => matchesKinds(d, k)).length; n += d.first || d.nth !== 0 ? (m > 0 ? d.mana : 0) : d.mana * m; }
+        return n;
+      };
+      /** One order of a set, paid step by step with the mana each cast makes born after its payment. Memoised per order. */
+      const trigSim = (order: readonly { i: number; ritual: boolean }[]): boolean => {
+        const key = `T${keeperKey()}${order.map((x) => `${x.i}${x.ritual ? "r" : ""}`).join(",")}`;
+        const known = payMemo.get(key);
+        if (known !== undefined && !opts.memoCheck) return known;
+        const steps = ledgerSteps.slice();
+        const born: PaySource[] = [];
+        const added: number[] = [];
+        const live: LiveTrig[] = castTrigs.map((e) => ({ def: e.def, n: e.nTurn === turn ? e.n : 0 }));
+        const got: CastTrigDef[] = [];
+        let count = casts;
+        for (const x of order) {
+          const base = boardAfter(added);
+          const c = slotAt(x.i);
+          steps.push({ board: born.length === 0 ? base : [...base, ...born], pips: infoOf(c.cost!).pips });
+          if (x.ritual) addsOf.get(x.i)!.forEach((colors, k) => born.push({ key: `t${temps.length + born.length}.${x.i}.${k}`, mana: 1, colors }));
+          else added.push(x.i);
+          got.length = 0;
+          fire(live, kindOfIdx(x.i), count, got);
+          count++;
+          for (const d of got) for (let k = 0; k < d.mana; k++) born.push({ key: `${d.keeps ? "k" : "c"}${temps.length + born.length}`, mana: 1, colors: d.colors });
+          const own = x.ritual ? undefined : castDefs.get(c);
+          if (own !== undefined) for (const d of own) live.push({ def: d, n: 0 });
+        }
+        const ok = payCheck(steps, holdArg(heldBoard(boardAfter(added), true), PR));
+        if (known !== undefined) stale("trig-order", key, known, ok);
+        payMemo.set(key, ok);
+        return ok;
+      };
+      /** The first order of `items` that `trigSim` pays, or null. Canonical order first (rituals, then hand index); a prefix whose steps cannot be paid is cut, interchangeable siblings (the same cost and card types, nothing a gate or a trigger reads) are tried once.
+       *  L1-CEILING-SPOT: at most 400 prefixes are tried per set; a set whose only paying order lies beyond that is read as unpayable. */
+      const trigOrdered = <T extends { i: number; ritual: boolean }>(items: readonly T[]): T[] | null => {
+        const canon = items.slice().sort((a, b) => Number(b.ritual) - Number(a.ritual) || a.i - b.i);
+        const used = new Array<boolean>(canon.length).fill(false);
+        const sigOf = (x: T): string => x.ritual ? `r${x.i}` : (castDefs.get(slotAt(x.i)) !== undefined || helpsOf(x.i)) ? `u${x.i}` : `s${infoOf(slotAt(x.i).cost!).id}:${kindOfIdx(x.i)}`;
+        let budget = 400;
+        const go = (prefix: T[]): T[] | null => {
+          if (prefix.length === canon.length) return prefix;
+          const tried = new Set<string>();
+          for (let k = 0; k < canon.length; k++) {
+            if (used[k]) continue;
+            const x = canon[k]!;
+            const sig = sigOf(x);
+            if (tried.has(sig)) continue;
+            tried.add(sig);
+            if (budget-- <= 0) return null;
+            const next = [...prefix, x];
+            if (!trigSim(next)) continue;
+            used[k] = true;
+            const r = go(next);
+            used[k] = false;
+            if (r !== null) return r;
+          }
+          return null;
+        };
+        return go([]);
+      };
       // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
       const rankOf = runRand === undefined && rest.length > 0 && rest.length + ritualsIn.length > 1 ? (() => { const perm = policyShuffled(Array.from({ length: game.hand.length + cmdSlots.length }, (_, i) => i)); const r = new Array<number>(perm.length); perm.forEach((v, k) => { r[v] = k; }); return (i: number): number => r[i]!; })() : undefined;
       const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choosePlain(
-        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i), cmd: i >= game.hand.length })),
+        rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: helpsOf(i) || trigHelps(i), cmd: i >= game.hand.length })),
         ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
         mostMana(),
         (r, sp) => {
@@ -2025,7 +2175,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const key = setKey(r, sp);
           const known = choiceMemo.get(key);
           if (known !== undefined && !opts.memoCheck) return known;
-          if (direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
+          const fires = mayFire(r, sp);
+          if (!fires && direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
             // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
             const canon = sp.slice().sort((a, b) => a - b);
             const board = ledgerBoard();
@@ -2037,7 +2188,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             choiceMemo.set(key, ok);
             return ok;
           }
-          const found = orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
+          const found = fires ? trigOrdered(kindOf(r, sp)) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
           if (found) witness.set(key, found);
           if (known !== undefined) stale("choice", String(key), known, found !== null);
           choiceMemo.set(key, found !== null);
@@ -2045,6 +2196,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         },
         rankOf,
       );
+      noJoint = mayFire(pick.rituals, pick.spells);
       if (pick.spells.length > 0) {
         // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
         const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
@@ -2064,12 +2216,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             paidCost(rc.total, rc);
             const adds = addsOf.get(x.i)!;
             adds.forEach((colors, k) => temps.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
+            onCast(c);
             castRituals.add(x.i);
             continue;
           }
           cast.add(x.i);
           if (x.i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
           if (g.length === 1) paid(c);
+          onCast(c);
           // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
           if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
           proxied.add(c);
@@ -2295,7 +2449,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         zoneCheck.board = game.battlefield;
         const d = deriveViews(game.battlefield);
         same("lands", lands, d.lands); same("perms", perms, d.perms); same("rocks", rocks, d.rocks); same("dorks", dorks, d.dorks);
-        same("bonuses", bonuses, d.bonuses); same("landfalls", landfalls, d.landfalls); same("statics", statics, d.statics);
+        same("bonuses", bonuses, d.bonuses); same("landfalls", landfalls, d.landfalls); same("statics", statics, d.statics); same("castTrigs", castTrigs, d.castTrigs);
         const seen = new Set<DeckSlot>();
         const put = (c: DeckSlot, zone: string): void => {
           if (seen.has(c)) throw new Error(`legacy: ${c.name} is in two zones (one is ${zone}) at T${game.turn} step ${game.step}`);
