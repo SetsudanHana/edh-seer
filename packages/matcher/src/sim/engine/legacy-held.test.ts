@@ -248,7 +248,6 @@ describe("holdUp held: a step keeps the taps it was committed with (spec 2.7: ta
       const island = g.hold.board.find((x) => x.colors === BIT.U);
       if (tap === null || island === undefined || !tap.tapped.includes(island.key)) continue;
       n++;
-      if (g.trial === 30 && g.turn === 2) throw new Error(JSON.stringify({ steps: g.steps.map((x) => ({ pips: x.pips, taps: (x as never as { taps?: unknown }).taps === undefined ? null : ((x as never as { taps: { tapped: string[] } }).taps.tapped) })), hold: g.hold, hi: g.heldInstants, under: g.under, board: first.board.map((b) => b.key + ":" + b.colors) }));
       expect(g.under, `trial ${g.trial} T${g.turn}: the Island is committed`).toBe(true);
       expect(g.hold.costs).toEqual([]);
       if (g.steps.some((st) => st.pips.length === 2 && st.pips.every((p) => p === BIT.G))) cast++;
@@ -256,5 +255,32 @@ describe("holdUp held: a step keeps the taps it was committed with (spec 2.7: ta
     expect(n).toBeGreaterThan(10);
     expect(cast).toBeGreaterThan(0);
   }, 120_000);
+});
+
+describe("holdUp held: every committed step carries taps, decided on the hold board the choice judged it on (a cast permanent can turn a gated source on)", () => {
+  const withMana = (name: string, typeLine: string, produced: string[]): DeckCard => ({ ...card(name, typeLine, 0), card: { ...card(name, typeLine, 0).card, producedMana: produced } as never });
+  const spire = (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Spire of Industry")!;
+  // Spire of Industry makes any colour only while its controller has an artifact: a {G}{G} artifact spell turns it on, and the held {G} instant leans on it.
+  const deck = [...many(6, () => structuredClone(spire)), ...many(14, (i) => withMana(`Forest ${i}`, "Basic Land — Forest", ["G"])), ...many(8, (i) => withMana(`Volcanic ${i}`, "Land — Island Mountain", ["U", "R"])), ...instant("Counter G", "{G}", 1, 8), ...instant("Answer 1G", "{1}{G}", 2, 8), ...many(15, (i) => card(`GG Golem ${i}`, "Artifact", 2, "{G}{G}")), ...many(15, (i) => card(`Ponder ${i}`, "Sorcery", 1, "{1}"))];
+  test("no committed step with pips is bare and no source is tapped by two steps (memoCheck says the same)", () => {
+    const o = base(["Counter G", "Answer 1G"], { holdUp: "held", doNothing: "perGame", trials: 2000, turns: 8, seed: 7 });
+    const { turns } = trace(deck, o);
+    let steps = 0, bare = 0, clash = 0;
+    for (const g of turns) {
+      const seen = new Set<string>();
+      let bad = false;
+      for (const st of g.steps) {
+        if (st.pips.length === 0) continue;
+        steps++;
+        const taps = (st as { taps?: { tapped: readonly string[] } }).taps;
+        if (taps === undefined) { bare++; continue; }
+        for (const k of taps.tapped) { if (seen.has(k)) bad = true; seen.add(k); }
+      }
+      if (bad) clash++;
+    }
+    expect(steps).toBeGreaterThan(3000);
+    expect({ bare, clash }).toEqual({ bare: 0, clash: 0 });
+    expect(() => simulateLegacy(deck, { ...o, trials: 500, memoCheck: true })).not.toThrow();
+  }, 180_000);
 });
 

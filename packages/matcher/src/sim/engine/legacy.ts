@@ -1166,11 +1166,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
       /** THE RESERVE THE PLAIN STEP BEING COMMITTED WAS DECIDED UNDER (`PR`); null outside it, where the reserve as it stands is the one the payment was asked under. */
       let stampR: Reserve | null = null;
+      /** THE HOLD BOARD THE PLAIN STEP'S CHOICE JUDGED ITS PAYMENTS ON (the board after every permanent of the set is out: `orderPays`, `relaxedPays`); null outside it. A permanent a gate counts can turn on a source the reserve leans on, so the taps are decided on this board, not on the one before the cast. */
+      let stampHold: readonly PaySource[] | null = null;
       /** A PAYMENT MADE. Under "held" the step carries the taps it was committed with (spec 2.7: tapped permanents are state, never re-planned), decided under the reserve it was asked under; the numeric arms push it bare and every check re-plans it, as before. */
       const pushStep = (board: PaySource[], pips: readonly (number | "any")[]): void => {
         if (!heldMode) { ledgerSteps.push({ board, pips }); return; }
         const R = stampR ?? reserveNow();
-        ledgerSteps.push(stampStep(ledgerSteps, board, pips, heldBoard(board, true), typeof R === "number" ? [] : R.costs));
+        const st = stampStep(ledgerSteps, board, pips, stampHold ?? heldBoard(board, true), typeof R === "number" ? [] : R.costs);
+        if (opts.memoCheck && pips.length > 0 && st.taps === undefined) throw new Error(`legacy: a committed step of ${pips.length} pip(s) could not be stamped with taps at T${turn} (a later check would re-plan it)`);
+        ledgerSteps.push(st);
       };
       /** `holdUp: "held"`: a decision of this phase found held instants in hand and none payable (`reserveNow`). */
       let underTurn = false;
@@ -2045,6 +2049,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A set the choice asked outright (no ritual, no gate-counted permanent) has the canonical order: hand index.
         const order = witness.get(setKey(pick.rituals, pick.spells)) ?? pick.spells.slice().sort((a, b) => a - b).map((i) => ({ i, ritual: false }));
         stampR = PR;
+        stampHold = heldBoard(boardAfter(order.filter((x) => !x.ritual).map((x) => x.i)), true);
         for (const g of jointRuns(order)) {
           // A joint run is paid once, before any of its permanents enters, as `orderPays` asked it.
           if (g.length > 1) {
@@ -2072,6 +2077,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
       }
       stampR = null;
+      stampHold = null;
       plays += cast.size + castRituals.size;
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
       const fromHand = [...cast].filter((i) => i < game.hand.length).length;

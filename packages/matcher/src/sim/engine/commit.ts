@@ -229,16 +229,18 @@ export function stampStep(steps: readonly PoolStep[], board: readonly PaySource[
   return r === null ? { board, pips } : { board, pips, taps: { tapped: r.tapped, pool: r.pool, hold, costs } };
 }
 
-/** MEMO CHECK: replaying every stamped step under its own R_i, on the hold board it was decided on, from the state the steps before it left, reproduces the taps and the pool it carries. Returns the index of the first step that does not, or -1. */
+/** MEMO CHECK: replaying every stamped step under its own R_i, on the hold board it was decided on, from the state the steps before it left, reproduces the taps and the pool it carries. Returns the index of the first step that does not (or that has pips and no taps, or taps a source an earlier step tapped), or -1. */
 export function replayStamped(steps: readonly PoolStep[]): number {
   const tapped = new Set<string>();
   let pool: number[] = [];
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i]!, t = tapsOf(st);
-    if (t === undefined) continue;
+    // A held step with pips and no taps is a step every later check would re-plan.
+    if (t === undefined) { if (st.pips.length > 0) return i; continue; }
     const r = commitStep(st.pips, st.board.filter((x) => !tapped.has(x.key)), pool, t.hold.filter((x) => !tapped.has(x.key)), t.costs);
     if (r === null || r.tapped.length !== t.tapped.length || r.tapped.some((k, j) => k !== t.tapped[j]) || r.pool.length !== t.pool.length || r.pool.some((c, j) => c !== t.pool[j])) return i;
-    for (const k of t.tapped) tapped.add(k);
+    // A source is tapped once: the stored tap sets of two steps never overlap.
+    for (const k of t.tapped) { if (tapped.has(k)) return i; tapped.add(k); }
     pool = t.pool.slice();
   }
   return -1;
