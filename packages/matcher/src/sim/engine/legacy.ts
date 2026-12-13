@@ -307,7 +307,7 @@ const countOf = (r: Reserve): number => (typeof r === "number" ? r : r.mv);
 const NO_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: false };
 const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
-export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number }
+export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them. */
@@ -2077,7 +2077,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       if (opts.holdTrace && turn <= turns) {
         const R = reserveNow();
-        opts.holdTrace({ trial: t, turn, steps: ledgerSteps, hold: { board: heldBoard(ledgerBoard(), true), costs: typeof R === "number" ? [] : R.costs }, heldInstants: game.hand.filter((c) => heldInstants.has(c)).map((c) => c.name), under: typeof R !== "number" && R.under, plays, landsOnBoard: lands.length });
+        opts.holdTrace({ trial: t, turn, steps: ledgerSteps, hold: { board: heldBoard(ledgerBoard(), true), costs: typeof R === "number" ? [] : R.costs }, heldInstants: game.hand.filter((c) => heldInstants.has(c)).map((c) => c.name), under: typeof R !== "number" && R.under, plays, landsOnBoard: lands.length, plain: plainCount });
       }
       if (dnSnap) {
         // A ritual that was cast made the turn a play and was payable alone, so the payable flag counts it then (and only then).
