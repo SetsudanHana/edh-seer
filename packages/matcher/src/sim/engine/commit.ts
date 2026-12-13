@@ -222,6 +222,47 @@ function stateOf(steps: readonly PoolStep[]): { tapped: Set<string>; pool: numbe
   return { tapped, pool };
 }
 
+/** THE MOST PIPS MORE STEPS CAN ASK FOR (#2023): a count, for a caller that wants to refuse a set of further payments without asking for them. CLAIM: let E be steps appended to `steps`, every board of E being sources of `board` (the board as it stands) and sources born later (keys on no board here, `b` units in all,
+ *  each source counted at `unitsMax`), and let the hold be asked on the board `hold` given here, for `h` units (a numeric hold of h; a cost set whose every cost has at least h pips; 0 for none). If `committedPayable([...steps, ...E], hold)` is true, then (pips of E) + h <= `committedHeadroom(steps, board, hold) + b`.
+ *  So more than that is a "no" from committed taps, whatever the order of E.
+ *  PROOF, from `committedPayableFresh` (a yes of `committedPayable` is a yes of it). Let m be the last step of `steps` that has pips and carries taps (none: m = -1). A step with taps is applied as stamped: after step m the pool is exactly `taps.pool` and the tapped keys are those of the stamped steps up to m,
+ *  with whatever the bare steps before m tapped added (more tapped keys only take sources away). Every later step with pips, bare ones of `steps` and all of E, is paid by `commitStep` or `lastStepPayable`: each pip takes ONE unit, from the pool or from a source of that step's board whose key is not tapped yet, and the key is tapped from then on,
+ *  so a key is tapped at most once after m, at a step whose board lists it, and makes at most `unitsMax` of the source object that board lists (`commitTaps`; the reserve search rests on the same count, "a source's units are at most `unitsMax`"). A unit not spent stays in the pool or is lost (a phase change empties it: fewer units, never more).
+ *  THE HOLD is kept, at the end, by whole sources of the hold board whose keys no step tapped (`lastStepPayable`, and the two closing checks of `committedPayableFresh`): h generic units counted at `unitsMax` of the hold board's objects, or a cost r of the set paid by them from an empty pool (`canPayNow`: one unit a pip, so at least |r| >= h units).
+ *  A key is tapped by a payment or left for the hold, never both. Hence (pips of the bare steps after m) + (pips of E) + h <= |pool after m| + b + the sum, over the keys no stamped step tapped that are on a board of a bare step after m, on `board` or on `hold`, of the most units any of those objects makes.
+ *  The function returns that sum and the pool, less the bare steps' pips; the caller adds b and takes off h. It is a count only: colours and the order are not read, so it refuses less than the payer does and never more.
+ *  `commit-fuzz.test.ts` holds the claim on 20,000 random turns and pins the cases a tighter-looking count would get wrong (the pool a stamped step left, mana born at a later step, a hold source that is on no step's board). */
+export function committedHeadroom(steps: readonly PoolStep[], board: readonly PaySource[], hold: readonly PaySource[] = NO_SOURCES): number {
+  let m = -1;
+  for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.pips.length > 0 && tapsOf(steps[i]!) !== undefined) { m = i; break; }
+  let room = m >= 0 ? tapsOf(steps[m]!)!.pool.length : 0;
+  let tapped: Set<string> | null = null;
+  for (let i = 0; i <= m; i++) {
+    const t = steps[i]!.pips.length > 0 ? tapsOf(steps[i]!) : undefined;
+    if (t === undefined || t.tapped.length === 0) continue;
+    tapped ??= new Set<string>();
+    for (const k of t.tapped) tapped.add(k);
+  }
+  // The boards to count beside `board`: those of the bare steps after m and the hold board, each once, and not `board` itself (the same array lists the same objects).
+  let others: (readonly PaySource[])[] | null = null;
+  for (let i = m + 1; i < steps.length; i++) {
+    const st = steps[i]!;
+    if (st.pips.length === 0) continue;
+    room -= st.pips.length;
+    if (st.board !== board && (others === null || !others.includes(st.board))) (others ??= []).push(st.board);
+  }
+  if (hold !== board && hold.length > 0 && (others === null || !others.includes(hold))) (others ??= []).push(hold);
+  // One board: a key names one source on a board, so each untapped source is counted once.
+  if (others === null) { for (const x of board) if (tapped === null || !tapped.has(x.key)) room += unitsOf(x); return room; }
+  const most = new Map<string, number>();
+  const see = (b: readonly PaySource[]): void => { for (const x of b) { if (tapped !== null && tapped.has(x.key)) continue; const u = unitsOf(x); if ((most.get(x.key) ?? 0) < u) most.set(x.key, u); } };
+  see(board);
+  for (const b of others) see(b);
+  for (const u of most.values()) room += u;
+  return room;
+}
+const NO_SOURCES: readonly PaySource[] = [];
+
 /** COMMIT A PAYMENT: the step paying `pips` from `board` after `steps`, decided under the reserve `costs` on `hold` (the hold board as it stands), carrying the taps it makes. The same choice `committedPayable` would make for it as the last step. A payment the reserve refuses (it was asked and found payable, so this does not happen) is left without taps. */
 export function stampStep(steps: readonly PoolStep[], board: readonly PaySource[], pips: readonly PayPip[], hold: readonly PaySource[], costs: HoldCosts): HeldStep {
   const { tapped, pool } = stateOf(steps);

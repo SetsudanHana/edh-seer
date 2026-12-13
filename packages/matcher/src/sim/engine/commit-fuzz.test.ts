@@ -4,7 +4,7 @@ import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
 import { poolPayable } from "../pay-pool.js";
-import { committedPayable, releaseCommitted } from "./commit.js";
+import { committedHeadroom, committedPayable, releaseCommitted, stampStep } from "./commit.js";
 import { variantsOf } from "../pay-ledger.js";
 import { canPayNow, commitTaps, unitsMax, variantsFor, type PayPip } from "./pay.js";
 
@@ -143,4 +143,90 @@ describe("#2014: the content-keyed variants of a source with no bonus", () => {
     expect(variantsFor(b2)).toEqual([[BIT.G, BIT.U].sort((a, b) => keyOf(a) - keyOf(b))]);
     expect(unitsMax(b1)).toBe(2);
   });
+});
+
+/** #2023: the plain choice refuses a set of casts, before it searches the set's orders, when the pips of the set and the hold-up number more than `committedHeadroom` and the mana the casts make for one another. The refusal is only as good as this: a turn committed taps pay never asks for more than the headroom. */
+describe("#2023: committedHeadroom is never below what committed taps can pay after the turn's steps", () => {
+  const C = BIT.C, R = BIT.R;
+  const pipsOf = (steps: readonly PoolStep[]): number => steps.reduce((n, x) => n + x.pips.length, 0);
+  const NONE = { board: [] as PaySource[], mana: 0 };
+  test("MUST NOT REJECT, the pool a stamped step left: a Sol Ring tapped for one pip leaves a unit that pays the next spell with no source untapped", () => {
+    releaseCommitted();
+    const board: PaySource[] = [{ key: "r0", mana: 2, colors: C }];
+    const ledger = [stampStep([], board, ["any"], board, [])];
+    expect(ledger[0]!.taps).toMatchObject({ tapped: ["r0"], pool: [C] });
+    expect(committedPayable([...ledger, { board, pips: ["any"] }], NONE)).toBe(true);
+    expect(committedHeadroom(ledger, board)).toBe(1);
+    expect(committedPayable([...ledger, { board, pips: ["any", "any"] }], NONE)).toBe(false);
+  });
+  test("MUST NOT REJECT, mana born at a later step: a unit no board of the turn held pays a second spell (the caller adds it to the headroom)", () => {
+    releaseCommitted();
+    const board: PaySource[] = [{ key: "l0", mana: 1, colors: R }];
+    const born: PaySource = { key: "c0", mana: 1, colors: R };
+    const steps: PoolStep[] = [{ board, pips: [R] }, { board: [...board, born], pips: [R] }];
+    expect(committedPayable(steps, NONE)).toBe(true);
+    expect(committedHeadroom([], board)).toBe(1);
+    expect(pipsOf(steps)).toBe(committedHeadroom([], board) + 1);
+  });
+  test("MUST NOT REJECT, a hold-up kept by a source that is on no step's board: the spell takes the whole board and the hold is still kept", () => {
+    releaseCommitted();
+    const board: PaySource[] = [{ key: "l0", mana: 1, colors: R }];
+    const off: PaySource = { key: "k0", mana: 1, colors: R };
+    const steps: PoolStep[] = [{ board, pips: [R] }];
+    expect(committedPayable(steps, { board: [...board, off], mana: 1 })).toBe(true);
+    expect(committedPayable(steps, { board: [...board, off], costs: [[R]] })).toBe(true);
+    expect(committedHeadroom([], board, [...board, off])).toBe(2);
+    // The same hold on the board alone is not kept, and the count says so: one pip and one unit held against one unit.
+    expect(committedPayable(steps, { board, mana: 1 })).toBe(false);
+    expect(committedHeadroom([], board, board)).toBe(1);
+  });
+  test("steps without taps (the numeric arms re-plan them at every check) take their pips off; a tapped source is not counted, whatever board lists it", () => {
+    const board: PaySource[] = [{ key: "l0", mana: 1, colors: R }, { key: "l1", mana: 1, colors: R }, { key: "r0", mana: 2, colors: C }];
+    expect(committedHeadroom([], board)).toBe(4);
+    expect(committedHeadroom([{ board: board.slice(0, 2), pips: [R] }], board)).toBe(3);
+    const stamped = stampStep([], board.slice(0, 2), [R], board.slice(0, 2), []);
+    expect(committedHeadroom([stamped], board)).toBe(3);
+    expect(committedHeadroom([stamped], board, board)).toBe(3);
+    // A bare step BEFORE a stamped one is behind it: the stamped step's taps and pool are the state.
+    expect(committedHeadroom([{ board: board.slice(0, 2), pips: [R] }, stamped], board)).toBe(3);
+  });
+  test("20000 random turns, stamped and bare steps mixed, phases, numeric and cost-set hold-ups (hold sources on and off the board), multi-unit and bonus sources, mana born between the new steps: a paid turn's new pips and hold-up never number more than the headroom and the born units", () => {
+    const r = rng(0x2023), g = gen(r);
+    let yes = 0, no = 0, tight = 0, rejected = 0, held = 0;
+    for (let t = 0; t < 20000; t++) {
+      releaseCommitted();
+      let board: PaySource[] = Array.from({ length: 1 + Math.floor(r() * 5) }, g.source);
+      const stampAll = r() < 0.5, mixed = r() < 0.2;
+      const ledger: PoolStep[] = [];
+      for (let k = Math.floor(r() * 4); k > 0; k--) {
+        const pips = g.pips();
+        if (stampAll || (mixed && r() < 0.5)) {
+          const st = stampStep(ledger, board, pips, board, []);
+          if (pips.length > 0 && st.taps === undefined) continue;
+          ledger.push(st);
+        } else ledger.push({ board, pips, ...(r() < 0.1 ? { phase: 0 } : {}) });
+        if (r() < 0.4) board = [...board, g.source()];
+      }
+      const extra: PoolStep[] = [];
+      const born: PaySource[] = [];
+      for (let k = 1 + Math.floor(r() * 3); k > 0; k--) {
+        extra.push({ board: born.length === 0 ? board : [...board, ...born], pips: g.pips() });
+        for (let b = Math.floor(r() * 3); b > 0; b--) born.push({ key: `c${born.length}`, mana: 1, colors: g.mask() });
+      }
+      const hb = r() < 0.15 ? board : [...board.filter(() => r() < 0.6), ...(r() < 0.2 ? [{ ...g.source(), key: "off" }] : [])];
+      const x = r();
+      const costs = Array.from({ length: 1 + Math.floor(r() * 2) }, () => Array.from({ length: 1 + Math.floor(r() * 3) }, (): PayPip => (r() < 0.5 ? "any" : g.mask())));
+      const hold = x < 0.35 ? NONE : x < 0.7 ? { board: hb, mana: Math.floor(r() * 3) } : { board: hb, costs };
+      const h = "costs" in hold ? Math.min(...hold.costs.map((c) => c.length)) : hold.mana;
+      const room = committedHeadroom(ledger, board, hold.board) + born.length;
+      const need = pipsOf(extra) + h;
+      if (committedPayable([...ledger, ...extra], hold)) { yes++; expect(need, `turn ${t}`).toBeLessThanOrEqual(room); if (need === room) tight++; if (h > 0) held++; }
+      else { no++; if (need > room) rejected++; }
+    }
+    expect(yes).toBeGreaterThan(3000);
+    expect(no).toBeGreaterThan(3000);
+    expect(held, "paid turns that keep a hold-up").toBeGreaterThan(1000);
+    expect(tight, "the bound is met with equality: it is not slack by construction").toBeGreaterThan(100);
+    expect(rejected, "and it does refuse turns").toBeGreaterThan(1000);
+  }, 120_000);
 });
