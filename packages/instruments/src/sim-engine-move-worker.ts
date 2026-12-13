@@ -342,7 +342,7 @@ function scaleRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "scali
   for (const holdUp of [0, "held"] as const) {
     const old = scaleArm(deck, trials, holdUp, false), now = scaleArm(deck, trials, holdUp, true);
     let moved = 0, strict = 0, loose = 0, unattributed = 0, paid = 0;
-    const firstUnattributed: { trial: number; turn: number }[] = [];
+    const firstUnattributed: { trial: number; turn: number; check: string }[] = [];
     for (let g = 0; g < trials; g++) {
       const fp = now.firstPay[g] ?? 0, fs = now.firstSource[g] ?? 0;
       if (fp > 0) paid++;
@@ -351,7 +351,7 @@ function scaleRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "scali
       moved++;
       if (scaleAttributed(fp, m.turn)) strict++;
       else if (scaleAttributed(fs, m.turn)) loose++;
-      else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn }); }
+      else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
     }
     const co = Array.from({ length: trials }, (_, g) => old.casts(g)), cn = Array.from({ length: trials }, (_, g) => now.casts(g));
     const st = pairedStats(co, cn);

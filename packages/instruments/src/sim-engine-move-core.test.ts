@@ -390,9 +390,9 @@ describe("L2 scaling move", () => {
     expect(evaluateScaling([row(), row({ inScope: false, moved: 0 })]).pass).toBe(true);
     const leak = evaluateScaling([row({ inScope: false, moved: 1 })]);
     expect(leak.gates[0]!.pass).toBe(false);
-    const un = evaluateScaling([row({ unattributed: 2, firstUnattributed: [{ trial: 4, turn: 2 }] })]);
+    const un = evaluateScaling([row({ unattributed: 2, firstUnattributed: [{ trial: 4, turn: 2, check: "hand" }] })]);
     expect(un.gates[1]!.pass).toBe(false);
-    expect(un.lines.join("\n")).toContain("UNATTRIBUTED calibration/x [greedy] trial 4");
+    expect(un.lines.join("\n")).toContain("UNATTRIBUTED calibration/x [greedy] trial 4 first turn 2 (hand)");
     const fall = evaluateScaling([row({ castDiff: -0.5, castSe: 0.1 })]);
     expect(fall.pass).toBe(true);
     expect(fall.falls).toHaveLength(1);

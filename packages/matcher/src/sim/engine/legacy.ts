@@ -354,7 +354,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
-  /** L2 ATTRIBUTION HOOK (counting only): called at every payment step with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
+  /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number }) => void;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
@@ -2472,6 +2472,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         row[v] = (row[v] ?? 0) + 1;
         if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
       }
+      // L2 attribution: the turn's mana (`made`, the `mana` column) counts every read source on the battlefield, paid or not.
+      if (opts.scalingTrace !== undefined && scaleOn) traceScale();
       manaAt[turn - 1].push(made);
       // ONE TURN'S BURST, IN COLOUR (owner 2026-10-06: "we can not be colorblind regarding rituals"): the first turn the commander's own cost fits is that trial's start. It is the turn's own ledger, below.
       if (fastFirst.size > 0 && opts.forceName === undefined) {
