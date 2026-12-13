@@ -1,7 +1,7 @@
 /** FREE (Mongo read-only; Chromium via Playwright). THE BYTE-IDENTITY GATE for the rebuilt simulation (rebuild unit 4.1, #1955; spec D1 §5).
  *
- *  Twenty decks fixed by name (10 owner decks, 10 precons; `sim-byte-identity-core.ts`), each at 2,000 trials, 15 turns, both arms
- *  (greedy, hold-up-2), through `simulateCanonical`: run TWICE in Node and ONCE in Chromium. The serialised JSON of each run is compared
+ *  Twenty decks fixed by name (10 owner decks, 10 precons; `sim-byte-identity-core.ts`), each at 2,000 trials, 15 turns, three arms
+ *  (greedy, hold-up-2 the numeric reference, hold-up the product's H1 arm), through `simulateCanonical`: run TWICE in Node and ONCE in Chromium. The serialised JSON of each run is compared
  *  byte for byte. Exit 1 on any difference.
  *
  *  Usage: npx tsx packages/instruments/src/sim-byte-identity.ts [--trials N] [--turns N] [--no-chromium]

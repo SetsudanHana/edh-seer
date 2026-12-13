@@ -69,11 +69,14 @@ export interface DoNothingExact { nothingPayable: number[]; onlyHeldPayable: num
  *  DISCARD TO SEVEN (the preset has it on) is modelled, not proved away: it CAN change the game inside T8. A hand over seven at cleanup (a missed land drop with every other card kept) loses cards in `bottomingIndex`'s order -- a land if five or more lands are in hand, else the costliest nonland: a Vanilla (MV 3) before an Answer (MV 2).
  *  A land discard shortens the later land drops, a Vanilla discard the later casts.
  *
- *  MULLIGAN (`mulligan: true`, SYN-V only), the keep rule enumerated exactly (`keepsHand`: 2-4 lands and a nonland of MV 3 or less, which here means 2-4 lands, a nonland being then present): the first hand is kept on 2-4 lands; else a fresh seven (the first mulligan is free), kept on 2-4 lands;
- *  else a third seven is kept whatever it holds, with one card bottomed by `bottomingIndex`: a land from five or more, else a Vanilla. The bottomed card is the library's last and is never drawn by T8, so the draws come from the cards that are not in the seven: `lc` counts it, the hand does not. */
-export function exactDoNothing(o: { holdUp: number; turns: number; answers: boolean; mulligan: boolean }): DoNothingExact {
+ *  MULLIGAN (`mulligan: true`), the keep rule enumerated exactly (`keepsHand`: 2-4 lands and a nonland of MV 3 or less, which here means 2-4 lands, a nonland being then present): the first hand is kept on 2-4 lands; else a fresh seven (the first mulligan is free), kept on 2-4 lands;
+ *  else a third seven is kept whatever it holds, with one card bottomed by `bottomingIndex`: a land from five or more, else the costliest nonland, a Vanilla (MV 3) before an Answer (MV 2). The bottomed card is the library's last and is never drawn by T8, so the draws come from the cards that are not in the seven: `lc` and `ac` count it, the hand does not.
+ *
+ *  `holdUp: "held"` (H1, spec 2.7 and 6.1; the programme of D1 3.4 F2 re-derived). The hold-up is read from THE HAND, not fixed: `Answer 2` is an Instant costing {2} that any Forest pays, and answers are never cast, so the answers IN HAND (`ah`, after the draw, the land drop and every earlier cleanup) are the reserve's only input:
+ *  spendable = lp - 2 * [ah >= 1 and lp >= 2]. With an answer in hand and two lands untapped the reserve is {2} (the cheapest payable held instant); with no answer in hand, or fewer than two lands (nothing payable: R is empty, the turn is under-reserved), it is 0 and the arm plays as greedy.
+ *  A Vanilla is cast iff `spendable >= 3`, floor(spendable / 3) of them, as many as the hand has; the reserve stays payable after each cast because the casts take 3 lands apiece out of `lp - 2`. History matters: a turn with reserve 0 casts more, which empties the hand, which changes the cleanup's discards (an Answer is cut only once no Vanilla is in hand), which the state tracks. */
+export function exactDoNothing(o: { holdUp: number | "held"; turns: number; answers: boolean; mulligan: boolean }): DoNothingExact {
   const A = o.answers ? 10 : 0, V = DECK - FOREST - A;
-  if (o.mulligan && o.answers) throw new Error("exactDoNothing: the mulligan arm is SYN-V only");
   const choose = (n: number, k: number): number => { if (k < 0 || k > n) return 0; let r = 1; for (let i = 1; i <= k; i++) r = r * (n - k + i) / i; return r; };
   type S = [lc: number, ac: number, lp: number, lh: number, vh: number, ah: number];
   let dist = new Map<string, number>();
@@ -83,14 +86,15 @@ export function exactDoNothing(o: { holdUp: number; turns: number; answers: bool
     for (let l = 0; l <= HAND; l++) for (let a = 0; a + l <= HAND; a++) put(dist, [l, a, 0, l, HAND - l - a, a], open(l, a));
   } else {
     let keep = 0;
-    for (let l = 2; l <= 4; l++) keep += open(l, 0);
-    for (let l = 0; l <= HAND; l++) {
-      const p = open(l, 0);
-      if (l >= 2 && l <= 4) put(dist, [l, 0, 0, l, HAND - l, 0], p * (1 + (1 - keep)));
-      // the third seven, kept whatever it holds, one card bottomed: a land from five or more, else a Vanilla
+    for (let l = 2; l <= 4; l++) for (let a = 0; a + l <= HAND; a++) keep += open(l, a);
+    for (let l = 0; l <= HAND; l++) for (let a = 0; a + l <= HAND; a++) {
+      const p = open(l, a), v = HAND - l - a;
+      if (l >= 2 && l <= 4) put(dist, [l, a, 0, l, v, a], p * (1 + (1 - keep)));
+      // the third seven, kept whatever it holds, one card bottomed: a land from five or more, else the costliest nonland (a Vanilla, else an Answer)
       const third = p * (1 - keep) * (1 - keep);
-      if (l >= 5) put(dist, [l, 0, 0, l - 1, HAND - l, 0], third);
-      else put(dist, [l, 0, 0, l, HAND - l - 1, 0], third);
+      if (l >= 5) put(dist, [l, a, 0, l - 1, v, a], third);
+      else if (v > 0) put(dist, [l, a, 0, l, v - 1, a], third);
+      else put(dist, [l, a, 0, l, 0, a - 1], third);
     }
   }
   const nothing: number[] = [], onlyHeld: number[] = [], heldUp: number[] = [];
@@ -101,7 +105,8 @@ export function exactDoNothing(o: { holdUp: number; turns: number; answers: bool
     const settle = (s: S, p: number): void => {
       let [lc, ac, lp, lh, vh, ah] = s;
       if (lh > 0) { lh--; lp++; }
-      const spend = lp - o.holdUp;
+      // "held": the reserve is the Answer's {2} while one is in hand and two lands are untapped (otherwise nothing is payable, the reserve is 0)
+      const spend = lp - (o.holdUp === "held" ? (ah > 0 && lp >= 2 ? 2 : 0) : o.holdUp);
       let cast = 0;
       if (vh > 0 && spend >= 3) { cast = Math.min(Math.floor(spend / 3), vh); vh -= cast; }
       if (cast === 0) { if (ah > 0 && lp >= 2) pb += p; else pa += p; }

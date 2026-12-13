@@ -23,7 +23,7 @@ export const runSynV = (holdUp: number): RunFn => (trials, seed) => {
   return simulateLegacy(synV(), opts).plainCast!;
 };
 
-export interface ArmResult { holdUp: number; label?: string; overFirst: string[]; overConfirm: string[]; failing: string[]; ranConfirm: boolean }
+export interface ArmResult { holdUp: number | "held"; label?: string; overFirst: string[]; overConfirm: string[]; failing: string[]; ranConfirm: boolean }
 
 const keyOf = (cell: string): string => cell.split(":")[0]!;
 
@@ -56,10 +56,10 @@ export function synVA(): DeckCard[] {
   ];
 }
 
-export interface DnCurve { name: string; holdUp: number; answers: boolean; mulligan: boolean }
-/** F1 (SYN-V, both mulligan arms) and F2 (SYN-VA, mulligan off), each for greedy and hold-up-2. */
-export const DN_CURVES: readonly DnCurve[] = [false, true].flatMap((answers) => [false, true].flatMap((mulligan) => [0, 2].map((holdUp) => ({ answers, mulligan, holdUp })))).filter((c) => !(c.answers && c.mulligan))
-  .map((c) => ({ ...c, name: `${c.answers ? "SYN-VA" : "SYN-V"} mulligan ${c.mulligan ? "on" : "off"} hold-up ${c.holdUp}` }));
+export interface DnCurve { name: string; holdUp: number | "held"; answers: boolean; mulligan: boolean }
+/** H1 (spec 6.1): F1 (SYN-V, both mulligan arms) is GREEDY ONLY, its hold-up arm retired for the per-game identity (`sim-do-nothing.ts`); F2 (SYN-VA, re-derived with answers in hand: `exactDoNothing`'s \`"held"\`) is greedy and hold-up, mulligan off AND on (the on arm is new). */
+export const DN_CURVES: readonly DnCurve[] = [false, true].flatMap((answers) => [false, true].flatMap((mulligan) => ([0, ...(answers ? ["held" as const] : [])] as const).map((holdUp) => ({ answers, mulligan, holdUp }))))
+  .map((c) => ({ ...c, name: `${c.answers ? "SYN-VA" : "SYN-V"} mulligan ${c.mulligan ? "on" : "off"} ${c.holdUp === "held" ? "hold-up" : `hold-up ${c.holdUp}`}` }));
 
 export type DnRunFn = (trials: number, seed: number) => { nothingPayable: readonly number[]; onlyHeldPayable: readonly number[] };
 /** The entry's own options (`noOpponentsOptions`), the do-nothing counter on. */
@@ -90,9 +90,9 @@ export function synA(): DeckCard[] {
   return [...synva.slice(0, 47), ...Array.from({ length: 52 }, (_, i) => blank(i))];
 }
 
-/** F1 is its own curve (the closed form, SYN-A), F2 the DP's `heldManaUp` (SYN-VA); each for greedy and hold-up-2, mulligan off. */
-export interface HuCurve { name: string; holdUp: number; closedForm: boolean }
-export const HU_CURVES: readonly HuCurve[] = [true, false].flatMap((closedForm) => [0, 2].map((holdUp) => ({ closedForm, holdUp, name: `${closedForm ? "SYN-A closed form" : "SYN-VA DP"} held with mana up, mulligan off, hold-up ${holdUp}` })));
+/** F1 is its own curve (the closed form, SYN-A), F2 the DP's `heldManaUp` (SYN-VA, re-derived in H1); each for greedy and hold-up (`"held"`), mulligan off. */
+export interface HuCurve { name: string; holdUp: number | "held"; closedForm: boolean }
+export const HU_CURVES: readonly HuCurve[] = [true, false].flatMap((closedForm) => ([0, "held"] as const).map((holdUp) => ({ closedForm, holdUp, name: `${closedForm ? "SYN-A closed form" : "SYN-VA DP"} held with mana up, mulligan off, ${holdUp === "held" ? "hold-up" : `hold-up ${holdUp}`}` })));
 
 export type HuRunFn = (trials: number, seed: number) => readonly number[];
 /** The entry's own options (`noOpponentsOptions`), the held-with-mana-up counter on: the games with an answer payable from the mana left, per turn. */

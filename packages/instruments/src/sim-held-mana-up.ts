@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE HELD-WITH-MANA-UP IDENTITY (rebuild unit 4.5, #1975; spec D1 3.5). OWN-71 + PRE-206, both arms (greedy, hold-up-2), T1-T15, through the entry's own call (`simulateCanonical`).
+/** FREE (Mongo read-only). THE HELD-WITH-MANA-UP IDENTITY (rebuild unit 4.5, #1975; spec D1 3.5). OWN-71 + PRE-206, both arms (greedy, hold-up), T1-T15, through the entry's own call (`simulateCanonical`).
  *
  *  Checks in every game-turn (`sim-held-mana-up-core.ts`): held with mana up implies a held card of that kind in hand; the payable count is at least 1 iff the flag is set; the histograms are the games'; a unit 4.4 series (b) turn has a held card payable at open, and one with an answer (protection) payable at open
  *  is held with mana up for it at the end. Zero tolerance: exit 1 on any violation. Prints the mean answer and protection shares at T4 and T8 as context.

@@ -1,6 +1,6 @@
 /** THE PRECON BUILD'S SIM CACHE (rebuild unit 4.7, #1989; spec 2026-11-18 §7a "Build mechanics", owner ruling O6).
  *
- *  Per precon, the no-opponents pair (`simulatePair`: greedy and hold-up-2, ONE seed) at `SIM_TRIALS` trials over T1-T`SIM_TURNS`, run through a cache that lives OUTSIDE `static-out`
+ *  Per precon, the no-opponents pair (`simulatePair`: greedy and hold-up, ONE seed) at `SIM_TRIALS` trials over T1-T`SIM_TURNS`, run through a cache that lives OUTSIDE `static-out`
  *  (`build-static` wipes that directory). `preconSimCached` answers the pair's JSON BYTES and whether they came from the cache; a hit simulates nothing.
  *
  *  THE KEY (sha256, first 32 hex digits) is the canonical JSON of:
@@ -26,7 +26,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 export const SIM_TRIALS = 2000;
 /** Spec D1: full games, T1-T15. */
 export const SIM_TURNS = 15;
-export const SIM_ARMS: readonly string[] = ["greedy", "holdUp2"];
+export const SIM_ARMS: readonly string[] = ["greedy", "holdUp"];
 /** The modules the sim is built from. `held-answers.ts` is outside `entry.ts`'s own graph (`transcendental.test.ts`) but its output is an input of every run. */
 export const SIM_ENTRIES: readonly string[] = ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"];
 /** The code that is not in the sim's import graph but decides its bytes: `simulateBytes` (the options, the `answerNames` input, the stringify) lives here, and the worker runs it. Their bytes join the graph hash. */

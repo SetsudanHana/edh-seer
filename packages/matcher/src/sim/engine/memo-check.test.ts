@@ -49,7 +49,9 @@ const DECKS: [string, DeckCard[]][] = [
 ];
 
 describe("fresh vs memo: no memo hit differs from a recomputation", () => {
-  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) for (const pay of ["pool", "ledger", "committed"] as const) {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2, "held"] as const) for (const pay of ["pool", "ledger", "committed"] as const) {
+    // H1: "held" is asked of committed taps only.
+    if (holdUp === "held" && pay !== "committed") continue;
     test(`${name}; hold-up ${holdUp}; pay ${pay}`, () => {
       const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 6, seed: 5, mulligan: false, holdUp, ...(pay === "committed" ? { pay: "pool", taps: "committed" } : pay === "pool" ? { pay: "pool", taps: "hindsight" } : { pay }), ...PER_GAME } as LegacyOptions;
       const checked = simulateLegacy(deck, { ...o, memoCheck: true });

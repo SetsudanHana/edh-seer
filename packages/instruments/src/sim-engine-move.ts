@@ -6,6 +6,9 @@
  *
  *  `--mode commit` (E4b task 9): OLD = product pool, hindsight taps; NEW = committed taps; per deck-arm the moved games, the prereg cap (`--caps`), the moved games holding no flagged check, and the headline cells against the prereg directions (`--json`, `--md`). `--mode commit-time`: hindsight vs committed per-game cost. `--mode commit-count`: the stricter commit counter.
  *
+ *
+ *  `--mode held` (H1, #1993): OLD = the product's hold-up arm at numeric `holdUp: 2`, NEW = `holdUp: "held"`, both pay "pool" with committed taps, 277 decks, per game; greedy is the control. Gates: greedy OLD = NEW, every moved hold-up game attributed (a turn at or before its first difference whose reserve is not exactly [[any,any]]), no-held-instant decks NEW digest = greedy digest; direction of mean plain casts by deck class (reported, a miss is listed and not an exit). `--json`, `--md`, `--no-time` (skips the speed table on a fixed sample of decks). Exit 1 on a gate miss, after the files are written.
+ *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -27,7 +30,7 @@ import { upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
@@ -200,6 +203,42 @@ if (values.mode === "commit-digest") {
     console.log(`committed digests against the bank of ${bank.commit}: same ${Object.keys(got).length - diff - missing}, differing ${diff}, not in the bank ${missing}`);
   }
   process.exit(diff === 0 && missing === 0 ? 0 : 1);
+}
+// `--mode held` (H1, #1993): see the header. Writes `--json` and `--md` first, then exits 1 on a gate miss.
+if (values.mode === "held") {
+  const hdecks = decks.map((d, i) => ({ d, i })).filter((x) => x.d.id !== "S-FIX").map((x) => x.i);
+  const orderH = hdecks.sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  // THE SPEED SAMPLE: every k-th deck of the id-sorted list, at most 8, so the same decks are timed on every run.
+  const sorted = [...orderH].sort((a, b) => (decks[a]!.id < decks[b]!.id ? -1 : 1));
+  const stride = Math.max(1, Math.ceil(sorted.length / 8));
+  const sample = values["no-time"] ? [] : sorted.filter((_, k) => k % stride === 0);
+  const itemsH: Item[] = [...orderH.map((deck): Item => ({ deck, arm: 0, kind: "held", trials })), ...sample.map((deck): Item => ({ deck, arm: 0, kind: "held-time", trials }))];
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolH = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wH = performance.now();
+  let repH: Reply[];
+  try { await poolH.broadcast(decks); repH = await poolH.map(itemsH); } finally { await poolH.close(); }
+  const hrows: HeldRow[] = [];
+  for (const d of [...orderH].sort((a, b) => a - b)) {
+    const r = repH.find((x): x is Extract<Reply, { kind: "held" }> => x.kind === "held" && x.deck === d)!;
+    hrows.push({ deck: decks[d]!.id, ...r.row });
+  }
+  const vH = evaluateHeld(hrows);
+  const speedH: HeldSpeedRow[] = repH.filter((r): r is Extract<Reply, { kind: "held-time" }> => r.kind === "held-time").map((r) => ({ id: decks[r.deck]!.id, pair: r.pair, frozenPair: r.frozenPair, held: r.held, hold2: r.hold2 })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const pcH = (x: number): string => `${(100 * x).toFixed(2)}%`;
+  console.log(`${"deck".padEnd(46)} cls  cheap  moved    unattr  attributed(empty/cheaper/dearer/cb-cheaper/cb-2/cb-dearer)  casts OLD -> NEW   diff (se)          under-reserved`);
+  for (const r of hrows) console.log(`${r.deck.padEnd(46)} ${r.cls.padEnd(4)} ${String(r.cheapest ?? "-").padEnd(5)} ${pcH(r.movedShare).padStart(7)} ${String(r.unattributed).padStart(7)}  ${[r.attributed.empty, r.attributed.cheaper, r.attributed.dearer, r.attributed["colour-bound-cheaper"], r.attributed["colour-bound-2"], r.attributed["colour-bound-dearer"]].join("/").padEnd(36)} ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})  ${pcH(r.underShare)}`);
+  console.log("by class (mean plain casts by T15, hold-up arm, NEW - OLD):");
+  for (const c of vH.byClass) console.log(`  class ${c.cls.padEnd(4)} ${String(c.decks).padStart(3)} decks  mean diff ${(c.meanDiff >= 0 ? "+" : "") + c.meanDiff.toFixed(4)}  misses ${c.misses}`);
+  for (const line of vH.lines) console.log(line);
+  const speedLinesH = speedH.length > 0 ? heldSpeedLines(speedH, trials) : [];
+  for (const line of speedLinesH) console.log(line);
+  const mdH = heldMarkdown(vH, commit, hrows);
+  if (speedLinesH.length > 0) mdH.push("", "## Speed", "", "```", ...speedLinesH, "```");
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: hrows, speed: speedH, verdict: { pass: vH.pass, strict: vH.strict, gates: vH.gates, directionMisses: vH.directionMisses, byClass: vH.byClass } }, null, 1));
+  if (values.md) writeFileSync(values.md, `${mdH.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wH)} ms on ${workers} workers; ${vH.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
+  process.exit(vH.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

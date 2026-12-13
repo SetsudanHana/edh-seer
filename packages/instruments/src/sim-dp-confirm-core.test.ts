@@ -43,16 +43,16 @@ import { exactDoNothing } from "@edh-seer/matcher/goldfish-plain-dp";
 import { confirmDn, DN_CURVES, synVA, type DnRunFn } from "./sim-dp-confirm-core.js";
 
 describe("the do-nothing curves", () => {
-  test("SYN-V with the mulligan off and on, SYN-VA with it off, each greedy and hold-up-2; SYN-VA has its ten answers", () => {
+  test("SYN-V with the mulligan off and on, greedy only (H1 retired its hold-up arm); SYN-VA with the mulligan off and on (the on arm is new), each greedy and hold-up; SYN-VA has its ten answers", () => {
     expect(DN_CURVES.map((c) => c.name)).toEqual([
-      "SYN-V mulligan off hold-up 0", "SYN-V mulligan off hold-up 2", "SYN-V mulligan on hold-up 0", "SYN-V mulligan on hold-up 2",
-      "SYN-VA mulligan off hold-up 0", "SYN-VA mulligan off hold-up 2",
+      "SYN-V mulligan off hold-up 0", "SYN-V mulligan on hold-up 0",
+      "SYN-VA mulligan off hold-up 0", "SYN-VA mulligan off hold-up", "SYN-VA mulligan on hold-up 0", "SYN-VA mulligan on hold-up",
     ]);
     const d = synVA();
     expect(d).toHaveLength(99);
     expect(d.filter((c) => c.card.name.startsWith("Answer 2"))).toHaveLength(10);
   });
-  const curve = DN_CURVES[5]!;
+  const curve = DN_CURVES[3]!;
   const exact = exactDoNothing({ holdUp: curve.holdUp, turns: 8, answers: true, mulligan: false });
   const exactRun: DnRunFn = (trials) => ({ nothingPayable: exact.nothingPayable.map((p) => Math.round(trials * p)), onlyHeldPayable: exact.onlyHeldPayable.map((p) => Math.round(trials * p)) });
   test("a run on the line needs no confirm run; an off cell in series (b) on both seeds fails and is named", () => {
@@ -67,7 +67,7 @@ describe("the do-nothing curves", () => {
     const s = summarise([a, b]);
     expect(s.ok).toBe(false);
     expect(s.lines.join("\n")).toContain("FAIL T7 b");
-    expect(s.lines[0]).toContain("SYN-VA mulligan off hold-up 2");
+    expect(s.lines[0]).toContain("SYN-VA mulligan off hold-up");
   });
 });
 
@@ -76,10 +76,10 @@ describe("the do-nothing curves", () => {
 import { confirmHu, HU_CURVES, huExact, synA, type HuRunFn } from "./sim-dp-confirm-core.js";
 
 describe("the held-with-mana-up curves", () => {
-  test("SYN-A against its closed form and SYN-VA against the DP, each greedy and hold-up-2; SYN-A has its ten answers and 52 blanks", () => {
+  test("SYN-A against its closed form and SYN-VA against the DP, each greedy and hold-up (H1: held); SYN-A has its ten answers and 52 blanks", () => {
     expect(HU_CURVES.map((c) => c.name)).toEqual([
-      "SYN-A closed form held with mana up, mulligan off, hold-up 0", "SYN-A closed form held with mana up, mulligan off, hold-up 2",
-      "SYN-VA DP held with mana up, mulligan off, hold-up 0", "SYN-VA DP held with mana up, mulligan off, hold-up 2",
+      "SYN-A closed form held with mana up, mulligan off, hold-up 0", "SYN-A closed form held with mana up, mulligan off, hold-up",
+      "SYN-VA DP held with mana up, mulligan off, hold-up 0", "SYN-VA DP held with mana up, mulligan off, hold-up",
     ]);
     const d = synA();
     expect(d).toHaveLength(99);

@@ -3,14 +3,19 @@ import { isMainThread } from "node:worker_threads";
 import { serveWorker } from "@edh-seer/data/parallel";
 import { createHash } from "node:crypto";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
-import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson } from "@edh-seer/matcher/sim-entry";
+import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
+import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
+import { castableManaCost } from "@edh-seer/matcher/split-cost";
+import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
-import { compareRecords, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
+import { attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "held"; deck: number; row: Omit<HeldRow, "deck"> }
+  | { kind: "held-time"; deck: number; pair: number; frozenPair: number; held: number; hold2: number }
   | { kind: "timings"; deck: number; arm: 0 | 1; hashes: string[]; timing: number[]; cells: Cell[]; extras: Extras; ms: number }
   | { kind: "taps-digest"; deck: number; arm: 0 | 1; sha256: string }
   | { kind: "taps-time"; deck: number; arm: 0 | 1; hindsight: number; committed: number }
@@ -176,8 +181,92 @@ function tapsDigest(deck: PortDeck, a: 0 | 1, trials: number, defaultTaps: boole
   return { kind: "taps-digest", deck: 0, arm: a, sha256: createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") };
 }
 
+/** `--mode held` (H1, #1993): one run of the product's arm on pay "pool" with committed taps, with `holdTrace` on (per game, per priced turn: the plain spells cast so far, and under "held" the kind of the reserve R and the held instants in hand). A game is reproduced by its own per-game streams, so one run per arm is the whole experiment and the trace of a moved game is the NEW run's own. */
+function heldArm(deck: PortDeck, trials: number, holdUp: 0 | 2 | "held") {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const hands: number[][] = [], plains: number[][] = [], kinds: (ReserveKind | undefined)[][] = [];
+  const seen = new Set<string>();
+  const t0 = performance.now();
+  const r = simulateLegacy(c.library, {
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
+    holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; if (holdUp === "held") { (kinds[g.trial] ??= [])[g.turn - 1] = reserveKind(g.hold.costs); for (const n of g.heldInstants) seen.add(n); } },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+  });
+  const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
+  const digest = (): string => { const h = createHash("sha256"); for (let g = 0; g < trials; g++) h.update(JSON.stringify(rec(g))).update("\n"); return h.digest("hex"); };
+  const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
+  return { r: r as unknown as LegacyShape, rec, digest, casts, kinds, seen, ms: performance.now() - t0 };
+}
+type LegacyShape = Shape & { underReserved?: number[]; firstHeldTurn?: number[] };
+
+/** The held instants of the deck as the engine reads them (`legacy.ts`, the slot's `held` and `heldInstants`): not a land, not an unread card (no tags: the product reads it vanilla and holds nothing), the name in answers or protection, a front face that is an Instant, and a printed cost (`parseCost(castableManaCost(card), true)`, {X} at 1; a card with no cost reserves nothing). Name to cost total. */
+function heldInstantCosts(deck: PortDeck): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const dc of canonicalDeck(deck.commanders, deck.library).library) {
+    if (dc.tags === null || countsAsLand(dc.card) || !(deck.answers.has(dc.card.name) || deck.protection.has(dc.card.name))) continue;
+    if (!/\binstant\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) continue;
+    const cost = parseCost(castableManaCost(dc.card), true);
+    if (cost !== null) out.set(dc.card.name, cost.total);
+  }
+  return out;
+}
+
+function heldRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "held" }> {
+  const greedyOld = heldArm(deck, trials, 0), greedyNew = heldArm(deck, trials, 0);
+  const old = heldArm(deck, trials, 2), now = heldArm(deck, trials, "held");
+  const costs = heldInstantCosts(deck);
+  const cls = heldClassOf([...costs.values()]);
+  let greedyMoved = 0, holdMoved = 0, unattributed = 0, outside = 0;
+  const attributed = { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0 };
+  const firstUnattributed: { trial: number; turn: number }[] = [];
+  const strict = { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, untraced: 0 }, strictTurn0 = { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 0 };
+  const firstStrictUnattributed: { trial: number; turn: number }[] = [];
+  for (let g = 0; g < trials; g++) {
+    if (compareRecords(greedyOld.rec(g), greedyNew.rec(g))) greedyMoved++;
+    const m = compareRecords(old.rec(g), now.rec(g));
+    if (!m) continue;
+    holdMoved++;
+    const sa = strictAttribution(now.kinds[g] ?? [], m.turn);
+    if (sa.turn0) strictTurn0[sa.kind as keyof typeof strictTurn0]++;
+    else { strict[sa.kind as keyof typeof strict]++; if (sa.kind === "any2" && firstStrictUnattributed.length < 20) firstStrictUnattributed.push({ trial: g, turn: m.turn }); }
+    const a = attributeMoved(now.kinds[g] ?? [], m.turn);
+    if (a) attributed[a.kind]++;
+    else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn }); }
+  }
+  for (const n of now.seen) if (!costs.has(n)) outside++;
+  const casts = (x: ReturnType<typeof heldArm>): number[] => Array.from({ length: trials }, (_, g) => x.casts(g));
+  const co = casts(old), cn = casts(now);
+  const st = pairedStats(co, cn);
+  const mean = (xs: number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
+  const ur = now.r.underReserved ?? [];
+  const never = (now.r.firstHeldTurn ?? []).length === trials && (now.r.firstHeldTurn ?? []).every((x) => x === 0);
+  const row: Omit<HeldRow, "deck"> = {
+    cls, cheapest: costs.size === 0 ? null : Math.min(...costs.values()), games: trials, greedyMoved, holdMoved, attributed, unattributed, firstUnattributed, strict, firstStrictUnattributed, strictTurn0, noHeld: cls === "none", neverHeld: never,
+    digestEqualToGreedy: now.digest() === greedyNew.digest(), castsOld: mean(co), castsNew: mean(cn), castDiff: st.mean, castSe: st.se,
+    underShare: trials === 0 ? 0 : ur.reduce((n, x) => n + x, 0) / (trials * PORT_TURNS), movedShare: trials === 0 ? 0 : holdMoved / trials, namesOutsideClass: outside, oldMs: old.ms, newMs: now.ms,
+  };
+  return { kind: "held", deck: 0, row };
+}
+
+/** `--mode held` speed: the product pair call (`simulatePair`: greedy + held) against the frozen `simulate` pair (greedy + holdUp 2), and the product's held call against its holdUp 2 call, histograms, no trace. Two rounds in the same order, the mean per round, so the one-off compile cost falls on the first and not on one path. */
+function heldTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "held-time" }> {
+  const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
+  const o = { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection };
+  const sum = { pair: 0, frozenPair: 0, held: 0, hold2: 0 };
+  for (let i = 0; i < 2; i++) {
+    sum.frozenPair += timed(() => { frozenRun(deck, ARMS[0], trials, PORT_TURNS); frozenRun(deck, ARMS[1], trials, PORT_TURNS); });
+    sum.pair += timed(() => simulatePair(deck.commanders, deck.library, o));
+    sum.hold2 += timed(() => simulateCanonical(deck.commanders, deck.library, { ...o, holdUp: 2 }));
+    sum.held += timed(() => simulateCanonical(deck.commanders, deck.library, { ...o, holdUp: "held" }));
+  }
+  return { kind: "held-time", deck: 0, pair: sum.pair / 2, frozenPair: sum.frozenPair / 2, held: sum.held / 2, hold2: sum.hold2 / 2 };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "held") return { ...heldRun(deck, item.trials), deck: item.deck };
+  if (item.kind === "held-time") return { ...heldTime(deck, item.trials), deck: item.deck };
   if (item.kind === "timings") return { ...timingsRun(deck, item.arm, item.trials, item.fork === true, item.forkPerGame === true), deck: item.deck };
   if (item.kind === "taps-digest") return { ...tapsDigest(deck, item.arm, item.trials, item.defaultTaps === true), deck: item.deck };
   if (item.kind === "taps-time") return { ...tapsTime(deck, item.arm, item.trials), deck: item.deck };

@@ -59,7 +59,7 @@ describe("huCheck on a real small deck, both arms", () => {
     const ok = [huCheck(deck, ARMS[0], 100, 10), huCheck(deck, ARMS[1], 100, 10)];
     const s = summarise(ok);
     expect(s.ok).toBe(true);
-    expect(s.context.map((c) => `${c.arm} T${c.turn}`)).toEqual(["greedy T4", "greedy T8", "holdUp2 T4", "holdUp2 T8"]);
+    expect(s.context.map((c) => `${c.arm} T${c.turn}`)).toEqual(["greedy T4", "greedy T8", "holdUp T4", "holdUp T8"]);
     expect(summarise([{ ...ok[0]!, violations: 1, firstViolation: "x" }]).ok).toBe(false);
     expect(summarise([]).ok).toBe(false);
   });

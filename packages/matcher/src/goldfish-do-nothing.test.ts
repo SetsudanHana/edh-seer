@@ -3,6 +3,7 @@ import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { exactDoNothing, doNothingCellsOver } from "./goldfish-plain-dp.js";
+import { holdIdentityViolations } from "./sim/hold-identity.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { manaTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
@@ -26,6 +27,7 @@ const answer = (i: number): DeckCard => card(`Answer 2 ${i}`, "Instant", 2, "{2}
 const S1 = 20261129;
 const LINE = 0.01;
 const SYN_V = [...forests(37), ...many(62, vanilla)];
+const SYN_L = [...forests(37), ...many(62, (i) => card(`Blank 3 ${i}`, "Sorcery", 3, "{3}"))];
 const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
 
 /** The no-opponents preset the entry turns on (`noOpponentsOptions`), with the do-nothing counter; the answer kinds are read from the deck as the entry's caller reads them. */
@@ -39,12 +41,12 @@ const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCa
 // ---- F1 and F2: the exact DP ----------------------------------------------------------------------------------------------------------------------------
 
 const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure";
-const ARMS = [{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }];
-
-describe.each(ARMS)("F1: SYN-V series (a) against the exact DP, $arm", ({ holdUp }) => {
+// D1 3.4 F1, H1 (spec 2.7 and 6.1; owner r4 F11): the HOLD-UP ARM OF F1 IS RETIRED. SYN-V holds no instant, so under `holdUp: "held"` the reserve is 0 at every decision and the arm's game is greedy's game: its DP is the greedy DP, which F1 below already checks. In its place, a stronger check:
+// the per-game identity. The two arms' per-game records are EQUAL on every turn before the first turn a held instant is in hand, zero tolerance; on a deck with no held instant that is the whole record. Run here on SYN-V, SYN-L and SYN-CMD; `sim-do-nothing.ts` runs it on all 277 decks.
+describe("F1: SYN-V series (a) against the exact DP, greedy", () => {
   test.each([{ mulligan: false }, { mulligan: true }])("do-nothing share T1..T8, mulligan $mulligan, within 1 pp at 20,000 on S1", ({ mulligan }) => {
-    const exact = exactDoNothing({ holdUp, turns: 8, answers: false, mulligan });
-    const r = sim(SYN_V, { trials: 20_000, turns: 8, seed: S1, holdUp, ...(mulligan ? {} : { mulligan: false }) });
+    const exact = exactDoNothing({ holdUp: 0, turns: 8, answers: false, mulligan });
+    const r = sim(SYN_V, { trials: 20_000, turns: 8, seed: S1, holdUp: 0, ...(mulligan ? {} : { mulligan: false }) });
     expect(r.doNothing).toBeDefined();
     expect(doNothingCellsOver(r.doNothing!, 20_000, exact, LINE), `over 1 pp on S1 at 20,000: ${CONFIRM}`).toEqual([]);
     // SYN-V has nothing held: series (b) is empty and nothing is residual.
@@ -54,22 +56,85 @@ describe.each(ARMS)("F1: SYN-V series (a) against the exact DP, $arm", ({ holdUp
     expect(exact.nothingPayable[0]).toBeCloseTo(1, 10);
     expect(exact.nothingPayable[7]!).toBeGreaterThan(0.05);
   }, 60_000);
+  test("the hold-up arm's DP is the greedy DP on SYN-V, and the sim agrees (the retired arm, as an identity of the DP)", () => {
+    for (const mulligan of [false, true]) expect(exactDoNothing({ holdUp: "held", turns: 8, answers: false, mulligan })).toEqual(exactDoNothing({ holdUp: 0, turns: 8, answers: false, mulligan }));
+  });
 });
 
-describe.each(ARMS)("F2: SYN-VA series (a) and (b) against the exact DP, $arm", ({ holdUp }) => {
-  test("mulligan off, T1..T8, within 1 pp at 20,000 on S1", () => {
-    const exact = exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false });
-    const r = sim(SYN_VA, { trials: 20_000, turns: 8, seed: S1, holdUp, mulligan: false });
+describe("F1 (H1): the two arms' per-game records are equal before the first turn a held instant is in hand", () => {
+  const cmd = card("Cmd 4", "Legendary Creature — Cat", 4, "{4}");
+  const cases: { name: string; deck: DeckCard[]; commanders?: DeckCard[] }[] = [
+    { name: "SYN-V", deck: SYN_V },
+    { name: "SYN-L", deck: SYN_L },
+    { name: "SYN-CMD", deck: [...forests(37), ...many(62, blank16)], commanders: [cmd] },
+  ];
+  const run = (deck: DeckCard[], commanders: DeckCard[] | undefined, holdUp: number | "held", mulligan: boolean): LegacyResult =>
+    sim(deck, { trials: 1000, turns: 15, seed: 13, holdUp, ...(mulligan ? {} : { mulligan: false }), doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame", ...(commanders ? { commanders } : {}) });
+  test.each(cases.flatMap((c) => [true, false].map((mulligan) => ({ ...c, mulligan }))))("$name, mulligan $mulligan: no held instant in the deck, so the WHOLE record of 1,000 games x 15 turns is equal", ({ deck, commanders, mulligan }) => {
+    const g = run(deck, commanders, 0, mulligan), h = run(deck, commanders, "held", mulligan);
+    const r = holdIdentityViolations(g, h, 1000, 15);
+    expect(r.first).toBeUndefined();
+    expect(r.violations).toBe(0);
+    expect(r.wholeRecordGames).toBe(1000);
+    expect(r.fields.length).toBeGreaterThan(10);
+    expect(r.compared).toBeGreaterThan(1000 * 15 * 10);
+    expect(h.underReserved!.every((n) => n === 0)).toBe(true);
+  }, 60_000);
+  test("NOT VACUOUS: on a deck that holds instants the games are equal before the first one and the arms do differ after it; a tampered record is caught", () => {
+    const deck = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
+    const g = run(deck, undefined, 0, false), h = run(deck, undefined, "held", false);
+    const r = holdIdentityViolations(g, h, 1000, 15);
+    expect(r.violations).toBe(0);
+    expect(r.wholeRecordGames).toBeLessThan(100);
+    expect(r.compared).toBeGreaterThan(1000);
+    // after the first held turn the arms differ somewhere (the identity is not "the arms always agree")
+    let after = 0;
+    for (let T = 1; T <= 15; T++) for (let k = 0; k < 1000; k++) if (h.firstHeldTurn![k]! !== 0 && T >= h.firstHeldTurn![k]! && g.doNothingGames![T - 1]![k] !== h.doNothingGames![T - 1]![k]) after++;
+    expect(after).toBeGreaterThan(100);
+    // a record changed on a turn before the first held turn is a violation
+    const bent = structuredClone(h) as LegacyResult;
+    let done = false;
+    for (let k = 0; k < 1000 && !done; k++) if (bent.firstHeldTurn![k]! > 2) { bent.manaAt[0]![k]!++; done = true; }
+    expect(done).toBe(true);
+    expect(holdIdentityViolations(g, bent, 1000, 15).violations).toBe(1);
+  }, 60_000);
+});
+
+// D1 3.4 F2, H1 (spec 2.7 and 6.1; owner r4 F11): RE-DERIVED. THE PROGRAMME, FIXED BEFORE THE RUN (it is `exactDoNothing({ holdUp: "held", ... })` in `goldfish-plain-dp.ts`; it goes in the PR):
+//   deck SYN-VA: 37 Forest, 10 `Answer 2` (an Instant costing {2}, held, any Forest pays it; answers are never cast), 52 `Vanilla 3` (Sorcery {3}).
+//   state per turn after the draw: (lands seen, answers seen, lands played lp, lands in hand, Vanillas in hand vh, ANSWERS IN HAND ah). Answers in hand are NOT answers seen: the cleanup cuts to seven in `bottomingIndex`'s order (a land if five or more are in hand, else the costliest nonland: a Vanilla (3)
+//   before an Answer (2)), so an `Answer 2` is discarded once the hand holds no Vanilla 3. The programme therefore TRACKS ah.
+//   one land is played a turn if one is in hand. SPENDABLE = lp - 2 * [ah >= 1 and lp >= 2]: with an Answer in hand and two lands untapped the reserve is {2} (the cheapest payable held instant); with no Answer in hand, or fewer than two lands (nothing is payable: the reserve is 0 and the turn is under-reserved), the arm plays as greedy.
+//   cast floor(spendable / 3) Vanillas, as many as vh. A turn that casts nothing is series (b) if ah >= 1 and lp >= 2 (the Answer is payable), else series (a). Same threshold as D1: 1 pp, T1-T8, 20,000 games on S1 (then S2 at 80,000 in `sim-dp-confirm.ts`).
+//   held with mana up (3.5 F2): at the end of the turn, after the cleanup, ah >= 1 and lp - 3 * cast >= 2.
+//   HISTORY MATTERS: on turns whose reserve is 0 the arm casts more than hold-up 2 did, which empties the hand and changes the cleanup's discards; revision 3's "the reserve was 2 under both rules" does not hold, and the DP does not assume it.
+// The mulligan-on arm is NEW: retiring 3.4 F1's hold-up arm removed the only mulligan-on check of a non-zero reserve (SYN-V has none), so 3.4 F2 now also runs mulligan on. Its DP is `exactDoNothing`'s mulligan enumeration extended to answers (`keepsHand` keeps 2-4 lands; a third seven bottoms a land from five or more, else a Vanilla, else an Answer).
+describe.each([{ arm: "greedy", holdUp: 0 as number | "held" }, { arm: "hold-up", holdUp: "held" as number | "held" }])("F2: SYN-VA series (a) and (b) against the exact DP, $arm", ({ holdUp }) => {
+  test.each([{ mulligan: false }, { mulligan: true }])("mulligan $mulligan, T1..T8, within 1 pp at 20,000 on S1", ({ mulligan }) => {
+    const exact = exactDoNothing({ holdUp, turns: 8, answers: true, mulligan });
+    const r = sim(SYN_VA, { trials: 20_000, turns: 8, seed: S1, holdUp, ...(mulligan ? {} : { mulligan: false }) });
     expect(doNothingCellsOver(r.doNothing!, 20_000, exact, LINE), `over 1 pp on S1 at 20,000: ${CONFIRM}`).toEqual([]);
     expect(r.doNothing!.residual.every((n) => n === 0)).toBe(true);
     expect(Math.max(...exact.onlyHeldPayable)).toBeGreaterThan(0.05);
   }, 60_000);
 });
 
+describe("F2 (H1) DISCRIMINATES: the re-derived DP fails against the old fixed hold-up 2, and the old DP fails against the new arm", () => {
+  test.each([{ mulligan: false }, { mulligan: true }])("mulligan $mulligan: the hold-up DP is over 1 pp from a sim at holdUp 2 somewhere, and the hold-up 2 DP is over 1 pp from the \"held\" sim", ({ mulligan }) => {
+    const held = exactDoNothing({ holdUp: "held", turns: 8, answers: true, mulligan });
+    const two = exactDoNothing({ holdUp: 2, turns: 8, answers: true, mulligan });
+    const opts = { trials: 20_000, turns: 8, seed: S1, ...(mulligan ? {} : { mulligan: false }) };
+    const simTwo = sim(SYN_VA, { ...opts, holdUp: 2 }), simHeld = sim(SYN_VA, { ...opts, holdUp: "held" });
+    expect(doNothingCellsOver(simTwo.doNothing!, 20_000, held, LINE).length, "the held DP against the holdUp 2 sim").toBeGreaterThan(0);
+    expect(doNothingCellsOver(simHeld.doNothing!, 20_000, two, LINE).length, "the holdUp 2 DP against the held sim").toBeGreaterThan(0);
+    // and the old pairing still holds: the numeric DP is the numeric arm's
+    expect(doNothingCellsOver(simTwo.doNothing!, 20_000, two, LINE)).toEqual([]);
+  }, 60_000);
+});
+
 describe("the DP is a distribution", () => {
   test("a + b never exceeds 1, and the series are monotone where they must be", () => {
-    for (const holdUp of [0, 2]) for (const answers of [false, true]) for (const mulligan of [false, true]) {
-      if (answers && mulligan) continue;
+    for (const holdUp of [0, 2, "held" as const]) for (const answers of [false, true]) for (const mulligan of [false, true]) {
       const e = exactDoNothing({ holdUp, turns: 8, answers, mulligan });
       e.nothingPayable.forEach((a, i) => { expect(a).toBeGreaterThanOrEqual(0); expect(a + e.onlyHeldPayable[i]!).toBeLessThanOrEqual(1 + 1e-9); });
       if (!answers) expect(e.onlyHeldPayable.every((p) => p === 0)).toBe(true);
@@ -110,7 +175,7 @@ describe("F3: identity per game on small decks", () => {
     { name: "SYN-CMD", deck: [...forests(37), ...many(62, blank16)], commanders: [cmd] },
     { name: "protection", deck: [...forests(37), ...many(4, (i) => ({ ...prot, card: { ...prot.card, name: `Ward 1 ${i}` } })), ...many(58, vanilla)], extra: { protection: new Set(Array.from({ length: 4 }, (_, i) => `Ward 1 ${i}`)) } },
   ];
-  test.each(decks.flatMap((d) => [0, 2].flatMap((holdUp) => [true, false].map((mulligan) => ({ ...d, holdUp, mulligan })))))("$name holdUp $holdUp mulligan $mulligan: 600 games, T1-T15", ({ deck, commanders, extra, holdUp, mulligan }) => {
+  test.each(decks.flatMap((d) => [0, 2, "held" as const].flatMap((holdUp) => [true, false].map((mulligan) => ({ ...d, holdUp, mulligan })))))("$name holdUp $holdUp mulligan $mulligan: 600 games, T1-T15", ({ deck, commanders, extra, holdUp, mulligan }) => {
     const h = answerNames([...(commanders ?? []), ...deck]);
     const r = sim(deck, { trials: 600, turns: 15, seed: 5, holdUp, ...(mulligan ? {} : { mulligan: false }), doNothing: "perGame", ...(commanders ? { commanders } : {}), ...(extra ?? {}), ...(extra?.protection ? { answers: h.answers } : {}) });
     expect(identity(r, 600, 15)).toEqual([]);
@@ -119,7 +184,7 @@ describe("F3: identity per game on small decks", () => {
 
 describe("what a turn is, read from the game's own hand", () => {
   /** After the land drop and the accelerants, `observe` sees the hand and the untapped mana; with no accelerant in these decks that is the board the turn opened with, and a turn that casts nothing leaves it alone. */
-  const codesOf = (deck: DeckCard[], holdUp: number, expected: (v: { made: number; hand: readonly { name: string; isLand: boolean }[] }, T: number) => number, o: { commanders?: DeckCard[]; extra?: Partial<LegacyOptions> } = {}): { wrong: string[]; seen: number[] } => {
+  const codesOf = (deck: DeckCard[], holdUp: number | "held", expected: (v: { made: number; hand: readonly { name: string; isLand: boolean }[] }, T: number) => number, o: { commanders?: DeckCard[]; extra?: Partial<LegacyOptions> } = {}): { wrong: string[]; seen: number[] } => {
     const views: { trial: number; turn: number; made: number; hand: { name: string; isLand: boolean }[] }[] = [];
     const r = sim(deck, {
       trials: 800, turns: 10, seed: 41, holdUp, mulligan: false, doNothing: "perGame", ...(o.commanders ? { commanders: o.commanders } : {}), ...(o.extra ?? {}),
@@ -137,9 +202,10 @@ describe("what a turn is, read from the game's own hand", () => {
   };
   const count = (v: { hand: readonly { name: string }[] }, prefix: string): number => v.hand.filter((c) => c.name.startsWith(prefix)).length;
 
-  test.each([0, 2])("hold-up-2 reading (owner 2026-11-29): a Vanilla 3 payable only by spending the reserve is NOT payable, the turn is series (a); an Answer 2 is payable from the reserve (holdUp %i)", (holdUp) => {
+  test.each([0, 2, "held" as const])("hold-up reading (owner 2026-11-29): a Vanilla 3 payable only by spending the reserve is NOT payable, the turn is series (a); an Answer 2 is payable from the reserve (holdUp %s; \"held\": the reserve is 2 while an Answer is in hand and two sources are untapped, else 0)", (holdUp) => {
     const { wrong, seen } = codesOf(SYN_VA, holdUp, (v) => {
-      if (count(v, "Vanilla 3") > 0 && v.made - holdUp >= 3) return 0;
+      const reserve = holdUp === "held" ? (count(v, "Answer 2") > 0 && v.made >= 2 ? 2 : 0) : holdUp;
+      if (count(v, "Vanilla 3") > 0 && v.made - reserve >= 3) return 0;
       if (count(v, "Answer 2") > 0 && v.made >= 2) return 2;
       return 1;
     });

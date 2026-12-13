@@ -28,7 +28,8 @@ const S1 = 20261129;
 const LINE = 0.01;
 const SYN_A = [...forests(37), ...many(10, answer), ...many(52, blank16)];
 const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
-const ARMS = [{ arm: "greedy", holdUp: 0 }, { arm: "hold-up-2", holdUp: 2 }];
+/** H1: the hold-up arm is `"held"` (the cheapest held instant the untapped board can pay), no longer a fixed 2. */
+const ARMS: { arm: string; holdUp: number | "held" }[] = [{ arm: "greedy", holdUp: 0 }, { arm: "hold-up", holdUp: "held" }];
 const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at 80,000) before reading this as a failure";
 
 /** The no-opponents preset the entry turns on, with the held-with-mana-up counter; the answer kinds are read from the deck as the entry's caller reads them. */
@@ -38,6 +39,7 @@ const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCa
   return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
+// D1 3.5 F1 (SYN-A), H1: KEPT UNCHANGED, re-run against "held". Nothing but an Answer 2 is payable (a Blank 16 never is) and answers are never cast, so no non-held payment is made and both arms still agree with the closed form.
 describe.each(ARMS)("F1: SYN-A against the closed form, $arm", ({ holdUp }) => {
   test("mulligan off, T1..T8, within 1 pp at 20,000 on S1", () => {
     const exact = heldUpClosedForm(8);
@@ -50,6 +52,8 @@ describe.each(ARMS)("F1: SYN-A against the closed form, $arm", ({ holdUp }) => {
   }, 60_000);
 });
 
+// D1 3.5 F2 (SYN-VA), H1: RE-DERIVED as the 3.4 F2 programme (spec 6.1: "by D1's own definition it is the 3.4 programme"). The programme is written out in `goldfish-do-nothing.test.ts` above F2 and is `exactDoNothing({ holdUp: "held", ... }).heldManaUp`:
+// answers IN HAND are tracked, spendable = lands - 2 * [an Answer in hand and two lands untapped], and held with mana up is read at the end of the turn after the cleanup: an Answer still in hand and lp - 3 * (Vanillas cast) >= 2. History differs from hold-up 2: on turns with reserve 0 the arm cast more, which changes the cleanup's discards.
 describe.each(ARMS)("F2: SYN-VA against the exact DP, $arm", ({ holdUp }) => {
   test("mulligan off, T1..T8, within 1 pp at 20,000 on S1", () => {
     const exact = exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false }).heldManaUp;
@@ -59,16 +63,37 @@ describe.each(ARMS)("F2: SYN-VA against the exact DP, $arm", ({ holdUp }) => {
   }, 60_000);
   test("the two arms have different exact curves", () => {
     const g = exactDoNothing({ holdUp: 0, turns: 8, answers: true, mulligan: false }).heldManaUp;
-    const h = exactDoNothing({ holdUp: 2, turns: 8, answers: true, mulligan: false }).heldManaUp;
+    const h = exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false }).heldManaUp;
+    if (holdUp === 0) { expect(h).toEqual(g); return; }
     expect(Math.max(...g.map((x, i) => Math.abs(x - h[i]!)))).toBeGreaterThan(0.02);
   });
+});
+
+describe("F2 (H1): what the re-derived DP can and cannot tell apart", () => {
+  // FINDING (H1, task 3): 3.5 F2's QUANTITY does not tell hold-up 2 from "held" on SYN-VA. Held with mana up at the end of the turn is P(an Answer is in hand AND lp - 3 * cast >= 2). With an Answer in hand and lp >= 2 both arms keep {2} (held: the Answer's cost; hold-up 2: always), so
+  // cast <= floor((lp - 2) / 3) in both and lp - 3 * cast >= 2 holds in every such game; the quantity reduces to P(an Answer in hand after the cleanup AND lp >= 2), which the earlier turns' extra casts under reserve 0 do not move (the DP's two curves agree to 1e-15 on both mulligan arms).
+  // The history effect the spec expected (revision 3's "its reserve was 2 under both rules does not hold") is real for 3.4 F2's series (a) and (b), which DO tell the arms apart (goldfish-do-nothing.test.ts), and absent here. This test pins the fact, so a change in either DP that breaks it is seen, and checks that the curve still discriminates against GREEDY.
+  test("the held DP and the hold-up 2 DP give the same held-with-mana-up curve, mulligan off and on; greedy's differs", () => {
+    for (const mulligan of [false, true]) {
+      const h = exactDoNothing({ holdUp: "held", turns: 8, answers: true, mulligan }).heldManaUp, t = exactDoNothing({ holdUp: 2, turns: 8, answers: true, mulligan }).heldManaUp, g = exactDoNothing({ holdUp: 0, turns: 8, answers: true, mulligan }).heldManaUp;
+      h.forEach((x, i) => expect(x).toBeCloseTo(t[i]!, 12));
+      expect(Math.max(...g.map((x, i) => Math.abs(x - h[i]!)))).toBeGreaterThan(0.2);
+    }
+  });
+  test("the held DP is over 1 pp from a GREEDY sim at some turn (it discriminates against greedy), and within 1 pp of the held sim", () => {
+    const held = exactDoNothing({ holdUp: "held", turns: 8, answers: true, mulligan: false }).heldManaUp;
+    const simGreedy = sim(SYN_VA, { trials: 20_000, turns: 8, seed: S1, holdUp: 0, mulligan: false }), simTwo = sim(SYN_VA, { trials: 20_000, turns: 8, seed: S1, holdUp: 2, mulligan: false });
+    expect(heldUpCellsOver(simGreedy.heldManaUp!.answer, 20_000, held, LINE).length).toBeGreaterThan(0);
+    // the numeric arm agrees with the same curve (the pin above, seen through the sim)
+    expect(heldUpCellsOver(simTwo.heldManaUp!.answer, 20_000, held, LINE)).toEqual([]);
+  }, 60_000);
 });
 
 describe("the closed form and the DP are distributions", () => {
   test("H is in [0, 1] and rises with T; the DP's curve is in [0, 1]", () => {
     const h = heldUpClosedForm(15);
     h.forEach((p, i) => { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); if (i > 1) expect(p).toBeGreaterThanOrEqual(h[i - 1]! - 1e-12); });
-    for (const holdUp of [0, 2]) for (const p of exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false }).heldManaUp) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); }
+    for (const holdUp of [0, 2, "held" as const]) for (const p of exactDoNothing({ holdUp, turns: 8, answers: true, mulligan: false }).heldManaUp) { expect(p).toBeGreaterThanOrEqual(0); expect(p).toBeLessThanOrEqual(1); }
     expect(exactDoNothing({ holdUp: 0, turns: 8, answers: false, mulligan: false }).heldManaUp.every((p) => p === 0)).toBe(true);
   });
 });
@@ -119,7 +144,7 @@ describe("identity per game on small decks", () => {
     { name: "SYN-CMD", deck: [...forests(37), ...many(62, blank16)], commanders: [cmd] },
     { name: "protection and answers", deck: [...forests(37), ...many(5, answer), ...many(4, ward), ...many(53, vanilla)], extra: { protection: new Set(Array.from({ length: 4 }, (_, i) => `Ward 1 ${i}`)), answers: new Set(Array.from({ length: 5 }, (_, i) => `Answer 2 ${i}`)) } },
   ];
-  test.each(decks.flatMap((d) => [0, 2].flatMap((holdUp) => [true, false].map((mulligan) => ({ ...d, holdUp, mulligan })))))("$name holdUp $holdUp mulligan $mulligan: 600 games, T1-T15", ({ deck, commanders, extra, holdUp, mulligan }) => {
+  test.each(decks.flatMap((d) => [0, 2, "held" as const].flatMap((holdUp) => [true, false].map((mulligan) => ({ ...d, holdUp, mulligan })))))("$name holdUp $holdUp mulligan $mulligan: 600 games, T1-T15", ({ deck, commanders, extra, holdUp, mulligan }) => {
     const r = sim(deck, { trials: 600, turns: 15, seed: 5, holdUp, ...(mulligan ? {} : { mulligan: false }), heldManaUp: "perGame", doNothing: "perGame", ...(commanders ? { commanders } : {}), ...(extra ?? {}) });
     expect(identity(r, 600, 15)).toEqual([]);
     // the deck has something to say

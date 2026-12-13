@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, colourBoundTotal, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -211,5 +211,136 @@ describe("--mode timings: moved games against the permanents that carry a timing
     const bad = evaluateTimings([tr({ movedNoTimingCard: 2, firstNoTimingCard: [7, 9] })]);
     expect(bad.movedNoTimingCard).toBe(2);
     expect(timingsMarkdown(bad, "aaa", "bbb").join("\n")).toMatch(/precon\/X \[greedy\]: 2 moved game\(s\) with none \(first: games 7, 9\)/);
+  });
+});
+
+describe("H1 held move: classification", () => {
+  test("the class is the cheapest printed mana value among the held instants", () => {
+    expect(heldClassOf([])).toBe("none");
+    expect(heldClassOf([3, 5])).toBe("3+");
+    expect(heldClassOf([4, 2, 7])).toBe("2");
+    expect(heldClassOf([2, 1, 6])).toBe("1");
+    expect(heldClassOf([0, 4])).toBe("0");
+    expect(heldClassOf([9])).toBe("3+");
+  });
+  test("the directions: none and 0/1 rise, 2 none, 3+ fall", () => {
+    expect([directionOf("none"), directionOf("0"), directionOf("1"), directionOf("2"), directionOf("3+")]).toEqual(["rise", "rise", "rise", "none", "fall"]);
+  });
+  test("reserveKind: exactly [[any,any]] is any2, every other R is a named kind", () => {
+    expect(reserveKind([["any", "any"]])).toBe("any2");
+    expect(reserveKind([])).toBe("empty");
+    expect(reserveKind([["any"]])).toBe("cheaper");
+    expect(reserveKind([[]])).toBe("cheaper");
+    expect(reserveKind([["any", "any", "any"]])).toBe("dearer");
+    expect(reserveKind([["any", 2]])).toBe("colour-bound-2");
+    expect(reserveKind([["any", "any"], [4, "any"]])).toBe("colour-bound-2");
+    expect(reserveKind([[1, 1]])).toBe("colour-bound-2");
+    expect(reserveKind([[1]])).toBe("colour-bound-cheaper");
+    expect(reserveKind([[1, "any", "any"]])).toBe("colour-bound-dearer");
+    expect(reserveKind([[1, "any", "any"], [2]])).toBe("colour-bound-cheaper");
+    expect(colourBoundTotal({ "colour-bound-cheaper": 1, "colour-bound-2": 2, "colour-bound-dearer": 4 })).toBe(7);
+  });
+});
+
+describe("H1 held move: attribution", () => {
+  test("a moved game is attributed to the first turn at or before the first difference whose R is not any2", () => {
+    expect(attributeMoved(["any2", "any2", "empty", "dearer"], 3)).toEqual({ kind: "empty", turn: 3 });
+    expect(attributeMoved(["any2", "cheaper", "empty"], 3)).toEqual({ kind: "cheaper", turn: 2 });
+    expect(attributeMoved(["any2", "any2", "empty"], 2)).toBeNull();
+    expect(attributeMoved(["any2", "any2", "any2"], 3)).toBeNull();
+  });
+  test("a difference in a per-game column (turn 0) reads the whole horizon; a turn with no trace attributes nothing", () => {
+    expect(attributeMoved(["any2", "any2", "colour-bound-2"], 0)).toEqual({ kind: "colour-bound-2", turn: 3 });
+    expect(attributeMoved([undefined, undefined, "empty"], 2)).toBeNull();
+  });
+});
+
+describe("H1 held move: direction", () => {
+  test("pairedStats: mean and standard error of the paired difference", () => {
+    const s = pairedStats([1, 2, 3, 4], [2, 2, 5, 5]);
+    expect(s.n).toBe(4);
+    expect(s.mean).toBeCloseTo(1, 12);
+    expect(s.se).toBeCloseTo(Math.sqrt(2 / 3) / 2, 12);
+    expect(pairedStats([1, 1], [1, 1])).toEqual({ n: 2, mean: 0, se: 0 });
+  });
+  test("a miss is a move against direction by more than 2 standard errors", () => {
+    expect(directionVerdict("1", -0.5, 0.2)).toBe("MISS");
+    expect(directionVerdict("1", -0.3, 0.2)).toBe("ok");
+    expect(directionVerdict("1", 0.9, 0.2)).toBe("ok");
+    expect(directionVerdict("3+", 0.5, 0.2)).toBe("MISS");
+    expect(directionVerdict("3+", 0.3, 0.2)).toBe("ok");
+    expect(directionVerdict("3+", -2, 0.2)).toBe("ok");
+    expect(directionVerdict("2", -5, 0.1)).toBe("reported");
+    expect(directionVerdict("none", -0.1, 0)).toBe("MISS");
+    expect(directionVerdict("none", 0, 0)).toBe("ok");
+  });
+});
+
+const hrow = (o: Partial<HeldRow> = {}): HeldRow => ({
+  deck: "precon/X", cls: "1", cheapest: 1, games: 100, greedyMoved: 0, holdMoved: 10, attributed: { empty: 6, cheaper: 4, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0 }, unattributed: 0, firstUnattributed: [], strict: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, untraced: 0 }, firstStrictUnattributed: [], strictTurn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 0 },
+  noHeld: false, digestEqualToGreedy: false, castsOld: 3, castsNew: 3.2, castDiff: 0.2, castSe: 0.05, underShare: 0.1, movedShare: 0.1, namesOutsideClass: 0, oldMs: 1, newMs: 1, ...o,
+});
+
+describe("H1 held move: the gates", () => {
+  test("a clean run passes all three gates", () => {
+    const v = evaluateHeld([hrow(), hrow({ deck: "precon/Y", cls: "none", cheapest: null, noHeld: true, digestEqualToGreedy: true, holdMoved: 0, movedShare: 0, attributed: { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0 } })]);
+    expect(v.pass).toBe(true);
+    expect(v.lines.filter((l) => /^gate/.test(l)).every((l) => l.includes("PASS"))).toBe(true);
+  });
+  test("a greedy moved game, an unattributed game and a no-held digest difference each fail their own gate", () => {
+    const g1 = evaluateHeld([hrow({ greedyMoved: 1 })]);
+    expect(g1.pass).toBe(false);
+    expect(g1.gates.map((g) => g.pass)).toEqual([false, true, true]);
+    const g2 = evaluateHeld([hrow({ unattributed: 2, firstUnattributed: [{ trial: 4, turn: 3 }, { trial: 9, turn: 5 }] })]);
+    expect(g2.gates.map((g) => g.pass)).toEqual([true, false, true]);
+    expect(g2.lines.some((l) => l.includes("precon/X") && l.includes("trial 4"))).toBe(true);
+    const g3 = evaluateHeld([hrow({ cls: "none", cheapest: null, noHeld: true, digestEqualToGreedy: false })]);
+    expect(g3.gates.map((g) => g.pass)).toEqual([true, true, false]);
+  });
+  test("the unattributed list shows 20 at most, over all decks", () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ trial: i, turn: 1 }));
+    const v = evaluateHeld([hrow({ unattributed: 30, firstUnattributed: many.slice(0, 20) }), hrow({ deck: "precon/Z", unattributed: 30, firstUnattributed: many.slice(0, 20) })]);
+    expect(v.lines.filter((l) => l.startsWith("  UNATTRIBUTED")).length).toBe(20);
+  });
+  test("a direction miss is reported and is not a gate", () => {
+    const v = evaluateHeld([hrow({ cls: "3+", cheapest: 3, castDiff: 0.5, castSe: 0.1 })]);
+    expect(v.directionMisses.map((m) => m.deck)).toEqual(["precon/X"]);
+    expect(v.pass).toBe(true);
+    expect(v.lines.some((l) => l.includes("MISS") && l.includes("direction"))).toBe(true);
+    expect(heldMarkdown(v, "abc").join("\n")).toContain("precon/X");
+  });
+  test("a deck with held instants none of which was ever drawn is held to the digest too", () => {
+    const v = evaluateHeld([hrow({ cls: "2", cheapest: 2, neverHeld: true, digestEqualToGreedy: false })]);
+    expect(v.gates[2]!.pass).toBe(false);
+  });
+});
+
+describe("H1 held move: the speed table", () => {
+  test("pair vs frozen pair and held vs hold2, per deck and in total", () => {
+    const lines = heldSpeedLines([{ id: "precon/A", pair: 200, frozenPair: 100, held: 120, hold2: 100 }, { id: "precon/B", pair: 400, frozenPair: 100, held: 250, hold2: 200 }], 100);
+    expect(lines.join("\n")).toContain("2.00x");
+    expect(lines.join("\n")).toContain("precon/B");
+    expect(lines.join("\n")).toContain("1.25x");
+  });
+});
+
+describe("H1 held move: strict attribution (reported, not gated)", () => {
+  test("the kind of R on the first differing turn itself", () => {
+    expect(strictAttribution(["empty", "empty", "any2", "dearer"], 3)).toEqual({ kind: "any2", turn: 3, turn0: false });
+    expect(strictAttribution(["empty", "any2", "dearer"], 3)).toEqual({ kind: "dearer", turn: 3, turn0: false });
+    expect(strictAttribution(["empty"], 3)).toEqual({ kind: "untraced", turn: 3, turn0: false });
+  });
+  test("turn 0 reads the last turn whose R is not any2, or n/a", () => {
+    expect(strictAttribution(["empty", "cheaper", "any2"], 0)).toEqual({ kind: "cheaper", turn: 2, turn0: true });
+    expect(strictAttribution(["any2", undefined, "any2"], 0)).toEqual({ kind: "n/a", turn: 0, turn0: true });
+  });
+  test("evaluateHeld totals it, lists the strict-unattributed, and does not gate on it", () => {
+    const v = evaluateHeld([hrow({ strict: { any2: 3, empty: 5, cheaper: 1, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 1, "colour-bound-dearer": 0, untraced: 0 }, firstStrictUnattributed: [{ trial: 7, turn: 4 }], strictTurn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 2 } })]);
+    expect(v.strict.unattributed).toBe(3);
+    expect(v.strict.turn0["n/a"]).toBe(2);
+    expect(v.pass).toBe(true);
+    expect(v.lines.some((l) => l.startsWith("  STRICT-UNATTRIBUTED precon/X trial 7 first turn 4"))).toBe(true);
+    expect(v.lines.some((l) => l.includes("colour-bound 1 (cheaper 0 / 2 1 / dearer 0)"))).toBe(true);
+    expect(heldMarkdown(v, "abc").join("\n")).toContain("Strict attribution");
   });
 });

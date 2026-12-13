@@ -10,7 +10,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import type { DeckInputs } from "./sim-frozen-equality-core.js";
 
 export type { DeckInputs };
-export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp2", holdUp: 2 }] as const;
+export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp", holdUp: "held" }] as const;
 export type Arm = (typeof ARMS)[number];
 export const SYN_TRIALS = 2000;
 export const SYN_TURNS = 8;

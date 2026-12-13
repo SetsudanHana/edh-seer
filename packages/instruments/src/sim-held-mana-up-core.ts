@@ -8,7 +8,7 @@ import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckInputs } from "./sim-frozen-equality-core.js";
 
 export type { DeckInputs };
-export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp2", holdUp: 2 }] as const;
+export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp", holdUp: "held" }] as const;
 export type Arm = (typeof ARMS)[number];
 export const TURNS = 15;
 export const TRIALS = 2000;

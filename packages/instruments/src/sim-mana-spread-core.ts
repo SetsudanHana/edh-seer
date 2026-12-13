@@ -1,9 +1,9 @@
 /** THE MANA-SPREAD INSTRUMENT'S PURE HALF (rebuild unit 4.5b; spec D1 3.2, "reported, not pass/fail"). No Mongo, no Node import except in the instrument itself.
  *
  *  The cell is P(>= 6 mana on turn 6), the report's headline cell, for each deck, three runs from ONE seed (the canonical text hashes names only, and the inert deck keeps every name):
- *   - greedy (holdUp 0) and hold-up-2, both through the entry's own call under the no-opponents preset (plain spells on);
+ *   - greedy (holdUp 0) and hold-up, both through the entry's own call under the no-opponents preset (plain spells on);
  *   - greedy on the same deck with its accelerants made INERT (`inertAccelerants`).
- *  Reported: max |greedy - hold-up-2| (the profile spread), the median of (greedy - inert) (the ramp signal), and the share of decks whose spread reaches the ramp signal. The prior record (old greedy, no plain spells, OWN-71, 20,000 trials) was a 27.6 pp worst spread
+ *  Reported: max |greedy - hold-up| (the profile spread), the median of (greedy - inert) (the ramp signal), and the share of decks whose spread reaches the ramp signal. The prior record (old greedy, no plain spells, OWN-71, 20,000 trials) was a 27.6 pp worst spread
  *  against a 32.7 pp median ramp signal, 84% (`goldfish.ts` 62-80); the registered consequence "50% or more => never one number" had already fired.
  *
  *  THE INERT DECK is the one `research/matcher/goldfish-report.ts` ran for that record: every accelerant (`classifyAccelerant`, as the report calls it) keeps its name, cost and type line and loses its text and its tags, so it is a plain spell that makes no mana.
@@ -31,10 +31,10 @@ export function inertAccelerants(deck: DeckInputs): { library: DeckCard[]; accel
   return { library, accelerants };
 }
 
-export interface SpreadCell { deck: string; trials: number; accelerants: number; greedy: number; holdUp2: number; inert: number }
+export interface SpreadCell { deck: string; trials: number; accelerants: number; greedy: number; holdUp: number; inert: number }
 
 /** P(>= 6 mana at T6) of one run of the entry's own call, library `library` (the commanders priced as extras). */
-export function headline(deck: DeckInputs, library: readonly DeckCard[], holdUp: number, trials: number): number {
+export function headline(deck: DeckInputs, library: readonly DeckCard[], holdUp: number | "held", trials: number): number {
   const held = answerNames([...deck.commanders, ...library]);
   const r = simulateCanonical(deck.commanders, library, { trials, turns: HEADLINE_TURN, holdUp, answers: held.answers, protection: held.protection });
   return pAtLeastMana(r.result as never, HEADLINE_MANA, HEADLINE_TURN);
@@ -45,7 +45,7 @@ export function spreadCell(deck: DeckInputs, trials: number): SpreadCell {
   const inert = inertAccelerants(deck);
   return {
     deck: deck.id, trials, accelerants: inert.accelerants,
-    greedy: headline(deck, deck.library, 0, trials), holdUp2: headline(deck, deck.library, 2, trials), inert: headline(deck, inert.library, 0, trials),
+    greedy: headline(deck, deck.library, 0, trials), holdUp: headline(deck, deck.library, "held", trials), inert: headline(deck, inert.library, 0, trials),
   };
 }
 
@@ -67,7 +67,7 @@ const pp = (x: number): number => 100 * x;
 const f1 = (x: number): string => x.toFixed(1);
 
 export function summariseSpread(label: string, cells: readonly SpreadCell[]): SpreadSummary {
-  const spread = cells.map((c) => Math.abs(c.greedy - c.holdUp2));
+  const spread = cells.map((c) => Math.abs(c.greedy - c.holdUp));
   const ramp = cells.map((c) => c.greedy - c.inert);
   const n = cells.length;
   let w = 0;
@@ -85,7 +85,7 @@ export function summariseSpread(label: string, cells: readonly SpreadCell[]): Sp
   };
   out.lines = [
     `${label}: ${n} decks, ${cells[0]?.trials ?? 0} trials per arm; cell P(>= ${HEADLINE_MANA} mana on turn ${HEADLINE_TURN}), one seed per deck`,
-    `  profile spread |greedy - hold-up-2|: max ${f1(out.maxSpreadPp)} pp (${out.worstDeck}), median ${f1(out.medianSpreadPp)} pp`,
+    `  profile spread |greedy - hold-up|: max ${f1(out.maxSpreadPp)} pp (${out.worstDeck}), median ${f1(out.medianSpreadPp)} pp`,
     `  ramp signal greedy - inert accelerants: median ${f1(out.medianRampPp)} pp (p25 ${f1(out.p25RampPp)}, p75 ${f1(out.p75RampPp)})`,
     `  worst spread over median ramp signal: ${f1(100 * out.worstOverMedianRamp)}%  (record, old greedy without plain spells, OWN-71: 27.6 / 32.7 = 84%)`,
     `  decks whose spread >= their own ramp signal: ${f1(100 * out.spreadAtLeastOwnRamp)}%; >= the median ramp signal: ${f1(100 * out.spreadAtLeastMedianRamp)}%; >= half the median ramp signal: ${f1(100 * out.spreadAtLeastHalfMedianRamp)}%`,

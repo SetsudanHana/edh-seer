@@ -1,6 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { ARMS, dnCheck, identityViolations, summarise, type DeckInputs, type DnReport } from "./sim-do-nothing-core.js";
+import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
+
+const simulateCanonicalFor = (d: { commanders: DeckCard[]; library: DeckCard[] }, h: 0 | "held", t: number, n: number, held: { answers: ReadonlySet<string>; protection: ReadonlySet<string> }) =>
+  simulateCanonical(d.commanders, d.library, { trials: t, turns: n, holdUp: h, answers: held.answers, protection: held.protection, doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame" }).result;
+import { ARMS, dnCheck, identityRun, identityViolations, summarise, summariseIdentity, type DeckInputs, type DnReport } from "./sim-do-nothing-core.js";
 
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: null,
@@ -72,4 +76,32 @@ describe("summarise", () => {
     expect(summarise([rep({ violations: 1, firstViolation: "x" })]).ok).toBe(false);
     expect(summarise([]).ok).toBe(false);
   });
+});
+
+describe("identityRun: the per-game identity of greedy and hold-up before the first held instant (H1)", () => {
+  test("a deck with no held instant: the whole record of every game is compared and equal", () => {
+    const row = identityRun(deck, 300, 10);
+    expect(row.violations).toBe(0);
+    expect(row.wholeRecordGames).toBe(300);
+    expect(row.compared).toBeGreaterThan(300 * 10 * 8);
+    expect(row.underReserved).toEqual(Array(10).fill(0));
+    expect(summariseIdentity([row]).ok).toBe(true);
+  });
+  test("a deck with held instants: games are equal up to their first held turn, and the verdict fails if the hold-up arm's record is changed before it", () => {
+    const removal = { abilities: [{ kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "leaves", subject: { control: "opp", token: null, type: "creature", scope: "target" } }], repeats: "once" }] };
+    const withAnswers: DeckInputs = { id: "ans", commanders: [], library: [...many(37, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...many(10, (i) => ({ ...card(`Answer 2 ${i}`, "Instant", 2, "{2}"), tags: removal as never, card: { ...card(`Answer 2 ${i}`, "Instant", 2, "{2}").card, oracleText: "Exile target creature." } })), ...many(52, (i) => card(`Vanilla 3 ${i}`, "Sorcery", 3, "{3}"))] };
+    const row = identityRun(withAnswers, 400, 10);
+    expect(row.violations).toBe(0);
+    expect(row.wholeRecordGames).toBeLessThan(100);
+    expect(row.firstHeld.reduce((a, b) => a + b, 0) + row.wholeRecordGames).toBe(400);
+    // a run whose hold-up arm lost a mana point on turn 1 of a game that holds no instant until later is caught
+    const tampered = identityRun(withAnswers, 400, 10, (d, h, t, n) => {
+      const r = simulateCanonicalFor(d, h, t, n, { answers: new Set(d.library.filter((c) => c.card.name.startsWith("Answer")).map((c) => c.card.name)), protection: new Set<string>() });
+      if (h === "held") { const k = r.firstHeldTurn!.findIndex((f) => f > 2); r.manaAt[0]![k]!++; }
+      return r;
+    });
+    expect(tampered.violations).toBe(1);
+    expect(summariseIdentity([tampered]).ok).toBe(false);
+  });
+  test("an empty run does not pass", () => { expect(summariseIdentity([]).ok).toBe(false); });
 });

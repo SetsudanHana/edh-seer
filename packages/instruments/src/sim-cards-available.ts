@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE CARDS-AVAILABLE FALSIFIERS (rebuild unit 4.3, #1968; spec D1 3.1). OWN-71 + PRE-206, both arms (greedy, hold-up-2), through the entry's own call (`simulateCanonical`: canonical deck, its seed, the no-opponents options).
+/** FREE (Mongo read-only). THE CARDS-AVAILABLE FALSIFIERS (rebuild unit 4.3, #1968; spec D1 3.1). OWN-71 + PRE-206, both arms (greedy, hold-up), through the entry's own call (`simulateCanonical`: canonical deck, its seed, the no-opponents options).
  *
  *  --f1  every draw and tutor stripped (`stripDraws`), T1-T15, 2,000 trials: the cards available at T are 7 + T - b in every game and turn. Prints the game-turn mismatches and the time; exit 1 on any.
  *  --f2  each card with a draw or tutor swapped for a vanilla of the same cost and type at the same index, same seed, 2,000 trials, T8: delta = mean(swapped) - mean(original), SE from the per-game differences. Cells are every deck x card x arm,

@@ -9,7 +9,7 @@ const card = (name: string, typeLine: string, manaValue: number, oracleText = ""
   card: { name, typeLine, oracleText, keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: null,
 });
 const many = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
-const cell = (deck: string, greedy: number, holdUp2: number, inert: number): SpreadCell => ({ deck, trials: 100, accelerants: 1, greedy, holdUp2, inert });
+const cell = (deck: string, greedy: number, holdUp: number, inert: number): SpreadCell => ({ deck, trials: 100, accelerants: 1, greedy, holdUp, inert });
 
 describe("summariseSpread", () => {
   test("max spread, median ramp signal and the shares, from known cells", () => {
