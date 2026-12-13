@@ -360,16 +360,17 @@ function scaleRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "scali
   }
   return { kind: "scaling", deck: 0, rows };
 }
-/** `--mode scaling` speed: the product pair call (greedy + held) with the flag off and on, alternating, three rounds, the mean of the last two (the first warms the caches). */
+/** `--mode scaling` speed: the product pair call (greedy + held) with the flag off and on, alternating, three repeats, the median of each. */
 function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scaling-time" }> {
   const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
   const o = { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection };
-  let off = 0, on = 0;
+  const offs: number[] = [], ons: number[] = [];
   for (let i = 0; i < 3; i++) {
-    const a = timed(() => simulatePair(deck.commanders, deck.library, { ...o, scalingLiteral: false })), b = timed(() => simulatePair(deck.commanders, deck.library, { ...o, scalingLiteral: true }));
-    if (i > 0) { off += a; on += b; }
+    offs.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, scalingLiteral: false })));
+    ons.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, scalingLiteral: true })));
   }
-  return { kind: "scaling-time", deck: 0, off: off / 2, on: on / 2 };
+  const median = (xs: number[]): number => xs.slice().sort((x, y) => x - y)[1]!;
+  return { kind: "scaling-time", deck: 0, off: median(offs), on: median(ons) };
 }
 
 export function run(item: Item): Reply {
