@@ -127,6 +127,8 @@ const TESTED: Record<string, string> = {
   "116.2a": "sim/engine/land.test.ts — playing a land is a special action: the land goes from the hand to the battlefield, counts against the turn's land plays, and a `land-play` event follows",
   "305.2": "sim/engine/land.test.ts — one land play a turn: a second land is refused while `landsAllowed` is 1, and allowed when the turn allows two; a land a search puts onto the battlefield is no play",
   "614.12": "sim/engine/land.test.ts — a land that enters tapped does so as it enters: a tapland enters tapped, a checkland tapped on an empty board and untapped under its condition",
+  "106.3": "sim/engine/spell-effects.test.ts — a ritual (Dark Ritual, Jeska's Will) is an instant or sorcery whose effect adds mana as it resolves: the def's `onResolve` carries the add-mana effect",
+  "701.23": "sim/engine/spell-effects.test.ts — a tutor (Demonic Tutor) is a search whose filter set is filled once per deck, and Kodama's Reach a search that puts lands into the hand",
   "701.21": "sim/engine/board.test.ts — 701.21: a sacrificed fetchland goes to the graveyard and the land it found is the permanent that enters",
   "503": "sim/engine/turn.test.ts — the upkeep step follows the untap step",
   "504": "sim/engine/turn.test.ts — the draw step follows the upkeep step",

@@ -11,8 +11,9 @@ import { newGame, type Game, type Permanent } from "./state.js";
 const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const checkland = (): DeckCard => ({ card: { name: "Drowned Catacomb", typeLine: "Land", oracleText: "This land enters tapped unless you control an Island or a Swamp.\n{T}: Add {U} or {B}.", keywords: [], colors: [], manaValue: 0 } as never, tags: null });
 
+const NO_SPELLS = { stripDraws: false, isAccelerant: () => false };
 interface Slot { name: string }
-const compile = (deck: DeckCard[], slots: Slot[], untapped: boolean): DeckDefs<Slot> => compileDefs(deck, slots, untapped, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] });
+const compile = (deck: DeckCard[], slots: Slot[], untapped: boolean): DeckDefs<Slot> => compileDefs(deck, slots, untapped, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] }, NO_SPELLS);
 type Perm = Permanent<Slot>;
 const board = (lands: string[]) => ({ lands: lands.length, basics: lands.length, types: new Set(lands.map((l) => l.toLowerCase())), opponents: 3 });
 
