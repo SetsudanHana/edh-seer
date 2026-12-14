@@ -40,7 +40,9 @@ export function factsOf(dc: DeckCard): PermFacts {
   for (let i = 0; i < 5; i++) if (named.includes(COLOUR_ORDER[i]!)) colours |= 1 << i;
   const oracle = dc.card.oracleText ?? "";
   const keywords = new Set((dc.card.keywords ?? []).map((k) => k.toLowerCase()));
-  const changeling = keywords.has("changeling") || /\b(?:this (?:card|creature|permanent)|~) is every creature type\b/i.test(oracle);
+  // The text may name the card itself (Mistform Ultimus: "Mistform Ultimus is every creature type"), by its whole name or the part before a comma, as `parseReferent` reads a self-reference.
+  const names = [dc.card.name, dc.card.name.split(",")[0]!].filter((n) => n.length > 0).map(escape);
+  const changeling = keywords.has("changeling") || new RegExp(`\\b(?:this (?:card|creature|permanent)|~|${names.join("|")}) is every creature type\\b`, "i").test(oracle);
   const printed = dc.card.toughness ?? dc.card.faces?.[0]?.toughness;
   return { colours, pips, changeling, keywords, toughness: /^\d+$/.test(printed ?? "") ? Number(printed) : null };
 }

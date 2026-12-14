@@ -376,6 +376,37 @@ describe("a set of many Elves is searched step by step, and finds what every ord
   }
 });
 
+describe("the Opus re-review of the helper mark (RED FIRST)", () => {
+  const elves = (): DeckCard[] => [real("Priest of Titania"), real("Elvish Archdruid"), ...many(5, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...many(6, (i) => card(`Elf ${i}`, "Creature — Elf", 2, "{1}{G}"))];
+  test("hindsight taps are refused with the flag: the taps the turn made, and the step-by-step order search, are committed taps'", () => {
+    expect(() => simulateLegacy(elves(), base({ taps: "hindsight", pay: "pool" } as Partial<LegacyOptions>))).toThrow(/scalingLiteral/);
+    expect(() => simulateLegacy(elves(), base({ taps: "hindsight", pay: "pool", scalingLiteral: false } as Partial<LegacyOptions>))).not.toThrow();
+  });
+  test("cast-trigger mana in the deck: a set that fires nothing is still paid in joint runs, so a helper under the joint runs marks every candidate (Gaea's Cradle 0 -> 1)", () => {
+    // Birgi (a mana trigger on every cast: the deck reads cast-trigger mana; an enchantment here, so no creature for the Cradle) is never cast; Gaea's Cradle has no creature until the Bear, which raises it to one unit; the tagged counterspell is held, so the held arm keeps a reserve.
+    const birgi = { ...withBirgi(), card: { ...withBirgi().card, typeLine: "Legendary Enchantment", manaCost: "{15}", manaValue: 15 } as never };
+    const deck: DeckCard[] = [birgi, real("Gaea's Cradle"), ...many(3, (i) => card(`Island ${i}`, "Basic Land — Island", 0)), card("Bear", "Creature — Bear", 2, "{1}{U}"), card("Rune 0", "Enchantment", 2, "{1}{U}"), card("Rune 1", "Enchantment", 2, "{1}{U}"), { ...card("Counter", "Instant", 1, "{U}"), tags: manaTags([]) }];
+    const seen: { joint: boolean; mix: boolean; sources: readonly string[] }[] = [];
+    simulateLegacy(deck, base({ answers: new Set(["Counter"]), trials: 120, turns: 6, holdUp: "held", castTriggerMana: true, scalingHelp: (e) => seen.push(e) }));
+    const joint = seen.filter((e) => e.joint);
+    expect(joint.length).toBeGreaterThan(0);
+    expect(joint.every((e) => e.sources.join() === "Gaea's Cradle")).toBe(true);
+    expect(joint.filter((e) => !e.mix)).toEqual([]);
+  });
+  test("a card that names itself as every creature type is a changeling (CR 702.73a): Mistform Ultimus is an Elf for Priest of Titania", () => {
+    expect(real("Mistform Ultimus").card.oracleText).toMatch(/^Mistform Ultimus is every creature type/);
+    expect(factsOf(real("Mistform Ultimus")).changeling).toBe(true);
+    const u = units(["Priest of Titania", "Mistform Ultimus"]);
+    expect(unitsOn(defOf("Priest of Titania"), u.perms, u.facts)).toBe(2);
+    // the first part of a name with a comma, as the text prints it
+    const short = { ...real("Mistform Ultimus"), card: { ...real("Mistform Ultimus").card, name: "Ultimus, the Mistform", oracleText: "Ultimus is every creature type." } as never };
+    expect(factsOf(short).changeling).toBe(true);
+    // another card's name is no self-reference
+    const other = { ...real("Memnite"), card: { ...real("Memnite").card, oracleText: "Mistform Ultimus is every creature type." } as never };
+    expect(factsOf(other).changeling).toBe(false);
+  });
+});
+
 describe("the whole engine with the flag on", () => {
   const realDeck = (): DeckCard[] => [
     real("Gaea's Cradle"), real("Cloudpost"), real("Mox Sapphire"), real("Memnite"), real("Priest of Titania"), real("Elvish Archdruid"), real("Bighorner Rancher"), real("Karametra's Acolyte"), real("Faeburrow Elder"), real("Mona Lisa, Science Geek"), real("Craw Wurm"), real("Pteramander"),
