@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { poolPayable, poolPayableSearch, type PoolStep } from "./pay-pool.js";
-import { hallCheck, poolPayableFast, stableBoard, stableCheck } from "./pay-pool-fast.js";
+import { hallCheck, poolCounted, poolPayableFast, stableBoard, stableCheck } from "./pay-pool-fast.js";
 import type { PaySource } from "./pay-ledger.js";
 import { randomTurn, rng, toPool } from "./pay-fuzz-gen.js";
 
@@ -246,4 +246,43 @@ describe("the fast pool checker equals the search", () => {
     expect(noes).toBeGreaterThan(N * 0.1);
     expect(hallCheck.capped).toBeGreaterThan(N * 0.1);
   }, 120_000);
+});
+
+describe("#2027: the pool's answer where counting gives it (poolCounted)", () => {
+  test("every answer it gives is the search's, on the generator's turns, wide boards, and boards whose sources make more units later in the turn; and it leaves the others to the matching", () => {
+    const r = rng(0x2027c);
+    const bad: string[] = [];
+    let given = 0, left = 0, yes = 0, no = 0;
+    // The counting checks read registered boards only (`stableBoard`, as the engine's are).
+    const ask = (steps: PoolStep[], hold: Hold): void => {
+      const reg = new Map<readonly PaySource[], PaySource[]>();
+      const stable = (b: readonly PaySource[]): PaySource[] => { let x = reg.get(b); if (x === undefined) { x = stableBoard(b.slice()); reg.set(b, x); } return x; };
+      steps = steps.map((s) => ({ ...s, board: stable(s.board) }));
+      hold = { board: stable(hold.board), mana: hold.mana };
+      const got = poolCounted(steps, hold);
+      if (got === undefined) { left++; return; }
+      given++;
+      const want = poolPayableSearch(steps, hold);
+      if (got !== want) bad.push(JSON.stringify({ want, got, steps, hold }));
+      if (want) yes++; else no++;
+    };
+    for (let i = 0; i < 3000 * SCALE; i++) {
+      const l = toPool(randomTurn(r, i % 2 === 1));
+      // One phase (the sim's shape; `poolCounted` is asked of contiguous turns only).
+      ask(l.steps.map((s) => ({ board: s.board, pips: s.pips })), l.hold);
+      const w = wideTurn(r);
+      const one = w.steps.map((s) => ({ board: s.board, pips: s.pips }));
+      ask(one, w.hold);
+      // A scaling turn: the sources of the later boards and of the hold board make more units than the first board's.
+      const up = new Map<string, PaySource>();
+      const grown = (xs: readonly PaySource[]): PaySource[] => xs.map((x) => { let y = up.get(x.key); if (y === undefined) { y = x.bonus === undefined && r() < 0.4 ? { ...x, mana: x.mana + 1 } : x; up.set(x.key, y); } return y; });
+      const cut = Math.floor(r() * one.length);
+      ask(one.map((s, k) => (k >= cut ? { board: grown(s.board), pips: s.pips } : s)), { board: grown(w.hold.board), mana: w.hold.mana });
+    }
+    expect(bad.slice(0, 2)).toEqual([]);
+    expect(given).toBeGreaterThan(2000 * SCALE);
+    expect(left).toBeGreaterThan(1000 * SCALE);
+    expect(yes).toBeGreaterThan(500 * SCALE);
+    expect(no).toBeGreaterThan(500 * SCALE);
+  }, 240_000);
 });

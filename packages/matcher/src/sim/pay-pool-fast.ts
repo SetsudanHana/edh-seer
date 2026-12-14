@@ -296,6 +296,13 @@ export function poolPayableFast(steps: readonly { board: readonly PaySource[]; p
   return h;
 }
 
+/** THE POOL'S ANSWER WHERE COUNTING GIVES IT (#2027), and `undefined` where only the matching would: `overCap`'s "no", then the counting checks (`hallAnswer`, which hands a turn of several boards or phases to `generalAnswer`). Every answer given is the one `poolPayableFast` gives for the same turn (it asks the same two, in the same order, before the matching).
+ *  For a caller that uses the pool as a pre-check and has its own exact answer behind it (`commit.ts committedPayableCounted`): the matching costs more than it saves there once a source makes different units on the boards of one turn (a scaling tap read literally), which the counting checks do not hold. */
+export function poolCounted(steps: readonly { board: readonly PaySource[]; pips: readonly (number | "any")[]; phase?: number }[], hold: { board: readonly PaySource[]; mana: number }): boolean | undefined {
+  if (overCap(steps, hold)) return false;
+  return hallAnswer(steps, hold);
+}
+
 const newGroup = (): Group => ({ cols: [], cnts: [], n: 0 });
 const NONE: Group = newGroup();
 const addUnits = (g: Group, colour: number, k: number): void => {

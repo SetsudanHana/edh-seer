@@ -6,7 +6,7 @@ import fixture from "../../fixtures/scaling-literal-cards.json" with { type: "js
 import { choosePlain, type ChoiceSpell } from "../plain-choice.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { boardMemoCheck, heldUpCheck } from "./legacy-support.js";
-import { contributes, countRule, factsOf, parseReferent, raises, readScaling, unitsOn } from "./scaling.js";
+import { accAdd, accCount, contributes, countKey, countRule, factsOf, parseReferent, raises, readScaling, unitsOn, type PermFacts, type Rule } from "./scaling.js";
 
 /** L2 (#1993): a scaling mana tap is read literally on the sim's battlefield. The cards below are the REAL cards (`fixtures/scaling-literal-cards.json`: the card document and its derived tags as the corpus holds them, fetched from Mongo); the spells they pay for are invented fillers.
  *  The mana ability resolves at once (CR 605.3b), so the count is the board's at the payment; devotion is the mana symbols of the permanents' costs (CR 700.5); an object's colours are those of its card (CR 202.2 for the mana cost, 202.2e for a colour indicator, 604.3 for "is all colors"); a changeling is every creature type (CR 702.73a). */
@@ -134,6 +134,81 @@ describe("the count on a board", () => {
         last = n;
       }
     }
+  });
+});
+
+describe("what one permanent adds to a count (`countKey`, #2027): the count is a function of the permanents' keys alone", () => {
+  // The count again, from the keys and nothing else: if this equals `countRule` on every board, two permanents with the same key are interchangeable on every board, whatever else is out.
+  const fromKeys = (rule: Rule, keys: readonly number[]): number => {
+    const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
+    switch (rule.k) {
+      case "match": case "devotion": return keys.reduce((n, k) => n + k, 0);
+      case "colours": case "domain": return bits(keys.reduce((m, k) => m | k, 0));
+      case "greatest-power": case "greatest-toughness": return keys.reduce((g, k) => Math.max(g, k - 1), 0);
+      case "different-powers": return new Set(keys.filter((k) => k > 0)).size;
+      case "own-power": return rule.power;
+    }
+  };
+  const RULES: Rule[] = [
+    { k: "match", types: ["creature"], subtypes: [], basic: false }, { k: "match", types: [], subtypes: ["elf"], basic: false }, { k: "match", types: ["land"], subtypes: [], basic: true },
+    { k: "match", types: ["creature"], subtypes: [], basic: false, keyword: "defender" }, { k: "match", types: ["artifact", "creature"], subtypes: [], basic: false }, { k: "match", types: ["permanent"], subtypes: ["locus"], basic: false },
+    { k: "devotion", mask: 16 }, { k: "devotion", mask: 3 }, { k: "colours" }, { k: "greatest-power" }, { k: "greatest-toughness", others: false }, { k: "greatest-toughness", others: true },
+    { k: "different-powers" }, { k: "domain" }, { k: "own-power", power: 3 },
+  ];
+  // A seeded generator (mulberry32): the test is the same on every run.
+  const rng = (seed: number) => (): number => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const TYPES = [["creature"], ["artifact"], ["artifact", "creature"], ["land"], ["enchantment"], ["creature", "land"]];
+  const SUBS = [[], ["elf"], ["elf", "warrior"], ["wall"], ["forest"], ["forest", "island"], ["locus"], ["plains", "swamp", "mountain"]];
+  const randomPerm = (r: () => number, i: number): { perm: NonNullable<ReturnType<typeof permOf>>; facts: PermFacts } => {
+    const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+    const types = pick(TYPES);
+    const perm = { name: r() < 0.15 ? "Source" : `P${i}`, types: new Set(types), subtypes: new Set(pick(SUBS)), land: types.includes("land"), manaValue: Math.floor(r() * 5), basic: r() < 0.3, power: r() < 0.3 ? null : Math.floor(r() * 4) };
+    const facts: PermFacts = { colours: Math.floor(r() * 32), pips: [0, 1, 2, 3, 4].map(() => Math.floor(r() * 3)), changeling: r() < 0.1, keywords: new Set(r() < 0.3 ? ["defender"] : []), toughness: r() < 0.3 ? null : Math.floor(r() * 5) };
+    return { perm, facts };
+  };
+  test("on 4,000 random boards, every rule: the count from the keys is the count", () => {
+    const r = rng(2027);
+    for (let n = 0; n < 4000; n++) {
+      const made = Array.from({ length: Math.floor(r() * 7) }, (_, i) => randomPerm(r, i));
+      const perms = made.map((x) => x.perm);
+      const map = new Map(made.map((x) => [x.perm, r() < 0.1 ? undefined : x.facts] as const));
+      const facts = (p: unknown): PermFacts | undefined => map.get(p as never);
+      for (const rule of RULES) expect(fromKeys(rule, perms.map((p) => countKey(rule, p, facts, "Source"))), `${JSON.stringify(rule)} on board ${n}`).toBe(countRule(rule, perms, facts, "Source"));
+    }
+  });
+  test("a count kept as the board grows (`accAdd`, `accCount`): after every permanent of 4,000 random boards it is the count from scratch, or it says it cannot be kept", () => {
+    const r = rng(20270);
+    let kept = 0, refused = 0;
+    for (let n = 0; n < 4000; n++) {
+      const made = Array.from({ length: Math.floor(r() * 7) }, (_, i) => randomPerm(r, i));
+      // One board in ten holds a creature too big to keep in the set of powers: the count must then say so, and never give a number.
+      if (r() < 0.1) made.push({ perm: { ...randomPerm(r, 99).perm, types: new Set(["creature"]), power: 31 + Math.floor(r() * 5) }, facts: randomPerm(r, 99).facts });
+      const map = new Map(made.map((x) => [x.perm, x.facts] as const));
+      const facts = (p: unknown): PermFacts | undefined => map.get(p as never);
+      for (const rule of RULES) {
+        let acc = 0;
+        const out: NonNullable<ReturnType<typeof permOf>>[] = [];
+        for (const x of made) {
+          out.push(x.perm);
+          acc = accAdd(rule, acc, countKey(rule, x.perm, facts, "Source"));
+          if (acc < 0) { refused++; expect(rule.k, "only the set of powers is refused").toBe("different-powers"); expect(out.some((p) => p.power !== null && p.power > 30)).toBe(true); continue; }
+          kept++;
+          expect(accCount(rule, acc), `${JSON.stringify(rule)} after ${out.length} of board ${n}`).toBe(countRule(rule, out, facts, "Source"));
+        }
+      }
+    }
+    expect(kept).toBeGreaterThan(100000);
+    expect(refused).toBeGreaterThan(50);
+  });
+  test("real cards: two vanilla Elves have one key for an Elf count, an Elf and a Wall do not; devotion tells {G} from {G}{G}", () => {
+    const u = units(["Priest of Titania", "Elvish Archdruid", "Memnite", "Karametra's Acolyte"]);
+    const [priest, archdruid, memnite, acolyte] = u.perms;
+    const elf = defOf("Priest of Titania").rule, devotion = defOf("Karametra's Acolyte").rule;
+    expect(countKey(elf, priest!, u.facts)).toBe(countKey(elf, archdruid!, u.facts));
+    expect(countKey(elf, priest!, u.facts)).not.toBe(countKey(elf, memnite!, u.facts));
+    // Priest of Titania {1}{G}, Elvish Archdruid {1}{G}{G}, Karametra's Acolyte {3}{G}.
+    expect(countKey(devotion, priest!, u.facts)).toBe(countKey(devotion, acolyte!, u.facts));
+    expect(countKey(devotion, priest!, u.facts)).not.toBe(countKey(devotion, archdruid!, u.facts));
   });
 });
 

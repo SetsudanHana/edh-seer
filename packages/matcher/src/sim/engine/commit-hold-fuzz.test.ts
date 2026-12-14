@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { BIT, rng } from "../pay-fuzz-gen.js";
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
-import { commitStep, committedPayable, committedProbe, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep } from "./commit.js";
+import { commitStep, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep, type HoldSpec } from "./commit.js";
 import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
 import type { PayPip } from "./pay.js";
 
@@ -256,5 +256,64 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     expect(yes).toBeGreaterThan(300);
     expect(no).toBeGreaterThan(300);
     void moved;
+  }, 180_000);
+});
+
+/** #2027: the two questions the scaling search asks apart are the whole check's. The turns here are a scaling deck's: a source makes MORE units on a later board and on the hold board than on an earlier one (a permanent of the set raised its count), which is where the pool's counting checks give no answer and where stamping a last step is not asking it. */
+describe("#2027: the last step asked apart, and the pre-check asked only where it is counted", () => {
+  /** The same sources with some of the many-unit ones making one or two more (a new array, new objects: a board after a permanent). */
+  const raised = (r: () => number, xs: readonly PaySource[]): PaySource[] => xs.map((x) => (x.bonus === undefined && r() < 0.4 ? { ...x, mana: x.mana + 1 + Math.floor(r() * 2) } : x));
+  test("lastStepAfter is committedPayable's verdict on the stamped steps and one more, 6000 turns under cost-set and empty reserves; stamping that last step answers another question on some of them", () => {
+    const r = rng(0x2027a), g = gen(r);
+    let yes = 0, no = 0, stampDiffers = 0;
+    for (let t = 0; t < 6000; t++) {
+      releaseCommitted();
+      const { board, hold } = scene(r, g);
+      const steps: HeldStep[] = [];
+      let cur = board;
+      for (let n = Math.floor(r() * 4); n > 0; n--) {
+        if (r() < 0.4) cur = raised(r, cur);
+        const st = stampStep(steps, cur, g.pips(2), r() < 0.5 ? raised(r, hold) : hold, r() < 0.5 ? [] : g.costs());
+        if (st.taps !== undefined) steps.push(st);
+      }
+      if (r() < 0.4) cur = raised(r, cur);
+      const now = r() < 0.6 ? raised(r, hold) : hold, costs = r() < 0.2 ? [] : g.costs();
+      const pips = g.pips(3);
+      if (pips.length === 0) continue;
+      const want = committedPayable([...steps, { board: cur, pips }], { board: now, costs });
+      expect(lastStepAfter(steps, cur, pips, now, costs), `turn ${t}`).toBe(want);
+      if ((stampStep(steps, cur, pips, now, costs).taps !== undefined) !== want) stampDiffers++;
+      if (want) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(500);
+    expect(no).toBeGreaterThan(500);
+    // Why the search does not read the verdict off a stamp (the `lastStepAfter` doc).
+    expect(stampDiffers).toBeGreaterThan(0);
+  }, 180_000);
+  test("committedPayableCounted is committedPayable on 8000 turns of stamped steps and bare steps after them, a last step in a later phase, numeric and cost-set holds, sources that grow between the boards", () => {
+    const r = rng(0x2027b), g = gen(r);
+    let yes = 0, no = 0;
+    for (let t = 0; t < 8000; t++) {
+      const { board, hold } = scene(r, g);
+      const steps: PoolStep[] = [];
+      let cur = board, bare = false;
+      for (let n = 1 + Math.floor(r() * 4); n > 0; n--) {
+        if (r() < 0.4) cur = raised(r, cur);
+        const pips = g.pips(3);
+        // A turn as the engine asks it: the committed steps first, each stamped on the stamped steps before it (`stampStep`'s contract), then the steps under question.
+        if (!bare && r() < 0.6) { const st = stampStep(steps, cur, pips, hold, r() < 0.5 ? [] : g.costs()); if (st.taps !== undefined) { steps.push(st); continue; } }
+        bare = true;
+        steps.push({ board: cur, pips, ...(n === 1 && r() < 0.2 ? { phase: 1 } : {}) });
+      }
+      const hb = r() < 0.6 ? raised(r, hold) : hold;
+      const spec: HoldSpec = r() < 0.5 ? { board: hb, mana: Math.floor(r() * 3) } : { board: hb, costs: g.costs() };
+      releaseCommitted();
+      const want = committedPayable(steps, spec);
+      releaseCommitted();
+      expect(committedPayableCounted(steps, spec), `turn ${t}`).toBe(want);
+      if (want) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(800);
+    expect(no).toBeGreaterThan(800);
   }, 180_000);
 });

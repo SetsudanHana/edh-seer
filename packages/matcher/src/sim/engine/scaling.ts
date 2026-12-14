@@ -154,6 +154,41 @@ export function raises(rule: Rule, perms: readonly Perm[], q: Perm, facts: (p: P
   return countRule(rule, [...perms, q], facts, source) > countRule(rule, perms, facts, source);
 }
 
+/** WHAT ONE PERMANENT ADDS TO A COUNT, AS A NUMBER (#2027): `countRule` of a board is a function of the keys of its permanents and nothing else (a sum of them for a kind or a devotion, the bits of them together for the colours and the land types, the greatest for a power or a toughness, the distinct ones for the powers; `scaling.test.ts` holds it on random boards). So two permanents with the same key are interchangeable for the rule: whichever of them stands, every board counts the same, whatever else is out.
+ *  The order search of a set with helpers (`legacy.ts scaleSearch`) tries one of such a pair where it would try both. `source` is the name of the card that carries the rule ("among OTHER creatures": the source's own toughness is no part of its count). */
+export function countKey(rule: Rule, p: Perm, facts: (p: Perm) => PermFacts | undefined, source?: string): number {
+  switch (rule.k) {
+    case "match": return matches(rule, p, facts) ? 1 : 0;
+    case "devotion": { const f = facts(p) ?? NO_FACTS; let n = 0; for (let i = 0; i < 5; i++) if ((rule.mask & (1 << i)) !== 0) n += f.pips[i]!; return n; }
+    case "colours": return (facts(p) ?? NO_FACTS).colours;
+    case "greatest-power": case "different-powers": return p.power !== null && p.types.has("creature") ? p.power + 1 : 0;
+    case "greatest-toughness": { const t = facts(p)?.toughness; return t !== undefined && t !== null && p.types.has("creature") && !(rule.others && p.name === source) ? t + 1 : 0; }
+    case "domain": { let m = 0; if (p.land) BASIC_LAND_TYPES.forEach((t, i) => { if (p.subtypes.has(t)) m |= 1 << i; }); return m; }
+    case "own-power": return 0;
+  }
+}
+
+/** A COUNT KEPT AS THE BOARD GROWS (#2027): `accAdd` takes the count so far (0 for an empty board) and the `countKey` of a permanent that enters, `accCount` reads the count. After every permanent it is `countRule` of the board so far (`scaling.test.ts`, on random boards), so a board is not counted again from its first permanent each time a source is read.
+ *  What is kept: the sum for a kind or a devotion, the colours or land types seen as bits, the greatest key, the powers seen as bits. A power above 30 does not fit the bits: the count then answers a negative number for good (`accAdd` of a negative is negative), and the caller counts the board from scratch. */
+export function accAdd(rule: Rule, acc: number, key: number): number {
+  if (acc < 0) return -1;
+  switch (rule.k) {
+    case "match": case "devotion": return acc + key;
+    case "colours": case "domain": return acc | key;
+    case "greatest-power": case "greatest-toughness": return key > acc ? key : acc;
+    case "different-powers": return key === 0 ? acc : key > 31 ? -1 : acc | (1 << (key - 1));
+    case "own-power": return acc;
+  }
+}
+export function accCount(rule: Rule, acc: number): number {
+  switch (rule.k) {
+    case "match": case "devotion": return acc;
+    case "colours": case "domain": case "different-powers": { let n = 0; for (let m = acc; m !== 0; m &= m - 1) n++; return n; }
+    case "greatest-power": case "greatest-toughness": return acc > 0 ? acc - 1 : 0;
+    case "own-power": return rule.power;
+  }
+}
+
 const TYPES = new Set(["creature", "artifact", "enchantment", "land", "planeswalker", "battle", "permanent"]);
 const COLOUR_WORD: Record<string, number> = { white: 1, blue: 2, black: 4, red: 8, green: 16 };
 /** Words that name something that is not a permanent kind on our battlefield: a zone, a counter, a player, a quantity. */

@@ -4,6 +4,7 @@
  *  `committedPayable` runs a whole turn's steps (the shape `payCheck` is asked) through it, in order. It is a function of its arguments alone: the one cached turn (`Frame`s) only skips work for the same step fields, hold board and hold-up, and nothing is mutated. THE COST-SET HOLD-UP (H1, spec 2.7 "The hold-up arm"): the hold may instead be `costs`, a non-empty list of costs R. A payment is allowed iff there is a set S of whole untapped hold sources such that S, with an empty pool, pays at least one r of R (`canPayNow`), and the payment pays from the board minus S and the pool. Hold sources not on the payment's board are never tapped by it and are always in S. An empty R is no constraint (the numeric path with 0). Speed changes keep every verdict, held equal to the procedure as it stood at f81f08c8 (`commit-reference.ts`, `commit-fuzz.test.ts`). */
 import type { PaySource } from "../pay-ledger.js";
 import { poolPayable, type PoolStep } from "../pay-pool.js";
+import { poolCounted } from "../pay-pool-fast.js";
 import { canPayNow, commitTaps, unitsMax, type PayPip } from "./pay.js";
 
 const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
@@ -270,6 +271,13 @@ export function stampStep(steps: readonly PoolStep[], board: readonly PaySource[
   return r === null ? { board, pips } : { board, pips, taps: { tapped: r.tapped, pool: r.pool, hold, costs } };
 }
 
+/** THE VERDICT ON THE LAST STEP OF A CHECK, asked apart (#2027): `steps` all carry their taps (or have no pips), and a step paying `pips` from `board` comes after them, the last of the check, under the hold `costs` on `hold`. True exactly when `committedPayableFresh([...steps, { board, pips }], hold)` is, given the steps before pay: that check applies the stamped steps as they are (the state `stateOf` reads) and asks its last step of `lastStepPayable` on the sources left.
+ *  NOT `stampStep(...).taps !== undefined`: under a cost-set hold whose board lists a source with more units than the step's board does (a permanent of the set raises a count, and the hold is asked on the board after it), `commitStep` keeps its plain taps when the hold sources they leave pay a cost, and `lastStepPayable` refuses the same payment (its search counts the units of a reserve on the hold board against the spare units of the step's board). The check's answer is `lastStepPayable`'s, so that is the one asked. `commit-hold-fuzz.test.ts` holds this equal to the whole check, and counts the turns where a stamp says otherwise. */
+export function lastStepAfter(steps: readonly PoolStep[], board: readonly PaySource[], pips: readonly PayPip[], hold: readonly PaySource[], costs: HoldCosts): boolean {
+  const { tapped, pool } = stateOf(steps);
+  return lastStepPayable(pips, tapped.size === 0 ? board : board.filter((x) => !tapped.has(x.key)), pool, tapped.size === 0 ? hold : hold.filter((x) => !tapped.has(x.key)), costs.length > 0 ? costs : 0);
+}
+
 /** MEMO CHECK: replaying every stamped step under its own R_i, on the hold board it was decided on, from the state the steps before it left, reproduces the taps and the pool it carries. Returns the index of the first step that does not (or that has pips and no taps, or taps a source an earlier step tapped), or -1. */
 export function replayStamped(steps: readonly PoolStep[]): number {
   const tapped = new Set<string>();
@@ -380,6 +388,13 @@ const poolHold = (hold: HoldSpec): { board: readonly PaySource[]; mana: number }
 /** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? A function of its arguments alone: the cache only skips work (a frame is used only for the same step fields, hold board and hold-up), and the LAST step is only asked whether it can be paid with the hold-up kept (`lastStepPayable`), since nothing reads the taps after it. */
 export function committedPayable(steps: readonly PoolStep[], hold: HoldSpec): boolean {
   if (contiguous(steps) && !poolPayable(steps, poolHold(hold))) return false;
+  return committedPayableFresh(steps, hold);
+}
+
+/** `committedPayable` WITH THE HINDSIGHT PRE-CHECK ASKED ONLY WHERE IT IS COUNTED (#2027): the same verdict. The pre-check answers a "no" the committed search gives too (the proof above), so asking it of fewer turns changes no answer; `poolCounted` is the pool's own answer where counting gives it and nothing where only the matching would.
+ *  For a deck that reads a scaling tap literally (`legacy.ts`): its sources make different units on the boards of one turn, which the counting checks do not hold, and the matching then cost more than the search it spared. `commit-hold-fuzz.test.ts` holds the two equal on random turns of the shape the engine asks (the stamped steps first). */
+export function committedPayableCounted(steps: readonly PoolStep[], hold: HoldSpec): boolean {
+  if (contiguous(steps) && poolCounted(steps, poolHold(hold)) === false) return false;
   return committedPayableFresh(steps, hold);
 }
 
