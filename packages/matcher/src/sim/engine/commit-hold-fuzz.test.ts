@@ -290,6 +290,46 @@ describe("#2027: the last step asked apart, and the pre-check asked only where i
     // Why the search does not read the verdict off a stamp (the `lastStepAfter` doc).
     expect(stampDiffers).toBeGreaterThan(0);
   }, 180_000);
+  test("OUT OF CONTRACT, a bare step with pips BEFORE a stamped one (a held-arm step whose stamp found no taps is pushed bare): committedPayableCounted is still committedPayable. One Forest-like source, a bare {R/G} step, then a step stamped as if nothing came before", () => {
+    const G = BIT.G, board: PaySource[] = [{ key: "only", mana: 1, colors: G }];
+    const stamped = stampStep([], board, ["any"], board, []);
+    expect(stamped.taps).toBeDefined();
+    const steps: PoolStep[] = [{ board, pips: [BIT.R | G] }, stamped];
+    const spec: HoldSpec = { board, mana: 0 };
+    releaseCommitted();
+    const want = committedPayable(steps, spec);
+    // The pool refuses two pips from one unit; that "no" is the verdict of record.
+    expect(want).toBe(false);
+    releaseCommitted();
+    expect(committedPayableCounted(steps, spec)).toBe(want);
+  });
+  test("committedPayableCounted is committedPayable on 20000 turns of stamped and bare steps in ANY order (each stamp decided on the stamped steps before it alone), numeric and cost-set holds, sources that grow between the boards", () => {
+    const r = rng(0x2027d), g = gen(r);
+    let yes = 0, no = 0, out = 0;
+    for (let t = 0; t < 20000; t++) {
+      const { board, hold } = scene(r, g);
+      const steps: PoolStep[] = [];
+      let cur = board, bare = false, broke = false;
+      for (let n = 1 + Math.floor(r() * 4); n > 0; n--) {
+        if (r() < 0.4) cur = raised(r, cur);
+        const pips = g.pips(3);
+        if (r() < 0.5) { const st = stampStep(steps.filter((x) => (x as HeldStep).taps !== undefined), cur, pips, hold, r() < 0.5 ? [] : g.costs()); if (st.taps !== undefined) { steps.push(st); if (bare) broke = true; continue; } }
+        if (pips.length > 0) bare = true;
+        steps.push({ board: cur, pips });
+      }
+      if (broke) out++;
+      const hb = r() < 0.6 ? raised(r, hold) : hold;
+      const spec: HoldSpec = r() < 0.5 ? { board: hb, mana: Math.floor(r() * 3) } : { board: hb, costs: g.costs() };
+      releaseCommitted();
+      const want = committedPayable(steps, spec);
+      releaseCommitted();
+      expect(committedPayableCounted(steps, spec), `turn ${t}`).toBe(want);
+      if (want) yes++; else no++;
+    }
+    expect(out).toBeGreaterThan(2000);
+    expect(yes).toBeGreaterThan(2000);
+    expect(no).toBeGreaterThan(2000);
+  }, 180_000);
   test("committedPayableCounted is committedPayable on 8000 turns of stamped steps and bare steps after them, a last step in a later phase, numeric and cost-set holds, sources that grow between the boards", () => {
     const r = rng(0x2027b), g = gen(r);
     let yes = 0, no = 0;

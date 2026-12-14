@@ -392,8 +392,15 @@ export function committedPayable(steps: readonly PoolStep[], hold: HoldSpec): bo
 }
 
 /** `committedPayable` WITH THE HINDSIGHT PRE-CHECK ASKED ONLY WHERE IT IS COUNTED (#2027): the same verdict. The pre-check answers a "no" the committed search gives too (the proof above), so asking it of fewer turns changes no answer; `poolCounted` is the pool's own answer where counting gives it and nothing where only the matching would.
- *  For a deck that reads a scaling tap literally (`legacy.ts`): its sources make different units on the boards of one turn, which the counting checks do not hold, and the matching then cost more than the search it spared. `commit-hold-fuzz.test.ts` holds the two equal on random turns of the shape the engine asks (the stamped steps first). */
+ *  For a deck that reads a scaling tap literally (`legacy.ts`): its sources make different units on the boards of one turn, which the counting checks do not hold, and the matching then cost more than the search it spared. A turn outside that shape (a bare step with pips before a stamped one) is handed to `committedPayable` itself. `commit-hold-fuzz.test.ts` holds the two equal on random turns of both shapes. */
 export function committedPayableCounted(steps: readonly PoolStep[], hold: HoldSpec): boolean {
+  // The equality is for a turn whose stamped steps come first (each stamped on the steps before it). A bare step with pips BEFORE a stamped one (a held-arm step whose stamp found no taps) is outside it: there the pool refuses turns the search accepts, so the whole check is asked.
+  let bare = false;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i]!;
+    if (tapsOf(st) !== undefined) { if (bare) return committedPayable(steps, hold); }
+    else if (st.pips.length > 0) bare = true;
+  }
   if (contiguous(steps) && poolCounted(steps, poolHold(hold)) === false) return false;
   return committedPayableFresh(steps, hold);
 }
