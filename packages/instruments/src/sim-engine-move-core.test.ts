@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { castAttributed, castMarkdown, castSpeedLines, evaluateCastTrigger, type CastRow, attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, colourBoundTotal, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
+import { scaleAttributed, evaluateScaling, scalingMarkdown, type ScaleRow, castAttributed, castMarkdown, castSpeedLines, evaluateCastTrigger, type CastRow, attributeMoved, strictAttribution, directionOf, directionVerdict, evaluateHeld, heldClassOf, heldMarkdown, heldSpeedLines, pairedStats, reserveKind, colourBoundTotal, type HeldRow, evaluateTimings, timingsMarkdown, type TimingsRow, evaluateTaps, tapsMarkdown, type TapsRow, commitRowOf, summariseCommit, compareRecords, evaluateMove, extrasOf, formatClasses, formatRows, speedLines, summariseArm, type ArmSummary, type E2Flag, type GameOutcome, type Identity, type MoveRow, type RefSample } from "./sim-engine-move-core.js";
 
 const flag = (o: Partial<E2Flag> = {}): E2Flag => ({ differing: 0, float: 0, holdFloat: 0, keeperHeld: 0, unexplained: 0, ledgerOnly: 0, offPhase: false, planMismatch: 0, replays: 0, replayMs: 0, commitRefused: 0, keeperDropped: 0, plainTurns: [], fastTurns: [], castableTurns: [], ...o });
 const proven = (kind: "float" | "holdFloat" | "keeperHeld" = "float"): E2Flag => flag({ differing: 1, [kind]: 1 });
@@ -374,5 +374,41 @@ describe("L1 cast-trigger move", () => {
     expect(md).toContain("calibration/x");
     expect(md).not.toContain("| precon/y");
     expect(castSpeedLines([{ id: "precon/y", off: 100, on: 110, inScope: false }], 100).join("\n")).toContain("1.100x");
+  });
+});
+
+describe("L2 scaling move", () => {
+  const row = (over: Partial<ScaleRow> = {}): ScaleRow => ({ deck: "calibration/x", arm: "greedy", inScope: true, games: 100, moved: 10, strict: 7, helperOnly: 1, loose: 2, unattributed: 0, firstUnattributed: [], paid: 40, castsOld: 8, castsNew: 9, castDiff: 1, castSe: 0.1, oldMs: 1, newMs: 1, ...over });
+  test("a game is attributed by a payment at or before its first differing turn; turn 0 (a per-game column) by any", () => {
+    expect(scaleAttributed(3, 3)).toBe(true);
+    expect(scaleAttributed(3, 4)).toBe(true);
+    expect(scaleAttributed(4, 3)).toBe(false);
+    expect(scaleAttributed(0, 3)).toBe(false);
+    expect(scaleAttributed(5, 0)).toBe(true);
+  });
+  test("the markdown names the helper-only class: a read source on the battlefield and no payment that tapped it", () => {
+    const md = scalingMarkdown(evaluateScaling([row()]), "abc", [row()]).join("\n");
+    expect(md).toContain("helper only");
+  });
+  test("a moved out-of-scope deck and an unattributed game each fail their gate; a fall is reported by name and gates nothing", () => {
+    expect(evaluateScaling([row(), row({ inScope: false, moved: 0 })]).pass).toBe(true);
+    const leak = evaluateScaling([row({ inScope: false, moved: 1 })]);
+    expect(leak.gates[0]!.pass).toBe(false);
+    const un = evaluateScaling([row({ unattributed: 2, firstUnattributed: [{ trial: 4, turn: 2, check: "hand" }] })]);
+    expect(un.gates[1]!.pass).toBe(false);
+    expect(un.lines.join("\n")).toContain("UNATTRIBUTED calibration/x [greedy] trial 4 first turn 2 (hand)");
+    const fall = evaluateScaling([row({ castDiff: -0.5, castSe: 0.1 })]);
+    expect(fall.pass).toBe(true);
+    expect(fall.falls).toHaveLength(1);
+    expect(fall.lines.join("\n")).toContain("calibration/x [greedy] -0.5000");
+    expect(evaluateScaling([row({ castDiff: -0.1, castSe: 0.1 })]).falls).toHaveLength(0);
+  });
+  test("the gate-2 detail counts strict and loose separately; the markdown lists the in-scope decks only", () => {
+    const rows = [row(), row({ deck: "precon/y", inScope: false, moved: 0 })];
+    const v = evaluateScaling(rows);
+    expect(v.gates[1]!.detail).toContain("strict 7; helper-only 1; loose only 2");
+    const md = scalingMarkdown(v, "abc", rows).join("\n");
+    expect(md).toContain("calibration/x");
+    expect(md).not.toContain("| precon/y");
   });
 });

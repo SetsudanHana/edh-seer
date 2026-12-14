@@ -140,6 +140,11 @@ const TESTED: Record<string, string> = {
   "511": "sim/engine/turn.test.ts — end of combat is the last combat step and runs with no attackers",
   "513.1": "sim/engine/turn.test.ts — the end step follows the postcombat main phase; seat 3's end step is the stub after our cleanup",
   "514": "sim/engine/turn.test.ts — the cleanup step is the last step of the turn",
+  "700.5": "sim/engine/scaling.test.ts — devotion to a colour is the mana symbols of that colour among the costs of the permanents on the battlefield (Karametra's Acolyte: {3}{G} 1, {1}{G}{G} 2, {1}{G} 1)",
+  "202.2": "sim/engine/scaling.test.ts — an object's colours include those of its mana cost: a land and a colourless artifact add none to 'for each color among permanents you control' (Faeburrow Elder)",
+  "202.2e": "sim/engine/scaling.test.ts — a colour indicator makes the object each colour it denotes: the colours come from the card's own `colors`, not the cost (factsOf)",
+  "604.3": "sim/engine/scaling.test.ts — a characteristic-defining ability ('is all colors'): Transguild Courier is each colour, so Faeburrow Elder with it out counts 5",
+  "202.2d": "sim/engine/scaling.test.ts — a hybrid or Phyrexian symbol counts for each of its colours (factsOf)",
   "305.6": "land-score.test.ts — a basic land type is a mana ability: a shock land printed with reminder text only makes both its colours (#767); goldfish-unread.test.ts — an unread land (no tags) taps for one mana of the colours of its basic land types and no other: a Triome makes any one of its three, a land of no basic type makes none (#1982)",
 };
 const PROSE: Record<string, string> = {

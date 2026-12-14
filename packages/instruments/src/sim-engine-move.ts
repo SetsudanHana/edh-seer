@@ -11,6 +11,8 @@
  *
  *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T15 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
  *
+ *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
+ *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -28,11 +30,11 @@ import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { manaOutput, playableLines, tapBonusOf } from "@edh-seer/matcher/goldfish";
-import { readCastTriggers, upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
+import { readCastTriggers, readScaling, upkeepManaPersists } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
+import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
@@ -276,6 +278,40 @@ if (values.mode === "cast-trigger") {
   if (values.md) writeFileSync(values.md, `${mdCT.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wCT)} ms on ${workers} workers; ${vCT.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vCT.pass ? 0 : 1);
+}
+// `--mode scaling` (L2, #1993): see the header. Writes `--json` and `--md` first, then exits 1 on a gate miss.
+if (values.mode === "scaling") {
+  const sdecks = decks.map((d, i) => ({ d, i })).filter((x) => x.d.id !== "S-FIX").map((x) => x.i);
+  const orderS = sdecks.sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  const sortedS = [...orderS].sort((a, b) => (decks[a]!.id < decks[b]!.id ? -1 : 1));
+  const strideS = Math.max(1, Math.ceil(sortedS.length / 8));
+  const scopeS = (i: number): boolean => [...decks[i]!.commanders, ...decks[i]!.library].some((dc) => readScaling(dc, decks[i]!.library).def !== undefined);
+  const sampleS = values["no-time"] ? [] : sortedS.filter((i, k) => k % strideS === 0 || scopeS(i));
+  const itemsS: Item[] = [...orderS.map((deck): Item => ({ deck, arm: 0, kind: "scaling", trials })), ...sampleS.map((deck): Item => ({ deck, arm: 0, kind: "scaling-time", trials }))];
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolS = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wS = performance.now();
+  let repS: Reply[];
+  try { await poolS.broadcast(decks); repS = await poolS.map(itemsS); } finally { await poolS.close(); }
+  const rowsS: ScaleRow[] = [];
+  for (const d of [...orderS].sort((a, b) => a - b)) {
+    const r = repS.find((x): x is Extract<Reply, { kind: "scaling" }> => x.kind === "scaling" && x.deck === d)!;
+    for (const row of r.rows) rowsS.push({ deck: decks[d]!.id, ...row });
+  }
+  const vS = evaluateScaling(rowsS);
+  const pcS = (x: number): string => `${(100 * x).toFixed(2)}%`;
+  console.log(`${"deck".padEnd(46)} arm    scope  moved     paid  strict helper loose unattr  casts OLD -> NEW   diff (se)`);
+  for (const r of rowsS.filter((x) => x.inScope || x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${r.inScope ? "in " : "out"}   ${pcS(r.moved / r.games).padStart(7)} ${String(r.paid).padStart(8)} ${String(r.strict).padStart(6)} ${String(r.helperOnly).padStart(6)} ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)}  ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})`);
+  for (const line of vS.lines) console.log(line);
+  const speedS: CastSpeedRow[] = repS.filter((r): r is Extract<Reply, { kind: "scaling-time" }> => r.kind === "scaling-time").map((r) => ({ id: decks[r.deck]!.id, off: r.off, on: r.on, inScope: scopeS(r.deck) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const speedLinesS = speedS.length > 0 ? castSpeedLines(speedS, trials) : [];
+  for (const line of speedLinesS) console.log(line);
+  const mdS = scalingMarkdown(vS, commit, rowsS);
+  if (speedLinesS.length > 0) mdS.push("", "## Speed", "", "```", ...speedLinesS, "```");
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows: rowsS, speed: speedS, verdict: { pass: vS.pass, gates: vS.gates, falls: vS.falls } }, null, 1));
+  if (values.md) writeFileSync(values.md, `${mdS.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wS)} ms on ${workers} workers; ${vS.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
+  process.exit(vS.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {
