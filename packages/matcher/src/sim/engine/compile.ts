@@ -1,10 +1,16 @@
 /** THE COMPILED CARD (spec 2.1, 2.2): per deck, once, a `DeckCard` becomes the part of a `CardDef` the engine reads. E4a compiles lands only: the `replacements` (an "enters tapped" clause, CR 614.12) and the `activated` clauses (a fetchland, CR 701.21 for the sacrifice and 701.23 for the search),
  *  plus what a land-fetch SPELL searches for (`searchNames`; a spell's clauses are `onResolve` from E5b, until then it keeps its own cast path in `legacy.ts`).
- *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
+ *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana, a tutor's search to the hand and the lands a fetch spell puts into the hand (spec section 3, "Spells").
+ *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
+import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
+import { ratesOf } from "../../rate.js";
+import { characteristicsSubject } from "../../edges.js";
+import { subjectMatches } from "../../subject.js";
+import { buildHierarchy } from "../../hierarchy.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colorMask, colourGateOf, landfallOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, manaOutput, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, landfallOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, loyaltyMana, manaFloats } from "./legacy-support.js";
@@ -41,7 +47,15 @@ export interface TappedForManaDef { trigger: "tapped-for-mana"; need: TapBonus; 
  *  `mana` is the amount per land that entered (the land drop and anything a fetch puts down); `colors` is what it adds. Compiled for the deck's nonland cards and the commanders. */
 export interface TriggerDef { kinds: "enters"[]; filter: { land: true }; effect: { kind: "add-mana"; mana: number; colors: number } }
 
-export interface CardDef {
+/** A RITUAL (CR 106.1, 608.2: an instant or sorcery whose effect adds mana as it resolves): the colour mask of each mana it adds (`units`, from `ritualUnits`), or the mask of the one colour it adds per card in an opponent's assumed hand (`perOppCard`, Jeska's Will; `opponentHandRitual`). Both set: `units` wins, as the fork has always read it. Never a source: the mana is born when the spell is cast. */
+export interface AddManaEffect { kind: "add-mana"; units: number[] | undefined; perOppCard: number | undefined }
+/** LANDS INTO THE HAND (Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"): the search of a land-fetch spell that ALSO puts `count` lands into the hand (`landToHandOf`). Under `castPlainSpells` the land is a real card moved from the library to the hand (owner 2026-12-06); on the frozen path it is only counted by `cardsAvailable`. `names` is the spell's own search pool (`CardDef.searchNames`); the CHOICE of the lands is the policy's (`chooseFetched`). */
+export interface SearchHandEffect { kind: "search-hand"; names: ReadonlySet<string>; count: number }
+/** A TUTOR (CR 701.23): a non-land spell whose on-cast search finds a card of the deck for the hand. `finds` is the deck's cards its own search filter may find, filled once per deck: the card's printed characteristics against the filter, the test a tutor edge makes (`edges.ts`); a card with no tags is never found. The CHOICE of what to fetch stays in `legacy.ts` (`tutored`): it reads the turn's hand, board and commanders, which `policy.ts` does not own yet. */
+export interface TutorEffect<S> { kind: "tutor"; finds: ReadonlySet<S> }
+export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S>;
+
+export interface CardDef<S = unknown> {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
   /** Triggered abilities the engine reads: landfall mana. */
@@ -53,16 +67,51 @@ export interface CardDef {
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
+  /** What the spell does as it resolves (E4c): empty for every card that is no ritual, tutor or land-to-hand spell. */
+  onResolve: readonly ResolveEffect<S>[];
 }
 const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
 const NONE: ReplacementDef[] = [];
 const NONE_STATIC: StaticDef[] = [];
 const NONE_TRIGGERED: TappedForManaDef[] = [];
 const NONE_TRIGGERS: TriggerDef[] = [];
+const NONE_RESOLVE: readonly ResolveEffect<never>[] = [];
 const landfallTrigger = (mana: number, colors: number): TriggerDef => ({ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana, colors } });
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
-export interface DeckDefs<S> { of: Map<S, CardDef>; fetchSlots: number }
+export interface DeckDefs<S> { of: Map<S, CardDef<S>>; fetchSlots: number }
+
+/** The ritual effect of a def, or `undefined`. */
+export function ritualOf<S>(def: CardDef<S>): AddManaEffect | undefined {
+  for (const e of def.onResolve) if (e.kind === "add-mana") return e;
+  return undefined;
+}
+/** The tutor effect of a def, or `undefined`. */
+export function tutorOf<S>(def: CardDef<S>): TutorEffect<S> | undefined {
+  for (const e of def.onResolve) if (e.kind === "tutor") return e;
+  return undefined;
+}
+/** How many lands the spell puts into the hand: 0 for a card with no such effect. */
+export function toHandOf<S>(def: CardDef<S>): number {
+  for (const e of def.onResolve) if (e.kind === "search-hand") return e.count;
+  return 0;
+}
+
+const TO_GRAVEYARD = /\b(?:it|that card|them|those cards) into your graveyard\b/i;
+/** A CAST TUTOR'S SEARCH FILTER, or null: an on-cast `search` for a card of yours, priced by `ratesOf` like a draw. A land tutor is an accelerant already (`classifyAccelerant`) and never reaches here. */
+function tutorFilter(dc: DeckCard): SubjectFilter | null {
+  const abilities = dc.tags?.abilities ?? [];
+  const a = abilities.find((x) => x.kind === "on-cast" && x.effect?.kind === "search" && x.effect.subject !== undefined && x.effect.subject.control !== "opp");
+  // A SEARCH INTO THE GRAVEYARD IS NOT A TUTOR (Entomb, Buried Alive): the tags carry no destination, so the printed text is asked.
+  if (TO_GRAVEYARD.test(dc.card.oracleText ?? "")) return null;
+  if (!a || !ratesOf({ ...dc, tags: { ...dc.tags!, abilities: [a] } }).some((r) => r.family === "search" && r.amount > 0 && !r.conditional)) return null;
+  // What the filter says the CARD is; where it is and how it arrives are the search's own business.
+  const { zone: _z, fromZone: _f, counter: _c, entersTapped: _t, self: _s, other: _o, prepared: _p, ...want } = a.effect!.subject!;
+  return want as SubjectFilter;
+}
+
+/** What the spell effects are compiled against: `stripDraws` (the option that reads no draw, tutor or land-to-hand spell) and whether a slot is an accelerant (an accelerant that searches is a land tutor, priced as mana, not a tutor). */
+export interface SpellContext<S> { stripDraws: boolean; isAccelerant(slot: S): boolean }
 
 /** A source whose mana is restricted to a mana value (`needsMinMV`) is worth its face only in a deck holding nothing below it, else one (as `goldfish.ts`'s own `spendable`). */
 function spendable(o: ManaOutput, cheapestNonland: number): ManaOutput {
@@ -79,11 +128,12 @@ function colourGateFields(dc: DeckCard, deck: readonly DeckCard[]): { colourGate
 
 /** `slots[i]` is `deck[i]`'s slot; `extras.slots[i]` is `extras.cards[i]`'s (a commander, priced and cast from the command zone). `landsUntapped` is the option that reads every land and every fetched land as untapped: it compiles to no replacement and an untapped search.
  *  A commander gets a mana ability and nothing else: no replacement, no activation and no search pool (a land-fetch commander takes the placeholder path in `legacy.ts`, as it always has). */
-export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], landsUntapped: boolean, mana: ManaContext, extras: { cards: readonly DeckCard[]; slots: readonly S[] }): DeckDefs<S> {
-  const of = new Map<S, CardDef>();
+export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], landsUntapped: boolean, mana: ManaContext, extras: { cards: readonly DeckCard[]; slots: readonly S[] }, spell: SpellContext<S>): DeckDefs<S> {
+  const of = new Map<S, CardDef<S>>();
   const lib = deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }));
   const { gateDeck, cheapest, vanillaUnread, landColours } = mana;
   let fetchSlots = 0;
+  const hierarchy = buildHierarchy(lib.map((l) => l.typeLine));
   deck.forEach((dc, i) => {
     const isLand = countsAsLand(dc.card);
     const fetches = fetchesLand(dc);
@@ -104,11 +154,23 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const activated: ActivatedDef[] = isLand && names !== undefined
       ? [{ cost: { sacrificeSelf: true }, effect: { kind: "search-put", names, tapped: fetchTappedOf(dc) && !landsUntapped, untapsAt: fetchUntapsOf(dc) ? FETCH_UNTAP_LANDS : undefined } }]
       : [];
+    // THE SPELL'S EFFECTS AT RESOLUTION (E4c). A land is none of them. The tutor's pool is asked once per deck, of every other card of the deck.
+    let onResolve: readonly ResolveEffect<S>[] = NONE_RESOLVE;
+    if (!isLand) {
+      const out: ResolveEffect<S>[] = [];
+      const units = ritualUnits(dc), perOppCard = opponentHandRitual(dc);
+      if (units.length > 0 || perOppCard > 0) out.push({ kind: "add-mana", units: units.length > 0 ? units : undefined, perOppCard: perOppCard > 0 ? perOppCard : undefined });
+      const toHand = fetches && !spell.stripDraws ? landToHandOf(dc) : 0;
+      if (toHand > 0) out.push({ kind: "search-hand", names: names!, count: toHand });
+      const want = spell.stripDraws || spell.isAccelerant(slots[i]!) ? null : tutorFilter(dc);
+      if (want) out.push({ kind: "tutor", finds: new Set(slots.filter((_s, j) => j !== i && deck[j]!.tags !== null && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy))) });
+      if (out.length > 0) onResolve = out;
+    }
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
     const lf = isLand ? 0 : landfallOf(dc, gateDeck, true);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -121,7 +183,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     };
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE });
   });
   return { of, fetchSlots };
 }
