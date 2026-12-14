@@ -172,7 +172,7 @@ export function parseReferent(text: string, name: string): { rule: Rule } | { wh
   if (/\b(?:drawn|revealed|discarded|sacrificed|removed|attacked|attacking|died|lost|this turn|this way|spent|life total)\b/.test(t)) return { why: "an event of the turn or a value the board does not carry" };
   if (/\bmana value\b|\btoughness\b|\bmana\b/.test(t)) return { why: "a value the board does not carry" };
   t = t.replace(/^(?:for each|each|the number of|number of|an amount of mana equal to|equal to)\s+/, "").replace(/^(?:the )?number of\s+/, "");
-  let m = /^(?:this creature's|its) power$/.exec(t);
+  let m: (string | undefined)[] | null = /^(?:this creature's|its) power$/.exec(t);
   if (m !== null) return { why: "own power is resolved from the card" };
   if (/^(?:the )?greatest power among creatures you control$/.test(t)) return { rule: { k: "greatest-power" } };
   if (/^(?:different )?powers? among creatures you control$/.test(t)) return { rule: { k: "different-powers" } };
@@ -182,7 +182,9 @@ export function parseReferent(text: string, name: string): { rule: Rule } | { wh
   if (m !== null) return { rule: { k: "devotion", mask: COLOUR_WORD[m[1]!]! | (m[2] !== undefined ? COLOUR_WORD[m[2]]! : 0) } };
   if (/^your devotion to that color$/.test(t)) return { why: "the colour is chosen on activation" };
   // A KIND OF PERMANENT, on our side or "on the battlefield".
-  m = /^(.+?)(?: (you|they) control| on the battlefield)(.*)$/.exec(t);
+  // Split at the first " you control" / " they control" / " on the battlefield" after at least one
+  // character, by indexOf: a lazy `^(.+?)(...)(.*)$` is polynomial on repeated input (CodeQL).
+  m = splitAtSide(t);
   if (m === null) return { why: `a count the board does not read ("${t}")` };
   // The one qualifier the board carries: a printed keyword (the card's `keywords`).
   const kw = /^with (defender)$/.exec(m[3]!.trim());
@@ -203,6 +205,17 @@ export function parseReferent(text: string, name: string): { rule: Rule } | { wh
   if (types.length === 0 && subtypes.length === 0) return { why: "no kind named" };
   if (subtypes.length > 1) return { why: `several subtypes ("${m[1]!}")` };
   return { rule: { k: "match", types, subtypes, basic, ...(kw !== null ? { keyword: kw[1]! } : {}) } };
+}
+
+/** `t` split as `^(.+?)( (you|they) control| on the battlefield)(.*)$` would split it, without a regex. */
+function splitAtSide(t: string): (string | undefined)[] | null {
+  let best = -1, side = "", who: string | undefined;
+  for (const [needle, w] of [[" you control", "you"], [" they control", "they"], [" on the battlefield", undefined]] as const) {
+    const i = t.indexOf(needle, 1);
+    if (i !== -1 && (best === -1 || i < best)) { best = i; side = needle; who = w; }
+  }
+  if (best === -1) return null;
+  return [t, t.slice(0, best), who, t.slice(best + side.length)];
 }
 
 /** The clause a line counts: its `scales`, or for the bare "x" the oracle's own "where X is ..." (or "equal to ..."). */
