@@ -106,6 +106,10 @@ interface DeckSlot {
   held?: "answer" | "protection";
 }
 
+/** A card's static fixer, ritual and tutor, read off its compiled def once per deck (`slotFx`); `plain` is a card with none. */
+interface SlotFx { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<DeckSlot> | undefined; plain: boolean }
+const PLAIN_FX: SlotFx = { fixer: false, ritual: undefined, tutor: undefined, plain: true };
+
 interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), for the cleanup discard to come after it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean; /** The activation's printed mana cost, in colour (`activationCost`); absent when it could not be read as `mana`. */ cost?: Cost } }
 
 /** The `cond` of a land entry: it is read by nothing (see `OnBoardLand`), so every entry shares one. */
@@ -607,15 +611,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!s.accelerant });
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
-  /** Does the card carry a static colour fixer (`compile.ts`)? A commander never does. */
-  const isFixer = (s: DeckSlot): boolean => deckDefs.of.get(s)!.statics.length > 0;
-  /** The spell effects of a card (E4c, `compile.ts`): its ritual (what it adds as it resolves), its tutor (the library cards its search may find), or nothing. */
-  const ritualRaw = (s: DeckSlot): AddManaEffect | undefined => ritualOf(deckDefs.of.get(s)!);
+  /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
+   *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
+  const slotFx = new Map<DeckSlot, SlotFx>();
+  for (const [s, def] of deckDefs.of) {
+    const fixer = def.statics.length > 0, ritual = ritualOf(def), tutor = tutorOf(def)?.finds;
+    slotFx.set(s, !fixer && ritual === undefined && tutor === undefined ? PLAIN_FX : { fixer, ritual, tutor, plain: false });
+  }
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
-  const anyRitual = slots.some((c) => ritualRaw(c) !== undefined);
-  const anyTutor = slots.some((c) => tutorOf(deckDefs.of.get(c)!) !== undefined);
-  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? ritualRaw : () => undefined;
-  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => tutorOf(deckDefs.of.get(s)!)?.finds : () => undefined;
+  const anyRitual = slots.some((c) => slotFx.get(c)!.ritual !== undefined);
+  const anyTutor = slots.some((c) => slotFx.get(c)!.tutor !== undefined);
+  const anyFixer = slots.some((c) => slotFx.get(c)!.fixer);
+  const fxRaw = (s: DeckSlot): SlotFx => slotFx.get(s)!;
+  /** A deck with no fixer, ritual or tutor never looks a card up. */
+  const fxOf: (s: DeckSlot) => SlotFx = anyRitual || anyTutor || anyFixer ? fxRaw : () => PLAIN_FX;
+  /** Does the card carry a static colour fixer (`compile.ts`)? A commander never does. */
+  const isFixer: (s: DeckSlot) => boolean = anyFixer ? (s) => slotFx.get(s)!.fixer : () => false;
+  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => slotFx.get(s)!.ritual : () => undefined;
+  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => slotFx.get(s)!.tutor : () => undefined;
   /** The colour mask of each mana a ritual adds on turn `turn`: its printed units, or one of the colour per card in an opponent's assumed hand. */
   const addsOfRitual = (r: AddManaEffect, turn: number): number[] => r.units ?? Array<number>(opponentHandSize(turn)).fill(r.perOppCard!);
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
@@ -1748,12 +1761,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let nCards = 0, nActs = 0, nRitSpells = 0;
         const standingHeld: DeckSlot[] = [];
         const other: string[] = [];
+        // Does the hand hold a ritual that is not held? Without one the ritual search below has nothing to look at.
+        let handRitual = false;
         for (const c of game.hand) {
           if (c.isLand || c.isExtra === true) continue;
-          if (c.held === undefined && RITUAL_NOT_PAYABLE_ALONE && ritualAt(c) !== undefined) { if (alone(c.cost, HR)) ritualPayable = true; continue; }
+          // ONE LOOKUP A CARD: an accelerant or a draw spell is asked for nothing but its ritual, so in a deck with no ritual it is not looked up.
+          const special = !!(c.accelerant || c.draw);
+          const fx = c.held === undefined && (anyRitual || !special) ? fxOf(c) : undefined;
+          if (RITUAL_NOT_PAYABLE_ALONE && fx !== undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= c.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= c.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
-          else if (alone(c.cost, HR, !c.accelerant && !c.draw && tutorAt(c) === undefined && !isFixer(c) ? c.perm : undefined)) { other.push(c.name); nCards++; }
+          else if (alone(c.cost, HR, !special && fx!.tutor === undefined && !fx!.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
           if (alone(x.cost, HR)) { other.push(x.label); nActs++; }
@@ -1766,10 +1784,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         // A deck with no ritual never has one in hand, so none of this is set up for it (`boardCheck`, tests: the hand is looked at all the same and must hold none).
-        if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (game.hand.some((c) => ritualRaw(c) !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in game.hand at T${turn}`); }
+        if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (game.hand.some((c) => fxRaw(c).ritual !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in game.hand at T${turn}`); }
         if (RITUAL_NOT_PAYABLE_ALONE && anyRitual) {
-          const rits = game.hand.filter((c) => !c.isLand && c.isExtra !== true && c.held === undefined && c.cost !== null && ritualAt(c) !== undefined
-            && addsOfRitual(ritualAt(c)!, turn).length > c.manaValue);
+          const rits = !handRitual ? [] : game.hand.filter((c) => {
+            if (c.isLand || c.isExtra === true || c.held !== undefined || c.cost === null) return false;
+            const r = ritualAt(c);
+            return r !== undefined && addsOfRitual(r, turn).length > c.manaValue;
+          });
           const addsOf = (r: DeckSlot): number[] => addsOfRitual(ritualAt(r)!, turn);
           const subsets: number[][] = [[]];
           for (let i = 0; i < rits.length; i++) for (const sub of subsets.slice()) subsets.push([...sub, i]);
@@ -1809,15 +1830,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const label = (rs: DeckSlot[]): string => rs.map((r) => r.name).join(" + ");
           if (rits.length > 0) {
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined || ritualAt(c) !== undefined) continue;
-              if (!(c.accelerant || c.draw || tutorAt(c) !== undefined || isFixer(c)) || alone(c.cost, HR)) continue;
+              if (c.isLand || c.isExtra === true || c.held !== undefined) continue;
+              const fx = fxOf(c);
+              if (fx.ritual !== undefined) continue;
+              if (!(c.accelerant || c.draw || fx.tutor !== undefined || fx.fixer) || alone(c.cost, HR)) continue;
               const r = reaches(c.cost);
               if (r) { other.push(`${label(r)} -> ${c.name}`); nCards++; }
             }
             // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
             const ritCards = new Set<DeckSlot>();
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined || ritualAt(c) !== undefined || c.accelerant || c.draw || tutorAt(c) !== undefined || isFixer(c)) continue;
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.accelerant || c.draw || !fxOf(c).plain) continue;
               if (alone(c.cost, HR, c.perm)) continue;
               const r = reaches(c.cost, c.perm);
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
@@ -1984,7 +2007,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       // A FIXER THAT MAKES NO MANA OF ITS OWN (Prismatic Omen) is cast once the mana is there, cheapest first.
       for (;;) {
-        const best = cheapestInHand(game.hand, (c) => isFixer(c) && !c.accelerant && !c.isLand && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => !c.accelerant && !c.isLand && c.held === undefined && isFixer(c) && canAfford(c.manaValue, c.cost));
         if (best < 0) break;
         const cast = game.hand.splice(best, 1)[0]!;
         plays++;
@@ -2024,7 +2047,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const activatedThisTurn = new Set<DeckSlot>();
       for (;;) {
-        const best = cheapestInHand(game.hand, (c) => !!(c.draw || tutorAt(c)) && c.held === undefined && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => c.held === undefined && !!(c.draw || (!c.isLand && tutorAt(c))) && canAfford(c.manaValue, c.cost));
         const engine = engines.find((e) => {
           const act = e.slot.draw!.activated;
           return act !== undefined && !activatedThisTurn.has(e.slot) && (!act.delayed || e.turn < turn) && canAfford(act.mana, act.cost)
@@ -2076,7 +2099,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const burstBoard = ledgerBoard();
       const burstSteps = ledgerSteps.slice();
       // A HELD ritual is never cast (#1973), so its mana is not the commander's fast start either; `held` is set only under the options.
-      const burstRituals = game.hand.filter((c) => ritualAt(c) !== undefined && c.cost !== null && c.held === undefined);
+      const burstRituals: DeckSlot[] = [];
       // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
       // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
       const cast = new Set<number>();
@@ -2086,18 +2109,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
       const cmdSlots = liveCommanders().filter((e) => !game.hand.includes(e) && e.cost !== null);
       const slotAt = (i: number): DeckSlot => (i < game.hand.length ? game.hand[i]! : cmdSlots[i - game.hand.length]!);
+      const ritualsIn: { i: number; adds: number[] }[] = [];
+      // ONE PASS OVER THE HAND, ONE LOOKUP A CARD: the rituals (`burstRituals`; `ritualsIn` the ones that add more than they cost) and the plain spells. An accelerant or a draw spell is asked for nothing but its ritual, so in a deck with no ritual it is not looked up.
       for (let i = 0; i < game.hand.length; i++) {
         const c = game.hand[i]!;
-        if (!c.isLand && c.isExtra !== true && !c.accelerant && !c.draw && tutorAt(c) === undefined && !isFixer(c) && ritualAt(c) === undefined && c.held === undefined && c.cost !== null) plain.push(i);
+        if (c.cost === null || c.held !== undefined) continue;
+        const special = !!(c.accelerant || c.draw);
+        if (special && !anyRitual) continue;
+        const fx = fxOf(c);
+        if (fx.ritual !== undefined) {
+          burstRituals.push(c);
+          const adds = addsOfRitual(fx.ritual, turn);
+          if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
+        } else if (!special && !c.isLand && c.isExtra !== true && fx.plain) plain.push(i);
       }
       for (let k = 0; k < cmdSlots.length; k++) plain.push(game.hand.length + k);
-      const ritualsIn: { i: number; adds: number[] }[] = [];
-      game.hand.forEach((c, i) => {
-        const rit = ritualAt(c);
-        if (c.cost === null || c.held !== undefined || rit === undefined) return;
-        const adds = addsOfRitual(rit, turn);
-        if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
-      });
       const addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
       // Kept per candidate index while the battlefield and the turn's steps stand (#2027: the choice asks it of every spell of every set, and with a read scaling source out each ask reads the live sources): the hand is as it is until the picked set is cast, a mark reads the permanents out and the sources the turn's payments tapped, and a cast changes one of the two counts.

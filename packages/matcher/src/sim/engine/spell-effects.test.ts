@@ -23,9 +23,9 @@ const demonicTutor = (): DeckCard => ({
 
 interface Slot { name: string; accelerant?: boolean }
 const NAMES = ["Dark Ritual", "Jeska's Will", "Kodama's Reach", "Forest", "Island", "Sol Ring"];
-function compile(stripDraws = false): { slots: Slot[]; at: (n: string) => CardDef<Slot>; slot: (n: string) => Slot } {
+function compile(stripDraws = false, accelerants: readonly string[] = []): { slots: Slot[]; at: (n: string) => CardDef<Slot>; slot: (n: string) => Slot } {
   const deck = [...NAMES.map(real), demonicTutor()];
-  const slots: Slot[] = deck.map((d) => ({ name: d.card.name }));
+  const slots: Slot[] = deck.map((d) => ({ name: d.card.name, ...(accelerants.includes(d.card.name) ? { accelerant: true } : {}) }));
   const defs = compileDefs(deck, slots, false, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] }, { stripDraws, isAccelerant: (s) => s.accelerant === true });
   return { slots, at: (n) => defs.of.get(slots.find((s) => s.name === n)!)!, slot: (n) => slots.find((s) => s.name === n)! };
 }
@@ -57,9 +57,17 @@ describe("a tutor is a search to the hand, its filter set filled once per deck",
     expect(t!.finds.has(c.slot("Demonic Tutor"))).toBe(false);
     expect([...t!.finds].map((s) => s.name).sort()).toEqual(NAMES.slice().sort());
   });
-  test("stripDraws and a mana-making tutor read none", () => {
+  test("stripDraws reads no tutor and keeps the ritual", () => {
     expect(tutorOf(compile(true).at("Demonic Tutor"))).toBeUndefined();
     expect(compile(true).at("Dark Ritual").onResolve.length).toBe(1);
+  });
+  test("a searching slot marked an accelerant reads no tutor (it is priced as mana)", () => {
+    const c = compile(false, ["Demonic Tutor"]);
+    expect(c.slot("Demonic Tutor").accelerant).toBe(true);
+    expect(tutorOf(c.at("Demonic Tutor"))).toBeUndefined();
+    expect(c.at("Demonic Tutor").onResolve).toEqual([]);
+    // The same slot with no accelerant mark is a tutor: the mark alone is what drops it.
+    expect(tutorOf(compile().at("Demonic Tutor"))).toBeDefined();
   });
 });
 
