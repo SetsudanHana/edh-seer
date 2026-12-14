@@ -6,7 +6,7 @@ import fixture from "../../fixtures/scaling-literal-cards.json" with { type: "js
 import { choosePlain, type ChoiceSpell } from "../plain-choice.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { boardMemoCheck, heldUpCheck } from "./legacy-support.js";
-import { contributes, countRule, factsOf, parseReferent, readScaling, unitsOn } from "./scaling.js";
+import { contributes, countRule, factsOf, parseReferent, raises, readScaling, unitsOn } from "./scaling.js";
 
 /** L2 (#1993): a scaling mana tap is read literally on the sim's battlefield. The cards below are the REAL cards (`fixtures/scaling-literal-cards.json`: the card document and its derived tags as the corpus holds them, fetched from Mongo); the spells they pay for are invented fillers.
  *  The mana ability resolves at once (CR 605.3b), so the count is the board's at the payment; devotion is the mana symbols of the permanents' costs (CR 700.5); an object's colours are those of its card (CR 202.2 for the mana cost, 202.2e for a colour indicator, 604.3 for "is all colors"); a changeling is every creature type (CR 702.73a). */
@@ -172,7 +172,7 @@ describe("what the card carries: changeling, all colours, defender, toughness (t
   });
 });
 
-/** The choice level of the held-smoke crash (Opus review of L2, bank of the repro). `choosePlain` prunes a chosen set that is not payable unless a LATER candidate `helps`; with a scaling source a permanent's cast can make a set payable that was not (the joint runs), so a payable set may have an unpayable subset. `legacy.ts` marks every candidate a helper (`scaleMix`) when a scaling source and the joint runs are on; these pin both what the frozen search does without the mark and what it does with it. Mana is 10 throughout, so only payability decides. */
+/** The choice level of the held-smoke crash (Opus review of L2, bank of the repro). `choosePlain` prunes a chosen set that is not payable unless a LATER candidate `helps`; with a scaling source a permanent's cast can make a set payable that was not (the joint runs), so a payable set may have an unpayable subset. `legacy.ts` marks every candidate a helper (`scaleMix`) where a read scaling source that can still tap makes payability non-monotone (a helper under the joint runs, or separate steps and a source of two or more units); these pin both what the frozen search does without the mark and what it does with it. Mana is 10 throughout, so only payability decides. */
 describe("choosePlain over a payability that is not monotone (scaleMix)", () => {
   const PAYABLE = new Set(["", "0", "1", "2", "0,2", "1,2", "0,1,2"]);
   const payable = (_r: readonly number[], sp: readonly number[]): boolean => PAYABLE.has([...sp].sort((a, b) => a - b).join(","));
@@ -264,7 +264,7 @@ describe("an Elf lord on a real board", () => {
 });
 
 describe("the held arm's choice over a count that a permanent raises (the engine level of scaleMix)", () => {
-  /** Found by a scan of random small decks (seed 14 below) for a game whose choice returns no set while a scaling source stands: Elvish Archdruid, Priest of Titania and Arbor Adherent (X mana of any one colour, X the greatest toughness among the others) are the sources. At T5 trial 53 the hand holds a Counter ({B}{any}) and two {U}{any} sorceries: paid in turn {sorcery, sorcery} fails (Arbor's units are tapped whole by the first step and wait in the pool) where {Counter, sorcery, sorcery} is paid, so the choice's prune for want of a later helper loses the set phase 1 found and phase 2 finds none. With `scaleMix` (every candidate a helper while a scaling source stands) the game is played. The ElvenEmpire_KHC crash (a helper Elf splitting the joint runs) has no small synthetic deck: its choice-level shape is the two tests above. */
+  /** Found by a scan of random small decks (seed 14 below) for a game whose choice returns no set while a scaling source stands: Elvish Archdruid, Priest of Titania and Arbor Adherent (X mana of any one colour, X the greatest toughness among the others) are the sources. At T5 trial 53 the hand holds a Counter ({B}{any}) and two {U}{any} sorceries: paid in turn {sorcery, sorcery} fails (Arbor's units are tapped whole by the first step and wait in the pool) where {Counter, sorcery, sorcery} is paid, so the choice's prune for want of a later helper loses the set phase 1 found and phase 2 finds none. With `scaleMix` (every candidate a helper: the steps are separate and Arbor Adherent, which can still tap, makes two units) the game is played. The ElvenEmpire_KHC crash (a helper Elf splitting the joint runs) has no small synthetic deck: its choice-level shape is the two tests above. */
   test("a held arm with scaling sources out and a counterspell in hand: no game finds no choice (a null choice crashed the game before scaleMix)", () => {
     const deck: DeckCard[] = [
       real("Elvish Archdruid"), real("Priest of Titania"), real("Arbor Adherent"),
@@ -276,6 +276,104 @@ describe("the held arm's choice over a count that a permanent raises (the engine
     const r = simulateLegacy(deck, base({ answers: new Set(["Counter 0"]), trials: 150, turns: 12, seed: 14, holdUp: "held", heldManaUp: "histogram", doNothing: "histogram" }));
     expect(r.plainCast).toBeDefined();
   });
+});
+
+/** THE HELPER MARK IS THE RULE'S (CR 605.3b: a mana ability resolves at once, so a count is read on the battlefield as it stands at the payment). A spell helps a scaling count only if a read source ON THE BATTLEFIELD that CAN STILL TAP this turn counts more with the spell's permanent out. Each test below failed before the fix (the mark was: some read source stands, and some rule of the DECK could count the permanent). */
+describe("a spell helps a scaling count only if a source on the battlefield that can still tap counts more with it (RED FIRST)", () => {
+  const forests = (n: number): DeckCard[] => many(n, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0));
+  /** A real card that is never cast in the test (its cost is out of reach): its rule is in the deck and never on the battlefield. */
+  const unreachable = (name: string): DeckCard => { const dc = real(name); return { ...dc, card: { ...dc.card, manaCost: "{15}{G}", manaValue: 16 } as never }; };
+  const creature = (name: string, sub: string, cost: string, over: { colors?: string[]; power?: string } = {}): DeckCard => { const dc = card(name, `Creature — ${sub}`, cost.replace(/[{}]/g, "").length, cost); return { ...dc, card: { ...dc.card, colors: over.colors ?? [], ...(over.power !== undefined ? { power: over.power, toughness: "1" } : {}) } as never }; };
+  type Help = { trial: number; turn: number; card: string; sources: readonly string[] };
+  const helps = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Help[] => {
+    const seen: Help[] = [];
+    simulateLegacy(deck, base({ trials: 60, turns: 6, scalingHelp: (e) => seen.push(e), ...extra }));
+    return seen;
+  };
+  test("a source that counts only its own power is helped by no spell, and a rule whose source is not on the battlefield marks none: Mona Lisa out, Priest of Titania never cast, Elves in hand", () => {
+    const deck = [real("Mona Lisa, Science Geek"), unreachable("Priest of Titania"), ...forests(4), ...many(3, (i) => creature(`Elf ${i}`, "Elf", "{1}{G}"))];
+    expect(helps(deck)).toEqual([]);
+  });
+  test("a rule of the deck whose source is not on the battlefield marks none: Gaea's Cradle out (creatures), Karametra's Acolyte never cast (devotion), green enchantments in hand", () => {
+    const deck = [real("Gaea's Cradle"), unreachable("Karametra's Acolyte"), ...forests(3), ...many(4, (i) => card(`Growth ${i}`, "Enchantment", 1, "{G}"))];
+    expect(helps(deck)).toEqual([]);
+    // and a creature does raise the Cradle
+    const withBear = helps([...deck.slice(0, 5), creature("Bear", "Bear", "{1}{G}"), ...deck.slice(5, 8)]);
+    expect(withBear.length).toBeGreaterThan(0);
+    expect(withBear.every((e) => e.card === "Bear" && e.sources.join() === "Gaea's Cradle")).toBe(true);
+  });
+  test("the colours among permanents: a green creature adds no colour to Faeburrow Elder (green and white itself); a blue one does", () => {
+    const lands = [...forests(2), card("Plains 0", "Basic Land — Plains", 0), card("Plains 1", "Basic Land — Plains", 0)];
+    const green = many(3, (i) => creature(`Green ${i}`, "Bear", "{1}{G}", { colors: ["G"] }));
+    expect(helps([real("Faeburrow Elder"), ...lands, ...green])).toEqual([]);
+    const blue = helps([real("Faeburrow Elder"), ...lands, ...green.slice(0, 2), creature("Blue", "Drake", "{1}{G}", { colors: ["U"] })]);
+    expect(blue.length).toBeGreaterThan(0);
+    expect(blue.every((e) => e.card === "Blue" && e.sources.join() === "Faeburrow Elder")).toBe(true);
+  });
+  test("the greatest power: a 1-power creature does not raise Bighorner Rancher (2 itself); a 6-power one does", () => {
+    // Six-drops: they are still in hand once the Rancher ({4}{G}) is out and may tap.
+    const small = many(3, (i) => creature(`Small ${i}`, "Bear", "{5}{G}", { power: "1" }));
+    expect(helps([real("Bighorner Rancher"), ...forests(6), ...small], { turns: 9 })).toEqual([]);
+    const big = helps([real("Bighorner Rancher"), ...forests(6), ...small.slice(0, 2), creature("Big", "Wurm", "{5}{G}", { power: "6" })], { turns: 9 });
+    expect(big.length).toBeGreaterThan(0);
+    expect(big.every((e) => e.card === "Big" && e.sources.join() === "Bighorner Rancher")).toBe(true);
+  });
+  test("the count rises or it does not, on the board as it stands (the pure predicate): domain, colours, powers, toughness, own power", () => {
+    const land = (name: string, sub: string) => permOf(card(name, `Basic Land — ${sub}`, 0))!;
+    const [forest, island, forest2] = [land("Forest", "Forest"), land("Island", "Island"), land("Forest b", "Forest")];
+    expect(raises({ k: "domain" }, [forest], island, () => undefined)).toBe(true);
+    expect(raises({ k: "domain" }, [forest, island], forest2, () => undefined)).toBe(false);
+    const u = units(["Faeburrow Elder", "Pteramander", "Craw Wurm", "Memnite", "Transguild Courier", "Mona Lisa, Science Geek", "Arbor Adherent"]);
+    const [elder, drake, wurm, memnite, courier, mona, arbor] = u.perms;
+    expect(raises({ k: "colours" }, [elder!], wurm!, u.facts)).toBe(false);
+    expect(raises({ k: "colours" }, [elder!], drake!, u.facts)).toBe(true);
+    expect(raises({ k: "colours" }, [elder!, courier!], drake!, u.facts)).toBe(false);
+    expect(raises({ k: "greatest-power" }, [wurm!], courier!, u.facts)).toBe(false);
+    expect(raises({ k: "greatest-power" }, [memnite!], courier!, u.facts)).toBe(true);
+    expect(raises({ k: "different-powers" }, [memnite!], drake!, u.facts)).toBe(false);
+    expect(raises({ k: "different-powers" }, [memnite!], courier!, u.facts)).toBe(true);
+    expect(raises({ k: "greatest-toughness", others: true }, [arbor!, courier!], memnite!, u.facts, "Arbor Adherent")).toBe(false);
+    expect(raises({ k: "greatest-toughness", others: true }, [arbor!, memnite!], courier!, u.facts, "Arbor Adherent")).toBe(true);
+    expect(raises({ k: "own-power", power: 1 }, [mona!], wurm!, u.facts)).toBe(false);
+    expect(raises(defOf("Priest of Titania").rule, [mona!], units(["Elvish Archdruid"]).perms[0]!, u.facts)).toBe(true);
+  });
+  // Priest of Titania and Elvish Archdruid count the Elves; the Elf dorks are cast before the plain choice and may tap a lord for it.
+  const elfDeck = (): DeckCard[] => [real("Priest of Titania"), real("Elvish Archdruid"), ...forests(3), ...many(2, (i) => withTap(creature(`Dork ${i}`, "Elf", "{G}"), ["G"])), ...many(4, (i) => creature(`Elf ${i}`, "Elf", "{2}{G}"))];
+  for (const holdUp of [0, "held"] as const) {
+    test(`a source that cannot tap this turn is raised by no spell: summoning sick, or tapped by an earlier payment of the turn (holdUp ${holdUp})`, () => {
+      // In order of the turn: the sources that can tap ("board", where the turn's mana is counted), the payments that tap one ("pay"), then the choice's marks.
+      const ready = new Map<string, Set<string>>(), tapped = new Map<string, Set<string>>();
+      const at = (m: Map<string, Set<string>>, k: string): Set<string> => { let v = m.get(k); if (v === undefined) { v = new Set(); m.set(k, v); } return v; };
+      const sick: string[] = [], spent: string[] = [];
+      let marks = 0;
+      simulateLegacy(elfDeck(), base({ trials: 300, turns: 8, holdUp,
+        scalingTrace: (e) => at(e.kind === "board" ? ready : tapped, `${e.trial}.${e.turn}`).add(e.source),
+        scalingHelp: (e) => { marks++; const k = `${e.trial}.${e.turn}`; for (const s of e.sources) { if (!at(ready, k).has(s)) sick.push(`${k} ${s}`); if (at(tapped, k).has(s)) spent.push(`${k} ${s}`); } } }));
+      expect(marks).toBeGreaterThan(0);
+      expect({ sick: sick.length, spent: spent.length }).toEqual({ sick: 0, spent: 0 });
+    });
+  }
+});
+
+/** THE ORDER SEARCH OF A SET WITH MANY HELPERS (`scaleOrdered`, legacy.ts): step by step from the taps the turn has made, a dead state searched once. `memoCheck` asks the frozen `orderedPayable` (every order, each a whole check) of the same set and throws unless both find the same order or none. */
+describe("a set of many Elves is searched step by step, and finds what every order asked in turn finds", () => {
+  const elves = (): DeckCard[] => [
+    real("Priest of Titania"), real("Elvish Archdruid"), real("Arbor Adherent"),
+    ...many(5, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), card("Island 0", "Basic Land — Island", 0), card("Island 1", "Basic Land — Island", 0),
+    ...many(4, (i) => card(`Elf A${i}`, "Creature — Elf", 2, "{1}{G}")), ...many(3, (i) => card(`Elf B${i}`, "Creature — Elf Warrior", 3, "{1}{G}{G}")), ...many(2, (i) => card(`Elf C${i}`, "Creature — Elf", 4, "{2}{U}{G}")),
+    // The sorceries help no count and are joint runs between the Elves; the counterspells carry tags, so they are held (a card with none is played as printed and is no reserve) and the held arm keeps a reserve: the joint runs are on.
+    ...many(3, (i) => card(`Sorcery ${i}`, "Sorcery", 2, "{1}{G}")), ...many(2, (i) => ({ ...card(`Counter ${i}`, "Instant", 2, "{1}{U}"), tags: manaTags([]) })),
+  ];
+  // Counted once with a probe on this deck (seed 11, 200 games): the held arm reaches the step-by-step search 509 times under the joint runs and 540 times with nothing to keep.
+  for (const holdUp of [0, "held"] as const) {
+    test(`holdUp ${holdUp}: memoCheck is silent over 200 games of 10 turns`, () => {
+      zoneCheck.on = true; boardCheck.on = true;
+      try {
+        const r = simulateLegacy(elves(), base({ answers: new Set(["Counter 0", "Counter 1"]), trials: 200, turns: 10, seed: 11, holdUp, memoCheck: true, heldManaUp: "histogram", doNothing: "histogram" }));
+        expect(r.plainCast).toBeDefined();
+      } finally { zoneCheck.on = false; boardCheck.on = false; }
+    });
+  }
 });
 
 describe("the whole engine with the flag on", () => {

@@ -10,6 +10,8 @@
  *  the greatest power among creatures you control, the greatest toughness among OTHER creatures you control (the source never counts its own), the number of creatures you control with defender, the number of different powers among creatures you control, the number of basic land types among lands you control, the source's own power. Everything else is UNREAD with the reason and keeps the old value: counters (charge, storage, time, +1/+1), X, cards drawn or revealed this turn, a sacrificed card's value, an opponent's permanents or hand, life,
  *  a qualifier the board does not carry (a keyword but defender, "another", "token", a colour), a triggered or gated or restricted line (a trigger reads its count when it triggers, not at the payment).
  *
+ *  WHICH SPELLS HELP A COUNT (`raises`; the plain choice's helper mark, `legacy.ts`): a spell's permanent helps only if some read source that is on the battlefield and can still tap this turn counts more with it out, on the board as it stands. A rule of the deck whose source is not out, a source that counts only its own power, a colour, a power or a land type the board already has, a tapped or summoning-sick source: none makes a spell a helper.
+ *
  *  CEILING: "on the battlefield" counts OUR permanents only: the opponent seats are inert and have none, so "for each Elf on the battlefield" is under-counted by the Elves an opponent would control. Measured over the 277 sim decks (census of the literally read cards): three cards say "on the battlefield", Priest of Titania (3 decks), Wirewood Channeler (1) and Cloudpost (3); the other ten read "you control" and are exact on this point.
  *  CEILING: the board holds the deck's own cards and no token: a token the deck makes (an Elf Warrior, a Treasure, a Clue) is not counted, an under-count.
  *  CEILING: a power is the printed one: counters, auras and pumps are not on the board (Elvish Archdruid's +1/+1 to Elves), so a power count under-counts them, and a '*' power counts as none (`permOf`). A card that grows its own power with +1/+1 counters it puts on itself (Marwyn) is unread.
@@ -128,7 +130,7 @@ const matches = (r: Extract<Rule, { k: "match" }>, p: Perm, facts: (p: Perm) => 
 /** THE UNITS ONE USE ADDS on a board. */
 export const unitsOn = (d: ScaleDef, perms: readonly Perm[], facts: (p: Perm) => PermFacts | undefined): number => Math.max(d.base, d.fixed + countRule(d.rule, perms, facts, d.name));
 
-/** Can this permanent change the count of the rule (a board gate's `permCounts`, for a scaling count)? A permanent that cannot leaves every later board as it was. A conservative yes is sound; a no must be exact. */
+/** Can this permanent ever change the count of the rule, whatever the board (a board gate's `permCounts`, for a scaling count)? A permanent that cannot leaves every board as it was. The quick no of `raises`, which reads the board. */
 export function contributes(rule: Rule, p: Perm, facts: (p: Perm) => PermFacts | undefined): boolean {
   switch (rule.k) {
     case "match": return matches(rule, p, facts);
@@ -139,6 +141,15 @@ export function contributes(rule: Rule, p: Perm, facts: (p: Perm) => PermFacts |
     case "domain": return p.land && BASIC_LAND_TYPES.some((t) => p.subtypes.has(t));
     case "own-power": return false;
   }
+}
+
+/** DOES THE PERMANENT RAISE THE COUNT of the rule on the board as it stands (`perms`, the permanent not among them)? The helper mark of a spell (CR 605.3b: the count is read on the battlefield at the payment): `countRule(perms + q) > countRule(perms)`, exactly.
+ *  EVERY COUNT HERE HAS DIMINISHING RETURNS: what a permanent adds on a bigger board is at most what it adds on a smaller one (a sum adds the same; a greatest value, a set of colours, of powers or of land types adds less once others are out). So a permanent that does not raise the count now raises it on no later board of the turn either, whatever enters before it: the mark is asked once, of the board as it stands. */
+export function raises(rule: Rule, perms: readonly Perm[], q: Perm, facts: (p: Perm) => PermFacts | undefined, source?: string): boolean {
+  if (!contributes(rule, q, facts)) return false;
+  // A sum: each permanent adds its own part whatever else is out.
+  if (rule.k === "match" || rule.k === "devotion") return true;
+  return countRule(rule, [...perms, q], facts, source) > countRule(rule, perms, facts, source);
 }
 
 const TYPES = new Set(["creature", "artifact", "enchantment", "land", "planeswalker", "battle", "permanent"]);
