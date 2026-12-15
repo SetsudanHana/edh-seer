@@ -3,7 +3,7 @@ import { expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
-import { compileDefs } from "./compile.js";
+import { compileDefs, landfallTriggerOf } from "./compile.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 /** THE MANA ABILITIES, STATICS AND TRIGGERS OF A CARD ARE COMPILED (E4b tasks 1-4, byte-equal then; re-pinned at the literal timings, E4b task 11). Each case runs the goldfish-cards fixture as the library with one commander (`alsoPrice`, an extra) of a kind the board reads differently: a dork, a rock, a gated rock, a floating dork, a landfall dork, a tap-bonus rock and dork, a static fixer, a land-fetch commander.
@@ -99,7 +99,7 @@ test("landfall mana compiles to an enters trigger on a land filter that adds man
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
   const cobra = at("Lotus Cobra");
   expect(cobra.triggers).toEqual([{ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana: 1, colors: cobra.manaAbilities[0]!.colors } }]);
-  expect(defs.of.get(xs[0]!)!.triggers.map((t) => t.effect.mana)).toEqual([2]);
+  expect(landfallTriggerOf(defs.of.get(xs[0]!)!)!.effect.mana).toBe(2);
   expect(at("Forest").triggers).toEqual([]);
   expect(at("Sol Ring").triggers).toEqual([]);
 });

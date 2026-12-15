@@ -21,7 +21,7 @@ import { stableBoard } from "../pay-pool-fast.js";
 import { replayPlan } from "../pay-replay.js";
 import { choosePlain, orderedPayable } from "../plain-choice.js";
 import {
-  classifyAccelerant, colourMaskOf, drawOf, frontTypeLine, keepsHand,
+  classifyAccelerant, colourMaskOf, frontTypeLine, keepsHand,
   manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind, takeRandomLand,
   type Accelerant, type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
@@ -29,7 +29,7 @@ import { boardMemoCheck, bottomingIndex, heldUpCheck, HELD_PAYS_FROM_RESERVE, is
 import { newGame, resetGame, type Game, type Permanent } from "./state.js";
 import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
 import { accAdd, accCount, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
-import { compileDefs, entersTappedBy, ritualOf, toHandOf, tutorOf, type AddManaEffect, type FixerDef, type ManaAbility } from "./compile.js";
+import { compileDefs, drawFxOf, entersTappedBy, landfallTriggerOf, ritualOf, toHandOf, tutorOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, unitsMax } from "./pay.js";
@@ -96,9 +96,6 @@ interface DeckSlot {
   costKey: string;
   /** Priced but not shuffled in -- a commander. Excluded from the deck's payable SHARE. */
   isExtra?: boolean;
-  /** THE CARDS IT DRAWS (`drawOf`): `once` as it is cast or enters, `upkeep` each turn after it
-   *  lands, `activated` once a turn for its mana. */
-  draw?: CardDraw;
   /** A creature with a printed numeric power (`attackOf`). The fork has no combat; the tutor's choice of what to fetch reads it. */
   attack?: { power: number; infect: boolean };
   accelerant?: Accelerant | null;
@@ -106,11 +103,9 @@ interface DeckSlot {
   held?: "answer" | "protection";
 }
 
-/** A card's static fixer, ritual and tutor, read off its compiled def once per deck (`slotFx`); `plain` is a card with none. */
-interface SlotFx { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<DeckSlot> | undefined; plain: boolean }
-const PLAIN_FX: SlotFx = { fixer: false, ritual: undefined, tutor: undefined, plain: true };
-
-interface CardDraw { once: number; upkeep: number; /** The part of `upkeep` that is an END-STEP trigger (absent when none), for the cleanup discard to come after it. */ endStep?: number; activated?: { mana: number; amount: number; delayed: boolean; /** The activation's printed mana cost, in colour (`activationCost`); absent when it could not be read as `mana`. */ cost?: Cost } }
+/** A card's static fixer, ritual, tutor and draw, read off its compiled def once per deck (`slotFx`); `plain` is a card with none. A draw's `once` is drawn as the card is cast, its phase triggers and activation each turn after it lands (`engines`). */
+interface SlotFx { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<DeckSlot> | undefined; draw: DrawFx | undefined; plain: boolean }
+const PLAIN_FX: SlotFx = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true };
 
 /** The `cond` of a land entry: it is read by nothing (see `OnBoardLand`), so every entry shares one. */
 const NO_COND: LandCondition = { template: "none", subtypes: [], bounces: false };
@@ -548,7 +543,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         ? { held: heldProtection.has(dc.card.name) && !heldAnswers.has(dc.card.name) ? "protection" as const : "answer" as const } : {}),
       ...(isLand ? {} : { accelerant: classifyAccelerant(dc, gateDeck, true, true) }),
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
-      ...(!isLand && opts.stripDraws !== true && drawOf(dc, opts.gates) ? { draw: drawOf(dc, opts.gates)! } : {}),
     };
   });
   // H1: THE HELD INSTANTS under `holdUp: "held"` (the slots of held cards whose front face is an Instant, as `held` reads it): the cards that reserve mana. A held sorcery, or a held protection spell that is not an instant, reserves nothing. Empty otherwise.
@@ -609,22 +603,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const kindCache = new Map<string, number>();
   const kindsOfSlot = (c: DeckSlot): number => { let k = kindCache.get(c.typeLine); if (k === undefined) { k = kindsOf(c.typeLine); kindCache.set(c.typeLine, k); } return k; };
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
-  const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!s.accelerant });
+  const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!s.accelerant, gates: opts.gates });
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
    *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
   const slotFx = new Map<DeckSlot, SlotFx>();
   for (const [s, def] of deckDefs.of) {
-    const fixer = def.statics.length > 0, ritual = ritualOf(def), tutor = tutorOf(def)?.finds;
-    slotFx.set(s, !fixer && ritual === undefined && tutor === undefined ? PLAIN_FX : { fixer, ritual, tutor, plain: false });
+    const fixer = def.statics.length > 0, ritual = ritualOf(def), tutor = tutorOf(def)?.finds, draw = drawFxOf(def);
+    slotFx.set(s, !fixer && ritual === undefined && tutor === undefined && draw === undefined ? PLAIN_FX : { fixer, ritual, tutor, draw, plain: false });
   }
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
   const anyRitual = slots.some((c) => slotFx.get(c)!.ritual !== undefined);
   const anyTutor = slots.some((c) => slotFx.get(c)!.tutor !== undefined);
   const anyFixer = slots.some((c) => slotFx.get(c)!.fixer);
+  const anyDraw = slots.some((c) => slotFx.get(c)!.draw !== undefined);
   const fxRaw = (s: DeckSlot): SlotFx => slotFx.get(s)!;
-  /** A deck with no fixer, ritual or tutor never looks a card up. */
-  const fxOf: (s: DeckSlot) => SlotFx = anyRitual || anyTutor || anyFixer ? fxRaw : () => PLAIN_FX;
+  /** A deck with no fixer, ritual, tutor or draw never looks a card up. */
+  const fxOf: (s: DeckSlot) => SlotFx = anyRitual || anyTutor || anyFixer || anyDraw ? fxRaw : () => PLAIN_FX;
   /** Does the card carry a static colour fixer (`compile.ts`)? A commander never does. */
   const isFixer: (s: DeckSlot) => boolean = anyFixer ? (s) => slotFx.get(s)!.fixer : () => false;
   const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => slotFx.get(s)!.ritual : () => undefined;
@@ -709,7 +704,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // library removal per fetch SLOT in the deck (each fires once) -- an exact bound, so the partial
   // Fisher-Yates prefix is a uniform permutation prefix and never reads unshuffled tail.
   // Every draw a card can make by then counts too.
-  const drawBound = slots.reduce((n, s) => n + (s.draw?.once ?? 0) + ((s.draw?.upkeep ?? 0) + (s.draw?.activated?.amount ?? 0)) * forceTurn, 0);
+  const drawBound = deckDefs.drawBound(forceTurn);
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
   const prefixK = opts.forceName !== undefined && !slots.some((s) => tutorAt(s) !== undefined)
@@ -913,7 +908,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
-    const engines: { slot: DeckSlot; turn: number }[] = [];
+    const engines: { slot: DeckSlot; turn: number; d: DrawFx }[] = [];
     const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
@@ -1055,8 +1050,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const liveActivations = (): { label: string; cost: Cost }[] => {
       const out: { label: string; cost: Cost }[] = [];
       for (const e of engines) {
-        const act = e.slot.draw!.activated;
-        if (act !== undefined && (!act.delayed || e.turn < game.turn)) out.push({ label: `${e.slot.name} (activation)`, cost: costOf(act.mana, act.cost) });
+        const act = e.d.act;
+        if (act !== undefined && (!act.delayed || e.turn < game.turn)) out.push({ label: `${e.slot.name} (activation)`, cost: costOf(act.cost.mana, act.cost.pay) });
       }
       for (const r of [...rocks, ...dorks]) {
         const inv = r.out?.estimated?.invest;
@@ -1090,7 +1085,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     hooks.handlers[Step.Untap] = (): void => { for (const p of game.battlefield) p.tapped = false; };
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
-      for (const e of engines) if (e.turn < turn) drawCards(e.slot.draw!.upkeep - (e.slot.draw!.endStep ?? 0));
+      for (const e of engines) if (e.turn < turn) drawCards(e.d.upkeep);
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
@@ -1105,7 +1100,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const turn = game.turn;
       // The E2 trace's `offPhase` is read at the end of the trial (`flushE2`): a card the LAST end step draws was never seen by the old loop, so the flag is put back (risk (e)).
       const off = e2.offPhase;
-      for (const e of engines) if (e.turn <= turn && e.slot.draw!.endStep) drawCards(e.slot.draw!.endStep);
+      for (const e of engines) if (e.turn <= turn && e.d.endStep) drawCards(e.d.endStep);
       if (turn === turns) e2.offPhase = off;
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
@@ -1765,13 +1760,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let handRitual = false;
         for (const c of game.hand) {
           if (c.isLand || c.isExtra === true) continue;
-          // ONE LOOKUP A CARD: an accelerant or a draw spell is asked for nothing but its ritual, so in a deck with no ritual it is not looked up.
-          const special = !!(c.accelerant || c.draw);
-          const fx = c.held === undefined && (anyRitual || !special) ? fxOf(c) : undefined;
-          if (RITUAL_NOT_PAYABLE_ALONE && fx !== undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
+          // ONE LOOKUP A CARD (a deck with no fixer, ritual, tutor or draw looks none up): the card's ritual, tutor, fixer and draw.
+          const fx = fxOf(c);
+          const special = !!(c.accelerant || fx.draw);
+          if (RITUAL_NOT_PAYABLE_ALONE && c.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= c.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= c.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
-          else if (alone(c.cost, HR, !special && fx!.tutor === undefined && !fx!.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
+          else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
           if (alone(x.cost, HR)) { other.push(x.label); nActs++; }
@@ -1833,23 +1828,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (c.isLand || c.isExtra === true || c.held !== undefined) continue;
               const fx = fxOf(c);
               if (fx.ritual !== undefined) continue;
-              if (!(c.accelerant || c.draw || fx.tutor !== undefined || fx.fixer) || alone(c.cost, HR)) continue;
+              if (!(c.accelerant || fx.draw !== undefined || fx.tutor !== undefined || fx.fixer) || alone(c.cost, HR)) continue;
               const r = reaches(c.cost);
               if (r) { other.push(`${label(r)} -> ${c.name}`); nCards++; }
             }
             // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
             const ritCards = new Set<DeckSlot>();
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined || c.accelerant || c.draw || !fxOf(c).plain) continue;
+              if (c.isLand || c.isExtra === true || c.held !== undefined || c.accelerant || !fxOf(c).plain) continue;
               if (alone(c.cost, HR, c.perm)) continue;
               const r = reaches(c.cost, c.perm);
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
             }
             nRitSpells += ritCards.size;
             for (const e of engines) {
-              const act = e.slot.draw!.activated;
-              if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.mana, act.cost), HR)) continue;
-              const r = reaches(costOf(act.mana, act.cost));
+              const act = e.d.act;
+              if (act === undefined || (act.delayed && e.turn >= turn) || alone(costOf(act.cost.mana, act.cost.pay), HR)) continue;
+              const r = reaches(costOf(act.cost.mana, act.cost.pay));
               if (r) { other.push(`${label(r)} -> ${e.slot.name} (activation)`); nActs++; }
             }
             for (const x of [...rocks, ...dorks]) {
@@ -1887,15 +1882,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paid(cast);
         onCast(cast);
         // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card.
-        if (cast.draw) {
-          drawCards(cast.draw.once);
-          if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
+        const castDraw = fxOf(cast).draw;
+        if (castDraw !== undefined) {
+          drawCards(castDraw.once);
+          if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
         }
         const a = cast.accelerant!;
         const castDef = deckDefs.of.get(cast)!;
         const cm = castDef.manaAbilities[0]!;
         const tapTrigger = castDef.triggeredMana[0];
-        const landTrigger = castDef.triggers[0]?.effect;
+        const landTrigger = landfallTriggerOf(castDef)?.effect;
         // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
         const bf = permanent(cast, turn, false);
         if (castDef.statics.length > 0) bf.stat = { turn, fixer: castDef.statics[0]! };
@@ -2047,18 +2043,19 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       const activatedThisTurn = new Set<DeckSlot>();
       for (;;) {
-        const best = cheapestInHand(game.hand, (c) => c.held === undefined && !!(c.draw || (!c.isLand && tutorAt(c))) && canAfford(c.manaValue, c.cost));
+        const best = cheapestInHand(game.hand, (c) => { if (c.held !== undefined) return false; const f = fxOf(c); return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && canAfford(c.manaValue, c.cost); });
         const engine = engines.find((e) => {
-          const act = e.slot.draw!.activated;
-          return act !== undefined && !activatedThisTurn.has(e.slot) && (!act.delayed || e.turn < turn) && canAfford(act.mana, act.cost)
-            && (best < 0 || act.mana < game.hand[best]!.manaValue);
+          const act = e.d.act;
+          return act !== undefined && !activatedThisTurn.has(e.slot) && (!act.delayed || e.turn < turn) && canAfford(act.cost.mana, act.cost.pay)
+            && (best < 0 || act.cost.mana < game.hand[best]!.manaValue);
         });
         if (engine) {
+          const act = engine.d.act!;
           activatedThisTurn.add(engine.slot);
           plays++;
-          pool -= engine.slot.draw!.activated!.mana;
-          paidCost(engine.slot.draw!.activated!.mana, engine.slot.draw!.activated!.cost);
-          drawCards(engine.slot.draw!.activated!.amount);
+          pool -= act.cost.mana;
+          paidCost(act.cost.mana, act.cost.pay);
+          drawCards(act.effect.amount);
           castAccelerants();
           continue;
         }
@@ -2069,9 +2066,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paid(cast);
         onCast(cast);
         if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); } else game.graveyard.push(cast);
-        if (cast.draw) {
-          drawCards(cast.draw.once);
-          if (cast.draw.upkeep > 0 || cast.draw.activated) engines.push({ slot: cast, turn });
+        const castDraw = fxOf(cast).draw;
+        if (castDraw !== undefined) {
+          drawCards(castDraw.once);
+          if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
         }
         const tutorPool = tutorAt(cast);
         if (tutorPool) {
@@ -2114,9 +2112,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (let i = 0; i < game.hand.length; i++) {
         const c = game.hand[i]!;
         if (c.cost === null || c.held !== undefined) continue;
-        const special = !!(c.accelerant || c.draw);
-        if (special && !anyRitual) continue;
         const fx = fxOf(c);
+        const special = !!(c.accelerant || fx.draw);
+        if (special && !anyRitual) continue;
         if (fx.ritual !== undefined) {
           burstRituals.push(c);
           const adds = addsOfRitual(fx.ritual, turn);
@@ -2769,7 +2767,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // Counted after the cleanup because what you hold up through the opponents' turns is the hand it leaves, with the untapped permanents still untapped; the speed-blind question is asked of that hand.
         let pending = 0;
         let carry = drawCarry;
-        for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
+        for (const e of engines) carry += e.d.endStep;
         pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
         // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
         // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
@@ -2858,7 +2856,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE END STEP OF THIS TURN, not yet paid under `discardToSeven` (top of the next turn): peeked, never drawn, so the game is untouched.
         let pending = 0;
         let carry = drawCarry;
-        for (const e of engines) carry += e.slot.draw!.endStep ?? 0;
+        for (const e of engines) carry += e.d.endStep;
         pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
         const v = avail + pending;
         const row = availRows[turn - 1]!;

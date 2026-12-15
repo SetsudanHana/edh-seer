@@ -67,6 +67,7 @@
   "packages/matcher/src/rules.ts": 13,
   "packages/matcher/src/same-job.ts": 5,
   "packages/matcher/src/sentence.ts": 2,
+  "packages/matcher/src/sim/engine/compile.ts": 2,
   "packages/matcher/src/sim/engine/legacy.ts": 10,
   "packages/matcher/src/sim/engine/scaling.ts": 5,
   "packages/matcher/src/similar.ts": 4,
