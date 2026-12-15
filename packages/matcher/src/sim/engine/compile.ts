@@ -3,6 +3,7 @@
  *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana, a tutor's search to the hand and the lands a fetch spell puts into the hand (spec section 3, "Spells").
  *  E4d adds the draws: a cast or enters draw is an `onResolve` effect, an upkeep or end-step draw a phase trigger, an activated draw an activation (`drawFxOf` reads them back for the turn's loops).
  *  E4e adds the permanent a card is once it enters (`perm`, CR 110.1) and whether it starts in the command zone (`startsInCommand`, CR 408.3, 903.6).
+ *  E4f adds a creature's printed characteristics (`creature`: power and infect, CR 208.1, 702.90), which the policy's tutor choice reads.
  *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`; from E4d `draw`; from E4e `perm`, `isExtra`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
@@ -12,7 +13,7 @@ import { subjectMatches } from "../../subject.js";
 import { buildHierarchy } from "../../hierarchy.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colorMask, colourGateOf, drawOf, landfallOf, tapBonusOf, type Cost, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, frontTypeLine, drawOf, landfallOf, tapBonusOf, type Cost, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
 import { permOf, type BoardGate, type Perm } from "../../gate.js";
 import type { GateWeigher } from "../../effect-gate-weight.js";
 import { countsAsLand } from "../../typeline.js";
@@ -66,6 +67,16 @@ export interface SearchHandEffect { kind: "search-hand"; names: ReadonlySet<stri
 export interface TutorEffect<S> { kind: "tutor"; finds: ReadonlySet<S> }
 export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S> | DrawEffect;
 
+/** What a creature card prints that the policy reads (CR 208.1): its power, and infect (CR 702.90). */
+export interface CreatureDef { power: number; infect: boolean }
+/** The creature characteristics of a card, or null (see `CardDef.creature`). */
+export function creatureOf(dc: DeckCard): CreatureDef | null {
+  if (!/\bcreature\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) return null;
+  const power = Number(dc.card.power);
+  if (!Number.isFinite(power) || power <= 0) return null;
+  return { power, infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
+}
+
 export interface CardDef<S = unknown> {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
@@ -84,6 +95,9 @@ export interface CardDef<S = unknown> {
   /** THE PERMANENT THIS CARD IS ONCE IT IS ON THE BATTLEFIELD (E4e; CR 110.1: a card becomes a permanent as it enters; CR 400.1, the battlefield is a zone), for the board-count gates (`gate.ts`): its types, subtypes, mana value and printed power, made once per deck, one object a card (the board's views and the gates' facts are keyed by it). `null` for an instant or a sorcery, which never stays.
    *  Was the fork's `DeckSlot.perm`; a permanent that enters reads it from here. */
   perm: Perm | null;
+  /** A CREATURE'S CHARACTERISTICS (E4f; CR 208.1: a creature card prints a power and a toughness; CR 702.90: infect is a static ability), read once per deck: the printed power of a creature card whose front face is a creature and whose power is a positive number, and whether it has infect. `null` for every other card, a creature
+   *  with a power that is not a number (`*`) or is zero included. Was the fork's `DeckSlot.attack`; the fork has no combat, so only the tutor's choice of what to fetch reads it (`policy.ts`). */
+  creature: CreatureDef | null;
   /** Does the card start the game in the command zone (E4e; CR 408.3, CR 903.6: each player puts their commander from their deck face up into the command zone)? True for a commander, which is priced but never shuffled into the library and is no part of the deck's payable share; false for every card of the library. Was the fork's `DeckSlot.isExtra`. */
   startsInCommand: boolean;
 }
@@ -232,7 +246,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), startsInCommand: false });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creatureOf(dc), startsInCommand: false });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -245,7 +259,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     };
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), startsInCommand: true });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creatureOf(dc), startsInCommand: true });
   });
   return { of, fetchSlots, drawBound: (forceTurn) => bounds.reduce((n, b) => n + b.once + (b.upkeep + b.act) * forceTurn, 0) };
 }
