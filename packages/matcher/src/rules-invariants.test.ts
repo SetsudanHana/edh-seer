@@ -35,6 +35,7 @@ const TESTED: Record<string, string> = {
   "611.3a": "sim/engine/timings.test.ts — a static fixer is not locked in at cast: it applies at any moment it is on the battlefield, including the turn it entered (E4b)",
   "603.2": "sim/engine/timings.test.ts — a tap bonus (Nissa) triggers from the turn it enters; landfall counting after the source enters is measured by sim-engine-move --mode timings, not asserted here (E4b)",
   "603.3": "sim/engine/stack.test.ts — a trigger waits while a spell or ability resolves and goes on the stack only at the next priority; landfall mana (Lotus Cobra, Omnath) compiles to an ordinary enters trigger, not a mana ability (mana-defs.test.ts)",
+  "116.3": "sim/engine/stack-landfall.test.ts — a land play is a special action and the player receives priority after it: Lotus Cobra's landfall trigger for a played land waits for it, and a fetched land's follows the fetchland's ability",
   "503.1a": "sim/engine/stack-triggers.test.ts — an upkeep draw (Phyrexian Arena, Primal Empathy) triggers as the step begins and goes on the stack before the player acts; an engine with no upkeep draw has no trigger",
   "603.6a": "sim/engine/draw-effects.test.ts — a permanent's enters draw (Elvish Visionary, Prophetic Prism) is a trigger of its def, no landfall trigger; sim/engine/stack-triggers.test.ts — it triggers as the permanent resolves and goes on the stack at the next priority",
   "603.3b": "sim/engine/stack.test.ts — simultaneous triggers are put on the stack in the controller's order; ours is the order they were queued (today's order), so the first queued resolves first",
@@ -192,7 +193,6 @@ const PROSE: Record<string, string> = {
   "606.6": "goldfish/mana-lines: a negative loyalty cost needs that many counters, so a \"-N\" mana ability is played iff the starting loyalty covers it, for floor(loyalty / N) turns (asserted in goldfish.test.ts)",
   "405.1": "a spell cast is a card on the stack, an ability goes on it with no card (the stack holds a reference to the card, not a copy)",
   "601.2a": "a spell is put on the stack as it is cast (sim/engine/stack.ts putOnStack)",
-  "116.3": "a land play is a special action and the player receives priority after it (legacy.ts dropLand; the landfall test of commit 4 pins the trigger that waits for it)",
   "608.2c": "a spell follows its instructions in the order written: a spell that draws and fetches or tutors keeps the sim's order (the draw first) until the card form splits its draws and searches (compile.ts CEILING; stack-triggers.test.ts pins the result to main's)",
   "301.7a": "partners-core: a Vehicle prints power and toughness without being a creature, so it carries `pow`/`tou` in the index and answers a Power range -- printed, not \"is a creature\"",
 };

@@ -35,7 +35,7 @@ import { committedHeadroom, committedPayable, committedPayableCounted, committed
 import { canPayNow, unitsMax } from "./pay.js";
 import { makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
-import { FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
+import { FX_CAST_MANA, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
@@ -960,7 +960,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
-      if (p.land !== undefined) lands.push(p.land);
+      if (p.land !== undefined) {
+        lands.push(p.land);
+        // EVERY LANDFALL PERMANENT ALREADY ON THE BATTLEFIELD TRIGGERS for this land (CR 603.2): it waits for the next priority (CR 603.3), after the land play or the spell or ability that put it there.
+        for (let li = 0; li < landfalls.length; li++) queueTrigger(stk, FX_LANDFALL, landfalls[li]!);
+      }
       if (p.perm !== undefined) {
         // L2: a permanent that raises the count of no standing read source leaves the board as it was (`raises`, of the permanents before it: exact); one that raises one moves the version the real board's memo is kept on (`ledgerBoard`). A source that enters changes the board's arrays, which the memo reads too.
         if (scaleLive > 0) {
@@ -1057,6 +1061,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per trial and
     // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
+    /** The cast triggers' resolution, set by the turn's main phase (it adds to that turn's `temps`), and the landfall triggers resolved so far this game. */
+    let castMana: (d: CastTrigDef) => void = () => {};
+    let lfResolved = 0;
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per trial. */
     const stackHooks: StackHooks = {
       // A DRAW (CR 121.1): the amount is the def's, read when the trigger resolves; the carry is the game's (`drawCards`).
@@ -1064,6 +1071,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (fx === FX_DRAW_ENTERS) drawCards((src as DrawFx).once);
         else if (fx === FX_DRAW_UPKEEP) drawCards((src as EngineRec).d.upkeep);
         else if (fx === FX_DRAW_END) drawCards((src as EngineRec).d.endStep);
+        // A LANDFALL TRIGGER (CR 603.2, 603.6a) for one land that entered. Its mana is no pool mana today: the ledger prices it from the lands that entered since the permanent did (`enteredSince`), so this counts the resolution and `boardCheck` holds the ledger to it.
+        else if (fx === FX_LANDFALL) lfResolved++;
+        else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
       },
       sba: () => {},
@@ -1137,6 +1147,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // and plays the tapped one first. Direction pessimistic, and small.
       // THE LAND DROP (rule 2): one land per turn, chosen by the policy (`policy.ts`: the untapped one that covers the colours wanted, a land whose gate is unmet never over one that is met -- Temple of the False God is the fifth land, owner 2026-08-25), played as a special action (`land.ts`),
       // and a fetchland is activated at once: sacrificed to the graveyard (CR 701.21), the land its text finds put onto the battlefield (the policy's choice, owner rulings 2026-12-06). The land drop is used even when the search finds nothing (CR 701.23b).
+      const lfAtOpen = lfResolved;
       const dropLand = (): boolean => {
         const idx = policy.chooseLand();
         if (idx < 0) return false;
@@ -1364,12 +1375,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           for (const e of castTrigs) if (e.nTurn !== turn) { e.nTurn = turn; e.n = 0; }
           fired.length = 0;
           fire(castTrigs, kindsOfSlot(c), casts, fired);
-          for (const d of fired) {
-            for (let k = 0; k < d.mana; k++) temps.push({ key: `c${temps.length}`, mana: 1, colors: d.colors });
-            opts.castTriggerTrace?.({ trial: t, turn, source: d.name, spell: c.name, castIndex: casts, units: d.mana });
-          }
+          // THE CAST TRIGGERS TRIGGER as the spell is cast (CR 601.2i) and wait; the caller's priority puts them on the stack above the spell, where they resolve (CR 603.3): `castMana`.
+          for (let k = 0; k < fired.length; k++) queueTrigger(stk, FX_CAST_MANA, fired[k]!);
         }
+        lastCast = c;
         casts++;
+      };
+      /** A CAST TRIGGER RESOLVES (L1): it adds its mana, one unit each, to `temps`, in the order the triggers were put on the stack, which is the order they fired. `lastCast` is the spell it is above. */
+      let lastCast: DeckSlot | null = null;
+      castMana = (d: CastTrigDef): void => {
+        for (let k = 0; k < d.mana; k++) temps.push({ key: `c${temps.length}`, mana: 1, colors: d.colors });
+        opts.castTriggerTrace?.({ trial: t, turn, source: d.name, spell: lastCast!.name, castIndex: casts - 1, units: d.mana });
       };
       // MANA THAT FLOATS rather than waits on an untapped permanent (CR 106.4: the pool empties at the end of each step and phase), each kind and why: a ritual's mana (`temps`, spent in the step it was made); an investment's refund (`refunds`, the same); a landfall trigger's mana (`f<n>:<n>`, made when a land entered this turn);
       // a planeswalker's loyalty ability (main phase only, CR 606.3) and a phase trigger's mana (made at the beginning of a main phase, upkeep or end step and empty at its end), both marked `floats` (`manaFloats`). Every other source of `untappedSources` is a permanent that taps at instant speed (a land, a rock, a dork, a tap bonus riding on one) and stays untapped through the turn's end.
@@ -2752,6 +2768,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       stampR = null;
       stampHold = null;
+      // THE LANDFALL TRIGGERS RESOLVED THIS TURN ARE THE LEDGER'S COUNT (`boardCheck`, tests): one for each land that entered after a landfall permanent, which is what `enteredSince` counts and prices.
+      if (boardCheck.on) {
+        boardCheck.checked++;
+        let want = 0;
+        for (const f of landfalls) want += enteredSince(f.at);
+        if (lfResolved - lfAtOpen !== want) throw new Error(`legacy: ${lfResolved - lfAtOpen} landfall triggers resolved at T${turn} and the ledger counts ${want} lands entered after a landfall permanent`);
+      }
       plays += cast.size + castRituals.size;
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
       const fromHand = [...cast].filter((i) => i < game.hand.length).length;
