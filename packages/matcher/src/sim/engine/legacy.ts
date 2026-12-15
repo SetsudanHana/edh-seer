@@ -85,6 +85,8 @@ function contentOf(board: readonly PaySource[]): string {
   return s;
 }
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
+/** No cast trigger resolves outside a main phase: the phase sets the resolution (`castMana`) as it opens and this is put back as it ends. */
+const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
 interface EngineRec { slot: DeckSlot; turn: number; d: DrawFx }
 
@@ -1069,14 +1071,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
 
     // THE TURN IS THE STEP LOOP (E3, `turn.ts`): each part of what this loop did at the top of a turn and in its body now runs as the handler of the step the rules put it in. The handlers are built once per trial and
     // close over the trial's state; the turn's own locals still live in the precombat-main handler, which is the whole of the old body. Read in the order the steps run.
-    const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
+    const hooks: TurnHooks = { handlers: new Array<null | (() => void)>(STEP_COUNT).fill(null), stub: null, sink: null };
     /** The cast triggers' resolution, set by the turn's main phase (it adds to that turn's `temps`), and the landfall triggers resolved so far this game. */
-    let castMana: (d: CastTrigDef) => void = () => {};
+    let castMana: (d: CastTrigDef) => void = NO_CAST_MANA;
     let lfResolved = 0;
-    /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per trial. */
+    /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per trial.
+     *  EVERY PRIORITY OF THE TURN IS WRITTEN WITH ITS GUARD AT THE CALL SITE (`(stk.pendN | stk.sbaDirty) !== 0`, the test `priority` makes itself): the trial's closures are made anew each game and run unoptimised, so nothing inlines the call, and nothing waits at almost every priority. */
     const stackHooks: StackHooks = {
       // A DRAW (CR 121.1): the amount is the def's, read when the trigger resolves; the carry is the game's (`drawCards`).
-      trigger: (fx, src) => {
+      trigger(fx: number, src: unknown): void {
         if (fx === FX_DRAW_ENTERS) drawCards((src as DrawFx).once);
         else if (fx === FX_DRAW_UPKEEP) drawCards((src as EngineRec).d.upkeep);
         else if (fx === FX_DRAW_END) drawCards((src as EngineRec).d.endStep);
@@ -1085,7 +1088,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
       },
-      sba: (bits) => {
+      sba(bits: number): void {
         sbaStats.checks++;
         // CR 704.5b: a player who tried to draw from an empty library loses at the next check; here the game goes on and the game is counted (ending it moves the results).
         if ((bits & SBA_LIBRARY) !== 0 && !libraryLost) { libraryLost = true; sbaStats.emptyLibraryGames++; }
@@ -1105,7 +1108,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
       for (const e of engines) if (e.turn < turn && e.d.upkeep > 0) queueTrigger(stk, FX_DRAW_UPKEEP, e);
-      priority(stk, stackHooks);
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
@@ -1114,7 +1117,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       drewLand = game.library[0]?.isLand === true;
       drawCards(1);
       // The player receives priority in the draw step (CR 504.2), where a draw from an empty library is checked (CR 704.3).
-      priority(stk, stackHooks);
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
     };
     // END STEP (CR 513): the end-step share of an engine's draw lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads
     // the carry in the main handler, which has finished by now, so the read moments are unchanged.
@@ -1123,7 +1126,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The E2 trace's `offPhase` is read at the end of the trial (`flushE2`): a card the LAST end step draws was never seen by the old loop, so the flag is put back (risk (e)).
       const off = e2.offPhase;
       for (const e of engines) if (e.turn <= turn && e.d.endStep) queueTrigger(stk, FX_DRAW_END, e);
-      priority(stk, stackHooks);
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       if (turn === turns) e2.offPhase = off;
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
@@ -1176,14 +1179,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (played === null) return false;
         landsPlayed++;
         // A LAND PLAY IS A SPECIAL ACTION (CR 116.2a): it does not use the stack, and the player receives priority after it (CR 116.3).
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         const act = policy.chooseActivation(played.card!);
         if (act !== null) {
           // A FETCHLAND'S ACTIVATION is an activated ability (CR 602.2): it goes on the stack, all players pass, and it resolves (CR 405.5); the player receives priority after it (CR 117.3b).
           putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
           resolveTop(stk, played);
           activateFetch(game, played, act, landRules, policy);
-          priority(stk, stackHooks);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         }
         return true;
       };
@@ -1404,7 +1407,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       /** A CAST TRIGGER RESOLVES (L1): it adds its mana, one unit each, to `temps`, in the order the triggers were put on the stack, which is the order they fired. `lastCast` is the spell it is above. */
       let lastCast: DeckSlot | null = null;
-      castMana = (d: CastTrigDef): void => {
+      // Set only for a deck with a cast trigger, and put back as the phase ends (the main handler): the closure holds this turn's whole scope, and the trial's scope holding it past the phase kept every turn's garbage reachable for longer, which cost 3% of the run in the collector.
+      if (castOn) castMana = (d: CastTrigDef): void => {
         for (let k = 0; k < d.mana; k++) temps.push({ key: `c${temps.length}`, mana: 1, colors: d.colors });
         opts.castTriggerTrace?.({ trial: t, turn, source: d.name, spell: lastCast!.name, castIndex: casts - 1, units: d.mana });
       };
@@ -1923,7 +1927,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE SPELL IS CAST (CR 601.2i): on the stack, its cast triggers above it, and when all players pass it resolves (CR 405.5).
         putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
         onCast(cast);
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, cast);
         const castFx = fxOf(cast);
         const castDraw = castFx.draw;
@@ -2007,7 +2011,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
         }
         // THE SPELL HAS RESOLVED (CR 608.2n): the player receives priority (CR 117.3b).
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       } };
       // WHAT WAS PAYABLE WHEN THE TURN OPENED (`doNothing`): after the land drop and before anything is cast, which is the board of every turn that casts nothing. Counting only: nothing is moved and no random number is drawn.
       const openSnap = (dnOn || liOn) && turn <= turns ? payableAtOpen() : undefined;
@@ -2061,14 +2065,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paid(cast);
         putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
         onCast(cast);
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, cast);
         const bf = permanent(cast, turn, false);
         const castDef = deckDefs.of.get(cast)!;
         bf.stat = { turn, fixer: castDef.statics[0]! };
         if (castDef.perm) bf.perm = castDef.perm;
         enter(bf);
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       }
 
       // Rule 3b: DRAW, after the accelerants and before any creature (owner 2026-10-07: ramp, draw,
@@ -2093,7 +2097,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           putOnStack(stk, OBJ_ABILITY, FX_NONE, engine);
           resolveTop(stk, engine);
           drawCards(act.effect.amount);
-          priority(stk, stackHooks);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           castAccelerants();
           continue;
         }
@@ -2104,7 +2108,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paid(cast);
         putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
         onCast(cast);
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, cast);
         const castPerm = permAt(cast);
         if (castPerm) { const bf = permanent(cast, turn, false); bf.perm = castPerm; enter(bf); } else game.graveyard.push(cast);
@@ -2119,7 +2123,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const found = choices.tutored(tutorPool, production);
           if (found) { game.library.splice(game.library.indexOf(found), 1); take(found); }
         }
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         castAccelerants();
       }
 
@@ -2300,10 +2304,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A SPELL THAT COSTS NOTHING is cast (CR 601.2i) and resolves like any other (CR 405.5).
         putOnStack(stk, OBJ_SPELL, FX_NONE, c);
         onCast(c);
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, c);
         { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
-        priority(stk, stackHooks);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         proxied.add(c);
       }
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
@@ -2767,9 +2771,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             putOnStack(stk, OBJ_SPELL, FX_NONE, c);
             adds.forEach((colors, k) => temps.push({ key: `t${temps.length}.${x.i}.${k}`, mana: 1, colors }));
             onCast(c);
-            priority(stk, stackHooks);
+            if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
             resolveTop(stk, c);
-            priority(stk, stackHooks);
+            if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
             castRituals.add(x.i);
             continue;
           }
@@ -2778,11 +2782,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (g.length === 1) paid(c);
           putOnStack(stk, OBJ_SPELL, FX_NONE, c);
           onCast(c);
-          priority(stk, stackHooks);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           resolveTop(stk, c);
           // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
           { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
-          priority(stk, stackHooks);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           proxied.add(c);
           }
         }
@@ -3036,7 +3040,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (ncOn && game.turn === turns) tallyNever(); };
     for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
     if (game.life < sbaStats.lowestLife) sbaStats.lowestLife = game.life;
   }
