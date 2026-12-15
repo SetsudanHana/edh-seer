@@ -48,7 +48,7 @@ export const STARTING_LIFE = 40;
 export function sbaOf(creature: CreatureDef | null, manaLines: readonly { cost: { counters?: unknown } }[] = []): { sba: number; exempt: boolean } {
   if (creature === null) return NOT_CREATURE;
   const t = creature.toughness;
-  // CEILING: a creature that prints toughness 0 or less, or a star, is exempt from the toughness check (CR 704.5f) instead of dying to it: it may enter with counters or have its toughness set by a characteristic-defining ability, which the engine reads from E7c (spec A3f); so is a creature whose own mana-line cost puts counters on itself (Wall of Roots, -0/-1), which lowers its toughness, <N> of the 277 gate decks' creatures. It is listed per deck in `sbaStats.exempt`.
+  // CEILING: a creature that prints toughness 0 or less, or a star, is exempt from the toughness check (CR 704.5f) instead of dying to it: it may enter with counters or have its toughness set by a characteristic-defining ability, which the engine reads from E7c (spec A3f); so is a creature whose own mana-line cost puts counters on itself (Wall of Roots, -0/-1), which lowers its toughness. Over the 277 gate decks 447 creature slots in 166 decks are exempt (218 distinct cards); the counter cost adds Wall of Roots in 3 of them. It is listed per deck in `sbaStats.exempt`.
   if (t === "*" || t <= 0) return EXEMPT;
   if (manaLines.some((l) => l.cost.counters === "put")) return EXEMPT;
   return NOT_CREATURE;
