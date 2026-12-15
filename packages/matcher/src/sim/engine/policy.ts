@@ -255,8 +255,9 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       const wants = env.commanders.length > 0 ? Math.max(...env.commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand).map((c) => c.manaValue));
       if (production() < wants) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
       const next = production() + 1;
-      // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1).
-      const body = minTies(there.filter((s) => defs.get(s)!.creature !== null && s.manaValue <= next), (s) => -defs.get(s)!.creature!.power);
+      // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.
+      const power = (s: S): number => { const c = defs.get(s)!.creature; return c !== null && typeof c.power === "number" ? c.power : 0; };
+      const body = minTies(there.filter((s) => power(s) > 0 && s.manaValue <= next), (s) => -power(s));
       return body ?? cheapest(there.filter((s) => !s.isLand)) ?? tiePick(there);
     },
     plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {

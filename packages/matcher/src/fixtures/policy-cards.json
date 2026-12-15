@@ -1407,5 +1407,236 @@
    "schemaVersion": 1,
    "segmentHash": "af439626fa26ae6e965bf321418444a053bf4eb1893e67b17ec7d18026937b94"
   }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Defender"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "manaValue": 2,
+   "name": "Wall of Roots",
+   "oracleText": "Defender\nPut a -0/-1 counter on this creature: Add {G}. Activate only once each turn.",
+   "power": "0",
+   "producedMana": [
+    "G"
+   ],
+   "toughness": "5",
+   "typeLine": "Creature — Plant Wall"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235546
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement"
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "-0/-1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "static",
+     "repeats": "per-turn"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation"
+     },
+     "kind": "static",
+     "repeats": "per-turn"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "G"
+    ],
+    "defender": true,
+    "identity": [
+     "G"
+    ],
+    "keywords": [
+     "defender"
+    ],
+    "layout": "normal",
+    "power": "0",
+    "subtypes": [
+     "plant",
+     "wall"
+    ],
+    "token": false,
+    "toughness": "5",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 0,
+     "colours": [
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": "put",
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": false,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-turn",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "3a21a6ae-b2f2-4f0c-acfd-5f3e8d63fd2f",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "38eb105ec36256c5e64ea58d28ced21b41a069547566b7c55da75591c798cf87"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "manaValue": 2,
+   "name": "Tarmogoyf",
+   "oracleText": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+   "power": "*",
+   "toughness": "1+*",
+   "typeLine": "Creature — Lhurgoyf"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5306091,
+    "i2": 3427057,
+    "i3": 9666656
+   },
+   "abilities": [
+    {
+     "amount": "the number of card types among cards in all graveyards and its toughness is equal to that number plus 1",
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null
+      }
+     },
+     "effect": {
+      "distinctCount": {
+       "class": {
+        "control": "any",
+        "token": null,
+        "zone": "graveyard"
+       },
+       "counts": "type"
+      },
+      "kind": "pump",
+      "scaling": "per-graveyard",
+      "scalingSubject": {
+       "control": "any",
+       "token": null,
+       "zone": "graveyard"
+      }
+     },
+     "kind": "static",
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "*",
+    "subtypes": [
+     "lhurgoyf"
+    ],
+    "token": false,
+    "toughness": "1+*",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "45900b2f-f6a9-4c42-9642-008f3c1cf6dd",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4c563f1e6b753e295cb0311cdd3f5362e8ed311d638bbbc84bb18fc72c427ed3"
+  }
  }
 ]

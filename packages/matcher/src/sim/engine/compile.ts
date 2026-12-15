@@ -67,14 +67,14 @@ export interface SearchHandEffect { kind: "search-hand"; names: ReadonlySet<stri
 export interface TutorEffect<S> { kind: "tutor"; finds: ReadonlySet<S> }
 export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S> | DrawEffect;
 
-/** What a creature card prints that the policy reads (CR 208.1): its power, and infect (CR 702.90). */
-export interface CreatureDef { power: number; infect: boolean }
-/** The creature characteristics of a card, or null (see `CardDef.creature`). */
+/** WHAT A CREATURE CARD PRINTS (CR 208.1: power and toughness; CR 702.90: infect). `power` and `toughness` are a number when the printed value is one (a decimal or negative one too), and "*" for every other: a star (CR 208.2: a characteristic-defining ability or a replacement effect sets it) or a value like 1+* or X, which the engine does not read and
+ *  never compares as a number. A card whose printed value is missing (a double-faced card has none on the card, only on its faces) is "*" as well. */
+export interface CreatureDef { power: number | "*"; toughness: number | "*"; infect: boolean }
+const printedNumber = (p: string | null | undefined): number | "*" => (typeof p === "string" && p.trim() !== "" && Number.isFinite(Number(p)) ? Number(p) : "*");
+/** The creature characteristics of a card whose front face is a creature, or null for every other card (see `CardDef.creature`). */
 export function creatureOf(dc: DeckCard): CreatureDef | null {
   if (!/\bcreature\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) return null;
-  const power = Number(dc.card.power);
-  if (!Number.isFinite(power) || power <= 0) return null;
-  return { power, infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
+  return { power: printedNumber(dc.card.power), toughness: printedNumber(dc.card.toughness), infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
 }
 
 export interface CardDef<S = unknown> {
@@ -95,8 +95,8 @@ export interface CardDef<S = unknown> {
   /** THE PERMANENT THIS CARD IS ONCE IT IS ON THE BATTLEFIELD (E4e; CR 110.1: a card becomes a permanent as it enters; CR 400.1, the battlefield is a zone), for the board-count gates (`gate.ts`): its types, subtypes, mana value and printed power, made once per deck, one object a card (the board's views and the gates' facts are keyed by it). `null` for an instant or a sorcery, which never stays.
    *  Was the fork's `DeckSlot.perm`; a permanent that enters reads it from here. */
   perm: Perm | null;
-  /** A CREATURE'S CHARACTERISTICS (E4f; CR 208.1: a creature card prints a power and a toughness; CR 702.90: infect is a static ability), read once per deck: the printed power of a creature card whose front face is a creature and whose power is a positive number, and whether it has infect. `null` for every other card, a creature
-   *  with a power that is not a number (`*`) or is zero included. Was the fork's `DeckSlot.attack`; the fork has no combat, so only the tutor's choice of what to fetch reads it (`policy.ts`). */
+  /** A CREATURE'S CHARACTERISTICS (E4f; CR 208.1: a creature card prints a power and a toughness; CR 702.90: infect is a static ability), read once per deck: set for EVERY card whose front face is a creature, `null` for every other card. A power or toughness that is no number (CR 208.2: `*`) is "*", so a zero-power creature and a `*` creature are creatures and a land is not.
+   *  Was the fork's `DeckSlot.attack`, which kept only a creature with a positive numeric power; that filter is the tutor's, in `policy.ts`. The fork has no combat, so only that choice reads it. */
   creature: CreatureDef | null;
   /** Does the card start the game in the command zone (E4e; CR 408.3, CR 903.6: each player puts their commander from their deck face up into the command zone)? True for a commander, which is priced but never shuffled into the library and is no part of the deck's payable share; false for every card of the library. Was the fork's `DeckSlot.isExtra`. */
   startsInCommand: boolean;

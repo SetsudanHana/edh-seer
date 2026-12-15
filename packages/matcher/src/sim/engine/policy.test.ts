@@ -7,7 +7,7 @@ import { compileDefs, tutorOf, type CardDef } from "./compile.js";
 import { makeChoicePolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
 
 /** THE POLICY'S PREDICATES AND CHOICES, on real cards (E4f). The fixture is STORED rows, whole, read from the corpus (Mongo `cards` + `cardTagsDerived`, through `buildDeckCards`): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Swords to Plowshares (Instant, an answer: targeted removal),
- *  Heroic Intervention (Instant, protection), Glistener Elf (Creature, 1/1, keyword Infect), Serra Angel (Creature, 4/4), Wurmcoil Engine (Artifact Creature, 6/6), Demonic Tutor (Sorcery, "Search your library for a card, put that card into your hand, then shuffle."), Lightning Bolt (Instant, burn: no answer kind),
+ *  Heroic Intervention (Instant, protection), Glistener Elf (Creature, 1/1, keyword Infect), Serra Angel (Creature, 4/4), Wurmcoil Engine (Artifact Creature, 6/6), Wall of Roots (Creature, 0/5), Tarmogoyf (Creature, power a star, toughness 1 plus a star), Demonic Tutor (Sorcery, "Search your library for a card, put that card into your hand, then shuffle."), Lightning Bolt (Instant, burn: no answer kind),
  *  Forest, Island and Atraxa, Praetors' Voice (a commander, 4/4). Run from the repo root: the fixture is not a card anyone typed. */
 const fixture = policyCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((d) => d.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
@@ -36,7 +36,7 @@ describe("the predicates are the policy's, computed once per deck", () => {
   const d = build(["Atraxa, Praetors' Voice"]);
   const mark = (n: string): CardMarks => d.marks.get(d.at(n))!;
   test("the fixture is the cards named, each with its stored tags", () => {
-    expect(fixture.map((c) => c.card.name)).toEqual(["Sol Ring", "Llanowar Elves", "Swords to Plowshares", "Heroic Intervention", "Glistener Elf", "Serra Angel", "Wurmcoil Engine", "Demonic Tutor", "Lightning Bolt", "Forest", "Island", "Atraxa, Praetors' Voice"]);
+    expect(fixture.map((c) => c.card.name)).toEqual(["Sol Ring", "Llanowar Elves", "Swords to Plowshares", "Heroic Intervention", "Glistener Elf", "Serra Angel", "Wurmcoil Engine", "Demonic Tutor", "Lightning Bolt", "Forest", "Island", "Atraxa, Praetors' Voice", "Wall of Roots", "Tarmogoyf"]);
     expect(fixture.every((c) => c.tags !== null)).toBe(true);
   });
   test("an accelerant: a rock (Sol Ring) and a dork (Llanowar Elves) are, and the card is not held", () => {
@@ -84,19 +84,25 @@ describe("the predicates are the policy's, computed once per deck", () => {
   });
 });
 
-describe("a creature's characteristics are the def's (CR 208.1, 702.90)", () => {
-  const d = build(["Atraxa, Praetors' Voice"]);
+describe("a creature's characteristics are the def's (CR 208.1, 208.2, 702.90)", () => {
+  const d = build(["Atraxa, Praetors' Voice"], [...LIBRARY, "Wall of Roots", "Tarmogoyf"]);
   const creature = (n: string) => d.defs.get(d.at(n))!.creature;
-  test("a creature carries its printed power (CR 208.1)", () => {
-    expect(creature("Serra Angel")).toEqual({ power: 4, infect: false });
-    expect(creature("Wurmcoil Engine")).toEqual({ power: 6, infect: false });
-    expect(creature("Llanowar Elves")).toEqual({ power: 1, infect: false });
+  test("a creature carries its printed power and toughness (CR 208.1)", () => {
+    expect(creature("Serra Angel")).toEqual({ power: 4, toughness: 4, infect: false });
+    expect(creature("Wurmcoil Engine")).toEqual({ power: 6, toughness: 6, infect: false });
+    expect(creature("Llanowar Elves")).toEqual({ power: 1, toughness: 1, infect: false });
+  });
+  test("a creature with no power is still a creature: Wall of Roots is 0/5", () => {
+    expect(creature("Wall of Roots")).toEqual({ power: 0, toughness: 5, infect: false });
+  });
+  test("a star is carried as \"*\", never a number (CR 208.2): Tarmogoyf is power star, toughness 1+star", () => {
+    expect(creature("Tarmogoyf")).toEqual({ power: "*", toughness: "*", infect: false });
   });
   test("infect is a keyword the def reads (CR 702.90: Glistener Elf)", () => {
-    expect(creature("Glistener Elf")).toEqual({ power: 1, infect: true });
+    expect(creature("Glistener Elf")).toEqual({ power: 1, toughness: 1, infect: true });
   });
   test("a commander is a creature too", () => {
-    expect(creature("Atraxa, Praetors' Voice")).toEqual({ power: 4, infect: false });
+    expect(creature("Atraxa, Praetors' Voice")).toEqual({ power: 4, toughness: 4, infect: false });
   });
   test("a card that is no creature carries none", () => {
     for (const n of ["Sol Ring", "Swords to Plowshares", "Demonic Tutor", "Forest"]) expect(creature(n), n).toBeNull();
@@ -125,6 +131,13 @@ describe("the accelerant is the cheapest first, a held card never", () => {
     const e = build([], ["Llanowar Elves", "Wurmcoil Engine", "Sol Ring", "Forest"]);
     // Wurmcoil Engine is no accelerant; between Llanowar Elves (1) and Sol Ring (1) the first of the hand wins.
     expect(policy(e, ["Wurmcoil Engine", "Llanowar Elves", "Sol Ring"], []).chooseAccelerant(() => true)).toBe(1);
+  });
+  test("accelerants of different mana value: the cheaper whatever the hand order", () => {
+    const e = build([], ["Sol Ring", "Wall of Roots", "Llanowar Elves", "Forest"]);
+    e.fx.set(e.at("Wall of Roots"), { ...e.fx.get(e.at("Wall of Roots"))!, accel: { name: "Wall of Roots", manaValue: 2, kind: "dork" } });
+    expect(policy(e, ["Wall of Roots", "Sol Ring"], []).chooseAccelerant(() => true)).toBe(1);
+    expect(policy(e, ["Sol Ring", "Wall of Roots"], []).chooseAccelerant(() => true)).toBe(0);
+    expect(policy(e, ["Wall of Roots", "Sol Ring"], []).chooseAccelerant((mv) => mv >= 2)).toBe(0);
   });
   test("a policy-stream tie: equal mana value is a draw from the stream", () => {
     expect(policy(d, ["Sol Ring", "Llanowar Elves"], [], { runStream: false, rands: [0.9] }).chooseAccelerant(() => true)).toBe(1);
@@ -175,6 +188,11 @@ describe("a tutor finds what the hand needs (owner 2026-10-07), through the poli
   test("else the cheapest card it may find, else any", () => {
     expect(found(["Forest"], 9, ["Sol Ring", "Lightning Bolt", "Island"])).toBe("Sol Ring");
     expect(found(["Forest"], 9, ["Island"])).toBe("Island");
+  });
+  test("a creature with no power to attack with is never the target by power: a 0-power wall and a star creature give way to the cheapest card", () => {
+    const e = build([], ["Demonic Tutor", "Wall of Roots", "Tarmogoyf", "Sol Ring", "Forest"]);
+    const t = tutorOf(e.defs.get(e.at("Demonic Tutor"))!)!.finds;
+    expect(policy(e, ["Forest"], ["Wall of Roots", "Tarmogoyf", "Sol Ring"]).tutored(t, () => 9)?.name).toBe("Sol Ring");
   });
   test("nothing it may find is none", () => {
     expect(found(["Forest"], 9, ["Atraxa, Praetors' Voice"])).toBeUndefined();
