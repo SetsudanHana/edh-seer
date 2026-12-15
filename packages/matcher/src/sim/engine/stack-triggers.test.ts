@@ -5,7 +5,7 @@ import type { DeckCard } from "../../types.js";
 import type { GateWeigher } from "../../effect-gate-weight.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { EV_PUT, EV_QUEUE, EV_RESOLVE, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_NONE, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
+import { EV_PUT, EV_QUEUE, EV_RESOLVE, EV_SBA, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_NONE, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
 
 /** DRAWS ARE TRIGGERS THAT WAIT FOR PRIORITY (E5a, commit 3), on stored rows of the corpus (`fixtures/stack-cards.json`, whole `cards` + `cardTagsDerived` rows, 2026-12-15). Oracle text as stored:
  *  Elvish Visionary "When this creature enters, draw a card."; Prophetic Prism "When this artifact enters, draw a card. / {1}, {T}: Add one mana of any color."; Phyrexian Arena "At the beginning of your upkeep, you draw a card and lose 1 life.";
@@ -28,6 +28,8 @@ interface Ev { ev: number; kind: number; fx: number; src: unknown; name: string;
 const trace = (d: DeckCard[], extra: Partial<LegacyOptions> = {}): Ev[] => {
   const events: Ev[] = [];
   const o = { ...answerNames(d), trials: 300, turns: 12, seed: 3, holdUp: 0, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
+    // A state-based action check (a draw that found the library empty asks for one) is the next test file's subject.
+    if (ev === EV_SBA) return;
     const s = src as { name?: string; card?: { name: string }; d?: { upkeep: number; endStep: number } } | null;
     const amount = fx === FX_DRAW_UPKEEP ? s?.d?.upkeep ?? 0 : fx === FX_DRAW_END ? s?.d?.endStep ?? 0 : 0;
     events.push({ ev, kind, fx, src, name: s?.name ?? s?.card?.name ?? s?.d?.toString() ?? "?", amount });

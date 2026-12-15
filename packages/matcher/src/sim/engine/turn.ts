@@ -2,7 +2,7 @@
  *  After our cleanup comes the seat-turn stub: seat 3's end step only, no priority, an empty marker (spec 2.8; H2 later spends there).
  *
  *  Dispatch is a table read and a call: the handlers are built once per trial by the caller, the events carry three integers to one sink, and nothing here allocates. This module is generic; what a step DOES for the
- *  legacy sim lives in `legacy.ts`. No priority and no stack yet (E5a), so a step with no handler is simply its two events. */
+ *  legacy sim lives in `legacy.ts`. The stack and priority are `stack.ts`'s (E5a): a handler that triggers something asks for priority itself, so a step with no handler is simply its two events. */
 import type { Game } from "./state.js";
 
 /** In CR order. The numbers are the step's rule (CR 500-514); the combat steps are rules 507-511 inside the combat phase (506). */

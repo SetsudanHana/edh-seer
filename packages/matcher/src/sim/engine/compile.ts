@@ -19,6 +19,7 @@ import type { GateWeigher } from "../../effect-gate-weight.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, loyaltyMana, manaFloats } from "./legacy-support.js";
 import { staticFixer } from "../../static-fixers.js";
+import { sbaOf } from "./sba.js";
 
 /** "This land enters tapped", with its condition (`unless you control an Island or a Swamp`): applied as the land enters (CR 614.12), so it is already tapped when it arrives. The condition reads the board as it stands before the land. */
 export interface EntersTappedDef { kind: "enters-tapped"; cond: LandCondition }
@@ -102,6 +103,10 @@ export interface CardDef<S = unknown> {
   creature: CreatureDef | null;
   /** Does the card start the game in the command zone (E4e; CR 408.3, CR 903.6: each player puts their commander from their deck face up into the command zone)? True for a commander, which is priced but never shuffled into the library and is no part of the deck's payable share; false for every card of the library. Was the fork's `DeckSlot.isExtra`. */
   startsInCommand: boolean;
+  /** WHICH STATE-BASED ACTIONS A PERMANENT OF THIS CARD CAN BE ACTED ON BY (E5a; `sba.ts`'s `SBA_*` bits): zero for every card today, because the one check built (toughness 0 or less, CR 704.5f) acts only on a fully handled creature (spec A3f) and none is. */
+  sba: number;
+  /** A creature the toughness check leaves alone for want of a reading (A3f): it prints toughness 0 or less or a star (`sbaOf`). Listed per deck. */
+  sbaExempt: boolean;
 }
 const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
 const NONE: ReplacementDef[] = [];
@@ -112,7 +117,7 @@ const NONE_RESOLVE: readonly ResolveEffect<never>[] = [];
 const landfallTrigger = (mana: number, colors: number): LandfallTrigger => ({ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana, colors } });
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
-export interface DeckDefs<S> { of: Map<S, CardDef<S>>; fetchSlots: number; /** Every draw the deck's cards can make by turn `forceTurn`: the once draws and a turn's worth of each engine's per-turn draws (the forced shuffle's prefix bound reads it). */ drawBound(forceTurn: number): number }
+export interface DeckDefs<S> { of: Map<S, CardDef<S>>; fetchSlots: number; /** The union of every def's `sba`: zero means no permanent of the deck can ever ask for a check, and the engine compiles the check out. */ sbaMask: number; /** The slots (library and commanders) whose defs are `sbaExempt`, in deck order. */ sbaExempt: S[]; /** Every draw the deck's cards can make by turn `forceTurn`: the once draws and a turn's worth of each engine's per-turn draws (the forced shuffle's prefix bound reads it). */ drawBound(forceTurn: number): number }
 
 /** The fetch activation of a def (a fetchland's), or `undefined`. */
 export function fetchOf(def: CardDef): FetchActivation | undefined {
@@ -249,7 +254,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creatureOf(dc), startsInCommand: false });
+    const creature = creatureOf(dc);
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creature, startsInCommand: false, sba: sbaOf(creature).sba, sbaExempt: sbaOf(creature).exempt });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -262,9 +268,13 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     };
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creatureOf(dc), startsInCommand: true });
+    const creature = creatureOf(dc);
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creature, startsInCommand: true, sba: sbaOf(creature).sba, sbaExempt: sbaOf(creature).exempt });
   });
-  return { of, fetchSlots, drawBound: (forceTurn) => bounds.reduce((n, b) => n + b.once + (b.upkeep + b.act) * forceTurn, 0) };
+  let sbaMask = 0;
+  const sbaExempt: S[] = [];
+  for (const [slot, def] of of) { sbaMask |= def.sba; if (def.sbaExempt) sbaExempt.push(slot); }
+  return { of, fetchSlots, sbaMask, sbaExempt, drawBound: (forceTurn) => bounds.reduce((n, b) => n + b.once + (b.upkeep + b.act) * forceTurn, 0) };
 }
 
 /** Does a replacement make the land enter tapped, on this board (CR 614.12)? */

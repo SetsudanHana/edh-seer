@@ -3,7 +3,7 @@ import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "jso
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { EV_PUT, EV_QUEUE, EV_RESOLVE, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
+import { EV_PUT, EV_QUEUE, EV_RESOLVE, EV_SBA, FX_NONE, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
 
 /** EVERY CAST AND ACTIVATION GOES THROUGH THE STACK (E5a, commit 2), on stored rows of the corpus (`fixtures/goldfish-cards.json`, whole `cards` + `cardTagsDerived` rows): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Kodama's Reach (a land-fetch spell), Dark Ritual (a ritual),
  *  Polluted Delta (a fetchland: an activated ability), Prophetic Prism. Nothing responds, so each object put on the stack is on top when all players pass and resolves at once (CR 405.5): the trace alternates put and resolve of the same object and the stack is empty between. */
@@ -28,7 +28,7 @@ const run = (extra: Partial<LegacyOptions> = {}): { events: { ev: number; kind: 
 
 test("every spell cast and every activation is put on the stack and resolves, last in first out (CR 601.2i, 602.2, 405.5)", () => {
   // The triggers (an enters draw) have their own test (stack-triggers.test.ts); here the spells and abilities.
-  const events = run().events.filter((e) => e.kind !== OBJ_TRIGGER && e.ev !== EV_QUEUE);
+  const events = run().events.filter((e) => e.kind !== OBJ_TRIGGER && e.ev !== EV_QUEUE && e.ev !== EV_SBA);
   const puts = events.filter((e) => e.ev === EV_PUT);
   expect(puts.length, "a game with casts has stack events").toBeGreaterThan(300);
   // Nothing responds: each put is followed at once by the resolution of the same object.

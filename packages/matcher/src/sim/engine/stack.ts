@@ -34,6 +34,8 @@ export const FX_CAST_MANA = 6;
 /** What asks for a state-based action check (CR 704.3): a permanent that a check could act on has entered; a player tried to draw from an empty library (CR 704.5b). */
 export const SBA_BOARD = 1;
 export const SBA_LIBRARY = 2;
+/** Our life total moved down (CR 704.5a). */
+export const SBA_LIFE = 4;
 
 /** The trace's events (tests; `null` in a product run). */
 export const EV_PUT = 0;

@@ -4,7 +4,7 @@ import stackCards from "../../fixtures/stack-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { boardCheck, simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { EV_PUT, EV_QUEUE, EV_RESOLVE, FX_CAST_MANA, FX_LANDFALL, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
+import { EV_PUT, EV_QUEUE, EV_RESOLVE, EV_SBA, FX_CAST_MANA, FX_LANDFALL, OBJ_ABILITY, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
 
 /** LANDFALL AND CAST TRIGGERS ARE TRIGGERS ON THE STACK (E5a, commit 4), on stored rows of the corpus (`fixtures/stack-cards.json`, 2026-12-15). Oracle text as stored:
  *  Lotus Cobra "Landfall — Whenever a land you control enters, add one mana of any color."; Birgi, God of Storytelling "Whenever you cast a spell, add {R}. Until end of turn, you don't lose this mana as steps and phases end.";
@@ -24,6 +24,7 @@ const trace = (extra: Partial<LegacyOptions> = {}): Ev[] => {
   const d = deck();
   const events: Ev[] = [];
   simulateLegacy(d, { ...answerNames(d), trials: 300, turns: 12, seed: 13, holdUp: 0, castTriggerMana: true, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
+    if (ev === EV_SBA) return;
     const s = src as { name?: string; card?: { name: string } } | null;
     events.push({ ev, kind, fx, name: s?.name ?? s?.card?.name ?? "?" });
   } } as LegacyOptions);

@@ -35,7 +35,8 @@ import { committedHeadroom, committedPayable, committedPayableCounted, committed
 import { canPayNow, unitsMax } from "./pay.js";
 import { makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
-import { FX_CAST_MANA, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
+import { resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
+import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
@@ -623,6 +624,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE STACK (E5a, `stack.ts`), one for the run, emptied per trial. Spells and activated abilities go on it as they are cast or activated and resolve at once (nobody responds); the trace sink is the test's.
   const stk = newStack();
   stk.sink = opts.stackTrace ?? null;
+  // STATE-BASED ACTIONS (`sba.ts`): a deck none of whose permanents a check can act on never asks for one at an enter, which is every deck today; the counters of the run start from zero and name the cards the toughness check leaves alone (A3f).
+  resetSbaStats();
+  const sbaOn = deckDefs.sbaMask !== 0;
+  sbaStats.exempt = deckDefs.sbaExempt.map((c) => c.name).sort();
   /** THE POLICY'S CHOICES (E4f, `policy.ts`), one for the run: the discard, the accelerant, fixer, draw and tutor picks, the plain choice's call. The stream is read live (`policyRand` is set at the top of each game). */
   const choices = makeChoicePolicy<DeckSlot>({
     game, defs: deckDefs.of, fxOf, commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
@@ -897,7 +902,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       drawCarry += n;
       const whole = Math.floor(drawCarry + 1e-9);
       drawCarry -= whole;
-      for (let k = 0; k < whole && game.library.length > 0; k++) take(game.library.shift()!);
+      let k = 0;
+      for (; k < whole && game.library.length > 0; k++) take(game.library.shift()!);
+      // CR 704.5b: a draw that finds no card is counted and a check is asked for (the draw stops silently, as it always did).
+      if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
     };
     const lands: OnBoardLand[] = [];
     // The lands as a conditional land reads them (`boardFor`), kept while no land has entered: `lands` only grows, and an entry is never changed.
@@ -1003,6 +1011,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (let i = 0; i < permsReal && a >= 0; i++) a = accAdd(d.rule, a, countKey(d.rule, perms[i]!, factsFor, d.name));
         scaleStanding.push(d); scaleAcc.push(a);
       }
+      if (sbaOn && p.card !== null && (deckDefs.of.get(p.card)!.sba & SBA_TOUGHNESS) !== 0) stk.sbaDirty |= SBA_BOARD;
       const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
       if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
     };
@@ -1076,8 +1085,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
       },
-      sba: () => {},
+      sba: (bits) => {
+        sbaStats.checks++;
+        // CR 704.5b: a player who tried to draw from an empty library loses at the next check; here the game goes on and the game is counted (ending it moves the results).
+        if ((bits & SBA_LIBRARY) !== 0 && !libraryLost) { libraryLost = true; sbaStats.emptyLibraryGames++; }
+        // CR 704.5a: life 0 or less. Nothing in a product game takes it down (`sba.ts`); a mandatory loss that did is counted, once a game.
+        if ((bits & SBA_LIFE) !== 0 && game.life <= 0 && !lifeLost) { lifeLost = true; sbaStats.mandatoryLossGames++; }
+        // CR 704.5f: no kill path is built, and no def asks (`DeckDefs.sbaMask` is 0): a deck that gets here has a permanent a check would act on, which E7c must build the removal from the views for.
+        if ((bits & SBA_BOARD) !== 0) throw new Error("legacy: a state-based action asked about a permanent, and no kill path is built (E5a)");
+      },
     };
+    let libraryLost = false;
+    let lifeLost = false;
     let drewLand = false;
     // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, so the draw step's card is the one under the upkeep draws.
     // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
@@ -1094,6 +1113,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // Before this unit it was read at the top of upkeep, so on a deck with an upkeep draw it named the card the upkeep share took instead.
       drewLand = game.library[0]?.isLand === true;
       drawCards(1);
+      // The player receives priority in the draw step (CR 504.2), where a draw from an empty library is checked (CR 704.3).
+      priority(stk, stackHooks);
     };
     // END STEP (CR 513): the end-step share of an engine's draw lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads
     // the carry in the main handler, which has finished by now, so the read moments are unchanged.
@@ -3017,6 +3038,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     }
     hooks.handlers[Step.Main1] = (): void => { mainPhase(); if (ncOn && game.turn === turns) tallyNever(); };
     for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
+    if (game.life < sbaStats.lowestLife) sbaStats.lowestLife = game.life;
   }
 
   if (trials > 0) flushE2(trials - 1);
