@@ -3,11 +3,21 @@
  *    taps for nothing under five lands, so it is played as the fifth land and no earlier (owner 2026-08-25; the gate counts the land itself, hence `lands + 1`);
  *  - which land a search finds (owner rulings 2026-12-06): by need now, then the deck's colour weight (`chooseFetched`), for a fetchland and a fetch spell alike;
  *  - whether to activate a fetchland: at once, as the code has always cracked it (`chooseActivation`).
- *  The rules side (`land.ts`) asks; this module reads the state and draws from the policy stream. One policy is built per trial (`makeLandPolicy`); nothing here allocates per call beyond the candidate lists the choice itself makes. */
+ *  The rules side (`land.ts`) asks; this module reads the state and draws from the policy stream. One policy is built per trial (`makeLandPolicy`); nothing here allocates per call beyond the candidate lists the choice itself makes.
+ *
+ *  E4f moves in the rest of the choices and the predicates they read (spec 2.6, section 3):
+ *  - the PREDICATES, computed once per deck (`markDeck`) and kept in the one per-card record the turn's loops read (`SlotFx`, built by `slotFxOf`), so a site is still ONE read of a card: whether a card is an accelerant (`classifyAccelerant`) and whether it is held, an answer or a protection spell, never cast until O3b (owner 2026-11-29, D1 P5, P6). Neither is a field of the card;
+ *  - which spell to cast from the hand, cheapest first, 10-07 order, equal mana value by a policy-stream tie (`chooseAccelerant`, `chooseFixer`, `chooseDrawOrTutor`);
+ *  - what a tutor finds (`tutored`, owner 2026-10-07), reading the creature characteristics of the compiled def (CR 208.1, 702.90);
+ *  - which cards to cast of the plain spells (`plainRank`, `choosePlainSpells`: `plain-choice.ts`, frozen, is the search; the policy owns the call and its tie ranks) and which card leaves a hand (`discardIndex`: the mulligan's bottom, CR 103.5, and the cleanup discard, CR 514.1).
+ *  What stays in `legacy.ts`: the PAYABILITY the plain choice asks (`payableSet`) and the candidate lists it is given, which read the turn's ledger, boards and cast-trigger state (not state this module can see without the stack, E5). */
 import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
-import { pickLand, type Cost } from "../../goldfish.js";
-import { entersTappedBy, fetchOf, type CardDef, type FetchActivation, type ManaAbility } from "./compile.js";
+import type { DeckCard } from "../../types.js";
+import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
+import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
+import { drawFxOf, entersTappedBy, fetchOf, ritualOf, tutorOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
+import { bottomingIndex, isUnreadCard } from "./legacy-support.js";
 import type { Game } from "./state.js";
 
 /** What the choice reads of a card of the deck. */
@@ -93,6 +103,172 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
     chooseActivation(card: S): FetchActivation | null {
       const d = defs.get(card);
       return d !== undefined && d.activated.length > 0 ? fetchOf(d) ?? null : null;
+    },
+  };
+}
+
+/** WHAT THE POLICY KNOWS OF A CARD BEFORE THE GAME (E4f), computed once per deck by `markDeck`. `accel`: the card is an accelerant (`classifyAccelerant`: a rock, a dork, a land fetch spell, ...), null for a land and for any nonland that is none. `held`: an ANSWER instant or sorcery, or a PROTECTION spell of any type,
+ *  never cast under the no-opponents preset (`castPlainSpells`; owner 2026-11-29; D1 P5, P6); undefined otherwise. */
+export type HeldKind = "answer" | "protection";
+export interface CardMarks { accel: Accelerant | null; held: HeldKind | undefined }
+const NO_MARKS: CardMarks = { accel: null, held: undefined };
+
+/** What the marks are read against: the deck a gate is judged in, whether an unread card is read as vanilla, and the names with an answer kind and the protection spells (`sim/held-answers.ts`, the caller's: see `simulateLegacy`). */
+export interface MarkContext { gateDeck: readonly DeckCard[]; vanillaUnread: boolean; answers: ReadonlySet<string>; protection: ReadonlySet<string> }
+
+/** THE PREDICATES OF EVERY CARD OF A DECK, in deck order (`library[i]` is `deck[i]`'s) and the commanders' (`commanders[i]` is `extras[i]`'s; a commander is priced and may be an accelerant, never held). A card that is held is a nonland that is read (an unread card is vanilla under `vanillaUnread` and held never):
+ *  protection whatever its type (equipment and auras included), an answer only as an instant or a sorcery on its front face (owner 2026-11-29: a permanent with an answer ability is cast as a permanent and its answer goes unused). A name in both sets is an answer. */
+export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boolean, extras: readonly DeckCard[], ctx: MarkContext): { library: CardMarks[]; commanders: CardMarks[] } {
+  const { gateDeck, vanillaUnread, answers, protection } = ctx;
+  const library = deck.map((dc, i): CardMarks => {
+    if (isLand(i)) return NO_MARKS;
+    const name = dc.card.name;
+    const held = !(vanillaUnread && isUnreadCard(dc)) && (protection.has(name) || (answers.has(name) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))))
+      ? (protection.has(name) && !answers.has(name) ? "protection" as const : "answer" as const) : undefined;
+    return { accel: classifyAccelerant(dc, gateDeck, true, true), held };
+  });
+  const commanders = extras.map((dc): CardMarks => ({ accel: classifyAccelerant(dc, gateDeck, true, true), held: undefined }));
+  return { library, commanders };
+}
+
+/** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor (the library cards its search may find), its draw (E4d),
+ *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
+export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined }
+export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
+
+/** The record of every card of the compiled deck: its def's effects and its marks (`marks` is read per slot, a slot absent from it has none). */
+export function slotFxOf<S>(defs: ReadonlyMap<S, CardDef<S>>, marks: ReadonlyMap<S, CardMarks>): Map<S, SlotFx<S>> {
+  const out = new Map<S, SlotFx<S>>();
+  for (const [s, def] of defs) {
+    const fixer = def.statics.length > 0, ritual = ritualOf(def), tutor = tutorOf(def)?.finds, draw = drawFxOf(def);
+    const m = marks.get(s) ?? NO_MARKS;
+    const plain = !fixer && ritual === undefined && tutor === undefined && draw === undefined;
+    out.set(s, plain && m.accel === null && m.held === undefined ? PLAIN_FX : { fixer, ritual, tutor, draw, plain, accel: m.accel, held: m.held });
+  }
+  return out;
+}
+
+/** What the choices read of a card of the deck. */
+export interface ChoiceSlot { isLand: boolean; manaValue: number; cost: Cost | null }
+export type CanAfford = (mv: number, cost?: Cost | null) => boolean;
+
+export interface ChoiceEnv<S extends ChoiceSlot> {
+  game: Pick<Game<S>, "hand" | "library">;
+  defs: ReadonlyMap<S, CardDef<S>>;
+  /** The record of a card (`slotFxOf`); a deck with nothing to record shares `PLAIN_FX`. */
+  fxOf(s: S): SlotFx<S>;
+  /** The commanders (priced and cast from the command zone): what a tutor wants to reach. */
+  commanders: readonly S[];
+  /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
+  any: { accel: boolean; fixer: boolean; drawOrTutor: boolean };
+  runStream: boolean;
+  rand(): number;
+  shuffled<T>(xs: readonly T[]): T[];
+  tiePick<T>(xs: readonly T[]): T;
+}
+
+export interface ChoicePolicy<S> {
+  /** A new game: the per-game ranks of the discard are forgotten. */
+  newGame(): void;
+  /** The index in `hand` of the card that leaves it, in the mulligan's bottoming order (a land when the hand holds five or more, else the costliest nonland), the first of equals under "run" and a per-game random rank otherwise. */
+  discardIndex(hand: readonly S[]): number;
+  /** The index in the hand of the accelerant to cast, cheapest first (equal mana value by a tie-break), a held card never, or -1. */
+  chooseAccelerant(canAfford: CanAfford): number;
+  /** The same for a fixer that makes no mana of its own (Prismatic Omen). */
+  chooseFixer(canAfford: CanAfford): number;
+  /** The same for a draw spell or a tutor. */
+  chooseDrawOrTutor(canAfford: CanAfford): number;
+  /** What a tutor finds among the library cards in `may` (owner 2026-10-07): a land when the hand holds none; an accelerant while the board makes less than the commander costs (no commander: the dearest spell in hand); else the biggest creature the next turn can cast; else the cheapest card it may find.
+   *  CEILING: a tutor that puts the card onto the battlefield (Natural Order) is read as one to hand, the slower direction. */
+  tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
+  /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
+  plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined;
+  /** The set of plain spells and rituals to cast (`plain-choice.ts`). */
+  choosePlainSpells(spells: readonly ChoiceSpell[], rituals: readonly ChoiceRitual[], mana: number, payable: Payable, rank: ((i: number) => number) | undefined): Choice;
+}
+
+export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): ChoicePolicy<S> {
+  const { game, defs, fxOf, tiePick } = env;
+  // THE DISCARD'S TIES: a per-game RANK on every card, one number from the policy stream drawn the first time the card is a candidate and kept for the rest of the game; the end-of-turn peek and the next cleanup read the same ranks, so they cut the same cards.
+  const rank = new Map<S, number>();
+  const rankOfSlot = (c: S): number => { let r = rank.get(c); if (r === undefined) { r = env.rand(); rank.set(c, r); } return r; };
+  /** The index of the cheapest card of the hand that passes `ok` (by mana value; ties by `tiePick`), or -1. `ok` is asked in hand order, once per card. */
+  const cheapestInHand = (hand: readonly S[], ok: (c: S) => boolean): number => {
+    let ties: number[] = [];
+    for (let i = 0; i < hand.length; i++) {
+      const c = hand[i]!;
+      if (!ok(c)) continue;
+      if (ties.length === 0 || c.manaValue < hand[ties[0]!]!.manaValue) ties = [i];
+      else if (c.manaValue === hand[ties[0]!]!.manaValue) ties.push(i);
+    }
+    return ties.length === 0 ? -1 : tiePick(ties);
+  };
+  // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
+  let afford: CanAfford = () => false;
+  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && afford(c.manaValue, c.cost); };
+  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && afford(c.manaValue, c.cost); };
+  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && afford(c.manaValue, c.cost); };
+  /** The first of the cheapest by `key`, the tie by the policy stream (the library's order is the shuffle, so "the first" of equals would be a game-stream pick). */
+  const minTies = (xs: S[], key: (s: S) => number): S | undefined => {
+    let ties: S[] = [];
+    for (const s of xs) { if (ties.length === 0 || key(s) < key(ties[0]!)) ties = [s]; else if (key(s) === key(ties[0]!)) ties.push(s); }
+    return ties.length === 0 ? undefined : tiePick(ties);
+  };
+  return {
+    newGame(): void { rank.clear(); },
+    discardIndex(h: readonly S[]): number {
+      if (env.runStream) return bottomingIndex(h);
+      let ties: number[] = [];
+      if (h.filter((c) => c.isLand).length >= 5) ties = h.flatMap((c, i) => (c.isLand ? [i] : []));
+      else {
+        for (let i = 0; i < h.length; i++) {
+          if (h[i]!.isLand) continue;
+          if (ties.length === 0 || h[i]!.manaValue > h[ties[0]!]!.manaValue) ties = [i];
+          else if (h[i]!.manaValue === h[ties[0]!]!.manaValue) ties.push(i);
+        }
+      }
+      if (ties.length === 0) return bottomingIndex(h);
+      let best = ties[0]!;
+      for (const i of ties) if (rankOfSlot(h[i]!) < rankOfSlot(h[best]!)) best = i;
+      return best;
+    },
+    chooseAccelerant(canAfford: CanAfford): number {
+      if (!env.any.accel) return -1;
+      afford = canAfford;
+      return cheapestInHand(game.hand, okAccel);
+    },
+    chooseFixer(canAfford: CanAfford): number {
+      if (!env.any.fixer) return -1;
+      afford = canAfford;
+      return cheapestInHand(game.hand, okFixer);
+    },
+    chooseDrawOrTutor(canAfford: CanAfford): number {
+      if (!env.any.drawOrTutor) return -1;
+      afford = canAfford;
+      return cheapestInHand(game.hand, okDraw);
+    },
+    tutored(may: ReadonlySet<S>, production: () => number): S | undefined {
+      const there = game.library.filter((s) => may.has(s));
+      if (there.length === 0) return undefined;
+      const cheapest = (xs: S[]): S | undefined => minTies(xs, (s) => s.manaValue);
+      if (!game.hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
+      const wants = env.commanders.length > 0 ? Math.max(...env.commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand).map((c) => c.manaValue));
+      if (production() < wants) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
+      const next = production() + 1;
+      // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.
+      const power = (s: S): number => { const c = defs.get(s)!.creature; return c !== null && typeof c.power === "number" ? c.power : 0; };
+      const body = minTies(there.filter((s) => power(s) > 0 && s.manaValue <= next), (s) => -power(s));
+      return body ?? cheapest(there.filter((s) => !s.isLand)) ?? tiePick(there);
+    },
+    plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {
+      if (env.runStream || nSpells === 0 || nSpells + nRituals <= 1) return undefined;
+      const perm = env.shuffled(Array.from({ length: nCandidates }, (_, i) => i));
+      const r = new Array<number>(perm.length);
+      perm.forEach((v, k) => { r[v] = k; });
+      return (i: number): number => r[i]!;
+    },
+    choosePlainSpells(spells, rituals, mana, payable, rankOf): Choice {
+      return choosePlain(spells, rituals, mana, payable, rankOf);
     },
   };
 }

@@ -1,0 +1,1642 @@
+[
+ {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}",
+   "manaValue": 1,
+   "name": "Sol Ring",
+   "oracleText": "{T}: Add {C}{C}.",
+   "power": null,
+   "producedMana": [
+    "C"
+   ],
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235442
+   },
+   "abilities": [
+    {
+     "amount": "2",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 2,
+      "floor": 2
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [],
+    "identity": [],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "artifact"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 2,
+     "colours": [],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 2,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Llanowar Elves",
+     "printingId": "11bd6cef-f887-4b07-a957-4c53cb3c9c87",
+     "typeLine": "Creature — Elf Druid"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Marwyn's Kindred",
+     "printingId": "8ef95e7a-9f07-41f8-908b-2df93e03d391",
+     "typeLine": "Sorcery"
+    }
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{G}",
+   "manaValue": 1,
+   "name": "Llanowar Elves",
+   "oracleText": "{T}: Add {G}.",
+   "power": "1",
+   "producedMana": [
+    "G"
+   ],
+   "toughness": "1",
+   "typeLine": "Creature — Elf Druid"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13235947,
+    "i2": 3427057,
+    "i3": 2237291
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "cost": "{T}",
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "kind": "activated",
+     "payment": {
+      "tap": true
+     },
+     "repeats": "per-cycle"
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "elf",
+     "druid"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 0,
+     "colours": [
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": null,
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": true,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-cycle",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{W}",
+   "manaValue": 1,
+   "name": "Swords to Plowshares",
+   "oracleText": "Exile target creature. Its controller gains life equal to its power.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13235947,
+    "i2": 3427057,
+    "i3": 2237038
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "exiled"
+      },
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "fromZone": "battlefield",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "leaves"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    },
+    {
+     "amount": "its power",
+     "clause": 1,
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "opp",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "token": null
+       },
+       "verb": "gain-life"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {
+       "type": "creature"
+      }
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "manaValue": 2,
+   "name": "Heroic Intervention",
+   "oracleText": "Permanents you control gain hexproof and indestructible until end of turn.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235450
+   },
+   "abilities": [
+    {
+     "clause": 1,
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "grants": [
+      "hexproof",
+      "indestructible"
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "24882fa2-3fe9-4c1b-aa3d-0e6488b9db27",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "0761abf338761d89f14c0ac8e41e933569ebcdfcb638c9a25bed85bb34473bb4"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Poison Counter",
+     "printingId": "470618f6-f67f-44c6-a086-285632508915",
+     "typeLine": "Card"
+    }
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Infect"
+   ],
+   "layout": "normal",
+   "manaCost": "{G}",
+   "manaValue": 1,
+   "name": "Glistener Elf",
+   "oracleText": "Infect (This creature deals damage to creatures in the form of -1/-1 counters and to players in the form of poison counters.)",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Phyrexian Elf Warrior"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5109483,
+    "i2": 3427057,
+    "i3": 9651804
+   },
+   "abilities": [],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [
+     "infect"
+    ],
+    "layout": "normal",
+    "power": "1",
+    "subtypes": [
+     "phyrexian",
+     "elf",
+     "warrior"
+    ],
+    "token": false,
+    "toughness": "1",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "9d95d173-5c7f-4e0c-bcdc-9b90fcd7339b",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "1eddd8467ee8cc7601e5cb7ccc8333c71523800274adb5399e577d999dda203a"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Treizeci, Sun of Serra",
+     "printingId": "ad2bbfa1-81e0-4683-b1dc-a3aaa9837690",
+     "typeLine": "Legendary Creature — Human Knight"
+    }
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "colors": [
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Vigilance"
+   ],
+   "layout": "normal",
+   "manaCost": "{3}{W}{W}",
+   "manaValue": 5,
+   "name": "Serra Angel",
+   "oracleText": "Flying\nVigilance (Attacking doesn't cause this creature to tap.)",
+   "power": "4",
+   "toughness": "4",
+   "typeLine": "Creature — Angel"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5109483,
+    "i2": 3427057,
+    "i3": 9650056
+   },
+   "abilities": [],
+   "characteristics": {
+    "cmc": 5,
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "keywords": [
+     "flying",
+     "vigilance"
+    ],
+    "layout": "normal",
+    "power": "4",
+    "subtypes": [
+     "angel"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "4b7ac066-e5c7-43e6-9e7e-2739b24a905d",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "aa82268c48bebfed7e38978083015f7802f29cb6ee6cf8f63a8c8a0cca577c46"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Wurm",
+     "printingId": "a6ee0db9-ac89-4ab6-ac2e-8a7527d9ecbd",
+     "typeLine": "Token Artifact Creature — Wurm"
+    },
+    {
+     "component": "token",
+     "name": "Wurm",
+     "printingId": "b68e816f-f9ac-435b-ad0b-ceedbe72447a",
+     "typeLine": "Token Artifact Creature — Wurm"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Wurmcoil Engine",
+     "printingId": "f097accb-28ad-4b22-b615-103c74e07708",
+     "typeLine": "Artifact Creature — Phyrexian Wurm"
+    }
+   ],
+   "colorIdentity": [],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Lifelink",
+    "Deathtouch"
+   ],
+   "layout": "normal",
+   "manaCost": "{6}",
+   "manaValue": 6,
+   "name": "Wurmcoil Engine",
+   "oracleText": "Deathtouch, lifelink\nWhen this creature dies, create a 3/3 colorless Phyrexian Wurm artifact creature token with deathtouch and a 3/3 colorless Phyrexian Wurm artifact creature token with lifelink.",
+   "power": "6",
+   "toughness": "6",
+   "typeLine": "Artifact Creature — Phyrexian Wurm"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5502699,
+    "i2": 3427057,
+    "i3": 9680804
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "colors": [
+        "C"
+       ],
+       "control": "any",
+       "keyword": [
+        "deathtouch"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ],
+       "subtype": [
+        "phyrexian",
+        "wurm"
+       ],
+       "token": true,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "colors": [
+         "C"
+        ],
+        "control": "you",
+        "keyword": [
+         "deathtouch"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ],
+        "subtype": [
+         "phyrexian",
+         "wurm"
+        ],
+        "token": true,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "colors": [
+         "C"
+        ],
+        "control": "you",
+        "keyword": [
+         "deathtouch"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ],
+        "subtype": [
+         "phyrexian",
+         "wurm"
+        ],
+        "token": true,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "colors": [
+        "C"
+       ],
+       "control": "any",
+       "keyword": [
+        "lifelink"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 3
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 3
+        }
+       ],
+       "subtype": [
+        "phyrexian",
+        "wurm"
+       ],
+       "token": true,
+       "type": [
+        "creature",
+        "artifact"
+       ]
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "colors": [
+         "C"
+        ],
+        "control": "you",
+        "keyword": [
+         "lifelink"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ],
+        "subtype": [
+         "phyrexian",
+         "wurm"
+        ],
+        "token": true,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "create-token"
+      },
+      {
+       "subject": {
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "colors": [
+         "C"
+        ],
+        "control": "you",
+        "keyword": [
+         "lifelink"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 3
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 3
+         }
+        ],
+        "subtype": [
+         "phyrexian",
+         "wurm"
+        ],
+        "token": true,
+        "type": [
+         "creature",
+         "artifact"
+        ]
+       },
+       "verb": "enters"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "once",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "self": true,
+       "token": null,
+       "type": "creature"
+      },
+      "verbs": [
+       "dies"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 6,
+    "colors": [],
+    "identity": [],
+    "keywords": [
+     "lifelink",
+     "deathtouch"
+    ],
+    "layout": "normal",
+    "power": "6",
+    "subtypes": [
+     "phyrexian",
+     "wurm"
+    ],
+    "token": false,
+    "toughness": "6",
+    "types": [
+     "artifact",
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "d1a60f44-7696-49ee-91fb-cab5b3102962",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "b744a4837a560cbbbc0a10dd5c4d9c2f90983d056666c02089a9cfacf749097a"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "B"
+   ],
+   "colors": [
+    "B"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": true,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{B}",
+   "manaValue": 2,
+   "name": "Demonic Tutor",
+   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Sorcery"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235782
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 1,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "fromZone": "library",
+        "token": null
+       },
+       "verb": "search"
+      }
+     ],
+     "kind": "on-cast",
+     "librarySearch": "yours",
+     "repeats": "once",
+     "toZone": "hand"
+    },
+    {
+     "clause": 1,
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "verb": "shuffle"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "sorcery"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Toralf's Disciple",
+     "printingId": "4f095067-cf24-4061-8626-dc68a66a0b36",
+     "typeLine": "Creature — Human Warrior"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Thayan Evokers",
+     "printingId": "69b51576-532b-450e-a8bf-0482cac04618",
+     "typeLine": "Creature — Human Wizard"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Indris, the Hydrostatic Surge",
+     "printingId": "618806ea-7ea8-4cfb-a8c1-c3defa34e7dd",
+     "typeLine": "Legendary Creature — Otter Incarnation"
+    }
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{R}",
+   "manaValue": 1,
+   "name": "Lightning Bolt",
+   "oracleText": "Lightning Bolt deals 3 damage to any target.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13235947,
+    "i2": 3427057,
+    "i3": 2239627
+   },
+   "abilities": [
+    {
+     "amount": "3",
+     "clause": 1,
+     "count": {
+      "ceiling": 3,
+      "floor": 3
+     },
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "scope": "target",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "dealer": {
+        "control": "you",
+        "self": true,
+        "token": null
+       },
+       "instantSpeed": true,
+       "subject": {
+        "control": "any",
+        "scope": "target",
+        "token": null
+       },
+       "verb": "non-combat-damage"
+      },
+      {
+       "conditional": true,
+       "instantSpeed": true,
+       "subject": {
+        "control": "opp",
+        "scope": "target",
+        "token": null,
+        "type": "creature"
+       },
+       "verb": "dies"
+      }
+     ],
+     "kind": "on-cast",
+     "repeats": "once",
+     "targets": [
+      {}
+     ]
+    }
+   ],
+   "characteristics": {
+    "cmc": 1,
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "instant"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "4457ed35-7c10-48c8-9776-456485fdf070",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "2dddbcdc2e0ab07ca6ca92afa96b7fba5745e9ffa8fd55706de2e3a414954255"
+  }
+ },
+ {
+  "card": {
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Gilt-Leaf Alchemist",
+     "printingId": "aed8ae06-ae54-4a16-8830-6547164ce6ae",
+     "typeLine": "Creature — Elf Druid"
+    }
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Forest",
+   "oracleText": "({T}: Add {G}.)",
+   "power": null,
+   "producedMana": [
+    "G"
+   ],
+   "toughness": null,
+   "typeLine": "Basic Land — Forest"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235398
+   },
+   "abilities": [],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "forest"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "basic",
+     "land"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "f202b0a816d4a3f1e9a86e2fd047d3a71f731dfb055e12e8c2bf5b82189d734d"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Island",
+   "oracleText": "({T}: Add {U}.)",
+   "power": null,
+   "producedMana": [
+    "U"
+   ],
+   "toughness": null,
+   "typeLine": "Basic Land — Island"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235998
+   },
+   "abilities": [],
+   "characteristics": {
+    "cmc": 0,
+    "colors": [],
+    "identity": [
+     "U"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": null,
+    "subtypes": [
+     "island"
+    ],
+    "token": false,
+    "toughness": null,
+    "types": [
+     "basic",
+     "land"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "0308a012ba3531fb34b097cf1c2419d87cb04c23a6d0755fe89ecf82330ab4ed"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "B",
+    "G",
+    "U",
+    "W"
+   ],
+   "colors": [
+    "B",
+    "G",
+    "U",
+    "W"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Deathtouch",
+    "Flying",
+    "Lifelink",
+    "Vigilance",
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaCost": "{G}{W}{U}{B}",
+   "manaValue": 4,
+   "name": "Atraxa, Praetors' Voice",
+   "oracleText": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "power": "4",
+   "toughness": "4",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5437163,
+    "i2": 3427057,
+    "i3": 9676488
+   },
+   "abilities": [
+    {
+     "clause": 2,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "scope": "each",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "scope": "each",
+        "token": null
+       },
+       "verb": "proliferate"
+      }
+     ],
+     "kind": "triggered",
+     "repeats": "per-cycle",
+     "trigger": {
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "verbs": [
+       "end-step"
+      ]
+     }
+    }
+   ],
+   "characteristics": {
+    "cmc": 4,
+    "colors": [
+     "B",
+     "G",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "G",
+     "U",
+     "W"
+    ],
+    "keywords": [
+     "deathtouch",
+     "flying",
+     "lifelink",
+     "vigilance",
+     "proliferate"
+    ],
+    "layout": "normal",
+    "power": "4",
+    "subtypes": [
+     "phyrexian",
+     "angel",
+     "horror"
+    ],
+    "token": false,
+    "toughness": "4",
+    "types": [
+     "legendary",
+     "creature"
+    ]
+   },
+   "clauseSource": "model",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "af439626fa26ae6e965bf321418444a053bf4eb1893e67b17ec7d18026937b94"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [
+    "Defender"
+   ],
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "manaValue": 2,
+   "name": "Wall of Roots",
+   "oracleText": "Defender\nPut a -0/-1 counter on this creature: Add {G}. Activate only once each turn.",
+   "power": "0",
+   "producedMana": [
+    "G"
+   ],
+   "toughness": "5",
+   "typeLine": "Creature — Plant Wall"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6976362,
+    "i1": 13170411,
+    "i2": 3427057,
+    "i3": 2235546
+   },
+   "abilities": [
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "counter-placement"
+     },
+     "emits": [
+      {
+       "subject": {
+        "control": "any",
+        "counter": "-0/-1",
+        "self": true,
+        "token": null
+       },
+       "verb": "counter-added"
+      }
+     ],
+     "kind": "static",
+     "repeats": "per-turn"
+    },
+    {
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "ceiling": 1,
+      "floor": 1
+     },
+     "effect": {
+      "kind": "mana-generation"
+     },
+     "kind": "static",
+     "repeats": "per-turn"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "G"
+    ],
+    "defender": true,
+    "identity": [
+     "G"
+    ],
+    "keywords": [
+     "defender"
+    ],
+    "layout": "normal",
+    "power": "0",
+    "subtypes": [
+     "plant",
+     "wall"
+    ],
+    "token": false,
+    "toughness": "5",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "manaLines": [
+    {
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "anyColour": null,
+     "colourless": 0,
+     "colours": [
+      "G"
+     ],
+     "cost": {
+      "consumes": [],
+      "counters": "put",
+      "life": 0,
+      "loyalty": null,
+      "mana": 0,
+      "other": [],
+      "sacrificeOther": false,
+      "sacrificeSelf": false,
+      "tap": false,
+      "tapOther": false
+     },
+     "face": 0,
+     "gate": null,
+     "net": 1,
+     "producesToken": null,
+     "repeats": "per-turn",
+     "restriction": null,
+     "source": "activated",
+     "timing": "now",
+     "trigger": null,
+     "unread": false
+    }
+   ],
+   "model": "derived",
+   "normalizeVersion": 12,
+   "oracleId": "3a21a6ae-b2f2-4f0c-acfd-5f3e8d63fd2f",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "38eb105ec36256c5e64ea58d28ced21b41a069547566b7c55da75591c798cf87"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "commanderLegality": "legal",
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "manaValue": 2,
+   "name": "Tarmogoyf",
+   "oracleText": "Tarmogoyf's power is equal to the number of card types among cards in all graveyards and its toughness is equal to that number plus 1.",
+   "power": "*",
+   "toughness": "1+*",
+   "typeLine": "Creature — Lhurgoyf"
+  },
+  "tags": {
+   "_id": {
+    "i0": 6984490,
+    "i1": 5306091,
+    "i2": 3427057,
+    "i3": 9666656
+   },
+   "abilities": [
+    {
+     "amount": "the number of card types among cards in all graveyards and its toughness is equal to that number plus 1",
+     "clause": 1,
+     "count": {
+      "ceiling": null,
+      "floor": 0,
+      "scalesWith": {
+       "control": "any",
+       "scope": "all",
+       "token": null
+      }
+     },
+     "effect": {
+      "distinctCount": {
+       "class": {
+        "control": "any",
+        "token": null,
+        "zone": "graveyard"
+       },
+       "counts": "type"
+      },
+      "kind": "pump",
+      "scaling": "per-graveyard",
+      "scalingSubject": {
+       "control": "any",
+       "token": null,
+       "zone": "graveyard"
+      }
+     },
+     "kind": "static",
+     "repeats": "continuous"
+    }
+   ],
+   "characteristics": {
+    "cmc": 2,
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "*",
+    "subtypes": [
+     "lhurgoyf"
+    ],
+    "token": false,
+    "toughness": "1+*",
+    "types": [
+     "creature"
+    ]
+   },
+   "clauseSource": "grammar",
+   "deriveVersion": 611,
+   "model": "derived",
+   "normalizeVersion": 14,
+   "oracleId": "45900b2f-f6a9-4c42-9642-008f3c1cf6dd",
+   "promptVersion": 0,
+   "schemaVersion": 1,
+   "segmentHash": "4c563f1e6b753e295cb0311cdd3f5362e8ed311d638bbbc84bb18fc72c427ed3"
+  }
+ }
+]

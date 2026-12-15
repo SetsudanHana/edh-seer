@@ -101,7 +101,7 @@ describe("the policy stream owns every tie-break", () => {
     // lands that tie at the drop (`pickLand`'s first of an exact tie)
     landDrop: [...Array.from({ length: 40 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...Array.from({ length: 20 }, (_, i) => card(`Big ${i}`, "Sorcery", 7, "{7}"))],
     // a fetch's pool of equal lands (`chooseFetched`): only the basics ("Pond i") are in its pool, the dropped lands ("Grove i", which enter tapped, so a Pond in hand is dropped first and no drop ties) are not, and the trace below keeps the basics only
-    // the bottoming order's ties (`bottomingPick`): nothing is ever cast, so the hand grows past seven and the cleanup cuts one of many nonlands at the same mana value
+    // the bottoming order's ties (`discardIndex`, policy.ts): nothing is ever cast, so the hand grows past seven and the cleanup cuts one of many nonlands at the same mana value
     // `tutored()`: free artifact tutors, a library of equal-mana-value artifacts nothing casts (`minTies` on the cheapest nonland); the lands are untagged, so no tutor can find them
     tutor: [...sameLands(30), ...Array.from({ length: 6 }, (_, i) => tagged(`Tutor ${i}`, "Sorcery", "{0}", 0, [{ kind: "on-cast", effect: { kind: "search", subject: { ...YOU, type: "artifact" } }, amount: "1", repeats: "once" }])), ...Array.from({ length: 24 }, (_, i) => tagged(`Gem ${i}`, "Artifact", "{9}", 9, []))],
     // `tutored()`'s last fallback, `tiePick(there)`: one tutor of any card, whose only findable cards are the six tagged lands, while the untagged Forests keep a land in hand (so the land branch is not the one taken); the Moors enter tapped, so a Forest in hand is dropped first and the drop's own ties stay out of the trace
