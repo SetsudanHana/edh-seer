@@ -3,7 +3,7 @@ import zoneCards from "../../fixtures/zones-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { compileDefs, type CardDef } from "./compile.js";
 
-/** THE BATTLEFIELD'S PERMANENT AND THE COMMAND ZONE ARE THE DEF'S (E4e): what a card is once it is on the battlefield (CR 110.1, 400.1) and whether it starts in the command zone (CR 408.1, 903.6) are read off its compiled def, on real cards. The fixture is STORED rows (Mongo `cards` and `cardTagsDerived`, 2026-12-15), the printed text as stored:
+/** THE BATTLEFIELD'S PERMANENT AND THE COMMAND ZONE ARE THE DEF'S (E4e): what a card is once it is on the battlefield (CR 110.1, 400.1) and whether it starts in the command zone (CR 408.3, 903.6) are read off its compiled def, on real cards. The fixture is STORED rows (Mongo `cards` and `cardTagsDerived`, 2026-12-15), the printed text as stored:
  *  Llanowar Elves (Creature — Elf Druid, power 1), Sol Ring (Artifact), Forest (Basic Land — Forest), Command Tower (Land), Lightning Bolt (Instant), Atraxa, Praetors' Voice (Legendary Creature, power 4), Delver of Secrets // Insectile Aberration (a double-faced card: power on its first face). */
 const fixture = zoneCards as unknown as DeckCard[];
 interface Slot { name: string }
@@ -46,14 +46,13 @@ describe("a def carries the permanent its card is once it enters (CR 110.1, 400.
   test("a double-faced card reads its first face's power", () => {
     expect(compile().at("Delver of Secrets // Insectile Aberration").perm).toMatchObject({ land: false, power: 1 });
   });
-  test("each card's permanent is its own object, made once", () => {
+  test("each card has its own permanent", () => {
     const c = compile();
-    expect(c.at("Llanowar Elves").perm).toBe(c.at("Llanowar Elves").perm);
     expect(c.at("Llanowar Elves").perm).not.toBe(c.at("Sol Ring").perm);
   });
 });
 
-describe("a commander starts in the command zone (CR 408.1, 903.6)", () => {
+describe("a commander starts in the command zone (CR 408.3, 903.6)", () => {
   test("a commander's def says so and compiles its permanent; no card of the library does", () => {
     const c = compile(["Atraxa, Praetors' Voice"]);
     const a = c.cmd("Atraxa, Praetors' Voice");

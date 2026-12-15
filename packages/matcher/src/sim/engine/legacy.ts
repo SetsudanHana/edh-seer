@@ -600,7 +600,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   }
   /** THE PERMANENT A CARD IS ONCE IT ENTERS (E4e, the def's `perm`: CR 110.1), for a site that has no def of the card in hand already. */
   const permAt = (s: DeckSlot): Perm | null => deckDefs.of.get(s)!.perm;
-  /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.1, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
+  /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.3, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
   const commanders: DeckSlot[] = [];
   for (const [s, def] of deckDefs.of) if (def.startsInCommand) commanders.push(s);
   const isExtra: (s: DeckSlot) => boolean = commanders.length === 0 ? () => false
