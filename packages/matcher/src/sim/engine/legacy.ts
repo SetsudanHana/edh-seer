@@ -10,7 +10,7 @@ import type { CardTags, ManaLine } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { castableManaCost } from "../../split-cost.js";
 import { COLORS } from "../../mana-audit.js";
-import { boardCount, permCounts, permOf, type BoardGate, type Perm } from "../../gate.js";
+import { boardCount, permCounts, type BoardGate, type Perm } from "../../gate.js";
 import type { LandCondition } from "../../land-conditions.js";
 import { DEFAULT_POD_SIZE, opponents } from "../../format.js";
 import { countsAsLand } from "../../typeline.js";
@@ -88,14 +88,10 @@ interface DeckSlot {
   manaValue: number;
   typeLine: string;
   isLand: boolean;
-  /** The permanent this card is once it is on the battlefield, for the board-count gates (`gate.ts`); null for an instant or sorcery. */
-  perm: Perm | null;
   /** The card's own cost, parsed once. `null` for a land or an X cost. */
   cost: Cost | null;
   /** Costs are deduped per trial-turn on this key -- 270 distinct across all 71 decks. */
   costKey: string;
-  /** Priced but not shuffled in -- a commander. Excluded from the deck's payable SHARE. */
-  isExtra?: boolean;
   /** A creature with a printed numeric power (`attackOf`). The fork has no combat; the tutor's choice of what to fetch reads it. */
   attack?: { power: number; infect: boolean };
   accelerant?: Accelerant | null;
@@ -532,7 +528,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       manaValue: dc.card.manaValue ?? 0,
       typeLine: dc.card.typeLine ?? "",
       isLand,
-      perm: permOf(dc),
       // A SPLIT CARD'S JOINED COST IS NOT A COST ANYONE PAYS — see `split-cost.ts`. Identical to
       // `manaCost` for every other card, and `costKey` follows it so the memo cannot key two
       // different costs to one answer.
@@ -558,7 +553,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // AN EXTRA IS PRICED, AND IF IT MAKES MANA IT IS ALSO PLAYED. These rows used to be cost-only --
   // `accelerant: null`, `output: 1`, `colors: 0` -- which is why a mana-producing COMMANDER
   // contributed nothing to the board it is guaranteed to be on (roadmap O1). They now read the same
-  // derived mana lines a library slot does; what stays different is `isExtra`, so the commander never
+  // derived mana lines a library slot does; what stays different is that it starts in the command zone (`startsInCommand`), so the commander never
   // enters the `payableShare` denominator of a deck it is not in.
   const extras: DeckSlot[] = (alsoPrice ?? []).map((dc) => {
     return {
@@ -566,13 +561,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       manaValue: dc.card.manaValue ?? 0,
       typeLine: dc.card.typeLine ?? "",
       isLand: false,
-      perm: permOf(dc),
       cost: parseCost(castableManaCost(dc.card), true),
       costKey: castableManaCost(dc.card) ?? "",
       accelerant: classifyAccelerant(dc, gateDeck, true, true),
       // THE COMMANDER ATTACKS TOO: it is cast from the command zone like any creature it holds.
       ...(attackOf(dc) ? { attack: attackOf(dc)! } : {}),
-      isExtra: true,
     };
   });
   const priced = [...nonlands, ...extras];
@@ -590,11 +583,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const deckDefs0 = (dc: DeckCard): number => manaOutput(dc, gateDeck, true).amount;
     deck.forEach((dc, i) => read(dc, slots[i]!));
     (alsoPrice ?? []).forEach((dc, i) => read(dc, extras[i]!));
-    // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
-    if (scaleDefs.size > 0) {
-      deck.forEach((dc, i) => { const p = slots[i]!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
-      (alsoPrice ?? []).forEach((dc, i) => { const p = extras[i]!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
-    }
   }
   const scaleOn = scaleDefs.size > 0;
   // A deck that reads a scaling tap literally asks its checks with the hindsight pre-check counted only (`committedPayableCounted`, the same verdict: #2027). Only where the check is `committedPayable` itself (the flag needs the pool arm under committed taps with no trace and no counter).
@@ -605,6 +593,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!s.accelerant, gates: opts.gates });
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
+  // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
+  if (scaleDefs.size > 0) {
+    deck.forEach((dc, i) => { const p = deckDefs.of.get(slots[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
+    (alsoPrice ?? []).forEach((dc, i) => { const p = deckDefs.of.get(extras[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
+  }
+  /** THE PERMANENT A CARD IS ONCE IT ENTERS (E4e, the def's `perm`: CR 110.1), for a site that has no def of the card in hand already. */
+  const permAt = (s: DeckSlot): Perm | null => deckDefs.of.get(s)!.perm;
+  /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.1, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
+  const commanders: DeckSlot[] = [];
+  for (const [s, def] of deckDefs.of) if (def.startsInCommand) commanders.push(s);
+  const isExtra: (s: DeckSlot) => boolean = commanders.length === 0 ? () => false
+    : commanders.length === 1 ? ((e0) => (s) => s === e0)(commanders[0]!)
+    : commanders.length === 2 ? ((e0, e1) => (s) => s === e0 || s === e1)(commanders[0]!, commanders[1]!)
+    : ((set) => (s) => set.has(s))(new Set(commanders));
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
    *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
   const slotFx = new Map<DeckSlot, SlotFx>();
@@ -811,7 +813,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // The counting slot of each priced name (`countsForByCard`), for the cards a game has seen; and the non-extra priced costs, for `affordable`.
   const countIdx = new Map<string, number>();
   priced.forEach((x, i) => { if (countsForByCard[i]) countIdx.set(x.name, i); });
-  const shareCosts = priced.filter((x) => !x.isExtra).map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
+  const shareCosts = nonlands.map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
   const isHeld = new Uint8Array(priced.length);
   // The counting slots `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
   const everPaid = new Uint8Array(priced.length);
@@ -868,7 +870,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (; at > 0 && heldIdx[at - 1]! > i; at--) heldIdx[at] = heldIdx[at - 1]!;
       heldIdx[at] = i;
     };
-    for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && priced[i]!.isExtra === true) holdName(priced[i]!.name);
+    for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdName(priced[i]!.name);
     const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
     for (const c of game.hand) sawName(c.name);
     // Counted per COPY, not per name: forty Mountains share a name.
@@ -1034,7 +1036,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (fetched || def.activated.length === 0) {
           const m = def.manaAbilities[0]!;
           bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
-          if (fetched) bf.perm = card.perm ?? FETCHED_LAND; else if (card.perm) bf.perm = card.perm;
+          if (fetched) bf.perm = def.perm ?? FETCHED_LAND; else if (def.perm) bf.perm = def.perm;
         }
         return bf;
       },
@@ -1105,11 +1107,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
     hooks.handlers[Step.Cleanup] = (): void => {
-      const real = game.hand.filter((c) => c.isExtra !== true);
+      const real = game.hand.filter((c) => !isExtra(c));
       while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; }
       // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
       if (hmPredicted) {
-        const now = game.hand.filter((c) => c.isExtra !== true);
+        const now = game.hand.filter((c) => !isExtra(c));
         if (now.length !== hmPredicted.length || now.some((c, i) => c !== hmPredicted![i])) throw new Error(`goldfish: heldManaUp counted ${hmPredicted.map((c) => c.name).join(", ")} but the cleanup left ${now.map((c) => c.name).join(", ")}`);
         hmPredicted = null;
         heldUpCheck.cleanups++;
@@ -1566,7 +1568,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const reserveNow = (): Reserve => {
         if (!heldMode) return holdUp;
         let key = "";
-        for (const c of game.hand) if (heldInstants.has(c) && c.isExtra !== true && c.cost !== null) key += `${infoOf(c.cost).id},`;
+        for (const c of game.hand) if (heldInstants.has(c) && !isExtra(c) && c.cost !== null) key += `${infoOf(c.cost).id},`;
         if (key === "") return NO_RESERVE;
         const board = ledgerBoard();
         const k = `${boardVer}|${ledgerSteps.length}|${key}`;
@@ -1578,7 +1580,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const costs: HoldCosts[number][] = [];
           const seen = new Set<number>();
           for (const c of game.hand) {
-            if (!heldInstants.has(c) || c.isExtra === true || c.cost === null) continue;
+            if (!heldInstants.has(c) || isExtra(c) || c.cost === null) continue;
             // CEILING: a held instant is reserved at its PRINTED mana cost, {X} at 1; alternative costs (CR 118.9: Fierce Guardianship, Force of Will) and cost reducers are not read, so the reserve can be larger than what the player would pay. Waits for CF3.
             const info = infoOf(c.cost);
             // A cost counts only if the turn's committed steps and it are payable TOGETHER (the Island a {U} step tapped cannot also be the reserve): the spec reads R off the board the steps leave. The whole board paying it alone is the quick no.
@@ -1759,14 +1761,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // Does the hand hold a ritual that is not held? Without one the ritual search below has nothing to look at.
         let handRitual = false;
         for (const c of game.hand) {
-          if (c.isLand || c.isExtra === true) continue;
+          if (c.isLand || isExtra(c)) continue;
           // ONE LOOKUP A CARD (a deck with no fixer, ritual, tutor or draw looks none up): the card's ritual, tutor, fixer and draw.
           const fx = fxOf(c);
           const special = !!(c.accelerant || fx.draw);
           if (RITUAL_NOT_PAYABLE_ALONE && c.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (c.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= c.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= c.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
-          else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? c.perm : undefined)) { other.push(c.name); nCards++; }
+          else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
           if (alone(x.cost, HR)) { other.push(x.label); nActs++; }
@@ -1775,14 +1777,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const cmds = liveCommanders();
         let nCmd = 0;
         // A commander the plain step casts (not a hand card) is asked for its hold-up on the board AFTER it enters, as a plain spell is (unit 4.5e): a permanent a board gate counts can turn a gated source on and pay the reserve.
-        for (const e of cmds) if (alone(e.cost, HR, !e.accelerant ? e.perm : undefined)) { commander = true; nCmd++; }
+        for (const e of cmds) if (alone(e.cost, HR, !e.accelerant ? permAt(e) ?? undefined : undefined)) { commander = true; nCmd++; }
         // RITUAL MANA FOR WHAT THE PLAIN STEP DOES NOT BUY (see `RITUAL_NOT_PAYABLE_ALONE`): every set of net-gain rituals in hand and every order of one, as `burstFits` asks it of the commander -- the rituals paid in turn from the board and the mana the ones before them made, the target
         // last against the board and all it made -- so the counter considers whatever ritual set and order the plain step itself would.
         // A deck with no ritual never has one in hand, so none of this is set up for it (`boardCheck`, tests: the hand is looked at all the same and must hold none).
         if (boardCheck.on && !anyRitual) { boardCheck.checked++; if (game.hand.some((c) => fxRaw(c).ritual !== undefined)) throw new Error(`legacy: a deck read as having no ritual holds one in game.hand at T${turn}`); }
         if (RITUAL_NOT_PAYABLE_ALONE && anyRitual) {
           const rits = !handRitual ? [] : game.hand.filter((c) => {
-            if (c.isLand || c.isExtra === true || c.held !== undefined || c.cost === null) return false;
+            if (c.isLand || isExtra(c) || c.held !== undefined || c.cost === null) return false;
             const r = ritualAt(c);
             return r !== undefined && addsOfRitual(r, turn).length > c.manaValue;
           });
@@ -1825,7 +1827,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const label = (rs: DeckSlot[]): string => rs.map((r) => r.name).join(" + ");
           if (rits.length > 0) {
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined) continue;
+              if (c.isLand || isExtra(c) || c.held !== undefined) continue;
               const fx = fxOf(c);
               if (fx.ritual !== undefined) continue;
               if (!(c.accelerant || fx.draw !== undefined || fx.tutor !== undefined || fx.fixer) || alone(c.cost, HR)) continue;
@@ -1835,9 +1837,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             // PLAIN SPELLS ONLY A RITUAL PAYS FOR (`landsInHand`'s C(T) only; owner 2026-12-05: a ritual counts when its mana is used): the spell and the rituals that reach it are cards of C(T), and nothing else reads them -- `other`, the booleans and the do-nothing series are as they were.
             const ritCards = new Set<DeckSlot>();
             for (const c of game.hand) {
-              if (c.isLand || c.isExtra === true || c.held !== undefined || c.accelerant || !fxOf(c).plain) continue;
-              if (alone(c.cost, HR, c.perm)) continue;
-              const r = reaches(c.cost, c.perm);
+              if (c.isLand || isExtra(c) || c.held !== undefined || c.accelerant || !fxOf(c).plain) continue;
+              const q = permAt(c) ?? undefined;
+              if (alone(c.cost, HR, q)) continue;
+              const r = reaches(c.cost, q);
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
             }
             nRitSpells += ritCards.size;
@@ -1856,7 +1859,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               const r = reaches(c);
               if (r) { other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`); nActs++; }
             }
-            for (const e of cmds) { const enters = !e.accelerant ? e.perm : undefined; if (!alone(e.cost, HR, enters) && reaches(e.cost, enters)) { commander = true; nCmd++; } }
+            for (const e of cmds) { const enters = !e.accelerant ? permAt(e) ?? undefined : undefined; if (!alone(e.cost, HR, enters) && reaches(e.cost, enters)) { commander = true; nCmd++; } }
           }
         }
         return { any: held || other.length > 0 || commander, held, heldBits, standingHeld, other, commander, ritual: ritualPayable, cards: nCards + nCmd + nRitSpells, activations: nActs };
@@ -1895,7 +1898,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE CAST CARD ENTERS when it is a permanent or brings a row to a view (a fetch spell that is neither is a sorcery: it resolves and leaves, and what it fetches enters below). Its mana is priced once it stands on the board.
         const bf = permanent(cast, turn, false);
         if (castDef.statics.length > 0) bf.stat = { turn, fixer: castDef.statics[0]! };
-        if (cast.perm) bf.perm = cast.perm;
+        if (castDef.perm) bf.perm = castDef.perm;
         let mana = 0;
         const price = (): void => {
         const scaleRead = scaleDefs.get(cast);
@@ -2011,8 +2014,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         paid(cast);
         onCast(cast);
         const bf = permanent(cast, turn, false);
-        bf.stat = { turn, fixer: deckDefs.of.get(cast)!.statics[0]! };
-        if (cast.perm) bf.perm = cast.perm;
+        const castDef = deckDefs.of.get(cast)!;
+        bf.stat = { turn, fixer: castDef.statics[0]! };
+        if (castDef.perm) bf.perm = castDef.perm;
         enter(bf);
       }
 
@@ -2065,7 +2069,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pool -= cast.manaValue;
         paid(cast);
         onCast(cast);
-        if (cast.perm) { const bf = permanent(cast, turn, false); bf.perm = cast.perm; enter(bf); } else game.graveyard.push(cast);
+        const castPerm = permAt(cast);
+        if (castPerm) { const bf = permanent(cast, turn, false); bf.perm = castPerm; enter(bf); } else game.graveyard.push(cast);
         const castDraw = fxOf(cast).draw;
         if (castDraw !== undefined) {
           drawCards(castDraw.once);
@@ -2119,7 +2124,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           burstRituals.push(c);
           const adds = addsOfRitual(fx.ritual, turn);
           if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
-        } else if (!special && !c.isLand && c.isExtra !== true && fx.plain) plain.push(i);
+        } else if (!special && !c.isLand && !isExtra(c) && fx.plain) plain.push(i);
       }
       for (let k = 0; k < cmdSlots.length; k++) plain.push(game.hand.length + k);
       const addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
@@ -2130,7 +2135,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const helpsOf = (i: number): boolean => {
         if (helpsBf !== game.battlefield.length || helpsSteps !== ledgerSteps.length) { helpsAt.length = 0; helpsBf = game.battlefield.length; helpsSteps = ledgerSteps.length; }
         let h = helpsAt[i];
-        if (h === undefined) { const q = slotAt(i).perm; h = q != null && helpsPerm(q); helpsAt[i] = h; }
+        if (h === undefined) { const q = permAt(slotAt(i)); h = q != null && helpsPerm(q); helpsAt[i] = h; }
         return h;
       };
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
@@ -2152,7 +2157,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (known) return known;
         // Built beside the real board's memo, which is left as it was.
         const n = perms.length;
-        for (const i of idx) perms.push(slotAt(i).perm!);
+        for (const i of idx) perms.push(permAt(slotAt(i))!);
         let board = buildBoard();
         perms.length = n;
         if (direct) {
@@ -2253,7 +2258,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         cast.add(i);
         if (i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
         onCast(c);
-        if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
+        { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
         proxied.add(c);
       }
       const rest = plain.filter((i) => slotAt(i).cost!.total > 0);
@@ -2455,7 +2460,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const known = classAt[i];
           if (known !== undefined) return known;
           const slot = slotAt(i);
-          const q = slot.perm;
+          const q = permAt(slot);
           let sig: string;
           if (jointOn) sig = `u${i}`;
           else if (!helps) sig = `n${infoOf(slot.cost!).id}`;
@@ -2648,7 +2653,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // WHERE IT IS MONOTONE, AND THE MARK IS OFF: no read source that can still tap (`scaleLiveNow`: none can pay, none is raised, the boards are fixed); under the joint runs with no helper among the candidates in a deck that reads no cast-trigger mana (every set is one joint step, and a joint payment that pays still pays with a pip less; a set that fires a cast trigger is one spell a step); with the steps separate and every such source at one unit or none.
       // Otherwise every candidate is marked a helper: nothing is pruned for want of one, the choice still prunes on the mana bound. The joint runs split by a helper that only a board GATE counts, with no read source able to pay, is the flag-off case (#2025) and is left as it is.
       // CEILING: (1) marks on the units alone. A narrower rule (only a source whose units can be of several colours, or only when another source is the one maker of a colour) is not proven, so it is not used. Measured at 2,000 trials, both arms, six decks (abzan-defenders, tribal-tribal, mono-blue-tribal-tribal, ElvenEmpire_KHC, GuidedByNature_C14, Painbow_DMC; 52,211 choices with a read source standing, the mark on in 32,985): the choice with this mark, with the mark for (2) alone, and with every candidate marked are the same set in every one. So on that sample the mark changes no answer and costs only sets asked (GuidedByNature_C14, 1,000 trials: 161,324 with it, 148,414 with (2) alone, 226,220 with every candidate marked whenever a source stands).
-      const scaleHelpsAt = (i: number): boolean => { const q = slotAt(i).perm; return q != null && scaleRaise(q); };
+      const scaleHelpsAt = (i: number): boolean => { const q = permAt(slotAt(i)); return q != null && scaleRaise(q); };
       const scaleMixNow = (): boolean => {
         const live = scaleLiveNow();
         if (live.length === 0) return false;
@@ -2660,7 +2665,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return false;
       };
       const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
-      if (opts.scalingHelp !== undefined && scaleOn && scaleLive > 0) for (const i of plain) { const q = slotAt(i).perm; if (q != null && scaleRaise(q)) opts.scalingHelp({ trial: t, turn, card: slotAt(i).name, sources: scaleLiveNow().filter((x) => raises(x.def.rule, perms, q, factsFor, x.def.name)).map((x) => x.def.name), joint: jointOn, mix: scaleMix }); }
+      if (opts.scalingHelp !== undefined && scaleOn && scaleLive > 0) for (const i of plain) { const q = permAt(slotAt(i)); if (q != null && scaleRaise(q)) opts.scalingHelp({ trial: t, turn, card: slotAt(i).name, sources: scaleLiveNow().filter((x) => raises(x.def.rule, perms, q, factsFor, x.def.name)).map((x) => x.def.name), joint: jointOn, mix: scaleMix }); }
       const payableSet = (r: readonly number[], sp: readonly number[]): boolean => {
         // Every answer is kept, the refusals too: phase 2 of the choice asks again what phase 1 settled.
         const key = setKey(r, sp);
@@ -2723,7 +2728,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (g.length === 1) paid(c);
           onCast(c);
           // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
-          if (c.perm && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = c.perm; enter(bf); }
+          { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
           proxied.add(c);
           }
         }
@@ -2734,7 +2739,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
       const fromHand = [...cast].filter((i) => i < game.hand.length).length;
       // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard; a permanent entered above.
-      if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < game.hand.length; i++) if ((cast.has(i) || castRituals.has(i)) && !game.hand[i]!.perm) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
+      if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < game.hand.length; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
       if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
       if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
       if (heldMode && turn <= turns) {
@@ -2772,8 +2777,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
         // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
         let quiet = true;
-        for (const c of game.hand) if (c.held !== undefined && c.isExtra !== true) { quiet = false; break; }
-        for (let i = 0; quiet && i < pending; i++) { const c = game.library[i]!; if (c.held !== undefined && c.isExtra !== true) quiet = false; }
+        for (const c of game.hand) if (c.held !== undefined && !isExtra(c)) { quiet = false; break; }
+        for (let i = 0; quiet && i < pending; i++) { const c = game.library[i]!; if (c.held !== undefined && !isExtra(c)) quiet = false; }
         if (quiet && !rec && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
           hmRows.answerCount[turn - 1]![0] = (hmRows.answerCount[turn - 1]![0] ?? 0) + 1;
           hmRows.protectionCount[turn - 1]![0] = (hmRows.protectionCount[turn - 1]![0] ?? 0) + 1;
@@ -2788,13 +2793,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
         // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`rankOfSlot`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
         const post: DeckSlot[] = [...game.hand, ...game.library.slice(0, pending)];
-        const real = post.filter((c) => c.isExtra !== true);
+        const real = post.filter((c) => !isExtra(c));
         while (real.length > 7) { const out = real.splice(bottomingPick(real), 1)[0]!; post.splice(post.indexOf(out), 1); }
         // A HELD CARD THAT WAS PAYABLE AT THE OPEN ON STANDING MANA and is still in the hand after the cleanup (per card: the cut may have taken another)
         const kept = dnSnap ? dnSnap.standingHeld.reduce((b, c) => (post.includes(c) ? b | (c.held === "answer" ? 1 : 2) : b), 0) : 0;
-        if (heldUpCheck.on) { hmPredicted = post.filter((c) => c.isExtra !== true); heldUpCheck.peeked += pending; heldUpCheck.discarded += game.hand.length + pending - post.length; }
+        if (heldUpCheck.on) { hmPredicted = post.filter((c) => !isExtra(c)); heldUpCheck.peeked += pending; heldUpCheck.discarded += game.hand.length + pending - post.length; }
         for (const c of post) {
-          if (c.held === undefined || c.isExtra === true) continue;
+          if (c.held === undefined || isExtra(c)) continue;
           if (c.held === "answer") aIn++; else pIn++;
           // A cost that is null is never payable; a cost of nothing is payable whatever the board.
           const cost = c.cost;

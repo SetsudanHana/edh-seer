@@ -1,0 +1,712 @@
+[
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [
+    "G"
+   ],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{G}",
+   "manaValue": 1,
+   "name": "Llanowar Elves",
+   "oracleText": "{T}: Add {G}.",
+   "power": "1",
+   "toughness": "1",
+   "typeLine": "Creature — Elf Druid"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122236b",
+   "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "elf",
+     "druid"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 1,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{1}",
+   "manaValue": 1,
+   "name": "Sol Ring",
+   "oracleText": "{T}: Add {C}{C}.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Artifact"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c32",
+   "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "2",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 2,
+     "anyColour": null,
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "unread": false,
+     "net": 2,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "G"
+   ],
+   "colors": [],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Forest",
+   "oracleText": "({T}: Add {G}.)",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Basic Land — Forest"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c06",
+   "oracleId": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "basic",
+     "land"
+    ],
+    "subtypes": [
+     "forest"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "G"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "f202b0a816d4a3f1e9a86e2fd047d3a71f731dfb055e12e8c2bf5b82189d734d",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [],
+   "colors": [],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "",
+   "manaValue": 0,
+   "name": "Command Tower",
+   "oracleText": "{T}: Add one mana of any color in your commander's color identity.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Land"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c0a",
+   "oracleId": "0895c9b7-ae7d-4bb3-af17-3b75deb50a25",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "commander": true
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 0,
+     "anyColour": "identity",
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "4c20598696d5e724a58eba93ddc5c23c7df74566805075390510f8b67d454419",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "R"
+   ],
+   "colors": [
+    "R"
+   ],
+   "gameChanger": false,
+   "keywords": [],
+   "layout": "normal",
+   "manaCost": "{R}",
+   "manaValue": 1,
+   "name": "Lightning Bolt",
+   "oracleText": "Lightning Bolt deals 3 damage to any target.",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Instant"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222c8b",
+   "oracleId": "4457ed35-7c10-48c8-9776-456485fdf070",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "scope": "target",
+        "type": "creature"
+       },
+       "conditional": true,
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {}
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 12,
+   "segmentHash": "2dddbcdc2e0ab07ca6ca92afa96b7fba5745e9ffa8fd55706de2e3a414954255",
+   "clauseSource": "grammar"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "B",
+    "G",
+    "U",
+    "W"
+   ],
+   "colors": [
+    "B",
+    "G",
+    "U",
+    "W"
+   ],
+   "gameChanger": false,
+   "keywords": [
+    "Deathtouch",
+    "Flying",
+    "Lifelink",
+    "Vigilance",
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaCost": "{G}{W}{U}{B}",
+   "manaValue": 4,
+   "name": "Atraxa, Praetors' Voice",
+   "oracleText": "Flying, vigilance, deathtouch, lifelink\nAt the beginning of your end step, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "power": "4",
+   "toughness": "4",
+   "typeLine": "Legendary Creature — Phyrexian Angel Horror"
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193a6c8",
+   "oracleId": "7e6b9b59-cd68-4e3c-827b-38833c92d6eb",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "phyrexian",
+     "angel",
+     "horror"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "G",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "G",
+     "U",
+     "W"
+    ],
+    "cmc": 4,
+    "power": "4",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "deathtouch",
+     "flying",
+     "lifelink",
+     "vigilance",
+     "proliferate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "end-step"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "proliferate",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "each"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "scope": "each"
+      }
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "af439626fa26ae6e965bf321418444a053bf4eb1893e67b17ec7d18026937b94",
+   "clauseSource": "model"
+  }
+ },
+ {
+  "card": {
+   "colorIdentity": [
+    "U"
+   ],
+   "colors": [
+    "U"
+   ],
+   "gameChanger": false,
+   "keywords": [
+    "Flying",
+    "Transform"
+   ],
+   "layout": "transform",
+   "manaValue": 1,
+   "name": "Delver of Secrets // Insectile Aberration",
+   "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.\n//\nFlying",
+   "power": null,
+   "toughness": null,
+   "typeLine": "Creature — Human Wizard // Creature — Human Insect",
+   "faces": [
+    {
+     "name": "Delver of Secrets",
+     "typeLine": "Creature — Human Wizard",
+     "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
+     "colors": [
+      "U"
+     ],
+     "manaCost": "{U}",
+     "power": "1",
+     "toughness": "1",
+     "artCrop": "https://cards.scryfall.io/art_crop/front/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173"
+    },
+    {
+     "name": "Insectile Aberration",
+     "typeLine": "Creature — Human Insect",
+     "oracleText": "Flying",
+     "colors": [
+      "U"
+     ],
+     "manaCost": "",
+     "power": "3",
+     "toughness": "2",
+     "colorIndicator": [
+      "U"
+     ],
+     "artCrop": "https://cards.scryfall.io/art_crop/back/6/9/6904ea20-e504-47da-95a0-08739fdde260.jpg?1783908173"
+    }
+   ]
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193ba34",
+   "oracleId": "edd531b9-f615-4399-8c8c-1c5e18c4acbf",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "wizard",
+     "insect"
+    ],
+    "faces": [
+     {
+      "types": [
+       "creature"
+      ],
+      "subtypes": [
+       "human",
+       "wizard"
+      ]
+     }
+    ],
+    "layout": "transform",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flying",
+     "transform"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "transform",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "self": true
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "an instant or sorcery card is revealed this way"
+     },
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "deriveVersion": 611,
+   "normalizeVersion": 14,
+   "segmentHash": "ba2633e9192a8105ec11ea2e3f7a4742ab7f22b7f1744af44bf9f628f04ec47d",
+   "clauseSource": "grammar"
+  }
+ }
+]
