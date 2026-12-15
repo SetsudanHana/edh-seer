@@ -101,7 +101,7 @@ describe("the upkeep and end-step draws trigger as the step begins and resolve i
   });
 });
 
-describe("the draw comes before the fetch or the tutor of the same spell, as it always did", () => {
+describe("a spell that draws and fetches or tutors keeps its draw in its own resolution (order is pinned by the digest below)", () => {
   test("a spell that draws and fetches, and one that draws and tutors, are cast with no trigger of their own", () => {
     const events = trace(spellDeck());
     for (const n of ["Spring // Mind", "Library of Lat-Nam"]) {

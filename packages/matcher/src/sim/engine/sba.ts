@@ -2,7 +2,7 @@
  *
  *  A STATE-BASED ACTION ACTS ONLY ON A FULLY HANDLED PERMANENT (A3f). Every kind the rules list (CR 704.5) and what stands today:
  *  - CR 704.5f, toughness 0 or less: built (`checkToughness`), for a permanent whose def says `SBA_TOUGHNESS`. NO DEF SAYS IT YET: a creature printing toughness 0 or less or a star is EXEMPT (`sbaOf`), because it may enter with counters or have its toughness set by a characteristic-defining ability, which the engine
- *    reads from E7c; every other creature has toughness 1 or more and nothing lowers it (no damage, no -X/-X). So the check never runs in a product game (`DeckDefs.sbaMask` is 0) and the exempt cards are listed per deck (`sbaStats.exempt`).
+ *    reads from E7c; a creature whose own mana ability puts a counter on itself as its cost (Wall of Roots, a -0/-1 counter) is EXEMPT too, as it lowers its own toughness. Every other creature has toughness 1 or more and nothing in a product game lowers it (no damage, no -X/-X). So the check never runs in a product game (`DeckDefs.sbaMask` is 0) and the exempt cards are listed per deck (`sbaStats.exempt`).
  *  - CR 704.5b, a draw from an empty library: counted, never ends the game (that is a move of the results): `emptyDraws` and the games that had one.
  *  - CR 704.5a, life 0 or less: `life` is tracked from 40 (CR 903.7) and nothing in a product game changes it (a fetchland's life payment is not charged: the fork never charged it, and wiring it is a read in compile.ts that moves results). `mandatoryLossGames` counts the games a mandatory loss took it to 0.
  *  - NOT BUILT, nothing to act on: CR 704.5i (a planeswalker at loyalty 0: loyalty is not tracked until E7c), CR 704.5j (the legend rule: a singleton deck makes no copy and no token), CR 704.5d (a token off the battlefield: no token is made until E7a, E7b), CR 903.9a (a commander in the graveyard or exile: none leaves the battlefield).
@@ -14,7 +14,7 @@ import type { Game, Permanent } from "./state.js";
 /** A permanent whose toughness a check reads (CR 704.5f). */
 export const SBA_TOUGHNESS = 1;
 
-/** WHAT THE LAST RUN COUNTED, for the instruments and tests (the result's bytes never carry it: a G-port moves no figure). Reset at the start of each run. */
+/** WHAT THE LAST RUN COUNTED, for tests: no instrument reports it yet (E5b and the H-units will) (the result's bytes never carry it: a G-port moves no figure). Reset at the start of each run. */
 export const sbaStats = {
   /** Checks made (CR 704.3). */
   checks: 0,
@@ -45,11 +45,12 @@ export function resetSbaStats(): void {
 export const STARTING_LIFE = 40;
 
 /** A creature def's reading for the toughness check: the mask a permanent of it carries and whether it is exempt (A3f). Nothing but a non-creature or a creature of toughness 1 or more gets mask 0 and no exemption. */
-export function sbaOf(creature: CreatureDef | null): { sba: number; exempt: boolean } {
+export function sbaOf(creature: CreatureDef | null, manaLines: readonly { cost: { counters?: unknown } }[] = []): { sba: number; exempt: boolean } {
   if (creature === null) return NOT_CREATURE;
   const t = creature.toughness;
-  // CEILING: a creature that prints toughness 0 or less, or a star, is exempt from the toughness check (CR 704.5f) instead of dying to it: it may enter with counters or have its toughness set by a characteristic-defining ability, which the engine reads from E7c (spec A3f). It is listed per deck in `sbaStats.exempt`.
+  // CEILING: a creature that prints toughness 0 or less, or a star, is exempt from the toughness check (CR 704.5f) instead of dying to it: it may enter with counters or have its toughness set by a characteristic-defining ability, which the engine reads from E7c (spec A3f); so is a creature whose own mana-line cost puts counters on itself (Wall of Roots, -0/-1), which lowers its toughness, <N> of the 277 gate decks' creatures. It is listed per deck in `sbaStats.exempt`.
   if (t === "*" || t <= 0) return EXEMPT;
+  if (manaLines.some((l) => l.cost.counters === "put")) return EXEMPT;
   return NOT_CREATURE;
 }
 const NOT_CREATURE = { sba: 0, exempt: false };
@@ -69,11 +70,12 @@ export function checkToughness<C, P extends Permanent<C>>(g: Game<C, P>, maskOf:
   return died;
 }
 
-/** CR 119.4: a player may pay life only if the total is at least the payment. THE POLICY REFUSES AN OPTIONAL PAYMENT THAT WOULD TAKE OURS TO 0 (owner r3, Q12: the rules would allow it); a mandatory one is made whenever the rules allow it. Returns whether it was paid. */
-export function payLife(g: { life: number }, n: number, optional: boolean): boolean {
+/** CR 119.4: a player may pay life only if the total is at least the payment. THE POLICY REFUSES AN OPTIONAL PAYMENT THAT WOULD TAKE OURS TO 0 (owner r3, Q12: the rules would allow it); a mandatory one is made whenever the rules allow it. A payment made asks a check (CR 704.5a), as a loss does. Returns whether it was paid. */
+export function payLife(g: { life: number }, s: Stack, n: number, optional: boolean): boolean {
   if (g.life < n) return false;
   if (optional && g.life - n <= 0) return false;
   g.life -= n;
+  s.sbaDirty |= SBA_LIFE;
   return true;
 }
 

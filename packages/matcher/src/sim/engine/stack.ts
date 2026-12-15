@@ -24,8 +24,6 @@ export const FX_DRAW_ENTERS = 1;
 export const FX_DRAW_UPKEEP = 2;
 /** An engine's draw at the beginning of the end step (CR 513.1, 603.2). */
 export const FX_DRAW_END = 3;
-/** An engine's activated draw (CR 602.2). */
-export const FX_DRAW_ACT = 4;
 /** A landfall permanent's trigger for one land that entered (CR 603.2, 603.6a). */
 export const FX_LANDFALL = 5;
 /** A cast trigger's mana (CR 601.2i: it triggers as the spell is cast, and resolves above it, CR 603.3). */

@@ -1389,7 +1389,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const refunds: PaySource[] = [];
       // Mana a RITUAL cast this turn added (owner 2026-12-05): one source per mana, born with the ritual's payment, usable by every payment after it. Temporary: it is not on the hold-up's board, for it is gone by the time the turn ends.
       const temps: PaySource[] = [];
-      // L1, CAST-TRIGGER MANA: the spells cast this turn (all of them: "your first spell each turn" counts every one), and the firing of the battlefield's cast triggers for a spell just PAID. The units are born into `temps` (the ritual's shape: one source per mana, usable by every payment after it)
+      // L1, CAST-TRIGGER MANA: the spells cast this turn (all of them: "your first spell each turn" counts every one), and the firing of the battlefield's cast triggers for a spell just PAID. The units are born into `temps` (in `castMana`, at the cast trigger's resolution, not in `onCast`) (the ritual's shape: one source per mana, usable by every payment after it)
       // with key `c<n>`: floating (`isFloating`), so the phase empties them (CR 106.4) and no hold board or end-of-turn board has them, except through a keeper of mana (`keepFloat`). Birgi's "until end of turn, you don't lose this mana" is gone by the opponents' turn, where the held instant is cast. The trigger resolves ABOVE the spell on the stack (CR 603.3), so this is called after the payment and before the spell enters.
       let casts = 0;
       const fired: CastTrigDef[] = [];

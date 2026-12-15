@@ -39,7 +39,7 @@ const TESTED: Record<string, string> = {
   "903.7": "sim/engine/sba.test.ts — a Commander game starts at 40 life, and a new game starts over at 40",
   "119.4": "sim/engine/sba.test.ts — a life payment is made only when the total covers it, and the policy refuses an optional one that would take ours to 0 (owner r3, Q12)",
   "119.3": "sim/engine/sba.test.ts — a mandatory loss adjusts the total and asks a check",
-  "704.5a": "sim/engine/sba.test.ts — a total of 0 or less at a check is counted as a mandatory-loss game, once, and the game goes on",
+  "704.5a": "sim/engine/sba.test.ts — a mandatory loss or a mandatory payment to 0 asks a check (SBA_LIFE) and the next priority runs it; the legacy hook's once-a-game guard (`lifeLost`, `mandatoryLossGames`) lives in a closure of simulateLegacy and has no test seam, so it is NOT asserted here (E5b)",
   "704.5f": "sim/engine/sba.test.ts — the toughness check kills a marked permanent of toughness 0 or less and only that; a creature printing toughness 0 (Walking Ballista) or a star (Tarmogoyf) is exempt and listed, and no def of the deck is marked (A3f)",
   "503.1a": "sim/engine/stack-triggers.test.ts — an upkeep draw (Phyrexian Arena, Primal Empathy) triggers as the step begins and goes on the stack before the player acts; an engine with no upkeep draw has no trigger",
   "603.6a": "sim/engine/draw-effects.test.ts — a permanent's enters draw (Elvish Visionary, Prophetic Prism) is a trigger of its def, no landfall trigger; sim/engine/stack-triggers.test.ts — it triggers as the permanent resolves and goes on the stack at the next priority",

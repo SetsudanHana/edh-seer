@@ -255,7 +255,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
     const creature = creatureOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creature, startsInCommand: false, sba: sbaOf(creature).sba, sbaExempt: sbaOf(creature).exempt });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creature, startsInCommand: false, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -269,7 +269,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
     const creature = creatureOf(dc);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creature, startsInCommand: true, sba: sbaOf(creature).sba, sbaExempt: sbaOf(creature).exempt });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creature, startsInCommand: true, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
   });
   let sbaMask = 0;
   const sbaExempt: S[] = [];

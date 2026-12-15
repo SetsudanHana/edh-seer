@@ -27,16 +27,31 @@ describe("life starts at 40 and an optional payment never takes it to 0 (CR 903.
   });
   test("a payment is made only when the total covers it, and an optional one never to 0 (owner Q12)", () => {
     const g = { life: 40 };
-    expect(payLife(g, 41, false)).toBe(false);
-    expect(payLife(g, 40, true)).toBe(false);
+    const s = newStack();
+    expect(payLife(g, s, 41, false)).toBe(false);
+    expect(payLife(g, s, 40, true)).toBe(false);
     expect(g.life).toBe(40);
-    expect(payLife(g, 39, true)).toBe(true);
+    expect(payLife(g, s, 39, true)).toBe(true);
     expect(g.life).toBe(1);
-    expect(payLife(g, 1, true)).toBe(false);
+    expect(payLife(g, s, 1, true)).toBe(false);
     expect(g.life).toBe(1);
-    // The rules allow paying all of it when it is mandatory: the total is 0, and that is counted below.
-    expect(payLife(g, 1, false)).toBe(true);
+    // The rules allow paying all of it when it is mandatory: the total is 0, and the next test counts it.
+    expect(payLife(g, s, 1, false)).toBe(true);
     expect(g.life).toBe(0);
+  });
+  test("a mandatory payment to 0 asks a check, so the next priority counts the loss (CR 119.4, 704.5a)", () => {
+    const g = newGame();
+    const s = newStack();
+    let lost = 0;
+    const h: StackHooks = { trigger: () => {}, sba: (bits) => { if ((bits & SBA_LIFE) !== 0 && g.life <= 0) lost++; } };
+    g.life = 1;
+    expect(payLife(g, s, 1, false)).toBe(true);
+    priority(s, h);
+    expect([g.life, lost]).toEqual([0, 1]);
+    // A refused payment asks for nothing.
+    g.life = 1;
+    expect(payLife(g, s, 1, true)).toBe(false);
+    expect(s.sbaDirty).toBe(0);
   });
   test("a mandatory loss to 0 asks a check, and the check counts the game once (CR 119.3, 704.5a)", () => {
     const g = newGame();
@@ -61,8 +76,10 @@ describe("a creature that prints toughness 0 or less or a star is exempt from th
   test("the exempt are the printed toughness 0 (Walking Ballista, which enters with counters) and the star (Tarmogoyf)", () => {
     expect(at("Walking Ballista").sbaExempt).toBe(true);
     expect(at("Tarmogoyf").sbaExempt).toBe(true);
-    for (const n of ["Wall of Roots", "Serra Angel", "Sol Ring", "Forest"]) expect(at(n).sbaExempt, n).toBe(false);
-    expect(defs.sbaExempt.map((s) => s.name)).toEqual(["Walking Ballista", "Tarmogoyf"]);
+    for (const n of ["Serra Angel", "Sol Ring", "Forest"]) expect(at(n).sbaExempt, n).toBe(false);
+    // Wall of Roots puts a -0/-1 counter on itself as the cost of its mana ability (manaLines cost.counters "put"): its toughness is lowered, so it is exempt too.
+    expect(at("Wall of Roots").sbaExempt).toBe(true);
+    expect(defs.sbaExempt.map((s) => s.name)).toEqual(["Walking Ballista", "Tarmogoyf", "Wall of Roots"]);
   });
   test("no def is acted on: the deck's mask is 0, so the check is compiled out", () => {
     for (const s of slots) expect(defs.of.get(s)!.sba, s.name).toBe(0);
@@ -89,7 +106,7 @@ describe("a product game kills nothing, loses no life and ends no game (counted)
     expect(sbaStats.mandatoryLossGames).toBe(0);
     expect(sbaStats.lowestLife).toBe(40);
     expect(sbaStats.emptyLibraryGames).toBe(0);
-    expect(sbaStats.exempt).toEqual(["Tarmogoyf", "Walking Ballista"]);
+    expect(sbaStats.exempt).toEqual(["Tarmogoyf", "Walking Ballista", "Wall of Roots"]);
   });
   test("a draw from an empty library is counted per game and the game goes on to its last turn", () => {
     // 7 in hand and 6 in the library: the draw of turn 7 finds none.
