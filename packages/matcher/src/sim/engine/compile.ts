@@ -77,7 +77,8 @@ export interface CardDef<S = unknown> {
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
-  /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An enters draw (Elvish Visionary) is drawn with the spell, as the game has no stack to put it on yet. */
+  /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An enters draw (Elvish Visionary) is drawn with the spell, as the game has no stack to put it on yet.
+   *  CEILING: a self-enters draw is a triggered ability (CR 603.2, 603.6a) compiled here as a resolve effect; the stack unit (E5a/E5b) must make it trigger after the permanent enters. Identical output today (no stack, no responses). */
   onResolve: readonly ResolveEffect<S>[];
 }
 const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
@@ -211,6 +212,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     if (dr) {
       bounds.push({ once: dr.once, upkeep: dr.upkeep, act: dr.activated?.amount ?? 0 });
       const out: ResolveEffect<S>[] = onResolve === NONE_RESOLVE ? [] : onResolve.slice();
+      // CEILING: `once` merges a cast draw and a self-enters draw (frozen `drawOf` sums them), so both are drawn at the cast; the split waits for the card form (CF1) and the stack (E5a).
       if (dr.once > 0) out.push({ kind: "draw", amount: dr.once });
       if (out.length > 0) onResolve = out;
       const phase: TriggerDef[] = triggers === NONE_TRIGGERS ? [] : triggers.slice();
