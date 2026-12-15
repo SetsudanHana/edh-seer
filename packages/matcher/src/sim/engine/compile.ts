@@ -2,7 +2,8 @@
  *  plus what a land-fetch SPELL searches for (`searchNames`; a spell's clauses are `onResolve` from E5b, until then it keeps its own cast path in `legacy.ts`).
  *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana, a tutor's search to the hand and the lands a fetch spell puts into the hand (spec section 3, "Spells").
  *  E4d adds the draws: a cast or enters draw is an `onResolve` effect, an upkeep or end-step draw a phase trigger, an activated draw an activation (`drawFxOf` reads them back for the turn's loops).
- *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`; from E4d `draw`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
+ *  E4e adds the permanent a card is once it enters (`perm`, CR 110.1) and whether it starts in the command zone (`startsInCommand`, CR 408.3, 903.6).
+ *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`; from E4d `draw`; from E4e `perm`, `isExtra`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { ratesOf } from "../../rate.js";
@@ -12,7 +13,7 @@ import { buildHierarchy } from "../../hierarchy.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
 import { colorMask, colourGateOf, drawOf, landfallOf, tapBonusOf, type Cost, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
-import type { BoardGate } from "../../gate.js";
+import { permOf, type BoardGate, type Perm } from "../../gate.js";
 import type { GateWeigher } from "../../effect-gate-weight.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, loyaltyMana, manaFloats } from "./legacy-support.js";
@@ -80,6 +81,11 @@ export interface CardDef<S = unknown> {
   /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An enters draw (Elvish Visionary) is drawn with the spell, as the game has no stack to put it on yet.
    *  CEILING: a self-enters draw is a triggered ability (CR 603.2, 603.6a) compiled here as a resolve effect; the stack unit (E5a/E5b) must make it trigger after the permanent enters. Identical output today (no stack, no responses). */
   onResolve: readonly ResolveEffect<S>[];
+  /** THE PERMANENT THIS CARD IS ONCE IT IS ON THE BATTLEFIELD (E4e; CR 110.1: a card becomes a permanent as it enters; CR 400.1, the battlefield is a zone), for the board-count gates (`gate.ts`): its types, subtypes, mana value and printed power, made once per deck, one object a card (the board's views and the gates' facts are keyed by it). `null` for an instant or a sorcery, which never stays.
+   *  Was the fork's `DeckSlot.perm`; a permanent that enters reads it from here. */
+  perm: Perm | null;
+  /** Does the card start the game in the command zone (E4e; CR 408.3, CR 903.6: each player puts their commander from their deck face up into the command zone)? True for a commander, which is priced but never shuffled into the library and is no part of the deck's payable share; false for every card of the library. Was the fork's `DeckSlot.isExtra`. */
+  startsInCommand: boolean;
 }
 const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
 const NONE: ReplacementDef[] = [];
@@ -226,7 +232,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), startsInCommand: false });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -239,7 +245,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     };
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), startsInCommand: true });
   });
   return { of, fetchSlots, drawBound: (forceTurn) => bounds.reduce((n, b) => n + b.once + (b.upkeep + b.act) * forceTurn, 0) };
 }

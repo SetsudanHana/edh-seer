@@ -32,7 +32,7 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
   battlefield: P[];
   /** Top first (index 0 is the next draw). Made per trial by the shuffle: a reset lets go of the old one. */
   library: C[];
-  /** The hand, in the order the cards arrived. A commander that makes mana is in it for its mana (legacy.ts treats it as the command zone's: `isExtra`). */
+  /** The hand, in the order the cards arrived. A commander that makes mana is in it for its mana (legacy.ts treats it as the command zone's: its def's `startsInCommand`). */
   hand: C[];
   /** Every card that has died, been sacrificed or been discarded, a resolved instant or sorcery included, in the order it went. */
   graveyard: C[];
