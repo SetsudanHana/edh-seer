@@ -35,7 +35,7 @@ import { committedHeadroom, committedPayable, committedPayableCounted, committed
 import { canPayNow, unitsMax } from "./pay.js";
 import { makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
-import { FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
+import { FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
@@ -84,6 +84,9 @@ function contentOf(board: readonly PaySource[]): string {
   return s;
 }
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
+/** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
+interface EngineRec { slot: DeckSlot; turn: number; d: DrawFx }
+
 interface DeckSlot {
   name: string;
   manaValue: number;
@@ -883,7 +886,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     // THE DRAW ENGINES ON THE BOARD and the turn each landed: an upkeep trigger fires from the next
     // turn, an activation from the next when it taps a creature (`delayed`).
-    const engines: { slot: DeckSlot; turn: number; d: DrawFx }[] = [];
+    const engines: EngineRec[] = [];
     const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
@@ -1056,16 +1059,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const hooks: TurnHooks = { handlers: Array.from({ length: STEP_COUNT }, () => null), stub: null, sink: null };
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per trial. */
     const stackHooks: StackHooks = {
-      trigger: (fx) => { throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`); },
+      // A DRAW (CR 121.1): the amount is the def's, read when the trigger resolves; the carry is the game's (`drawCards`).
+      trigger: (fx, src) => {
+        if (fx === FX_DRAW_ENTERS) drawCards((src as DrawFx).once);
+        else if (fx === FX_DRAW_UPKEEP) drawCards((src as EngineRec).d.upkeep);
+        else if (fx === FX_DRAW_END) drawCards((src as EngineRec).d.endStep);
+        else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
+      },
       sba: () => {},
     };
     let drewLand = false;
     // UPKEEP (CR 503): the upkeep share of an engine's draw. It runs BEFORE the draw step, as the rules have it, so the draw step's card is the one under the upkeep draws.
     // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
     hooks.handlers[Step.Untap] = (): void => { for (const p of game.battlefield) p.tapped = false; };
+    // The upkeep draw of each engine TRIGGERS as the step begins (CR 503.1a, 603.2) and goes on the stack before the active player gets priority (CR 603.3), in the engines' order (CR 603.3b: ours, as it always was, so the carry adds up in the same order); an engine with no upkeep draw has no trigger.
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
-      for (const e of engines) if (e.turn < turn) drawCards(e.d.upkeep);
+      for (const e of engines) if (e.turn < turn && e.d.upkeep > 0) queueTrigger(stk, FX_DRAW_UPKEEP, e);
+      priority(stk, stackHooks);
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
     hooks.handlers[Step.Draw] = (): void => {
@@ -1080,7 +1091,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const turn = game.turn;
       // The E2 trace's `offPhase` is read at the end of the trial (`flushE2`): a card the LAST end step draws was never seen by the old loop, so the flag is put back (risk (e)).
       const off = e2.offPhase;
-      for (const e of engines) if (e.turn <= turn && e.d.endStep) drawCards(e.d.endStep);
+      for (const e of engines) if (e.turn <= turn && e.d.endStep) queueTrigger(stk, FX_DRAW_END, e);
+      priority(stk, stackHooks);
       if (turn === turns) e2.offPhase = off;
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
@@ -1876,13 +1888,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         onCast(cast);
         priority(stk, stackHooks);
         resolveTop(stk, cast);
-        // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card.
         const castFx = fxOf(cast);
         const castDraw = castFx.draw;
-        if (castDraw !== undefined) {
-          drawCards(castDraw.once);
-          if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
-        }
         const a = castFx.accel!;
         const castDef = deckDefs.of.get(cast)!;
         const cm = castDef.manaAbilities[0]!;
@@ -1921,6 +1928,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         };
         if (bf.stat !== undefined || bf.perm !== undefined || landTrigger !== undefined || tapTrigger !== undefined || a.kind === "rock" || a.kind === "dork") enter(bf, price); else { price(); game.graveyard.push(cast); }
         if (bf.rock !== undefined) pool += mana;
+        // AN ACCELERANT THAT DRAWS STILL DRAWS (review): Prophetic Prism enters, makes mana and a card. A permanent's enters draw is a trigger (CR 603.6a): it waits for priority (CR 603.3) and resolves before the fetch below, which is the order the draw has always had; an instant or sorcery's draw is a part of its resolution.
+        if (castDraw !== undefined) {
+          if (castDraw.enters) { queueTrigger(stk, FX_DRAW_ENTERS, castDraw); priority(stk, stackHooks); } else drawCards(castDraw.once);
+          if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
+        }
         if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork") {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
           // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
@@ -2061,7 +2073,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (castPerm) { const bf = permanent(cast, turn, false); bf.perm = castPerm; enter(bf); } else game.graveyard.push(cast);
         const castDraw = fxOf(cast).draw;
         if (castDraw !== undefined) {
-          drawCards(castDraw.once);
+          // The enters draw of a permanent triggers as it enters (CR 603.6a) and resolves at the priority after, before the tutor below (today's order); a spell's draw is a part of its resolution.
+          if (castDraw.enters) { queueTrigger(stk, FX_DRAW_ENTERS, castDraw); priority(stk, stackHooks); } else drawCards(castDraw.once);
           if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
         }
         const tutorPool = tutorAt(cast);

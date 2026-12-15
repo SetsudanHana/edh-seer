@@ -57,7 +57,9 @@ export interface TappedForManaDef { trigger: "tapped-for-mana"; need: TapBonus; 
 export interface LandfallTrigger { kinds: "enters"[]; filter: { land: true }; effect: { kind: "add-mana"; mana: number; colors: number } }
 /** A PHASE TRIGGER (CR 603.2b: "at the beginning of your upkeep / end step" triggers as the step begins): Phyrexian Arena draws in the upkeep (CR 503), Sinister Gnarlbark in the end step (CR 513). The `amount` of an upkeep trigger is the upkeep share that is no end-step share. */
 export interface PhaseTrigger { kinds: ("upkeep" | "end-step")[]; effect: DrawEffect }
-export type TriggerDef = LandfallTrigger | PhaseTrigger
+/** A PERMANENT'S OWN ENTERS DRAW (CR 603.6a: "when this creature enters, draw a card"): it triggers as the permanent enters and goes on the stack at the next priority (CR 603.3), where it resolves. `amount` is the card's whole once draw, whole or fractional (a gated draw at its weight). An instant or sorcery's draw is no trigger: it is a part of the spell's resolution (`onResolve`). */
+export interface EntersDrawTrigger { kinds: "enters"[]; filter: { self: true }; effect: DrawEffect }
+export type TriggerDef = LandfallTrigger | PhaseTrigger | EntersDrawTrigger
 
 /** A RITUAL (CR 106.3, 608.2: an instant or sorcery whose effect adds mana as it resolves): the colour mask of each mana it adds (`units`, from `ritualUnits`), or the mask of the one colour it adds per card in an opponent's assumed hand (`perOppCard`, Jeska's Will; `opponentHandRitual`). Both set: `units` wins, as the fork has always read it. Never a source: the mana is born when the spell is cast. */
 export interface AddManaEffect { kind: "add-mana"; units: number[] | undefined; perOppCard: number | undefined }
@@ -81,7 +83,7 @@ export function creatureOf(dc: DeckCard): CreatureDef | null {
 export interface CardDef<S = unknown> {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
-  /** Triggered abilities the engine reads: landfall mana first, then the upkeep and end-step draws (E4d). */
+  /** Triggered abilities the engine reads: landfall mana first, then a permanent's enters draw (E5a), then the upkeep and end-step draws (E4d). */
   triggers: TriggerDef[];
   /** The triggered mana abilities (CR 605.1b): a tap bonus. */
   triggeredMana: TappedForManaDef[];
@@ -90,8 +92,7 @@ export interface CardDef<S = unknown> {
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
-  /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An enters draw (Elvish Visionary) is drawn with the spell, as the game has no stack to put it on yet.
-   *  CEILING: a self-enters draw is a triggered ability (CR 603.2, 603.6a) compiled here as a resolve effect; the stack unit (E5a/E5b) must make it trigger after the permanent enters. Identical output today (no stack, no responses). */
+  /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An instant or sorcery's draw (Divination) is a part of its resolution; a PERMANENT's enters draw (Elvish Visionary) is a trigger of the def (`triggers`, CR 603.6a) since E5a, and goes on the stack after the permanent enters. */
   onResolve: readonly ResolveEffect<S>[];
   /** THE PERMANENT THIS CARD IS ONCE IT IS ON THE BATTLEFIELD (E4e; CR 110.1: a card becomes a permanent as it enters; CR 400.1, the battlefield is a zone), for the board-count gates (`gate.ts`): its types, subtypes, mana value and printed power, made once per deck, one object a card (the board's views and the gates' facts are keyed by it). `null` for an instant or a sorcery, which never stays.
    *  Was the fork's `DeckSlot.perm`; a permanent that enters reads it from here. */
@@ -120,22 +121,23 @@ export function fetchOf(def: CardDef): FetchActivation | undefined {
 }
 /** The landfall trigger of a def, or `undefined`. */
 export function landfallTriggerOf(def: CardDef): LandfallTrigger | undefined {
-  for (const t of def.triggers) if (t.kinds[0] === "enters") return t as LandfallTrigger;
+  for (const t of def.triggers) if (t.kinds[0] === "enters" && "land" in (t as LandfallTrigger | EntersDrawTrigger).filter) return t as LandfallTrigger;
   return undefined;
 }
 
 /** WHAT A CARD DRAWS, read back off its def for the turn's loops (one record a card, built once per deck): `once` as it is cast or enters, `upkeep` and `endStep` the two phase triggers' amounts (0 for none), `act` the activated draw, `engine` whether the card stays out to draw again (a phase trigger or an activation). `undefined` for a card that draws nothing. */
-export interface DrawFx { once: number; upkeep: number; endStep: number; act: DrawActivation | undefined; engine: boolean }
+export interface DrawFx { once: number; upkeep: number; endStep: number; act: DrawActivation | undefined; engine: boolean; /** `once` is a permanent's enters trigger (it waits for the priority after the permanent enters), not a part of a spell's resolution. */ enters: boolean }
 export function drawFxOf(def: CardDef): DrawFx | undefined {
-  let once = 0, upkeep = 0, endStep = 0, any = false, engine = false;
+  let once = 0, upkeep = 0, endStep = 0, any = false, engine = false, enters = false;
   for (const e of def.onResolve) if (e.kind === "draw") { once = e.amount; any = true; }
   for (const t of def.triggers) {
-    if (t.kinds[0] === "upkeep") { upkeep = (t as PhaseTrigger).effect.amount; any = engine = true; }
+    if (t.kinds[0] === "enters") { if ((t as EntersDrawTrigger).filter.self === true) { once = (t as EntersDrawTrigger).effect.amount; any = enters = true; } }
+    else if (t.kinds[0] === "upkeep") { upkeep = (t as PhaseTrigger).effect.amount; any = engine = true; }
     else if (t.kinds[0] === "end-step") { endStep = (t as PhaseTrigger).effect.amount; any = engine = true; }
   }
   let act: DrawActivation | undefined;
   for (const a of def.activated) if (a.effect.kind === "draw") { act = a as DrawActivation; any = engine = true; }
-  return any ? { once, upkeep, endStep, act, engine } : undefined;
+  return any ? { once, upkeep, endStep, act, engine, enters } : undefined;
 }
 
 /** The ritual effect of a def, or `undefined`. */
@@ -233,10 +235,10 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     if (dr) {
       bounds.push({ once: dr.once, upkeep: dr.upkeep, act: dr.activated?.amount ?? 0 });
       const out: ResolveEffect<S>[] = onResolve === NONE_RESOLVE ? [] : onResolve.slice();
-      // CEILING: `once` merges a cast draw and a self-enters draw (frozen `drawOf` sums them), so both are drawn at the cast; the split waits for the card form (CF1) and the stack (E5a).
-      if (dr.once > 0) out.push({ kind: "draw", amount: dr.once });
-      if (out.length > 0) onResolve = out;
       const phase: TriggerDef[] = triggers === NONE_TRIGGERS ? [] : triggers.slice();
+      // CEILING: `once` merges a cast draw and a self-enters draw (frozen `drawOf` sums them), so a permanent's whole once draw is its enters trigger (CR 603.6a) and an instant or sorcery's is a part of its resolution, drawn before the same card's fetch or tutor as it always was; the split of one spell's draws and searches into printed order (CR 608.2c) waits for the card form (CF1).
+      if (dr.once > 0) { if (permOf(dc) !== null) phase.push({ kinds: ["enters"], filter: { self: true }, effect: { kind: "draw", amount: dr.once } }); else out.push({ kind: "draw", amount: dr.once }); }
+      if (out.length > 0) onResolve = out;
       // The upkeep share that is no end-step share, as the game has always taken it (`upkeep - endStep`).
       const up = dr.upkeep - (dr.endStep ?? 0);
       if (up > 0) phase.push({ kinds: ["upkeep"], effect: { kind: "draw", amount: up } });

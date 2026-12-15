@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import drawCards from "../../fixtures/draw-effects-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { colorMask } from "../../goldfish.js";
-import { compileDefs, drawFxOf, type CardDef } from "./compile.js";
+import { compileDefs, drawFxOf, landfallTriggerOf, type CardDef } from "./compile.js";
 
 /** DRAW ENGINES ARE COMPILED (E4d): what a card draws is its def's, on real cards. The fixture is STORED rows (Mongo `cards` and `cardTagsDerived`, 2026-12-14), the oracle text as stored:
  *  Divination "Draw two cards."; Elvish Visionary "When this creature enters, draw a card."; Phyrexian Arena "At the beginning of your upkeep, you draw a card and lose 1 life."; Sinister Gnarlbark "At the beginning of your end step, draw a card and blight 1. (...)";
@@ -26,19 +26,24 @@ describe("a draw is an effect, a trigger or an activation of the def", () => {
     expect(d.onResolve).toEqual([{ kind: "draw", amount: 2 }]);
     expect(d.triggers).toEqual([]);
     expect(d.activated).toEqual([]);
-    expect(drawFxOf(d)).toEqual({ once: 2, upkeep: 0, endStep: 0, act: undefined, engine: false });
+    expect(drawFxOf(d)).toEqual({ once: 2, upkeep: 0, endStep: 0, act: undefined, engine: false, enters: false });
   });
-  test("an enters draw is drawn with the spell: a creature and an artifact that also taps for mana", () => {
+  test("an enters draw is a trigger of the permanent (CR 603.6a, since E5a), not a part of a spell's resolution: a creature and an artifact that also taps for mana", () => {
     const c = compile();
-    expect(c.at("Elvish Visionary").onResolve).toEqual([{ kind: "draw", amount: 1 }]);
-    expect(c.at("Prophetic Prism").onResolve).toEqual([{ kind: "draw", amount: 1 }]);
-    expect(drawFxOf(c.at("Prophetic Prism"))!.engine).toBe(false);
+    for (const n of ["Elvish Visionary", "Prophetic Prism"]) {
+      expect(c.at(n).onResolve, n).toEqual([]);
+      expect(c.at(n).triggers, n).toEqual([{ kinds: ["enters"], filter: { self: true }, effect: { kind: "draw", amount: 1 } }]);
+      expect(drawFxOf(c.at(n)), n).toEqual({ once: 1, upkeep: 0, endStep: 0, act: undefined, engine: false, enters: true });
+    }
+  });
+  test("an enters draw is no landfall trigger: the landfall read finds none on a card that draws when it enters", () => {
+    expect(landfallTriggerOf(compile().at("Elvish Visionary"))).toBeUndefined();
   });
   test("an upkeep draw is a trigger at the beginning of the upkeep (CR 603.2b)", () => {
     const d = compile().at("Phyrexian Arena");
     expect(d.triggers).toEqual([{ kinds: ["upkeep"], effect: { kind: "draw", amount: 1 } }]);
     expect(d.onResolve).toEqual([]);
-    expect(drawFxOf(d)).toEqual({ once: 0, upkeep: 1, endStep: 0, act: undefined, engine: true });
+    expect(drawFxOf(d)).toEqual({ once: 0, upkeep: 1, endStep: 0, act: undefined, engine: true, enters: false });
   });
   test("an end-step draw is a trigger at the beginning of the end step, and none at the upkeep", () => {
     for (const n of ["Sinister Gnarlbark", "Thickest in the Thicket"]) {
