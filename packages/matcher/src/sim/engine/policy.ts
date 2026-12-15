@@ -3,7 +3,7 @@
  *    taps for nothing under five lands, so it is played as the fifth land and no earlier (owner 2026-08-25; the gate counts the land itself, hence `lands + 1`);
  *  - which land a search finds (owner rulings 2026-12-06): by need now, then the deck's colour weight (`chooseFetched`), for a fetchland and a fetch spell alike;
  *  - whether to activate a fetchland: at once, as the code has always cracked it (`chooseActivation`).
- *  The rules side (`land.ts`) asks; this module reads the state and draws from the policy stream. One policy is built per trial (`makeLandPolicy`); nothing here allocates per call beyond the candidate lists the choice itself makes.
+ *  The rules side (`land.ts`) asks; this module reads the state and draws from the policy stream. One policy is built per run (`makeLandPolicy`; the caller sets `env.lands` for each game); nothing here allocates per call beyond the candidate lists the choice itself makes.
  *
  *  E4f moves in the rest of the choices and the predicates they read (spec 2.6, section 3):
  *  - the PREDICATES, computed once per deck (`markDeck`) and kept in the one per-card record the turn's loops read (`SlotFx`, built by `slotFxOf`), so a site is still ONE read of a card: whether a card is an accelerant (`classifyAccelerant`) and whether it is held, an answer or a protection spell, never cast until O3b (owner 2026-11-29, D1 P5, P6). Neither is a field of the card;

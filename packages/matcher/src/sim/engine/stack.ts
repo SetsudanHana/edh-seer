@@ -7,7 +7,7 @@
  *  (CR 603.3b); ours is the order they were queued (today's order: the engines' order), so the first queued resolves first, which is the last put on the stack.
  *
  *  NOTHING HERE ALLOCATES AFTER `newStack`: two parallel int arrays (the kind, the effect), one array of what each object is about (a card, an engine record: a reference, never a new object), and the pending queue the same. A spell's resolution is the caller's own code, which runs between
- *  `putOnStack` and `resolveTop`; only a TRIGGER is resolved by the hook, and the hook is built once per trial. The trace sink is `null` in a product run. This module is generic like `turn.ts`: what an effect DOES for the legacy sim lives in `legacy.ts`. */
+ *  `putOnStack` and `resolveTop`; only a TRIGGER is resolved by the hook, and the hook is built once per run. The trace sink is `null` in a product run. This module is generic like `turn.ts`: what an effect DOES for the legacy sim lives in `legacy.ts`. */
 
 /** What an object on the stack is (CR 405.1). */
 export const OBJ_SPELL = 0;
@@ -59,7 +59,7 @@ export interface Stack {
   sink: StackSink;
 }
 
-/** What the caller supplies for the two things a priority does besides moving objects. Built once per trial. */
+/** What the caller supplies for the two things a priority does besides moving objects. Built once per run. */
 export interface StackHooks {
   /** A trigger on top of the stack resolves (its `fx` and what it is about). */
   trigger(fx: number, src: unknown): void;
