@@ -1,0 +1,139 @@
+/** THE STACK AND PRIORITY (spec 2.5). A LIFO of spells and abilities (CR 405.2: each object goes on top; CR 405.5: when all players pass, the top one resolves), and the queue of triggers that have triggered and wait for the next priority (CR 603.2, 603.3).
+ *
+ *  What the rules ask, in the order `priority` does it (CR 117.5): state-based actions first (CR 704.3), then every waiting trigger goes on the stack, then all players pass and the top resolves (CR 405.5, 608.1), and the player gets priority again (CR 117.3b).
+ *  Nobody responds (the seats never answer our spells; spec 2.5), so "all players pass in succession" (CR 117.4) is our pass and a trigger put on the stack resolves at once.
+ *
+ *  A TRIGGER NEVER GOES ON THE STACK MID-RESOLUTION (CR 603.3): `queueTrigger` only records it; the stack changes at `priority`, which the caller makes when a player would receive priority. SIMULTANEOUS TRIGGERS are put on the stack in the order the controller chooses
+ *  (CR 603.3b); ours is the order they were queued (today's order: the engines' order), so the first queued resolves first, which is the last put on the stack.
+ *
+ *  NOTHING HERE ALLOCATES AFTER `newStack`: two parallel int arrays (the kind, the effect), one array of what each object is about (a card, an engine record: a reference, never a new object), and the pending queue the same. A spell's resolution is the caller's own code, which runs between
+ *  `putOnStack` and `resolveTop`; only a TRIGGER is resolved by the hook, and the hook is built once per trial. The trace sink is `null` in a product run. This module is generic like `turn.ts`: what an effect DOES for the legacy sim lives in `legacy.ts`. */
+
+/** What an object on the stack is (CR 405.1). */
+export const OBJ_SPELL = 0;
+/** An activated ability (CR 602.2: it goes on the stack as it is activated). */
+export const OBJ_ABILITY = 1;
+/** A triggered ability (CR 603.3). */
+export const OBJ_TRIGGER = 2;
+
+/** What a trigger or an ability does, as an integer (no object per trigger). The legacy sim reads these in its hook; `FX_NONE` is a spell, which resolves in the caller's own code. */
+export const FX_NONE = 0;
+/** A permanent's own enters draw (CR 603.6a). */
+export const FX_DRAW_ENTERS = 1;
+/** An engine's draw at the beginning of the upkeep (CR 503.1a, 603.2). */
+export const FX_DRAW_UPKEEP = 2;
+/** An engine's draw at the beginning of the end step (CR 513.1, 603.2). */
+export const FX_DRAW_END = 3;
+/** A landfall permanent's trigger for one land that entered (CR 603.2, 603.6a). */
+export const FX_LANDFALL = 5;
+/** A cast trigger's mana (CR 601.2i: it triggers as the spell is cast, and resolves above it, CR 603.3). */
+export const FX_CAST_MANA = 6;
+
+/** What asks for a state-based action check (CR 704.3): a permanent that a check could act on has entered; a player tried to draw from an empty library (CR 704.5b). */
+export const SBA_BOARD = 1;
+export const SBA_LIBRARY = 2;
+/** Our life total moved down (CR 704.5a). */
+export const SBA_LIFE = 4;
+
+/** The trace's events (tests; `null` in a product run). */
+export const EV_PUT = 0;
+export const EV_RESOLVE = 1;
+export const EV_QUEUE = 2;
+export const EV_SBA = 3;
+export type StackSink = null | ((event: number, kind: number, fx: number, src: unknown) => void);
+
+const CAPACITY = 64;
+
+export interface Stack {
+  kind: Int32Array;
+  fx: Int32Array;
+  src: unknown[];
+  /** How many objects are on the stack; the top is `depth - 1`. */
+  depth: number;
+  /** The triggers that have triggered and wait for the next priority, in the order they triggered. */
+  pendFx: Int32Array;
+  pendSrc: unknown[];
+  pendN: number;
+  /** `SBA_*` bits: what has happened since the last check that a check must read. Zero when nothing has. */
+  sbaDirty: number;
+  sink: StackSink;
+}
+
+/** What the caller supplies for the two things a priority does besides moving objects. Built once per trial. */
+export interface StackHooks {
+  /** A trigger on top of the stack resolves (its `fx` and what it is about). */
+  trigger(fx: number, src: unknown): void;
+  /** The state-based actions for the `SBA_*` bits asked since the last check (CR 704.3). Called once per check, before any trigger goes on the stack (CR 117.5); it may ask another check by setting `sbaDirty` again. */
+  sba(bits: number): void;
+}
+
+export function newStack(): Stack {
+  return { kind: new Int32Array(CAPACITY), fx: new Int32Array(CAPACITY), src: new Array<unknown>(CAPACITY).fill(null), depth: 0, pendFx: new Int32Array(CAPACITY), pendSrc: new Array<unknown>(CAPACITY).fill(null), pendN: 0, sbaDirty: 0, sink: null };
+}
+
+/** Back to an empty stack with nothing waiting, in place (per trial). The sink stays. */
+export function resetStack(s: Stack): void {
+  s.depth = 0;
+  s.pendN = 0;
+  s.sbaDirty = 0;
+}
+
+/** CR 405.2: the object goes on top of everything already there. A spell is put on the stack as it is cast (CR 601.2a), an ability as it is activated or as it goes on the stack from the queue (CR 602.2, 603.3). */
+export function putOnStack(s: Stack, kind: number, fx: number, src: unknown): void {
+  const d = s.depth;
+  if (d === CAPACITY) throw new Error("stack: more than 64 objects on the stack");
+  s.kind[d] = kind;
+  s.fx[d] = fx;
+  s.src[d] = src;
+  s.depth = d + 1;
+  if (s.sink !== null) s.sink(EV_PUT, kind, fx, src);
+}
+
+/** CR 405.5, 608.1: all players pass, and the top object resolves, which is `src`: the stack is last in, first out, so anything else on top is a defect and throws. The caller's code for the spell or ability runs after this and is its resolution; the object has left the stack. */
+export function resolveTop(s: Stack, src: unknown): void {
+  const d = s.depth - 1;
+  if (d < 0 || s.src[d] !== src) throw new Error("stack: the top of the stack is not the object that resolves (CR 405.5)");
+  s.depth = d;
+  if (s.sink !== null) s.sink(EV_RESOLVE, s.kind[d]!, s.fx[d]!, src);
+}
+
+/** CR 603.2: the ability triggers, and does nothing else yet (CR 603.3: it goes on the stack the next time a player would receive priority). */
+export function queueTrigger(s: Stack, fx: number, src: unknown): void {
+  const n = s.pendN;
+  if (n === CAPACITY) throw new Error("stack: more than 64 triggers waiting");
+  s.pendFx[n] = fx;
+  s.pendSrc[n] = src;
+  s.pendN = n + 1;
+  if (s.sink !== null) s.sink(EV_QUEUE, OBJ_TRIGGER, fx, src);
+}
+
+/** A player would receive priority (CR 117.3b, 116.3, 503.1a): nothing is done when nothing waits and nothing asks for a check, which is the common case, and this is the whole of its cost. */
+export function priority(s: Stack, h: StackHooks): void {
+  if ((s.pendN | s.sbaDirty) !== 0) runPriority(s, h);
+}
+
+/** CR 117.5: the state-based actions as a single event, repeated until none is performed; then the triggers go on the stack; then the top resolves and the player gets priority again. Objects below the one the caller has on the stack (a spell with its cast triggers above it) are left alone. */
+function runPriority(s: Stack, h: StackHooks): void {
+  const floor = s.depth;
+  for (;;) {
+    while (s.sbaDirty !== 0) {
+      const bits = s.sbaDirty;
+      s.sbaDirty = 0;
+      if (s.sink !== null) s.sink(EV_SBA, 0, bits, null);
+      h.sba(bits);
+    }
+    const n = s.pendN;
+    if (n > 0) {
+      // CR 603.3b: the controller orders them; the first queued is put on last, so it resolves first.
+      for (let i = n - 1; i >= 0; i--) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
+      s.pendN = 0;
+    }
+    const d = s.depth - 1;
+    if (d < floor) return;
+    const fx = s.fx[d]!;
+    const src = s.src[d];
+    s.depth = d;
+    if (s.sink !== null) s.sink(EV_RESOLVE, OBJ_TRIGGER, fx, src);
+    h.trigger(fx, src);
+  }
+}

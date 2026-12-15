@@ -2,6 +2,7 @@
  *  One `Game` is made per run and reset per trial, so the loop allocates nothing per turn. The zones hold whatever the caller's card is (`C`: legacy.ts's `DeckSlot`, the slot reference it has always used; a CardId index when the
  *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: counters, damage and per-turn use (nothing reads them). */
 import type { Step } from "./turn.js";
+import { STARTING_LIFE } from "./sba.js";
 
 /** The pool, one slot per colour in `COLORS` order plus colourless (CR 106.4): W U B R G C. */
 export const POOL_SLOTS = 6;
@@ -40,10 +41,12 @@ export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {
   exile: C[];
   /** The commanders still in the command zone, the ones not in `hand`; a cast one leaves it. */
   command: C[];
+  /** OURS (CR 903.7: 40 as a Commander game starts). Nothing in a product game changes it yet (`sba.ts`). */
+  life: number;
 }
 
 export function newGame<C = unknown, P extends Permanent<C> = Permanent<C>>(): Game<C, P> {
-  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, landsPlayed: 0, landsAllowed: 1, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [] };
+  return { turn: 0, step: 0 as Step, active: 0, pool: new Int32Array(POOL_SLOTS), attackers: 0, landsPlayed: 0, landsAllowed: 1, battlefield: [], library: [], hand: [], command: [], graveyard: [], exile: [], life: STARTING_LIFE };
 }
 
 /** Back to before turn 1, in place. */
@@ -59,6 +62,7 @@ export function resetGame<C, P extends Permanent<C>>(g: Game<C, P>): void {
   g.command.length = 0;
   g.graveyard.length = 0;
   g.exile.length = 0;
+  g.life = STARTING_LIFE;
   // The library and the hand are the trial's own arrays (the shuffle makes them), so a reset only lets go of them.
   g.library = [];
   g.hand = [];
