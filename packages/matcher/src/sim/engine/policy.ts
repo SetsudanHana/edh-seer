@@ -7,7 +7,7 @@
 import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import { pickLand, type Cost } from "../../goldfish.js";
-import { entersTappedBy, type ActivatedDef, type CardDef, type ManaAbility } from "./compile.js";
+import { entersTappedBy, fetchOf, type CardDef, type FetchActivation, type ManaAbility } from "./compile.js";
 import type { Game } from "./state.js";
 
 /** What the choice reads of a card of the deck. */
@@ -40,7 +40,7 @@ export interface LandPolicy<S> {
   /** The land(s) a search finds: `bf` for the battlefield, `hand` the ones a split search sends to the hand first. Nothing is removed from the library. */
   chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] };
   /** The activation to make of a permanent just entered: a fetchland's, at once; none for anything else. */
-  chooseActivation(card: S): ActivatedDef | null;
+  chooseActivation(card: S): FetchActivation | null;
 }
 
 export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): LandPolicy<S> {
@@ -90,9 +90,9 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       return { bf: cands.length > 0 ? choose() : undefined, hand: toHand };
     },
 
-    chooseActivation(card: S): ActivatedDef | null {
+    chooseActivation(card: S): FetchActivation | null {
       const d = defs.get(card);
-      return d !== undefined && d.activated.length > 0 ? d.activated[0]! : null;
+      return d !== undefined && d.activated.length > 0 ? fetchOf(d) ?? null : null;
     },
   };
 }

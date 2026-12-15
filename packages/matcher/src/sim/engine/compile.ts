@@ -1,7 +1,8 @@
 /** THE COMPILED CARD (spec 2.1, 2.2): per deck, once, a `DeckCard` becomes the part of a `CardDef` the engine reads. E4a compiles lands only: the `replacements` (an "enters tapped" clause, CR 614.12) and the `activated` clauses (a fetchland, CR 701.21 for the sacrifice and 701.23 for the search),
  *  plus what a land-fetch SPELL searches for (`searchNames`; a spell's clauses are `onResolve` from E5b, until then it keeps its own cast path in `legacy.ts`).
  *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana, a tutor's search to the hand and the lands a fetch spell puts into the hand (spec section 3, "Spells").
- *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
+ *  E4d adds the draws: a cast or enters draw is an `onResolve` effect, an upkeep or end-step draw a phase trigger, an activated draw an activation (`drawFxOf` reads them back for the turn's loops).
+ *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`; from E4d `draw`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { ratesOf } from "../../rate.js";
@@ -10,8 +11,9 @@ import { subjectMatches } from "../../subject.js";
 import { buildHierarchy } from "../../hierarchy.js";
 import { classifyLand, entersTapped, type LandBoard, type LandCondition } from "../../land-conditions.js";
 import { FETCH_UNTAP_LANDS, fetchableLands } from "../../fetch-land.js";
-import { colorMask, colourGateOf, landfallOf, tapBonusOf, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
+import { colorMask, colourGateOf, drawOf, landfallOf, tapBonusOf, type Cost, type TapBonus, colourMaskOf, fetchMaskOf, fetchTappedOf, fetchUntapsOf, fetchesLand, isEveryLandType, landToHandOf, manaOutput, opponentHandRitual, ritualUnits, type ManaOutput } from "../../goldfish.js";
 import type { BoardGate } from "../../gate.js";
+import type { GateWeigher } from "../../effect-gate-weight.js";
 import { countsAsLand } from "../../typeline.js";
 import { isUnreadCard, loyaltyMana, manaFloats } from "./legacy-support.js";
 import { staticFixer } from "../../static-fixers.js";
@@ -24,7 +26,12 @@ export type ReplacementDef = EntersTappedDef;
  *  The CHOICE of the land is the policy's (`policy.ts`). */
 export interface SearchPutEffect { kind: "search-put"; names: ReadonlySet<string>; tapped: boolean; untapsAt: number | undefined }
 /** A non-mana activated clause. The cost of a fetchland is its own sacrifice and nothing else: the fork has never charged the mana or life a fetch prints (`isFetchSource` keeps a card that costs more than it pays out of the model), so the def does not either. */
-export interface ActivatedDef { cost: { sacrificeSelf: true }; effect: SearchPutEffect }
+export interface FetchActivation { cost: { sacrificeSelf: true }; effect: SearchPutEffect }
+/** DRAW CARDS (CR 121.1): `amount` cards, whole or fractional (a gated draw at its weight; the game carries the fraction). */
+export interface DrawEffect { kind: "draw"; amount: number }
+/** An activated draw ("{3}{U}: Draw a card", CR 602.2), repeatable once a turn: the mana it costs (`mana`) and its printed cost in colour (`pay`; absent when it could not be read as `mana`). `delayed` is an activation that taps a creature, so it waits for the turn after the creature came (CR 302.6). */
+export interface DrawActivation { cost: { mana: number; pay: Cost | undefined }; delayed: boolean; effect: DrawEffect }
+export type ActivatedDef = FetchActivation | DrawActivation
 
 /** `limits` marks a LOYALTY ability (CR 606.3: main phase, once a turn per planeswalker; a loyalty ability is no mana ability under CR 605.1a, but the fork has always priced a walker's mana as a source). Loyalty COUNTERS are not modelled (E7c): the fork prices the amount once a turn and no state says it was used, so none is kept.
  *  A MANA ABILITY (CR 605.1a): what a permanent taps for. Every card carries one (a card that makes no mana carries the zero-amount output the fork has always read), compiled once per deck; the fields were the fork's `DeckSlot.output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats`.
@@ -45,7 +52,10 @@ export interface TappedForManaDef { trigger: "tapped-for-mana"; need: TapBonus; 
 
 /** LANDFALL MANA IS AN ORDINARY TRIGGER (spec 2.2, A10): "whenever a land enters under your control, add ..." (Lotus Cobra, Omnath, Locus of the Void) is a triggered ability on `enters` for a land, and what it adds goes to the pool; it is not a mana ability (CR 605.1b needs it to trigger off a mana ability's activation, and a land entering is not one), so once the stack lands (E5a) it goes through it (CR 603.3). Today the fork counts it as it always has, with no stack.
  *  `mana` is the amount per land that entered (the land drop and anything a fetch puts down); `colors` is what it adds. Compiled for the deck's nonland cards and the commanders. */
-export interface TriggerDef { kinds: "enters"[]; filter: { land: true }; effect: { kind: "add-mana"; mana: number; colors: number } }
+export interface LandfallTrigger { kinds: "enters"[]; filter: { land: true }; effect: { kind: "add-mana"; mana: number; colors: number } }
+/** A PHASE TRIGGER (CR 603.2b: "at the beginning of your upkeep / end step" triggers as the step begins): Phyrexian Arena draws in the upkeep (CR 503), Sinister Gnarlbark in the end step (CR 513). The `amount` of an upkeep trigger is the upkeep share that is no end-step share. */
+export interface PhaseTrigger { kinds: ("upkeep" | "end-step")[]; effect: DrawEffect }
+export type TriggerDef = LandfallTrigger | PhaseTrigger
 
 /** A RITUAL (CR 106.3, 608.2: an instant or sorcery whose effect adds mana as it resolves): the colour mask of each mana it adds (`units`, from `ritualUnits`), or the mask of the one colour it adds per card in an opponent's assumed hand (`perOppCard`, Jeska's Will; `opponentHandRitual`). Both set: `units` wins, as the fork has always read it. Never a source: the mana is born when the spell is cast. */
 export interface AddManaEffect { kind: "add-mana"; units: number[] | undefined; perOppCard: number | undefined }
@@ -53,12 +63,12 @@ export interface AddManaEffect { kind: "add-mana"; units: number[] | undefined; 
 export interface SearchHandEffect { kind: "search-hand"; names: ReadonlySet<string>; count: number }
 /** A TUTOR (CR 701.23): a non-land spell whose on-cast search finds a card of the deck for the hand. `finds` is the deck's cards its own search filter may find, filled once per deck: the card's printed characteristics against the filter, the test a tutor edge makes (`edges.ts`); a card with no tags is never found. The CHOICE of what to fetch stays in `legacy.ts` (`tutored`): it reads the turn's hand, board and commanders, which `policy.ts` does not own yet. */
 export interface TutorEffect<S> { kind: "tutor"; finds: ReadonlySet<S> }
-export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S>;
+export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S> | DrawEffect;
 
 export interface CardDef<S = unknown> {
   /** Always one entry for a card of the deck or a commander (see `ManaAbility`). */
   manaAbilities: ManaAbility[];
-  /** Triggered abilities the engine reads: landfall mana. */
+  /** Triggered abilities the engine reads: landfall mana first, then the upkeep and end-step draws (E4d). */
   triggers: TriggerDef[];
   /** The triggered mana abilities (CR 605.1b): a tap bonus. */
   triggeredMana: TappedForManaDef[];
@@ -67,7 +77,7 @@ export interface CardDef<S = unknown> {
   activated: ActivatedDef[];
   /** A land-fetch spell's search pool; `undefined` on every other card. */
   searchNames: ReadonlySet<string> | undefined;
-  /** What the spell does as it resolves (E4c): empty for every card that is no ritual, tutor or land-to-hand spell. */
+  /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An enters draw (Elvish Visionary) is drawn with the spell, as the game has no stack to put it on yet. */
   onResolve: readonly ResolveEffect<S>[];
 }
 const LOYALTY: ActivationLimits = { loyalty: true, timing: "sorcery", oncePerTurn: true };
@@ -76,10 +86,35 @@ const NONE_STATIC: StaticDef[] = [];
 const NONE_TRIGGERED: TappedForManaDef[] = [];
 const NONE_TRIGGERS: TriggerDef[] = [];
 const NONE_RESOLVE: readonly ResolveEffect<never>[] = [];
-const landfallTrigger = (mana: number, colors: number): TriggerDef => ({ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana, colors } });
+const landfallTrigger = (mana: number, colors: number): LandfallTrigger => ({ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana, colors } });
 
 /** The compiled deck: a def for every card of the deck and every commander, keyed by the deck's slot (E4b: every card has a mana ability), and how many slots fetch (the forced-mana shuffle's bound reads it). */
-export interface DeckDefs<S> { of: Map<S, CardDef<S>>; fetchSlots: number }
+export interface DeckDefs<S> { of: Map<S, CardDef<S>>; fetchSlots: number; /** Every draw the deck's cards can make by turn `forceTurn`: the once draws and a turn's worth of each engine's per-turn draws (the forced shuffle's prefix bound reads it). */ drawBound(forceTurn: number): number }
+
+/** The fetch activation of a def (a fetchland's), or `undefined`. */
+export function fetchOf(def: CardDef): FetchActivation | undefined {
+  for (const a of def.activated) if (a.effect.kind === "search-put") return a as FetchActivation;
+  return undefined;
+}
+/** The landfall trigger of a def, or `undefined`. */
+export function landfallTriggerOf(def: CardDef): LandfallTrigger | undefined {
+  for (const t of def.triggers) if (t.kinds[0] === "enters") return t as LandfallTrigger;
+  return undefined;
+}
+
+/** WHAT A CARD DRAWS, read back off its def for the turn's loops (one record a card, built once per deck): `once` as it is cast or enters, `upkeep` and `endStep` the two phase triggers' amounts (0 for none), `act` the activated draw, `engine` whether the card stays out to draw again (a phase trigger or an activation). `undefined` for a card that draws nothing. */
+export interface DrawFx { once: number; upkeep: number; endStep: number; act: DrawActivation | undefined; engine: boolean }
+export function drawFxOf(def: CardDef): DrawFx | undefined {
+  let once = 0, upkeep = 0, endStep = 0, any = false, engine = false;
+  for (const e of def.onResolve) if (e.kind === "draw") { once = e.amount; any = true; }
+  for (const t of def.triggers) {
+    if (t.kinds[0] === "upkeep") { upkeep = (t as PhaseTrigger).effect.amount; any = engine = true; }
+    else if (t.kinds[0] === "end-step") { endStep = (t as PhaseTrigger).effect.amount; any = engine = true; }
+  }
+  let act: DrawActivation | undefined;
+  for (const a of def.activated) if (a.effect.kind === "draw") { act = a as DrawActivation; any = engine = true; }
+  return any ? { once, upkeep, endStep, act, engine } : undefined;
+}
 
 /** The ritual effect of a def, or `undefined`. */
 export function ritualOf<S>(def: CardDef<S>): AddManaEffect | undefined {
@@ -111,7 +146,7 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
 }
 
 /** What the spell effects are compiled against: `stripDraws` (the option that reads no draw, tutor or land-to-hand spell) and whether a slot is an accelerant (an accelerant that searches is a land tutor, priced as mana, not a tutor). */
-export interface SpellContext<S> { stripDraws: boolean; isAccelerant(slot: S): boolean }
+export interface SpellContext<S> { stripDraws: boolean; isAccelerant(slot: S): boolean; /** The gate weigher a gated draw is read at (`drawOf`); absent reads none. */ gates?: GateWeigher }
 
 /** A source whose mana is restricted to a mana value (`needsMinMV`) is worth its face only in a deck holding nothing below it, else one (as `goldfish.ts`'s own `spendable`). */
 function spendable(o: ManaOutput, cheapestNonland: number): ManaOutput {
@@ -133,6 +168,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
   const lib = deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }));
   const { gateDeck, cheapest, vanillaUnread, landColours } = mana;
   let fetchSlots = 0;
+  /** What each drawing card of the library draws, in slot order, for `drawBound`: the printed totals, so the bound sums the very numbers it always has. */
+  const bounds: { once: number; upkeep: number; act: number }[] = [];
   const hierarchy = buildHierarchy(lib.map((l) => l.typeLine));
   deck.forEach((dc, i) => {
     const isLand = countsAsLand(dc.card);
@@ -151,7 +188,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     };
     const replacements: ReplacementDef[] = isLand && !landsUntapped ? [{ kind: "enters-tapped", cond: classifyLand(dc.card, dc.tags) }] : NONE;
     const names = fetches ? new Set(fetchableLands(dc.card.oracleText ?? "", lib).map((x) => x.name)) : undefined;
-    const activated: ActivatedDef[] = isLand && names !== undefined
+    const fetchActivated: ActivatedDef[] = isLand && names !== undefined
       ? [{ cost: { sacrificeSelf: true }, effect: { kind: "search-put", names, tapped: fetchTappedOf(dc) && !landsUntapped, untapsAt: fetchUntapsOf(dc) ? FETCH_UNTAP_LANDS : undefined } }]
       : [];
     // THE SPELL'S EFFECTS AT RESOLUTION (E4c). A land is none of them. The tutor's pool is asked once per deck, of every other card of the deck.
@@ -166,11 +203,28 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       if (want) out.push({ kind: "tutor", finds: new Set(slots.filter((_s, j) => j !== i && deck[j]!.tags !== null && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy))) });
       if (out.length > 0) onResolve = out;
     }
+    // THE DRAWS (E4d). A land draws nothing, and `stripDraws` reads none. `drawOf`'s `once` is a cast or a self-enters draw, `upkeep` the draw of an upkeep or end-step trigger, `endStep` the end-step part of it, `activated` a repeatable activation.
+    const dr = isLand || spell.stripDraws ? null : drawOf(dc, spell.gates);
+    let triggers: TriggerDef[] = NONE_TRIGGERS, activated: ActivatedDef[] = fetchActivated;
+    const lf = isLand ? 0 : landfallOf(dc, gateDeck, true);
+    if (lf > 0) triggers = [landfallTrigger(lf, ability.colors)];
+    if (dr) {
+      bounds.push({ once: dr.once, upkeep: dr.upkeep, act: dr.activated?.amount ?? 0 });
+      const out: ResolveEffect<S>[] = onResolve === NONE_RESOLVE ? [] : onResolve.slice();
+      if (dr.once > 0) out.push({ kind: "draw", amount: dr.once });
+      if (out.length > 0) onResolve = out;
+      const phase: TriggerDef[] = triggers === NONE_TRIGGERS ? [] : triggers.slice();
+      // The upkeep share that is no end-step share, as the game has always taken it (`upkeep - endStep`).
+      const up = dr.upkeep - (dr.endStep ?? 0);
+      if (up > 0) phase.push({ kinds: ["upkeep"], effect: { kind: "draw", amount: up } });
+      if (dr.endStep) phase.push({ kinds: ["end-step"], effect: { kind: "draw", amount: dr.endStep } });
+      if (phase.length > 0) triggers = phase;
+      if (dr.activated) activated = [{ cost: { mana: dr.activated.mana, pay: dr.activated.cost }, delayed: dr.activated.delayed, effect: { kind: "draw", amount: dr.activated.amount } }];
+    }
     const fx = staticFixer(dc);
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
-    const lf = isLand ? 0 : landfallOf(dc, gateDeck, true);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -185,7 +239,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const lf = landfallOf(dc, gateDeck, true);
     of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE });
   });
-  return { of, fetchSlots };
+  return { of, fetchSlots, drawBound: (forceTurn) => bounds.reduce((n, b) => n + b.once + (b.upkeep + b.act) * forceTurn, 0) };
 }
 
 /** Does a replacement make the land enter tapped, on this board (CR 614.12)? */

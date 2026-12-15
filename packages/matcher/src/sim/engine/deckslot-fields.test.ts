@@ -3,9 +3,9 @@ import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import { stripComments } from "../transcendental-scan.js";
 
-/** THE SLOT TYPE'S FIELD COUNT (spec section 3, "Remaining on CardDef"): the fork's `DeckSlot` is retired field by field as the engine takes each behaviour over, so its count may only FALL. It was 31 at E1, 25 after E4a (`land` and the five fetch fields moved to the compiled def, `compile.ts`), 19 after E4b task 1 (`output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats` became the def's `ManaAbility`), 18 after task 2 (`fixer` became the def's `StaticDef`), 17 after task 3 (`tapBonus` became a triggered mana ability), is 16 after task 4 (`landfall` became an `enters` trigger), 12 after E4c (`ritual`, `ritualPerOppCard`, `tutor` and `toHand` became the spell's `onResolve` effects) and 6 after E4f
+/** THE SLOT TYPE'S FIELD COUNT (spec section 3, "Remaining on CardDef"): the fork's `DeckSlot` is retired field by field as the engine takes each behaviour over, so its count may only FALL. It was 31 at E1, 25 after E4a (`land` and the five fetch fields moved to the compiled def, `compile.ts`), 19 after E4b task 1 (`output`, `colors`, `baseColors`, `colourGate`, `everyLandType` and `floats` became the def's `ManaAbility`), 18 after task 2 (`fixer` became the def's `StaticDef`), 17 after task 3 (`tapBonus` became a triggered mana ability), is 16 after task 4 (`landfall` became an `enters` trigger), 12 after E4c (`ritual`, `ritualPerOppCard`, `tutor` and `toHand` became the spell's `onResolve` effects), is 11 after E4d (`draw` became the def's draw effect, phase triggers and activation) and 6 after E4f
  *  (`name`, `manaValue`, `typeLine`, `isLand`, `cost`, `costKey`). Lower `DECKSLOT_FIELDS` with the unit that retires a field; raising it needs the spec's say-so. */
-const DECKSLOT_FIELDS = 12;
+const DECKSLOT_FIELDS = 11;
 const SRC = readFileSync(fileURLToPath(new URL("./legacy.ts", import.meta.url)), "utf8");
 
 /** The names of the properties declared at the top level of `interface DeckSlot { ... }`, comments stripped. */

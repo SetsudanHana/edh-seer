@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
-import { compileDefs, entersTappedBy, type DeckDefs } from "./compile.js";
+import { compileDefs, entersTappedBy, fetchOf, type DeckDefs } from "./compile.js";
 import { EV_LAND_PLAY } from "./events.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { newGame, type Game, type Permanent } from "./state.js";
@@ -105,7 +105,7 @@ describe("a fetchland is an activated ability (CR 701.21, 701.23)", () => {
     expect(def.activated.length).toBe(1);
     const chooser = { chooseFetched: (names: ReadonlySet<string>) => ({ bf: s.g.library.find((x) => names.has(x.name)), hand: [] }) };
     const before = s.g.library.length;
-    const found = activateFetch(s.g, played, def.activated[0]!, s.rules, chooser);
+    const found = activateFetch(s.g, played, fetchOf(def)!, s.rules, chooser);
     return { ...s, f, found, before };
   }
 
@@ -135,7 +135,7 @@ describe("a fetchland is an activated ability (CR 701.21, 701.23)", () => {
     const s = setup(deck("Polluted Delta"));
     s.g.hand.push(s.at("Polluted Delta"));
     const p = playLand(s.g, 0, s.rules, null)!;
-    const found = activateFetch(s.g, p, s.defs.of.get(s.at("Polluted Delta"))!.activated[0]!, s.rules, { chooseFetched: () => ({ bf: undefined, hand: [] }) });
+    const found = activateFetch(s.g, p, fetchOf(s.defs.of.get(s.at("Polluted Delta"))!)!, s.rules, { chooseFetched: () => ({ bf: undefined, hand: [] }) });
     expect(found).toBeNull();
     expect(s.g.graveyard).toEqual([s.at("Polluted Delta")]);
     expect(s.g.battlefield).toEqual([]);

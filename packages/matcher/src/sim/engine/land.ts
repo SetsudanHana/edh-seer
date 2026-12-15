@@ -1,7 +1,7 @@
 /** LAND PLAY AND THE FETCHLAND'S ACTIVATION: the rules side (spec 2.3, 2.4). Which land to play and which to fetch is the policy's (`policy.ts`); this module moves the cards.
  *  A land is played as a special action (CR 116.2a, 305.1): it leaves the hand, enters the battlefield (the replacements apply as it enters, CR 614.12 -- the caller's `make`), counts against the turn's land plays (CR 305.2), and the `land-play` event follows.
  *  A fetchland is an activated ability: its cost is its sacrifice (CR 701.21: it goes to the graveyard), and the effect searches the library and puts the land onto the battlefield. A found land is PUT there, not played: it does not count against the land plays (CR 305.2 counts plays only). */
-import type { ActivatedDef } from "./compile.js";
+import type { FetchActivation } from "./compile.js";
 import { EV_LAND_PLAY, type ActionSink } from "./events.js";
 import type { Game, Permanent } from "./state.js";
 
@@ -35,7 +35,7 @@ export function sacrificePermanent<C, P extends Permanent<C>>(g: Game<C, P>, p: 
 
 /** ACTIVATE a fetchland (a search-put effect): pay its cost (the sacrifice), then search -- the policy names the land -- and put it onto the battlefield, tapped if the effect says so (unless the board already holds `untapsAt` lands) or its own replacement does. An empty pool finds nothing
  *  (CR 701.23b: a search for a quality may come up empty) and the sacrifice, being part of the cost, has been paid all the same. Returns the land put onto the battlefield, or `null`. */
-export function activateFetch<C, P extends Permanent<C>>(g: Game<C, P>, p: P, a: ActivatedDef, rules: LandRules<C, P>, policy: FetchChooser<C>): P | null {
+export function activateFetch<C, P extends Permanent<C>>(g: Game<C, P>, p: P, a: FetchActivation, rules: LandRules<C, P>, policy: FetchChooser<C>): P | null {
   sacrificePermanent(g, p);
   const f = policy.chooseFetched(a.effect.names, 0).bf;
   if (f === undefined) return null;
