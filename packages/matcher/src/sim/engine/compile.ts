@@ -3,7 +3,7 @@
  *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana, a tutor's search to the hand and the lands a fetch spell puts into the hand (spec section 3, "Spells").
  *  E4d adds the draws: a cast or enters draw is an `onResolve` effect, an upkeep or end-step draw a phase trigger, an activated draw an activation (`drawFxOf` reads them back for the turn's loops).
  *  E4e adds the permanent a card is once it enters (`perm`, CR 110.1) and whether it starts in the command zone (`startsInCommand`, CR 408.3, 903.6).
- *  E4f adds a creature's printed characteristics (`creature`: power and infect, CR 208.1, 702.90), which the policy's tutor choice reads.
+ *  E4f adds a creature's printed characteristics (`creature`: power, toughness and infect, CR 208.1, 208.2, 702.90), which the policy's tutor choice reads.
  *  Every fact here was a field of the fork's `DeckSlot` (`land`, `fetches`, `fetchTapped`, `fetchesBasic`, `fetchNames`, `fetchUntapsAt`; from E4c `ritual`, `ritualPerOppCard`, `tutor`, `toHand`; from E4d `draw`; from E4e `perm`, `isExtra`); `legacy.ts` reads it through `DeckDefs.of` instead. The helpers it reads (`classifyLand`, `entersTapped`, `fetchableLands`) are the frozen graph's, imported read-only. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
@@ -63,7 +63,7 @@ export type TriggerDef = LandfallTrigger | PhaseTrigger
 export interface AddManaEffect { kind: "add-mana"; units: number[] | undefined; perOppCard: number | undefined }
 /** LANDS INTO THE HAND (Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"): the search of a land-fetch spell that ALSO puts `count` lands into the hand (`landToHandOf`). Under `castPlainSpells` the land is a real card moved from the library to the hand (owner 2026-12-06); on the frozen path it is only counted by `cardsAvailable`. `names` is the spell's own search pool (`CardDef.searchNames`); the CHOICE of the lands is the policy's (`chooseFetched`). */
 export interface SearchHandEffect { kind: "search-hand"; names: ReadonlySet<string>; count: number }
-/** A TUTOR (CR 701.23): a non-land spell whose on-cast search finds a card of the deck for the hand. `finds` is the deck's cards its own search filter may find, filled once per deck: the card's printed characteristics against the filter, the test a tutor edge makes (`edges.ts`); a card with no tags is never found. The CHOICE of what to fetch stays in `legacy.ts` (`tutored`): it reads the turn's hand, board and commanders, which `policy.ts` does not own yet. */
+/** A TUTOR (CR 701.23): a non-land spell whose on-cast search finds a card of the deck for the hand. `finds` is the deck's cards its own search filter may find, filled once per deck: the card's printed characteristics against the filter, the test a tutor edge makes (`edges.ts`); a card with no tags is never found. The CHOICE of what to fetch is the policy's (`tutored`, `policy.ts`). */
 export interface TutorEffect<S> { kind: "tutor"; finds: ReadonlySet<S> }
 export type ResolveEffect<S> = AddManaEffect | SearchHandEffect | TutorEffect<S> | DrawEffect;
 
@@ -73,6 +73,7 @@ export interface CreatureDef { power: number | "*"; toughness: number | "*"; inf
 const printedNumber = (p: string | null | undefined): number | "*" => (typeof p === "string" && p.trim() !== "" && Number.isFinite(Number(p)) ? Number(p) : "*");
 /** The creature characteristics of a card whose front face is a creature, or null for every other card (see `CardDef.creature`). */
 export function creatureOf(dc: DeckCard): CreatureDef | null {
+  // CEILING: a double-faced creature's power and toughness live on `card.faces[0]` and are not read, so it is "*" like a star ("*" means both "star" and "not read"); nothing compares them yet and the tutor's power filter excluded these cards before (cb0294f5). Read the face when combat (O2) or the toughness SBA needs it.
   if (!/\bcreature\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) return null;
   return { power: printedNumber(dc.card.power), toughness: printedNumber(dc.card.toughness), infect: (dc.card.keywords ?? []).some((k) => k.toLowerCase() === "infect") };
 }
