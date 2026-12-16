@@ -1,9 +1,12 @@
 import { CARD_PAGE_DATA_ID } from "./inject.js";
 import { preconDataSlug, type PreconIndexEntry } from "./precon-html.js";
 import type { PreconPage } from "./precon-page.js";
+import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
+import { preconSimOn } from "./precon-sim-switch.js";
 
 /** A precon page's record: the page, and the other precons from its set. */
-export interface PreconRecord { page: PreconPage; siblings: PreconIndexEntry[] }
+/** `sim` is present only with the not-live switch on (`precon-sim-switch.ts`) and a `<slug>.sim.json` beside the page. */
+export interface PreconRecord { page: PreconPage; siblings: PreconIndexEntry[]; sim?: SimJsonV1 }
 
 /** THE RECORD THE EDGE PUT IN THE DOCUMENT, when it is for this slug: no fetch, and nothing under the
  *  robots-disallowed `/static/` for a crawler's renderer to be refused (see `inlineCardPage`). */
@@ -27,11 +30,14 @@ export async function loadPrecon(slug: string, baseUrl = "/static", fetchImpl: t
   try {
     const base = await precons(baseUrl, fetchImpl);
     if (!base) return null;
+    // THE SIM FILE IS ASKED FOR ONLY WITH THE SWITCH ON: off, the requests are the ones the page always made. A missing or unreadable file is no section, never a failed page.
+    const sim = preconSimOn() ? fetchImpl(`${base}/${slug}.sim.json`).then((r) => (r.ok ? r.json() as Promise<SimJsonV1> : undefined), () => undefined) : undefined;
     const [page, index] = await Promise.all([fetchImpl(`${base}/${slug}.json`), fetchImpl(`${base}/index.json`)]);
     if (!page.ok) return null;
     const p = await page.json() as PreconPage;
     const list = index.ok ? await index.json() as PreconIndexEntry[] : [];
-    return { page: p, siblings: list.filter((e) => e.setCode === p.setCode && e.slug !== slug) };
+    const s = await sim;
+    return { page: p, siblings: list.filter((e) => e.setCode === p.setCode && e.slug !== slug), ...(s ? { sim: s } : {}) };
   } catch {
     return null;
   }

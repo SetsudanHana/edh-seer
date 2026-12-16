@@ -22,3 +22,20 @@ test("a manifest with no precons pointer has no precon pages", async () => {
   expect(await loadPrecon("a", "/static", f)).toBeNull();
   expect(await loadPreconIndex("/static", f)).toBeNull();
 });
+
+// ---- unit 4.8b: the client asks for <slug>.sim.json only with the switch on ----
+import { afterEach, vi } from "vitest";
+import { SIM_FIXTURE } from "./precon-sim-fixture.js";
+afterEach(() => { vi.unstubAllEnvs(); });
+
+test("loadPrecon: switch off asks for no sim.json; switch on reads it into the record, and a 404 is a record without one", async () => {
+  const asked: string[] = [];
+  const base = { "/static/manifest.json": { version: "v-1", precons: "p-abc" }, ...files };
+  const withSim = site({ ...base, "/static/v-1/precons/p-abc/a.sim.json": SIM_FIXTURE });
+  const spy = ((u: string | URL | Request) => { asked.push(new URL(String(u), "http://x.local").pathname); return withSim(u); }) as typeof fetch;
+  expect((await loadPrecon("a", "/static", spy))?.sim).toBeUndefined();
+  expect(asked.some((u) => u.endsWith(".sim.json"))).toBe(false);
+  vi.stubEnv("VITE_PRECON_SIM", "1");
+  expect((await loadPrecon("a", "/static", spy))?.sim?.schema).toBe("edh-seer.sim/1");
+  expect((await loadPrecon("a", "/static", site(base)))?.sim).toBeUndefined();
+});

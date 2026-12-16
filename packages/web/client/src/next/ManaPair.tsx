@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { armsDiffer, halfWidth, MAX_MANA_SHOWN, type ArmName, type ManaCell, type ManaPair as ManaPairModel } from "./mana-pair.js";
+import { armsDiffer, halfWidth, MAX_MANA_SHOWN, shareText, type ArmName, type ManaPair as ManaPairModel } from "./mana-pair.js";
 import type { DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
@@ -17,8 +17,7 @@ const TD = "px-2 py-1 font-mono tabular-nums";
 const ROW = "border-b border-(--separator)";
 /** Marks a cell whose arms differ beyond the interval. Text, not colour alone. */
 const MARK = "*";
-/** A whole percent, except at the ends: a share of at least one game that rounds to 0 reads "<1%" and one short of every game that rounds to 100 reads ">99%", so "0%" means no game and "100%" means every game. */
-export const shareText = (c: ManaCell, trials: number): string => (c.pct === 0 && c.count > 0 ? "<1%" : c.pct === 100 && c.count < trials ? ">99%" : `${c.pct}%`);
+export { shareText };
 /** The sideways-scroll hint, shown only while the table really overflows its region (`scrollWidth > clientWidth`, measured), not by breakpoint. */
 export const SCROLL_HINT = "This table is wider than the screen: scroll sideways for the larger amounts of mana.";
 
