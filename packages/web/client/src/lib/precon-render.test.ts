@@ -92,6 +92,7 @@ function recording(files: Record<string, unknown>) {
 const withSim = { "/static/manifest.json": { version: "v-1", precons: "p-abc" }, "/static/v-1/precons/p-abc/index.json": index, [`/static/v-1/precons/p-abc/${page.slug}.json`]: page, [`/static/v-1/precons/p-abc/${page.slug}.sim.json`]: SIM_FIXTURE };
 
 test("SWITCH OFF: the served page is byte-identical whether or not a sim.json sits beside it, and the edge never asks for it", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "");
   const plain = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), site, page.slug)).text();
   const rec = recording(withSim);
   const off = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), rec, page.slug)).text();

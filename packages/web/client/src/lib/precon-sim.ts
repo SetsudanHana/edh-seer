@@ -44,13 +44,13 @@ export function preconSimView(sim: SimJsonV1): SimView {
     rows.push({ id, label, turn, greedy: cell(sim.arms.greedy, turn - 1), holdUp: cell(sim.arms.holdUp, turn - 1) });
   };
   const share = (count: number): string => shareText(manaCellOf(count, n), n);
-  row("mana-6", "Chance the board could tap at least 6 mana, before anything is spent", 6, (a, t) => share(a.mana.atLeast[t]![6] ?? 0));
+  row("mana-6", "Chance the board makes at least 6 mana, counting every source after the land and any mana rocks or ramp are played, before other spells", 6, (a, t) => share(a.mana.atLeast[t]![6] ?? 0));
   row("cards", "Median cards that have reached the hand, counted at the end of the turn", 8, (a, t) => String(histogramMedian(a.cardsAvailable[t]!)));
   for (const t of [4, 8]) row(`nothing-${t}`, "Games where nothing was cast or activated that turn", t, (a, i) => share(a.doNothing.nothingPayable[i]! + a.doNothing.onlyHeldPayable[i]! + a.doNothing.residual[i]!));
   row("held-answer", "Games holding an answer the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.answer[t]!));
   row("held-protection", "Games holding protection the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.protection[t]!));
   row("lands-2", "Chance of two or more lands in hand, after the land is played and before anything is cast", 5, (a, t) => share(a.landsInHand.lands[t]!.slice(2).reduce((x, y) => x + y, 0)));
-  row("payable", "Payable share of the deck, median, from the mana the board makes that turn", 8, (a, t) => bandText(histogramMedian(a.payableShare[t]!)));
+  row("payable", "Payable share of the deck, median, from that same count of mana (after the land and any mana rocks or ramp, before other spells)", 8, (a, t) => bandText(histogramMedian(a.payableShare[t]!)));
   const un = sim.read.unhandled.filter((u) => u.clause >= 0);
   const cardLevel = new Set(sim.read.unhandled.filter((u) => u.clause < 0).map((u) => u.card)).size;
   const waits = sim.read.needsOpponents.length;

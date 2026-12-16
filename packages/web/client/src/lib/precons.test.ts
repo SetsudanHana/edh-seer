@@ -31,6 +31,7 @@ import { SIM_FIXTURE } from "./precon-sim-fixture.js";
 afterEach(() => { vi.unstubAllEnvs(); });
 
 test("loadPrecon: switch off asks for no sim.json; switch on reads it into the record, and a 404 is a record without one", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "");
   const asked: string[] = [];
   const base = { "/static/manifest.json": { version: "v-1", precons: "p-abc" }, ...files };
   const withSim = site({ ...base, "/static/v-1/precons/p-abc/a.sim.json": SIM_FIXTURE });
@@ -44,6 +45,7 @@ test("loadPrecon: switch off asks for no sim.json; switch on reads it into the r
 
 // ---- review fix: a direct load takes the edge's inlined record, which has no sim (the edge switch is always off outside Vitest) ----
 test("loadPrecon: with the switch on, an inlined record with no sim still fetches <slug>.sim.json; with it off, it asks for nothing", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "");
   const el = document.createElement("script");
   el.id = CARD_PAGE_DATA_ID; el.type = "application/json"; el.setAttribute("data-slug", preconDataSlug("a"));
   el.textContent = JSON.stringify({ page, siblings: [] });

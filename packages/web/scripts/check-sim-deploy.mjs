@@ -1,5 +1,5 @@
 /** NO INERT `sim.json` IS DEPLOYED (unit 4.8b; owner survey 2, 2026-12-07; spec §7 "Sequencing" 4). A precon's `<slug>.sim.json` says in `"opponents"` which seats its games had; `"inert"` (no opponent acts) is an engine check, not a product figure, and
- *  the pages first go live at O1 with seat events. Run by `assemble-deploy.mjs` on `static-out/` before anything is copied, as a plain node module (no TS loader), and as a CLI: `node scripts/check-sim-deploy.mjs [dir]`.
+ *  the pages first go live at O1 with seat events. Run by `assemble-deploy.mjs` on `static-out/` before anything is copied, as a plain node module (no TS loader), and as a CLI: `node scripts/check-sim-deploy.mjs [dir [clientDir]]`.
  *
  *  TWO REFUSALS, each naming what it found:
  *   1. any `*.sim.json` under the directory whose `"opponents"` is `"inert"` (or that is unreadable or names no seats: not known to be live is not live). `.staging` is skipped, as the deploy's copy skips it.
@@ -50,6 +50,6 @@ export function simDeployProblem(dir, env = process.env, clientDir = CLIENT_DIR)
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const dir = process.argv[2] ?? fileURLToPath(new URL("../../../static-out", import.meta.url));
-  const problem = simDeployProblem(dir);
+  const problem = simDeployProblem(dir, process.env, process.argv[3] ?? CLIENT_DIR);
   if (problem) { console.error(problem); process.exit(1); }
 }

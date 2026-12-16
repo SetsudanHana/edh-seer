@@ -18,6 +18,7 @@ afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 const mount = () => render(<MemoryRouter initialEntries={["/precons/deck-set"]}><Routes><Route path="/precons/:slug" element={<PreconPage />} /></Routes></MemoryRouter>);
 
 test("the sim section is NOT rendered with the switch off (the default), though the record holds a sim", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "");
   mount();
   await screen.findByTestId("precon-page");
   expect(screen.queryByTestId("precon-sim")).toBeNull();
@@ -30,7 +31,7 @@ test("with the switch on, the section shows both arms' headline cells, the unhan
   const sec = await screen.findByTestId("precon-sim");
   expect(within(sec).getByRole("heading", { name: SIM_HEADING })).toBeTruthy();
   const rows = [...sec.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
-  expect(rows[0]).toEqual(["Chance the board could tap at least 6 mana, before anything is spent", "6", "57%", "50%"]);
+  expect(rows[0]).toEqual(["Chance the board makes at least 6 mana, counting every source after the land and any mana rocks or ramp are played, before other spells", "6", "57%", "50%"]);
   expect(rows).toHaveLength(8);
   expect(sec.querySelector("[data-unhandled-share]")!.textContent).toContain("Not run: 3 abilities");
   expect(sec.querySelector("[data-unhandled-share]")!.textContent).toContain("1 benefit, 1 drawback, 1 unknown");
