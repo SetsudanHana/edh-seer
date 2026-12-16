@@ -1,0 +1,93 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { simDeployProblem, simFilesUnder } from "../../scripts/check-sim-deploy.mjs";
+
+const SCRIPTS = join(import.meta.dirname, "..", "..", "scripts");
+let root: string;
+beforeEach(() => { root = mkdtempSync(join(tmpdir(), "sim-deploy-")); });
+afterEach(() => { rmSync(root, { recursive: true, force: true }); });
+const put = (rel: string, body: unknown): void => { const p = join(root, rel); mkdirSync(join(p, ".."), { recursive: true }); writeFileSync(p, typeof body === "string" ? body : JSON.stringify(body)); };
+
+test("an inert sim.json is refused, and the message names the file", () => {
+  put("v-1/precons/p-abc/deck-set.json", {});
+  put("v-1/precons/p-abc/deck-set.sim.json", { schema: "edh-seer.sim/1", opponents: "inert" });
+  const msg = simDeployProblem(root, {});
+  expect(msg).toContain("v-1/precons/p-abc/deck-set.sim.json");
+  expect(msg).toContain("inert");
+});
+
+test("a live file passes; an unreadable file or one that names no seats is refused (not known to be live is not live)", () => {
+  put("a.sim.json", { opponents: "model/ref-1" });
+  expect(simDeployProblem(root, {})).toBeNull();
+  put("b.sim.json", "{not json");
+  expect(simDeployProblem(root, {})).toContain("b.sim.json");
+  put("b.sim.json", { schema: "x" });
+  expect(simDeployProblem(root, {})).toContain("b.sim.json");
+});
+
+test("no sim.json at all passes with the switch off, and is refused with it on", () => {
+  put("v-1/precons/p-abc/deck-set.json", {});
+  expect(simDeployProblem(root, {})).toBeNull();
+  expect(simDeployProblem(root, { VITE_PRECON_SIM: "1" })).toContain("VITE_PRECON_SIM=1");
+});
+
+test("the switch on while a file is inert is refused, naming the file and the switch", () => {
+  put("deck.sim.json", { opponents: "inert" });
+  const msg = simDeployProblem(root, { VITE_PRECON_SIM: "1" })!;
+  expect(msg).toContain("deck.sim.json");
+  expect(msg).toContain("VITE_PRECON_SIM=1");
+});
+
+test("a leftover .staging directory is not looked into (the deploy's copy skips it too)", () => {
+  put("v-1/precons/.staging/deck.sim.json", { opponents: "inert" });
+  expect(simFilesUnder(root)).toEqual([]);
+  expect(simDeployProblem(root, {})).toBeNull();
+});
+
+test("the CLI exits non-zero naming the file for an inert one, and zero for none", () => {
+  const run = (): ReturnType<typeof spawnSync> => spawnSync(process.execPath, [join(SCRIPTS, "check-sim-deploy.mjs"), root], { encoding: "utf8" });
+  expect(run().status).toBe(0);
+  put("deck.sim.json", { opponents: "inert" });
+  const r = run();
+  expect(r.status).toBe(1);
+  expect(String(r.stderr)).toContain("deck.sim.json");
+});
+
+/** THE DEPLOY STEP ITSELF: `assemble-deploy.mjs` run in a throwaway repo layout, past the derive and search checks, stops at the inert file. The control (no sim.json) goes on to the next check, so it is the sim check that stopped the first. */
+function fakeRepo(): string {
+  const repo = mkdtempSync(join(tmpdir(), "sim-deploy-repo-"));
+  mkdirSync(join(repo, "packages", "web"), { recursive: true });
+  cpSync(SCRIPTS, join(repo, "packages", "web", "scripts"), { recursive: true });
+  mkdirSync(join(repo, "packages", "tagger", "src", "derive"), { recursive: true });
+  writeFileSync(join(repo, "packages", "tagger", "src", "derive", "derive.ts"), "export const DERIVE_VERSION = 7;\n");
+  const search = join(repo, "static-out", "v-1", "search", "s-a");
+  mkdirSync(search, { recursive: true });
+  writeFileSync(join(search, "catalogue.json"), JSON.stringify({ version: "v-1", deriveVersion: 7 }));
+  writeFileSync(join(repo, "static-out", "manifest.json"), JSON.stringify({ version: "v-1", deriveVersion: 7, search: "s-a" }));
+  return repo;
+}
+test("assemble-deploy exits non-zero on an inert sim.json, naming it, before it copies anything", () => {
+  const repo = fakeRepo();
+  try {
+    const run = (): ReturnType<typeof spawnSync> => spawnSync(process.execPath, [join(repo, "packages", "web", "scripts", "assemble-deploy.mjs")], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
+    const control = run();
+    expect(control.status).toBe(1);
+    expect(String(control.stderr)).toContain("client/dist/index.html is missing");
+    mkdirSync(join(repo, "static-out", "v-1", "precons", "p-abc"), { recursive: true });
+    writeFileSync(join(repo, "static-out", "v-1", "precons", "p-abc", "deck-set.sim.json"), JSON.stringify({ opponents: "inert" }));
+    const r = run();
+    expect(r.status).toBe(1);
+    expect(String(r.stderr)).toContain("deck-set.sim.json");
+    expect(String(r.stderr)).not.toContain("index.html is missing");
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
+test("assemble-deploy calls the check before the first copy", () => {
+  const src = readFileSync(join(SCRIPTS, "assemble-deploy.mjs"), "utf8");
+  expect(src.indexOf("simDeployProblem(staticOut)")).toBeGreaterThan(0);
+  expect(src.indexOf("simDeployProblem(staticOut)")).toBeLessThan(src.indexOf("cpSync(staticOut"));
+});

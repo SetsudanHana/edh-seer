@@ -7,9 +7,10 @@
  *    npx tsx packages/web/scripts/build-precons.mts [--static static-out] [--precons packages/data/precons.json]
  *
  *  `--sim` also runs the no-opponents pair for every precon through the SIM CACHE (`precon-sim-cache.mts`, unit 4.7) and prints hits, misses and time. The cache lives OUTSIDE `static-out`
- *  (`build-static` wipes it): `--sim-cache <dir>`, else `$EDH_SEER_SIM_CACHE`, else `~/.cache/edh-seer/precon-sim`. Nothing is written into the pages yet (`<slug>.sim.json` is unit 4.8), so the
- *  deploy's file count does not move. `--sim` also skips the "pages are current" shortcut (the stamp does not cover the cache); `--sim-only` runs the step and stops, writing nothing into
- *  `static-out`. Misses run on worker threads (`--sim-workers N`, default every core but one).
+ *  (`build-static` wipes it): `--sim-cache <dir>`, else `$EDH_SEER_SIM_CACHE`, else `~/.cache/edh-seer/precon-sim`. UNIT 4.8b: it then writes `<slug>.sim.json` (`edh-seer.sim/1`, `toSimJsonV1`)
+ *  beside each page, from the cached pair. THOSE FILES ARE NOT DEPLOYED UNDER INERT SEATS (owner, survey 2): a plain `build:precons` (no `--sim`) writes none and sheds any an earlier `--sim` run left (the stamp
+ *  records the sim graph hash, and a stamp with one is never "current" for a plain run), and `assemble-deploy` refuses any it finds whose `"opponents"` is `"inert"` (`check-sim-deploy.mjs`).
+ *  `--sim` also skips the "pages are current" shortcut; `--sim-only` runs the step and stops, writing nothing into `static-out`. Misses run on worker threads (`--sim-workers N`, default every core but one).
  *
  *  `--static` may also be a URL (`https://edhseer.cards/static`) with `--out <dir>`, to try the
  *  pages against a deployed corpus. An explicit `--out` writes the files flat into that directory and
@@ -81,6 +82,8 @@ const pointManifest = (dir: string) => {
 // pages' code runs in a browser, so every input is an import; precons.json is read by fs and the
 // lockfile pins the dependencies. A failed precon writes no stamp, so the next run retries.
 const stampPath = join(explicitOut ?? preconsRoot, "build-stamp.json");
+// A SIM RUN'S PAGES HOLD `.sim.json` FILES, A PLAIN RUN'S DO NOT (unit 4.8b): the stamp the `--sim` run leaves carries `sim` (the sim graph hash), and a plain run never takes such a directory as current, so
+// `npm run deploy` (no `--sim`) always ends on pages with no sim file. The sim's 78-module graph is NOT in `inputs`: a sim-graph edit must not rebuild the pages of a plain run, and a `--sim` run never skips.
 const inputs = Object.keys((await build({
   entryPoints: [fileURLToPath(import.meta.url)], bundle: true, write: false, metafile: true,
   platform: "node", format: "esm", logLevel: "silent", absWorkingDir: repo,
@@ -89,10 +92,10 @@ const hash = createHash("sha256").update(version);
 for (const p of inputs) hash.update(p).update(readFileSync(join(repo, p)));
 const stamp = hash.digest("hex");
 if (!onlyIdx && !wantSim && !process.argv.includes("--force") && existsSync(stampPath)) {
-  const saved = JSON.parse(readFileSync(stampPath, "utf8")) as { stamp?: string; dir?: string };
+  const saved = JSON.parse(readFileSync(stampPath, "utf8")) as { stamp?: string; dir?: string; sim?: string };
   const dir = explicitOut ? "" : saved.dir;
   const index = explicitOut ? join(explicitOut, "index.json") : dir && join(preconsRoot, dir, "index.json");
-  if (saved.stamp === stamp && (explicitOut || dir) && index && existsSync(index)) {
+  if (saved.stamp === stamp && saved.sim === undefined && (explicitOut || dir) && index && existsSync(index)) {
     // The manifest may have been rewritten without wiping this directory (by hand): put the pointer
     // back. After `build-static` the directory and the stamp are gone too, so this path is not taken.
     if (dir) pointManifest(dir);
@@ -122,12 +125,14 @@ const assignSlug = (p: Precon, taken: Set<string>): string => {
 const taken = new Set<string>();
 const index: Pick<PreconPage, "slug" | "name" | "setCode" | "setName" | "releaseDate" | "commanders" | "identity" | "theme">[] = [];
 // THE SIM STEP (unit 4.7, `--sim`): the no-opponents pair of every precon, through the cache. The decks are resolved here the way `analyzeDecklist` resolves them (`resolveDecklist`), from the
-// same lookup, so the records the key hashes are the ones the report reads. The results are held, not written: `<slug>.sim.json` is unit 4.8.
+// same lookup, so the records the key hashes are the ones the report reads. The results are held; the page loop below writes each precon's `<slug>.sim.json` beside its page (unit 4.8b).
+const simFiles = new Map<string, string>();
+let simGraphHash: string | undefined;
 if (wantSim) {
   // LOADED BY A VARIABLE SPECIFIER, NOT SEEN BY THE STAMP: esbuild follows a literal `import("./x")` into the page stamp's graph but leaves this one alone, so the sim's 78-module graph and
-  // `@edh-seer/data/parallel` do not make an unrelated edit rebuild the pages. The sim's own bytes are in the cache key (`simGraph`). UNIT 4.8: once a page embeds the pair, these must join the stamp.
+  // `@edh-seer/data/parallel` do not make an unrelated edit rebuild the pages. The sim's own bytes are in the cache key (`simGraph`). UNIT 4.8b: the pages do not EMBED the pair (the edge reads `<slug>.sim.json` beside the page), so the module graph joins the stamp only as `sim: graph.hash`, written by a `--sim` run: see `stampPath` above.
   const cacheModule = "./precon-sim-cache.mts", parallelModule = "@edh-seer/data/parallel";
-  const { defaultCacheDir, preconSimBatch, simGraph, SIM_TRIALS, SIM_TURNS } = await import(cacheModule) as typeof import("./precon-sim-cache.mts");
+  const { defaultCacheDir, preconSimBatch, simGraph, simJsonBytes, SIM_TRIALS, SIM_TURNS } = await import(cacheModule) as typeof import("./precon-sim-cache.mts");
   const { createPool } = await import(parallelModule) as typeof import("@edh-seer/data/parallel");
   const t0 = performance.now();
   const cacheDir = resolve(arg("--sim-cache") ?? defaultCacheDir());
@@ -174,7 +179,10 @@ if (wantSim) {
     onProgress: (done, total) => console.log(`sim: ${done}/${total} misses written, ${Math.round((performance.now() - t0) / 1000)} s`),
   });
   await pool?.close();
+  simGraphHash = graph.hash;
+  sims.forEach((o, i) => simFiles.set(o.slug, simJsonBytes(jobs[i]!, o.bytes, graph.hash)));
   const hits = sims.filter((o) => o.hit).length;
+  console.log(`sim.json: ${simFiles.size} files, engine ${simGraphHash.slice(0, 12)}`);
   console.log(`sim: ${sims.length} precons at ${SIM_TRIALS} trials, T1-T${SIM_TURNS}, both arms | ${hits} hits, ${sims.length - hits} misses | graph ${graph.files} files, ${graph.bytes} bytes | cache ${cacheDir} | ${Math.round(performance.now() - t0)} ms`);
 }
 if (simOnly) process.exit(0);
@@ -203,6 +211,8 @@ for (const p of precons) {
     const payload = await encodeShare({ commanders: p.commanders.join("\n"), decklist: p.cards.map((c) => `${c.count} ${c.name}`).join("\n") });
     if (payload) page.report = shareUrl("", "/", payload);
     writeFileSync(join(outDir, `${slug}.json`), JSON.stringify(page));
+    const simBytes = simFiles.get(slug);
+    if (simBytes !== undefined) writeFileSync(join(outDir, `${slug}.sim.json`), simBytes);
     index.push({ slug, name: p.name, setCode: p.setCode, setName: p.setName, releaseDate: p.releaseDate, commanders: p.commanders, identity: page.identity, theme: page.theme });
     // A NAME THAT DID NOT RESOLVE IS A CARD THE PAGE SILENTLY LACKS (a meld card listed with its
     // back did, 2026-09-27): said on every line, so the log shows it.
@@ -215,7 +225,7 @@ for (const p of precons) {
 writeFileSync(join(outDir, "index.json"), JSON.stringify(index));
 console.log(`suggestion blocks: ${index.length - noBlock} of ${index.length} pages${noBlock ? `, ${noBlock} without one (see "| no suggestions" above)` : ""}`);
 if (explicitOut) {
-  if (!onlyIdx && !failed) writeFileSync(stampPath, JSON.stringify({ stamp }));
+  if (!onlyIdx && !failed) writeFileSync(stampPath, JSON.stringify({ stamp, ...(simGraphHash ? { sim: simGraphHash } : {}) }));
   console.log(`${index.length} precon pages in ${outDir}${failed ? `, ${failed} failed` : ""}`);
 } else if (failed || onlyIdx) {
   // NOT PROMOTED: the manifest keeps pointing at the last good directory, which is left alone.
@@ -233,7 +243,7 @@ if (explicitOut) {
   renameSync(stagingDir, join(preconsRoot, dir));
   // ONE DIRECTORY SURVIVES: the previous flat layout's files and older `p-*` directories go.
   for (const e of readdirSync(preconsRoot)) if (e !== dir && e !== "build-stamp.json") rmSync(join(preconsRoot, e), { recursive: true, force: true });
-  writeFileSync(stampPath, JSON.stringify({ stamp, dir }));
+  writeFileSync(stampPath, JSON.stringify({ stamp, dir, ...(simGraphHash ? { sim: simGraphHash } : {}) }));
   pointManifest(dir);
   console.log(`${index.length} precon pages in ${join(preconsRoot, dir)}, manifest points at ${dir}`);
 }
