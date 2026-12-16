@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "../types.js";
-import { censusExtraOf, censusInputOf, classifyCard, type AbilityLike } from "./clause-census.js";
+import { censusExtraOf, censusInputOf, classifyCard, unclaimedIds, type AbilityLike } from "./clause-census.js";
 
 interface Fx { name: string; oracleText: string; keywords: string[]; typeLine: string; clauseSource: "grammar" | "model"; abilities: AbilityLike[]; landFetch?: { tapped?: boolean }; unknownTriggers?: unknown[]; unclaimed?: unknown[] }
 const FIXTURE = JSON.parse(readFileSync(new URL("../../../instruments/src/fixtures/engine-census-gap-cards.json", import.meta.url), "utf8")) as Fx[];
@@ -39,5 +39,12 @@ describe("censusInputOf", () => {
   it("a card with no tags classifies without abilities", () => {
     const i = censusInputOf({ card: dcOf(fx("Sol Ring")).card, tags: null });
     expect(i.abilities).toEqual([]);
+  });
+});
+
+describe("unclaimedIds (E5c)", () => {
+  it("a number or an all-digit string only: null, '', whitespace, decimals and non-entries are ignored (Number('') and Number(null) are 0)", () => {
+    expect(unclaimedIds([{ clause: null }, { clause: "" }, { clause: " 1" }, { clause: "1.5" }, { clause: -1 }, { clause: 2.5 }, { clause: "x" }, null, {}, { clause: 2 }, { clause: "3" }, { clause: "3" }, { clause: 0 }])).toEqual([0, 2, 3]);
+    expect(unclaimedIds(undefined)).toEqual([]);
   });
 });

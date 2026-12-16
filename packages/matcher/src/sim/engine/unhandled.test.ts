@@ -8,7 +8,7 @@ import { censusExtraOf, censusInputOf, classifyCard, classifyWith, type CardCens
 import { simulatePair } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import type { CardDef } from "./compile.js";
-import { defVerbsOf, NO_HANDLER, rowsOf } from "./unhandled.js";
+import { defVerbsOf, NO_HANDLER, pureEntersTapped, rowsOf } from "./unhandled.js";
 
 const pool = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (joinCards as unknown as DeckCard[]).find((x) => x.card.name.startsWith(n)); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
@@ -196,5 +196,28 @@ describe("E5c: the join reads what the engine really runs", () => {
     expect(c.executable.now).toBe(true);
     expect(c.id).toBe(5);
     expect(rowFor(one(inv).unhandled!, "Invasion of Zendikar", "Add one mana of any color")?.reason).toBe(NO_HANDLER);
+  });
+
+  test("E4a is exempt only for a clause that is NOTHING BUT the tapped condition: Vivid Crag ('with two charge counters') and Thriving Bluff ('choose a color') are listed, Canopy Vista is not", () => {
+    const vivid = real("Vivid Crag"), thriving = real("Thriving Bluff"), vista = real("Canopy Vista");
+    expect(vivid.card.oracleText).toContain("This land enters tapped with two charge counters on it.");
+    expect(thriving.card.oracleText).toContain("This land enters tapped. As it enters, choose a color other than red.");
+    const tapped = (dc: DeckCard) => readStored(dc).clauses.find((x) => x.e4aLand)!;
+    for (const dc of [vivid, thriving, vista]) expect(tapped(dc).executable.now).toBe(true);
+    expect(one(vivid).unhandled!.some((u) => u.clause === tapped(vivid).id)).toBe(true);
+    expect(one(thriving).unhandled!.some((u) => u.clause === tapped(thriving).id)).toBe(true);
+    expect(one(vista).unhandled!.some((u) => u.clause === tapped(vista).id)).toBe(false);
+  });
+
+  test("pureEntersTapped: the E4a condition forms in, other effects out", () => {
+    for (const t of ["This land enters tapped.", "This land enters tapped unless you control two or more basic lands.", "As this land enters, you may pay 2 life. If you don't, it enters tapped.", "As this land enters, you may reveal a Mountain or Forest card from your hand. If you don't, this land enters tapped.", "If you control two or more other lands, this land enters tapped.", "Rivendell enters tapped unless you control a legendary creature.", "This land enters tapped unless you control a Swamp. (reminder text)"]) expect(pureEntersTapped(t), t).toBe(true);
+    for (const t of ["This land enters tapped with two charge counters on it.", "This land enters tapped. As it enters, choose a color.", "This land enters tapped. Draw a card.", "When this land enters, you gain 1 life."]) expect(pureEntersTapped(t), t).toBe(false);
+  });
+
+  test("landsUntapped drops the tapped replacement, so the E4a clause is not run and is listed: Godless Shrine", () => {
+    const shrine = real("Godless Shrine");
+    const c = readStored(shrine).clauses.find((x) => x.e4aLand)!;
+    expect(one(shrine).unhandled!.some((u) => u.clause === c.id)).toBe(false);
+    expect(one(shrine, { landsUntapped: true }).unhandled!.some((u) => u.clause === c.id)).toBe(true);
   });
 });

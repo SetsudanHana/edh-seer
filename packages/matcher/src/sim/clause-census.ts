@@ -561,8 +561,15 @@ export interface CensusRecords {
 export interface CensusCardText { name: string; oracleText?: string; keywords?: readonly string[]; typeLine?: string }
 
 /** The numeric clause ids of a card's `unclaimed` entries, sorted and distinct. */
-function unclaimedIds(entries: readonly unknown[] | undefined): number[] {
-  return [...new Set((entries ?? []).map((u) => Number((u as { clause?: unknown }).clause)).filter((n) => Number.isInteger(n)))].sort((a, b) => a - b);
+export function unclaimedIds(entries: readonly unknown[] | undefined): number[] {
+  const ids: number[] = [];
+  for (const u of entries ?? []) {
+    const c = (u as { clause?: unknown } | null)?.clause;
+    // a number, or an all-digit string; never null, "", " 1", "1.5" (`Number("")` is 0, `Number(null)` is 0)
+    if (typeof c === "number" && Number.isInteger(c) && c >= 0) ids.push(c);
+    else if (typeof c === "string" && /^\d+$/.test(c)) ids.push(Number(c));
+  }
+  return [...new Set(ids)].sort((a, b) => a - b);
 }
 
 /** THE CARD-READING FUNCTION of the census (E0's loop body, factored out in E5c): the classifier's input and its second argument from a card's printed text and its records. With `stored` and `clauseSource` this is E0's verdict. */

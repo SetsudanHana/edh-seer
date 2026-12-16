@@ -156,11 +156,17 @@ describe("F5: the mana figures show both arms", () => {
   });
 
   test("Unhandled share: the counts are carried beside the unread share, and a render that drops them is caught", () => {
-    const withCounts = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [...Array(7).fill({ clause: 2 }), { clause: -1 }, { clause: -1 }], needsOpponents: [{}] } });
+    const withCounts = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [...Array(7).fill({ clause: 2, card: "A" }), { clause: -1, card: "B" }, { clause: -1, card: "B" }, { clause: -1, card: "C" }], needsOpponents: [{}] } });
     expect(withCounts.unhandledShare).toEqual({ unhandled: 7, cardLevel: 2, needsOpponents: 1 });
     const { container } = render(<ManaPair pair={withCounts} read={READ} />);
     expect(readShareShown(container)).toBe(true);
     expect(unhandledShown(container)).toMatch(/7 abilities .*cannot run yet, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
+    cleanup();
+    // ONE card with both card-level reasons is one card, not two
+    const one = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [{ clause: -1, card: "Dungeon Crawler" }, { clause: -1, card: "Dungeon Crawler" }], needsOpponents: [] } });
+    expect(one.unhandledShare).toEqual({ unhandled: 0, cardLevel: 1, needsOpponents: 0 });
+    render(<ManaPair pair={one} read={READ} />);
+    expect(unhandledShown(document.body)).toMatch(/1 card has triggers or text/);
     cleanup();
     // no verdicts passed: no invented zero
     const none = render(<ManaPair pair={pair} read={READ} />);
