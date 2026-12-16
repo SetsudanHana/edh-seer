@@ -83,7 +83,7 @@ const keyOf2 = (cell: string): string => cell.split(":")[0]!;
 
 // ---- INTERACTION HELD WITH MANA UP (rebuild unit 4.5, #1975; spec D1 3.5 F1 and F2) ------------------------------------------------------------------------------
 
-/** SYN-A: 37 Forest, 10 `Answer 2` (Instant, {2}, removal kind, so in `answers`) and 52 `Blank 16` (Sorcery, {16}, never payable through T15). */
+/** SYN-A: 37 Forest, 10 `Answer 2` (Instant, {2}, removal kind, so in `answers`) and 52 `Blank 16` (Sorcery, {16}, never payable through T8 or T10). */
 export function synA(): DeckCard[] {
   const synva = synVA();
   const blank = (i: number): DeckCard => ({ card: { name: `Blank 16 ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 16, manaCost: "{16}" } as never, tags: null });

@@ -5,6 +5,7 @@ import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
 const simulateCanonicalFor = (d: { commanders: DeckCard[]; library: DeckCard[] }, h: 0 | "held", t: number, n: number, held: { answers: ReadonlySet<string>; protection: ReadonlySet<string> }) =>
   simulateCanonical(d.commanders, d.library, { trials: t, turns: n, holdUp: h, answers: held.answers, protection: held.protection, doNothing: "perGame", cardsAvailable: "perGame", heldManaUp: "perGame", landsInHand: "perGame" }).result;
 import { ARMS, dnCheck, identityRun, identityViolations, summarise, summariseIdentity, type DeckInputs, type DnReport } from "./sim-do-nothing-core.js";
+import { TURNS as HORIZON } from "./sim-do-nothing-core.js";
 
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: null,
@@ -47,26 +48,26 @@ describe("identityViolations", () => {
   });
 });
 
-describe("dnCheck on a small deck, both arms, T1-T15", () => {
+describe("dnCheck on a small deck, both arms, T1-T10", () => {
   test.each(ARMS.map((a) => ({ arm: a })))("$arm.name: no violation, no residual (the plain step casts the payable commander, unit 4.5e), series shares add up", ({ arm }) => {
-    const r = dnCheck(deck, arm, 400, 15);
+    const r = dnCheck(deck, arm, 400, 10);
     expect(r.violations).toBe(0);
-    expect(r.gameTurns).toBe(6000);
+    expect(r.gameTurns).toBe(4000);
     expect(r.other).toEqual([]);
-    for (let T = 0; T < 15; T++) expect(r.a[T]! + r.b[T]! + r.c[T]!).toBeLessThanOrEqual(400);
+    for (let T = 0; T < 10; T++) expect(r.a[T]! + r.b[T]! + r.c[T]!).toBeLessThanOrEqual(400);
     // Until unit 4.5e this deck's commander was never cast and every late turn was commander-only residual; now it is cast, so there is none.
-    expect(r.c).toEqual(Array(15).fill(0));
-    expect(r.commanderOnly).toEqual(Array(15).fill(0));
+    expect(r.c).toEqual(Array(10).fill(0));
+    expect(r.commanderOnly).toEqual(Array(10).fill(0));
   });
 });
 
 describe("summarise", () => {
-  const rep = (over: Partial<DnReport>): DnReport => ({ deck: "d", arm: "greedy", trials: 100, turns: 15, gameTurns: 1500, violations: 0, a: Array(15).fill(10), b: Array(15).fill(20), c: Array(15).fill(30), commanderOnly: Array(15).fill(25), other: [], ...over });
+  const rep = (over: Partial<DnReport>): DnReport => ({ deck: "d", arm: "greedy", trials: 100, turns: 10, gameTurns: 1000, violations: 0, a: Array(10).fill(10), b: Array(10).fill(20), c: Array(10).fill(30), commanderOnly: Array(10).fill(25), other: [], ...over });
   test("residual split, the context means and the pass verdict", () => {
     const s = summarise([rep({}), rep({ deck: "e", other: [{ turn: 8, card: "Dark Ritual", games: 3 }] })]);
-    expect(s.residual).toBe(900);
-    expect(s.commanderOnly).toBe(750);
-    expect(s.otherResidual).toBe(150);
+    expect(s.residual).toBe(600);
+    expect(s.commanderOnly).toBe(500);
+    expect(s.otherResidual).toBe(100);
     expect(s.others).toEqual([{ deck: "e", arm: "greedy", turn: 8, card: "Dark Ritual", games: 3 }]);
     expect(s.context.find((x) => x.turn === 4)).toMatchObject({ a: 0.1, b: 0.2, c: 0.3 });
     expect(s.ok).toBe(true);
@@ -105,3 +106,6 @@ describe("identityRun: the per-game identity of greedy and hold-up before the fi
   });
   test("an empty run does not pass", () => { expect(summariseIdentity([]).ok).toBe(false); });
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-do-nothing runs T1-T10", () => { expect(HORIZON).toBe(10); });

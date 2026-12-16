@@ -15,7 +15,7 @@ export const PRECON_DECKS: readonly string[] = [
   "LandingPartyCollectorSEdition_TRC", "NecronDynastiesCollectorSEdition_40K", "PrimalGenesis_C19", "SneakAttack_ZNC", "TrickyTerrain_M3C",
 ];
 export const TRIALS = 2000;
-export const TURNS = 15;
+export const TURNS = 10;
 /** The arms, all through the entry's own call, sharing ONE seed (the entry derives it from the deck alone): greedy, `holdUp2` (the numeric hold-up 2, the pair's OLD second arm, kept as the reference the H1 move measures against) and `holdUp` (the product's hold-up arm since H1, `holdUp: "held"`). */
 export const ARMS = [{ name: "greedy" }, { name: "holdUp2", holdUp: 2 }, { name: "holdUp", holdUp: "held" }] as const;
 export type ArmName = (typeof ARMS)[number]["name"];

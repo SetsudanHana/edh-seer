@@ -1,15 +1,15 @@
-/** FREE (Mongo read-only). THE G-MOVE INSTRUMENT OF THE MANA POOL (rebuild E2, #2001; spec section 5, game-level attribution, zero tolerance). OWN-71 + PRE-206 + S-FIX, both policy arms (greedy, hold-up 2), T15, 2,000 games, the entry's seed, per-game streams. Every game runs twice, PAIRED:
+/** FREE (Mongo read-only). THE G-MOVE INSTRUMENT OF THE MANA POOL (rebuild E2, #2001; spec section 5, game-level attribution, zero tolerance). OWN-71 + PRE-206 + S-FIX, both policy arms (greedy, hold-up 2), T10, 2,000 games, the entry's seed, per-game streams. Every game runs twice, PAIRED:
  *  OLD = `pay: "ledger"`, NEW = `pay: "pool"` (CR 106.4), both with the E2 trace, NEW also with the commit counter. A game MOVED when any per-game record the entry reads differs (mana, cards available, do-nothing codes, held-mana-up, lands-in-hand, never-castable, the hand at every turn).
  *  GATE (exit 1 on fail), item 1 by PROVEN PAYMENTS (Amendment 5; `sim-engine-move-core.ts` header): closure, every differing check proven by a plan the independent replay accepts plus the "no" side, offPhase 0, identity (sha256 of the full NEW result with the trace on and off, plan-on verdict equals plan-off, `memoCheck` clean), and the real-board sample against the explicit-tap reference.
  *  Each deck-arm runs OLD traced, NEW traced, NEW bare and NEW under `memoCheck` (about 2x the cost of the unchecked pair); `--no-memo-check` skips the last and the run says NOT THE GATE.
- *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T15 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
+ *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T10 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
  *
  *  `--mode commit` (E4b task 9): OLD = product pool, hindsight taps; NEW = committed taps; per deck-arm the moved games, the prereg cap (`--caps`), the moved games holding no flagged check, and the headline cells against the prereg directions (`--json`, `--md`). `--mode commit-time`: hindsight vs committed per-game cost. `--mode commit-count`: the stricter commit counter.
  *
  *
  *  `--mode held` (H1, #1993): OLD = the product's hold-up arm at numeric `holdUp: 2`, NEW = `holdUp: "held"`, both pay "pool" with committed taps, 277 decks, per game; greedy is the control. Gates: greedy OLD = NEW, every moved hold-up game attributed (a turn at or before its first difference whose reserve is not exactly [[any,any]]), no-held-instant decks NEW digest = greedy digest; direction of mean plain casts by deck class (reported, a miss is listed and not an exit). `--json`, `--md`, `--no-time` (skips the speed table on a fixed sample of decks). Exit 1 on a gate miss, after the files are written.
  *
- *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T15 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
+ *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T10 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
  *
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
@@ -232,7 +232,7 @@ if (values.mode === "held") {
   const pcH = (x: number): string => `${(100 * x).toFixed(2)}%`;
   console.log(`${"deck".padEnd(46)} cls  cheap  moved    unattr  attributed(empty/cheaper/dearer/cb-cheaper/cb-2/cb-dearer)  casts OLD -> NEW   diff (se)          under-reserved`);
   for (const r of hrows) console.log(`${r.deck.padEnd(46)} ${r.cls.padEnd(4)} ${String(r.cheapest ?? "-").padEnd(5)} ${pcH(r.movedShare).padStart(7)} ${String(r.unattributed).padStart(7)}  ${[r.attributed.empty, r.attributed.cheaper, r.attributed.dearer, r.attributed["colour-bound-cheaper"], r.attributed["colour-bound-2"], r.attributed["colour-bound-dearer"]].join("/").padEnd(36)} ${r.castsOld.toFixed(3)} -> ${r.castsNew.toFixed(3)}  ${(r.castDiff >= 0 ? "+" : "") + r.castDiff.toFixed(4)} (${r.castSe.toFixed(4)})  ${pcH(r.underShare)}`);
-  console.log("by class (mean plain casts by T15, hold-up arm, NEW - OLD):");
+  console.log("by class (mean plain casts by T10, hold-up arm, NEW - OLD):");
   for (const c of vH.byClass) console.log(`  class ${c.cls.padEnd(4)} ${String(c.decks).padStart(3)} decks  mean diff ${(c.meanDiff >= 0 ? "+" : "") + c.meanDiff.toFixed(4)}  misses ${c.misses}`);
   for (const line of vH.lines) console.log(line);
   const speedLinesH = speedH.length > 0 ? heldSpeedLines(speedH, trials) : [];
@@ -348,7 +348,7 @@ for (let d = 0; d < decks.length; d++) for (let a = 0; a < ARMS.length; a++) {
   rows.push({ deck: decks[d]!.id, arm: ARMS[a]!.name, summary: r.summary, cellsOld: r.cellsOld, cellsNew: r.cellsNew, extrasOld: r.extrasOld, extrasNew: r.extrasNew, hasMultiUnit: c.multi, hasOffPhase: c.off, oldMs: r.oldMs, newMs: r.newMs });
 }
 for (const line of formatRows(rows)) console.log(line);
-console.log("headline cells, OLD (ledger) vs NEW (pool), mean over the decks of each class (casts/game = mean plain spells cast by T15; castable-turn share = priced game-turns with a payable card):");
+console.log("headline cells, OLD (ledger) vs NEW (pool), mean over the decks of each class (casts/game = mean plain spells cast by T10; castable-turn share = priced game-turns with a payable card):");
 for (const line of formatClasses(rows)) console.log(line);
 const speed: SpeedRow[] = replies.filter((r): r is Extract<Reply, { kind: "time" }> => r.kind === "time").map((r) => ({ id: decks[r.deck]!.id, arm: ARMS[r.arm]!.name, now: r.now, old: r.old, frozen: r.frozen }));
 if (speed.length > 0) for (const line of speedLines(speed, trials)) console.log(line);

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { ARMS, huCheck, identityViolations, summarise, type DeckInputs } from "./sim-held-mana-up-core.js";
+import { TURNS as HORIZON } from "./sim-held-mana-up-core.js";
 
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: unknown = null): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: tags as never,
@@ -64,3 +65,6 @@ describe("huCheck on a real small deck, both arms", () => {
     expect(summarise([]).ok).toBe(false);
   });
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-held-mana-up runs T1-T10", () => { expect(HORIZON).toBe(10); });

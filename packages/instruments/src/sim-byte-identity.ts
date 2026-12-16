@@ -1,6 +1,6 @@
 /** FREE (Mongo read-only; Chromium via Playwright). THE BYTE-IDENTITY GATE for the rebuilt simulation (rebuild unit 4.1, #1955; spec D1 §5).
  *
- *  Twenty decks fixed by name (10 owner decks, 10 precons; `sim-byte-identity-core.ts`), each at 2,000 trials, 15 turns, three arms
+ *  Twenty decks fixed by name (10 owner decks, 10 precons; `sim-byte-identity-core.ts`), each at 2,000 trials, 10 turns, three arms
  *  (greedy, hold-up-2 the numeric reference, hold-up the product's H1 arm), through `simulateCanonical`: run TWICE in Node and ONCE in Chromium. The serialised JSON of each run is compared
  *  byte for byte. Exit 1 on any difference.
  *
@@ -58,7 +58,7 @@ for (const name of PRECON_DECKS) {
   decks.push(await load(`precon/${name}`, preconDecklist(p), p.commanders.join("\n")));
 }
 await store.close();
-console.log(`${decks.length} decks resolved (${decks.filter((d) => d.commanders.length === 0).length} without a commander); trials ${trials}, turns ${turns}${trials !== TRIALS || turns !== TURNS ? "  (NOT the gate's 2000/15)" : ""}`);
+console.log(`${decks.length} decks resolved (${decks.filter((d) => d.commanders.length === 0).length} without a commander); trials ${trials}, turns ${turns}${trials !== TRIALS || turns !== TURNS ? "  (NOT the gate's 2000/10)" : ""}`);
 
 const nodeRun = (label: string): { label: string; runs: DeckRun[] } => {
   const runs = decks.map((d) => runArms(simulateCanonical, d, () => performance.now(), trials, turns));

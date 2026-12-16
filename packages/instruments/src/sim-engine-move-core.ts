@@ -218,7 +218,7 @@ export function formatClasses(rows: readonly MoveRow[]): string[] {
     out.push(`[${arm}] ${name} (${rs.length} decks): moved ${(100 * m((r) => r.summary.moved / r.summary.games)).toFixed(2)}%`);
     const ids = rs[0]!.cellsOld.map((c) => c.id);
     ids.forEach((id, i) => out.push(`    ${id.padEnd(22)} OLD ${m((r) => rateOf(r.cellsOld[i]!)).toFixed(4)}  NEW ${m((r) => rateOf(r.cellsNew[i]!)).toFixed(4)}  d ${(m((r) => rateOf(r.cellsNew[i]!)) - m((r) => rateOf(r.cellsOld[i]!))).toFixed(4)}`));
-    out.push(`    ${"casts/game T1-T15".padEnd(22)} OLD ${m((r) => r.extrasOld.castsPerGame).toFixed(4)}  NEW ${m((r) => r.extrasNew.castsPerGame).toFixed(4)}  d ${(m((r) => r.extrasNew.castsPerGame) - m((r) => r.extrasOld.castsPerGame)).toFixed(4)}`);
+    out.push(`    ${"casts/game T1-T10".padEnd(22)} OLD ${m((r) => r.extrasOld.castsPerGame).toFixed(4)}  NEW ${m((r) => r.extrasNew.castsPerGame).toFixed(4)}  d ${(m((r) => r.extrasNew.castsPerGame) - m((r) => r.extrasOld.castsPerGame)).toFixed(4)}`);
     out.push(`    ${"castable-turn share".padEnd(22)} OLD ${m((r) => r.extrasOld.castableTurnShare).toFixed(4)}  NEW ${m((r) => r.extrasNew.castableTurnShare).toFixed(4)}  d ${(m((r) => r.extrasNew.castableTurnShare) - m((r) => r.extrasOld.castableTurnShare)).toFixed(4)}`);
   }
   return out;
@@ -230,7 +230,7 @@ export const SPEED_PATHS = ["now", "old", "frozen"] as const;
 export function speedLines(rows: readonly SpeedRow[], trials: number): string[] {
   const sets = [...new Set(rows.map((r) => setOf(r.id)))];
   const f = (x: number): string => x.toFixed(3);
-  const out = ["ms per T15 game (call time / trials), over the deck-arms of each set; now = pool, old = ledger; total = the set's summed call time", "set      path    n     median     p90        max        total s"];
+  const out = ["ms per T10 game (call time / trials), over the deck-arms of each set; now = pool, old = ledger; total = the set's summed call time", "set      path    n     median     p90        max        total s"];
   for (const set of sets) for (const path of SPEED_PATHS) {
     const ms = rows.filter((r) => setOf(r.id) === set).map((r) => r[path]);
     const per = ms.map((m) => m / trials);
@@ -269,7 +269,7 @@ export interface TapsRow {
 }
 /** The prereg directions, `+` the value may not rise (casts: by more than 0.01), `-` may not fall; the rest are "either" and are reported only. */
 export const TAPS_DIRECTIONS: readonly { id: string; rule: "fall-or-stay" | "rise-or-stay" | "casts" | "either" }[] = [
-  { id: "casts/game T1-T15", rule: "casts" }, { id: "mana>=6@T6", rule: "fall-or-stay" },
+  { id: "casts/game T1-T10", rule: "casts" }, { id: "mana>=6@T6", rule: "fall-or-stay" },
   { id: "doNothing(a)@T4", rule: "rise-or-stay" }, { id: "doNothing(a)@T8", rule: "rise-or-stay" },
   { id: "mean-cards@T8", rule: "either" }, { id: "doNothing(b)@T4", rule: "either" }, { id: "doNothing(b)@T8", rule: "either" }, { id: "held-mana-up@T8", rule: "either" }, { id: "lands-in-hand>=2@T5", rule: "either" },
 ];
@@ -430,7 +430,7 @@ export function evaluateHeld(rows: readonly HeldRow[]): HeldVerdict {
   const byClass = classes.map((cls) => { const rs = rows.filter((r) => r.cls === cls); return { cls, decks: rs.length, meanDiff: rs.length === 0 ? 0 : rs.reduce((n, r) => n + r.castDiff, 0) / rs.length, misses: directionMisses.filter((m) => m.cls === cls).length }; });
   const lines: string[] = [];
   for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
-  lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T15, hold-up arm NEW vs OLD, against the class direction (a miss is a move against it by more than 2 standard errors): ${directionMisses.length} miss(es) of ${rows.length} decks${directionMisses.length > 0 ? `: ${directionMisses.slice(0, 15).map((m) => `${m.deck} [${m.cls}] ${m.diff >= 0 ? "+" : ""}${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
+  lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T10, hold-up arm NEW vs OLD, against the class direction (a miss is a move against it by more than 2 standard errors): ${directionMisses.length} miss(es) of ${rows.length} decks${directionMisses.length > 0 ? `: ${directionMisses.slice(0, 15).map((m) => `${m.deck} [${m.cls}] ${m.diff >= 0 ? "+" : ""}${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
   const strict: StrictTotals = { byKind: { any2: 0, empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, untraced: 0 }, turn0: { empty: 0, cheaper: 0, dearer: 0, "colour-bound-cheaper": 0, "colour-bound-2": 0, "colour-bound-dearer": 0, "n/a": 0 }, unattributed: 0 };
   for (const r of rows) { for (const k of Object.keys(strict.byKind) as (keyof StrictTotals["byKind"])[]) strict.byKind[k] += r.strict[k]; for (const k of Object.keys(strict.turn0) as (keyof StrictTotals["turn0"])[]) strict.turn0[k] += r.strictTurn0[k]; }
   strict.unattributed = strict.byKind.any2;
@@ -450,7 +450,7 @@ const pc = (x: number): string => `${(100 * x).toFixed(2)}%`;
 const sg = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
 export function heldMarkdown(v: HeldVerdict, commit: string, rows: readonly HeldRow[] = []): string[] {
   const out = [`# H1 move: OLD hold-up 2 vs NEW "held" (commit ${commit})`, "", "OLD = product pool, committed taps, `holdUp: 2`; NEW = the same with `holdUp: \"held\"`; greedy is the control. Paired per game (same seed, per-game streams).", "", "## Gates", "", ...v.gates.map((g) => `- gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "",
-    "## Direction by class (mean plain casts by T15, hold-up arm, NEW - OLD)", "", "| class | decks | mean diff | direction | misses |", "|---|---|---|---|---|", ...v.byClass.map((c) => `| ${c.cls} | ${c.decks} | ${sg(c.meanDiff)} | ${directionOf(c.cls)} | ${c.misses} |`), "",
+    "## Direction by class (mean plain casts by T10, hold-up arm, NEW - OLD)", "", "| class | decks | mean diff | direction | misses |", "|---|---|---|---|---|", ...v.byClass.map((c) => `| ${c.cls} | ${c.decks} | ${sg(c.meanDiff)} | ${directionOf(c.cls)} | ${c.misses} |`), "",
     "## Strict attribution (reported, not gated)", "", "The R kind on the first differing turn itself (the registered gate accepts any earlier turn at or before it).", "",
     "| any2 (strict-unattributed) | empty | cheaper | dearer | colour-bound (total) | colour-bound-cheaper | colour-bound-2 | colour-bound-dearer | untraced |", "|---|---|---|---|---|---|---|---|---|", `| ${v.strict.byKind.any2} | ${v.strict.byKind.empty} | ${v.strict.byKind.cheaper} | ${v.strict.byKind.dearer} | ${colourBoundTotal(v.strict.byKind)} | ${v.strict.byKind["colour-bound-cheaper"]} | ${v.strict.byKind["colour-bound-2"]} | ${v.strict.byKind["colour-bound-dearer"]} | ${v.strict.byKind.untraced} |`, "",
     `Turn 0 (only a per-game column differs), the last turn whose R is not any2: empty ${v.strict.turn0.empty}, cheaper ${v.strict.turn0.cheaper}, dearer ${v.strict.turn0.dearer}, colour-bound ${colourBoundTotal(v.strict.turn0)} (cheaper ${v.strict.turn0["colour-bound-cheaper"]}, 2 ${v.strict.turn0["colour-bound-2"]}, dearer ${v.strict.turn0["colour-bound-dearer"]}), n/a ${v.strict.turn0["n/a"]}.`, "",
@@ -470,7 +470,7 @@ export interface HeldSpeedRow { id: string; pair: number; frozenPair: number; he
 export function heldSpeedLines(rows: readonly HeldSpeedRow[], trials: number): string[] {
   const x = (a: number, b: number): string => `${(b === 0 ? 0 : a / b).toFixed(2)}x`;
   const per = (ms: number): string => (ms / trials).toFixed(3).padStart(8);
-  const out = [`ms per T15 game (call time / ${trials}) on ${rows.length} sampled deck(s), same load; pair = product greedy + held, frozen = \`simulate\` greedy + holdUp 2; held vs hold2 = the product call at "held" and at 2`, `${"deck".padEnd(46)} ${"pair".padStart(8)} ${"frozen".padStart(8)} ${"ratio".padStart(7)} ${"held".padStart(8)} ${"hold2".padStart(8)} ${"ratio".padStart(7)}`];
+  const out = [`ms per T10 game (call time / ${trials}) on ${rows.length} sampled deck(s), same load; pair = product greedy + held, frozen = \`simulate\` greedy + holdUp 2; held vs hold2 = the product call at "held" and at 2`, `${"deck".padEnd(46)} ${"pair".padStart(8)} ${"frozen".padStart(8)} ${"ratio".padStart(7)} ${"held".padStart(8)} ${"hold2".padStart(8)} ${"ratio".padStart(7)}`];
   for (const r of rows) out.push(`${r.id.padEnd(46)} ${per(r.pair)} ${per(r.frozenPair)} ${x(r.pair, r.frozenPair).padStart(7)} ${per(r.held)} ${per(r.hold2)} ${x(r.held, r.hold2).padStart(7)}`);
   const s = (f: (r: HeldSpeedRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
   out.push(`${"TOTAL".padEnd(46)} ${per(s((r) => r.pair))} ${per(s((r) => r.frozenPair))} ${x(s((r) => r.pair), s((r) => r.frozenPair)).padStart(7)} ${per(s((r) => r.held))} ${per(s((r) => r.hold2))} ${x(s((r) => r.held), s((r) => r.hold2)).padStart(7)}`);
@@ -498,7 +498,7 @@ export function evaluateCastTrigger(rows: readonly CastRow[]): CastVerdict {
   const directionMisses = inn.filter((r) => r.castDiff < 0 && -r.castDiff > 2 * r.castSe).map((r) => ({ deck: r.deck, arm: r.arm, diff: r.castDiff, se: r.castSe }));
   const lines: string[] = [];
   for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
-  lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T15, NEW vs OLD, on the in-scope decks, both arms (a miss is a fall by more than 2 standard errors): ${directionMisses.length} miss(es) of ${inn.length} deck-arm(s)${directionMisses.length > 0 ? `: ${directionMisses.map((m) => `${m.deck} [${m.arm}] ${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
+  lines.push(`direction ${directionMisses.length === 0 ? "PASS" : "MISS"}: mean plain casts by T10, NEW vs OLD, on the in-scope decks, both arms (a miss is a fall by more than 2 standard errors): ${directionMisses.length} miss(es) of ${inn.length} deck-arm(s)${directionMisses.length > 0 ? `: ${directionMisses.map((m) => `${m.deck} [${m.arm}] ${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
   for (const r of inn) for (const u of r.firstUnattributed.slice(0, 5)) lines.push(`  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${u.trial} first turn ${u.turn}`);
   return { pass: gates.every((g) => g.pass), gates, directionMisses, lines };
 }
@@ -513,7 +513,7 @@ export interface CastSpeedRow { id: string; off: number; on: number; inScope: bo
 export function castSpeedLines(rows: readonly CastSpeedRow[], trials: number): string[] {
   const per = (ms: number): string => (ms / trials).toFixed(3).padStart(8);
   const x = (a: number, b: number): string => `${(b === 0 ? 0 : a / b).toFixed(3)}x`.padStart(8);
-  const out = [`ms per T15 game, product pair call (greedy + held), flag off vs on, same load, ${rows.length} deck(s)`, `${"deck".padEnd(46)} ${"off".padStart(8)} ${"on".padStart(8)} ${"on/off".padStart(8)}`];
+  const out = [`ms per T10 game, product pair call (greedy + held), flag off vs on, same load, ${rows.length} deck(s)`, `${"deck".padEnd(46)} ${"off".padStart(8)} ${"on".padStart(8)} ${"on/off".padStart(8)}`];
   for (const r of rows) out.push(`${r.id.padEnd(46)} ${per(r.off)} ${per(r.on)} ${x(r.on, r.off)}${r.inScope ? "  (in scope)" : ""}`);
   const s = (f: (r: CastSpeedRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
   out.push(`${"TOTAL".padEnd(46)} ${per(s((r) => r.off))} ${per(s((r) => r.on))} ${x(s((r) => r.on), s((r) => r.off))}`);
@@ -545,7 +545,7 @@ export function evaluateScaling(rows: readonly ScaleRow[]): ScaleVerdict {
   const lines: string[] = [];
   for (const g of gates) lines.push(`gate ${g.id} ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
   const rises = inn.filter((r) => r.castDiff > 0 && r.castDiff > 2 * r.castSe).length;
-  lines.push(`direction (reported, no gate): mean plain casts by T15, NEW vs OLD, ${inn.length} in-scope deck-arm(s): ${rises} rise(s) and ${falls.length} fall(s) by more than 2 standard errors${falls.length > 0 ? `: ${falls.map((m) => `${m.deck} [${m.arm}] ${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
+  lines.push(`direction (reported, no gate): mean plain casts by T10, NEW vs OLD, ${inn.length} in-scope deck-arm(s): ${rises} rise(s) and ${falls.length} fall(s) by more than 2 standard errors${falls.length > 0 ? `: ${falls.map((m) => `${m.deck} [${m.arm}] ${m.diff.toFixed(4)} (se ${m.se.toFixed(4)})`).join("; ")}` : ""}`);
   for (const r of inn) for (const u of r.firstUnattributed.slice(0, 5)) lines.push(`  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${u.trial} first turn ${u.turn} (${u.check})`);
   return { pass: gates.every((g) => g.pass), gates, falls, lines };
 }

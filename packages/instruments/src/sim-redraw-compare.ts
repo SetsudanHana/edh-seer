@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). G-REDRAW r2 (rebuild E1b, #1999; owner ruling 2026-12-08, an A/A gate). OWN-71 + PRE-206, both policy arms, T15, 2,000 trials; three arms per deck and policy arm: OLD (`streams: "run"`, seed S), OLD' (`"run"`, seed S': pure reseed noise) and NEW (`"perGame"`, seed S).
+/** FREE (Mongo read-only). G-REDRAW r2 (rebuild E1b, #1999; owner ruling 2026-12-08, an A/A gate). OWN-71 + PRE-206, both policy arms, T10, 2,000 trials; three arms per deck and policy arm: OLD (`streams: "run"`, seed S), OLD' (`"run"`, seed S': pure reseed noise) and NEW (`"perGame"`, seed S).
  *  Eight headline cells, a z for NEW against OLD and OLD' against OLD per deck x arm x cell, and the gate of the core's header: no bias, no excess over the reseed, the reseed's flag rate inside the binomial band. Also reported, not gated: the SE of greedy-minus-hold-up under both schemes
  *  (the pairing E1b exists for), and that the two policy arms hold the same opening hand and library in every game under the new scheme. Both schemes run the SAME code (`sim/engine/legacy.ts`); `streams` changes only which generator each draw reads.
  *

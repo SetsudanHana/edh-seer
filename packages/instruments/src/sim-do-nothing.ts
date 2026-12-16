@@ -1,4 +1,4 @@
-/** FREE (Mongo read-only). THE DO-NOTHING FALSIFIER (rebuild unit 4.4, #1971; spec D1 3.4 F3). OWN-71 + PRE-206, both arms (greedy, hold-up), T1-T15, through the entry's own call (`simulateCanonical`).
+/** FREE (Mongo read-only). THE DO-NOTHING FALSIFIER (rebuild unit 4.4, #1971; spec D1 3.4 F3). OWN-71 + PRE-206, both arms (greedy, hold-up), T1-T10, through the entry's own call (`simulateCanonical`).
  *
  *  Checks in every game-turn: nothing payable means the turn is do-nothing; the codes are exclusive; a + b + c is the do-nothing count; and do-nothing(T) >= 1 - P(any payable at T). Zero tolerance: exit 1 on any violation.
  *  Prints the residual split into commander-only and OTHER, every OTHER residual by deck, turn and card (a policy gap: nothing here fixes it), and the mean share of series (a), (b) and (c) at T4 and T8 as context.

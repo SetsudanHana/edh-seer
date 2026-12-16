@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { canonicalJson, preconSimBatch, preconSimCached, readEntry, simGraph, SIM_ENTRIES, SIM_HARNESS, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
+import { canonicalJson, preconSimBatch, preconSimCached, readEntry, simGraph, SIM_ENTRIES, SIM_HARNESS, SIM_TURNS, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
 
 /** Mongo-free: a fake deck, a counting fake simulation, a scratch cache directory. */
 const card = (name: string, extra: Record<string, unknown> = {}, tags: Record<string, unknown> | null = { tags: ["ramp"], deriveVersion: 611, normalizeVersion: 3, schemaVersion: 2 }): DeckCard =>
@@ -18,6 +18,11 @@ beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "sim-cache-")); calls = 0; }
 afterEach(() => { rmSync(dir, { recursive: true, force: true }); });
 
 const misses = async (j: SimJob, cfg: SimConfig): Promise<boolean> => !(await preconSimCached(j, cfg)).hit;
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": the product horizon is turn 10 (a bracket game is set up by about T9, so T11-T15 simulate a game that is over). */
+test("the product sim horizon is turn 10", () => {
+  expect(SIM_TURNS).toBe(10);
+});
 
 test("a second call is a hit that simulates nothing, and returns the bytes of the first", async () => {
   const a = await preconSimCached(job(), base());
