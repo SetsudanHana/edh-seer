@@ -7,13 +7,13 @@
  *
  *  Every unit is `read: {complete: false, unread: ["cf1: residue not built"]}` at this step; the residue check is a later CF1 task. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Op, Step, Unit, UnitKind } from "../schema.js";
+import type { Ability, Amount, Op, Payment, Step, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
-import { EMIT_ACTION, NO_ACTION, VERB_ALIAS } from "./action-verbs.js";
+import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCost } from "./action-verbs.js";
 
 /** One clause record as `deriveAbilities` read it: its id and its actions AFTER the grammar's reading and every rewrite, in record order. */
-export interface ReadEntry { id: number | string; actions: readonly Action[]; abilityType?: string }
+export interface ReadEntry { id: number | string; actions: readonly Action[]; abilityType?: string; /** The record's trigger `control` ("you", "opponent", "any"): who the trigger's event names, for an unless-pays payer. Absent on a record with no trigger. */ triggerControl?: string }
 /** The action of a clause record that made an ability (`action` is an index into `entry.actions`, or -1: made by no action, a drain or a synthesized event). */
 export interface ReadSlot { entry: ReadEntry; action: number }
 
@@ -35,6 +35,26 @@ const KIND_OF_ABILITY: Readonly<Record<string, UnitKind>> = { "on-cast": "spell"
 const KIND_OF_TYPE: Readonly<Record<string, UnitKind>> = { spell: "spell", activated: "activated", triggered: "triggered", static: "static" };
 /** What a clause with no ability and no stated type is, by the segmenter's kind: a chapter is a triggered ability, a level or a quoted grant a static one. */
 const KIND_OF_SEGMENT: Readonly<Partial<Record<ClauseKind, UnitKind>>> = { chapter: "triggered", level: "static", granted: "static" };
+
+const NUMBER_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/** The amount a record action states, as the card form holds it: a plain number, X, or the number of opponents. Anything else a record writes in `amount` ("1 for each +1/+1 counter", "that many", "its power") is
+ *  `"unread"`: never a guessed number. The number of opponents is read only where derive's scaling basis is `per-opponent` AND the words count the opponents themselves ("the number of opponents you have",
+ *  "1 for each opponent you have"): the basis alone also marks "for each creature your opponents control", which is a count of creatures. CEILING: "2 for each opponent" has no card-form amount (no multiplier), so it is unread. */
+export function amountOf(raw: string | null | undefined, made: readonly Ability[]): Amount | "unread" | undefined {
+  const s = (raw ?? "").trim();
+  if (s === "") return undefined;
+  if (/^\d+$/.test(s)) return { fixed: Number(s) };
+  if (NUMBER_WORDS[s.toLowerCase()] !== undefined) return { fixed: NUMBER_WORDS[s.toLowerCase()]! };
+  if (/^x$/i.test(s)) return { x: true };
+  if (made.some((a) => a.effect?.scaling === "per-opponent") && /^(?:(?:1|one) for each opponent(?: you have)?|the number of opponents(?: you have)?)$/i.test(s)) return { count: "opponents" };
+  return "unread";
+}
+/** The player an unless-pays names, only where the record and the trigger say it: "you"; "opponent" or "controller" under a trigger whose event names another player (Rhystic Study: the opponent who cast it, `that-player`). Else undefined: unread, never guessed. */
+function payerOf(payer: string | undefined, triggerControl: string | undefined): Who | undefined {
+  if (payer === "you") return "you";
+  if ((payer === "opponent" || payer === "controller") && triggerControl !== undefined && triggerControl !== "you") return "that-player";
+  return undefined;
+}
 
 /** The groups the units' bundling sorted abilities and records into, for the derive-corpus census and the tests. */
 export interface UnitCounts {
@@ -58,6 +78,8 @@ export interface UnitCounts {
   twinMapped: number;
   /** A twin record whose actions repeat its partner's: merged, no steps of its own. */
   twinMerged: number;
+  /** A twin record whose actions differ from its partner's: its steps are appended to the partner's unit, which says `unit: twin record mapped by content` (the mapping is `twinClauseOf`'s word-overlap guess). */
+  twinByContent: number;
   /** Records whose id is no segment's and maps nowhere: their actions are steps of the card-level unit. */
   recordsNoSegment: number;
   /** Rules clauses with no record read and no ability: the unit says `unit: no clause record`. */
@@ -66,8 +88,12 @@ export interface UnitCounts {
   faceMismatch: number;
   /** A unit carrying more than one record with the same clause id (a duplicate id in a stored answer). */
   duplicateIds: number;
+  /** Units with a `cost`; with `mana`; steps with `may`, a stored unless-pays, a fixed / X / opponents amount, and an amount or payer left unread. */
+  withCost: number; withMana: number; stepsMay: number; stepsUnless: number; stepsAmountFixed: number; stepsAmountX: number; stepsAmountOpponents: number; stepsAmountUnread: number; stepsUnlessUnread: number;
+  /** Abilities that are the cost's or a put's state rather than a step (`Unit.costAbilities`). */
+  costAbilities: number;
 }
-const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: false, abilities: 0, attributed: 0, unattributedInUnit: 0, noClause: 0, unknownClause: 0, splitIdMapped: 0, twinMapped: 0, twinMerged: 0, recordsNoSegment: 0, unitsNoRecord: 0, faceMismatch: 0, duplicateIds: 0 });
+const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: false, abilities: 0, attributed: 0, unattributedInUnit: 0, noClause: 0, unknownClause: 0, splitIdMapped: 0, twinMapped: 0, twinMerged: 0, twinByContent: 0, recordsNoSegment: 0, unitsNoRecord: 0, faceMismatch: 0, duplicateIds: 0, withCost: 0, withMana: 0, stepsMay: 0, stepsUnless: 0, stepsAmountFixed: 0, stepsAmountX: 0, stepsAmountOpponents: 0, stepsAmountUnread: 0, stepsUnlessUnread: 0, costAbilities: 0 });
 
 export interface UnitsInput {
   /** The FINAL `CardTags.abilities`: a step's `abilities` index it. */
@@ -80,16 +106,23 @@ export interface UnitsInput {
   clauseFaces?: Readonly<Record<number, number>>;
   clauseParents?: Readonly<Record<number, number>>;
   clauseTwins?: Readonly<Record<number, number>>;
+  /** Clause id -> the verbs the clause's own cost performs (`Clause.costActions`) and the clause text: what `settleCost` needs to take them off the steps. */
+  clauseCostActions?: Readonly<Record<number, readonly string[]>>;
+  clauseTexts?: Readonly<Record<number, string>>;
+  /** `paymentOf` for an unless-pays cost ("{1}", "sacrifice a creature"); undefined when the words are not a cost it reads. */
+  paymentOf?: (cost: string) => Payment | undefined;
+  /** CR 605.1a for a unit's activated abilities: derive's own group test (`manaAbilityGroup`), so `stampManaRider` and `Unit.mana` cannot disagree. */
+  isManaGroup?: (group: readonly Ability[], clause: number) => boolean;
 }
 
-interface Draft { clause: number; steps: Step[]; unread: string[]; entries: number; abilities: Ability[] }
+interface Draft { clause: number; steps: Step[]; unread: string[]; entries: number; abilities: Ability[]; costAbilities: number[] }
 
 export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCounts } {
-  const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins } = input;
+  const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins, clauseCostActions, clauseTexts } = input;
   const counts = noCounts();
   counts.abilities = abilities.length;
   const drafts = new Map<number, Draft>();
-  const draftOf = (clause: number): Draft => { let d = drafts.get(clause); if (!d) { d = { clause, steps: [], unread: [], entries: 0, abilities: [] }; drafts.set(clause, d); } return d; };
+  const draftOf = (clause: number): Draft => { let d = drafts.get(clause); if (!d) { d = { clause, steps: [], unread: [], entries: 0, abilities: [], costAbilities: [] }; drafts.set(clause, d); } return d; };
   const flag = (d: Draft, reason: string): void => { if (!d.unread.includes(reason)) d.unread.push(reason); };
   // The card-level unit (clause 0): abilities no printed clause owns, and records with no printed clause.
   const orphan = (): Draft => draftOf(0);
@@ -109,7 +142,10 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   };
 
   // ---- the steps: each record's actions, in record order, once per record (a record visited twice, a mode under two header triggers, is one record).
-  const stepAt = new Map<ReadEntry, { draft: Draft; at: (number | undefined)[] }>();
+  /** Per record: its unit's draft, and per action index the step it made (a number), `"cost"` for a verb that is the unit's cost or a put's state, or undefined for no action (`none`). */
+  const stepAt = new Map<ReadEntry, { draft: Draft; at: (number | "cost" | undefined)[] }>();
+  /** The record action each step came from, for the amount, may and unless read below. */
+  const actionOfStep = new Map<Step, { action: Action; entry: ReadEntry }>();
   const firstOfClause = new Map<number, ReadEntry>();
   const opsOf = (e: ReadEntry): string[] => e.actions.filter((a) => !NO_ACTION.has(a.verb ?? "other")).map((a) => JSON.stringify(opOf(a.verb ?? "other")));
   for (const e of read) {
@@ -118,20 +154,34 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (!r) { counts.recordsNoSegment++; flag(d, "unit: record has no printed clause"); }
     const prior = r ? firstOfClause.get(r.clause) : undefined;
     // A textless twin that repeats its printed clause's actions adds no steps: its abilities are attributed to the partner's.
+    // CEILING: the merge is on EQUAL ops only (same ops in the same order, after the alias table). A twin with other ops is appended as steps of the partner's unit and flagged: `twinClauseOf` trusts its word-overlap guess for the face, not for the content.
     if (r?.via === "twin" && prior && opsOf(prior).join() === opsOf(e).join() && prior.actions.length === e.actions.length) {
       counts.twinMapped++; counts.twinMerged++;
       stepAt.set(e, stepAt.get(prior)!);
       continue;
     }
-    if (r?.via === "twin") counts.twinMapped++;
+    if (r?.via === "twin") { counts.twinMapped++; counts.twinByContent++; flag(d, "unit: twin record mapped by content"); }
     if (r && !prior) firstOfClause.set(r.clause, e);
     d.entries++;
-    const at: (number | undefined)[] = [];
-    for (const a of e.actions) {
-      const raw = a.verb ?? "other";
-      if (NO_ACTION.has(raw)) { at.push(undefined); continue; }
-      at.push(d.steps.length);
-      d.steps.push(opOf(raw));
+    // The clause's cost verbs and a put's tapped state are no steps (`settleCost`, shared with the census).
+    // CEILING: an action whose verb is `none` (a keyword line filed as an action) is no step and keeps no position among the steps; `Step.abilities` and `settleCost` index the live actions only, so it is invisible to both.
+    const liveAt = e.actions.map((a, i) => i).filter((i) => !NO_ACTION.has(e.actions[i]!.verb ?? "other"));
+    const verbs = liveAt.map((i) => { const v = e.actions[i]!.verb ?? "other"; return VERB_ALIAS[v] ?? v; });
+    const objects = liveAt.map((i) => String(e.actions[i]!.object ?? ""));
+    const settled = settleCost(verbs, objects, r ? clauseCostActions?.[r.clause] ?? [] : [], r ? clauseTexts?.[r.clause] ?? "" : "");
+    const at: (number | "cost" | undefined)[] = e.actions.map(() => undefined);
+    liveAt.forEach((i, k) => {
+      if (settled.gone.has(k)) { at[i] = "cost"; return; }
+      const a = e.actions[i]!;
+      const step: Step = opOf(a.verb ?? "other");
+      at[i] = d.steps.length;
+      d.steps.push(step);
+      actionOfStep.set(step, { action: a, entry: e });
+    });
+    if (settled.tapState) {
+      const putLike = liveAt.map((i, k) => ({ i, k })).filter(({ k }) => !settled.gone.has(k) && ["put", "return", "create", "search"].includes(verbs[k]!));
+      const put = putLike.find(({ k }) => verbs[k] === "put") ?? putLike[0];
+      if (put) d.steps[at[put.i] as number]!.state = { tapped: true };
     }
     stepAt.set(e, { draft: d, at });
   }
@@ -149,7 +199,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   abilities.forEach((a, i) => {
     const slot = slotOf[i];
     const placed = slot ? stepAt.get(slot.entry) : undefined;
-    const step = placed && slot && slot.action >= 0 ? placed.at[slot.action] : undefined;
+    const at = placed && slot && slot.action >= 0 ? placed.at[slot.action] : undefined;
     let home: Draft | undefined;
     if (a.clause === undefined) { counts.noClause++; home = orphan(); flag(home, "bundle: unattributed ability"); }
     else {
@@ -158,20 +208,50 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       else {
         if (r.via === "split") counts.splitIdMapped++;
         // The record's own unit wins over the ability's clause id (a twin's abilities are numbered by the twin).
-        home = placed && step !== undefined ? placed.draft : draftOf(r.clause);
+        home = placed && at !== undefined ? placed.draft : draftOf(r.clause);
         if (home.clause !== 0 && (a.face ?? 0) !== faceOf(home.clause)) { counts.faceMismatch++; home = orphan(); flag(home, "bundle: unattributed ability"); }
-        else if (r.via === "twin" && !(placed && step !== undefined)) counts.twinMapped++;
+        else if (r.via === "twin" && !(placed && at !== undefined)) counts.twinMapped++;
       }
     }
     home.abilities.push(a);
-    if (home.clause !== 0 && placed && step !== undefined && placed.draft === home) { attach(home.steps[step]!, i); counts.attributed++; return; }
+    if (home.clause !== 0 && placed && at !== undefined && placed.draft === home) {
+      if (at === "cost") { home.costAbilities.push(i); counts.costAbilities++; return; }
+      attach(home.steps[at]!, i); counts.attributed++; return;
+    }
     if (home.clause !== 0) { counts.unattributedInUnit++; flag(home, "bundle: unattributed ability"); }
     const own = ownStep(a);
     home.steps.push(own);
     attach(own, i);
   });
 
+  // ---- what a step says beyond its op: `may`, a stored unless-pays, and the amount (fixed, X, the number of opponents), from the record action derive read.
+  const finishStep = (step: Step, from: { action: Action; entry: ReadEntry } | undefined, made: readonly Ability[], indices: number[] | undefined): Step => {
+    const out: Step = { ...step };
+    if (from) {
+      const { action, entry } = from;
+      if (action.optional === true) { out.may = true; counts.stepsMay++; }
+      if (action.unless?.cost) {
+        const payer = payerOf(action.unless.payer, entry.triggerControl);
+        if (payer) {
+          out.when = { kind: "unless-pays", payer, cost: input.paymentOf?.(action.unless.cost) ?? { other: [action.unless.cost] } };
+          counts.stepsUnless++;
+        } else { (out.unread ??= []).push("unless payer"); counts.stepsUnlessUnread++; }
+      }
+      if (out.op !== "other" && out.op !== "add-mana") {
+        const amt = amountOf(action.amount, made);
+        if (amt === "unread") { (out.unread ??= []).push("counted amount"); counts.stepsAmountUnread++; }
+        else if (amt) {
+          out.amount = amt;
+          if ("fixed" in amt) counts.stepsAmountFixed++; else if ("x" in amt) counts.stepsAmountX++; else counts.stepsAmountOpponents++;
+        }
+      }
+    }
+    if (indices) out.abilities = indices;
+    return out;
+  };
+
   // ---- the units: one per draft, by clause id, the card-level unit last.
+  // CEILING: `kindOf` takes the FIRST ability's kind (a replacement flag first): a clause whose abilities differ in kind (a spell's cast trigger, a static beside an activated ability under one id) is read as its first. The residue check does not yet compare them.
   const kindOf = (d: Draft, seen = new Set<number>()): UnitKind => {
     if (d.abilities.some((a) => a.replacement === true || a.replacementResult === true)) return "replacement";
     const fromAbility = d.abilities.map((a) => KIND_OF_ABILITY[a.kind]).find((k) => k !== undefined);
@@ -195,10 +275,22 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (d.clause !== 0 && d.entries === 0 && d.abilities.length === 0) { counts.unitsNoRecord++; flag(d, "unit: no clause record"); }
     if (d.clause === 0 && d.steps.length === 0) continue;
     if (d.entries > 1) counts.duplicateIds++;
-    const steps = d.steps.map((s) => { const idx = stepIndices.get(s); return idx ? { ...s, abilities: [...new Set(idx)].sort((x, y) => x - y) } : s; });
+    const steps = d.steps.map((s) => {
+      const idx = stepIndices.get(s);
+      const mine = idx ? [...new Set(idx)].sort((x, y) => x - y) : undefined;
+      return finishStep(s, actionOfStep.get(s), (mine ?? []).map((i) => abilities[i]!), mine);
+    });
     const face = d.clause === 0 ? 0 : faceOf(d.clause);
+    // The cost is the payment the unit's abilities were stamped with (`paymentOf`, derive): every ability of an activated clause carries the same one. Activated abilities only.
+    const cost = d.abilities.find((a) => a.kind === "activated" && a.payment !== undefined)?.payment;
+    const manaGroup = d.clause !== 0 && input.isManaGroup !== undefined ? d.abilities.filter((a) => a.kind === "activated") : [];
+    const mana = manaGroup.length > 0 && input.isManaGroup!(manaGroup, d.clause);
+    if (cost) counts.withCost++;
+    if (mana) counts.withMana++;
     units.push({
-      clause: d.clause, ...(face ? { face } : {}), kind: kindOf(d), steps,
+      clause: d.clause, ...(face ? { face } : {}), kind: kindOf(d), ...(cost ? { cost } : {}),
+      ...(d.costAbilities.length > 0 ? { costAbilities: [...d.costAbilities].sort((x, y) => x - y) } : {}),
+      ...(mana ? { mana: true as const } : {}), steps,
       read: { complete: false, unread: [RESIDUE_NOT_BUILT, ...d.unread] },
     });
   }

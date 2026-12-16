@@ -19,3 +19,30 @@ export const EMIT_CAUSES: Readonly<Record<string, readonly string[]>> = {
 };
 /** An emit that names a covered action by another name. */
 export const EMIT_ACTION: Readonly<Record<string, string>> = { "create-token": "create", exiled: "exile" };
+
+/** A put's state ("put it onto the battlefield tapped") and a permanent's own ("This land enters tapped"). */
+export const PUT_TAPPED = /\b(?:onto the battlefield|enters(?: the battlefield)?|enter(?: the battlefield)?) tapped\b/i;
+export const ENTERS_TAPPED = /\benters(?: the battlefield)? tapped\b/i;
+
+/** WHICH OF A CLAUSE'S ACTIONS ARE NOT STEPS (shared by the engine census and the card form's units). `verbs` are the clause's action verbs after `VERB_ALIAS`, `objects` their object text, in record order;
+ *  `costActions` are the verbs the clause's own cost performs (`Clause.costActions`). An index in `gone` is
+ *   (1) a cost verb: the cost is paid, not performed, and the card form carries it as `Unit.cost` (each cost verb takes the first action with that verb);
+ *   (2) the `tap` of a put's state ("put it onto the battlefield tapped"): `tapState` says so, and the put carries `state.tapped`; keyed on the printed words, whatever the put's object, never a tap of "target / all / each / every";
+ *   (3) the bare `tap it` of "This land enters tapped" (the land's own replacement).
+ *  `costRepeated` says a cost verb was found among the actions: derive stores a cost's verb as an action and an ability too. */
+export function settleCost(verbs: readonly string[], objects: readonly string[], costActions: readonly string[], text: string): { gone: ReadonlySet<number>; costRepeated: boolean; tapState: boolean } {
+  const gone = new Set<number>();
+  let costRepeated = false, tapState = false;
+  for (const c of costActions) {
+    const want = VERB_ALIAS[c] ?? c;
+    const i = verbs.findIndex((v, k) => !gone.has(k) && v === want);
+    if (i >= 0) { gone.add(i); costRepeated = true; }
+  }
+  const puts = verbs.some((v, k) => !gone.has(k) && (v === "put" || v === "return" || v === "create" || v === "search"));
+  if (puts && PUT_TAPPED.test(text)) {
+    for (let i = verbs.length - 1; i >= 0; i--) if (!gone.has(i) && verbs[i] === "tap" && !/^(?:target|all|each|every)\b/i.test(objects[i] ?? "")) { gone.add(i); tapState = true; }
+  } else if (ENTERS_TAPPED.test(text)) {
+    for (let i = verbs.length - 1; i >= 0; i--) if (!gone.has(i) && verbs[i] === "tap" && /^(?:it|this|~|them)\b/i.test(objects[i] ?? "")) gone.add(i);
+  }
+  return { gone, costRepeated, tapState };
+}

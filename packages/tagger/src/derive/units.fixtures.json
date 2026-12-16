@@ -977,5 +977,190 @@
    }
   ],
   "segmentHash": "6097ddc128edf1ffe3b83a42ffc46bba12accd06b52f1d9c37398b4b2c911f05"
+ },
+ "Goblin Goliath": {
+  "source": {
+   "name": "Goblin Goliath",
+   "typeLine": "Creature — Goblin Mutant",
+   "oracleText": "When this creature enters, create a number of 1/1 red Goblin creature tokens equal to the number of opponents you have.\n{3}{R}, {T}: If a source you control would deal damage to an opponent this turn, it deals double that damage to that player instead.",
+   "keywords": [
+    "Double"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{R}{R}",
+   "power": "5",
+   "toughness": "4",
+   "layout": "normal",
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Goblin",
+     "typeLine": "Token Creature — Goblin",
+     "printingId": "70f8a1de-cd4c-4afa-bf03-0245d375d42e"
+    }
+   ]
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "create",
+      "object": "1/1 red Goblin creature tokens",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "the number of opponents you have",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "double",
+      "object": "damage a source you control would deal to an opponent this turn",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b146ae95447d4f6a17f0c99c14fd01d91e11b5084c7f1c34a52bff899d7f27b6"
+ },
+ "Stroke of Genius": {
+  "source": {
+   "name": "Stroke of Genius",
+   "typeLine": "Instant",
+   "oracleText": "Target player draws X cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{X}{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "target player",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "3d9054a398db3dcff4d36583d07e2bd9c5e9570cb63e237171ea795729a6087b"
+ },
+ "Picard, Steadfast Captain": {
+  "source": {
+   "name": "Picard, Steadfast Captain",
+   "typeLine": "Legendary Creature — Human Officer",
+   "oracleText": "Whenever Picard enters or attacks, put two +1/+1 counters on another target creature you control.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{W}{W}",
+   "power": "4",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": []
+ },
+ "Reputable Merchant": {
+  "source": {
+   "name": "Reputable Merchant",
+   "typeLine": "Creature — Human Citizen",
+   "oracleText": "When this creature enters or dies, put a +1/+1 counter on target creature you control.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "G",
+    "W"
+   ],
+   "colorIdentity": [
+    "B",
+    "G",
+    "W"
+   ],
+   "manaValue": 6,
+   "manaCost": "{2/W}{2/B}{2/G}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c89adef741fa4cf1f5239f65bcd9e132aa99fe83679bc9c7514e46dc2b1efc41"
  }
 }

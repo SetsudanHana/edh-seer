@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { deriveCardTags } from "./derive.js";
 import { deriveInputOf } from "../derive-input.js";
 import { deriveAsCorpus } from "../derive-worker.js";
+import { grammarClauseRecords } from "../grammar/clause-record.js";
 import type { ClauseRecord } from "../canonicalize.js";
 import { OPS, type Cond, type Step, type Unit } from "../schema.js";
 import { opOf, reindexUnits, RESIDUE_NOT_BUILT, type UnitCounts } from "./units.js";
@@ -21,8 +22,8 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[]; unatt
   "Braids, Arisen Nightmare": { source: "model", units: [[1, "triggered", undefined, [["sacrifice", 0], ["draw", 1], ["lose-life", 2]]]] },
   // The flashback keyword clause is no rules clause: no unit (CF3's keyword table).
   "Faithless Looting": { source: "grammar", units: [[1, "spell", undefined, [["draw", 0], ["discard", 1]]]] },
-  // The cost's sacrifice is also step 0 and an ability, `tap it` (the put's state) is a step no ability made: the cost moves out of the steps in task 3.
-  "Evolving Wilds": { source: "grammar", units: [[1, "activated", undefined, [["sacrifice", 0], ["search", 1], ["put", 2], ["tap"], ["shuffle", 3]]]] },
+  // The cost's sacrifice is no step (it is `cost`, its ability 0 is `costAbilities`), and `tap it` is the put's state, not a step.
+  "Evolving Wilds": { source: "grammar", units: [[1, "activated", undefined, [["search", 1], ["put", 2], ["shuffle", 3]]]] },
   "Sol Ring": { source: "grammar", units: [[1, "activated", undefined, [["add-mana", 0]]]] },
   // Landfall's `investigate` is the create op through the alias table; the second trigger's self is task 6.
   "Tireless Tracker": { source: "model", units: [[1, "triggered", undefined, [["create", 0]]], [2, "triggered", undefined, [["add-counter", 1]]]] },
@@ -34,12 +35,17 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[]; unatt
     [1, "spell", undefined, [["other:face-a-dilemma", 0]]], [2, "spell", undefined, [["destroy", 1]]], [3, "spell", undefined, [["destroy", 2]]],
     [4, "spell", undefined, [["destroy", 3]]], [5, "spell", undefined, [["destroy", 4]]] ], unattributed: [1] },
   "Jet Medallion": { source: "grammar", units: [[1, "static", undefined, [["other:cost-modify", 0]]]] },
-  "Fertilid": { source: "grammar", units: [[1, "static", undefined, [["add-counter", 0]]], [2, "activated", undefined, [["remove-counter", 1], ["search", 2], ["put", 3], ["tap"], ["shuffle", 4]]]] },
+  "Fertilid": { source: "grammar", units: [[1, "static", undefined, [["add-counter", 0]]], [2, "activated", undefined, [["search", 2], ["put", 3], ["shuffle", 4]]]] },
   // Annihilator 2 has no record and is a keyword clause: no unit.
   "Artisan of Kozilek": { source: "grammar", units: [[1, "triggered", undefined, [["return", 0]]]] },
   // connive is `other` until its draw and discard are read (CF2 grammar extension); `cant` and `grant-ability` are continuous effects with no Op.
   "Kamiz, Obscura Oculus": { source: "model", units: [[1, "triggered", undefined, [["other:cant", 0], ["other:connive", 1], ["other:grant-ability", 2]]]] },
-  "Treasure (token)": { source: "model", units: [[1, "activated", undefined, [["sacrifice", 0], ["add-mana", 1]]]] },
+  "Treasure (token)": { source: "model", units: [[1, "activated", undefined, [["add-mana", 1]]]] },
+  "Goblin Goliath": { source: "grammar", units: [[1, "triggered", undefined, [["create", 0]]], [2, "replacement", undefined, [["other:double", 1]]]] },
+  // "enters or attacks" / "enters or dies": the grammar writes ONE record per event, the second numbered past the last segment (a textless twin). Both records repeat the same action, so the twin merges into clause 1: its ability is on the same step, and there is no card-level unit.
+  "Picard, Steadfast Captain": { source: "grammar", units: [[1, "triggered", undefined, [["add-counter", 0, 1]]]] },
+  "Reputable Merchant": { source: "grammar", units: [[1, "triggered", undefined, [["add-counter", 0, 1]]]] },
+  "Stroke of Genius": { source: "grammar", units: [[1, "spell", undefined, [["draw", 0]]]] },
   "Delver of Secrets // Insectile Aberration": { source: "grammar", units: [[1, "triggered", undefined, [["other:transform", 0]]]] },
   // Clause 4 is printed on the back face; the stored answer's 5th record is its textless twin ("enters or attacks") and adds no steps: its ability is on the partner's step.
   "Visage of Dread // Dread Osseosaur": { source: "model", units: [[1, "triggered", undefined, [["discard", 0]]], [2, "activated", undefined, [["exile", 1], ["exile", 2]]], [4, "triggered", 1, [["mill", 3, 4]]]] },
@@ -64,8 +70,32 @@ describe("golden units: the bundle half of the card form", () => {
   });
   test.each(Object.keys(EXPECT))("%s: every ability is on exactly one step, and no step names an ability that is not there", (name) => {
     const { abilities, units } = derive(name).tags;
-    const named = units!.flatMap((u) => u.steps.flatMap((s) => s.abilities ?? []));
+    const named = units!.flatMap((u) => [...(u.costAbilities ?? []), ...u.steps.flatMap((s) => s.abilities ?? [])]);
     expect([...named].sort((a, b) => a - b)).toEqual(abilities.map((_, i) => i));
+  });
+});
+
+describe("a grammar-sourced \"or\" trigger has no card-level unit", () => {
+  test.each(["Picard, Steadfast Captain", "Reputable Merchant"])("%s: the second record is the first clause's twin, merged", (name) => {
+    const units = derive(name).tags.units!;
+    expect(units.some((u) => u.clause === 0)).toBe(false);
+    expect(units.flatMap((u) => u.read.unread).filter((x) => x.startsWith("unit:"))).toEqual([]);
+  });
+  test("the twin is counted as merged", () => {
+    const f = F["Picard, Steadfast Captain"]!;
+    let c: UnitCounts | undefined;
+    const g = grammarClauseRecords(f.source as never);
+    deriveCardTags(deriveInputOf(f.source as never, "x", "Picard", g.records, undefined, g.readings), { onUnitCounts: (x) => { c = x; } });
+    expect(c).toMatchObject({ twinMapped: 1, twinMerged: 1, recordsNoSegment: 0, unknownClause: 0 });
+  });
+  test("a twin whose actions differ from its partner's is a step of the partner's unit, with the reason", () => {
+    const f = F["Reputable Merchant"]!;
+    const g = grammarClauseRecords(f.source as never);
+    const records = g.records.map((r) => (r.id === 2 ? { ...r, actions: [{ verb: "draw", object: "a card", amount: "1" }] } : r)) as ClauseRecord[];
+    let c: UnitCounts | undefined;
+    const tags = deriveCardTags(deriveInputOf(f.source as never, "x", "Merchant", records, undefined, g.readings), { onUnitCounts: (x) => { c = x; } });
+    expect(c).toMatchObject({ twinMapped: 1, twinMerged: 0, twinByContent: 1 });
+    expect(tags.units!.find((u) => u.clause === 1)!.read.unread).toContain("unit: twin record mapped by content");
   });
 });
 
@@ -92,6 +122,63 @@ describe("the groups a card's abilities and records fall into", () => {
     const unit0 = tags.units!.find((u) => u.clause === 0)!;
     expect(unit0.read.unread).toEqual([RESIDUE_NOT_BUILT, "bundle: unattributed ability"]);
     expect(unit0.steps.flatMap((s) => s.abilities ?? [])).toEqual([tags.abilities.length - 1]);
+  });
+});
+
+/** CF1 task 3-4: cost apart from the steps, `mana`, `may`, the stored unless, and the amounts the records state. The fixtures' oracle text and stored records are quoted in units.fixtures.json. */
+describe("cost, mana, may, unless and amounts", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("Evolving Wilds: the cost is {tap, sacrifice this land}; the sacrifice is no step and its ability is the unit's costAbilities; `tap it` is the put's state", () => {
+    const u = unit("Evolving Wilds");
+    expect(u.cost).toEqual({ tap: true, sacrifice: [{ amount: "1", subject: { self: true } }] });
+    expect(u.costAbilities).toEqual([0]);
+    expect(u.steps).toEqual([{ op: "search", amount: { fixed: 1 }, abilities: [1] }, { op: "put", state: { tapped: true }, abilities: [2] }, { op: "shuffle", abilities: [3] }]);
+  });
+  test("Fertilid: the removed counter is the cost", () => {
+    const u = unit("Fertilid", 2);
+    expect(u.cost).toMatchObject({ mana: "{1}{G}", removeCounter: [expect.anything()] });
+    expect(u.costAbilities).toEqual([1]);
+  });
+  test("Treasure: sacrifice self and tap are the cost, the mana is the step", () => {
+    const u = unit("Treasure (token)");
+    expect(u.cost).toMatchObject({ tap: true });
+    expect(u.mana).toBe(true);
+    expect(u.steps.map((s) => s.op)).toEqual(["add-mana"]);
+  });
+  test("Big Score: the stored record files the additional cost as an ordinary spell clause (discard), so nothing says it is a cost: it stays a step, and no unit has a cost (task 6 names `later: additional-cost`). The amount 1 is the grammar's reading of 'a card', which won for this card", () => {
+    const u = unit("Big Score");
+    expect(u.cost).toBeUndefined();
+    expect(u.steps).toEqual([{ op: "discard", amount: { fixed: 1 }, abilities: [0] }]);
+  });
+  test("Sol Ring is a mana ability; a creature spell's trigger and Austere Command are not", () => {
+    expect(unit("Sol Ring").mana).toBe(true);
+    expect(unit("Sol Ring").cost).toEqual({ tap: true });
+    expect(unit("Austere Command", 2).mana).toBeUndefined();
+    expect(unit("Rhystic Study").mana).toBeUndefined();
+  });
+  test("Rhystic Study: draw is may, unless the player the trigger names pays {1}", () => {
+    expect(unit("Rhystic Study").steps).toEqual([{ op: "draw", may: true, amount: { fixed: 1 }, when: { kind: "unless-pays", payer: "that-player", cost: { mana: "{1}" } }, abilities: [0] }]);
+  });
+  test("Artisan of Kozilek: return is may; the amount is not stated", () => {
+    expect(unit("Artisan of Kozilek").steps).toEqual([{ op: "return", may: true, abilities: [0] }]);
+  });
+  test("Braids: the stored sacrifice is may (the record has it), the draw and the life loss are not; the opponents' sacrifice is not in the record (CF4)", () => {
+    expect(unit("Braids, Arisen Nightmare").steps).toEqual([
+      { op: "sacrifice", may: true, abilities: [0] }, { op: "draw", amount: { fixed: 1 }, abilities: [1] }, { op: "lose-life", amount: { fixed: 2 }, abilities: [2] }]);
+  });
+  test("Faithless Looting: draw 2 and discard 2 are fixed amounts", () => {
+    expect(unit("Faithless Looting").steps).toEqual([{ op: "draw", amount: { fixed: 2 }, abilities: [0] }, { op: "discard", amount: { fixed: 2 }, abilities: [1] }]);
+  });
+  test("X: Stroke of Genius draws X", () => {
+    expect(unit("Stroke of Genius").steps).toEqual([{ op: "draw", amount: { x: true }, abilities: [0] }]);
+  });
+  test("per opponent: Goblin Goliath makes a token for each opponent you have", () => {
+    expect(unit("Goblin Goliath").steps).toEqual([{ op: "create", amount: { count: "opponents" }, abilities: [0] }]);
+  });
+  test("a printed count that is not the number of opponents (\"for each creature your opponents control\") is NOT an amount: the step says it is unread", () => {
+    const row = deriveCardTags(deriveInputOf({ ...F["Stroke of Genius"]!.source, oracleText: "You gain 1 life for each creature your opponents control." } as never, "x", "Riot", [{ id: 1, abilityType: "spell", actions: [{ verb: "gain-life", object: "you", amount: "1 for each creature your opponents control", optional: false }] }] as never));
+    expect(row.units![0]!.steps[0]).toMatchObject({ op: "gain-life", unread: ["counted amount"] });
+    expect(row.units![0]!.steps[0]!.amount).toBeUndefined();
   });
 });
 
@@ -123,12 +210,12 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
-  const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, mana: true, modes: true, steps: true, read: true };
-  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, state: true, duration: true, may: true, when: true, abilities: true };
+  const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, steps: true, read: true };
+  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
-    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "face", "functionsIn", "kind", "mana", "modes", "read", "steps"]);
-    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "state", "target", "to", "upTo", "verb", "when", "who"]);
+    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "kind", "mana", "modes", "read", "steps"]);
+    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
   test("the keys CF1 task 2 writes, over every fixture card: no default, nothing outside the declared set", () => {
@@ -137,8 +224,8 @@ describe("the card-form schema is pinned", () => {
       Object.keys(u).forEach((k) => unitKeys.add(k)); Object.keys(u.read).forEach((k) => readKeys.add(k));
       for (const s of u.steps) Object.keys(s).forEach((k) => stepKeys.add(k));
     }
-    expect([...unitKeys].sort()).toEqual(["clause", "face", "kind", "read", "steps"]);
-    expect([...stepKeys].sort()).toEqual(["abilities", "op", "verb"]);
+    expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "kind", "mana", "read", "steps"]);
+    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "may", "op", "state", "verb", "when"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
     expect([...readKeys].sort()).toEqual(["complete", "unread"]);
   });

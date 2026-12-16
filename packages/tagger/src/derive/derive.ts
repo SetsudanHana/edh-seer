@@ -801,7 +801,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 610: #1822 -- (2026-11-28) a compound of THREE card types is all three: 'Create a 3/3 colorless Golem enchantment artifact creature token' (Hammer of Purphoros) stored allTypes [enchantment, artifact], losing creature, so the conjunction maker test of #1813 refused its Golem for Collective Drone, Robobrain War Mind, Battle of Wolf 359 and Collation Trimatrix. The compound-type readers (derive/subject.ts, grammar/filter.ts) took the first two adjacent types; they take up to three. The census finds this one card
 // 611: #1835 -- (2026-11-29) a QUOTED GRANT is no mode header and a Tiered mode line is no ability: Vincent's Limit Break's three tier lines ("Galian Beast — {0} — 3/2") were stored as trigger-less triggered clauses and each inherited the quoted grant's dies trigger (#846 inheritance took the nearest earlier triggered clause), deriving three orphan dies abilities with no grantedBy that paired with every death, token deaths included. A clause that is a grant no longer sets the inherited header, and a Tiered mode line (CR 702.183) derives nothing
 // 612: #1993 -- CF1: card-form units (bundles, ops); additive
-export const DERIVE_VERSION = 612;
+// 613: #1993 -- CF1: unit cost, mana, may, stored unless, fixed/X/opponents amounts; additive
+export const DERIVE_VERSION = 613;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -3455,7 +3456,7 @@ export function deriveAbilities(
     const headerState = visit.group ? headerStates.get(headerKey(visit.group[visit.k ?? 0]!)) : undefined;
     if (headerState) ({ inheritedTrigger, headerTrigger, headerRefused } = headerState);
     clauseId = clause.id;
-    if (!readEntries.has(visit.clause)) readEntries.set(visit.clause, { id: clause.id, actions: clause.actions ?? [], ...(clause.abilityType ? { abilityType: clause.abilityType } : {}) });
+    if (!readEntries.has(visit.clause)) readEntries.set(visit.clause, { id: clause.id, actions: clause.actions ?? [], ...(clause.abilityType ? { abilityType: clause.abilityType } : {}), ...(clause.trigger?.control ? { triggerControl: clause.trigger.control } : {}) });
     const refusedBefore = unknownTriggers.length;
     // "THE EXILED CARD" IS WHAT AN EARLIER CLAUSE EXILED (#860): see `exiledAcrossClauses`.
     const exiledBefore = lastExiled;
@@ -5862,6 +5863,8 @@ export interface DeriveInput {
   clauseParents?: Record<number, number>;
   /** Clause id -> the ability word or chapter / level label the segmenter stripped (`Clause.marker`). Carried for the units of the CF1 tasks that read it (modes, `functionsIn`); no unit field reads it yet. */
   clauseMarkers?: Record<number, string>;
+  /** Clause id -> the verbs the clause's own cost performs (`Clause.costActions`, from `segment()`): the card form takes them off the steps (`Unit.cost`). */
+  clauseCostActions?: Record<number, string[]>;
   /** Textless-twin record id -> the printed clause it was numbered past (`twinClauseOf`; a stored answer only). The twin's abilities belong to that clause's unit. */
   clauseTwins?: Record<number, number>;
   /** The printed mana cost of each face, index = face, "" when it prints none (Mox Tantalite). Read by `manaLines` for the
@@ -5902,10 +5905,14 @@ export function stampManaRider(a: Ability, all: readonly Ability[], clauseTexts?
   if (a.claimsNothing !== undefined || a.kind !== "activated" || a.effect.kind === "mana-generation") return a;
   const group = all.filter((o) => o.kind === "activated" && o.clause === a.clause && o.face === a.face && o.cost === a.cost);
   const printed = a.clause === undefined ? "" : clauseTexts?.[Math.trunc(Number(a.clause))] ?? "";
+  return manaAbilityGroup(group, printed) ? { ...a, claimsNothing: "mana-rider" as const } : a;
+}
+/** CR 605.1a for a group of activated abilities that share a clause, face and cost: one adds mana, none targets or is a loyalty ability, and the group's cost and effect move no card to or from a library.
+ *  `stampManaRider` (the riders) and the card form's `Unit.mana` both ask THIS, so the two cannot disagree. CEILING: activated only; a triggered mana ability (CR 605.1b) is not marked. */
+export function manaAbilityGroup(group: readonly Ability[], printed: string): boolean {
   return group.some((o) => o.effect.kind === "mana-generation")
     && !group.some((o) => o.payment?.loyalty !== undefined || targetsAnything(o, printed))
-    && !movesLibraryCard(group, printed)
-    ? { ...a, claimsNothing: "mana-rider" as const } : a;
+    && !movesLibraryCard(group, printed);
 }
 export function stampSelfLoss(a: Ability): Ability {
   const emits = a.emits ?? [];
@@ -6207,7 +6214,10 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
   spellOnce.forEach((a, i) => { const slot = derived.slots[i]; if (slot) slotByAbility.set(a, slot); });
   const built = input.clauseKinds
     ? buildUnits({ abilities: finalAbilities, slotOf: finalAbilities.map((a) => slotByAbility.get(a)), read: derived.read, clauseKinds: input.clauseKinds,
-      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}) })
+      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
+      paymentOf: (cost) => paymentOf(cost, input.name),
+      // The same group `stampManaRider` forms: the unit's activated abilities that share the mana ability's cost.
+      isManaGroup: (group, clause) => group.filter((g) => g.effect.kind === "mana-generation").some((m) => manaAbilityGroup(group.filter((o) => o.cost === m.cost), input.clauseTexts?.[clause] ?? "")) })
     : undefined;
   if (built) opts.onUnitCounts?.(built.counts);
   return {

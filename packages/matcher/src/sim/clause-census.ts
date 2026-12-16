@@ -14,7 +14,7 @@
  *
  *  REPORT-ONLY: nothing here is read by the engine, the matcher or derive. */
 import { grammarClauseRecords, segment, type Clause } from "@edh-seer/tagger";
-import { EMIT_ACTION, EMIT_CAUSES, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
+import { EMIT_ACTION, EMIT_CAUSES, ENTERS_TAPPED, NO_ACTION, VERB_ALIAS, settleCost } from "@edh-seer/tagger/action-verbs";
 import type { DeckCard } from "../types.js";
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -266,8 +266,6 @@ function normalisedVerb(a: { verb?: string; toZone?: string | null; amount?: str
   return v;
 }
 const INTO_LIBRARY = /\bshuffles? [^.;]*?\binto\b[^.;]*?\blibrary\b/i;
-const PUT_TAPPED = /\b(?:onto the battlefield|enters(?: the battlefield)?|enter(?: the battlefield)?) tapped\b/i;
-const ENTERS_TAPPED = /\benters(?: the battlefield)? tapped\b/i;
 
 interface ActionsOfClause { verbs: string[]; fromRecord: boolean; objects: string[]; emitVerbs: string[]; costRepeated: boolean; tapState: boolean }
 
@@ -285,18 +283,14 @@ function actionsOf(seg: Clause, stored: StoredClause | undefined, reading: Readi
   const costActions = [...(seg.costActions ?? [])];
   let costRepeated = false, tapState = false;
   if (opts.credit) {
-    // The clause's cost is paid, not performed (the card form's `cost` is apart from `steps`, spec 2.9): today derive also stores it as an action and an ability, and CF1 carries `cost`.
-    for (const c of costActions) {
-      const i = verbs.indexOf(VERB_ALIAS[c] ?? c);
-      if (i >= 0) { verbs.splice(i, 1); objects.splice(i, 1); costRepeated = true; }
-    }
-    // A put's state ("put it onto the battlefield tapped"): the stored `tap` is that state, not an action. Keyed on the printed words, whatever the put's object.
-    const puts = verbs.some((v) => v === "put" || v === "return" || v === "create" || v === "search");
-    if (puts && PUT_TAPPED.test(seg.text)) {
-      for (let i = verbs.length - 1; i >= 0; i--) if (verbs[i] === "tap" && !/^(?:target|all|each|every)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); tapState = true; }
-    } else if (ENTERS_TAPPED.test(seg.text)) {
-      // "This land enters tapped": the replacement is E4a's (it reads the land's own enters-tapped condition), the bare stored `tap` is no effect action.
-      for (let i = verbs.length - 1; i >= 0; i--) if (verbs[i] === "tap" && /^(?:it|this|~|them)\b/i.test(objects[i] ?? "")) { verbs.splice(i, 1); objects.splice(i, 1); }
+    // The clause's cost is paid, not performed, and a put's state ("put it onto the battlefield tapped") is no action: the card form carries them as `Unit.cost` and `Step.state` (spec 2.9). `settleCost` is the
+    // tagger's, shared with the units; `costActions` and the tap rules are read there.
+    const settled = settleCost(verbs, objects, costActions, seg.text);
+    costRepeated = settled.costRepeated; tapState = settled.tapState;
+    if (settled.gone.size > 0) {
+      const keep = verbs.map((_, i) => i).filter((i) => !settled.gone.has(i));
+      const v2 = keep.map((i) => verbs[i]!), o2 = keep.map((i) => objects[i]!);
+      verbs.length = 0; objects.length = 0; verbs.push(...v2); objects.push(...o2);
     }
   }
   // `""` abilities: the action lives only in `emits`.

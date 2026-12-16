@@ -2164,6 +2164,8 @@ export interface Step {
   /** `who` decides at resolution (the "you may" of the clause). */
   may?: true;
   when?: Cond;
+  /** What the clause states about this step that the card form does not carry yet, as words: `counted amount` (an amount counted from the board or by a phrase, "1 for each +1/+1 counter"), `unless payer` (an unless-pays whose payer the records do not name). Never written for a fact the step carries. The residue check reads it. */
+  unread?: string[];
   /** Indices into `CardTags.abilities`: ATTRIBUTION ONLY (the "board is a subgraph" view), never read to run a step. Ascending. Absent when no ability came of the step. */
   abilities?: number[];
 }
@@ -2171,7 +2173,7 @@ export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replace
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
 export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
- *  CEILING: this task writes the bundle only (`clause`, `face`, `kind`, `steps`, `read`); cost, mana, may and unless, amounts, modes, functionsIn, self and the residue check are the next CF1 tasks. */
+ *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `read`; modes, functionsIn, self and the residue check are the next CF1 tasks. */
 export interface Unit {
   /** The segmenter's clause id: the join key to `abilities[].clause` and to the printed text. 0 is the card-level unit: abilities no printed clause owns (an implied ability, an id no segment has). */
   clause: number;
@@ -2180,7 +2182,11 @@ export interface Unit {
   kind: UnitKind;
   /** The zones the ability functions in; absent = the battlefield. */
   functionsIn?: Zone[];
+  /** The activation cost, read once (`Ability.payment`, `paymentOf`): its verbs are no step. */
   cost?: Payment & { mana?: string };
+  /** Ability indices of what the unit no longer carries as a step because it is the cost, or the put's own state ("put it onto the battlefield tapped"): attribution only, so no ability is left on no step. Ascending. */
+  costAbilities?: number[];
+  /** A mana ability (CR 605.1a): no stack. Activated abilities only. */
   mana?: true;
   modes?: { choose: number; upTo?: true; modes: Step[][] };
   steps: Step[];

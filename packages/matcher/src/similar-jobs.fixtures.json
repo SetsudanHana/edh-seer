@@ -150,7 +150,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "0897adea-2759-40e8-a05a-c722473e1cf3",
@@ -160,6 +160,21 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
      "kind": "activated",
      "read": {
       "complete": false,
@@ -170,14 +185,11 @@
      "steps": [
       {
        "abilities": [
-        0
-       ],
-       "op": "sacrifice"
-      },
-      {
-       "abilities": [
         1
        ],
+       "amount": {
+        "fixed": 2
+       },
        "op": "damage"
       }
      ]
@@ -256,7 +268,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -299,7 +311,11 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "tap": true
+     },
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -515,7 +531,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
@@ -525,6 +541,22 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
      "kind": "activated",
      "read": {
       "complete": false,
@@ -535,14 +567,11 @@
      "steps": [
       {
        "abilities": [
-        0
-       ],
-       "op": "sacrifice"
-      },
-      {
-       "abilities": [
         1
        ],
+       "amount": {
+        "fixed": 1
+       },
        "op": "damage"
       }
      ]
@@ -561,6 +590,7 @@
        "abilities": [
         2
        ],
+       "may": true,
        "op": "untap"
       }
      ]
@@ -664,7 +694,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
@@ -686,6 +716,9 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 1
+       },
        "op": "search"
       },
       {
@@ -798,7 +831,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "14589b6b-1814-46f9-a364-83cc15dacac2",
@@ -820,6 +853,9 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 1
+       },
        "op": "search"
       },
       {
@@ -913,7 +949,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
@@ -935,6 +971,9 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 2
+       },
        "op": "draw"
       }
      ]
@@ -1012,7 +1051,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -1061,7 +1100,11 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "tap": true
+     },
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -1157,7 +1200,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "7eff84f1-f772-497a-b350-bbc93d0230f7",
@@ -1179,6 +1222,9 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 3
+       },
        "op": "draw"
       }
      ]
@@ -1314,7 +1360,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "isOneShot": true,
    "manaLines": [
     {
@@ -1364,7 +1410,23 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -1372,12 +1434,6 @@
       ]
      },
      "steps": [
-      {
-       "abilities": [
-        0
-       ],
-       "op": "sacrifice"
-      },
       {
        "abilities": [
         1
@@ -1520,7 +1576,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "09027657-bc9a-4702-88c1-e5b3534ad188",
@@ -1542,6 +1598,9 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 1
+       },
        "op": "search"
       },
       {
@@ -1551,6 +1610,9 @@
        "abilities": [
         1
        ],
+       "amount": {
+        "fixed": 2
+       },
        "op": "search"
       },
       {
@@ -1681,7 +1743,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -1748,7 +1810,11 @@
     },
     {
      "clause": 2,
+     "cost": {
+      "tap": true
+     },
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -1878,7 +1944,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -1939,13 +2005,20 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 1
+       },
        "op": "scry"
       }
      ]
     },
     {
      "clause": 2,
+     "cost": {
+      "tap": true
+     },
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -2063,7 +2136,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
@@ -2085,12 +2158,18 @@
        "abilities": [
         0
        ],
+       "amount": {
+        "fixed": 2
+       },
        "op": "draw"
       },
       {
        "abilities": [
         1
        ],
+       "amount": {
+        "fixed": 2
+       },
        "op": "lose-life"
       }
      ]
@@ -2253,7 +2332,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
@@ -2288,13 +2367,17 @@
        "abilities": [
         1
        ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
        "op": "search"
       },
       {
-       "op": "put"
-      },
-      {
-       "op": "tap"
+       "op": "put",
+       "state": {
+        "tapped": true
+       }
       },
       {
        "abilities": [
@@ -2373,7 +2456,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -2416,7 +2499,11 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "tap": true
+     },
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -2537,7 +2624,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "manaLines": [
     {
      "amount": {
@@ -2586,7 +2673,16 @@
    "units": [
     {
      "clause": 1,
+     "cost": {
+      "life": "1",
+      "mana": "{1}",
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
      "kind": "activated",
+     "mana": true,
      "read": {
       "complete": false,
       "unread": [
@@ -2594,12 +2690,6 @@
       ]
      },
      "steps": [
-      {
-       "abilities": [
-        0
-       ],
-       "op": "lose-life"
-      },
       {
        "abilities": [
         1
@@ -2733,7 +2823,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 612,
+   "deriveVersion": 613,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
@@ -2761,7 +2851,10 @@
        "abilities": [
         1
        ],
-       "op": "gain-life"
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ]
       }
      ]
     }
