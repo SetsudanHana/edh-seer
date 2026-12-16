@@ -10,6 +10,8 @@ import { lifeSetRewrite } from "./life-set.js";
 import { loopOf, loopedActions } from "./loop.js";
 import { GUARDED_VERBS, attractionOpeningRewrite, energyRewrite, guardExempt, phaseOutFiledAsPut, playerKeywordFiledAsOther, verbPrint } from "./verb-words.js";
 import type { Action, ClauseRecord } from "../canonicalize.js";
+import type { ClauseKind } from "../segment.js";
+import { buildUnits, type ReadEntry, type ReadSlot, type UnitCounts } from "./units.js";
 import type { Ability, UnclaimedAction, Requirement, AbilityKind, CardTags, Characteristics, Control, SubjectFilter, Verb, EventCount } from "../schema.js";
 import { VERB_ALIASES, VERB_VOCAB } from "../schema.js";
 import { graveyardReplacement } from "./graveyard-replacement.js";
@@ -798,7 +800,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 609: #1817 -- (owner 2026-11-28) your own creature's death from a fight or self-damage is a conditional dies (GameEvent.conditional, control you, weighed 0.5 as #1734's opponent side): the creature you control that fights (Prey Upon, Prizefight, Pounce, Grim Contest, Rivals' Duel), 'X damage to itself' (Self-Destruct) and the card itself hit back (Karplusan Yeti). A one-sided bite and a 'would die ... exile it instead' rider stay silent REVIEW (owner 2026-11-28): a damage REDIRECTION ('all damage that would be dealt to you is dealt to this creature instead', the en-Kor 'next 1 damage ... is dealt to target creature you control instead', Beacon of Destiny, General's Regalia: 18 cards, 4 wordings) kills nothing by itself and gets no you-side fill; the 'would die ... exile it instead' rider removes only the events its subject names ('that creature' / 'the creature an opponent controls' after a fight is the opponent's, so Mawloc, Unnatural Aggression and Faunsbane Troll keep their you-side fill; 'a creature dealt damage this way', Anger of the Gods, is every creature). MEASURED (derive-impact vs b0bba980, DERIVE 608, pair-sample 0): 164 rows changed (fights 132, damage to this creature 12, self-damage 8, sweeps 3, other 9), 0 added, 0 removed, 0 source flips; pair reasons +293,050 / -0 (graveyard-recursion +134,148, dies +105,978, threshold +21,711, scales +15,283, leaves +13,661, enters-graveyard +2,269), magnitude-only 485, attributes strength x2,583 and producerFace x378; 0 same-card pairs; role-ratchet gained 0 lost 0, dropped-clauses 4,614 -> 4,614.
 // 610: #1822 -- (2026-11-28) a compound of THREE card types is all three: 'Create a 3/3 colorless Golem enchantment artifact creature token' (Hammer of Purphoros) stored allTypes [enchantment, artifact], losing creature, so the conjunction maker test of #1813 refused its Golem for Collective Drone, Robobrain War Mind, Battle of Wolf 359 and Collation Trimatrix. The compound-type readers (derive/subject.ts, grammar/filter.ts) took the first two adjacent types; they take up to three. The census finds this one card
 // 611: #1835 -- (2026-11-29) a QUOTED GRANT is no mode header and a Tiered mode line is no ability: Vincent's Limit Break's three tier lines ("Galian Beast — {0} — 3/2") were stored as trigger-less triggered clauses and each inherited the quoted grant's dies trigger (#846 inheritance took the nearest earlier triggered clause), deriving three orphan dies abilities with no grantedBy that paired with every death, token deaths included. A clause that is a grant no longer sets the inherited header, and a Tiered mode line (CR 702.183) derives nothing
-export const DERIVE_VERSION = 611;
+// 612: #1993 -- CF1: card-form units (bundles, ops); additive
+export const DERIVE_VERSION = 612;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -3310,8 +3313,11 @@ export function deriveAbilities(
   modalHeads?: ReadonlySet<number>,
   /** Collapse one printed search over several zones into one action (`collapseZoneSearches`). Off only for the grammar switch's DECISION (derive-worker.ts). */
   collapseSearches = true,
-): { abilities: Ability[]; unclaimed: Action[]; unclaimedAt: UnclaimedAction[]; unknownTriggers: string[]; twinOf: ReadonlyMap<number | string, number | string>; spliced: ReadonlySet<number | string>; folded: ReadonlyMap<number | string, number | string> } {
+): { abilities: Ability[]; unclaimed: Action[]; unclaimedAt: UnclaimedAction[]; unknownTriggers: string[]; twinOf: ReadonlyMap<number | string, number | string>; spliced: ReadonlySet<number | string>; folded: ReadonlyMap<number | string, number | string>; /** The clause records read, in visit order (the card form's steps). */ read: ReadEntry[]; /** Per ability (same index as `abilities`), the record action that made it. Shorter than `abilities` when later abilities were pushed after the clause loop. */ slots: (ReadSlot | undefined)[] } {
   const abilities: Ability[] = [];
+  /** THE CARD FORM'S INPUT (`derive/units.ts`): each clause record as read (after the grammar's reading and every rewrite), and which action of it made each ability. */
+  const readEntries = new Map<ClauseRecord, ReadEntry>();
+  const slots: (ReadSlot | undefined)[] = [];
   /** Every action nothing claimed, with the clause that printed it (#1299). `unclaimed` is the same list as bare actions. */
   const unclaimedHere: { clause: number | string; action: Action }[] = [];
   let clauseId: number | string = 0;
@@ -3449,6 +3455,7 @@ export function deriveAbilities(
     const headerState = visit.group ? headerStates.get(headerKey(visit.group[visit.k ?? 0]!)) : undefined;
     if (headerState) ({ inheritedTrigger, headerTrigger, headerRefused } = headerState);
     clauseId = clause.id;
+    if (!readEntries.has(visit.clause)) readEntries.set(visit.clause, { id: clause.id, actions: clause.actions ?? [], ...(clause.abilityType ? { abilityType: clause.abilityType } : {}) });
     const refusedBefore = unknownTriggers.length;
     // "THE EXILED CARD" IS WHAT AN EARLIER CLAUSE EXILED (#860): see `exiledAcrossClauses`.
     const exiledBefore = lastExiled;
@@ -3992,6 +3999,9 @@ export function deriveAbilities(
     }
     // The trailing "if" of each action's sentence (#1357), read once per clause from the effect body (the text after the trigger preamble, an intervening if and an ability word).
     // A SPLIT ZONE HALF IS THE SAME PRINTED VERB AS THE HALF BEFORE IT (#1311): the gates are matched to the printed verbs, so the later halves are left out of the list and read the first half's gate (`gateOf`).
+    // THE RECORD AS READ: the actions every rewrite above leaves, which the action loop below walks, so a `ReadSlot`'s action index is an index into them.
+    const readEntry = readEntries.get(visit.clause)!;
+    readEntry.actions = clause.actions ?? [];
     const printedVerbs = (clause.actions ?? []).filter((a) => a.splitFrom !== true).map((a) => a.verb ?? "");
     const gateReads = clauseText ? effectGates(effectText(clauseText, cardName ?? ""), printedVerbs) : undefined;
     const alike = clauseText ? branchesAlike(effectText(clauseText, cardName ?? ""), printedVerbs) : undefined;
@@ -5650,6 +5660,10 @@ export function deriveAbilities(
       headerRefused = headerTrigger === undefined ? unknownTriggers.slice(refusedBefore) : [];
       headerStates.set(headerKey(clause), { inheritedTrigger, headerTrigger, headerRefused });
     }
+    // WHICH ACTION MADE EACH ABILITY OF THIS CLAUSE, for the card form's `Step.abilities` (units.ts). An ability from an index past `actionsEnd` (a drain, a synthesized event) was made by no action (-1).
+    // Abilities are only appended inside this loop, so an index is stable until the splices below, which drop the slot with the ability.
+    while (slots.length < before) slots.push(undefined);
+    for (let i = before; i < abilities.length; i++) slots[i] = { entry: readEntry, action: i < actionsEnd ? actionStarts.filter((start) => start <= i).length - 1 : -1 };
   }
   if (dupMark) { unclaimedHere.length = dupMark.unclaimed; unknownTriggers.length = dupMark.unknown; }
   // AN OPPONENT'S GRAVEYARD, TAKEN ON THE WAY IN (recall v4 #28, 2026-09-09). Valgavoth, Terror
@@ -5708,6 +5722,8 @@ export function deriveAbilities(
   // CEILING: a cue heuristic -- a twin is "the same verb already claimed on that sentence", and a re-homed record is "the one orphan sentence that
   // prints its cue". A card whose record numbering drifts in a way neither sees keeps its stored trigger over the sentence its own text prints.
   const spliced = new Set<number | string>();
+  /** Remove an ability and its card-form slot together, so `slots` stays parallel to `abilities`. */
+  const dropAbility = (i: number): void => { abilities.splice(i, 1); if (i < slots.length) slots.splice(i, 1); };
   /** The textless twins the identical-twin fold removed (a subset of `spliced`), each with its covering clause; `deriveMana` must not rebuild their lines from the clause's actions (#1376). */
   const folded = new Map<number | string, number | string>();
   if (identicalTwinOf.size > 0) {
@@ -5760,7 +5776,7 @@ export function deriveAbilities(
         const twinDrains = new Set(mine.filter((a) => a.effect.kind === "drain" && a.trigger).map((a) => (a.trigger!.verbs ?? []).join(",")));
         for (let i = abilities.length - 1; i >= 0; i--) {
           const b = abilities[i]!;
-          if (b.clause === covering && b.effect.kind === "drain" && b.trigger && twinDrains.has((b.trigger.verbs ?? []).join(",")) && theirs.some((c) => c !== b && c.effect.kind === "drain")) abilities.splice(i, 1);
+          if (b.clause === covering && b.effect.kind === "drain" && b.trigger && twinDrains.has((b.trigger.verbs ?? []).join(",")) && theirs.some((c) => c !== b && c.effect.kind === "drain")) dropAbility(i);
         }
         continue;
       }
@@ -5774,7 +5790,7 @@ export function deriveAbilities(
           }
         }
       }
-      for (let i = abilities.length - 1; i >= 0; i--) if (abilities[i]!.clause === twin) abilities.splice(i, 1);
+      for (let i = abilities.length - 1; i >= 0; i--) if (abilities[i]!.clause === twin) dropAbility(i);
       spliced.add(twin);
       folded.set(twin, covering);
     }
@@ -5788,10 +5804,10 @@ export function deriveAbilities(
       const a = abilities[i]!;
       const partnerId = a.clause !== undefined ? twinOf.get(a.clause) : undefined;
       // SILENT BY DESIGN (#1299): `redundant` proves the partner clause's ability already says all of this one does.
-      if (partnerId !== undefined && redundant(a, partnerId)) { abilities.splice(i, 1); spliced.add(a.clause!); }
+      if (partnerId !== undefined && redundant(a, partnerId)) { dropAbility(i); spliced.add(a.clause!); }
     }
   }
-  return { abilities, unclaimed: unclaimedHere.map((u) => u.action), unclaimedAt: unclaimedHere.map((u) => unclaimedRecord(u.clause, u.action)), unknownTriggers, twinOf, spliced, folded };
+  return { abilities, unclaimed: unclaimedHere.map((u) => u.action), unclaimedAt: unclaimedHere.map((u) => unclaimedRecord(u.clause, u.action)), unknownTriggers, twinOf, spliced, folded, read: [...readEntries.values()], slots };
 }
 const POLYMORPH_VERBS: ReadonlySet<string> = new Set(["dies", "exiled", "leaves", "enters"]);
 
@@ -5840,6 +5856,14 @@ export interface DeriveInput {
   clauseGrants?: Record<number, number>;
   /** Clause ids that are a modal spell's or ability's header, from `segment()` (`modalHeaderIds`): the `face-a-dilemma` event is emitted from each, once (Star Trek, #1349). */
   modalHeads?: ReadonlySet<number>;
+  /** Clause id -> the segmenter's kind ("ability", "mode", "keyword", "chapter" ...), from `segment()`: the card form's units are one per RULES clause (`derive/units.ts`). Absent: no unit is built. */
+  clauseKinds?: Record<number, ClauseKind>;
+  /** Mode and granted clause id -> the clause that heads it (`Clause.parentId`). A unit of kind `mode` with no stated ability kind takes its header's. */
+  clauseParents?: Record<number, number>;
+  /** Clause id -> the ability word or chapter / level label the segmenter stripped (`Clause.marker`). Carried for the units of the CF1 tasks that read it (modes, `functionsIn`); no unit field reads it yet. */
+  clauseMarkers?: Record<number, string>;
+  /** Textless-twin record id -> the printed clause it was numbered past (`twinClauseOf`; a stored answer only). The twin's abilities belong to that clause's unit. */
+  clauseTwins?: Record<number, number>;
   /** The printed mana cost of each face, index = face, "" when it prints none (Mox Tantalite). Read by `manaLines` for the
    *  cost of a spell and for `suspendOnly`. Absent: only `characteristics.cmc` is known. */
   manaCosts?: string[];
@@ -6028,7 +6052,7 @@ function typeSelfEntry(a: Ability, chars: Characteristics): Ability {
 /** "When enchanted creature dies", "Whenever equipped creature is put into a graveyard": the trigger phrase names the host with no article and no "you control" (#736). Anchored, no nested quantifier. */
 const HOST_DEATH_TRIGGER = /^(?:when|whenever)\s+(?:enchanted|equipped)\s+(?:creature|permanent)\s+(?:dies|is put into a graveyard|leaves the battlefield)/i;
 
-export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: boolean; collapseZoneSearches?: boolean } = {}): CardTags {
+export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: boolean; collapseZoneSearches?: boolean; onUnitCounts?: (c: UnitCounts) => void } = {}): CardTags {
   const chars = input.characteristics;
   const derived = deriveAbilitiesOf(input, opts);
   const { unknownTriggers, unclaimedAt } = derived;
@@ -6176,6 +6200,16 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
   const creatureOnlyIf = chars.types.some((t) => t.toLowerCase() === "creature") && input.clauses.some((c) =>
     c.abilityType === "static" && parseActions(effectText(textForClause(c, input.clauseTexts), input.name ?? ""), "static")
       .some((r) => r.verb === "cant" && r.object?.self === true && /^be a creature\b/i.test(r.text ?? "")));
+  const finalAbilities = [...(opts.foldGrantTwins === false ? spellOnce : foldGrantTwins(spellOnce, input.clauseTexts)), ...[ascendAbility(chars.keywords, chars.types)].flatMap((a) => a ? [a] : [])];
+  // THE CARD FORM (CF1, spec 2.9): one unit per printed rules clause, from the records read above. `spellOnce` is positional with `derived.abilities` (every pass above maps one to one) and the fold only filters, so an
+  // ability's object identity carries its slot to the final list; one a pass rebuilt, or an implied one (Ascend), has none and is reported as unattributed.
+  const slotByAbility = new Map<Ability, ReadSlot>();
+  spellOnce.forEach((a, i) => { const slot = derived.slots[i]; if (slot) slotByAbility.set(a, slot); });
+  const built = input.clauseKinds
+    ? buildUnits({ abilities: finalAbilities, slotOf: finalAbilities.map((a) => slotByAbility.get(a)), read: derived.read, clauseKinds: input.clauseKinds,
+      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}) })
+    : undefined;
+  if (built) opts.onUnitCounts?.(built.counts);
   return {
     oracleId: input.oracleId,
     schemaVersion: 1,
@@ -6187,7 +6221,9 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
     model: "derived",
     characteristics: creatureOnlyIf ? { ...input.characteristics, creatureOnlyIf: true } : input.characteristics,
     // ASCEND (CR 702.131, #1322): the printed keyword supplies the city's blessing, after the fold so no twin logic touches it.
-    abilities: [...(opts.foldGrantTwins === false ? spellOnce : foldGrantTwins(spellOnce, input.clauseTexts)), ...[ascendAbility(chars.keywords, chars.types)].flatMap((a) => a ? [a] : [])],
+    abilities: finalAbilities,
+    // THE CARD FORM, written beside the edge records and read by no edge (see `Unit`). Only when the card has a unit.
+    ...(built && built.units.length > 0 ? { units: built.units } : {}),
     // MANA PRODUCTION, read once (#1169). Each key is written only when the card has it.
     ...deriveMana({
       clauses: input.clauses, abilities: spellOnce, chars, name: input.name, foldedClauses: derived.folded,

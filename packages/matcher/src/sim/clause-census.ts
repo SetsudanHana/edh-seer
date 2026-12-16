@@ -14,6 +14,7 @@
  *
  *  REPORT-ONLY: nothing here is read by the engine, the matcher or derive. */
 import { grammarClauseRecords, segment, type Clause } from "@edh-seer/tagger";
+import { EMIT_ACTION, EMIT_CAUSES, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import type { DeckCard } from "../types.js";
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -104,23 +105,7 @@ export function coverageOf(o: CensusOptions): ReadonlySet<string> {
   return new Set([...E5B_COVERAGE_SPEC, ...(o.assumeShuffle ? ["shuffle"] : []), ...(o.assumeCostMod ? ["cost-modify"] : [])]);
 }
 
-/** Stored verbs that are one covered verb under another name. */
-const VERB_ALIAS: Readonly<Record<string, string>> = { investigate: "create", "create-token": "create", exiled: "exile" };
-/** Verbs that are no action at all. */
-const NO_ACTION: ReadonlySet<string> = new Set(["none"]);
-
-/** An emit is EVENT NOISE when an action in the clause explains it (a sacrifice emits `dies`, a put emits `enters`): then it is no action of its own. Unexplained, it is the action. */
-const EMIT_CAUSES: Readonly<Record<string, readonly string[]>> = {
-  dies: ["sacrifice", "destroy", "damage", "fight", "lose-life"],
-  enters: ["put", "return", "create", "search", "investigate", "amass", "populate", "copy", "reanimate"],
-  leaves: ["return", "exile", "sacrifice", "put", "destroy", "bounce"],
-  "counter-added": ["add-counter", "proliferate"],
-  "counter-removed": ["remove-counter", "proliferate"],
-  draw: ["connive", "explore", "loot", "rummage"],
-  discard: ["connive", "loot", "rummage"],
-};
-/** An emit that names a covered action by another name. */
-const EMIT_ACTION: Readonly<Record<string, string>> = { "create-token": "create", exiled: "exile" };
+// VERB_ALIAS, NO_ACTION, EMIT_CAUSES and EMIT_ACTION live in the tagger (`derive/action-verbs.ts`): the card form's `Step.op` reads the same tables.
 
 /** The class table over action verbs (spec 2.4 says "a fixed table over action verbs and `control`"). Anything not here is `unknown`. */
 const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);

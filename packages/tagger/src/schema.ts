@@ -2128,6 +2128,65 @@ export interface UnclaimedAction {
   toZone?: string;
 }
 
+/** WHO PERFORMS A STEP, or whom it names (spec 2.9). Absent on a step means `you`: defaults are never written (the shipped row carries every unit). */
+export type Who = "you" | "each-opponent" | "target-opponent" | "each-player" | "target-player"
+  | "that-player" /* the player the event or an earlier step names */ | "defending-player";
+/** A zone a step moves cards from or to, or an ability functions in. A unit that functions on the battlefield writes no `functionsIn`. */
+export type Zone = "battlefield" | "stack" | "hand" | "graveyard" | "library" | "exile" | "command";
+/** The CLOSED ACTION VERBS of the card form's `Step.op` (spec 2.9), plus `other` for a stored verb with none: a continuous effect (grant-ability, modify-pt, cant, animate), a tax, an unread `other`.
+ *  `Step.verb` then keeps the stored verb, so the residue check can name it. `pay` has no stored verb yet (a cost is read apart from the steps from the next CF1 task on). */
+export const OPS = [
+  "draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
+  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "other",
+] as const;
+export type Op = (typeof OPS)[number];
+/** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */
+export type Amount = { fixed: number } | { x: true } | { count: SubjectFilter | "opponents"; plus?: number } | { ref: "that-many"; step: number };
+/** What gates a step on another (spec 2.9). Absent on a step = a plain sequence ("then"). */
+export type Cond =
+  | { kind: "if-did"; step: number; negate?: true; perPlayer?: true }
+  | { kind: "unless-pays"; payer: Who; cost: Payment }
+  | { kind: "otherwise"; of: number }
+  | { kind: "when-you-do"; step: number };
+/** One step of a unit, in printed order (spec 2.9). Defaults are omitted when writing: no `who: "you"`, no empty `abilities`.
+ *  CF1 task 2 writes `op`, `verb` (only with `other`) and `abilities`; the other fields are for the tasks after it. */
+export interface Step {
+  op: Op;
+  /** The stored verb, written ONLY when `op` is `other`: what the clause layer named and the card form has no Op for. */
+  verb?: string;
+  who?: Who;
+  chooser?: Who;
+  object?: SubjectFilter | { ref: "trigger" } | { ref: "step"; index: number } | "self";
+  target?: true; upTo?: true;
+  amount?: Amount;
+  from?: Zone; to?: Zone; state?: { tapped?: true };
+  duration?: "end-of-turn" | "your-next-turn" | "end-of-combat" | "while-source";
+  /** `who` decides at resolution (the "you may" of the clause). */
+  may?: true;
+  when?: Cond;
+  /** Indices into `CardTags.abilities`: ATTRIBUTION ONLY (the "board is a subgraph" view), never read to run a step. Ascending. Absent when no ability came of the step. */
+  abilities?: number[];
+}
+export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
+/** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
+export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
+/** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
+ *  CEILING: this task writes the bundle only (`clause`, `face`, `kind`, `steps`, `read`); cost, mana, may and unless, amounts, modes, functionsIn, self and the residue check are the next CF1 tasks. */
+export interface Unit {
+  /** The segmenter's clause id: the join key to `abilities[].clause` and to the printed text. 0 is the card-level unit: abilities no printed clause owns (an implied ability, an id no segment has). */
+  clause: number;
+  /** The face that prints the clause; absent for the front face and for a single-face card, as `Ability.face`. A unit never bundles across faces. */
+  face?: number;
+  kind: UnitKind;
+  /** The zones the ability functions in; absent = the battlefield. */
+  functionsIn?: Zone[];
+  cost?: Payment & { mana?: string };
+  mana?: true;
+  modes?: { choose: number; upTo?: true; modes: Step[][] };
+  steps: Step[];
+  read: UnitRead;
+}
+
 export interface CardTags {
   oracleId: string;
   schemaVersion: number;
@@ -2135,6 +2194,9 @@ export interface CardTags {
   model: string;
   characteristics: Characteristics;
   abilities: Ability[];
+  /** THE CARD FORM (spec 2.9, CF1; #1993): one `Unit` per printed rules clause, its steps in printed order, written beside `abilities` the way `manaLines` is (read once at derive time, so no consumer parses oracle text
+   *  again). `abilities` stay the edge records; no edge reads `units`. Absent on a card with no clause and no ability. */
+  units?: Unit[];
   /** Every way this card puts mana in front of you, per face (#1169). See `ManaLine`. Absent when it has none. */
   manaLines?: ManaLine[];
   /** Makes other sources produce colours (Chromatic Lantern). Absent on every other card. */

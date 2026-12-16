@@ -150,13 +150,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "0897adea-2759-40e8-a05a-c722473e1cf3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d168ecae44364fa27f81fb85f8f9a1c767f0f32dc3bb6b993ee46f6c07b7d850"
+   "segmentHash": "d168ecae44364fa27f81fb85f8f9a1c767f0f32dc3bb6b993ee46f6c07b7d850",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "Arcane Signet": {
@@ -230,7 +256,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -269,7 +295,27 @@
    "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a"
+   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Blasting Station": {
@@ -469,13 +515,57 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "aa48e14e7b8e1a1088ba9461e805e19d5eabfb3742f2aed07e56ba8e300e0b8f"
+   "segmentHash": "aa48e14e7b8e1a1088ba9461e805e19d5eabfb3742f2aed07e56ba8e300e0b8f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "damage"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "untap"
+      }
+     ]
+    }
+   ]
   }
  },
  "Demonic Tutor": {
@@ -574,13 +664,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca"
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Diabolic Tutor": {
@@ -679,13 +798,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "14589b6b-1814-46f9-a364-83cc15dacac2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca"
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Divination": {
@@ -765,13 +913,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "17355689cbade1387b1d3c84bcd13db182eedbde9a26c911519c0b4ccae4bb58"
+   "segmentHash": "17355689cbade1387b1d3c84bcd13db182eedbde9a26c911519c0b4ccae4bb58",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Gilded Lotus": {
@@ -844,7 +1012,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -889,7 +1057,27 @@
    "oracleId": "9a02a9a7-39d9-4763-85d3-747a0540b60b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "bdde0b3c12a562468a9772cb1d01ed52a646e43c96f8f4940f0214e4961f52ad"
+   "segmentHash": "bdde0b3c12a562468a9772cb1d01ed52a646e43c96f8f4940f0214e4961f52ad",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Harmonize": {
@@ -969,13 +1157,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "7eff84f1-f772-497a-b350-bbc93d0230f7",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "19f35dceeb2fec2460d1e8ce6bb0c6495cd053b1270eb2179156031d44ca353d"
+   "segmentHash": "19f35dceeb2fec2460d1e8ce6bb0c6495cd053b1270eb2179156031d44ca353d",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Implements of Sacrifice": {
@@ -1106,7 +1314,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "isOneShot": true,
    "manaLines": [
     {
@@ -1152,7 +1360,33 @@
    "oracleId": "74558981-4226-4961-be33-0af867d0bdf2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "8d66926335809c36f57b281afe78b3924b4aa02a6a374d4e0d1830f6906c5a4e"
+   "segmentHash": "8d66926335809c36f57b281afe78b3924b4aa02a6a374d4e0d1830f6906c5a4e",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Increasing Ambition": {
@@ -1286,13 +1520,51 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "09027657-bc9a-4702-88c1-e5b3534ad188",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "bd4ce461c63645fd27767dab008363d8bdfc88c7400278eb7ef3d288993a7d75"
+   "segmentHash": "bd4ce461c63645fd27767dab008363d8bdfc88c7400278eb7ef3d288993a7d75",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Khalni Gem": {
@@ -1409,7 +1681,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1454,7 +1726,45 @@
    "oracleId": "b0a96e47-91da-43ee-93dd-f866721029c6",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a8a3cc2a858ef656cc69b894014393240e8d710dcbd9cd1fe0ca1a60b0fe7703"
+   "segmentHash": "a8a3cc2a858ef656cc69b894014393240e8d710dcbd9cd1fe0ca1a60b0fe7703",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "return"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Mana Geode": {
@@ -1568,7 +1878,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1613,7 +1923,45 @@
    "oracleId": "0844f4e6-2b98-4d09-a5c5-92f0a3b6a517",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "8c545505620a636242362748c70dda7a4cba43591ba09ecd209d5f130a0147a5"
+   "segmentHash": "8c545505620a636242362748c70dda7a4cba43591ba09ecd209d5f130a0147a5",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "scry"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Night's Whisper": {
@@ -1715,13 +2063,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e31cd9bf32c2a941ae6703c062958b11e67350b2be67777eaed93e4316a01f92"
+   "segmentHash": "e31cd9bf32c2a941ae6703c062958b11e67350b2be67777eaed93e4316a01f92",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "lose-life"
+      }
+     ]
+    }
+   ]
   }
  },
  "Path to Exile": {
@@ -1879,7 +2253,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
@@ -1891,6 +2265,44 @@
      "clause": 1,
      "object": "that card",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -1961,7 +2373,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2000,7 +2412,27 @@
    "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Standing Stones": {
@@ -2105,7 +2537,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2150,7 +2582,33 @@
    "oracleId": "2cc8c24f-cca8-462c-a5ad-1f8662e69a8a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "352abecda02ead56d742247c822f91efa981255cd3c27abf17852edaf981acc5"
+   "segmentHash": "352abecda02ead56d742247c822f91efa981255cd3c27abf17852edaf981acc5",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Swords to Plowshares": {
@@ -2275,13 +2733,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558"
+   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "gain-life"
+      }
+     ]
+    }
+   ]
   }
  }
 }

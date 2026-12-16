@@ -14,7 +14,7 @@ export const CONSTANT_FIELDS = ["oracleId", "schemaVersion", "promptVersion", "m
 export const FIELD_KIND: Record<keyof CardTags, "compared" | "constant"> = {
   oracleId: "constant", schemaVersion: "constant", promptVersion: "constant", model: "constant", pinned: "constant",
   characteristics: "compared", abilities: "compared", manaLines: "compared", staticFixer: "compared", landFetch: "compared",
-  isOneShot: "compared", suspendOnly: "compared", unknownTriggers: "compared", unclaimed: "compared",
+  isOneShot: "compared", suspendOnly: "compared", unknownTriggers: "compared", unclaimed: "compared", units: "compared",
 };
 const CONSTANTS: ReadonlySet<string> = new Set(CONSTANT_FIELDS);
 

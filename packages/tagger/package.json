@@ -16,6 +16,7 @@
     "./reminder": "./src/derive/reminder.ts",
     "./token-kinds": "./src/derive/token-kinds.ts",
     "./characteristics": "./src/characteristics.ts",
+    "./action-verbs": "./src/derive/action-verbs.ts",
     "./verb-accounting": "./src/derive/verb-accounting.ts",
     "./gate": "./src/derive/gate.ts",
     "./mana-bounds": "./src/derive/mana-lines.ts",

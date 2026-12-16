@@ -140,7 +140,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -185,7 +185,64 @@
    "oracleId": "947a2665-2f4d-4193-8768-118f85334549",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b9ac68c7ebe2d1f6ae466fe6297d0f34871a1b77155fec88f86d9bf6bf9631e8"
+   "segmentHash": "b9ac68c7ebe2d1f6ae466fe6297d0f34871a1b77155fec88f86d9bf6bf9631e8",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Agatha's Soul Cauldron": {
@@ -331,7 +388,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c259e16f-2a44-4552-8678-815f757a02e8",
@@ -347,6 +404,78 @@
    ],
    "unknownTriggers": [
     "narrowing:exiled"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "exile"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-counter"
+      }
+     ]
+    }
    ]
   }
  },
@@ -423,7 +552,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -462,7 +591,27 @@
    "oracleId": "0bc7f093-bef0-4f1a-852c-4b75ebf54838",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a"
+   "segmentHash": "a5bdbd76c92bbec716e23f708265d7f4410962e10435c0d27b9b8d241cc8df4a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Argothian Enchantress": {
@@ -566,13 +715,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "11f17f85-ca97-4551-838f-7cb32f0e5f10",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "7b2b7046359c695f139d9cfb4f4540be1dfcf6423a02d7ac5f3482f0c189f343"
+   "segmentHash": "7b2b7046359c695f139d9cfb4f4540be1dfcf6423a02d7ac5f3482f0c189f343",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Binding the Old Gods": {
@@ -775,7 +944,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -835,6 +1004,78 @@
     "chapter",
     "chapter",
     "chapter"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "destroy"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
    ]
   }
  },
@@ -926,7 +1167,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -971,7 +1212,27 @@
    "oracleId": "d3a0b660-358c-41bd-9cd2-41fbf3491b1a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "1e118b32cc8e191202e45e591688fbedffb548982c6371e43e97d6fe85b3b053"
+   "segmentHash": "1e118b32cc8e191202e45e591688fbedffb548982c6371e43e97d6fe85b3b053",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Bloom Tender": {
@@ -1052,7 +1313,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1094,7 +1355,27 @@
    "oracleId": "0c23fefe-9891-4dd8-9bb1-eebdb3274e31",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "abac16f866a1f7593fb618d1edfd25ccef626b4a7e7a1f7b839fefddf73b72f8"
+   "segmentHash": "abac16f866a1f7593fb618d1edfd25ccef626b4a7e7a1f7b839fefddf73b72f8",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Boundless Realms": {
@@ -1246,7 +1527,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -1308,6 +1589,41 @@
      "clause": 1,
      "object": "them",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -1397,7 +1713,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1440,7 +1756,27 @@
    "oracleId": "7358e164-5704-4e78-9b21-6a9bf2a968ce",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "5a8725878b0b17820906673ea0b488b75203a510245f5d4d8ea4468da7ecbb7f"
+   "segmentHash": "5a8725878b0b17820906673ea0b488b75203a510245f5d4d8ea4468da7ecbb7f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Cascade Bluffs": {
@@ -1541,7 +1877,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1614,7 +1950,45 @@
    "oracleId": "f1603384-4361-49c9-98aa-7785fc3504c4",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a6384b0b2d37da8d3251077ed97406ea4b55c414f42acd93fcb19686094f67c8"
+   "segmentHash": "a6384b0b2d37da8d3251077ed97406ea4b55c414f42acd93fcb19686094f67c8",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Cascading Cataracts": {
@@ -1716,7 +2090,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -1792,7 +2166,45 @@
    "oracleId": "d98b4250-3492-4864-9c4c-42db09b3ccd4",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "dff54f18c94ede15083739e0c5faef382f96990ee15a1bd1c52c337eae9dc687"
+   "segmentHash": "dff54f18c94ede15083739e0c5faef382f96990ee15a1bd1c52c337eae9dc687",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Celestial Dawn": {
@@ -1846,7 +2258,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b4d27fad-9a94-4760-80a6-6a2948109864",
@@ -1868,6 +2280,53 @@
      "clause": 3,
      "object": "You may spend white mana as though it were mana of any color. You may spend other mana only as though it were colorless mana",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
     }
    ]
   }
@@ -1980,7 +2439,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2072,7 +2531,64 @@
      "G"
     ],
     "covers": "lands"
-   }
+   },
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Chromatic Orrery": {
@@ -2196,7 +2712,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2251,6 +2767,59 @@
      "clause": 1,
      "object": "you may spend mana as though it were mana of any color",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "draw"
+      }
+     ]
     }
    ]
   }
@@ -2408,7 +2977,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -2470,6 +3039,41 @@
      "clause": 1,
      "object": "up to two basic land cards and/or Gate cards",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -2548,7 +3152,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2598,6 +3202,56 @@
      "clause": 2,
      "object": "choose a color",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "tap"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
     }
    ]
   }
@@ -2698,7 +3352,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -2743,7 +3397,46 @@
    "oracleId": "043f869d-b11c-4c0d-9591-2bf0df7bde55",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "67f3cb4199a3b02cf285ec35d977789d1e76ce979634f5014e82680aa8f0d7b3"
+   "segmentHash": "67f3cb4199a3b02cf285ec35d977789d1e76ce979634f5014e82680aa8f0d7b3",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Cultivate": {
@@ -2878,7 +3571,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -2947,6 +3640,44 @@
      "object": "the other",
      "toZone": "hand",
      "verb": "put"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -3027,7 +3758,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -3069,7 +3800,27 @@
    "oracleId": "4869a530-757f-4364-8d8e-4dc8001f433c",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "01bea8aa79ad17c9268c16167d602809e1a129261cce6a9e831a825845fc7169"
+   "segmentHash": "01bea8aa79ad17c9268c16167d602809e1a129261cce6a9e831a825845fc7169",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Deathrite Shaman": {
@@ -3422,7 +4173,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -3470,7 +4221,81 @@
    "oracleId": "22f1a4a4-c423-4d1c-8775-0ed604a9fa51",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0245626db86c1afdc0bc665b11ab90baf6abcdf65b23f0297e778e5e968f97ef"
+   "segmentHash": "0245626db86c1afdc0bc665b11ab90baf6abcdf65b23f0297e778e5e968f97ef",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "lose-life"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "gain-life"
+      }
+     ]
+    }
+   ]
   }
  },
  "Deathsprout": {
@@ -3658,7 +4483,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -3720,6 +4545,47 @@
      "clause": 1,
      "object": "it",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "destroy"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -3854,7 +4720,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -3940,6 +4806,54 @@
      "clause": 2,
      "object": "spend this mana only to cast a legendary spell",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      },
+      {
+       "op": "other"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
     }
    ]
   }
@@ -4092,7 +5006,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "isOneShot": true,
    "manaLines": [
     {
@@ -4138,7 +5052,53 @@
    "oracleId": "b657b3df-9287-44cf-a1cd-a80ead71a553",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d0715ab6bd41d6ef4bda95b3dc233b5fec50b035469cfe75aa06166d662669d8"
+   "segmentHash": "d0715ab6bd41d6ef4bda95b3dc233b5fec50b035469cfe75aa06166d662669d8",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "animate"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Divergent Growth": {
@@ -4237,7 +5197,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -4282,7 +5242,46 @@
    "oracleId": "0123b162-0413-4022-acc0-e5bd061d3fb4",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "32dc673125bfdf779208ebcadab5a3b8a41e21ec4802921f5f629ef93957f7ef"
+   "segmentHash": "32dc673125bfdf779208ebcadab5a3b8a41e21ec4802921f5f629ef93957f7ef",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Efficient Construction": {
@@ -4474,13 +5473,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "5af48f87-7b94-44de-90e3-91f10ced00d3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "f571e83028d8e9c52a37a0bb19a5e66e12e3e106335f1c93d3f26525bcc65d31"
+   "segmentHash": "f571e83028d8e9c52a37a0bb19a5e66e12e3e106335f1c93d3f26525bcc65d31",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "create"
+      }
+     ]
+    }
+   ]
   }
  },
  "Eidolon of Blossoms": {
@@ -4620,13 +5639,34 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "77ccbea1-70af-4194-adad-39a904221c75",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "80a770da5c243d91e756d24cef2febca9ad4a7110b352a1721cd18959aa76968"
+   "segmentHash": "80a770da5c243d91e756d24cef2febca9ad4a7110b352a1721cd18959aa76968",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0,
+        1
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Elemental Teachings": {
@@ -4782,7 +5822,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -4847,6 +5887,47 @@
      "clause": 1,
      "object": "the rest",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -4965,7 +6046,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -5008,7 +6089,46 @@
    "oracleId": "6e2c2423-d854-4478-99e6-64f29851f026",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "f6bd25fa244d91e4a56be5232295b93296cab8c2c112426d41a766349c57654a"
+   "segmentHash": "f6bd25fa244d91e4a56be5232295b93296cab8c2c112426d41a766349c57654a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Elvish Mystic": {
@@ -5094,7 +6214,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -5135,7 +6255,27 @@
    "oracleId": "3f3b2c10-21f8-4e13-be83-4ef3fa36e123",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd"
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Emissary's Ploy": {
@@ -5295,7 +6435,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -5357,6 +6497,41 @@
      "clause": 1,
      "object": "them",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -5473,7 +6648,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -5515,7 +6690,46 @@
    "oracleId": "70a6f08e-854d-4e2f-9d8c-c45ec3231157",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "bd2a568657f48cb4c440809c1ba74039f7ee7d32123fabdb9f073176f0b437cc"
+   "segmentHash": "bd2a568657f48cb4c440809c1ba74039f7ee7d32123fabdb9f073176f0b437cc",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Farseek": {
@@ -5664,7 +6878,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -5724,6 +6938,41 @@
      "clause": 1,
      "object": "it",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -5801,7 +7050,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -5840,7 +7089,27 @@
    "oracleId": "95560508-7ac9-4be9-8a3f-3c7d5b52807b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "62a75bef0ed53c2e1167e73f1d600c8f8b6c698a57e1799ceca38c27d175e5ec"
+   "segmentHash": "62a75bef0ed53c2e1167e73f1d600c8f8b6c698a57e1799ceca38c27d175e5ec",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Fertile Ground": {
@@ -5930,7 +7199,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -5986,6 +7255,26 @@
    "segmentHash": "6418a1c1dcb81d24f33c8208b04d902a05976c9a776dc700de84a86899b7e37f",
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
    ]
   }
  },
@@ -6061,7 +7350,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -6108,6 +7397,41 @@
      "clause": 1,
      "object": "This artifact",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "tap"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
     }
    ]
   }
@@ -6292,7 +7616,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -6354,6 +7678,47 @@
      "clause": 1,
      "object": "that card",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "destroy"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -6441,7 +7806,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -6482,7 +7847,27 @@
    "oracleId": "df317532-7d36-40fd-938f-e972749c8792",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd"
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Goblin Welder": {
@@ -6655,13 +8040,39 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "9fc28e1f-f4ea-4bf8-9442-a36dba3b3b29",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6d6cdd55c25a41e39539f6c045e9d74dfaf4e330a03162aa9cdc9e1433b24e0d"
+   "segmentHash": "6d6cdd55c25a41e39539f6c045e9d74dfaf4e330a03162aa9cdc9e1433b24e0d",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "return"
+      }
+     ]
+    }
+   ]
   }
  },
  "Greenhouse // Rickety Gazebo": {
@@ -6880,7 +8291,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -6935,7 +8346,71 @@
      "G"
     ],
     "covers": "lands"
-   }
+   },
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "face": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "mill"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "return"
+      }
+     ]
+    }
+   ]
   }
  },
  "Hedron Archive": {
@@ -7095,7 +8570,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -7134,7 +8609,51 @@
    "oracleId": "32263baa-d3f0-463f-92b3-4e9938476add",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c2cc89604ab91d2e8550efc0200fc513762165b9e8cf124b54ce786049229e94"
+   "segmentHash": "c2cc89604ab91d2e8550efc0200fc513762165b9e8cf124b54ce786049229e94",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Horizon Boughs": {
@@ -7353,13 +8872,52 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3fa71348-fa4d-4f39-a451-cf1570591991",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0dd1f1949492448e3dc7788d3b2bca7edd86bdf74dac30bbc2c1fdd2e79fe90d"
+   "segmentHash": "0dd1f1949492448e3dc7788d3b2bca7edd86bdf74dac30bbc2c1fdd2e79fe90d",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "create"
+      }
+     ]
+    }
+   ]
   }
  },
  "Island": {
@@ -7415,7 +8973,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
@@ -7500,7 +9058,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -7542,7 +9100,27 @@
    "oracleId": "2fda4fe7-8b0c-489c-a000-6d358e614e34",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "39c745f7cdb616052523f9ad88ca775c9f82ebef046746f7769b37c872e2d190"
+   "segmentHash": "39c745f7cdb616052523f9ad88ca775c9f82ebef046746f7769b37c872e2d190",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Joiner Adept": {
@@ -7647,7 +9225,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -7702,7 +9280,46 @@
      "G"
     ],
     "covers": "lands"
-   }
+   },
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Joraga Warcaller": {
@@ -7826,13 +9443,52 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8959a147-75b1-4f4a-a699-cb354ff55e59",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e2b5e8f9c2c9cc6e46c3e54a5676e052e1e6712a506b6326bffe2d712a0b9c2a"
+   "segmentHash": "e2b5e8f9c2c9cc6e46c3e54a5676e052e1e6712a506b6326bffe2d712a0b9c2a",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-counter"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    }
+   ]
   }
  },
  "Llanowar Elves": {
@@ -7932,7 +9588,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -7973,7 +9629,27 @@
    "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd"
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Lotus Petal": {
@@ -8104,7 +9780,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "isOneShot": true,
    "manaLines": [
     {
@@ -8150,7 +9826,33 @@
    "oracleId": "32e5339e-9e4f-46f8-b305-f9d6d3ba8bb5",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4ab141d3791e4ae5ad588ef24ccf94bc4ac89c6fba3e791290b1ab18bcef512c"
+   "segmentHash": "4ab141d3791e4ae5ad588ef24ccf94bc4ac89c6fba3e791290b1ab18bcef512c",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Mind Stone": {
@@ -8318,7 +10020,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -8357,7 +10059,51 @@
    "oracleId": "c97361b5-af16-4a7b-af85-a429dbaf4ad2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e22aee7112fea29fb1d74b186fc3e950a955e905b1932cbe624aaee46bd1cf5e"
+   "segmentHash": "e22aee7112fea29fb1d74b186fc3e950a955e905b1932cbe624aaee46bd1cf5e",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Mountain": {
@@ -8413,7 +10159,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
@@ -8465,7 +10211,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ae1f2ab5-c6a5-4d49-a746-3cb4668bf805",
@@ -8497,6 +10243,53 @@
      "clause": 3,
      "object": "players may spend mana as though it were mana of any color",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
     }
    ]
   }
@@ -8678,7 +10471,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -8760,7 +10553,85 @@
    "oracleId": "1a7e367e-1d8d-463d-a35f-4bad44a5ebea",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "633d5555e6994b8932959b06cc9e0293dc8e68a5c2cc1963b1879b93a1ed55b3"
+   "segmentHash": "633d5555e6994b8932959b06cc9e0293dc8e68a5c2cc1963b1879b93a1ed55b3",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "transform"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "face": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Noble Hierarch": {
@@ -8859,7 +10730,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -8902,7 +10773,27 @@
    "oracleId": "98aa9424-5912-4bd6-9300-b3972a31d8af",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "fcb6ddfaff4353a7ee67591f7774921a71f6c63fd544d5d0cf2cc1358dd0f357"
+   "segmentHash": "fcb6ddfaff4353a7ee67591f7774921a71f6c63fd544d5d0cf2cc1358dd0f357",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Oath of Nissa": {
@@ -8995,7 +10886,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c4efdbab-711d-4269-9b24-b05d36f7e5c7",
@@ -9007,6 +10898,45 @@
      "clause": 2,
      "object": "mana cost of planeswalker spells you cast may be paid with mana as though it were mana of any color",
      "verb": "cost-modify"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "put"
+      },
+      {
+       "op": "put"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify"
+      }
+     ]
     }
    ]
   }
@@ -9149,7 +11079,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -9219,7 +11149,51 @@
    "oracleId": "aa6723a2-75da-49f5-a1ba-cbfa82c55301",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a7f024249fc77a17d2ed5a7bf68a484ad7521f274aa9a1a3f6460a8ef9e201cb"
+   "segmentHash": "a7f024249fc77a17d2ed5a7bf68a484ad7521f274aa9a1a3f6460a8ef9e201cb",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-counter"
+      }
+     ]
+    }
+   ]
   }
  },
  "Orzhov Signet": {
@@ -9298,7 +11272,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -9340,7 +11314,27 @@
    "oracleId": "de3dcb5d-775a-479f-99f5-d1883ed9b1b5",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "9374101e533ef003a393b65bc7c3b776f52c7ba5b578e13b9b2d884e4745c440"
+   "segmentHash": "9374101e533ef003a393b65bc7c3b776f52c7ba5b578e13b9b2d884e4745c440",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Overgrowth": {
@@ -9426,7 +11420,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -9478,6 +11472,26 @@
    "segmentHash": "bc0361b758f28529c07b7a90d56470fbb31b3f0d3a39e14fa4dbeb928d86c377",
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
    ]
   }
  },
@@ -9577,7 +11591,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -9620,7 +11634,27 @@
    "oracleId": "3a198a16-17b9-481e-b516-5bc945c7e247",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b6d340ef7ae12d8ab64418cda4efcca2670002c4efab39c7b4a1044ba3aab6f3"
+   "segmentHash": "b6d340ef7ae12d8ab64418cda4efcca2670002c4efab39c7b4a1044ba3aab6f3",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Prismatic Lens": {
@@ -9718,7 +11752,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -9794,7 +11828,45 @@
    "oracleId": "e3056f28-868b-401a-a528-7528d639bdeb",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b4d3e96472e76f361f26514cce7c1e0fa5d4e0a6b74bd9c5ace2ffee96dca86d"
+   "segmentHash": "b4d3e96472e76f361f26514cce7c1e0fa5d4e0a6b74bd9c5ace2ffee96dca86d",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Prismatic Omen": {
@@ -9863,7 +11935,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d90882ae-6572-4214-8d9c-0bdfb75f9be2",
@@ -9879,7 +11951,28 @@
      "G"
     ],
     "covers": "lands"
-   }
+   },
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Rampant Growth": {
@@ -10014,7 +12107,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -10076,6 +12169,41 @@
      "clause": 1,
      "object": "that card",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -10183,13 +12311,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "180e1a7e-890d-477c-80a5-da8a5f2857b3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "00d1df4a146fe7a0083618bc3329857872667b06db880f9d747bc0a118908271"
+   "segmentHash": "00d1df4a146fe7a0083618bc3329857872667b06db880f9d747bc0a118908271",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "Renewal": {
@@ -10381,7 +12529,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -10437,7 +12585,75 @@
    "oracleId": "8df46910-ee13-416e-8282-dfe85a90e6d5",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3c8d57f3f21d507048c6cdf038dcd671911bcaff1984855fe33e0ed3af3d0e4c"
+   "segmentHash": "3c8d57f3f21d507048c6cdf038dcd671911bcaff1984855fe33e0ed3af3d0e4c",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Skyshroud Claim": {
@@ -10567,7 +12783,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -10615,7 +12831,39 @@
    "oracleId": "376c9d3f-21d3-4251-bb6a-026fa9e1b0e1",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e7fea2af8ca886eab4132982ac363e939849c138cfb8547e28ce5f0825a7212e"
+   "segmentHash": "e7fea2af8ca886eab4132982ac363e939849c138cfb8547e28ce5f0825a7212e",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Sol Ring": {
@@ -10686,7 +12934,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -10725,7 +12973,27 @@
    "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Stormtide Leviathan": {
@@ -10811,7 +13079,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "131a7475-0b9e-46eb-9ade-fef1b9820184",
@@ -10829,6 +13097,42 @@
      "clause": 2,
      "object": "all lands become Islands in addition to their other types",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
     }
    ]
   }
@@ -10961,7 +13265,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -11040,6 +13344,62 @@
    "segmentHash": "82fabbc1062c55f3fc97dca146bb22194cbf347989ae58fd2d797c6267d973e0",
    "unknownTriggers": [
     "mana-spent"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "scry"
+      }
+     ]
+    }
    ]
   }
  },
@@ -11141,7 +13501,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -11214,7 +13574,45 @@
    "oracleId": "e6415ffb-8b7a-41c3-bedf-0d4112b7b795",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "41ed2fe3d11952374181204c1840f5cd8dbbba76d6e6e5002d02e7c9d72d7fd3"
+   "segmentHash": "41ed2fe3d11952374181204c1840f5cd8dbbba76d6e6e5002d02e7c9d72d7fd3",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Swamp": {
@@ -11270,7 +13668,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
@@ -11383,7 +13781,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "feb00c6d-ff43-49bc-84d5-57e2d4651258",
@@ -11395,7 +13793,47 @@
      "B"
     ],
     "covers": "lands"
-   }
+   },
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Tablet of Discovery": {
@@ -11540,7 +13978,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -11629,6 +14067,69 @@
      "clause": 3,
      "object": "spend this mana only to cast instant and sorcery spells",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "mill"
+      },
+      {
+       "op": "other",
+       "verb": "play"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      },
+      {
+       "op": "other"
+      }
+     ]
     }
    ]
   }
@@ -11767,7 +14268,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -11840,7 +14341,51 @@
    "oracleId": "14d2979d-5728-42d7-a027-0eb1f754655d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "19f48fdb7308506e242039a6d31b580f60977c8a1995d112eba9a2f591607807"
+   "segmentHash": "19f48fdb7308506e242039a6d31b580f60977c8a1995d112eba9a2f591607807",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "Talisman of Dominance": {
@@ -11977,7 +14522,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -12050,7 +14595,51 @@
    "oracleId": "4c0a0448-b9d6-43a0-8549-64066dac63f0",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "1fe94399ec483b7c8b02de2be64b3b0580beb73a60582bc280e4a059188c0965"
+   "segmentHash": "1fe94399ec483b7c8b02de2be64b3b0580beb73a60582bc280e4a059188c0965",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "The World Tree": {
@@ -12338,7 +14927,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -12429,6 +15018,114 @@
      "clause": 1,
      "object": "This land",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "tap"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 5,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        6
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -12560,7 +15257,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -12608,7 +15305,39 @@
    "oracleId": "1b882a0e-0ede-4d1a-bd1a-9b7cffbcde8e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c2f1c8e42a995533f1a0cb0611440f836ea1d9d52e5c57e799ffc269641c38e3"
+   "segmentHash": "c2f1c8e42a995533f1a0cb0611440f836ea1d9d52e5c57e799ffc269641c38e3",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Trace of Abundance": {
@@ -12718,7 +15447,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -12774,6 +15503,45 @@
    "segmentHash": "d776a3c3c73974a962f5d1355ec31a04b125cc23c86325bf0e2130cf9875fbc7",
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
    ]
   }
  },
@@ -12918,7 +15686,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -12963,7 +15731,64 @@
    "oracleId": "77b73f11-a59a-4f2b-83d3-e6fe5064bc87",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b9ac68c7ebe2d1f6ae466fe6297d0f34871a1b77155fec88f86d9bf6bf9631e8"
+   "segmentHash": "b9ac68c7ebe2d1f6ae466fe6297d0f34871a1b77155fec88f86d9bf6bf9631e8",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "draw"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Urborg, Tomb of Yawgmoth": {
@@ -13011,7 +15836,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "db6174d7-211d-4817-b8e4-8384594c83f9",
@@ -13029,6 +15854,23 @@
      "clause": 1,
      "object": "each land is a Swamp in addition to its other land types",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
     }
    ]
   }
@@ -13121,7 +15963,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -13178,6 +16020,41 @@
    ],
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
    ]
   }
  },
@@ -13341,7 +16218,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -13410,6 +16287,63 @@
      "object": "the rest into your hand",
      "toZone": "hand",
      "verb": "put"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -13546,7 +16480,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -13615,6 +16549,44 @@
      "object": "the other",
      "toZone": "hand",
      "verb": "put"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "op": "tap"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -13717,7 +16689,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4f890d42-e4f1-4eed-aa6c-718865de8927",
@@ -13729,6 +16701,54 @@
      "clause": 3,
      "object": "you can spend mana of any type to cast creature spells",
      "verb": "cost-modify"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": []
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cast"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify"
+      }
+     ]
     }
    ]
   }
@@ -13816,7 +16836,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -13868,6 +16888,26 @@
    "segmentHash": "0969ef07b32e566978426bbcd308f0662384227edb6afc8e91b1722bd25a4def",
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
    ]
   }
  },
@@ -13984,13 +17024,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "67a52a74-9474-4f4e-8785-6ff54078a8ca",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b33cb7a8d47579bd012428a8b19b2d741bd6b98cbe59c4ef1ed647e4298fdc0a"
+   "segmentHash": "b33cb7a8d47579bd012428a8b19b2d741bd6b98cbe59c4ef1ed647e4298fdc0a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "return"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "untap"
+      }
+     ]
+    }
+   ]
   }
  },
  "Wood Elves": {
@@ -14159,7 +17225,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -14207,7 +17273,39 @@
    "oracleId": "8973bd99-20f8-4867-90ef-50392147ee1b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "18864bd45942aa2b0fb7de08ebc80039e3870c3f2294139390fa8d8b25b5f49f"
+   "segmentHash": "18864bd45942aa2b0fb7de08ebc80039e3870c3f2294139390fa8d8b25b5f49f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "search"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Worn Powerstone": {
@@ -14278,7 +17376,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "manaLines": [
     {
      "amount": {
@@ -14323,6 +17421,41 @@
      "clause": 1,
      "object": "This artifact",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "tap"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
     }
    ]
   }
@@ -14372,7 +17505,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 612,
    "model": "derived",
    "normalizeVersion": 18,
    "oracleId": "8dd5f5af-d2d8-4356-8617-8381081b930c",
@@ -14390,6 +17523,23 @@
      "clause": 1,
      "object": "each land becomes a Forest in addition to its other land types",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cf1: residue not built"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      }
+     ]
     }
    ]
   }
