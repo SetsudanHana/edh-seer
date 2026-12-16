@@ -72,6 +72,8 @@ export interface SimEntryOptions {
   stripDraws?: boolean;
   /** The unread-semantics falsifier's hook (`LegacyOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
   unreadAsPrinted?: boolean;
+  /** E5c (#1993): the caller's census of each card by name (`LegacyOptions.clauseReads`); with it the result carries `unhandled` and `needsOpponents`. Absent: neither field, and every byte is what it was. */
+  clauseReads?: LegacyOptions["clauseReads"];
   /** L1 (#1993): `LegacyOptions.castTriggerMana`, cast-trigger mana is mana (Birgi). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
   castTriggerMana?: boolean;
   /** `LegacyOptions.castTriggerTrace` (counting only): the firings, for the move instrument's attribution. */
@@ -85,7 +87,7 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted" | "clauseReads" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -100,6 +102,7 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     neverCastable: o.neverCastable ?? "histogram",
     ...(o.stripDraws ? { stripDraws: true } : {}),
     ...(o.unreadAsPrinted ? { unreadAsPrinted: true } : {}),
+    ...(o.clauseReads ? { clauseReads: o.clauseReads } : {}),
     ...(o.castTriggerMana ? { castTriggerMana: true } : {}),
     ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
     ...(o.scalingLiteral ? { scalingLiteral: true } : {}),

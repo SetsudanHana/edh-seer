@@ -3,7 +3,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { grammarClauseRecords, segment } from "@edh-seer/tagger";
-import { cf2Composition, classifyCard, deckShares, E5B_COVERAGE, headline, laterSizing, LITERAL_OPTIONS, marginalGains, quantile, sentenceCount, worklist, type PopCard, type AbilityLike, type CardCensus, type StoredClause } from "./engine-census-core.js";
+import { classifyCard, E5B_COVERAGE, LITERAL_OPTIONS, sentenceCount, type AbilityLike, type CardCensus, type StoredClause } from "@edh-seer/matcher/sim-clause-census";
+import { cf2Composition, deckShares, headline, laterSizing, marginalGains, quantile, worklist, type PopCard } from "./engine-census-core.js";
 
 interface Fx { landFetch?: { tapped?: boolean }; name: string; oracleText: string; keywords: string[]; typeLine: string; clauseSource: "grammar" | "model"; stored?: StoredClause[]; abilities: AbilityLike[]; unknownTriggers?: unknown[]; unclaimed?: unknown[] }
 const FIXTURE = JSON.parse(readFileSync(new URL("./fixtures/engine-census-gap-cards.json", import.meta.url), "utf8")) as Fx[];

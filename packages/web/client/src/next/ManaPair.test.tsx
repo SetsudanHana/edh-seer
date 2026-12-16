@@ -23,6 +23,9 @@ function readShareShown(root: ParentNode): boolean {
 
 const pair = manaPairOf(MANA_PAIR_FIXTURE);
 
+/** E5c (#1993): beside the unread share, the figures carry the count of abilities they could not run and the count that wait for opponents. */
+function unhandledShown(root: ParentNode): string | null { return root.querySelector("[data-unhandled-share]")?.textContent ?? null; }
+
 describe("F5: the mana figures show both arms", () => {
   test("the fixture's arms differ by more than the CI at some cell, and both arms render", () => {
     const w = widestDifference(pair);
@@ -150,5 +153,28 @@ describe("F5: the mana figures show both arms", () => {
     const m2 = render(<ManaPair pair={pair} read={READ} />);
     [...m2.container.querySelectorAll("button")].filter((b) => /unread/.test(b.textContent!) && !/model|grammar/.test(b.textContent!)).forEach((b) => b.remove());
     expect(readShareShown(m2.container)).toBe(false);
+  });
+
+  test("Unhandled share: the counts are carried beside the unread share, and a render that drops them is caught", () => {
+    const withCounts = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [...Array(7).fill({ clause: 2, card: "A" }), { clause: -1, card: "B" }, { clause: -1, card: "B" }, { clause: -1, card: "C" }], needsOpponents: [{}] } });
+    expect(withCounts.unhandledShare).toEqual({ unhandled: 7, cardLevel: 2, needsOpponents: 1 });
+    const { container } = render(<ManaPair pair={withCounts} read={READ} />);
+    expect(readShareShown(container)).toBe(true);
+    expect(unhandledShown(container)).toMatch(/7 abilities .*cannot run yet, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
+    cleanup();
+    // ONE card with both card-level reasons is one card, not two
+    const one = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [{ clause: -1, card: "Dungeon Crawler" }, { clause: -1, card: "Dungeon Crawler" }], needsOpponents: [] } });
+    expect(one.unhandledShare).toEqual({ unhandled: 0, cardLevel: 1, needsOpponents: 0 });
+    render(<ManaPair pair={one} read={READ} />);
+    expect(unhandledShown(document.body)).toMatch(/1 card has triggers or text/);
+    cleanup();
+    // no verdicts passed: no invented zero
+    const none = render(<ManaPair pair={pair} read={READ} />);
+    expect(unhandledShown(none.container)).toBeNull();
+    cleanup();
+    // MUTANT: the same render with the line taken out
+    const m = render(<ManaPair pair={withCounts} read={READ} />);
+    m.container.querySelector("[data-unhandled-share]")?.remove();
+    expect(unhandledShown(m.container)).toBeNull();
   });
 });

@@ -57,6 +57,19 @@ test("a card's printed content changing is a MISS", async () => {
   expect(await misses(job({ library: [card("Forest"), card("Forest"), card("Sol Ring", { manaValue: 1 })] }), base())).toBe(true);
 });
 
+/** E5c (#1993): the census verdicts are a Mongo-sourced input of the bytes (`unhandled`, `needsOpponents`), so they are in the key. */
+const reads = (cls = "benefit"): SimJob["clauseReads"] => new Map([["Sol Ring", { name: "Sol Ring", clauses: [{ id: 0, class: cls }] }], ["Forest", { name: "Forest", clauses: [] }]]) as unknown as SimJob["clauseReads"];
+
+test("clauseReads: the same verdicts hit (whatever their insertion order); different verdicts, or none, miss", async () => {
+  await preconSimCached(job({ clauseReads: reads() }), base());
+  expect(await misses(job({ clauseReads: reads() }), base())).toBe(false);
+  const rev = new Map([...reads()!].reverse());
+  expect(await misses(job({ clauseReads: rev }), base())).toBe(false);
+  expect(await misses(job({ clauseReads: reads("drawback") }), base())).toBe(true);
+  await preconSimCached(job({ clauseReads: reads() }), base());
+  expect(await misses(job(), base())).toBe(true);
+});
+
 test("a changed sim-graph hash is a MISS", async () => {
   await preconSimCached(job(), base());
   expect(await misses(job(), { ...base(), graphHash: "g2" })).toBe(true);
