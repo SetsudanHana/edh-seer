@@ -3,7 +3,7 @@
  *  `simulatePair` with `clauseReads` at 1 trial. The snapshot is `packages/instruments/engine-handled.json`, stamped with DERIVE_VERSION.
  *  Exit 1 when the overall handled share FALLS, and exit 1 when it RISES (or any count moves) and is not banked, as `scripts/check_ceiling_count.mjs` does. `--bank` rewrites the snapshot.
  *
- *  Usage: npx tsx packages/instruments/src/engine-handled.ts [--bank] [--workers-free] */
+ *  Usage: npx tsx packages/instruments/src/engine-handled.ts [--bank] */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
@@ -45,11 +45,13 @@ for (const d of inputs) {
   const c = canonicalDeck(cards.filter((dc) => cmd.has(dc.card.name)), cards.filter((dc) => !cmd.has(dc.card.name)));
   const held = answerNames([...c.commanders, ...c.library]);
   const pair = simulatePair(c.commanders, c.library, { trials: 1, turns: 10, answers: held.answers, protection: held.protection, clauseReads: reads });
-  const g = pair.greedy as unknown as { unhandled: { class: "benefit" | "drawback" | "unknown" }[]; needsOpponents: unknown[] };
+  const g = pair.greedy as unknown as { unhandled: { clause: number; class: "benefit" | "drawback" | "unknown" }[]; needsOpponents: unknown[] };
   // the same distinct tagged cards the join walks: the clauses with rules text
   const names = new Set([...c.commanders, ...c.library].filter((dc) => dc.tags !== null).map((dc) => dc.card.name));
   let total = 0;
   for (const n of names) total += reads.get(n)?.clauses.filter((k) => k.rules).length ?? 0;
+  // A CARD-LEVEL row (clause -1: the card's unknownTriggers, or an unclaimed action naming no rules clause) is a unit of its own beside the clauses: it counts in the total so handled = total - unhandled - needsOpponents holds.
+  total += g.unhandled.filter((u) => u.clause < 0).length;
   decks[d.id] = countsOf(total, g.unhandled, g.needsOpponents.length);
 }
 await store.close();

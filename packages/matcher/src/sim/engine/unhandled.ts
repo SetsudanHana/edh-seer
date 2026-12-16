@@ -26,18 +26,23 @@ export interface UnhandledFields { unhandled: UnhandledRow[]; needsOpponents: Un
 
 export const NO_HANDLER = "engine: no handler (E5b)";
 
-/** THE ACTION VERBS A COMPILED DEF RUNS TODAY, from `compileDefs`'s outputs and nothing else:
- *   - `manaAbilities[0]` that makes mana (an amount, or a gate, a speed line, a tron or scaling estimate); `onResolve` `add-mana`; a `triggers` landfall `add-mana`; `triggeredMana` (a tap bonus); a `fixer` static: add-mana
- *   - `onResolve` or `triggers` or `activated` `draw`: draw
- *   - `activated` `search-put` (a fetch land), `onResolve` `search-hand` and `tutor`: search, put, shuffle
- *   - `replacements` `enters-tapped`: no verb. The E4a land clause is exempt from the join (`ClauseCensus.e4aLand`), as the census exempts it from every reason. */
-export function defVerbsOf(def: CardDef): Set<string> {
+/** Does a LAND's compiled mana ability make mana? (`output` is `{amount: 0}` for an unread land with no basic land type; a gate, a speed line, a tron or scaling estimate also count.) Only for a land: a NONLAND's ability is `manaOutput`'s
+ *  default `{amount: 1}`, whatever the card does (Kodama's Reach, Wayfarer's Bauble, Waste Not all carry it), and says nothing about whether the engine taps it. */
+export function defMakesMana(def: CardDef): boolean {
+  return def.manaAbilities.some((m) => { const o = m.output; return o.amount > 0 || o.gated !== undefined || o.speed !== undefined || o.tron !== undefined || o.estimated !== undefined || o.needsLands !== undefined; });
+}
+
+/** THE ACTION VERBS THE ENGINE RUNS FOR A CARD IN THIS CALL, from `compileDefs`'s outputs and `mana` (what the caller, `legacy.ts`, says makes mana):
+ *   - add-mana: `mana` (a land that taps for mana; a nonland marked an accelerant, `marksOf(..).accel`; a nonland with a cast-trigger line when `castTriggerMana` is on for the call, `castDefs`); `onResolve` `add-mana` (a ritual); a `triggers` landfall `add-mana`;
+ *     `triggeredMana` (a tap bonus); a `fixer` static. NOT the mana ability's default amount: every nonland def carries one (`manaOutput`), and the engine taps only the slots above. A mana line `dropOff` removed (upkeep, end step) is no line of the compiled card.
+ *   - draw: `onResolve` or `triggers` or `activated` `draw`
+ *   - search, put, shuffle: `activated` `search-put` (a fetch land); `onResolve` `search-hand` and `tutor`; `searchNames` (a nonland fetch is run by `policy.chooseFetched`)
+ *   - `replacements` `enters-tapped`: no verb. A LAND's E4a clause is exempt from the join (`ClauseCensus.e4aLand`); a NONLAND's "enters tapped" is not run at all (a rock pays the turn it lands), so a clause with no action that is not E4a's is unhandled (`rowsOf`). */
+export function defVerbsOf(def: CardDef, mana: boolean): Set<string> {
   const v = new Set<string>();
-  for (const m of def.manaAbilities) {
-    const o = m.output;
-    if (o.amount > 0 || o.gated !== undefined || o.speed !== undefined || o.tron !== undefined || o.estimated !== undefined || o.needsLands !== undefined) v.add("add-mana");
-  }
+  if (mana) v.add("add-mana");
   if (def.triggeredMana.length > 0 || def.statics.length > 0) v.add("add-mana");
+  if (def.searchNames !== undefined) { v.add("search"); v.add("put"); v.add("shuffle"); }
   for (const t of def.triggers) v.add(t.effect.kind);
   for (const e of def.onResolve) {
     if (e.kind === "add-mana" || e.kind === "draw") v.add(e.kind);
@@ -50,25 +55,35 @@ export function defVerbsOf(def: CardDef): Set<string> {
   return v;
 }
 
-type TriggerLike = { clause?: number; trigger?: { verbs?: string[]; subject?: { control?: string } } };
+type TriggerLike = { clause?: number; claimsNothing?: string; trigger?: { verbs?: string[]; subject?: { control?: string } } };
 
 /** All of the clause's triggers fire on an opponent's action (and there is at least one). `trigger.subject.control` is the schema's `Control` ("you" | "opp" | "any"). */
 const oppOnly = (abs: readonly TriggerLike[]): boolean => abs.length > 0 && abs.every((a) => a.trigger?.subject?.control === "opp");
 
-/** One card's rows. `defs` are the compiled defs of the card (every copy; one name), `dc` the card as the caller passed it (its derived `abilities` say who a trigger waits for). */
+/** One card's rows. `defVerbs` are the verbs the engine runs for the card (`defVerbsOf`, every copy; one name), `dc` the card as the caller passed it (its derived `abilities` say who a trigger waits for, which clause is refused or unclaimed).
+ *  A clause is UNHANDLED for the first of: a census reason; `claimsNothing: "refused-trigger"` or an `unclaimed` action on it (derive's channels, spec 2.4 item 2); no action and not E4a's land clause (nothing the engine runs);
+ *  an action verb with no run def. The card's `unknownTriggers`, and an `unclaimed` entry that names no rules clause, are ONE card-level row (clause -1, no sentence). */
 export function rowsOf(dc: DeckCard, census: CardCensus, defVerbs: ReadonlySet<string>): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const abilities = (dc.tags?.abilities ?? []) as unknown as readonly TriggerLike[];
+  const unclaimed = (dc.tags?.unclaimed ?? []) as readonly { clause: number | string }[];
+  const rulesIds = new Set(census.clauses.filter((c) => c.rules).map((c) => c.id));
+  const unclaimedOn = (id: number): boolean => unclaimed.some((u) => Number(u.clause) === id);
   for (const c of census.clauses) {
     if (!c.rules) continue;
     const row = (reason: string): UnhandledRow => ({ card: census.name, clause: c.id, sentence: c.text, sentenceCount: c.sentences, reason, class: c.class });
     if (!c.executable.now) { unhandled.push(row(c.reasons.map((r) => r.text).join("; "))); continue; }
-    // An enters-tapped land clause is E4a's (`EntersTappedDef`, `compileDefs`): it names no verb the join asks for.
-    const missing = c.e4aLand ? [] : [...new Set(c.actions)].filter((v) => !defVerbs.has(v));
-    if (missing.length > 0) { unhandled.push(row(NO_HANDLER)); continue; }
+    if (abilities.some((a) => a.clause === c.id && a.claimsNothing === "refused-trigger")) { unhandled.push(row("derive: refused-trigger")); continue; }
+    if (unclaimedOn(c.id)) { unhandled.push(row("derive: unclaimed")); continue; }
+    // An enters-tapped land clause is E4a's (`EntersTappedDef`, `compileDefs`): it names no verb the join asks for. Any other clause with no action runs nothing.
+    const verbs = [...new Set(c.actions)];
+    if (!c.e4aLand && (verbs.length === 0 || verbs.some((v) => !defVerbs.has(v)))) { unhandled.push(row(NO_HANDLER)); continue; }
     const trig = abilities.filter((a) => a.clause === c.id && a.trigger !== undefined);
     if (oppOnly(trig)) needsOpponents.push(row(`needs opponents: ${[...new Set(trig.flatMap((a) => a.trigger!.verbs ?? []))].join(", ")}`));
   }
+  const cardRow = (reason: string): UnhandledRow => ({ card: census.name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });
+  if (census.unknownTriggers) unhandled.push(cardRow("derive: unknownTriggers"));
+  if (census.unclaimed && ![...rulesIds].some(unclaimedOn)) unhandled.push(cardRow("derive: unclaimed"));
   return { unhandled, needsOpponents };
 }
 
@@ -77,13 +92,13 @@ const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card <
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped; a card without a census entry is skipped (the caller did not judge it).
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef }[], reads: ReadonlyMap<string, CardCensus>): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean }[], reads: ReadonlyMap<string, CardCensus>): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string> }>();
-  for (const { dc, def } of cards) {
+  for (const { dc, def, mana } of cards) {
     if (dc.tags === null) continue;
     const e = verbsOf.get(dc.card.name);
-    if (e) for (const x of defVerbsOf(def)) e.verbs.add(x);
-    else verbsOf.set(dc.card.name, { dc, verbs: defVerbsOf(def) });
+    if (e) for (const x of defVerbsOf(def, mana)) e.verbs.add(x);
+    else verbsOf.set(dc.card.name, { dc, verbs: defVerbsOf(def, mana) });
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const [name, { dc, verbs }] of verbsOf) {

@@ -2,14 +2,16 @@
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import wasteNot from "../../fixtures/e5c-waste-not.json" with { type: "json" };
+import joinCards from "../../fixtures/e5c-join-cards.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
-import { censusExtraOf, censusInputOf, classifyCard, type CardCensus } from "../clause-census.js";
+import { censusExtraOf, censusInputOf, classifyCard, classifyWith, type CardCensus } from "../clause-census.js";
 import { simulatePair } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { NO_HANDLER } from "./unhandled.js";
+import type { CardDef } from "./compile.js";
+import { defVerbsOf, NO_HANDLER, rowsOf } from "./unhandled.js";
 
 const pool = goldfishCards as unknown as DeckCard[];
-const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
+const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (joinCards as unknown as DeckCard[]).find((x) => x.card.name.startsWith(n)); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const filler = (i: number): DeckCard => ({ card: { name: `Five ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
 const censusOf = (dc: DeckCard): CardCensus => classifyCard(censusInputOf(dc), censusExtraOf(dc));
 const readsOf = (cards: readonly DeckCard[], reverse = false): Map<string, CardCensus> => {
@@ -51,23 +53,20 @@ describe("E5c: unhandled and needsOpponents", () => {
     const dc = real("Culling the Weak");
     const c = censusOf(dc);
     const r = simulateLegacy(deckWith(dc), { ...base, clauseReads: readsOf([dc]) });
-    const rules = c.clauses.filter((x) => x.rules && !x.executable.now);
-    expect(rules.length).toBeGreaterThan(0);
+    // every rules clause of this card is named: the census-unhandled one, and "Add {B}{B}{B}{B}." too (a ritual the engine does not read: its cost sacrifices a creature)
+    const rules = c.clauses.filter((x) => x.rules);
+    expect(rules.length).toBeGreaterThan(1);
     expect(r.unhandled!.filter((u) => u.card === dc.card.name).length).toBe(rules.length);
     for (const u of r.unhandled!) { const cl = c.clauses.find((x) => x.id === u.clause)!; expect(u.sentence).toBe(cl.text); expect(u.sentenceCount).toBe(cl.sentences); }
   });
 
-  test("needsOpponents: an opponent trigger with no other gap is listed there; one with another gap is unhandled (Waste Not)", () => {
+  test("needsOpponents: a clause whose triggers all wait for an opponent and that has no other gap (every verb run) is listed there, not as unhandled (Waste Not, with the verbs given)", () => {
     const wn = real("Waste Not");
     const c = censusOf(wn);
-    const r = simulateLegacy(deckWith(wn), { ...base, clauseReads: readsOf([wn]) });
-    const textOf = (id: number): string => c.clauses.find((x) => x.id === id)!.text;
-    expect(r.needsOpponents!.map((u) => textOf(u.clause))).toEqual(["Whenever an opponent discards a land card, add {B}{B}."]);
-    expect(r.needsOpponents![0]!.reason).toMatch(/^needs opponents: /);
-    expect(r.unhandled!.map((u) => [textOf(u.clause), u.reason])).toEqual([
-      ["Whenever an opponent discards a creature card, create a 2/2 black Zombie creature token.", NO_HANDLER],
-      ["Whenever an opponent discards a noncreature, nonland card, draw a card.", NO_HANDLER],
-    ]);
+    const r = rowsOf(wn, c, new Set(["add-mana", "create", "draw"]));
+    expect(r.unhandled).toEqual([]);
+    expect(r.needsOpponents.map((u) => u.sentence)).toEqual(c.clauses.filter((x) => x.rules).map((x) => x.text));
+    expect(r.needsOpponents[0]!.reason).toMatch(/^needs opponents: /);
   });
 
   test("no clauseReads: neither field is on the result", () => {
@@ -105,5 +104,66 @@ describe("E5c: unhandled and needsOpponents", () => {
     const rows = (a.greedy as { unhandled: { card: string; clause: number }[] }).unhandled;
     const sorted = [...rows].sort((x, y) => (x.card < y.card ? -1 : x.card > y.card ? 1 : x.clause - y.clause));
     expect(rows).toEqual(sorted);
+  });
+});
+
+/** E5c review round: a clause is HANDLED only if the engine runs it under the options of the call. Cards are the Mongo records (`e5c-join-cards.json`, DERIVE_VERSION 611) or the goldfish fixtures; text is quoted from them. */
+describe("E5c: the join reads what the engine really runs", () => {
+  /** The product's verdict: WITH the stored clause record (the fixture carries `stored`, `cardClauses.canonical`) and the derived row, as the build computes it. */
+  const readStored = (dc: DeckCard): CardCensus => classifyWith(dc.card, { stored: (dc as unknown as { stored?: never }).stored, derived: (dc.tags ?? undefined) as never });
+  const one = (dc: DeckCard, o: Partial<LegacyOptions> = {}) => simulateLegacy(deckWith(dc), { ...base, ...o, clauseReads: new Map([[dc.card.name, readStored(dc)]]) });
+  const rowFor = (rows: { card: string; sentence: string; reason: string; clause: number }[], card: string, text: string) => rows.find((u) => u.card.startsWith(card) && u.sentence.includes(text));
+
+  test("Birgi's cast-trigger mana: castTriggerMana off -> no handler; on -> handled", () => {
+    const birgi = real("Birgi");
+    expect(birgi.card.oracleText).toContain("Whenever you cast a spell, add {R}.");
+    expect(readStored(birgi).clauses.find((c) => c.text.startsWith("Whenever you cast a spell"))!.executable.now).toBe(true);
+    expect(rowFor(one(birgi).unhandled!, "Birgi", "Whenever you cast a spell, add {R}")?.reason).toBe(NO_HANDLER);
+    expect(rowFor(one(birgi, { castTriggerMana: true }).unhandled!, "Birgi", "Whenever you cast a spell, add {R}")).toBeUndefined();
+  });
+
+  test("a mana clause no engine path runs is no handler: Mana Cylix (a mana ability the engine does not tap); Sol Ring and a Forest stay handled", () => {
+    const cylix = real("Mana Cylix");
+    expect(cylix.card.oracleText).toBe("{1}, {T}: Add one mana of any color.");
+    expect(readStored(cylix).clauses.find((c) => c.rules)!.executable.now).toBe(true);
+    expect(one(cylix).unhandled!.map((u) => [u.card, u.reason])).toEqual([["Mana Cylix", NO_HANDLER]]);
+    expect(one(real("Sol Ring")).unhandled).toEqual([]);
+    expect(one(real("Wayfarer's Bauble")).unhandled!.every((u) => !/add \{/i.test(u.sentence))).toBe(true);
+    expect(one(real("Forest")).unhandled).toEqual([]);
+  });
+
+  test("Waste Not: its effect has no compiled def, so it is unhandled and NOT needsOpponents", () => {
+    const wn = real("Waste Not");
+    const r = one(wn);
+    expect(r.needsOpponents).toEqual([]);
+    expect(rowFor(r.unhandled!, "Waste Not", "add {B}{B}")?.reason).toBe(NO_HANDLER);
+  });
+
+  test("a nonland 'enters tapped' clause is not run (a rock pays the turn it lands): Moss Diamond -> no handler", () => {
+    // Moss Diamond's record carries an `unclaimed` entry on this very clause (derive's own gap, a row of its own below); it is taken off here so the join's reason is the one under test.
+    const moss = real("Moss Diamond");
+    delete moss.tags!.unclaimed;
+    expect(moss.card.oracleText).toContain("This artifact enters tapped.");
+    expect(readStored(moss).clauses.find((c) => c.text === "This artifact enters tapped.")!.actions).toEqual([]);
+    expect(rowFor(one(moss).unhandled!, "Moss Diamond", "enters tapped")?.reason).toBe(NO_HANDLER);
+  });
+
+  test("a nonland fetch (def.searchNames) runs search, put and shuffle (legacy: policy.chooseFetched(def.searchNames)); a def with none does not", () => {
+    const def = (searchNames: ReadonlySet<string> | undefined): CardDef => ({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], onResolve: [], searchNames }) as unknown as CardDef;
+    expect([...defVerbsOf(def(new Set(["Forest"])), false)].sort()).toEqual(["put", "search", "shuffle"]);
+    expect([...defVerbsOf(def(undefined), false)]).toEqual([]);
+    // the real thing: Sakura-Tribe Elder's search clause is census-unhandled with its stored record's reasons (nothing for the join to decide), so it is named, not run
+    expect(rowFor(one(real("Sakura-Tribe Elder")).unhandled!, "Sakura-Tribe Elder", "Search your library")?.reason).toMatch(/^derive:/);
+  });
+
+  test("derive flags are unhandled (spec 2.4 item 2): unknownTriggers is a card-level row, unclaimed a clause row", () => {
+    const relic = real("Coalition Relic");
+    expect(relic.tags!.unknownTriggers).toEqual(["main-phase"]);
+    expect(one(relic).unhandled!.filter((u) => u.card === "Coalition Relic" && u.clause === -1).map((u) => [u.reason, u.class, u.sentenceCount])).toEqual([["derive: unknownTriggers", "unknown", 0]]);
+    const sanct = real("Selesnya Sanctuary");
+    expect(sanct.tags!.unclaimed!.length).toBeGreaterThan(0);
+    const rows = one(sanct).unhandled!.filter((u) => u.reason === "derive: unclaimed");
+    expect(rows.length).toBe(1);
+    expect(rows[0]!.clause).toBe(Number(sanct.tags!.unclaimed![0]!.clause));
   });
 });

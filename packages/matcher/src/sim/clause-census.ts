@@ -559,16 +559,16 @@ export interface CensusRecords {
 export interface CensusCardText { name: string; oracleText?: string; keywords?: readonly string[]; typeLine?: string }
 
 /** THE CARD-READING FUNCTION of the census (E0's loop body, factored out in E5c): the classifier's input and its second argument from a card's printed text and its records. With `stored` and `clauseSource` this is E0's verdict. */
-export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean } } {
+export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean }; /** The grammar reader threw on this card (its reading is `{complete: false}`); E0 reports the count. */ grammarThrew: boolean } {
   const text = card.oracleText ?? "", kw = [...(card.keywords ?? [])], tl = card.typeLine ?? "";
-  let grammar: GrammarLike;
-  try { grammar = grammarClauseRecords({ name: card.name, oracleText: text, keywords: kw, typeLine: tl }) as unknown as GrammarLike; } catch { grammar = { complete: false }; }
+  let grammar: GrammarLike, grammarThrew = false;
+  try { grammar = grammarClauseRecords({ name: card.name, oracleText: text, keywords: kw, typeLine: tl }) as unknown as GrammarLike; } catch { grammar = { complete: false }; grammarThrew = true; }
   const d = rec.derived;
   const input: CensusCardInput = {
     name: card.name, segments: segment(text, kw, tl), ...(rec.stored ? { stored: rec.stored } : {}), abilities: d?.abilities ?? [],
     ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), isLand: /\bLand\b/.test(tl), grammar,
   };
-  return { input, extra: { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 } };
+  return { input, extra: { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 }, grammarThrew };
 }
 
 /** The verdict of one card WITH its stored records: E0's, to the byte. */

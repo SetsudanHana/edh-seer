@@ -1,5 +1,5 @@
 /** THE HANDLED-SHARE RATCHET'S ARITHMETIC (unit E5c, #1993). No Mongo, no I/O: `engine-handled.ts` measures, this file counts and compares.
- *  Per deck, over the distinct tagged cards the sim joins (`joinUnhandled`): `total` printed clauses with rules text; `unhandled` by class; `needsOpponents` (a seat fact, neither handled nor unhandled);
+ *  Per deck, over the distinct tagged cards the sim joins (`joinUnhandled`): `total` printed clauses with rules text plus the card-level derive rows (clause -1, `derive: unknownTriggers` / `derive: unclaimed` naming no clause); `unhandled` by class; `needsOpponents` (a seat fact, neither handled nor unhandled);
  *  `handled` = total - unhandled - needsOpponents. */
 export interface Counts { total: number; handled: number; unhandled: { benefit: number; drawback: number; unknown: number }; needsOpponents: number }
 export interface HandledSnapshot { format: 1; deriveVersion: number; decks: Record<string, Counts>; overall: Counts }
