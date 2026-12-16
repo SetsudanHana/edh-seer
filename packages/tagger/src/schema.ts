@@ -2173,7 +2173,7 @@ export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replace
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
 export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
- *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `read`; modes, functionsIn, self and the residue check are the next CF1 tasks. */
+ *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {
   /** The segmenter's clause id: the join key to `abilities[].clause` and to the printed text. 0 is the card-level unit: abilities no printed clause owns (an implied ability, an id no segment has). */
   clause: number;
@@ -2188,7 +2188,14 @@ export interface Unit {
   costAbilities?: number[];
   /** A mana ability (CR 605.1a): no stack. Activated abilities only. */
   mana?: true;
-  modes?: { choose: number; upTo?: true; modes: Step[][] };
+  /** A modal spell or ability (CR 700.2): the header's choice and each mode's steps in printed order. `choose` is the number of modes chosen; `upTo` says that many at most ("up to two", "any number"), and `min: 1` that at least one must be ("one or more", "one or both").
+   *  The mode clauses are no units of their own; the header's unit is on the header's clause id, its `steps` empty. Absent where the header's words are not one of those choices (the unit says `modal: choose unread` and the modes stay units). */
+  modes?: { choose: number; upTo?: true; min?: 1; modes: Step[][] };
+  /** Ability indices the modal HEADER made, not any mode (face a dilemma, CR 700.2 reminder): attribution only, as `costAbilities`. Ascending. */
+  headerAbilities?: number[];
+  /** The event that starts a triggered unit, from the records: `events` are the trigger verbs ("cast", "enters", ...) over the unit's triggered abilities, `self` is true when each of them watches the card itself, `actor` is who the event names where the record says
+   *  (`you`, `each-opponent` for an opponent's event, `each-player` for anyone's). Written only on a triggered unit. CEILING: a unit whose abilities differ in subject, or whose record names no actor, writes no `self` / `actor`; a mixed-kind unit is read as its first ability's kind (`kindOf`). */
+  trigger?: { events: string[]; self?: true; actor?: Who };
   steps: Step[];
   read: UnitRead;
 }

@@ -802,7 +802,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 611: #1835 -- (2026-11-29) a QUOTED GRANT is no mode header and a Tiered mode line is no ability: Vincent's Limit Break's three tier lines ("Galian Beast — {0} — 3/2") were stored as trigger-less triggered clauses and each inherited the quoted grant's dies trigger (#846 inheritance took the nearest earlier triggered clause), deriving three orphan dies abilities with no grantedBy that paired with every death, token deaths included. A clause that is a grant no longer sets the inherited header, and a Tiered mode line (CR 702.183) derives nothing
 // 612: #1993 -- CF1: card-form units (bundles, ops); additive
 // 613: #1993 -- CF1: unit cost, mana, may, stored unless, fixed/X/opponents amounts; additive
-export const DERIVE_VERSION = 613;
+// 614: #1993 -- CF1 task 5: modes, functionsIn stack, self steps and triggers; additive (units only)
+export const DERIVE_VERSION = 614;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -2979,6 +2980,8 @@ function withGrammarActions(clause: ClauseRecord, text: string | undefined, cost
       ...(r.toZone !== undefined ? { toZone: r.toZone } : {}),
       optional: r.optional === true,
       ...(r.condition ? { condition: r.condition } : {}),
+      // The card form's `Step.object: "self"` (CF1): only where the grammar READ the card itself, never from the stored words.
+      ...(r.object?.self === true ? { self: true as const } : {}),
     });
   });
   // #1715: "Each opponent may create a Treasure token. For each opponent who does, you create a Treasure token." (Tempting Contract) is stored as ONE create (the opponent's), and the grammar reads two: more readings than stored actions, so the
@@ -6214,7 +6217,7 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
   spellOnce.forEach((a, i) => { const slot = derived.slots[i]; if (slot) slotByAbility.set(a, slot); });
   const built = input.clauseKinds
     ? buildUnits({ abilities: finalAbilities, slotOf: finalAbilities.map((a) => slotByAbility.get(a)), read: derived.read, clauseKinds: input.clauseKinds,
-      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
+      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseMarkers ? { clauseMarkers: input.clauseMarkers } : {}), ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
       paymentOf: (cost) => paymentOf(cost, input.name),
       // The same group `stampManaRider` forms: the unit's activated abilities that share the mana ability's cost.
       isManaGroup: (group, clause) => group.filter((g) => g.effect.kind === "mana-generation").some((m) => manaAbilityGroup(group.filter((o) => o.cost === m.cost), input.clauseTexts?.[clause] ?? "")) })

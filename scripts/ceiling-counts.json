@@ -151,7 +151,7 @@
   "packages/tagger/src/grammar/self-as-tilde.ts": 3,
   "packages/tagger/src/grammar/trigger.ts": 6,
   "packages/tagger/src/read-state.ts": 1,
-  "packages/tagger/src/schema.ts": 23,
+  "packages/tagger/src/schema.ts": 24,
   "packages/tagger/src/segment.ts": 3,
   "packages/web/client/src/components/BuildBenchmarks.tsx": 1,
   "packages/web/client/src/components/CardInspector.tsx": 1,

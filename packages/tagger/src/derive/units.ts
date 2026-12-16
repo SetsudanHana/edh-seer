@@ -56,6 +56,25 @@ function payerOf(payer: string | undefined, triggerControl: string | undefined):
   return undefined;
 }
 
+const COUNT_WORDS: Readonly<Record<string, number>> = { one: 1, two: 2, three: 3, four: 4, five: 5 };
+/** A modal header's choice (CR 700.2) from its words, or undefined where the words are not one of the plain choices. `modeCount` is how many modes the header has: "any number" and "one or more" are up to all of them, and a choice of more modes than there
+ *  are is no reading at all (never a wrong `choose`). The words must END at the choice (an optional dash after it): "choose one at random", "choose two. You may choose the same mode more than once", "choose X" and "you may choose one" are unread, as is an
+ *  opponent's "chooses". */
+export function chooseOf(words: string, modeCount: number): { choose: number; upTo?: true; min?: 1 } | undefined {
+  const at = words.search(/\bchoose\b/i);
+  if (at < 0 || /\bmay\s+$/i.test(words.slice(0, at))) return undefined;
+  // The tail is cut by slice and trim, never by a pattern: one trailing dash or colon is the header's punctuation.
+  const tail = words.slice(at).trim();
+  const m = /^choose (one or more|one or both|any number|up to (one|two|three|four|five)|(one|two|three|four|five))$/i.exec(/[—–:-]$/.test(tail) ? tail.slice(0, -1).trim() : tail);
+  if (!m) return undefined;
+  const head = m[1]!.toLowerCase();
+  if (m[3]) return COUNT_WORDS[m[3].toLowerCase()]! <= modeCount ? { choose: COUNT_WORDS[m[3].toLowerCase()]! } : undefined;
+  if (m[2]) return COUNT_WORDS[m[2].toLowerCase()]! <= modeCount ? { choose: COUNT_WORDS[m[2].toLowerCase()]!, upTo: true } : undefined;
+  if (head === "any number") return { choose: modeCount, upTo: true };
+  if (head === "one or both") return modeCount === 2 ? { choose: 2, upTo: true, min: 1 } : undefined;
+  return modeCount >= 2 ? { choose: modeCount, upTo: true, min: 1 } : undefined;
+}
+
 /** The groups the units' bundling sorted abilities and records into, for the derive-corpus census and the tests. */
 export interface UnitCounts {
   /** Units written, the card-level one included. */
@@ -92,8 +111,14 @@ export interface UnitCounts {
   withCost: number; withMana: number; stepsMay: number; stepsUnless: number; stepsAmountFixed: number; stepsAmountX: number; stepsAmountOpponents: number; stepsAmountUnread: number; stepsUnlessUnread: number;
   /** Abilities that are the cost's or a put's state rather than a step (`Unit.costAbilities`). */
   costAbilities: number;
+  /** Modal headers whose unit now holds `modes`, and the mode clauses folded into them; headers whose choice words are not read (`modal: choose unread`, the modes stay units), and the mode units they leave. */
+  withModes: number; modeClauses: number; modesUnparsed: number; modeUnitsUnparsed: number;
+  /** Units of a costed mode family (escalate, entwine; spree's `+ {cost}` clauses): flagged `later: additional-cost`. */
+  modeCosted: number;
+  /** Units that function on the stack (`functionsIn`), by the self-cast trigger and by the own-cost modifier; steps whose object is the card itself; units with a `trigger`, and of those, a self one. */
+  stackUnits: number; stackBySelfCast: number; stackByOwnCost: number; selfSteps: number; triggerUnits: number; selfTriggers: number;
 }
-const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: false, abilities: 0, attributed: 0, unattributedInUnit: 0, noClause: 0, unknownClause: 0, splitIdMapped: 0, twinMapped: 0, twinMerged: 0, twinByContent: 0, recordsNoSegment: 0, unitsNoRecord: 0, faceMismatch: 0, duplicateIds: 0, withCost: 0, withMana: 0, stepsMay: 0, stepsUnless: 0, stepsAmountFixed: 0, stepsAmountX: 0, stepsAmountOpponents: 0, stepsAmountUnread: 0, stepsUnlessUnread: 0, costAbilities: 0 });
+const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: false, abilities: 0, attributed: 0, unattributedInUnit: 0, noClause: 0, unknownClause: 0, splitIdMapped: 0, twinMapped: 0, twinMerged: 0, twinByContent: 0, recordsNoSegment: 0, unitsNoRecord: 0, faceMismatch: 0, duplicateIds: 0, withCost: 0, withMana: 0, stepsMay: 0, stepsUnless: 0, stepsAmountFixed: 0, stepsAmountX: 0, stepsAmountOpponents: 0, stepsAmountUnread: 0, stepsUnlessUnread: 0, costAbilities: 0, withModes: 0, modeClauses: 0, modesUnparsed: 0, modeUnitsUnparsed: 0, modeCosted: 0, stackUnits: 0, stackBySelfCast: 0, stackByOwnCost: 0, selfSteps: 0, triggerUnits: 0, selfTriggers: 0 });
 
 export interface UnitsInput {
   /** The FINAL `CardTags.abilities`: a step's `abilities` index it. */
@@ -109,6 +134,8 @@ export interface UnitsInput {
   /** Clause id -> the verbs the clause's own cost performs (`Clause.costActions`) and the clause text: what `settleCost` needs to take them off the steps. */
   clauseCostActions?: Readonly<Record<number, readonly string[]>>;
   clauseTexts?: Readonly<Record<number, string>>;
+  /** Clause id -> the segmenter's marker: a modal spell's header has no text of its own, its words ("Choose two") are the marker. */
+  clauseMarkers?: Readonly<Record<number, string>>;
   /** `paymentOf` for an unless-pays cost ("{1}", "sacrifice a creature"); undefined when the words are not a cost it reads. */
   paymentOf?: (cost: string) => Payment | undefined;
   /** CR 605.1a for a unit's activated abilities: derive's own group test (`manaAbilityGroup`), so `stampManaRider` and `Unit.mana` cannot disagree. */
@@ -118,7 +145,7 @@ export interface UnitsInput {
 interface Draft { clause: number; steps: Step[]; unread: string[]; entries: number; abilities: Ability[]; costAbilities: number[] }
 
 export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCounts } {
-  const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins, clauseCostActions, clauseTexts } = input;
+  const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins, clauseCostActions, clauseTexts, clauseMarkers } = input;
   const counts = noCounts();
   counts.abilities = abilities.length;
   const drafts = new Map<number, Draft>();
@@ -191,6 +218,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   const attach = (step: Step, i: number): void => { const l = stepIndices.get(step) ?? []; l.push(i); stepIndices.set(step, l); };
   const faceOf = (clause: number): number => clauseFaces?.[clause] ?? 0;
   /** An ability that no action made: its own step, `other` unless it is a `""` ability whose event is an action by another name (EMIT_ACTION). */
+  /** The steps an ability made for want of any action (`ownStep`): a modal header's own are its `headerAbilities`, not a first mode's. */
+  const own = new Set<Step>();
   const ownStep = (a: Ability): Step => {
     const emitted = a.effect?.kind === "" ? (a.emits ?? []).map((e) => EMIT_ACTION[e.verb] ?? VERB_ALIAS[e.verb]).find((v) => v !== undefined) : undefined;
     if (emitted !== undefined) return opOf(emitted);
@@ -219,16 +248,19 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       attach(home.steps[at]!, i); counts.attributed++; return;
     }
     if (home.clause !== 0) { counts.unattributedInUnit++; flag(home, "bundle: unattributed ability"); }
-    const own = ownStep(a);
-    home.steps.push(own);
-    attach(own, i);
+    const mine = ownStep(a);
+    own.add(mine);
+    home.steps.push(mine);
+    attach(mine, i);
   });
 
   // ---- what a step says beyond its op: `may`, a stored unless-pays, and the amount (fixed, X, the number of opponents), from the record action derive read.
-  const finishStep = (step: Step, from: { action: Action; entry: ReadEntry } | undefined, made: readonly Ability[], indices: number[] | undefined): Step => {
+  const finishStep = (step: Step, from: { action: Action; entry: ReadEntry } | undefined, made: readonly Ability[], indices: number[] | undefined, granted: boolean): Step => {
     const out: Step = { ...step };
     if (from) {
       const { action, entry } = from;
+      // THE CARD ITSELF, where the action grammar READ it so (`Action.self`), never from the stored words. A quoted grant's "this creature" is the grantee (the segmenter's `granted` clause): it is no self step.
+      if (action.self === true && !granted) { out.object = "self"; counts.selfSteps++; }
       if (action.optional === true) { out.may = true; counts.stepsMay++; }
       if (action.unless?.cost) {
         const payer = payerOf(action.unless.payer, entry.triggerControl);
@@ -250,6 +282,43 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     return out;
   };
 
+  /** The steps of a draft, finished (amount, may, unless, self), with the abilities each made. */
+  const finish = (d: Draft, drop?: ReadonlySet<Step>): Step[] => d.steps.filter((s) => !drop?.has(s)).map((s) => {
+    const idx = stepIndices.get(s);
+    const mine = idx ? [...new Set(idx)].sort((x, y) => x - y) : undefined;
+    return finishStep(s, actionOfStep.get(s), (mine ?? []).map((i) => abilities[i]!), mine, clauseKinds[d.clause] === "granted");
+  });
+
+  // ---- the modal headers (CR 700.2): a header's mode clauses are ONE unit on the header's clause id, `modes` holding each mode's steps in printed order.
+  const kidsOf = new Map<number, number[]>();
+  for (const id of Object.keys(clauseKinds).map(Number).sort((x, y) => x - y)) {
+    const parent = clauseParents?.[id];
+    if (clauseKinds[id] === "mode" && parent !== undefined && drafts.has(parent) && drafts.has(id)) kidsOf.set(parent, [...(kidsOf.get(parent) ?? []), id]);
+  }
+  const modal = new Map<number, { choice: NonNullable<ReturnType<typeof chooseOf>>; kids: Draft[]; headerOwn: Set<Step> }>();
+  for (const [head, ids] of kidsOf) {
+    const hd = drafts.get(head)!;
+    const kids = ids.map((id) => drafts.get(id)!);
+    // The header's words: a modal spell's header has no text of its own (its marker is "Choose two"); a trigger or activated header prints them in its text.
+    const words = (clauseKinds[head] === "modal" ? clauseMarkers?.[head] : clauseTexts?.[head]) ?? "";
+    const choice = chooseOf(words, kids.length);
+    const headerSteps = hd.steps.filter((x) => !own.has(x));
+    if (!choice) { counts.modesUnparsed++; counts.modeUnitsUnparsed += kids.length; flag(hd, "modal: choose unread"); continue; }
+    // A header with steps of its own (a record's actions on the header clause) or a mode on another face has no one-unit reading: kept as units, said so.
+    if (headerSteps.length > 0 || kids.some((k) => faceOf(k.clause) !== faceOf(head))) { counts.modesUnparsed++; counts.modeUnitsUnparsed += kids.length; flag(hd, "modal: header steps or faces unread"); continue; }
+    modal.set(head, { choice, kids, headerOwn: new Set(hd.steps) });
+    counts.withModes++; counts.modeClauses += kids.length;
+    for (const k of kids) {
+      if (k.entries === 0 && k.abilities.length === 0) { counts.unitsNoRecord++; flag(hd, "unit: no clause record"); }
+      for (const r of k.unread) flag(hd, r);
+      hd.abilities.push(...k.abilities); hd.costAbilities.push(...k.costAbilities); hd.entries += k.entries;
+    }
+  }
+  const absorbed = new Set([...modal.values()].flatMap((m) => m.kids.map((k) => k.clause)));
+  // A COSTED MODE (escalate, entwine: a cost keyword line beside the header; spree: each mode printed "+ {cost}") is a cost the modes do not carry yet.
+  const costedKeyword = Object.values(clauseTexts ?? {}).some((t) => /^(?:escalate|entwine)\b/i.test(t.trim()));
+  const costedMode = (d: Draft): boolean => /^\+\s*\{/.test((clauseTexts?.[d.clause] ?? "").trim()) || (costedKeyword && (modal.has(d.clause) || kidsOf.has(d.clause)));
+
   // ---- the units: one per draft, by clause id, the card-level unit last.
   // CEILING: `kindOf` takes the FIRST ability's kind (a replacement flag first): a clause whose abilities differ in kind (a spell's cast trigger, a static beside an activated ability under one id) is read as its first. The residue check does not yet compare them.
   const kindOf = (d: Draft, seen = new Set<number>()): UnitKind => {
@@ -266,8 +335,25 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     }
     return (seg !== undefined ? KIND_OF_SEGMENT[seg] : undefined) ?? "static";
   };
+  /** WHERE THE UNIT'S ABILITIES FUNCTION when not the battlefield (CR 113.6): a trigger on casting the card itself, and an own-cost modifier ("This spell costs {1} less"), function on the stack. Other zones wait for CF3. */
+  const stackOf = (d: Draft): "cast" | "cost" | undefined => {
+    if (d.abilities.some((a) => a.kind === "triggered" && a.trigger?.verbs.includes("cast") && a.trigger.subject.self === true)) return "cast";
+    if (d.abilities.some((a) => (a.effect.kind === "cost-reduction" || a.effect.kind === "tax") && a.effect.subject?.self === true && a.effect.subject.type === "spell")) return "cost";
+    return undefined;
+  };
+  const CONTROL_WHO: Readonly<Record<string, Who>> = { you: "you", opponent: "each-opponent", any: "each-player" };
+  const triggerOf = (d: Draft): Unit["trigger"] | undefined => {
+    const trig = d.abilities.filter((a) => a.kind === "triggered" && a.trigger);
+    if (trig.length === 0) return undefined;
+    const events = [...new Set(trig.flatMap((a) => a.trigger!.verbs as string[]))];
+    const self = trig.every((a) => a.trigger!.subject.self === true);
+    const controls = new Set(read.filter((e) => resolve(e.id)?.clause === d.clause && e.triggerControl !== undefined).map((e) => e.triggerControl!));
+    const actor = controls.size === 1 ? CONTROL_WHO[[...controls][0]!] : undefined;
+    return { events, ...(self ? { self: true as const } : {}), ...(actor ? { actor } : {}) };
+  };
   const units: Unit[] = [];
   for (const d of [...drafts.values()].sort((x, y) => (x.clause === 0 ? 1 : 0) - (y.clause === 0 ? 1 : 0) || x.clause - y.clause)) {
+    if (absorbed.has(d.clause)) continue;
     const seg = clauseKinds[d.clause];
     const rules = seg !== undefined && RULES_KINDS.has(seg);
     if (d.clause !== 0 && !rules && d.steps.length === 0 && d.abilities.length === 0) continue;
@@ -275,11 +361,10 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (d.clause !== 0 && d.entries === 0 && d.abilities.length === 0) { counts.unitsNoRecord++; flag(d, "unit: no clause record"); }
     if (d.clause === 0 && d.steps.length === 0) continue;
     if (d.entries > 1) counts.duplicateIds++;
-    const steps = d.steps.map((s) => {
-      const idx = stepIndices.get(s);
-      const mine = idx ? [...new Set(idx)].sort((x, y) => x - y) : undefined;
-      return finishStep(s, actionOfStep.get(s), (mine ?? []).map((i) => abilities[i]!), mine);
-    });
+    const m = modal.get(d.clause);
+    if (costedMode(d)) { counts.modeCosted++; flag(d, "later: additional-cost"); }
+    const steps = finish(d, m?.headerOwn);
+    const headerAbilities = m ? [...m.headerOwn].flatMap((x) => stepIndices.get(x) ?? []) : [];
     const face = d.clause === 0 ? 0 : faceOf(d.clause);
     // The cost is the payment the unit's abilities were stamped with (`paymentOf`, derive): every ability of an activated clause carries the same one. Activated abilities only.
     const cost = d.abilities.find((a) => a.kind === "activated" && a.payment !== undefined)?.payment;
@@ -287,10 +372,16 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const mana = manaGroup.length > 0 && input.isManaGroup!(manaGroup, d.clause);
     if (cost) counts.withCost++;
     if (mana) counts.withMana++;
+    const stack = d.clause === 0 ? undefined : stackOf(d);
+    if (stack) { counts.stackUnits++; if (stack === "cast") counts.stackBySelfCast++; else counts.stackByOwnCost++; }
+    const trigger = d.clause === 0 ? undefined : triggerOf(d);
+    if (trigger) { counts.triggerUnits++; if (trigger.self) counts.selfTriggers++; }
     units.push({
-      clause: d.clause, ...(face ? { face } : {}), kind: kindOf(d), ...(cost ? { cost } : {}),
+      clause: d.clause, ...(face ? { face } : {}), kind: kindOf(d), ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}),
       ...(d.costAbilities.length > 0 ? { costAbilities: [...d.costAbilities].sort((x, y) => x - y) } : {}),
-      ...(mana ? { mana: true as const } : {}), steps,
+      ...(headerAbilities.length > 0 ? { headerAbilities: [...new Set(headerAbilities)].sort((x, y) => x - y) } : {}),
+      ...(mana ? { mana: true as const } : {}),
+      ...(m ? { modes: { ...m.choice, modes: m.kids.map((k) => finish(k)) } } : {}), steps,
       read: { complete: false, unread: [RESIDUE_NOT_BUILT, ...d.unread] },
     });
   }
