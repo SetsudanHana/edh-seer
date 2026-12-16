@@ -23,6 +23,9 @@ function readShareShown(root: ParentNode): boolean {
 
 const pair = manaPairOf(MANA_PAIR_FIXTURE);
 
+/** E5c (#1993): beside the unread share, the figures carry the count of abilities they could not run and the count that wait for opponents. */
+function unhandledShown(root: ParentNode): string | null { return root.querySelector("[data-unhandled-share]")?.textContent ?? null; }
+
 describe("F5: the mana figures show both arms", () => {
   test("the fixture's arms differ by more than the CI at some cell, and both arms render", () => {
     const w = widestDifference(pair);
@@ -150,5 +153,22 @@ describe("F5: the mana figures show both arms", () => {
     const m2 = render(<ManaPair pair={pair} read={READ} />);
     [...m2.container.querySelectorAll("button")].filter((b) => /unread/.test(b.textContent!) && !/model|grammar/.test(b.textContent!)).forEach((b) => b.remove());
     expect(readShareShown(m2.container)).toBe(false);
+  });
+
+  test("Unhandled share: the counts are carried beside the unread share, and a render that drops them is caught", () => {
+    const withCounts = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: Array(7).fill({}), needsOpponents: [{}] } });
+    expect(withCounts.unhandledShare).toEqual({ unhandled: 7, needsOpponents: 1 });
+    const { container } = render(<ManaPair pair={withCounts} read={READ} />);
+    expect(readShareShown(container)).toBe(true);
+    expect(unhandledShown(container)).toMatch(/7 abilities .*cannot run yet, and 1 that waits for an opponent/);
+    cleanup();
+    // no verdicts passed: no invented zero
+    const none = render(<ManaPair pair={pair} read={READ} />);
+    expect(unhandledShown(none.container)).toBeNull();
+    cleanup();
+    // MUTANT: the same render with the line taken out
+    const m = render(<ManaPair pair={withCounts} read={READ} />);
+    m.container.querySelector("[data-unhandled-share]")?.remove();
+    expect(unhandledShown(m.container)).toBeNull();
   });
 });

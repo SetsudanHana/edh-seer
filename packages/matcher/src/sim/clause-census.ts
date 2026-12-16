@@ -551,16 +551,36 @@ export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: b
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // The product sim's input: a `DeckCard`, which holds no `cardClauses.canonical` (only Mongo does).
 
+/** What Mongo holds about a card beyond its printed text: the stored clause record (`cardClauses.canonical`, else `.clauses`) and the derived row's census fields. Read by `engine-census.ts` (E0) and by the precon build. */
+export interface CensusRecords {
+  stored?: readonly StoredClause[];
+  derived?: { abilities?: readonly AbilityLike[]; clauseSource?: "grammar" | "model"; landFetch?: { tapped?: boolean }; unknownTriggers?: readonly unknown[]; unclaimed?: readonly unknown[] };
+}
+export interface CensusCardText { name: string; oracleText?: string; keywords?: readonly string[]; typeLine?: string }
+
+/** THE CARD-READING FUNCTION of the census (E0's loop body, factored out in E5c): the classifier's input and its second argument from a card's printed text and its records. With `stored` and `clauseSource` this is E0's verdict. */
+export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean } } {
+  const text = card.oracleText ?? "", kw = [...(card.keywords ?? [])], tl = card.typeLine ?? "";
+  let grammar: GrammarLike;
+  try { grammar = grammarClauseRecords({ name: card.name, oracleText: text, keywords: kw, typeLine: tl }) as unknown as GrammarLike; } catch { grammar = { complete: false }; }
+  const d = rec.derived;
+  const input: CensusCardInput = {
+    name: card.name, segments: segment(text, kw, tl), ...(rec.stored ? { stored: rec.stored } : {}), abilities: d?.abilities ?? [],
+    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), isLand: /\bLand\b/.test(tl), grammar,
+  };
+  return { input, extra: { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 } };
+}
+
+/** The verdict of one card WITH its stored records: E0's, to the byte. */
+export function classifyWith(card: CensusCardText, rec: CensusRecords, opts: CensusOptions = DEFAULT_OPTIONS): CardCensus {
+  const { input, extra } = censusOf(card, rec);
+  return classifyCard(input, extra, opts);
+}
+
 /** The census input a `DeckCard` can supply: segments from the printed text, the derived abilities and landFetch, the grammar reading. NO `stored` and no `clauseSource`: a verdict from this
  *  input is the STORED-FREE verdict, which can differ from E0's (a stored record carries links and actions the grammar may not; `engine-census.ts --stored-free` measures how often). */
 export function censusInputOf(dc: DeckCard): CensusCardInput {
-  const c = dc.card;
-  let grammar: GrammarLike;
-  try { grammar = grammarClauseRecords({ name: c.name, oracleText: c.oracleText ?? "", keywords: c.keywords ?? [], typeLine: c.typeLine ?? "" }) as unknown as GrammarLike; } catch { grammar = { complete: false }; }
-  return {
-    name: c.name, segments: segment(c.oracleText ?? "", c.keywords ?? [], c.typeLine ?? ""), abilities: (dc.tags?.abilities ?? []) as unknown as readonly AbilityLike[],
-    ...(dc.tags?.landFetch ? { landFetch: dc.tags.landFetch } : {}), isLand: /\bLand\b/.test(c.typeLine ?? ""), grammar,
-  };
+  return censusOf(dc.card, { derived: dc.tags ? { abilities: (dc.tags.abilities ?? []) as unknown as readonly AbilityLike[], ...(dc.tags.landFetch ? { landFetch: dc.tags.landFetch } : {}) } : undefined }).input;
 }
 
 /** `classifyCard`'s second argument, from a `DeckCard`'s tags. */

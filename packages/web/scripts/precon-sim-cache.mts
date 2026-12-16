@@ -11,6 +11,8 @@
  *   (c) runtime data files -- NONE: the graph holds no Node builtin (`SimGraph.externals` is empty and `precon-sim-cache.test.ts` fails if one appears). A module that reads a file at
  *                     runtime would import `node:fs`; when one does, its file must join the key here.
  *   (d) `arms`, (e) `seed` (the entry's own: FNV-1a of the canonical decklist) and its `text`, (f) `trials`, and `turns`.
+ *   (g) `reads`   -- the census verdict of every card of the deck (`SimJob.clauseReads`, E5c): it is computed from Mongo's stored clause records, which the DeckCards do not hold, so it joins the key
+ *                     whole (sorted by card name). A different verdict is different `unhandled` bytes; a cache hit never serves another verdict's.
  *  An entry is `<slug>@<key>.sim`: a header line (`{"format","key","sha256","length"}`) then the pair's bytes. It is read back only when the key, the length and the digest all agree;
  *  anything else is a miss. It is written to a temporary name and renamed, so a reader never sees half a file; a write also drops the slug's older entries, so the directory stays one
  *  entry per precon. */
@@ -22,6 +24,7 @@ import { build } from "esbuild";
 import { canonicalDeck, seedOfText, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
+import type { CardCensus } from "@edh-seer/matcher/sim-clause-census";
 
 export const SIM_TRIALS = 2000;
 /** Full games, T1-T10 (#2034, owner ruling 2026-12-15: the brackets set a deck up by about turn 9, so T11-T15 simulate a finished game). The sim is causal, so T1-T10 equal the first ten turns of a T15 run (measured on 277 decks). */
@@ -34,7 +37,7 @@ export const SIM_HARNESS: readonly string[] = ["packages/web/scripts/precon-sim-
 /** Written by a derive or a normalize, never read by the sim. */
 export const STRIPPED_KEYS: ReadonlySet<string> = new Set(["deriveVersion", "normalizeVersion", "schemaVersion"]);
 /** Bumped when the key's own shape or the entry format changes. */
-const KEY_FORMAT = 1;
+const KEY_FORMAT = 2;
 
 /** Where the cache lives unless told otherwise: outside the repo and outside `static-out`. */
 export const defaultCacheDir = (): string => process.env.EDH_SEER_SIM_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "edh-seer", "precon-sim");
@@ -73,7 +76,11 @@ export async function simGraph(repo: string, entries: readonly string[] = SIM_EN
   return { hash: hash.digest("hex"), files: inputs.length, paths: inputs, bytes, externals };
 }
 
-export interface SimJob { slug: string; commanders: readonly DeckCard[]; library: readonly DeckCard[] }
+export interface SimJob {
+  slug: string; commanders: readonly DeckCard[]; library: readonly DeckCard[];
+  /** E5c: the census verdict of each card by name (with the stored clause records, as E0 reads them), computed by the build from Mongo. Absent: the sim runs without `unhandled`. */
+  clauseReads?: ReadonlyMap<string, CardCensus>;
+}
 
 export interface SimConfig {
   cacheDir: string;
@@ -100,7 +107,7 @@ export interface SimOutcome { slug: string; key: string; bytes: string; hit: boo
 export function simulateBytes(job: SimJob, trials: number = SIM_TRIALS, turns: number = SIM_TURNS): string {
   const c = canonicalDeck(job.commanders, job.library);
   const held = answerNames([...c.commanders, ...c.library]);
-  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection }));
+  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection, ...(job.clauseReads ? { clauseReads: job.clauseReads } : {}) }));
 }
 
 export function simKey(job: SimJob, cfg: Pick<SimConfig, "graphHash" | "trials" | "turns" | "arms" | "seedOf">): string {
@@ -109,6 +116,7 @@ export function simKey(job: SimJob, cfg: Pick<SimConfig, "graphHash" | "trials" 
   const body = canonicalJson({
     format: KEY_FORMAT, graph: cfg.graphHash, arms: cfg.arms ?? SIM_ARMS, seed, text: c.text, trials: cfg.trials ?? SIM_TRIALS, turns: cfg.turns ?? SIM_TURNS,
     commanders: c.commanders, library: c.library,
+    reads: job.clauseReads ? [...job.clauseReads].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null,
   });
   return createHash("sha256").update(body).digest("hex").slice(0, 32);
 }

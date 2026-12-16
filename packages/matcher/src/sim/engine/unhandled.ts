@@ -6,7 +6,7 @@
  *  HANDLED, before E5b: the census says "executable now" AND every action verb of the clause has a def compiled for the card (`defVerbsOf`). Not handled: a census reason, or `engine: no handler (E5b)`.
  *  NEEDS OPPONENTS: ALL the clause's triggers fire on an opponent's action (`trigger.subject.control: "opp"`) and the clause has NO OTHER GAP (census-executable, every verb with a def). The seat is the gap, not the reading.
  *
- *  CEILING: the join is per CARD and VERB, not per clause: a card with two draw clauses where `drawOf` reads only one shows both as handled (and `<N>` clauses of the 277 decks are in that case). E5b's clause ids replace the join.
+ *  CEILING: the join is per CARD and VERB, not per clause: a card with two draw clauses where `drawOf` reads only one shows both as handled (measured over the 277 decks, 2026-12-16: 125 distinct cards hold two or more census-executable clauses sharing an action verb, in 198 of the 277 decks; most are lands and mana cards with two add-mana clauses). E5b's clause ids replace the join.
  *  Type-only imports from the census: the sim's import graph takes no census code. */
 import type { DeckCard } from "../../types.js";
 import type { CardCensus, Verdict } from "../clause-census.js";

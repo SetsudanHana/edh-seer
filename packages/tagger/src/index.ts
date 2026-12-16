@@ -26,6 +26,7 @@ export {
   CLAUSES_COLLECTION, DERIVED_COLLECTION,
   type CardClausesDoc, type DerivedTagsDoc,
 } from "./clause-store.js";
+export { readCensusRecords, type CensusDb, type CensusRecordsOf } from "./census-records.js";
 export {
   createTagsLookup, composeTagsLookup, resolveTagsSource,
   type TagsSource, type TagsReader,

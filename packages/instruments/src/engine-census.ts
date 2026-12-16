@@ -11,15 +11,15 @@ import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-se
 import { normalizeName } from "@edh-seer/data/names";
 import { parseCommanderBox } from "@edh-seer/data/sections";
 import type { Precon } from "@edh-seer/data/precons";
-import { createTagsLookup, DERIVE_VERSION, grammarClauseRecords, segment } from "@edh-seer/tagger";
+import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
-import { censusExtraOf, censusInputOf } from "@edh-seer/matcher/sim-clause-census";
+import { censusExtraOf, censusInputOf, censusOf } from "@edh-seer/matcher/sim-clause-census";
 import { drawOf } from "@edh-seer/matcher/goldfish";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import {
   abilityFigures, cf2Composition, classifyCard, clauseTables, deckShares, DEFAULT_OPTIONS, E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, headline, isStepOp, laterSizing, LITERAL_OPTIONS, marginalGains, worklist,
-  type AbilityLike, type CensusCardInput, type CensusOptions, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
+  type AbilityLike, type CensusCardInput, type CensusOptions, type FigureCard, type PopCard, type PopDeck, type StoredClause,
 } from "./engine-census-core.js";
 
 const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" }, "stored-free": { type: "boolean" } }, strict: true });
@@ -67,7 +67,7 @@ await store.close();
 const pop: PopCard[] = [];
 const inputs2: { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean } }[] = [];
 const figs: FigureCard[] = [];
-let noDerived = 0, grammarThrew = 0;
+let noDerived = 0;
 const sourceCounts: Record<string, number> = {};
 for (const id of ids) {
   const card = cards.get(id);
@@ -75,16 +75,11 @@ for (const id of ids) {
   const d = derived.get(id);
   if (!d) noDerived++;
   sourceCounts[d?.clauseSource ?? "none"] = (sourceCounts[d?.clauseSource ?? "none"] ?? 0) + 1;
-  let grammar: GrammarLike;
-  try { grammar = grammarClauseRecords({ name: card.name, oracleText: card.oracleText ?? "", keywords: card.keywords ?? [], typeLine: card.typeLine ?? "" }) as unknown as GrammarLike; } catch { grammar = { complete: false }; grammarThrew++; }
   const sd = storedDocs.get(id);
   const stored = sd?.canonical ?? sd?.clauses;
   const abilities = d?.abilities ?? [];
-  const input: CensusCardInput = {
-    name: card.name, segments: segment(card.oracleText ?? "", card.keywords ?? [], card.typeLine ?? ""), ...(stored ? { stored } : {}), abilities,
-    ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), isLand: /\bLand\b/.test(card.typeLine ?? ""), grammar,
-  };
-  const extra = { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 };
+  // THE SHARED CARD-READING FUNCTION (`censusOf`, E5c): the precon build reads a card through the same one.
+  const { input, extra } = censusOf(card, { ...(stored ? { stored } : {}), ...(d ? { derived: d } : {}) });
   inputs2.push({ input, extra });
   const census = classifyCard(input, extra, DEFAULT_OPTIONS);
   pop.push({ id, name: card.name, isLand: /\bLand\b/.test(card.typeLine ?? ""), decks: weight.get(id)!, census });
@@ -134,7 +129,7 @@ say(`E5b coverage list (action verbs): ${E5B_COVERAGE_SPEC.join(", ")}`);
 say(`  ASSUMED additions, not in the spec's list: ${E5B_COVERAGE_ASSUMED.join(", ")}; put/return count only to hand or battlefield; a clause's own cost is paid, not performed`);
 say();
 say("== POPULATION ==");
-say(`distinct cards ${pop.length} (advisor ${ADV.distinctCards}); no derived row ${noDerived}; grammar threw ${grammarThrew}; clauseSource ${JSON.stringify(sourceCounts)}`);
+say(`distinct cards ${pop.length} (advisor ${ADV.distinctCards}); no derived row ${noDerived}; clauseSource ${JSON.stringify(sourceCounts)}`);
 say(`cards with rules clauses ${rulesCards.length} (nonland ${nonlandRules.length}); lands ${pop.filter((p) => p.isLand).length}; cards with none (vanilla / keywords only) ${pop.length - rulesCards.length}`);
 say(`rules clauses ${T.rulesClauses} (kinds ability, mode, modal, chapter, granted, level); advisor-comparable clauses (ability+mode+chapter+granted) ${T.clauses} (advisor ${ADV.clauses}); abilities ${F.abilities} (advisor ${ADV.abilities})`);
 say();
