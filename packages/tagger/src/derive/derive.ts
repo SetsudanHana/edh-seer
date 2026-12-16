@@ -803,7 +803,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 612: #1993 -- CF1: card-form units (bundles, ops); additive
 // 613: #1993 -- CF1: unit cost, mana, may, stored unless, fixed/X/opponents amounts; additive
 // 614: #1993 -- CF1 task 5: modes, functionsIn stack, self steps and triggers; additive (units only)
-export const DERIVE_VERSION = 614;
+// 615: #1993 -- CF1 task 4: residue check (Unit.read), review fixes (enters-with self, folded placement, counted amounts, cost settlement, mana, unless); additive (units only)
+export const DERIVE_VERSION = 615;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -3008,7 +3009,7 @@ function withGrammarActions(clause: ClauseRecord, text: string | undefined, cost
       out.push({ verb: "lose-life", object: r.text ?? "you", amount: r.amount, optional: r.optional === true, fromZone: null, toZone: null } as Action);
     }
   }
-  return { ...clause, actions: out };
+  return { ...clause, actions: out, reading: readings.map((r) => ({ verb: r.verb, ...(r.actor ? { actor: { ...(r.actor.scope ? { scope: r.actor.scope } : {}), ...(r.actor.control ? { control: r.actor.control } : {}) } } : {}) })) };
 }
 
 type GrammarTrigger = { verbs: Verb[]; subject: SubjectFilter; blocker?: SubjectFilter; batched?: true; alongside?: { atLeast: number }; cause?: "opp" } | { refused: string; subject?: SubjectFilter };
@@ -4006,6 +4007,7 @@ export function deriveAbilities(
     // THE RECORD AS READ: the actions every rewrite above leaves, which the action loop below walks, so a `ReadSlot`'s action index is an index into them.
     const readEntry = readEntries.get(visit.clause)!;
     readEntry.actions = clause.actions ?? [];
+    if (clause.reading) readEntry.reading = clause.reading;
     const printedVerbs = (clause.actions ?? []).filter((a) => a.splitFrom !== true).map((a) => a.verb ?? "");
     const gateReads = clauseText ? effectGates(effectText(clauseText, cardName ?? ""), printedVerbs) : undefined;
     const alike = clauseText ? branchesAlike(effectText(clauseText, cardName ?? ""), printedVerbs) : undefined;
@@ -6217,7 +6219,7 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
   spellOnce.forEach((a, i) => { const slot = derived.slots[i]; if (slot) slotByAbility.set(a, slot); });
   const built = input.clauseKinds
     ? buildUnits({ abilities: finalAbilities, slotOf: finalAbilities.map((a) => slotByAbility.get(a)), read: derived.read, clauseKinds: input.clauseKinds,
-      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseMarkers ? { clauseMarkers: input.clauseMarkers } : {}), ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
+      ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseMarkers ? { clauseMarkers: input.clauseMarkers } : {}), ...(input.clauseCosts ? { clauseCosts: input.clauseCosts } : {}), ...(input.modalHeads ? { modalHeads: input.modalHeads } : {}), fromGrammar: input.readings !== undefined, cardName: input.name, unclaimedAt, unknownTriggers, ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
       paymentOf: (cost) => paymentOf(cost, input.name),
       // The same group `stampManaRider` forms: the unit's activated abilities that share the mana ability's cost.
       isManaGroup: (group, clause) => group.filter((g) => g.effect.kind === "mana-generation").some((m) => manaAbilityGroup(group.filter((o) => o.cost === m.cost), input.clauseTexts?.[clause] ?? "")) })

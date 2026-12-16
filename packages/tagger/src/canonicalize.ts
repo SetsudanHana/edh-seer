@@ -69,6 +69,9 @@ export interface ClauseRecord {
   abilityType?: string;
   trigger?: { event?: string; subject?: string; control?: string } | null;
   actions?: Action[];
+  /** THE GRAMMAR'S READING OF THE CLAUSE'S ACTIONS, as `withGrammarActions` took it: each reading's verb and named actor. Set at derive time, never stored; read only by the card form's residue check (the order of the verbs, who performs them),
+   *  which has no other way to see a reading on the model path. Absent where the grammar read nothing for the clause. */
+  reading?: { verb: string; actor?: { scope?: string; control?: string } }[];
 }
 
 

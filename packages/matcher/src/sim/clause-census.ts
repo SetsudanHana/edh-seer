@@ -14,6 +14,7 @@
  *
  *  REPORT-ONLY: nothing here is read by the engine, the matcher or derive. */
 import { grammarClauseRecords, segment, type Clause } from "@edh-seer/tagger";
+import { LINK_NAMES, LINK_RES, COUNTED, DURATION, KEYWORD_PARAM, laterNeedsOf, orderCheck, whoPerforms, type LinkName, type OrderCheck } from "@edh-seer/tagger/census-shared";
 import { EMIT_ACTION, EMIT_CAUSES, ENTERS_TAPPED, NO_ACTION, VERB_ALIAS, settleCost } from "@edh-seer/tagger/action-verbs";
 import type { DeckCard } from "../types.js";
 
@@ -63,18 +64,7 @@ export interface CensusCardInput {
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // The closed vocabularies.
 
-/** The closed LINK lexicon (spec 2.4). `then` is order only and never gates. */
-export const LINK_NAMES = ["may", "if-did", "then", "for-each", "unless", "otherwise", "instead"] as const;
-export type LinkName = (typeof LINK_NAMES)[number];
-const LINK_RES: readonly (readonly [LinkName, RegExp])[] = [
-  ["may", /\bmay\b/gi],
-  ["if-did", /\bif (?:you|they|that player|the player|he or she|that opponent) (?:do|does|don't|doesn't|did|didn't)\b|\bwhen (?:you|they) do\b|\bwho (?:does|doesn't|do|don't)\b/gi],
-  ["then", /\bthen\b/gi],
-  ["for-each", /\bfor each\b/gi],
-  ["unless", /\bunless\b/gi],
-  ["otherwise", /\botherwise\b|\bif not,/gi],
-  ["instead", /\binstead\b/gi],
-];
+export { LINK_NAMES, type LinkName, type OrderCheck };
 
 /** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
  *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
@@ -135,7 +125,6 @@ export interface LinkRow {
   /** The lowest level at which the link is carried as structure: "derive", "CF1", "CF2", or null (nothing scheduled carries it). */
   carriedBy: "derive" | "CF1" | "CF2" | null;
 }
-export interface OrderCheck { comparable: boolean; source?: "grammar" | "words"; stored?: string[]; printed?: string[]; same?: boolean }
 export interface ClauseCensus {
   id: number; kind: string; abilityType?: string; text: string;
   /** A clause of a kind the engine compiles or refuses; keyword and reminder clauses carry no census verdict. */
@@ -339,66 +328,13 @@ function classOf(verbs: readonly string[], objects: readonly string[], riders: n
 
 // ---- who performs the action (CF2: "who", "chooser"; per-player choices are CF4's), found on the EFFECT text (a trigger's own subject "an opponent draws" is not the effect)
 
-const WHO_RE = /\b(?:each (?:other )?(?:player|opponent)|target (?:player|opponent)|that player|an opponent|defending player|each of your opponents|its controller|their controller|that creature's controller|its owner)(?: who [^,.]*?)? (?:sacrifices|discards|draws|loses|gains|mills|searches|puts|returns|creates|shuffles|exiles|surveils|scries|untaps|reveals)\b/i;
-/** An edict or a per-player choice: the performer chooses what is lost (spec 2.9: "seat choices", CF4: Fleshbag Marauder, Butcher of Malakir, Plaguecrafter, Grave Pact, Archon of Cruelty). */
-const EDICT = /\b(?:each|every) (?:other )?(?:player|opponent) sacrifices\b|\b(?:target|that|defending) (?:player|opponent) sacrifices\b|\bsacrifices? [^.,;]*?\bof (?:their|his or her) choice\b/i;
-const WHO_G = new RegExp(WHO_RE.source, "gi");
-/** The step an action performed by another player needs, or null when none is performed by another or derive already carries it. A drain ("each opponent loses N life") is carried when derive has the
- *  player-life-loss ability on an opponent or on any player: its subject says who. */
+/** The step an action performed by another player needs (CF2 / CF4), or null; the words are `census-shared.ts`'s. A drain is carried when derive has the player-life-loss ability on an opponent or on any player. */
 function whoOf(seg: Clause, reading: ReadingAction[] | undefined, abs: readonly AbilityLike[]): { other: boolean; step: Step | null } {
-  const effect = seg.abilityType === "triggered" ? seg.text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : seg.text;
-  const other = reading?.filter((a) => a.actor !== undefined && (a.actor.scope === "each" || a.actor.scope === "target" || a.actor.scope === "that" || a.actor.control === "opp")) ?? [];
-  const textVerbs = [...effect.matchAll(WHO_G)].map((m) => m[0].split(/\s+/).pop()!.toLowerCase());
-  if (textVerbs.length === 0 && other.length === 0) return { other: false, step: null };
-  if (EDICT.test(effect)) return { other: true, step: "CF4" };
-  const drainOnly = textVerbs.every((v) => v === "loses") && other.every((a) => a.verb === "lose-life");
   const carried = abs.some((a) => a.effect?.kind === "player-life-loss" && (a.effect.subject?.control === "opp" || a.effect.subject?.control === "any"));
-  return { other: true, step: drainOnly && carried ? null : "CF2" };
+  return whoPerforms(seg.text, seg.abilityType, reading, carried);
 }
 
-// ---- the order check
-
-/** A printed word for a stored verb, to find where the clause says it. Only verbs a word identifies. */
-const VERB_WORD: Readonly<Record<string, RegExp>> = {
-  draw: /\bdraws?\b/i, discard: /\bdiscards?\b/i, sacrifice: /\bsacrifices?\b/i, "lose-life": /\bloses? [^.,;]*?life\b/i, "gain-life": /\bgains? [^.,;]*?life\b/i,
-  search: /\bsearch(?:es)?\b/i, put: /\bputs?\b/i, return: /\breturns?\b/i, create: /\bcreates?\b/i, mill: /\bmills?\b/i, scry: /\bscry\b/i, surveil: /\bsurveil\b/i,
-  untap: /\buntaps?\b/i, shuffle: /\bshuffles?\b/i, destroy: /\bdestroys?\b/i, exile: /\bexiles?\b/i, "add-mana": /\badd\b/i,
-};
-
-function orderCheck(storedVerbs: readonly string[], text: string, reading: ReadingAction[] | undefined): OrderCheck {
-  if (storedVerbs.length < 2) return { comparable: false };
-  if (reading && reading.length >= 2) {
-    const printed = reading.map((a) => VERB_ALIAS[a.verb] ?? a.verb);
-    const same = [...storedVerbs].sort().join() === [...printed].sort().join();
-    if (same) return { comparable: true, source: "grammar", stored: [...storedVerbs], printed, same: storedVerbs.join() === printed.join() };
-    return { comparable: false };
-  }
-  // The grammar did not read the card: find the printed position of each stored verb by its word (distinct verbs only).
-  if (new Set(storedVerbs).size !== storedVerbs.length) return { comparable: false };
-  const at: [string, number][] = [];
-  for (const v of storedVerbs) {
-    const re = VERB_WORD[v];
-    const m = re ? re.exec(text) : null;
-    if (!m) return { comparable: false };
-    at.push([v, m.index]);
-  }
-  const printed = [...at].sort((a, b) => a[1] - b[1]).map((x) => x[0]);
-  return { comparable: true, source: "words", stored: [...storedVerbs], printed, same: storedVerbs.join() === printed.join() };
-}
-
-const COUNTED = /\bwhere x is\b|\bequal to (?:the number|its|that|the total|their|your|twice|half)\b|\bx is the\b|\bthat many\b|\bthat much\b/i;
-const DURATION = /\buntil end of turn\b|\bthis turn\b|\buntil your next turn\b|\buntil end of combat\b|\bfor as long as\b/i;
-const KEYWORD_PARAM = /\{[^{}]+\}|\b\d+\b|\bX\b|—/;
-
-// ---- CF3 fields no earlier step carries
-
-function laterNeedsOf(text: string): string[] {
-  const out: string[] = [];
-  if (/\bas an additional cost\b/i.test(text)) out.push("additional-cost");
-  if (/\brather than pay\b|\bwithout paying (?:its|their) mana cost\b/i.test(text)) out.push("alternative-cost");
-  if (/\bonly once each turn\b|\bonce each turn\b|\bactivate only (?:once|as a sorcery)\b|\bonly as a sorcery\b/i.test(text)) out.push("timing-limit");
-  return out;
-}
+// ---- the order check and the CF3 fields: `census-shared.ts`
 
 // ---- self lost on the effect subject (CF1 supplies it from the grammar reading; spec 2.4a, Tireless Tracker)
 

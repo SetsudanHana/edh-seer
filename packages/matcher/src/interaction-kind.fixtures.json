@@ -120,7 +120,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "9d08af23-9f4a-4097-9abc-3b17475ab744",
@@ -134,7 +134,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -288,7 +290,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4cd82c7a-86df-4d29-b578-c009208c0d4b",
@@ -302,7 +304,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -326,10 +328,8 @@
      "clause": 2,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -565,7 +565,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ce79bbd2-edf0-4d5e-9aaf-717ec3960c48",
@@ -582,7 +582,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "who: another player performs"
       ]
      },
      "steps": [
@@ -615,7 +615,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "zone: graveyard"
       ]
      },
      "steps": [
@@ -636,7 +636,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -874,7 +874,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a73d9109-36e0-40ea-ab06-5c5f7eb4ac54",
@@ -888,7 +888,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: cant"
       ]
      },
      "steps": [
@@ -906,10 +906,8 @@
      "clause": 2,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -946,7 +944,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -1041,7 +1039,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "eec7500b-418d-4387-beb2-d53e047c1d22",
@@ -1055,7 +1053,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -1067,6 +1065,17 @@
        "verb": "gain-control"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: cycling"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -1193,7 +1202,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e0d221da-16cd-4399-830f-eecc9a0912eb",
@@ -1207,7 +1216,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -1362,7 +1373,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6d650eef-1156-4e3b-8fa8-90a6ee04d9a8",
@@ -1388,7 +1399,11 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "op: cant",
+       "derive: unclaimed",
+       "later: duration"
       ]
      },
      "steps": [
@@ -1509,7 +1524,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d2abfcd1-c00c-43fa-a9ca-a9577b3c8a60",
@@ -1526,7 +1541,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "later: duration"
       ]
      },
      "steps": [
@@ -1538,6 +1554,17 @@
        "verb": "gain-control"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -1651,7 +1678,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ad7d854b-d303-40eb-acd6-03a8023e05e7",
@@ -1665,7 +1692,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "self: unplaced",
+       "later: alternative-cost",
+       "zone: hand"
       ]
      },
      "steps": [
@@ -1684,7 +1713,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: may",
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -1791,7 +1821,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e477abb9-9b99-48a8-8c09-07b120b72540",
@@ -1805,7 +1835,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -1929,7 +1959,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "manaLines": [
     {
      "amount": {
@@ -1979,7 +2009,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "who: another player performs"
       ]
      },
      "steps": [
@@ -2001,10 +2032,8 @@
      "kind": "activated",
      "mana": true,
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -2025,7 +2054,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: modify-pt",
+       "later: duration",
+       "filter: combat"
       ]
      },
      "steps": [
@@ -2037,6 +2068,17 @@
        "verb": "modify-pt"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -2113,7 +2155,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "cd0d7141-46d2-4aa3-bc77-6b3b4513803e",
@@ -2127,7 +2169,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -2345,7 +2387,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4c495e94-3194-47c7-8129-dd0a0f915daa",
@@ -2359,7 +2401,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -2385,7 +2427,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: for-each",
+       "op: gain-control",
+       "who: another player performs",
+       "later: counted amount"
       ]
      },
      "steps": [
@@ -2413,6 +2458,17 @@
       ],
       "self": true
      }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: disguise"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -2497,7 +2553,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c85ba59f-2851-4c75-86db-da798334850c",
@@ -2511,7 +2567,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange",
+       "who: another player performs"
       ]
      },
      "steps": [
@@ -2603,7 +2660,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "9b084cd4-cc21-4f3a-9ac5-1e1160a31aa6",
@@ -2617,7 +2674,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: goad"
       ]
      },
      "steps": [
@@ -2719,7 +2776,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "ca283839-864f-4252-8452-480e3ba29b20",
@@ -2733,7 +2790,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -2820,7 +2877,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "049d1fb2-cce7-40e7-a633-e84cf9782d89",
@@ -2834,7 +2891,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "who: another player performs"
       ]
      },
      "steps": [
@@ -3038,7 +3096,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "5ae4a172-b846-4ec2-8178-a8b762134bfe",
@@ -3052,7 +3110,12 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: for-each",
+       "order: unverified",
+       "op: vote",
+       "op: gain-control",
+       "op: grant-ability",
+       "later: counted amount"
       ]
      },
      "steps": [
@@ -3081,10 +3144,10 @@
        "abilities": [
         3
        ],
-       "amount": {
-        "fixed": 1
-       },
-       "op": "add-counter"
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ]
       }
      ],
      "trigger": {
@@ -3204,7 +3267,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "33300e69-29f6-41e4-92ab-82d8b018b217",
@@ -3228,7 +3291,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -3254,8 +3317,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built",
-       "bundle: unattributed ability"
+       "op: ability",
+       "bundle: unattributed ability",
+       "derive: unclaimed"
       ]
      },
      "steps": [
@@ -3277,6 +3341,17 @@
       ],
       "self": true
      }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: madness"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -3403,7 +3478,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7d0a1ae5-cd93-4789-9666-fc7bbbc6b613",
@@ -3415,10 +3490,8 @@
      "clause": 1,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -3447,7 +3520,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange",
+       "self: unplaced",
+       "later: timing-limit"
       ]
      },
      "steps": [
@@ -3787,7 +3862,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b3f9bd29-8dd6-4915-8ffd-02e02f26fed8",
@@ -3801,7 +3876,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -4010,7 +4087,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "cbf68ddd-596f-4b2d-b93c-3b7976ba4d37",
@@ -4024,7 +4101,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: gain-control",
+       "op: attach"
       ]
      },
      "steps": [
@@ -4443,7 +4522,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e1105d84-86b5-44ef-9efc-d994ee1c35cc",
@@ -4460,8 +4539,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built",
-       "bundle: unattributed ability"
+       "order: unverified",
+       "op: drain",
+       "bundle: unattributed ability",
+       "later: counted amount"
       ]
      },
      "steps": [
@@ -4487,10 +4568,10 @@
        "abilities": [
         2
        ],
-       "amount": {
-        "fixed": 1
-       },
-       "op": "add-counter"
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ]
       },
       {
        "abilities": [
@@ -4510,7 +4591,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -4554,7 +4637,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -4709,7 +4792,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7f06c098-6482-4bf3-a9a1-110d6d5b5703",
@@ -4723,7 +4806,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: if-did",
+       "op: exchange"
       ]
      },
      "steps": [
@@ -4921,7 +5005,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0bd5cce9-364f-4d0d-85cb-1a0e09b4f015",
@@ -4933,10 +5017,8 @@
      "clause": 1,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -4971,20 +5053,17 @@
        }
       ]
      },
+     "costAbilities": [
+      1
+     ],
      "kind": "activated",
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
-      {
-       "abilities": [
-        1
-       ],
-       "op": "tap"
-      },
       {
        "abilities": [
         2
@@ -5119,7 +5198,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "d9b066ff-9519-415c-ae17-bfea703c9889",
@@ -5133,7 +5212,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -5159,7 +5238,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: win-game"
       ]
      },
      "steps": [
@@ -5415,7 +5494,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "00bf9859-d5bf-455a-a4be-965ea4250c7e",
@@ -5429,7 +5508,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: suspect",
+       "op: goad"
       ]
      },
      "steps": [
@@ -5462,7 +5543,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: exchange",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -5607,7 +5691,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "1582e16d-4825-4cc5-b12c-449c45e4e449",
@@ -5624,7 +5708,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: exchange",
+       "who: another player performs",
+       "self: unplaced"
       ]
      },
      "steps": [
@@ -5771,7 +5858,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "7f7c204f-be1a-47e4-91c6-ba6f906d9012",
@@ -5785,7 +5872,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -5951,7 +6040,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "a52ccb40-e950-4cd0-93ab-50daa52b03f3",
@@ -5965,7 +6054,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -6167,7 +6257,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "242dfae4-504c-45d4-9a49-f7ab515fd23a",
@@ -6181,7 +6271,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -6213,7 +6303,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: grant-ability"
       ]
      },
      "steps": [
@@ -6389,7 +6479,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 15,
    "oracleId": "9be19bdf-db1e-433e-8be4-8b985a568211",
@@ -6403,7 +6493,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -6553,7 +6643,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a806f4ee-f48a-46c3-8772-5aaabebe4c7e",
@@ -6582,7 +6672,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -6886,7 +6976,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "acca2128-6ebb-48a5-a6a2-1bc5e4aa86ce",
@@ -6952,8 +7042,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built",
-       "bundle: unattributed ability"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": []
@@ -7121,7 +7212,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b8f05217-1f61-4d6d-be17-7fb15f1d1e32",
@@ -7135,7 +7226,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability"
       ]
      },
      "steps": [
@@ -7165,10 +7257,8 @@
      "clause": 2,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -7304,7 +7394,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "e911f9d9-da04-4997-a8d7-449b566cd1ce",
@@ -7325,7 +7415,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: cant",
+       "op: gain-control",
+       "derive: unclaimed"
       ]
      },
      "steps": [
@@ -7590,7 +7683,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "60c60923-ff1b-43f7-8768-731499fcffc9",
@@ -7612,10 +7705,8 @@
      },
      "kind": "activated",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -7638,7 +7729,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: cant",
+       "op: animate",
+       "op: modify-pt",
+       "derive: unclaimed"
       ]
      },
      "steps": [
@@ -7671,7 +7765,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -7816,7 +7910,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "1f438b8f-fe23-4f3b-ab2e-f6c33676c462",
@@ -7830,7 +7924,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -7849,7 +7943,12 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: may",
+       "order: unverified",
+       "op: cast",
+       "later: duration",
+       "zone: exile",
+       "zone: library"
       ]
      },
      "steps": [
@@ -7952,7 +8051,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "bd6b02f9-277e-4f6a-b0a4-d893a939cf73",
@@ -7966,7 +8065,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -8056,7 +8155,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7d075b8a-a606-4590-b52b-b4ef3a9e342f",
@@ -8077,7 +8176,12 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: if-did",
+       "order: unverified",
+       "op: exchange",
+       "op: other",
+       "derive: unclaimed",
+       "self: unplaced"
       ]
      },
      "steps": [
@@ -8308,7 +8412,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "96381388-1e82-411c-8290-1f3e909d3b5f",
@@ -8322,7 +8426,11 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration",
+       "filter: anyOf"
       ]
      },
      "steps": [
@@ -8496,7 +8604,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "13745b92-1e30-4075-9733-5d00da11408c",
@@ -8511,10 +8619,8 @@
      "clause": 1,
      "kind": "triggered",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -8530,10 +8636,8 @@
      "clause": 2,
      "kind": "static",
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -8555,7 +8659,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "self: unplaced",
+       "later: duration"
       ]
      },
      "steps": [
@@ -8567,6 +8673,17 @@
        "verb": "gain-control"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -8736,7 +8853,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "07190a8b-2a59-45b3-9fbf-505161698a9c",
@@ -8750,7 +8867,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -8844,7 +8963,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "manaLines": [
     {
      "amount": {
@@ -8893,10 +9012,8 @@
      "kind": "activated",
      "mana": true,
      "read": {
-      "complete": false,
-      "unread": [
-       "cf1: residue not built"
-      ]
+      "complete": true,
+      "unread": []
      },
      "steps": [
       {
@@ -8995,7 +9112,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "5881aac2-4f31-45cb-bdb5-64a29ec23316",
@@ -9009,7 +9126,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "later: duration"
       ]
      },
      "steps": [
@@ -9232,7 +9350,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4cf3fb65-9107-428a-8853-029ec97112b5",
@@ -9253,7 +9371,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: cant",
+       "derive: unclaimed"
       ]
      },
      "steps": [
@@ -9270,7 +9389,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -9302,7 +9423,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: if-did",
+       "later: counted amount"
       ]
      },
      "steps": [
@@ -9448,7 +9570,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8ae1bda5-8f70-48ec-9df0-89e58a4ab21c",
@@ -9462,7 +9584,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "self: unplaced"
       ]
      },
      "steps": [
@@ -9577,7 +9701,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "eb56141a-eb43-40e9-8ff1-e0ef5424f6a4",
@@ -9591,7 +9715,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -9677,7 +9801,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "68227969-39cf-42cf-b3b8-cf8a04647d7e",
@@ -9691,7 +9815,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -9783,7 +9907,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "27af77e5-6680-43d3-9202-40be9b5d14a0",
@@ -9800,7 +9924,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "self: unplaced",
+       "later: duration"
       ]
      },
      "steps": [
@@ -9812,6 +9938,17 @@
        "verb": "gain-control"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -9938,7 +10075,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e",
@@ -9952,7 +10089,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
       ]
      },
      "steps": [
@@ -10095,7 +10234,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8ed57194-7508-4aef-9373-64f7e80612d8",
@@ -10109,7 +10248,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "link: may"
       ]
      },
      "steps": [
@@ -10135,7 +10274,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -10214,7 +10353,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "20a6d576-a5b2-43b4-8be9-75be001e567d",
@@ -10231,7 +10370,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control"
       ]
      },
      "steps": [
@@ -10243,6 +10382,17 @@
        "verb": "gain-control"
       }
      ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -10320,7 +10470,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "1372dd15-cdb9-470c-b3e8-3423697e46e8",
@@ -10337,7 +10487,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange",
+       "self: unplaced"
       ]
      },
      "steps": [
@@ -10489,7 +10640,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "5b33f3f0-80d3-4ea2-b73b-74510c9f6071",
@@ -10510,7 +10661,11 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: gain-control",
+       "op: grant-ability",
+       "derive: unclaimed",
+       "who: another player performs",
+       "later: duration"
       ]
      },
      "steps": [
@@ -10664,7 +10819,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0b12fee3-1ad1-4dc3-bd19-e9ccce5cb829",
@@ -10685,7 +10840,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "order: unverified",
+       "op: gain-control",
+       "who: another player performs",
+       "zone: graveyard"
       ]
      },
      "steps": [
@@ -10710,7 +10868,10 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: other",
+       "derive: unclaimed",
+       "self: unplaced",
+       "later: counted amount"
       ]
      },
      "steps": [
@@ -10798,7 +10959,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 614,
+   "deriveVersion": 615,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ba85f0b0-b08c-4e62-a56e-b3ab7d699175",
@@ -10812,7 +10973,7 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "op: exchange"
       ]
      },
      "steps": [
@@ -10831,7 +10992,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cf1: residue not built"
+       "self: unplaced",
+       "later: counted amount"
       ]
      },
      "steps": []

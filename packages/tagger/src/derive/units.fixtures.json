@@ -2,7 +2,7 @@
  "Braids, Arisen Nightmare": {
   "source": {
    "name": "Braids, Arisen Nightmare",
-   "typeLine": "Legendary Creature — Nightmare",
+   "typeLine": "Legendary Creature \u2014 Nightmare",
    "oracleText": "At the beginning of your end step, you may sacrifice an artifact, creature, enchantment, land, or planeswalker. If you do, each opponent may sacrifice a permanent of their choice that shares a card type with it. For each opponent who doesn't, that player loses 2 life and you draw a card.",
    "keywords": [],
    "colors": [
@@ -213,8 +213,8 @@
  "Tireless Tracker": {
   "source": {
    "name": "Tireless Tracker",
-   "typeLine": "Creature — Human Scout",
-   "oracleText": "Landfall — Whenever a land you control enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Clue, put a +1/+1 counter on this creature.",
+   "typeLine": "Creature \u2014 Human Scout",
+   "oracleText": "Landfall \u2014 Whenever a land you control enters, investigate. (Create a Clue token. It's an artifact with \"{2}, Sacrifice this token: Draw a card.\")\nWhenever you sacrifice a Clue, put a +1/+1 counter on this creature.",
    "keywords": [
     "Investigate",
     "Landfall"
@@ -234,7 +234,7 @@
     {
      "component": "token",
      "name": "Clue",
-     "typeLine": "Token Artifact — Clue",
+     "typeLine": "Token Artifact \u2014 Clue",
      "printingId": "24c80ef6-747d-47b7-8e1f-148f5dfacc32"
     }
    ]
@@ -304,7 +304,7 @@
     {
      "component": "token",
      "name": "Treasure",
-     "typeLine": "Token Artifact — Treasure",
+     "typeLine": "Token Artifact \u2014 Treasure",
      "printingId": "cec5cc8b-bc15-415a-bde6-6c783f8d0b0b"
     }
    ]
@@ -406,7 +406,7 @@
   "source": {
    "name": "Austere Command",
    "typeLine": "Sorcery",
-   "oracleText": "Choose two —\n• Destroy all artifacts.\n• Destroy all enchantments.\n• Destroy all creatures with mana value 3 or less.\n• Destroy all creatures with mana value 4 or greater.",
+   "oracleText": "Choose two \u2014\n\u2022 Destroy all artifacts.\n\u2022 Destroy all enchantments.\n\u2022 Destroy all creatures with mana value 3 or less.\n\u2022 Destroy all creatures with mana value 4 or greater.",
    "keywords": [],
    "colors": [
     "W"
@@ -527,7 +527,7 @@
  "Fertilid": {
   "source": {
    "name": "Fertilid",
-   "typeLine": "Creature — Elemental",
+   "typeLine": "Creature \u2014 Elemental",
    "oracleText": "This creature enters with two +1/+1 counters on it.\n{1}{G}, Remove a +1/+1 counter from this creature: Target player searches their library for a basic land card, puts it onto the battlefield tapped, then shuffles.",
    "keywords": [],
    "colors": [
@@ -601,7 +601,7 @@
  "Artisan of Kozilek": {
   "source": {
    "name": "Artisan of Kozilek",
-   "typeLine": "Creature — Eldrazi",
+   "typeLine": "Creature \u2014 Eldrazi",
    "oracleText": "When you cast this spell, you may return target creature card from your graveyard to the battlefield.\nAnnihilator 2 (Whenever this creature attacks, defending player sacrifices two permanents of their choice.)",
    "keywords": [
     "Annihilator"
@@ -652,7 +652,7 @@
  "Kamiz, Obscura Oculus": {
   "source": {
    "name": "Kamiz, Obscura Oculus",
-   "typeLine": "Legendary Creature — Octopus Rogue",
+   "typeLine": "Legendary Creature \u2014 Octopus Rogue",
    "oracleText": "Whenever you attack, target attacking creature can't be blocked this turn. It connives. Then choose another attacking creature with lesser power. That creature gains double strike until end of turn. (To have a creature connive, draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on that creature.)",
    "keywords": [
     "Connive"
@@ -715,7 +715,7 @@
  "Delver of Secrets // Insectile Aberration": {
   "source": {
    "name": "Delver of Secrets // Insectile Aberration",
-   "typeLine": "Creature — Human Wizard // Creature — Human Insect",
+   "typeLine": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
    "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.\n//\nFlying",
    "keywords": [
     "Flying",
@@ -734,7 +734,7 @@
    "faces": [
     {
      "name": "Delver of Secrets",
-     "typeLine": "Creature — Human Wizard",
+     "typeLine": "Creature \u2014 Human Wizard",
      "oracleText": "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform this creature.",
      "colors": [
       "U"
@@ -746,7 +746,7 @@
     },
     {
      "name": "Insectile Aberration",
-     "typeLine": "Creature — Human Insect",
+     "typeLine": "Creature \u2014 Human Insect",
      "oracleText": "Flying",
      "colors": [
       "U"
@@ -770,7 +770,7 @@
     {
      "component": "combo_piece",
      "name": "Delver of Secrets // Insectile Aberration",
-     "typeLine": "Creature — Human Wizard // Creature — Human Insect",
+     "typeLine": "Creature \u2014 Human Wizard // Creature \u2014 Human Insect",
      "printingId": "871c4ccc-5a14-4583-b4c7-6f2d2aeb8253"
     }
    ]
@@ -813,7 +813,7 @@
  "Visage of Dread // Dread Osseosaur": {
   "source": {
    "name": "Visage of Dread // Dread Osseosaur",
-   "typeLine": "Artifact // Creature — Dinosaur Skeleton Horror",
+   "typeLine": "Artifact // Creature \u2014 Dinosaur Skeleton Horror",
    "oracleText": "When this artifact enters, target opponent reveals their hand. You choose an artifact or creature card from it. That player discards that card.\nCraft with two creatures {5}{B} ({5}{B}, Exile this artifact, Exile the two from among creatures you control and/or creature cards in your graveyard: Return this card transformed under its owner's control. Craft only as a sorcery.)\n//\nMenace\nWhenever this creature enters or attacks, you may mill two cards. (You may put the top two cards of your library into your graveyard.)",
    "keywords": [
     "Craft",
@@ -844,7 +844,7 @@
     },
     {
      "name": "Dread Osseosaur",
-     "typeLine": "Creature — Dinosaur Skeleton Horror",
+     "typeLine": "Creature \u2014 Dinosaur Skeleton Horror",
      "oracleText": "Menace\nWhenever this creature enters or attacks, you may mill two cards. (You may put the top two cards of your library into your graveyard.)",
      "colors": [
       "B"
@@ -948,7 +948,7 @@
   "token": true,
   "source": {
    "name": "Treasure",
-   "typeLine": "Token Artifact — Treasure",
+   "typeLine": "Token Artifact \u2014 Treasure",
    "oracleText": "{T}, Sacrifice this token: Add one mana of any color.",
    "layout": "token"
   },
@@ -981,7 +981,7 @@
  "Goblin Goliath": {
   "source": {
    "name": "Goblin Goliath",
-   "typeLine": "Creature — Goblin Mutant",
+   "typeLine": "Creature \u2014 Goblin Mutant",
    "oracleText": "When this creature enters, create a number of 1/1 red Goblin creature tokens equal to the number of opponents you have.\n{3}{R}, {T}: If a source you control would deal damage to an opponent this turn, it deals double that damage to that player instead.",
    "keywords": [
     "Double"
@@ -1001,7 +1001,7 @@
     {
      "component": "token",
      "name": "Goblin",
-     "typeLine": "Token Creature — Goblin",
+     "typeLine": "Token Creature \u2014 Goblin",
      "printingId": "70f8a1de-cd4c-4afa-bf03-0245d375d42e"
     }
    ]
@@ -1082,7 +1082,7 @@
  "Picard, Steadfast Captain": {
   "source": {
    "name": "Picard, Steadfast Captain",
-   "typeLine": "Legendary Creature — Human Officer",
+   "typeLine": "Legendary Creature \u2014 Human Officer",
    "oracleText": "Whenever Picard enters or attacks, put two +1/+1 counters on another target creature you control.",
    "keywords": [],
    "colors": [
@@ -1102,7 +1102,7 @@
  "Reputable Merchant": {
   "source": {
    "name": "Reputable Merchant",
-   "typeLine": "Creature — Human Citizen",
+   "typeLine": "Creature \u2014 Human Citizen",
    "oracleText": "When this creature enters or dies, put a +1/+1 counter on target creature you control.",
    "keywords": [],
    "colors": [
@@ -1167,7 +1167,7 @@
   "source": {
    "name": "Rankle's Prank",
    "typeLine": "Sorcery",
-   "oracleText": "Choose one or more —\n• Each player discards two cards.\n• Each player loses 4 life.\n• Each player sacrifices two creatures of their choice.",
+   "oracleText": "Choose one or more \u2014\n\u2022 Each player discards two cards.\n\u2022 Each player loses 4 life.\n\u2022 Each player sacrifices two creatures of their choice.",
    "keywords": [],
    "colors": [
     "B"
@@ -1243,7 +1243,7 @@
   "source": {
    "name": "Subtle Strike",
    "typeLine": "Instant",
-   "oracleText": "Choose one or both —\n• Target creature gets -1/-1 until end of turn.\n• Put a +1/+1 counter on target creature.",
+   "oracleText": "Choose one or both \u2014\n\u2022 Target creature gets -1/-1 until end of turn.\n\u2022 Put a +1/+1 counter on target creature.",
    "keywords": [],
    "colors": [
     "B"
@@ -1305,7 +1305,7 @@
   "source": {
    "name": "Call Damage Control",
    "typeLine": "Sorcery",
-   "oracleText": "Choose up to two. Return those cards from your graveyard to your hand.\n• Target artifact card.\n• Target creature card.\n• Target enchantment card.\n• Target land card.",
+   "oracleText": "Choose up to two. Return those cards from your graveyard to your hand.\n\u2022 Target artifact card.\n\u2022 Target creature card.\n\u2022 Target enchantment card.\n\u2022 Target land card.",
    "keywords": [],
    "colors": [
     "G"
@@ -1396,8 +1396,8 @@
  "Ravager Wurm": {
   "source": {
    "name": "Ravager Wurm",
-   "typeLine": "Creature — Wurm",
-   "oracleText": "Riot (This creature enters with your choice of a +1/+1 counter or haste.)\nWhen this creature enters, choose up to one —\n• This creature fights target creature you don't control.\n• Destroy target land with an activated ability that isn't a mana ability.",
+   "typeLine": "Creature \u2014 Wurm",
+   "oracleText": "Riot (This creature enters with your choice of a +1/+1 counter or haste.)\nWhen this creature enters, choose up to one \u2014\n\u2022 This creature fights target creature you don't control.\n\u2022 Destroy target land with an activated ability that isn't a mana ability.",
    "keywords": [
     "Fight",
     "Riot"
@@ -1478,7 +1478,7 @@
   "source": {
    "name": "Road of Return",
    "typeLine": "Sorcery",
-   "oracleText": "Choose one —\n• Return target permanent card from your graveyard to your hand.\n• Put your commander into your hand from the command zone.\nEntwine {2} (Choose both if you pay the entwine cost.)",
+   "oracleText": "Choose one \u2014\n\u2022 Return target permanent card from your graveyard to your hand.\n\u2022 Put your commander into your hand from the command zone.\nEntwine {2} (Choose both if you pay the entwine cost.)",
    "keywords": [
     "Entwine"
    ],
@@ -1553,7 +1553,7 @@
  "Sorcerer's Wand": {
   "source": {
    "name": "Sorcerer's Wand",
-   "typeLine": "Artifact — Equipment",
+   "typeLine": "Artifact \u2014 Equipment",
    "oracleText": "Equipped creature has \"{T}: This creature deals 1 damage to target player or planeswalker. If this creature is a Wizard, it deals 2 damage instead.\"\nEquip {3}",
    "keywords": [
     "Equip"
@@ -1662,7 +1662,7 @@
  "Field-Tested Frying Pan": {
   "source": {
    "name": "Field-Tested Frying Pan",
-   "typeLine": "Artifact — Equipment",
+   "typeLine": "Artifact \u2014 Equipment",
    "oracleText": "When this Equipment enters, create a Food token, then create a 1/1 white Halfling creature token and attach this Equipment to it.\nEquipped creature has \"Whenever you gain life, this creature gets +X/+X until end of turn, where X is the amount of life you gained.\"\nEquip {2}",
    "keywords": [
     "Food",
@@ -1763,5 +1763,1533 @@
    }
   ],
   "segmentHash": "60a750b7df9d78580e3841ea9495d24ed1d58b9925c6f376f48ea99bb8d2a5c4"
+ },
+ "Galvanoth": {
+  "source": {
+   "name": "Galvanoth",
+   "typeLine": "Creature \u2014 Beast",
+   "oracleText": "At the beginning of your upkeep, you may look at the top card of your library. You may cast it without paying its mana cost if it's an instant or sorcery spell.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{R}{R}",
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "upkeep",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "cast",
+      "object": "it",
+      "fromZone": "library",
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   }
+  ],
+  "segmentHash": "5a6cff9c6360ac3f37846db1499ce47eaaa2f756c7bb403b4d1bccb7b9d97a03"
+ },
+ "Aura Graft": {
+  "source": {
+   "name": "Aura Graft",
+   "typeLine": "Instant",
+   "oracleText": "Gain control of target Aura that's attached to a permanent. Attach it to another permanent it can enchant.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "gain-control",
+      "object": "target Aura that's attached to a permanent",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "attach",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "ec65e93653955000ff267026731de44ee48a86b5347c7d227ecd8b4f2aacdf4c"
+ },
+ "Arc Mage": {
+  "source": {
+   "name": "Arc Mage",
+   "typeLine": "Creature \u2014 Human Spellshaper",
+   "oracleText": "{2}{R}, {T}, Discard a card: This creature deals 2 damage divided as you choose among one or two targets.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{R}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "a card",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "deal-damage",
+      "object": "one or two targets",
+      "amount": "2",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "253daac725272b7d4a278cd740797f1001fce6a2f097c83093e710d0fd1b6d59"
+ },
+ "Fall of the Thran": {
+  "source": {
+   "name": "Fall of the Thran",
+   "typeLine": "Enchantment \u2014 Saga",
+   "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI \u2014 Destroy all lands.\nII, III \u2014 Each player returns two land cards from their graveyard to the battlefield.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 6,
+   "manaCost": "{5}{W}",
+   "power": null,
+   "toughness": null,
+   "layout": "saga"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "chapter",
+     "subject": "chapter I",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "all lands",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "chapter",
+     "subject": "chapter II, III",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "return",
+      "object": "two land cards from their graveyard",
+      "fromZone": "graveyard",
+      "toZone": "battlefield",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "9e6fd33a71de44bdb00ba636903a26caf33fc3fc4083a6fd3bc15f4801ea26d9"
+ },
+ "Communal Brewing": {
+  "source": {
+   "name": "Communal Brewing",
+   "typeLine": "Enchantment",
+   "oracleText": "When this enchantment enters, any number of target opponents each draw a card. Put an ingredient counter on this enchantment, then put an ingredient counter on it for each card drawn this way.\nWhenever you cast a creature spell, that creature enters with X additional +1/+1 counters on it, where X is the number of ingredient counters on this enchantment.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this enchantment",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-counter",
+      "object": "an ingredient counter",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-counter",
+      "object": "an ingredient counter",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "for each card drawn this way",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cast",
+     "subject": "a creature spell",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "a +1/+1 counter",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "daf513e55620b4e42332d15ac3613ab55cbbdbc19fff7388ea9161ca31db1265"
+ },
+ "Wrench": {
+  "source": {
+   "name": "Wrench",
+   "typeLine": "Artifact \u2014 Clue Equipment",
+   "oracleText": "Equipped creature gets +1/+1 and has vigilance and \"{3}, {T}: Tap target creature.\"\n{2}, Sacrifice this Equipment: Draw a card.\nEquip {2}",
+   "keywords": [
+    "Equip"
+   ],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 1,
+   "manaCost": "{W}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "equipped creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "+1/+1",
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "equipped creature gains vigilance",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "tap",
+      "object": "target creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this Equipment",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Equip {2}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "03c984ce9518ac99f6bf086e01b4db0488fe37e241ca718ed73e622708b26a83"
+ },
+ "Lotus Ring": {
+  "source": {
+   "name": "Lotus Ring",
+   "typeLine": "Artifact \u2014 Equipment",
+   "oracleText": "Indestructible\nEquipped creature gets +3/+3 and has vigilance and \"{T}, Sacrifice this creature: Add three mana of any one color.\"\nEquip {3}",
+   "keywords": [
+    "Indestructible",
+    "Equip"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 3,
+   "manaCost": "{3}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Indestructible",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "equipped creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "+3/+3",
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "vigilance",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-mana",
+      "object": "three mana of any one color",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Equip {3}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "28e8d4ccb604cede5eb81091d2f257964e8bacfde40b6fe77c6b6cdfe03a393e"
+ },
+ "Towering Titan": {
+  "source": {
+   "name": "Towering Titan",
+   "typeLine": "Creature \u2014 Giant",
+   "oracleText": "This creature enters with X +1/+1 counters on it, where X is the total toughness of other creatures you control.\nSacrifice a creature with defender: All creatures gain trample until end of turn.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{G}{G}",
+   "power": "0",
+   "toughness": "0",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "X",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "a creature with defender",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "grant-ability",
+      "object": "all creatures gain trample until end of turn",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "eaa6e4b8c76eb9410ec81369649baa4270b035ec7f302d33b3781d3528539b19"
+ },
+ "Seasoned Pyromancer": {
+  "source": {
+   "name": "Seasoned Pyromancer",
+   "typeLine": "Creature \u2014 Human Shaman",
+   "oracleText": "When this creature enters, discard two cards, then draw two cards. For each nonland card discarded this way, create a 1/1 red Elemental creature token.\n{3}{R}{R}, Exile this card from your graveyard: Create two 1/1 red Elemental creature tokens.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{1}{R}{R}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "two cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "two cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "a 1/1 red Elemental creature token",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "one for each nonland card discarded this way",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "this card",
+      "fromZone": "graveyard",
+      "toZone": "exile",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "two 1/1 red Elemental creature tokens",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "33df22102ae13e33565bdc7d5bd6c15d36ab65a317fdf07f76cbe6d94499bc28"
+ },
+ "Nahiri's Lithoforming": {
+  "source": {
+   "name": "Nahiri's Lithoforming",
+   "typeLine": "Sorcery",
+   "oracleText": "Sacrifice X lands. For each land sacrificed this way, draw a card. You may play X additional lands this turn. Lands you control enter tapped this turn.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 2,
+   "manaCost": "{X}{R}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "X lands",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "play",
+      "object": "X additional lands",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     },
+     {
+      "verb": "tap",
+      "object": "lands you control",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "32963e1c64eed33635705c3bc6e899148fa08d97e107bb7a449c4c7db6a37df7"
+ },
+ "Greasewrench Goblin": {
+  "source": {
+   "name": "Greasewrench Goblin",
+   "typeLine": "Creature \u2014 Goblin Artificer",
+   "oracleText": "Exhaust \u2014 {2}{R}: Discard up to two cards, then draw that many cards. Put a +1/+1 counter on this creature. (Activate each exhaust ability only once.)",
+   "keywords": [
+    "Exhaust"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 1,
+   "manaCost": "{R}",
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "up to two cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     },
+     {
+      "verb": "draw",
+      "object": "that many cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2799dceee0925a8e0a3dee21d91ca743d2d882645830bd8db1bfabee1fc491e9"
+ },
+ "Pest Infestation": {
+  "source": {
+   "name": "Pest Infestation",
+   "typeLine": "Sorcery",
+   "oracleText": "Destroy up to X target artifacts and/or enchantments. Create twice X 1/1 black and green Pest creature tokens with \"When this token dies, you gain 1 life.\"",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 1,
+   "manaCost": "{X}{X}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "up to X target artifacts and/or enchantments",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "twice X 1/1 black and green Pest creature tokens",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this token",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "gain-life",
+      "object": "you",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2ef87aa9312fcbc2c0886bc05ed2b3559eb47587f1ce430d1aa364829626ef41"
+ },
+ "Sandstone Deadfall": {
+  "source": {
+   "name": "Sandstone Deadfall",
+   "typeLine": "Artifact",
+   "oracleText": "{T}, Sacrifice two lands and this artifact: Destroy target attacking creature.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 3,
+   "manaCost": "{3}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "two lands and this artifact",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "destroy",
+      "object": "target attacking creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f4fb16296ccca7a7ff208f16f165ee98535a732911fab4d018f41ddb0d475933"
+ },
+ "Urborg Panther": {
+  "source": {
+   "name": "Urborg Panther",
+   "typeLine": "Creature \u2014 Nightstalker Cat",
+   "oracleText": "{B}, Sacrifice this creature: Destroy target creature blocking it.\nSacrifice a creature named Feral Shadow, a creature named Breathstealer, and this creature: Search your library for a card named Spirit of the Night, put that card onto the battlefield, then shuffle.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{B}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "destroy",
+      "object": "target creature blocking it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "a creature named Feral Shadow",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "sacrifice",
+      "object": "a creature named Breathstealer",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "sacrifice",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "search",
+      "object": "a card named Spirit of the Night",
+      "fromZone": "library",
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "that card",
+      "fromZone": "library",
+      "toZone": "battlefield",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "your library",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "d4d85aca9f0a42560a5e555d2c2793ffee7692861dc289a891768dfaeeb9aea8"
+ },
+ "Mazemind Tome": {
+  "source": {
+   "name": "Mazemind Tome",
+   "typeLine": "Artifact \u2014 Book",
+   "oracleText": "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life.",
+   "keywords": [
+    "Scry"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 2,
+   "manaCost": "{2}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "page",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "scry",
+      "object": "1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "page",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "other",
+     "subject": "there are four or more page counters on this artifact",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "this artifact",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "gain-life",
+      "object": "4",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "52bcd9b5092ffd6c542c4678a1d6e83fbf0bb3b9acdfb1458faaf77bc6d8e6c3"
+ },
+ "Memory Vessel": {
+  "source": {
+   "name": "Memory Vessel",
+   "typeLine": "Artifact",
+   "oracleText": "{T}, Exile this artifact: Each player exiles the top seven cards of their library. Until your next turn, players may play cards they exiled this way, and they can't play cards from their hand. Activate only as a sorcery.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{R}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "the top seven cards of each player's library",
+      "fromZone": "library",
+      "toZone": "exile",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "players may play cards they exiled this way",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "cant",
+      "object": "play cards from their hand",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "10bfdbcfbbf7c32c5fe391d0716a5845d4498430a4fd5ad2956265628ef158cf"
+ },
+ "Shrine of Boundless Growth": {
+  "source": {
+   "name": "Shrine of Boundless Growth",
+   "typeLine": "Artifact",
+   "oracleText": "At the beginning of your upkeep and whenever you cast a green spell, put a charge counter on this artifact.\n{T}, Sacrifice this artifact: Add {C} for each charge counter on this artifact.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 3,
+   "manaCost": "{3}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "upkeep",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "charge",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "cast",
+     "subject": "a green spell",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "charge",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this artifact",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "each charge counter on this artifact",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "ffe77609d5f37ea7b6ceae37d88853e8e7e98dba4418b7340486dbf2ed4b1945"
+ },
+ "Silence the Echo": {
+  "source": {
+   "name": "Silence the Echo",
+   "typeLine": "Sorcery",
+   "oracleText": "As an additional cost to cast this spell, sacrifice a creature or planeswalker or pay {3}.\nDestroy target creature or planeswalker.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "a creature or planeswalker",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false,
+      "unless": {
+       "cost": "{3}",
+       "payer": "you"
+      }
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "target creature or planeswalker",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "612dbde7bb352ee734144e288d15ae4483a33113a6f137a30a898f399a6b6bc4"
+ },
+ "Thirst for Discovery": {
+  "source": {
+   "name": "Thirst for Discovery",
+   "typeLine": "Instant",
+   "oracleText": "Draw three cards. Then discard two cards unless you discard a basic land card.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "three cards",
+      "amount": "3",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "discard",
+      "object": "two cards",
+      "amount": "2",
+      "optional": true,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "discard",
+      "object": "a basic land card",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c6331f7aaa4c6dbafb1a375cf8560607ea5291ad15bc89a145d583e97f3c2592"
+ },
+ "Faerie Squadron": {
+  "source": {
+   "name": "Faerie Squadron",
+   "typeLine": "Creature \u2014 Faerie",
+   "oracleText": "Kicker {3}{U} (You may pay an additional {3}{U} as you cast this spell.)\nIf this creature was kicked, it enters with two +1/+1 counters on it and with flying.",
+   "keywords": [
+    "Kicker"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{U}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Kicker {3}{U}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "2",
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "8db69d3cc7aa5275de25137f34da4938ffbde360fc32e9dd19b93771fbc3b5d1"
+ },
+ "Endless Ranks of HYDRA": {
+  "source": {
+   "name": "Endless Ranks of HYDRA",
+   "typeLine": "Sorcery",
+   "oracleText": "For each opponent, you create a 2/1 black Villain creature token with menace.\nWhenever your commander enters or attacks, you may pay {1}{B}. If you do, return this card from your graveyard to your hand.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a 2/1 black Villain creature token with menace",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "one per opponent",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "your commander",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "return",
+      "object": "this card",
+      "fromZone": "graveyard",
+      "toZone": "hand",
+      "amount": null,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "attacks",
+     "subject": "your commander",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "return",
+      "object": "this card",
+      "fromZone": "graveyard",
+      "toZone": "hand",
+      "amount": null,
+      "optional": true
+     }
+    ]
+   }
+  ],
+  "segmentHash": "28095d5b5ec38c7039d12a4192157a7290cb75ed6e925ce9336ce9782bf7371a"
+ },
+ "Mana Vault": {
+  "source": {
+   "name": "Mana Vault",
+   "typeLine": "Artifact",
+   "oracleText": "This artifact doesn't untap during your untap step.\nAt the beginning of your upkeep, you may pay {4}. If you do, untap this artifact.\nAt the beginning of your draw step, if this artifact is tapped, it deals 1 damage to you.\n{T}: Add {C}{C}{C}.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 1,
+   "manaCost": "{1}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cant",
+      "object": "untap during your untap step",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "upkeep",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "untap",
+      "object": "this artifact",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "draw-step",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "you",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{C}{C}{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "77f16a7fdab30d52c8c9c4aa828b1227f024cfd46333f39b5db30d10d6c064e4"
+ },
+ "Body Snatcher": {
+  "source": {
+   "name": "Body Snatcher",
+   "typeLine": "Creature \u2014 Phyrexian Minion",
+   "oracleText": "When this creature enters, exile it unless you discard a creature card.\nWhen this creature dies, exile it and return target creature card from your graveyard to the battlefield.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{B}{B}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "discard",
+      "object": "a creature card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "return",
+      "object": "target creature card from your graveyard",
+      "fromZone": "graveyard",
+      "toZone": "battlefield",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "5cf8d8bff5be34c78d5d44a9a7f7a7b7e858873862ef75390b86a597f86f0fd8"
  }
 }
