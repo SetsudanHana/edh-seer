@@ -68,6 +68,8 @@ export interface SimEntryOptions {
   landsInHand?: "histogram" | "perGame";
   /** `"perGame"` also returns the per-game count of seen cards never payable (spec D1 3.8). Default: the per-card and per-deck counts only. */
   neverCastable?: "histogram" | "perGame";
+  /** 4.8a: `LegacyOptions.payableShareBins`, the payable share in 5% bins (counting only). Default off, so every banked byte is what it was; `toSimJsonV1`'s callers pass it. */
+  payableShareBins?: boolean;
   /** Falsifier F1's hook (`LegacyOptions.stripDraws`): off in every product call. */
   stripDraws?: boolean;
   /** The unread-semantics falsifier's hook (`LegacyOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
@@ -87,7 +89,7 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "stripDraws" | "unreadAsPrinted" | "clauseReads" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "stripDraws" | "unreadAsPrinted" | "clauseReads" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -100,6 +102,7 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     // LANDS IN HAND AGAINST CASTABLE SPELLS (unit 4.5c) and CARDS NEVER CASTABLE (unit 4.5c): counting only, no effect on any other output.
     landsInHand: o.landsInHand ?? "histogram",
     neverCastable: o.neverCastable ?? "histogram",
+    ...(o.payableShareBins ? { payableShareBins: true } : {}),
     ...(o.stripDraws ? { stripDraws: true } : {}),
     ...(o.unreadAsPrinted ? { unreadAsPrinted: true } : {}),
     ...(o.clauseReads ? { clauseReads: o.clauseReads } : {}),
