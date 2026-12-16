@@ -1,5 +1,7 @@
 /** THE FORK'S OWN TYPES (rebuild unit D, #1993). Until D the fork's options and result were `SimulateOptions` and `SimulateResult` of `goldfish.ts` with the options-on fields in them. D deleted those fields from the frozen `simulate` (nothing frozen reaches them), so the fork declares what it takes and returns here:
  *  the frozen types, plus the answer names, the five counters and the two falsifier hooks it reads, and the fields it adds to the result and to the per-turn view. `castPlainSpells`, `xAsOne` and `discardToSeven` are not options of the fork at all: it has them folded in as true. */
+import type { CardCensus } from "../clause-census.js";
+import type { UnhandledRow } from "./unhandled.js";
 import type { SimulateOptions, SimulateResult, TurnView } from "../../goldfish.js";
 
 /** What `observe` sees of one turn: the frozen view and what the plain step adds. */
@@ -37,6 +39,8 @@ export interface OptionsOnOptions {
   stripDraws?: boolean;
   /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: in the fork an unread card is read as a vanilla card unless this is set, which reads it as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
   unreadAsPrinted?: boolean;
+  /** E5c (#1993): THE CALLER'S VERDICT of each card, by card name (`classifyCard`, `sim/clause-census.ts`). The sim never reads Mongo and never classifies: with it, the result carries `unhandled` and `needsOpponents` (`unhandled.ts`); without it, neither field. Changes nothing else. */
+  clauseReads?: ReadonlyMap<string, CardCensus>;
 }
 
 /** The fields the fork adds to the frozen result. */
@@ -53,6 +57,10 @@ export interface OptionsOnResult {
   /** PRESENT ONLY WITH AN UNREAD CARD (the fork always plays plain spells) (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
    *  land type, which tapped for one mana of the colours of their types (CR 305.6); an unread land not named there makes no mana. The field is absent from a result with no unread card. */
   unread?: { cards: string[]; landsByType: string[] };
+  /** PRESENT ONLY WITH `clauseReads` (E5c). One row per PRINTED ABILITY (a clause) the tagger read and the engine cannot run yet, by card in code-unit order and then clause index: `sentence` is the whole clause text, `reason` the census's or `engine: no handler (E5b)`, `class` benefit / drawback / unknown. Each such clause stays named and does nothing. */
+  unhandled?: UnhandledRow[];
+  /** PRESENT ONLY WITH `clauseReads` (E5c). The clauses whose every trigger waits for an opponent's action and that have no other gap: a seat fact, not a reading gap. Same row shape and order as `unhandled`. */
+  needsOpponents?: UnhandledRow[];
   /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
    *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
    *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */
