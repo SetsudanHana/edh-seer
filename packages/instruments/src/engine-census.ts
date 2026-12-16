@@ -13,6 +13,7 @@ import { parseCommanderBox } from "@edh-seer/data/sections";
 import type { Precon } from "@edh-seer/data/precons";
 import { createTagsLookup, DERIVE_VERSION, grammarClauseRecords, segment } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
+import { censusExtraOf, censusInputOf } from "@edh-seer/matcher/sim-clause-census";
 import { drawOf } from "@edh-seer/matcher/goldfish";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
@@ -21,7 +22,7 @@ import {
   type AbilityLike, type CensusCardInput, type CensusOptions, type FigureCard, type GrammarLike, type PopCard, type PopDeck, type StoredClause,
 } from "./engine-census-core.js";
 
-const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" } }, strict: true });
+const { values } = parseArgs({ options: { json: { type: "string" }, worklist: { type: "string" }, "stored-free": { type: "boolean" } }, strict: true });
 const worklistN = values.worklist ? Number(values.worklist) : 30;
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim() + (execFileSync("git", ["status", "--porcelain"], { encoding: "utf8" }).trim() !== "" ? "-dirty" : "");
 
@@ -265,6 +266,55 @@ say("  who is a closed noun list (WHO_RE) plus the grammar's actor: a performer 
 say();
 say(`== NONLAND WORKLIST: ${worklist(nonlandPop).length} nonland cards not executable now, by deck weight (top ${worklistN}) ==`);
 for (const w of worklist(nonlandPop).slice(0, worklistN)) say(`  ${String(w.decks).padStart(3)} decks  ${w.name}  [${w.step}, ${w.class}]  ${w.reasons.join("; ")}`);
+
+if (values["stored-free"]) {
+  // ---- E5c: the stored-free verdict (`censusInputOf`, no `cardClauses.canonical`, no clauseSource) against the with-stored verdict above.
+  const free = new Map<string, ReturnType<typeof classifyCard>>();
+  for (const p of pop) { const dc = dcById.get(p.id); if (dc) free.set(p.id, classifyCard(censusInputOf(dc), censusExtraOf(dc), DEFAULT_OPTIONS)); }
+  const reasonStep = (k: { step: string }): string => k.step;
+  const cc = { clauses: 0, now: 0, cls: 0, step: 0, any: 0, nowGain: 0, nowLoss: 0 }, kc = { cards: 0, now: 0, cls: 0, step: 0, any: 0, nowGain: 0, nowLoss: 0 }, kw = { slots: 0, now: 0, cls: 0, step: 0, any: 0 };
+  const ww = { clauses: 0, now: 0, cls: 0, step: 0, any: 0 };
+  let shapeMismatch = 0, noFree = 0;
+  const diffCards: { name: string; decks: number; withS: typeof pop[number]["census"]; without: typeof pop[number]["census"] }[] = [];
+  for (const p of pop) {
+    const f = free.get(p.id);
+    if (!f) { noFree++; continue; }
+    const a = p.census;
+    if (a.clauses.length !== f.clauses.length) shapeMismatch++;
+    // per rules clause (clause i of both sides is the same printed clause: both read `segment()`)
+    let clauseAny = false;
+    for (let i = 0; i < Math.min(a.clauses.length, f.clauses.length); i++) {
+      const x = a.clauses[i]!, y = f.clauses[i]!;
+      if (!x.rules) continue;
+      cc.clauses++; ww.clauses += p.decks;
+      const dNow = x.executable.now !== y.executable.now, dCls = x.class !== y.class, dStep = reasonStep(x) !== reasonStep(y);
+      if (dNow) { cc.now++; ww.now += p.decks; if (y.executable.now) cc.nowGain++; else cc.nowLoss++; }
+      if (dCls) { cc.cls++; ww.cls += p.decks; }
+      if (dStep) { cc.step++; ww.step += p.decks; }
+      if (dNow || dCls || dStep) { cc.any++; ww.any += p.decks; clauseAny = true; }
+    }
+    if (!a.hasRules) continue;
+    kc.cards++; kw.slots += p.decks;
+    const dNow = a.executable.now !== f.executable.now, dCls = a.class !== f.class, dStep = a.step !== f.step;
+    if (dNow) { kc.now++; kw.now += p.decks; if (f.executable.now) kc.nowGain++; else kc.nowLoss++; }
+    if (dCls) { kc.cls++; kw.cls += p.decks; }
+    if (dStep) { kc.step++; kw.step += p.decks; }
+    if (dNow || dCls || dStep || clauseAny) { kc.any++; kw.any += p.decks; diffCards.push({ name: p.name, decks: p.decks, withS: a, without: f }); }
+  }
+  say();
+  say("== E5c: STORED-FREE VERDICT (censusInputOf: no cardClauses.canonical, no clauseSource) AGAINST THE WITH-STORED VERDICT ABOVE ==");
+  say(`cards compared ${kc.cards} (with rules clauses); no DeckCard ${noFree}; clause-count mismatches ${shapeMismatch}. 'step' = the clause's / card's first step that clears it (none = executable now).`);
+  say(`                          per RULES CLAUSE (of ${cc.clauses})     per CARD (of ${kc.cards})     deck-weighted clauses (of ${ww.clauses})   deck-weighted cards (of ${kw.slots} slots)`);
+  const row2 = (label: string, c: number, k: number, w: number, s: number): void => say(`${label.padEnd(26)}${(`${c} (${pct(c, cc.clauses)})`).padEnd(30)}${(`${k} (${pct(k, kc.cards)})`).padEnd(24)}${(`${w} (${pct(w, ww.clauses)})`).padEnd(36)}${s} (${pct(s, kw.slots)})`);
+  row2("executable now differs", cc.now, kc.now, ww.now, kw.now);
+  say(`   of them: free GAINS executable ${cc.nowGain} clauses / ${kc.nowGain} cards; free LOSES it ${cc.nowLoss} clauses / ${kc.nowLoss} cards`);
+  row2("class differs", cc.cls, kc.cls, ww.cls, kw.cls);
+  row2("reason step differs", cc.step, kc.step, ww.step, kw.step);
+  row2("any of the three differs", cc.any, kc.any, ww.any, kw.any);
+  say(`top 20 differing cards by deck count (with-stored | stored-free: [step, class, executable now] reasons):`);
+  const rs = (c: { step: string; class: string; executable: { now: boolean }; reasons: string[] }): string => `[${c.step}, ${c.class}, now ${c.executable.now}] ${c.reasons.join("; ") || "-"}`;
+  for (const d of diffCards.sort((a, b) => b.decks - a.decks || a.name.localeCompare(b.name)).slice(0, 20)) say(`  ${String(d.decks).padStart(3)} decks  ${d.name}\n        with stored: ${rs(d.withS)}\n        stored-free: ${rs(d.without)}`);
+}
 
 console.log(out.join("\n"));
 if (values.json) {

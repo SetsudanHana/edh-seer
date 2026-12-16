@@ -86,6 +86,7 @@
     "./sim-pay-reference-board": "./src/sim/pay-reference-board.ts",
     "./split-cost": "./src/split-cost.ts",
     "./sim-held-answers": "./src/sim/held-answers.ts",
+    "./sim-clause-census": "./src/sim/clause-census.ts",
     "./sim-hold-identity": "./src/sim/hold-identity.ts",
     "./sim-mana-per-turn": "./src/sim/mana-per-turn.ts",
     "./goldfish-plain-dp": "./src/goldfish-plain-dp.ts",
