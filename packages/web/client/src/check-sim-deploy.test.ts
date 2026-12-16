@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, symlinkSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
@@ -35,6 +35,24 @@ test("no sim.json at all passes with the switch off, and is refused with it on",
   expect(simDeployProblem(root, { VITE_PRECON_SIM: "1" })).toContain("VITE_PRECON_SIM=1");
 });
 
+test("VITE_PRECON_SIM=1 set in a client .env file (which Vite loads) counts as the switch on, with an empty process env", () => {
+  const client = mkdtempSync(join(tmpdir(), "sim-deploy-client-"));
+  try {
+    put("v-1/precons/p-abc/deck-set.json", {});
+    expect(simDeployProblem(root, {}, client)).toBeNull();
+    for (const f of [".env", ".env.local", ".env.production", ".env.production.local"]) {
+      writeFileSync(join(client, f), "VITE_PRECON_SIM=1\n");
+      expect(simDeployProblem(root, {}, client), f).toContain("VITE_PRECON_SIM=1");
+      rmSync(join(client, f));
+    }
+    // a development-only file is not read by a production build; the process env wins over a file, as in Vite
+    writeFileSync(join(client, ".env.development"), "VITE_PRECON_SIM=1\n");
+    expect(simDeployProblem(root, {}, client)).toBeNull();
+    writeFileSync(join(client, ".env.production"), "VITE_PRECON_SIM=1\n");
+    expect(simDeployProblem(root, { VITE_PRECON_SIM: "0" }, client)).toBeNull();
+  } finally { rmSync(client, { recursive: true, force: true }); }
+});
+
 test("the switch on while a file is inert is refused, naming the file and the switch", () => {
   put("deck.sim.json", { opponents: "inert" });
   const msg = simDeployProblem(root, { VITE_PRECON_SIM: "1" })!;
@@ -62,6 +80,7 @@ function fakeRepo(): string {
   const repo = mkdtempSync(join(tmpdir(), "sim-deploy-repo-"));
   mkdirSync(join(repo, "packages", "web"), { recursive: true });
   cpSync(SCRIPTS, join(repo, "packages", "web", "scripts"), { recursive: true });
+  symlinkSync(join(SCRIPTS, "..", "..", "..", "node_modules"), join(repo, "node_modules"), "dir"); // the check imports vite (loadEnv)
   mkdirSync(join(repo, "packages", "tagger", "src", "derive"), { recursive: true });
   writeFileSync(join(repo, "packages", "tagger", "src", "derive", "derive.ts"), "export const DERIVE_VERSION = 7;\n");
   const search = join(repo, "static-out", "v-1", "search", "s-a");

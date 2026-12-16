@@ -26,7 +26,15 @@ async function precons(baseUrl: string, fetchImpl: typeof fetch): Promise<string
 
 export async function loadPrecon(slug: string, baseUrl = "/static", fetchImpl: typeof fetch = fetch): Promise<PreconRecord | null> {
   const here = inline<PreconRecord>(slug);
-  if (here) return here;
+  if (here) {
+    // THE EDGE'S RECORD HAS NO `sim` UNLESS THE EDGE SWITCH WAS ON, and it is off outside Vitest (`precon-sim-switch.ts`): with the client switch on, ask for the file here, so a direct load shows the section too.
+    if (here.sim || !preconSimOn()) return here;
+    try {
+      const base = await precons(baseUrl, fetchImpl);
+      const res = base ? await fetchImpl(`${base}/${slug}.sim.json`) : null;
+      return res?.ok ? { ...here, sim: await res.json() as SimJsonV1 } : here;
+    } catch { return here; }
+  }
   try {
     const base = await precons(baseUrl, fetchImpl);
     if (!base) return null;

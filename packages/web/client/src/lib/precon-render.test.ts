@@ -100,7 +100,8 @@ test("SWITCH OFF: the served page is byte-identical whether or not a sim.json si
   expect(off).not.toContain(SIM_HEADING);
 });
 
-test("SWITCH ON: the crawler block carries the table and the record carries the sim; a missing file is no table, not a failed page", async () => {
+// CAVEAT: this passes only because Vitest stubs `import.meta.env`. In a real Pages Functions bundle `import.meta.env` is undefined, so the edge's switch is always off (see the CEILING in `precon-sim-switch.ts`); O1 must wire it.
+test("SWITCH ON (as Vitest stubs it; the real edge bundle is always off until O1): the crawler block carries the table and the record carries the sim; a missing file is no table, not a failed page", async () => {
   vi.stubEnv("VITE_PRECON_SIM", "1");
   const on = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), assets(withSim), page.slug)).text();
   expect(on).toContain(SIM_HEADING);

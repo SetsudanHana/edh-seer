@@ -9,7 +9,7 @@ import { manaCellOf, shareText } from "../next/mana-pair.js";
  *  Both arms are always on a row: greedy spends everything it can pay for (a ceiling), hold-up keeps back the mana for the cheapest answer or protection instant in hand. Neither is "the" figure.
  *  PAYABLE, NEVER "CASTABLE" (C10, owner 2026-12-16): the share is colour-blind, the share of nonland cards whose mana value fits the mana the board makes. */
 export const SIM_HEADING = "How the deck plays out, turn by turn";
-export const SIM_GLOSSARY = "Simulated games of this deck on its own, with no opponent: each cell is the share of games, or a count of cards, at the end of the turn named. Two ways of spending the mana are shown side by side.";
+export const SIM_GLOSSARY = "Simulated games of this deck on its own, with no opponent: each cell is the share of games, or a count of cards, and each row says when in the turn it is measured. Two ways of spending the mana are shown side by side.";
 export const SIM_RULE = "Greedy spends everything it can pay for, so it is a ceiling. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, and nothing when you hold none or cannot pay for one. The truth is between the two.";
 export const SIM_PAYABLE_NOTE = "Payable share ignores colours: it is the share of the deck's nonland cards whose mana value fits the mana the board makes, shown as the 5% band that holds the middle game.";
 export const SIM_INERT_NOTE = "These games have no opponents: no one attacks, counters or removes anything.";
@@ -44,13 +44,13 @@ export function preconSimView(sim: SimJsonV1): SimView {
     rows.push({ id, label, turn, greedy: cell(sim.arms.greedy, turn - 1), holdUp: cell(sim.arms.holdUp, turn - 1) });
   };
   const share = (count: number): string => shareText(manaCellOf(count, n), n);
-  row("mana-6", "Chance of at least 6 mana", 6, (a, t) => share(a.mana.atLeast[t]![6] ?? 0));
-  row("cards", "Median cards available", 8, (a, t) => String(histogramMedian(a.cardsAvailable[t]!)));
-  for (const t of [4, 8]) row(`nothing-${t}`, "Games where nothing is played", t, (a, i) => share(a.doNothing.nothingPayable[i]! + a.doNothing.onlyHeldPayable[i]! + a.doNothing.residual[i]!));
-  row("held-answer", "Games holding an answer with mana up", 8, (a, t) => share(a.heldManaUp.answer[t]!));
-  row("held-protection", "Games holding protection with mana up", 8, (a, t) => share(a.heldManaUp.protection[t]!));
-  row("lands-2", "Chance of two or more lands in hand", 5, (a, t) => share(a.landsInHand.lands[t]!.slice(2).reduce((x, y) => x + y, 0)));
-  row("payable", "Payable share of the deck, median", 8, (a, t) => bandText(histogramMedian(a.payableShare[t]!)));
+  row("mana-6", "Chance the board could tap at least 6 mana, before anything is spent", 6, (a, t) => share(a.mana.atLeast[t]![6] ?? 0));
+  row("cards", "Median cards that have reached the hand, counted at the end of the turn", 8, (a, t) => String(histogramMedian(a.cardsAvailable[t]!)));
+  for (const t of [4, 8]) row(`nothing-${t}`, "Games where nothing was cast or activated that turn", t, (a, i) => share(a.doNothing.nothingPayable[i]! + a.doNothing.onlyHeldPayable[i]! + a.doNothing.residual[i]!));
+  row("held-answer", "Games holding an answer the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.answer[t]!));
+  row("held-protection", "Games holding protection the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.protection[t]!));
+  row("lands-2", "Chance of two or more lands in hand, after the land is played and before anything is cast", 5, (a, t) => share(a.landsInHand.lands[t]!.slice(2).reduce((x, y) => x + y, 0)));
+  row("payable", "Payable share of the deck, median, from the mana the board makes that turn", 8, (a, t) => bandText(histogramMedian(a.payableShare[t]!)));
   const un = sim.read.unhandled.filter((u) => u.clause >= 0);
   const cardLevel = new Set(sim.read.unhandled.filter((u) => u.clause < 0).map((u) => u.card)).size;
   const waits = sim.read.needsOpponents.length;

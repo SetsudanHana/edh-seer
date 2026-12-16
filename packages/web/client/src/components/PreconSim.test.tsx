@@ -30,7 +30,7 @@ test("with the switch on, the section shows both arms' headline cells, the unhan
   const sec = await screen.findByTestId("precon-sim");
   expect(within(sec).getByRole("heading", { name: SIM_HEADING })).toBeTruthy();
   const rows = [...sec.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent));
-  expect(rows[0]).toEqual(["Chance of at least 6 mana", "6", "57%", "50%"]);
+  expect(rows[0]).toEqual(["Chance the board could tap at least 6 mana, before anything is spent", "6", "57%", "50%"]);
   expect(rows).toHaveLength(8);
   expect(sec.querySelector("[data-unhandled-share]")!.textContent).toContain("Not run: 3 abilities");
   expect(sec.querySelector("[data-unhandled-share]")!.textContent).toContain("1 benefit, 1 drawback, 1 unknown");

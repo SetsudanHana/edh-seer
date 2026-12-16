@@ -7,6 +7,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadEnv } from "vite";
+
+const CLIENT_DIR = fileURLToPath(new URL("../client", import.meta.url));
 
 /** Every `*.sim.json` under `dir`, as paths relative to it, sorted. */
 export function simFilesUnder(dir) {
@@ -23,8 +26,10 @@ export function simFilesUnder(dir) {
   return out.sort();
 }
 
-/** A refusal message, or null. `env` is the build's environment. */
-export function simDeployProblem(dir, env = process.env) {
+/** A refusal message, or null. `env` is the build's environment; `clientDir` is where Vite reads `.env`, `.env.local`, `.env.production` and `.env.production.local` from (gitignored, so a switch set there ships the page build with it on). Vite's own `loadEnv("production", ...)` is merged
+ *  under `env`, as Vite does: the process environment wins over a file. */
+export function simDeployProblem(dir, env = process.env, clientDir = CLIENT_DIR) {
+  env = { ...loadEnv("production", clientDir, "VITE_"), ...env };
   const files = simFilesUnder(dir);
   const inert = [];
   for (const f of files) {
