@@ -682,6 +682,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const killTurns: { one: number[]; table: number[] } = { one: [], table: [] };
   const fastFirst = new Map<string, number[]>(extras.map((e) => [e.name, Array(turns).fill(0)]));
   const payableShareAt: number[][] = Array.from({ length: turns }, () => [] as number[]);
+  // PAYABLE SHARE IN 5% BINS (`payableShareBins`, 4.8a): per turn, 21 integer counts; bin b = floor(20 * affordable / n) in integer arithmetic, so a share that is an exact multiple of 0.05 lands in its own bin whatever the float of `affordable / n` is. Only with the option.
+  const psbOn = opts.payableShareBins === true;
+  const psBins: number[][] = Array.from({ length: turns }, () => new Array<number>(21).fill(0));
   const byCardHits = new Map<string, number[]>();
   const byCardCastHits = new Map<string, number[]>();
   const heldHits = new Map<string, number[]>();
@@ -3011,6 +3014,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             break;
           }
           payableShareAt[turn - 1].push(0);
+          if (psbOn) psBins[turn - 1]![0]!++;
           return;
         }
         // THE CELLS, by index (#2004). Every priced slot is its own class, so a class holds one member or none: the cells of the game's held slots (`heldIdx`, ascending: the order the whole list was walked in) each take one sample of this board, and `affordable` counts every non-extra copy as before.
@@ -3027,6 +3031,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
         }
         payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
+        if (psbOn) { const n = nonlands.length, a20 = 20 * affordable; psBins[turn - 1]![n > 0 ? (a20 - (a20 % n)) / n : 0]!++; }
       };
     }
     // TEST HOOK (`zoneCheck`): the sink is made once and set for each game that starts with the check on (the trial loop).
@@ -3168,6 +3173,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const seenShare = Object.fromEntries(kinds.map((k) => [k, seenSum[k].map((n) => copies[k] > 0 ? n / trials / copies[k] : 0)])) as Record<SeenKind, number[]>;
   return {
     trials, turns, manaAt, payableShareAt, byCard, byCardCastable, byCardHeld: heldHits, fastStart, seenShare, killTurns,
+    ...(psbOn ? { payableShareBins: psBins } : {}),
     ...(opts.cardsAvailable !== undefined ? { cardsAvailable: availRows.map((row) => Array.from(row, (n) => n ?? 0)) } : {}),
     ...(opts.cardsAvailable === "perGame" ? { cardsAvailableGames: availGames, cardsAvailableBottomed: availBottomed } : {}),
     ...(dnOn ? { doNothing: { nothingPayable: dnRows.a, onlyHeldPayable: dnRows.b, residual: dnRows.c, residualCommander: dnRows.cmd } } : {}),

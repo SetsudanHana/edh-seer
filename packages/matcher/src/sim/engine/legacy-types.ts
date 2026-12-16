@@ -39,6 +39,8 @@ export interface OptionsOnOptions {
   stripDraws?: boolean;
   /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: in the fork an unread card is read as a vanilla card unless this is set, which reads it as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
   unreadAsPrinted?: boolean;
+  /** 4.8a: PAYABLE SHARE IN 5% BINS. COUNTING ONLY (nothing drawn, nothing changes); absent, the result has no `payableShareBins` and every byte is what it was. Fills `SimulateResult.payableShareBins`. */
+  payableShareBins?: boolean;
   /** E5c (#1993): THE CALLER'S VERDICT of each card, by card name (`classifyCard`, `sim/clause-census.ts`). The sim never reads Mongo and never classifies: with it, the result carries `unhandled` and `needsOpponents` (`unhandled.ts`); without it, neither field. Changes nothing else. */
   clauseReads?: ReadonlyMap<string, CardCensus>;
 }
@@ -61,6 +63,8 @@ export interface OptionsOnResult {
   unhandled?: UnhandledRow[];
   /** PRESENT ONLY WITH `clauseReads` (E5c). The clauses whose every trigger waits for an opponent's action and that have no other gap: a seat fact, not a reading gap. Same row shape and order as `unhandled`. */
   needsOpponents?: UnhandledRow[];
+  /** PRESENT ONLY WITH `payableShareBins` (4.8a). Per priced turn (`[turn - 1]`), 21 integer game counts: `[b]` the games whose `payableShareAt` was in [b/20, (b+1)/20), b = floor(20 * affordable / nonlands), bin 20 = every nonland payable. Integer arithmetic, so a share on a bin edge is in the bin it starts. The row sums to `trials`. The same colour-blind share as `payableShareAt`: it is payable, not castable (C10). */
+  payableShareBins?: number[][];
   /** PRESENT ONLY WITH `cardsAvailable`. Per priced turn (`[turn - 1]`), the distribution over games of the card COPIES that have reached the hand by the END of that turn (cumulative; a card cast, discarded at cleanup or put onto the battlefield still counts): the kept
    *  opening hand after its bottoming, the draw step, draw spells and engines, and tutored cards. The commander is never counted. `[k]` is the number of games with exactly k, so the row sums to `trials`. The end-step share of an engine's draw belongs to the turn it
    *  is an end step of, so it is counted at T although `discardToSeven` pays it at the top of T + 1; without that option the frozen path pays it with the next upkeep and it is counted when paid. JSON-safe. */

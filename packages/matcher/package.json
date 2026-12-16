@@ -89,6 +89,7 @@
     "./sim-clause-census": "./src/sim/clause-census.ts",
     "./sim-hold-identity": "./src/sim/hold-identity.ts",
     "./sim-mana-per-turn": "./src/sim/mana-per-turn.ts",
+    "./sim-json": "./src/sim/sim-json.ts",
     "./goldfish-plain-dp": "./src/goldfish-plain-dp.ts",
     "./wincon": "./src/wincon.ts",
     "./verbs": "./src/verbs.ts",
