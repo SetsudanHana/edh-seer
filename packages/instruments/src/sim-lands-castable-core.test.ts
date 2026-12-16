@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { ARMS, landsViolations, lcCheck, neverViolations, summarise, type DeckInputs } from "./sim-lands-castable-core.js";
+import { TURNS as HORIZON } from "./sim-lands-castable-core.js";
 
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(manaCost ? { manaCost } : {}), ...(typeLine.startsWith("Basic Land") ? { producedMana: ["G"] } : {}) } as never, tags: null,
@@ -82,3 +83,6 @@ describe("lcCheck on a small deck, through the entry's own call", () => {
     expect(summarise([]).ok).toBe(false);
   });
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-lands-castable runs T1-T10", () => { expect(HORIZON).toBe(10); });

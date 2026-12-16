@@ -10,7 +10,7 @@ import type { DeckInputs } from "./sim-frozen-equality-core.js";
 export type { DeckInputs };
 export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp", holdUp: "held" }] as const;
 export type Arm = (typeof ARMS)[number];
-export const TURNS = 15;
+export const TURNS = 10;
 export const TRIALS = 2000;
 export const CONTEXT_TURNS = [4, 8] as const;
 

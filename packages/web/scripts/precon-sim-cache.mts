@@ -24,8 +24,8 @@ import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 
 export const SIM_TRIALS = 2000;
-/** Spec D1: full games, T1-T15. */
-export const SIM_TURNS = 15;
+/** Full games, T1-T10 (#2034, owner ruling 2026-12-15: the brackets set a deck up by about turn 9, so T11-T15 simulate a finished game). The sim is causal, so T1-T10 equal the first ten turns of a T15 run (measured on 277 decks). */
+export const SIM_TURNS = 10;
 export const SIM_ARMS: readonly string[] = ["greedy", "holdUp"];
 /** The modules the sim is built from. `held-answers.ts` is outside `entry.ts`'s own graph (`transcendental.test.ts`) but its output is an input of every run. */
 export const SIM_ENTRIES: readonly string[] = ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"];

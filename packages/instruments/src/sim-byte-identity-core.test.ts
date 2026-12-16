@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { ARMS, compareRuns, firstDifference, OWNER_DECKS, PRECON_DECKS, runArms, summarise, type DeckInputs } from "./sim-byte-identity-core.js";
+import { TURNS as HORIZON } from "./sim-byte-identity-core.js";
 
 const mk = (name: string, typeLine = "Land", manaValue = 0): DeckCard => ({
   card: { name, typeLine, oracleText: "", keywords: [], colors: [], manaValue, ...(typeLine === "Land" ? { producedMana: ["G"] } : {}) } as never,
@@ -48,3 +49,6 @@ test("a deck missing from a run, or a run of different length, is a difference",
   expect(firstDifference("abc", "abcd")).toBe(3);
   expect(firstDifference("abc", "abc")).toBe(-1);
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-byte-identity runs T1-T10", () => { expect(HORIZON).toBe(10); });

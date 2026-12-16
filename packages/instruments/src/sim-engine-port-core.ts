@@ -1,6 +1,6 @@
 /** THE G-PORT'S PURE HALF (rebuild E1, #1997, reworked in D, #1993; spec section 4 rows E1 and D, and section 5). No Mongo, no Node import: the hash is the caller's.
  *
- *  Since D the frozen `simulate` has no options-on path to be the reference, so the port is a DIGEST GATE: per deck-arm the sha256 of the canonical full result of the PRODUCT's call (the entry's `simulateCanonical`, every counter at "perGame", the entry's own canonical deck and seed, T15, 2,000 trials, the `SimJson` text), banked to a file at one commit (`--bank`) and compared at another (`--against`).
+ *  Since D the frozen `simulate` has no options-on path to be the reference, so the port is a DIGEST GATE: per deck-arm the sha256 of the canonical full result of the PRODUCT's call (the entry's `simulateCanonical`, every counter at "perGame", the entry's own canonical deck and seed, T10, 2,000 trials, the `SimJson` text), banked to a file at one commit (`--bank`) and compared at another (`--against`).
  *  A refactor of the engine is then correct when every digest is unchanged.
  *
  *  It also times three paths per game, in the same process, for the speed table of spec section 5: `fork` (`streams: "run"`, `pay: "ledger"`, the pre-E1b stream scheme and pre-E2 payment check), `frozen` (every option off, the control) and `product`, the path the product runs: the entry's own `simulateCanonical` call (`pay: "pool"`, the default since E2, and per-game streams, E1b). Only `product` says what a user waits for. */
@@ -13,7 +13,7 @@ import type { DeckInputs } from "./sim-frozen-equality-core.js";
 
 export type { DeckInputs };
 export const PORT_TRIALS = 2000;
-export const PORT_TURNS = 15;
+export const PORT_TURNS = 10;
 export const ARMS = [{ name: "greedy", holdUp: 0 }, { name: "holdUp2", holdUp: 2 }] as const;
 export type Arm = (typeof ARMS)[number];
 
@@ -122,7 +122,7 @@ export function timeTable(rows: readonly TimeRow[], trials: number): TimeLine[] 
 export function formatTimeTable(lines: readonly TimeLine[]): string[] {
   const f = (x: number): string => x.toFixed(3);
   return [
-    "ms per T15 game (call time / trials), over the deck-arms of each set; total = the set's summed call time",
+    "ms per T10 game (call time / trials), over the deck-arms of each set; total = the set's summed call time",
     "set      path    n     median     p90        max        total s",
     ...lines.map((l) => `${l.set.padEnd(8)} ${l.path.padEnd(7)} ${String(l.n).padEnd(5)} ${f(l.medianMs).padEnd(10)} ${f(l.p90Ms).padEnd(10)} ${f(l.maxMs).padEnd(10)} ${(l.totalMs / 1000).toFixed(1)}`),
   ];

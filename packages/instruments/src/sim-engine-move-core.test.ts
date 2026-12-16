@@ -192,7 +192,7 @@ describe("--mode commit: the prereg caps and directions", () => {
   });
   test("directions: casts may rise by 0.01 at most, P(mana>=6@T6) may not rise, do-nothing (a) may not fall; each is named with its deck-arm", () => {
     const names = (r: TapsRow): string[] => evaluateTaps([r]).violations.filter((x) => x.deck !== "ALL").map((x) => x.cell.id);
-    expect(names(tr({ extrasNew: { castsPerGame: 3.02, castableTurnShare: 0.5 } }))).toEqual(["casts/game T1-T15"]);
+    expect(names(tr({ extrasNew: { castsPerGame: 3.02, castableTurnShare: 0.5 } }))).toEqual(["casts/game T1-T10"]);
     expect(names(tr({ cellsNew: [mana(51), dn(11)] }))).toEqual(["mana>=6@T6"]);
     expect(names(tr({ cellsNew: [mana(49), dn(9)] }))).toEqual(["doNothing(a)@T4"]);
     expect(evaluateTaps([tr({ cellsNew: [mana(51), dn(9)] })]).pass).toBe(false);

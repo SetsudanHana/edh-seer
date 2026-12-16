@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
 import { ARMS, compareBank, digestRun, forkRun, frozenRun, makeBank, portDeck, productRun, provenanceLine, quantile, sFix, timeTable, type DigestRow } from "./sim-engine-port-core.js";
+import { PORT_TURNS as HORIZON } from "./sim-engine-port-core.js";
 
 const sha = (s: string): string => createHash("sha256").update(s).digest("hex");
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, oracleText = ""): DeckCard =>
@@ -70,7 +71,7 @@ describe("the report", () => {
   });
   const row = (id: string, arm: DigestRow["arm"], sha256: string, forkSha256 = `f${sha256}`): DigestRow => ({ id, arm, sha256, forkSha256, ms: 1 });
   const rows = [row("a", "greedy", "x1"), row("a", "holdUp2", "x2"), row("b", "greedy", "y1"), row("b", "holdUp2", "y2")];
-  const meta = { commit: "abc", describe: "abc", legacySha256: "00", trials: 2000, turns: 15 };
+  const meta = { commit: "abc", describe: "abc", legacySha256: "00", trials: 2000, turns: 10 };
   test("a bank keys both digests by deck id and arm and records the commit", () => {
     const bank = makeBank(rows, meta);
     expect(bank.digests).toEqual({ a: { greedy: { product: "x1", fork: "fx1" }, holdUp2: { product: "x2", fork: "fx2" } }, b: { greedy: { product: "y1", fork: "fy1" }, holdUp2: { product: "y2", fork: "fy2" } } });
@@ -79,10 +80,10 @@ describe("the report", () => {
   });
   test("against: the same digests pass; a changed product or fork digest fails and names its deck-arm and which; a deck-arm absent from the bank fails", () => {
     const bank = makeBank(rows, meta);
-    const ok = compareBank(rows, bank, 2000, 15);
+    const ok = compareBank(rows, bank, 2000, 10);
     expect(ok.ok).toBe(true);
     expect(ok.lines.join("\n")).toContain("deck-arms same (product and fork): 4; differing: 0");
-    const bad = compareBank([rows[0]!, row("a", "holdUp2", "zz"), row("b", "greedy", "y1", "FORK"), rows[3]!, row("c", "greedy", "q")], bank, 2000, 15);
+    const bad = compareBank([rows[0]!, row("a", "holdUp2", "zz"), row("b", "greedy", "y1", "FORK"), rows[3]!, row("c", "greedy", "q")], bank, 2000, 10);
     expect(bad.ok).toBe(false);
     const t = bad.lines.join("\n");
     expect(t).toMatch(/DIFFER +a \[holdUp2\] product: bank x2 run zz/);
@@ -93,13 +94,13 @@ describe("the report", () => {
   test("against: a full run that leaves a banked deck-arm unrun fails; a subset run passes and counts them; other settings cannot be compared", () => {
     const bank = makeBank(rows, meta);
     const part = [rows[2]!, rows[3]!];
-    const full = compareBank(part, bank, 2000, 15);
+    const full = compareBank(part, bank, 2000, 10);
     expect(full.ok).toBe(false);
     expect(full.lines.join("\n")).toContain("2 deck-arm(s) of the bank were not run");
-    const sub = compareBank(part, bank, 2000, 15, true);
+    const sub = compareBank(part, bank, 2000, 10, true);
     expect(sub.ok).toBe(true);
     expect(sub.lines.join("\n")).toContain("in the bank but not run: 2");
-    expect(compareBank(rows, bank, 300, 15).ok).toBe(false);
+    expect(compareBank(rows, bank, 300, 10).ok).toBe(false);
   });
   test("nearest-rank quantiles", () => {
     expect(quantile([5, 1, 3, 2, 4], 0.5)).toBe(3);
@@ -120,12 +121,12 @@ describe("the report", () => {
 });
 
 describe("S-FIX", () => {
-  test("the digest of S-FIX is stable and tells the arms apart (300 games, T15)", () => {
+  test("the digest of S-FIX is stable and tells the arms apart (300 games, T10)", () => {
     const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
     const deck = portDeck(sFix(cards));
-    const g = digestRun(deck, ARMS[0], 300, 15, sha);
-    expect(digestRun(deck, ARMS[0], 300, 15, sha)).toEqual(g);
-    expect(digestRun(deck, ARMS[1], 300, 15, sha).product).not.toBe(g.product);
+    const g = digestRun(deck, ARMS[0], 300, 10, sha);
+    expect(digestRun(deck, ARMS[0], 300, 10, sha)).toEqual(g);
+    expect(digestRun(deck, ARMS[1], 300, 10, sha).product).not.toBe(g.product);
   }, 60_000);
   test("is 99 cards: 37 nonland fixture cards, 37 basics (8, 8, 7, 7, 7) and 25 vanilla sorceries (5 each at {2} to {6})", () => {
     const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
@@ -137,3 +138,6 @@ describe("S-FIX", () => {
     expect(d.library.slice(0, 37).some((c) => /\bland\b/i.test(c.card.typeLine ?? ""))).toBe(false);
   });
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-engine-port runs T1-T10", () => { expect(HORIZON).toBe(10); });

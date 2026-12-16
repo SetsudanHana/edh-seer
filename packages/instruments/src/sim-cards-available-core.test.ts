@@ -3,6 +3,7 @@ import { handMovers } from "@edh-seer/matcher/goldfish";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { ARMS, bonferroniBound, f1Check, f2Cells, failsF2, moverIndexes, swapViolations, normalQuantileUpper, normalSf, pairedStats, summariseF2, vanillaOf, type DeckInputs, type F2Cell } from "./sim-cards-available-core.js";
+import { F1_TURNS as HORIZON } from "./sim-cards-available-core.js";
 
 const you = { control: "you", token: null };
 const tagged = (name: string, typeLine: string, manaCost: string, manaValue: number, abilities: unknown[]): DeckCard => ({
@@ -120,9 +121,9 @@ describe("the swap", () => {
 });
 
 describe("F1 on the entry", () => {
-  test.each(ARMS)("a synthetic deck with draws passes against each game's own b, $name, T1-T15", (arm) => {
-    const r = f1Check(deck, arm, 300, 15);
-    expect(r).toMatchObject({ games: 300, gameTurns: 4500, mismatches: 0 });
+  test.each(ARMS)("a synthetic deck with draws passes against each game's own b, $name, T1-T10", (arm) => {
+    const r = f1Check(deck, arm, 300, 10);
+    expect(r).toMatchObject({ games: 300, gameTurns: 3000, mismatches: 0 });
   });
   test("a counter off by one in the bottomed games fails: a fabricated run with 7 + T in every game", () => {
     const fake = () => ({ cardsAvailableGames: Array.from({ length: 4 }, (_, i) => [8 + i, 8 + i, 8 + i]), cardsAvailableBottomed: [0, 1, 0] }) as never;
@@ -146,3 +147,6 @@ describe("F2 on the entry", () => {
     expect(f2Cells({ ...deck, library: deck.library.filter((c) => !c.card.name.startsWith("Divination")) }, ARMS[0], 50)).toEqual([]);
   });
 });
+
+/** #2034, owner ruling 2026-12-15 "Everything to T10": this check runs the product horizon. */
+test("sim-cards-available F1 runs T1-T10", () => { expect(HORIZON).toBe(10); });
