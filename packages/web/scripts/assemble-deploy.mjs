@@ -20,6 +20,7 @@ import { fileURLToPath } from "node:url";
 import { serviceWorkerSource } from "./sw-template.mjs";
 import { browseLetters, sitemapEntries, sitemapUrlLists } from "./sitemap-urls.mjs";
 import { staticDeriveProblem, staticSearchProblem } from "./check-static-derive.mjs";
+import { simDeployProblem } from "./check-sim-deploy.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 const staticOut = join(repoRoot, "static-out");
@@ -50,6 +51,12 @@ if (staleStatic) {
 const staleSearch = staticSearchProblem(repoRoot);
 if (staleSearch) {
   console.error(staleSearch);
+  process.exit(1);
+}
+// NO INERT sim.json REACHES THE DEPLOY (unit 4.8b; owner survey 2): refused before anything is copied. The same check refuses a page build with the sim switch on while there is no live file.
+const simProblem = simDeployProblem(staticOut);
+if (simProblem) {
+  console.error(simProblem);
   process.exit(1);
 }
 if (!existsSync(join(dist, "index.html"))) {

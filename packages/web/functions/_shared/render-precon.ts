@@ -3,6 +3,8 @@ import {
   preconDataSlug, preconDescription, preconIndexHtml, preconPageHtml, preconTitle, type PreconIndexEntry,
 } from "../../client/src/lib/precon-html.js";
 import type { PreconPage } from "../../client/src/lib/precon-page.js";
+import { preconSimOn } from "../../client/src/lib/precon-sim-switch.js";
+import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
 
 /** THE PRECON PAGES AT THE EDGE (owner, 2026-09-27: "/precons/<name> pages with analysis ... and it
  *  is also something that should be indexable"). Each page is a file `build-precons` wrote under
@@ -41,18 +43,21 @@ export async function renderPreconPage(request: Request, assets: Assets, slug: s
     const res = await assets.fetch(`${base}/${slug}.json`);
     if (!res.ok) return degraded();
     const page = await res.json() as PreconPage;
+    // THE SIM TABLE (unit 4.8b), ONLY WITH THE NOT-LIVE SWITCH ON: off (always, in this bundle until O1), no request is made and the page is what it was. A missing file is no table.
+    const simRes = preconSimOn() ? await assets.fetch(`${base}/${slug}.sim.json`) : null;
+    const sim = simRes?.ok ? await simRes.json() as SimJsonV1 : undefined;
     return new Response(injectPage(shell, {
       title: preconTitle(page),
       description: preconDescription(page),
       canonical: `${origin}/precons/${slug}`,
       indexable: true,
-      bodyHtml: preconPageHtml(page, list),
+      bodyHtml: preconPageHtml(page, list, sim),
       breadcrumbs: [
         { name: "EDH Seer", url: `${origin}/` },
         { name: "Precons", url: `${origin}/precons` },
         { name: page.name, url: `${origin}/precons/${slug}` },
       ],
-      data: { slug: preconDataSlug(slug), record: { page, siblings: list.filter((e) => e.setCode === page.setCode && e.slug !== slug) } },
+      data: { slug: preconDataSlug(slug), record: { page, siblings: list.filter((e) => e.setCode === page.setCode && e.slug !== slug), ...(sim ? { sim } : {}) } },
     }), { headers: htmlHeaders(true) });
   } catch {
     return degraded();

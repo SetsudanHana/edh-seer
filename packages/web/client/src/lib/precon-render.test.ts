@@ -77,3 +77,38 @@ test("the crawler block carries names, never card rules text", () => {
 test("the crawler's line says tokens as the page's does", () => {
   expect(preconPageHtml({ ...page, commanderLinks: 19, commanderTokens: 2 }, [])).toContain("Nalia de'Arnise works with 17 of its cards and 2 tokens");
 });
+
+// ---- unit 4.8b: the sim table behind the not-live switch ----
+import { vi, afterEach } from "vitest";
+import { SIM_FIXTURE } from "./precon-sim-fixture.js";
+import { SIM_HEADING } from "./precon-sim.js";
+afterEach(() => { vi.unstubAllEnvs(); });
+
+function recording(files: Record<string, unknown>) {
+  const asked: string[] = [];
+  const a = assets(files);
+  return { asked, fetch: async (input: Request | string) => { asked.push(new URL(typeof input === "string" ? input : input.url).pathname); return a.fetch(input); } };
+}
+const withSim = { "/static/manifest.json": { version: "v-1", precons: "p-abc" }, "/static/v-1/precons/p-abc/index.json": index, [`/static/v-1/precons/p-abc/${page.slug}.json`]: page, [`/static/v-1/precons/p-abc/${page.slug}.sim.json`]: SIM_FIXTURE };
+
+test("SWITCH OFF: the served page is byte-identical whether or not a sim.json sits beside it, and the edge never asks for it", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "");
+  const plain = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), site, page.slug)).text();
+  const rec = recording(withSim);
+  const off = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), rec, page.slug)).text();
+  expect(off).toBe(plain);
+  expect(rec.asked.some((p) => p.endsWith(".sim.json"))).toBe(false);
+  expect(off).not.toContain(SIM_HEADING);
+});
+
+// CAVEAT: this passes only because Vitest stubs `import.meta.env`. In a real Pages Functions bundle `import.meta.env` is undefined, so the edge's switch is always off (see the CEILING in `precon-sim-switch.ts`); O1 must wire it.
+test("SWITCH ON (as Vitest stubs it; the real edge bundle is always off until O1): the crawler block carries the table and the record carries the sim; a missing file is no table, not a failed page", async () => {
+  vi.stubEnv("VITE_PRECON_SIM", "1");
+  const on = await (await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), assets(withSim), page.slug)).text();
+  expect(on).toContain(SIM_HEADING);
+  expect(on).toContain("<td>57%</td>");
+  expect(on).toContain('"opponents":"inert"');
+  const res = await renderPreconPage(new Request(`https://edhseer.cards/precons/${page.slug}`), site, page.slug);
+  expect(res.status).toBe(200);
+  expect(await res.text()).not.toContain(SIM_HEADING);
+});

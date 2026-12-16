@@ -3,6 +3,8 @@ import { slugOf } from "@edh-seer/matcher/slug";
 import { PRECON_GLOSSARY } from "./precon-glossary.js";
 import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestRowView } from "./precon-suggestions.js";
 import type { PreconPage } from "./precon-page.js";
+import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
+import { preconSimView, SIM_ARM_LABEL, SIM_GLOSSARY, SIM_HEADING, SIM_INERT_NOTE, SIM_PAYABLE_NOTE, SIM_RULE } from "./precon-sim.js";
 
 /** THE PRECON PAGES AS A CRAWLER READS THEM (and a reader, for the moment before the app boots):
  *  the same facts the React page draws, as plain HTML inside `.prerendered`, which the app hides
@@ -28,7 +30,19 @@ export function preconDescription(p: PreconPage): string {
   return `${p.name}, the ${p.setName} Commander precon led by ${lead}${p.theme ? `: ${p.theme}` : ""}. The decklist${p.commanderLinks > 0 ? ", and a map of the cards that work with its commander" : ""}.`;
 }
 
-export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntry[]): string {
+/** THE SIM TABLE AS A CRAWLER READS IT (unit 4.8b), the twin of `PreconSim.tsx`: both are written from `preconSimView`. Only when the edge was handed a `sim.json`, which it is only with the not-live switch on. */
+export function preconSimHtml(sim: SimJsonV1): string[] {
+  const v = preconSimView(sim);
+  const lines = [`    <h2>${esc(SIM_HEADING)}</h2>`, `    <p>${esc(SIM_GLOSSARY)}</p>`, `    <p>${esc(SIM_INERT_NOTE)} ${v.trials.toLocaleString("en-US")} games for each way of spending the mana.</p>`];
+  lines.push(`    <table><thead><tr><th>Measure</th><th>Turn</th><th>${SIM_ARM_LABEL.greedy}</th><th>${SIM_ARM_LABEL.holdUp}</th></tr></thead><tbody>`);
+  for (const r of v.rows) lines.push(`    <tr><th>${esc(r.label)}</th><td>${r.turn}</td><td>${esc(r.greedy)}</td><td>${esc(r.holdUp)}</td></tr>`);
+  lines.push(`    </tbody></table>`, `    <p>${esc(SIM_RULE)}</p>`, `    <p>${esc(SIM_PAYABLE_NOTE)}</p>`);
+  if (v.notRun) lines.push(`    <p>${esc(v.notRun)}</p>`);
+  lines.push(`    <p>${esc(v.unread)}</p>`);
+  return lines;
+}
+
+export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntry[], sim?: SimJsonV1): string {
   const lines: string[] = [];
   lines.push(`    <section class="prerendered">`);
   lines.push(`    <p><a href="/precons">Precons</a> › ${esc(p.setName)}</p>`);
@@ -62,6 +76,7 @@ export function preconPageHtml(p: PreconPage, siblings: readonly PreconIndexEntr
       }
     }
   }
+  if (sim) lines.push(...preconSimHtml(sim));
   const mates = siblings.filter((s) => s.setCode === p.setCode && s.slug !== p.slug);
   if (mates.length) {
     lines.push(`    <h2>Other ${esc(p.setName)} precons</h2>`);

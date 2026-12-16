@@ -13,6 +13,9 @@ import { Breadcrumb } from "./Breadcrumb.js";
 import { CardLink, Unpaged } from "./CardLink.js";
 import { CardPeek } from "./CardPeek.js";
 import { PeekContext, usePeekState } from "./peek.js";
+import { PreconSim } from "./PreconSim.js";
+import { preconSimOn } from "../lib/precon-sim-switch.js";
+import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
 import { OrbitMap } from "../next/OrbitMap.js";
 import { useMapPeek } from "../next/use-map-peek.js";
 /** `/precons/:slug` (Precon mockup, 2026-09-27): the precon's theme and scores beside its
@@ -36,7 +39,7 @@ export function PreconPage() {
       </div>
     );
   }
-  return <PreconView page={rec.page} siblings={rec.siblings} />;
+  return <PreconView page={rec.page} siblings={rec.siblings} {...(rec.sim ? { sim: rec.sim } : {})} />;
 }
 
 /** ONE CARD PANEL ON THIS PAGE (#1003): a card in the box and a node on the map both open the
@@ -51,12 +54,12 @@ function PreconPeek({ children }: { children: React.ReactNode }) {
   );
 }
 
-function PreconView(props: { page: Page; siblings: PreconRecord["siblings"] }) {
+function PreconView(props: { page: Page; siblings: PreconRecord["siblings"]; sim?: SimJsonV1 }) {
   const unpaged = useMemo(() => new Set(props.page.unpaged ?? []), [props.page.unpaged]);
   return <Unpaged.Provider value={unpaged}><PreconPeek><PreconBody {...props} /></PreconPeek></Unpaged.Provider>;
 }
 
-function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord["siblings"] }) {
+function PreconBody({ page: p, siblings, sim }: { page: Page; siblings: PreconRecord["siblings"]; sim?: SimJsonV1 }) {
   const pip = p.identity.map((c) => `{${c}}`).join("");
   return (
     <div className="flex flex-col gap-12 py-6" data-testid="precon-page">
@@ -108,6 +111,8 @@ function PreconBody({ page: p, siblings }: { page: Page; siblings: PreconRecord[
       </section>
 
       {p.suggestions && p.suggestions.length > 0 ? <Suggestions groups={suggestionViews(p.suggestions, unpagedOf(p))} /> : null}
+
+      {sim && preconSimOn() ? <PreconSim sim={sim} /> : null}
 
       {siblings.length ? (
         <section className="flex flex-col gap-2">

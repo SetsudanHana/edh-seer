@@ -1,7 +1,8 @@
 /** THE PRECON BUILD'S SIM CACHE (rebuild unit 4.7, #1989; spec 2026-11-18 §7a "Build mechanics", owner ruling O6).
  *
  *  Per precon, the no-opponents pair (`simulatePair`: greedy and hold-up, ONE seed) at `SIM_TRIALS` trials over T1-T`SIM_TURNS`, run through a cache that lives OUTSIDE `static-out`
- *  (`build-static` wipes that directory). `preconSimCached` answers the pair's JSON BYTES and whether they came from the cache; a hit simulates nothing.
+ *  (`build-static` wipes that directory). UNIT 4.8b: it still holds the PAIR's bytes, now run with `payableShareBins: true` (`KEY_FORMAT` 3, so no format-2 entry is served); `simJsonBytes` writes the page's
+ *  `<slug>.sim.json` from them at build time, so a change to `toSimJsonV1` needs no re-simulation. `preconSimCached` answers the pair's JSON BYTES and whether they came from the cache; a hit simulates nothing.
  *
  *  THE KEY (sha256, first 32 hex digits) is the canonical JSON of:
  *   (a) `graph`    -- the bytes of `SIM_HARNESS` (this module, which builds the call and the bytes, and the worker) and of every module the sim reaches (`simGraph`: esbuild's import graph from `sim/entry.ts` AND `sim/held-answers.ts`, the module that decides `answers` and
@@ -25,6 +26,7 @@ import { canonicalDeck, seedOfText, simulatePair } from "@edh-seer/matcher/sim-e
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import type { CardCensus } from "@edh-seer/matcher/sim-clause-census";
+import { recordsHash, toSimJsonV1 } from "@edh-seer/matcher/sim-json";
 
 export const SIM_TRIALS = 2000;
 /** Full games, T1-T10 (#2034, owner ruling 2026-12-15: the brackets set a deck up by about turn 9, so T11-T15 simulate a finished game). The sim is causal, so T1-T10 equal the first ten turns of a T15 run (measured on 277 decks). */
@@ -36,8 +38,8 @@ export const SIM_ENTRIES: readonly string[] = ["packages/matcher/src/sim/entry.t
 export const SIM_HARNESS: readonly string[] = ["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts"];
 /** Written by a derive or a normalize, never read by the sim. */
 export const STRIPPED_KEYS: ReadonlySet<string> = new Set(["deriveVersion", "normalizeVersion", "schemaVersion"]);
-/** Bumped when the key's own shape or the entry format changes. */
-const KEY_FORMAT = 2;
+/** Bumped when the key's own shape or the entry format changes, and when the CACHED CONTENT does: 3 (unit 4.8b) is a pair run with `payableShareBins: true`, which `toSimJsonV1` needs; a format-2 entry lacks the bins, so it must miss. */
+const KEY_FORMAT = 3;
 
 /** Where the cache lives unless told otherwise: outside the repo and outside `static-out`. */
 export const defaultCacheDir = (): string => process.env.EDH_SEER_SIM_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "edh-seer", "precon-sim");
@@ -107,7 +109,16 @@ export interface SimOutcome { slug: string; key: string; bytes: string; hit: boo
 export function simulateBytes(job: SimJob, trials: number = SIM_TRIALS, turns: number = SIM_TURNS): string {
   const c = canonicalDeck(job.commanders, job.library);
   const held = answerNames([...c.commanders, ...c.library]);
-  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection, ...(job.clauseReads ? { clauseReads: job.clauseReads } : {}) }));
+  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection, payableShareBins: true, ...(job.clauseReads ? { clauseReads: job.clauseReads } : {}) }));
+}
+
+/** The 12 hex of the sim's module graph that `sim.json`'s `engine` carries: `simGraph(...).hash` (which already covers the harness), cut. */
+export const engineOf = (graphHash: string): string => graphHash.slice(0, 12);
+
+/** UNIT 4.8b: the page's `<slug>.sim.json` bytes from the cached PAIR bytes. The cache keeps the pair, not this: `toSimJsonV1` is not in the sim's import graph, so a change to the writer takes effect on the next build with no 8-minute re-simulation,
+ *  while a cache of the output would serve the old writer's bytes under a key that did not move. `meta.records` is `recordsHash` of the job's cards, a function of what the key already holds. Compact JSON, a trailing newline-free string. */
+export function simJsonBytes(job: Pick<SimJob, "commanders" | "library">, pairBytes: string, graphHash: string): string {
+  return JSON.stringify(toSimJsonV1(JSON.parse(pairBytes), { engine: engineOf(graphHash), records: recordsHash(job.commanders, job.library) }));
 }
 
 export function simKey(job: SimJob, cfg: Pick<SimConfig, "graphHash" | "trials" | "turns" | "arms" | "seedOf">): string {

@@ -30,6 +30,12 @@ export type ArmName = "greedy" | "holdUp";
 export interface UnhandledShare { /** Rows at clause >= 0: printed abilities. */ readonly unhandled: number; readonly needsOpponents: number; /** DISTINCT CARDS holding a card-level row (clause -1: unread triggers or text), not rows and not abilities. */ readonly cardLevel: number }
 export interface ManaPair { readonly seed: number; readonly unhandledShare?: UnhandledShare; readonly maxMana: number; readonly greedy: ManaArm; readonly holdUp: ManaArm }
 
+/** One cell from the integer COUNT of games: the one place a share becomes whole percents (`wholePercent`), for the mana figure and for the precon page's sim table (unit 4.8b), so the two agree. */
+export function manaCellOf(count: number, trials: number): ManaCell { return { count, p: trials > 0 ? count / trials : 0, pct: wholePercent(count, trials) }; }
+
+/** A whole percent, except at the ends: a share of at least one game that rounds to 0 reads "<1%" and one short of every game that rounds to 100 reads ">99%", so "0%" means no game and "100%" means every game. */
+export const shareText = (c: ManaCell, trials: number): string => (c.pct === 0 && c.count > 0 ? "<1%" : c.pct === 100 && c.count < trials ? ">99%" : `${c.pct}%`);
+
 /** The 95% half-width in z of a binomial proportion. */
 export const Z95 = 1.96;
 /** The largest m a figure has a column for. A figure this wide fits a page; a column per mana up to the most any game made would not. The last column is P(at least 10), CUMULATIVE: it holds every game with 10 or more, so nothing above 10 is dropped, it is only not split out.
@@ -42,7 +48,7 @@ function armOf(run: Pick<SimJson, "manaAt">, maxMana: number): ManaArm {
   if (rows.length === 0 || trials === 0) throw new Error("a mana arm needs at least one turn and one trial");
   const turns = rows.map((r, i): ManaTurn => {
     if (r.trials !== trials) throw new Error(`turn ${i + 1} has ${r.trials} samples, turn 1 has ${trials}`);
-    const atLeast = Array.from({ length: maxMana }, (_, k): ManaCell => { const count = r.atLeastCount[k + 1] ?? 0; return { count, p: count / trials, pct: wholePercent(count, trials) }; });
+    const atLeast = Array.from({ length: maxMana }, (_, k): ManaCell => manaCellOf(r.atLeastCount[k + 1] ?? 0, trials));
     return { turn: r.turn, atLeast, median: r.median, p25: r.p25, p75: r.p75 };
   });
   return { trials, turns };
