@@ -49,7 +49,7 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
       id="mana-pair" title="Mana per turn" glossary={MANA_PAIR_GLOSSARY} wide
       readShare={<>
         <ReadShare read={read} idPrefix="mana-read-names" />
-        {pair.unhandledShare && <p className="text-sm text-(--muted)" data-unhandled-share>Not run: {pair.unhandledShare.unhandled} {pair.unhandledShare.unhandled === 1 ? "ability" : "abilities"} the engine reads but cannot run yet, and {pair.unhandledShare.needsOpponents} that {pair.unhandledShare.needsOpponents === 1 ? "waits" : "wait"} for an opponent's action.</p>}
+        {pair.unhandledShare && <p className="text-sm text-(--muted)" data-unhandled-share>Not run: {pair.unhandledShare.unhandled} {pair.unhandledShare.unhandled === 1 ? "ability" : "abilities"} the engine reads but cannot run yet, and {pair.unhandledShare.needsOpponents} that {pair.unhandledShare.needsOpponents === 1 ? "waits" : "wait"} for an opponent's action.{pair.unhandledShare.cardLevel > 0 && <> {pair.unhandledShare.cardLevel} {pair.unhandledShare.cardLevel === 1 ? "card has" : "cards have"} triggers or text the tagger could not read.</>}</p>}
       </>}
     >
       <p className="text-sm text-(--muted)">{n.toLocaleString("en-US")} games for each way of spending the mana, from one shuffle seed. {fixture && "These are sample figures, not this deck's."}</p>

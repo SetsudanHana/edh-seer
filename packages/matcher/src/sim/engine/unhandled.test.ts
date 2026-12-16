@@ -156,14 +156,45 @@ describe("E5c: the join reads what the engine really runs", () => {
     expect(rowFor(one(real("Sakura-Tribe Elder")).unhandled!, "Sakura-Tribe Elder", "Search your library")?.reason).toMatch(/^derive:/);
   });
 
-  test("derive flags are unhandled (spec 2.4 item 2): unknownTriggers is a card-level row, unclaimed a clause row", () => {
+  test("derive flags are unhandled (spec 2.4 item 2): unknownTriggers is a card-level row, unclaimed on a non-land clause a clause row (Moss Diamond)", () => {
     const relic = real("Coalition Relic");
     expect(relic.tags!.unknownTriggers).toEqual(["main-phase"]);
     expect(one(relic).unhandled!.filter((u) => u.card === "Coalition Relic" && u.clause === -1).map((u) => [u.reason, u.class, u.sentenceCount])).toEqual([["derive: unknownTriggers", "unknown", 0]]);
-    const sanct = real("Selesnya Sanctuary");
-    expect(sanct.tags!.unclaimed!.length).toBeGreaterThan(0);
-    const rows = one(sanct).unhandled!.filter((u) => u.reason === "derive: unclaimed");
-    expect(rows.length).toBe(1);
-    expect(rows[0]!.clause).toBe(Number(sanct.tags!.unclaimed![0]!.clause));
+    const moss = real("Moss Diamond");
+    expect(moss.tags!.unclaimed).toEqual([{ clause: 1, verb: "tap", object: "This artifact" }]);
+    const rows = one(moss).unhandled!.filter((u) => u.reason === "derive: unclaimed");
+    expect(rows.map((u) => [u.clause, u.sentence])).toEqual([[1, "This artifact enters tapped."]]);
+  });
+
+  test("unclaimed comes from the CENSUS, not the card's tags (the shipped shards drop it): the same rows with and without tags.unclaimed (Moss Diamond, Selesnya Sanctuary)", () => {
+    for (const name of ["Moss Diamond", "Selesnya Sanctuary"]) {
+      const full = real(name);
+      expect(full.tags!.unclaimed!.length).toBeGreaterThan(0);
+      const shipped = structuredClone(full);
+      delete shipped.tags!.unclaimed;
+      const census = readStored(full);
+      expect(census.unclaimedClauses.length).toBeGreaterThan(0);
+      const run = (dc: DeckCard) => simulateLegacy(deckWith(dc), { ...base, clauseReads: new Map([[dc.card.name, census]]) });
+      expect(json(run(shipped).unhandled)).toBe(json(run(full).unhandled));
+    }
+  });
+
+  test("a land's E4a enters-tapped clause is handled whatever derive says of it: Selesnya Sanctuary and Godless Shrine list no derive: unclaimed row on it", () => {
+    for (const [name, text] of [["Selesnya Sanctuary", "This land enters tapped."], ["Godless Shrine", "As this land enters, you may pay 2 life."]] as const) {
+      const dc = real(name);
+      const c = readStored(dc).clauses.find((x) => x.text.includes(text))!;
+      expect(c.e4aLand && c.executable.now).toBe(true);
+      expect(dc.tags!.unclaimed!.some((u) => Number(u.clause) === c.id)).toBe(true);
+      expect(one(dc).unhandled!.filter((u) => u.clause === c.id)).toEqual([]);
+    }
+  });
+
+  test("a land-fetch accelerant mark runs only its fetch, no mana: Invasion of Zendikar's \"{T}: Add one mana of any color.\" is no handler", () => {
+    const inv = real("Invasion of Zendikar");
+    expect(inv.card.oracleText).toContain("{T}: Add one mana of any color.");
+    const c = readStored(inv).clauses.find((x) => x.text.includes("Add one mana of any color"))!;
+    expect(c.executable.now).toBe(true);
+    expect(c.id).toBe(5);
+    expect(rowFor(one(inv).unhandled!, "Invasion of Zendikar", "Add one mana of any color")?.reason).toBe(NO_HANDLER);
   });
 });

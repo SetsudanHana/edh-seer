@@ -189,6 +189,8 @@ export interface CardCensus {
   class: Verdict | "none";
   reasons: string[];
   unknownTriggers: boolean; unclaimed: boolean; refusedTrigger: boolean;
+  /** The clause ids of the card's `unclaimed` entries (derive's "named and claimed for nothing" channel), numeric entries only. Carried HERE, not read from `DeckCard.tags`: the shipped shards drop `unclaimed` (`shippedTags`), the caller's Mongo read does not. */
+  unclaimedClauses: number[];
   grammarComplete: boolean;
   /** A keyword clause carrying a cost or parameter (cycling, flashback, crew, kicker, ward ...): CF3's keyword table. Reported, not gating. */
   keywordParams: boolean;
@@ -528,7 +530,7 @@ export function classifyClause(card: CensusCardInput, seg: Clause, opts: CensusO
   };
 }
 
-export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: boolean; unclaimed?: boolean } = {}, opts: CensusOptions = DEFAULT_OPTIONS): CardCensus {
+export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: boolean; unclaimed?: boolean; unclaimedClauses?: readonly number[] } = {}, opts: CensusOptions = DEFAULT_OPTIONS): CardCensus {
   const clauses = card.segments.map((s) => classifyClause(card, s, opts));
   const rules = clauses.filter((c) => c.rules);
   const all = (lvl: Level): boolean => rules.length > 0 && rules.every((c) => c.executable[lvl]);
@@ -541,7 +543,7 @@ export function classifyCard(card: CensusCardInput, extra: { unknownTriggers?: b
     step: rules.length === 0 || worst === 0 ? "none" : STEP_OF_RANK.get(worst)!,
     class: unhandled.length === 0 ? "none" : classes.size === 1 ? [...classes][0]! : "unknown",
     reasons: [...new Set(unhandled.flatMap((c) => c.reasons.map((r) => r.text)))],
-    unknownTriggers: extra.unknownTriggers === true, unclaimed: extra.unclaimed === true,
+    unknownTriggers: extra.unknownTriggers === true, unclaimed: extra.unclaimed === true, unclaimedClauses: [...(extra.unclaimedClauses ?? [])],
     refusedTrigger: card.abilities.some((a) => a.claimsNothing === "refused-trigger"),
     grammarComplete: card.grammar?.complete === true,
     keywordParams: card.segments.some((c) => c.kind === "keyword" && KEYWORD_PARAM.test(c.text)),
@@ -558,8 +560,13 @@ export interface CensusRecords {
 }
 export interface CensusCardText { name: string; oracleText?: string; keywords?: readonly string[]; typeLine?: string }
 
+/** The numeric clause ids of a card's `unclaimed` entries, sorted and distinct. */
+function unclaimedIds(entries: readonly unknown[] | undefined): number[] {
+  return [...new Set((entries ?? []).map((u) => Number((u as { clause?: unknown }).clause)).filter((n) => Number.isInteger(n)))].sort((a, b) => a - b);
+}
+
 /** THE CARD-READING FUNCTION of the census (E0's loop body, factored out in E5c): the classifier's input and its second argument from a card's printed text and its records. With `stored` and `clauseSource` this is E0's verdict. */
-export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean }; /** The grammar reader threw on this card (its reading is `{complete: false}`); E0 reports the count. */ grammarThrew: boolean } {
+export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input: CensusCardInput; extra: { unknownTriggers: boolean; unclaimed: boolean; unclaimedClauses: number[] }; /** The grammar reader threw on this card (its reading is `{complete: false}`); E0 reports the count. */ grammarThrew: boolean } {
   const text = card.oracleText ?? "", kw = [...(card.keywords ?? [])], tl = card.typeLine ?? "";
   let grammar: GrammarLike, grammarThrew = false;
   try { grammar = grammarClauseRecords({ name: card.name, oracleText: text, keywords: kw, typeLine: tl }) as unknown as GrammarLike; } catch { grammar = { complete: false }; grammarThrew = true; }
@@ -568,7 +575,7 @@ export function censusOf(card: CensusCardText, rec: CensusRecords = {}): { input
     name: card.name, segments: segment(text, kw, tl), ...(rec.stored ? { stored: rec.stored } : {}), abilities: d?.abilities ?? [],
     ...(d?.clauseSource ? { clauseSource: d.clauseSource } : {}), ...(d?.landFetch ? { landFetch: d.landFetch } : {}), isLand: /\bLand\b/.test(tl), grammar,
   };
-  return { input, extra: { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0 }, grammarThrew };
+  return { input, extra: { unknownTriggers: (d?.unknownTriggers?.length ?? 0) > 0, unclaimed: (d?.unclaimed?.length ?? 0) > 0, unclaimedClauses: unclaimedIds(d?.unclaimed) }, grammarThrew };
 }
 
 /** The verdict of one card WITH its stored records: E0's, to the byte. */
@@ -584,6 +591,6 @@ export function censusInputOf(dc: DeckCard): CensusCardInput {
 }
 
 /** `classifyCard`'s second argument, from a `DeckCard`'s tags. */
-export function censusExtraOf(dc: DeckCard): { unknownTriggers: boolean; unclaimed: boolean } {
-  return { unknownTriggers: (dc.tags?.unknownTriggers?.length ?? 0) > 0, unclaimed: (dc.tags?.unclaimed?.length ?? 0) > 0 };
+export function censusExtraOf(dc: DeckCard): { unknownTriggers: boolean; unclaimed: boolean; unclaimedClauses: number[] } {
+  return { unknownTriggers: (dc.tags?.unknownTriggers?.length ?? 0) > 0, unclaimed: (dc.tags?.unclaimed?.length ?? 0) > 0, unclaimedClauses: unclaimedIds(dc.tags?.unclaimed) };
 }

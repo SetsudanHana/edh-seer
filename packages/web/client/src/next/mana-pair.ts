@@ -27,7 +27,7 @@ export interface ManaArm { trials: number; turns: ManaTurn[] }
 export type ArmName = "greedy" | "holdUp";
 /** Both arms are required; there is no optional field and no constructor that takes one. */
 /** E5c: how much of the deck's text the figures could not run. Whole clauses (one per printed ability), counted from the sim result's `unhandled` and `needsOpponents`; absent when the sim ran without the build's verdicts. */
-export interface UnhandledShare { readonly unhandled: number; readonly needsOpponents: number }
+export interface UnhandledShare { /** Rows at clause >= 0: printed abilities. */ readonly unhandled: number; readonly needsOpponents: number; /** Card-level rows (clause -1: the card's unread triggers or text), not abilities. */ readonly cardLevel: number }
 export interface ManaPair { readonly seed: number; readonly unhandledShare?: UnhandledShare; readonly maxMana: number; readonly greedy: ManaArm; readonly holdUp: ManaArm }
 
 /** The 95% half-width in z of a binomial proportion. */
@@ -56,13 +56,13 @@ function maxManaOf(runs: readonly Pick<SimJson, "manaAt">[]): number {
 }
 
 /** Builds the pair, or throws. Both arms are required by the type; the runtime check is for JSON that lost one. The two arguments are the pair's two runs: `SimPairResult.greedy` and `.holdUp`. */
-export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt"> & { unhandled?: readonly unknown[]; needsOpponents?: readonly unknown[] }; holdUp: Pick<SimJson, "manaAt"> }): ManaPair {
+export function manaPairOf(pair: { seed: number; greedy: Pick<SimJson, "manaAt"> & { unhandled?: readonly { clause: number }[]; needsOpponents?: readonly unknown[] }; holdUp: Pick<SimJson, "manaAt"> }): ManaPair {
   const { greedy, holdUp } = pair;
   if (!greedy || !holdUp) throw new Error("a mana figure is a pair: greedy and hold-up together, never one arm");
   const maxMana = maxManaOf([greedy, holdUp]);
   const g = armOf(greedy, maxMana), h = armOf(holdUp, maxMana);
   if (g.trials !== h.trials || g.turns.length !== h.turns.length) throw new Error("the two arms must have the same trial count and turn count");
-  const share = greedy.unhandled && greedy.needsOpponents ? { unhandledShare: { unhandled: greedy.unhandled.length, needsOpponents: greedy.needsOpponents.length } } : {};
+  const share = greedy.unhandled && greedy.needsOpponents ? { unhandledShare: { unhandled: greedy.unhandled.filter((u) => u.clause >= 0).length, cardLevel: greedy.unhandled.filter((u) => u.clause < 0).length, needsOpponents: greedy.needsOpponents.length } } : {};
   return { seed: pair.seed, ...share, maxMana, greedy: g, holdUp: h };
 }
 

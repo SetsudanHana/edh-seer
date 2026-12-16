@@ -14,7 +14,7 @@ import type { CardDef } from "./compile.js";
 
 export interface UnhandledRow {
   card: string;
-  /** The clause's index among the card's segments (the census's `id`). */
+  /** The clause's index among the card's segments (the census's `id`), or -1 for a CARD-LEVEL row: the card's `unknownTriggers`, or an `unclaimed` entry that names no rules clause (reason `derive: unknownTriggers` / `derive: unclaimed`, empty `sentence`, `sentenceCount` 0, class unknown). Other `derive:` reasons (`derive: refused-trigger`, `derive: unclaimed`) are per clause. */
   clause: number;
   /** The WHOLE printed clause: one row per ability, not per sentence (owner 2026-12-16). */
   sentence: string;
@@ -61,29 +61,32 @@ type TriggerLike = { clause?: number; claimsNothing?: string; trigger?: { verbs?
 const oppOnly = (abs: readonly TriggerLike[]): boolean => abs.length > 0 && abs.every((a) => a.trigger?.subject?.control === "opp");
 
 /** One card's rows. `defVerbs` are the verbs the engine runs for the card (`defVerbsOf`, every copy; one name), `dc` the card as the caller passed it (its derived `abilities` say who a trigger waits for, which clause is refused or unclaimed).
- *  A clause is UNHANDLED for the first of: a census reason; `claimsNothing: "refused-trigger"` or an `unclaimed` action on it (derive's channels, spec 2.4 item 2); no action and not E4a's land clause (nothing the engine runs);
+ *  A land's E4a clause is HANDLED (the engine runs it; derive's flags on it do not matter). Any other clause is UNHANDLED for the first of: a census reason; `claimsNothing: "refused-trigger"` or an `unclaimed` action on it (derive's channels, spec 2.4 item 2); no action and not E4a's land clause (nothing the engine runs);
  *  an action verb with no run def. The card's `unknownTriggers`, and an `unclaimed` entry that names no rules clause, are ONE card-level row (clause -1, no sentence). */
 export function rowsOf(dc: DeckCard, census: CardCensus, defVerbs: ReadonlySet<string>): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const abilities = (dc.tags?.abilities ?? []) as unknown as readonly TriggerLike[];
-  const unclaimed = (dc.tags?.unclaimed ?? []) as readonly { clause: number | string }[];
   const rulesIds = new Set(census.clauses.filter((c) => c.rules).map((c) => c.id));
-  const unclaimedOn = (id: number): boolean => unclaimed.some((u) => Number(u.clause) === id);
+  // from the CENSUS, never from `dc.tags`: the shipped shards drop `unclaimed` (`shippedTags`)
+  const unclaimedOn = (id: number): boolean => census.unclaimedClauses.includes(id);
   for (const c of census.clauses) {
     if (!c.rules) continue;
     const row = (reason: string): UnhandledRow => ({ card: census.name, clause: c.id, sentence: c.text, sentenceCount: c.sentences, reason, class: c.class });
     if (!c.executable.now) { unhandled.push(row(c.reasons.map((r) => r.text).join("; "))); continue; }
-    if (abilities.some((a) => a.clause === c.id && a.claimsNothing === "refused-trigger")) { unhandled.push(row("derive: refused-trigger")); continue; }
-    if (unclaimedOn(c.id)) { unhandled.push(row("derive: unclaimed")); continue; }
-    // An enters-tapped land clause is E4a's (`EntersTappedDef`, `compileDefs`): it names no verb the join asks for. Any other clause with no action runs nothing.
-    const verbs = [...new Set(c.actions)];
-    if (!c.e4aLand && (verbs.length === 0 || verbs.some((v) => !defVerbs.has(v)))) { unhandled.push(row(NO_HANDLER)); continue; }
+    // A LAND'S ENTERS-TAPPED CLAUSE IS E4a's (`EntersTappedDef`, `compileDefs`): the engine runs it, so it is handled whatever derive's flags say of it (an `unclaimed` "tap this land" sits on it in 662 of 772 flagged land rows).
+    if (!c.e4aLand) {
+      if (abilities.some((a) => a.clause === c.id && a.claimsNothing === "refused-trigger")) { unhandled.push(row("derive: refused-trigger")); continue; }
+      if (unclaimedOn(c.id)) { unhandled.push(row("derive: unclaimed")); continue; }
+      // Any other clause with no action runs nothing.
+      const verbs = [...new Set(c.actions)];
+      if (verbs.length === 0 || verbs.some((v) => !defVerbs.has(v))) { unhandled.push(row(NO_HANDLER)); continue; }
+    }
     const trig = abilities.filter((a) => a.clause === c.id && a.trigger !== undefined);
     if (oppOnly(trig)) needsOpponents.push(row(`needs opponents: ${[...new Set(trig.flatMap((a) => a.trigger!.verbs ?? []))].join(", ")}`));
   }
   const cardRow = (reason: string): UnhandledRow => ({ card: census.name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });
   if (census.unknownTriggers) unhandled.push(cardRow("derive: unknownTriggers"));
-  if (census.unclaimed && ![...rulesIds].some(unclaimedOn)) unhandled.push(cardRow("derive: unclaimed"));
+  if (census.unclaimed && !census.unclaimedClauses.some((id) => rulesIds.has(id))) unhandled.push(cardRow("derive: unclaimed"));
   return { unhandled, needsOpponents };
 }
 
