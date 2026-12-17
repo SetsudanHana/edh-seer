@@ -19,5 +19,11 @@ export async function analyzeDeck(
   // A DYNAMIC IMPORT COSTS NOTHING HERE because this function is already async and the engine is
   // only reachable after a paste: the work it does cannot start before the user asks for it.
   const { analyzeDeckStatic } = await import("./api.static.js");
+  // UNIT 4.9 (`VITE_REPORT_SIM=1`, OFF BY DEFAULT): keep what the report's sim Worker needs to resolve this same deck. The condition is a literal Vite folds, so with the switch off the block and its import are not in the build (a plain build is byte-identical to main's).
+  if (import.meta.env.VITE_REPORT_SIM === "1") {
+    const result = await analyzeDeckStatic(decklist, commanders, "/static", fetchImpl, state);
+    (await import("./lib/report-sim-input.js")).rememberSimInput(result, { decklist, commanders, base: "/static" });
+    return result;
+  }
   return analyzeDeckStatic(decklist, commanders, "/static", fetchImpl, state);
 }

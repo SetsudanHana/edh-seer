@@ -199,7 +199,7 @@ test("THE SIM READS NO FILE AT RUNTIME: its real import graph holds no Node buil
 
 test("the real graph hash covers the harness that builds the call: this module and the worker", async () => {
   const repo = join(import.meta.dirname, "..", "..", "..", "..");
-  expect(SIM_HARNESS).toEqual(["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts"]);
+  expect(SIM_HARNESS).toEqual(["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts", "packages/matcher/src/sim/deck-sim.ts"]);
   const withHarness = await simGraph(repo, SIM_ENTRIES);
   const without = await simGraph(repo, SIM_ENTRIES, []);
   expect(withHarness.hash).not.toBe(without.hash);

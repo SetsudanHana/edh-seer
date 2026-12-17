@@ -31,10 +31,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, w
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
-import { normalizeName } from "@edh-seer/data/names";
-import { parseCommanderBox, parseDecklistSections } from "@edh-seer/data/sections";
-import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
-import { resolveDeck } from "@edh-seer/matcher/orchestrate";
+import { resolveSimDeck } from "@edh-seer/matcher/sim-deck";
 import { preconDecklist, type Precon } from "@edh-seer/data/precons";
 import { slugOf } from "@edh-seer/matcher/slug";
 import { analyzeDeckStatic } from "../client/src/api.static.ts";
@@ -140,14 +137,10 @@ if (wantSim) {
   const jobs: SimJob[] = [];
   const slugs = new Set<string>();
   for (const p of precons) {
-    const sections = parseDecklistSections(preconDecklist(p));
-    const commanderNames = parseCommanderBox(p.commanders.join("\n"));
-    await lookup.prefetch([...commanderNames, ...sections.deck].map(normalizeName));
-    const r = await resolveDeck(commanderNames, sections.deck, lookup, []);
+    // UNIT 4.9: the deck is resolved by `resolveSimDeck`, the function the report's Worker calls too.
+    const r = await resolveSimDeck(preconDecklist(p), p.commanders.join("\n"), lookup);
     if (r.missing.length > 0) throw new Error(`${p.name}: ${r.missing.length} card(s) did not resolve for the sim: ${r.missing.slice(0, 5).join(", ")}`);
-    const cards = await buildDeckCards(r.cards, lookup, lookup);
-    const cmd = new Set(r.commanderResolved);
-    jobs.push({ slug: assignSlug(p, slugs), commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
+    jobs.push({ slug: assignSlug(p, slugs), commanders: [...r.commanders], library: [...r.library] });
   }
   const graph = await simGraph(repo);
   if (graph.externals.length > 0) throw new Error(`the sim's import graph reaches ${graph.externals.join(", ")}: a runtime read the cache key does not cover`);

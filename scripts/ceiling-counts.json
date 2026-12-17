@@ -177,6 +177,7 @@
   "packages/web/client/src/lib/search/query.ts": 1,
   "packages/web/client/src/lib/speed.ts": 2,
   "packages/web/client/src/main.tsx": 1,
+  "packages/web/client/src/next/sim-worker-handler.ts": 1,
   "packages/web/functions/globals.d.ts": 1,
   "research/tagger/reference-census.ts": 1,
   "research/web/deck-build-run.ts": 1,
