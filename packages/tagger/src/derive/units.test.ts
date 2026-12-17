@@ -19,6 +19,38 @@ const derive = (name: string) => { const f = F[name]!; return deriveAsCorpus({ d
 /** [clause, kind, face, [[op, abilities...], ...]]; `op` is `other:<verb>` for an op with no name. */
 type Want = [number, Unit["kind"], number | undefined, (string | number)[][]];
 const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
+  "Tooth and Claw": { source: "grammar", units: [[1,"activated",undefined,[["create",1]]]] },
+  "Sliversmith": { source: "grammar", units: [[1,"activated",undefined,[["create",1]]]] },
+  "Tolsimir, Friend to Wolves": { source: "model", units: [[1,"triggered",undefined,[["create",0]]],[2,"triggered",undefined,[["gain-life",1],["other:fight",2]]]] },
+  "Doctor Doom": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]],[2,"static",undefined,[["other:grant-ability",1]]],[3,"triggered",undefined,[["draw",2],["lose-life",3]]]] },
+  "Phoenix of Ash": { source: "grammar", units: [[2,"activated",undefined,[["other:modify-pt",0]]],[4,"static",undefined,[["add-counter",1]]],[0,"static",undefined,[]]] },
+  "Ox of Agonas": { source: "grammar", units: [[1,"triggered",undefined,[["discard",0],["draw",1]]],[3,"static",undefined,[["add-counter",2]]],[0,"static",undefined,[]]] },
+  "Woe Strider": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]],[2,"activated",undefined,[["scry",2]]],[4,"static",undefined,[["add-counter",3]]],[0,"static",undefined,[]]] },
+  "Chainweb Aracnir": { source: "grammar", units: [[2,"triggered",undefined,[["damage",0]]],[4,"static",undefined,[["add-counter",1]]],[0,"static",undefined,[]]] },
+  "Consecrated Sphinx": { source: "grammar", units: [[2,"triggered",undefined,[["draw",0]]]] },
+  "Taurean Mauler": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
+  "Ishai, Ojutai Dragonspeaker": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
+  "Tekuthal, Inquiry Dominus": { source: "grammar", units: [[2,"replacement",undefined,[["other:proliferate"],["other:trigger-doubling",0]]],[3,"activated",undefined,[["add-counter",2]]]] },
+  "Soul Diviner": { source: "grammar", units: [[1,"activated",undefined,[["draw",1]]]] },
+  "The Archimandrite": { source: "model", units: [[1,"triggered",undefined,[["gain-life",0]]],[2,"triggered",undefined,[["other:grant-ability",1],["other:modify-pt",2]]],[3,"activated",undefined,[["draw",3]]]] },
+  "Chandra's Regulator": { source: "grammar", units: [[1,"triggered",undefined,[["other:copy",0]]],[2,"activated",undefined,[["draw",2]]],[0,"static",undefined,[]]] },
+  "Malevolent Noble": { source: "grammar", units: [[1,"activated",undefined,[["add-counter",1]]]] },
+  "Nivmagus Elemental": { source: "grammar", units: [[1,"activated",undefined,[["add-counter",1]]]] },
+  "Fierce Retribution": { source: "model", units: [[2,"spell",undefined,[["destroy",0]]],[0,"static",undefined,[]]] },
+  "Alchemist's Retrieval": { source: "model", units: [[2,"spell",undefined,[["return",0]]],[0,"static",undefined,[]]] },
+  "Lunar Rejection": { source: "model", units: [[2,"spell",undefined,[["return",0]]],[3,"spell",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
+  "Ambulatory Edifice": { source: "grammar", units: [[1,"triggered",undefined,[["lose-life",0]]],[2,"triggered",undefined,[["other:modify-pt",1]]],[0,"static",undefined,[]]] },
+  "Halo Forager": { source: "model", units: [[2,"triggered",undefined,[["add-mana",0]]],[3,"triggered",undefined,[["other:cast",1],["exile",2]]],[0,"static",undefined,[]]] },
+  "Jeweled Amulet": { source: "model", units: [[1,"activated",undefined,[["add-counter",0]]],[2,"activated",undefined,[["add-mana",2]]]] },
+  "Gallifrey Council Chamber": { source: "model", units: [[1,"triggered",undefined,[["surveil",0]]],[2,"activated",undefined,[["add-mana",1]]],[3,"activated",undefined,[["add-mana",2],["other:undefined"]]]] },
+  "Cytoplast Root-Kin": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]],[3,"activated",undefined,[["remove-counter",1],["add-counter",2]]],[0,"static",undefined,[]]] },
+  "Simic Fluxmage": { source: "grammar", units: [[2,"activated",undefined,[["remove-counter",0],["add-counter",1]]]] },
+  "Case of the Gateway Express": { source: "model", units: [[1,"triggered",undefined,[["damage",0]]],[2,"static",undefined,[]],[3,"static",undefined,[["other:modify-pt",1]]]] },
+  "Asmoranomardicadaistinaculdacar": { source: "model", units: [[1,"static",undefined,[["other:cost-modify"]]],[2,"triggered",undefined,[["search",0],["put"],["shuffle",1]]],[3,"activated",undefined,[["damage",3]]]] },
+  "Manaforge Cinder": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]]] },
+  "Ant-Man's Army": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]]] },
+  "Incremental Growth": { source: "grammar", units: [[1,"spell",undefined,[["add-counter",0],["add-counter",1],["add-counter",2]]]] },
+  "Smaug (token)": { source: "model", units: [[1,"static",undefined,[]],[2,"triggered",undefined,[["create",0]]]] },
   "Hex": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
   "By Force": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
   "Icy Blast": { source: "grammar", units: [[1,"spell",undefined,[["tap",0]]],[2,"spell",undefined,[["other:cant",1]]]] },
@@ -768,6 +800,35 @@ describe("precision fixes: an absent field is never read as its default", () => 
     ["Marshal of Zhalfir", 2, ["filter: target unread"]],
     ["Fleet Captain Christopher Pike", 1, ["filter: target unread"]],
     ["Fleet Captain Christopher Pike", 2, ["filter: target unread"]],
+    // independent judge of 620 (seed 51877) and its scans: refusals
+    ["Tooth and Claw", 1, ["later: token-definition"]],
+    ["Sliversmith", 1, ["later: token-definition"]],
+    ["Tolsimir, Friend to Wolves", 1, ["later: token-definition"]],
+    ["Doctor Doom", 1, ["later: token-definition"]],
+    ["Phoenix of Ash", 4, ["cond: if"]],
+    ["Ox of Agonas", 3, ["cond: if"]],
+    ["Woe Strider", 4, ["cond: if"]],
+    ["Chainweb Aracnir", 4, ["cond: if"]],
+    ["Tekuthal, Inquiry Dominus", 3, ["cost: unsplit"]],
+    ["Soul Diviner", 1, ["cost: unsplit"]],
+    ["The Archimandrite", 3, ["cost: unsplit"]],
+    ["Chandra's Regulator", 2, ["cost: unsplit"]],
+    ["Malevolent Noble", 1, ["cost: unsplit"]],
+    ["Nivmagus Elemental", 1, ["zone: stack"]],
+    ["Fierce Retribution", 2, ["keyword: cleave"]],
+    ["Alchemist's Retrieval", 2, ["keyword: cleave"]],
+    ["Lunar Rejection", 2, ["keyword: cleave"]],
+    ["Ambulatory Edifice", 1, ["op: pay"]],
+    ["Halo Forager", 2, ["op: pay"]],
+    ["Jeweled Amulet", 2, ["op: mana-unread"]],
+    ["Cytoplast Root-Kin", 3, ["op: move-counter"]],
+    ["Simic Fluxmage", 2, ["op: move-counter"]],
+    ["Case of the Gateway Express", 1, ["self: other source"]],
+    ["Asmoranomardicadaistinaculdacar", 3, ["self: other source"]],
+    ["Smaug (token)", 2, ["later: counted amount"]],
+    ["Manaforge Cinder", 1, ["later: timing-limit"]],
+    ["Ant-Man's Army", 1, ["link: or"]],
+    ["Incremental Growth", 1, ["filter: no object"]],
     ["Muraganda Raceway", 3, ["cond: marker"]],
     ["Fearless Liberator", 1, ["cond: marker"]],
     ["Enclave Cryptologist", 4, ["kind: after-level"]],
@@ -806,6 +867,10 @@ describe("precision fixes: an absent field is never read as its default", () => 
   });
   test.each([["Mikaeus, the Lunarch", 3], ["Muraganda Raceway", 2]] as [string, number][])("%s clause %i stays complete", (name, clause) => {
     expect(read(name, clause)).toEqual({ complete: true, unread: [] });
+  });
+  // an opponent trigger carries its actor: the grammar writes "opp" where the model writes "opponent"
+  test.each([["Rhystic Study", 1], ["Consecrated Sphinx", 2], ["Taurean Mauler", 2], ["Ishai, Ojutai Dragonspeaker", 2]] as [string, number][])("%s clause %i trigger actor is each-opponent", (name, clause) => {
+    expect(derive(name).tags.units!.find((u) => u.clause === clause)!.trigger?.actor).toBe("each-opponent");
   });
   test("a target the record covers stays complete (Craterize)", () => { expect(read("Craterize", 1)).toEqual({ complete: true, unread: [] }); });
   test("a bare keyword clause, a modal header and a plain trigger stay complete", () => {

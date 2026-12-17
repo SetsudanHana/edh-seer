@@ -408,13 +408,16 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (d.abilities.some((a) => (a.effect.kind === "cost-reduction" || a.effect.kind === "tax") && a.effect.subject?.self === true && a.effect.subject.type === "spell")) return "cost";
     return undefined;
   };
-  const CONTROL_WHO: Readonly<Record<string, Who>> = { you: "you", opponent: "each-opponent", any: "each-player" };
+  const CONTROL_WHO: Readonly<Record<string, Who>> = { you: "you", opponent: "each-opponent", opp: "each-opponent", any: "each-player" };
+  const controlsOf = (d: Draft): Set<string> => new Set(read.filter((e) => resolve(e.id)?.clause === d.clause && e.triggerControl !== undefined).map((e) => e.triggerControl!));
+  /** A trigger whose control the card form cannot map (an unknown value, or two) loses its actor: the unit says so rather than reading as "you". */
+  const actorUnmapped = (d: Draft): boolean => { const c = controlsOf(d); return c.size > 1 || (c.size === 1 && CONTROL_WHO[[...c][0]!] === undefined); };
   const triggerOf = (d: Draft): Unit["trigger"] | undefined => {
     const trig = d.abilities.filter((a) => a.kind === "triggered" && a.trigger);
     if (trig.length === 0) return undefined;
     const events = [...new Set(trig.flatMap((a) => a.trigger!.verbs as string[]))];
     const self = trig.every((a) => a.trigger!.subject.self === true);
-    const controls = new Set(read.filter((e) => resolve(e.id)?.clause === d.clause && e.triggerControl !== undefined).map((e) => e.triggerControl!));
+    const controls = controlsOf(d);
     const actor = controls.size === 1 ? CONTROL_WHO[[...controls][0]!] : undefined;
     return { events, ...(self ? { self: true as const } : {}), ...(actor ? { actor } : {}) };
   };
@@ -485,7 +488,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         unknownTriggers: d.clause === 0 && cardUnknownTriggers,
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
-      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerEvents: trigger?.events?.length ?? 0,
+      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
       afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && /^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     });
     if (unread.length === 0) counts.readComplete++;

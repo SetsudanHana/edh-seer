@@ -52,6 +52,8 @@ const subjectsOf = (made: readonly Ability[]): { subjects: Record<string, unknow
 function phraseOf(sf: StepFact, text: string): string {
   const obj = (sf.action?.object ?? "").trim();
   if (sf.step.op === "add-counter" || sf.step.op === "remove-counter") {
+    // each counter step needs its own phrase: with two or more "counter(s) on ..." in the clause the first one is not every step's
+    if ((text.match(/\bcounters?\b\s+(?:on|from|onto|among)\s+/gi) ?? []).length > 1) return "";
     const m = /\bcounters?\b\s+(?:on|from|onto|among)\s+([^.,;]+)/i.exec(text);
     if (m) return m[1]!.trim();
     return /\btarget\b/i.test(obj) ? obj : "";
@@ -137,6 +139,8 @@ function tokenVerdict(text: string, subjects: readonly Record<string, unknown>[]
   const at = /\bcreates?\b/i.exec(text);
   if (!at) return;
   const tail = text.slice(at.index);
+  // a named token ("named Cadet", "create Voja, Friend to Elves, a legendary ..."): the name is a rules fact (legend rule, copies)
+  if (/\bnamed\b/i.test(tail.split(/[.;]/)[0] ?? "") || /^[Cc]reates? (?!X\b)[A-Z]/.test(tail)) v.tokenDef = true;
   if (/\battached to\b|["\u201c\u201d]|\bcop(?:y|ies)\b|\byour choice of\b|\bthat abilit(?:y|ies)\b/i.test(tail)) v.tokenDef = true;
   // a printed power/toughness the record's `stats` does not hold ("an X/X Ooze")
   const first = tail.split(/[.;]/)[0] ?? "";
