@@ -37,8 +37,8 @@ describe("shadowOf, golden cards", () => {
     expect(by("Phyrexian Arena").extras).toEqual(["lose-life @ triggered upkeep"]);
     expect(by("Elvish Visionary")).toMatchObject({ class: "kept", old: { once: 1 }, new: { once: 1 } });
   });
-  test("Brainstorm: lost (the old reading nets draw 3 and the put-back to 1), `zone: hand`; its deck count is the decks that hold it (2)", () => {
-    expect(by("Brainstorm")).toMatchObject({ class: "lost", old: { once: 1 }, reason: "zone: hand", decks: 2 });
+  test("Brainstorm: lost (the old reading nets draw 3 and the put-back to 1), `zone: library` (CF1b carries the hand it comes from; the library's position is still unread); its deck count is the decks that hold it (2)", () => {
+    expect(by("Brainstorm")).toMatchObject({ class: "lost", old: { once: 1 }, reason: "zone: library", decks: 2 });
   });
   test("Rhystic Study: neither (the old extractor never ran it, the new does not compile it); Sol Ring neither (mana line)", () => {
     expect(by("Rhystic Study").class).toBe("neither");
@@ -52,7 +52,7 @@ describe("shadowOf, golden cards", () => {
     const sum = summarise(s.rows);
     expect(sum.distinct.lost).toBe(1);
     expect(sum.weighted.lost).toBe(2);
-    expect(sum.lostReasons[0]).toEqual(["zone: hand", { cards: 1, weighted: 2 }]);
+    expect(sum.lostReasons[0]).toEqual(["zone: library", { cards: 1, weighted: 2 }]);
     const md = reportOf(s, { deriveVersion: 621, commit: "x" });
     expect(md).toContain("**Brainstorm** (2 decks)");
     expect(md).toContain("Draw three cards, then put two cards from your hand");
@@ -109,11 +109,10 @@ describe("the worklist by fix site", () => {
     const by = (id: string) => w.items.find((i) => i.id === id)!;
     expect(by("to").first.cards).toBe(1);
     expect(by("to").alone.cards).toBe(1);
-    expect(by("cost").first.cards).toBe(1);
-    expect(by("cost").alone.cards).toBe(1);
-    // Scalding Tarn's first reason is `order`, and it ALSO needs the cost fix: in no group's `alone`
-    expect(by("order").first.cards).toBe(1);
-    expect(by("order").alone.cards).toBe(0);
+    // CF1b: Polluted Delta (the life cost) and Scalding Tarn (the cost and the order check) read completely now: they are kept, so no lost card has the cost or the order reason
+    expect(by("cost").first.cards).toBe(0);
+    expect(by("order").first.cards).toBe(0);
+    expect(f.rows.filter((r) => r.class === "kept").map((r) => r.name).sort()).toEqual(["Polluted Delta", "Scalding Tarn"]);
     expect(w.lostCards).toBe(f.rows.filter((r) => r.class === "lost").length);
   });
 });

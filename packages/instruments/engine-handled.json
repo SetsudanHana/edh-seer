@@ -1,62 +1,62 @@
 {
  "format": 1,
- "deriveVersion": 621,
+ "deriveVersion": 622,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
-   "handled": 41,
+   "handled": 44,
    "unhandled": {
     "benefit": 31,
     "drawback": 1,
-    "unknown": 57
+    "unknown": 54
    },
    "needsOpponents": 0
   },
   "calibration/acererak-combo": {
    "total": 142,
-   "handled": 19,
+   "handled": 20,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 44,
     "drawback": 2,
-    "unknown": 78
+    "unknown": 76
    },
    "needsOpponents": 0
   },
   "calibration/all-my-sacrifices": {
    "total": 172,
-   "handled": 52,
+   "handled": 55,
    "unhandled": {
-    "benefit": 63,
+    "benefit": 64,
     "drawback": 0,
-    "unknown": 57
+    "unknown": 53
    },
    "needsOpponents": 0
   },
   "calibration/amarant-one-punch-is-all-i-need": {
    "total": 134,
-   "handled": 33,
+   "handled": 34,
    "unhandled": {
     "benefit": 15,
     "drawback": 0,
-    "unknown": 86
+    "unknown": 85
    },
    "needsOpponents": 0
   },
   "calibration/armies-of-saruman": {
    "total": 175,
-   "handled": 49,
+   "handled": 54,
    "unhandled": {
-    "benefit": 32,
+    "benefit": 31,
     "drawback": 6,
-    "unknown": 88
+    "unknown": 84
    },
    "needsOpponents": 0
   },
   "calibration/ashling-lorwyn-only": {
    "total": 148,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 1,
     "unknown": 71
    },
@@ -64,11 +64,11 @@
   },
   "calibration/bant-1-1": {
    "total": 153,
-   "handled": 31,
+   "handled": 34,
    "unhandled": {
     "benefit": 59,
     "drawback": 0,
-    "unknown": 63
+    "unknown": 60
    },
    "needsOpponents": 0
   },
@@ -106,9 +106,9 @@
    "total": 147,
    "handled": 18,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 48,
     "drawback": 0,
-    "unknown": 82
+    "unknown": 81
    },
    "needsOpponents": 0
   },
@@ -116,39 +116,39 @@
    "total": 154,
    "handled": 35,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 49,
     "drawback": 3,
-    "unknown": 70
+    "unknown": 67
    },
    "needsOpponents": 0
   },
   "calibration/can-i-copy-your-homework": {
    "total": 163,
-   "handled": 54,
+   "handled": 57,
    "unhandled": {
     "benefit": 23,
     "drawback": 1,
-    "unknown": 85
+    "unknown": 82
    },
    "needsOpponents": 0
   },
   "calibration/codie": {
    "total": 156,
-   "handled": 35,
+   "handled": 45,
    "unhandled": {
     "benefit": 22,
     "drawback": 0,
-    "unknown": 99
+    "unknown": 89
    },
    "needsOpponents": 0
   },
   "calibration/colorless-honest-magic": {
    "total": 197,
-   "handled": 38,
+   "handled": 39,
    "unhandled": {
-    "benefit": 86,
+    "benefit": 88,
     "drawback": 0,
-    "unknown": 73
+    "unknown": 70
    },
    "needsOpponents": 0
   },
@@ -156,17 +156,17 @@
    "total": 198,
    "handled": 40,
    "unhandled": {
-    "benefit": 62,
+    "benefit": 63,
     "drawback": 0,
-    "unknown": 96
+    "unknown": 95
    },
    "needsOpponents": 0
   },
   "calibration/cult-of-clones": {
    "total": 173,
-   "handled": 49,
+   "handled": 50,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 37,
     "drawback": 2,
     "unknown": 84
    },
@@ -204,21 +204,21 @@
   },
   "calibration/draguns2": {
    "total": 151,
-   "handled": 32,
+   "handled": 34,
    "unhandled": {
     "benefit": 34,
     "drawback": 3,
-    "unknown": 82
+    "unknown": 80
    },
    "needsOpponents": 0
   },
   "calibration/eggman": {
    "total": 167,
-   "handled": 52,
+   "handled": 56,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 44,
     "drawback": 0,
-    "unknown": 70
+    "unknown": 67
    },
    "needsOpponents": 0
   },
@@ -244,9 +244,9 @@
   },
   "calibration/fairdrazi-5-color-less": {
    "total": 163,
-   "handled": 41,
+   "handled": 42,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 45,
     "drawback": 0,
     "unknown": 76
    },
@@ -264,21 +264,21 @@
   },
   "calibration/fight-club": {
    "total": 141,
-   "handled": 40,
+   "handled": 42,
    "unhandled": {
     "benefit": 29,
     "drawback": 2,
-    "unknown": 70
+    "unknown": 68
    },
    "needsOpponents": 0
   },
   "calibration/flashy-azula": {
    "total": 166,
-   "handled": 56,
+   "handled": 59,
    "unhandled": {
     "benefit": 20,
     "drawback": 5,
-    "unknown": 85
+    "unknown": 82
    },
    "needsOpponents": 0
   },
@@ -294,71 +294,71 @@
   },
   "calibration/gogo-trying-to-combo-off": {
    "total": 137,
-   "handled": 18,
+   "handled": 23,
    "unhandled": {
     "benefit": 43,
     "drawback": 0,
-    "unknown": 76
+    "unknown": 71
    },
    "needsOpponents": 0
   },
   "calibration/golbez-artifacts": {
    "total": 181,
-   "handled": 50,
+   "handled": 51,
    "unhandled": {
     "benefit": 56,
     "drawback": 2,
-    "unknown": 73
+    "unknown": 72
    },
    "needsOpponents": 0
   },
   "calibration/hidetsugu-and-kairi-like-to-multiply": {
    "total": 148,
-   "handled": 39,
+   "handled": 40,
    "unhandled": {
     "benefit": 39,
     "drawback": 3,
-    "unknown": 67
+    "unknown": 66
    },
    "needsOpponents": 0
   },
   "calibration/inalla": {
    "total": 153,
-   "handled": 43,
+   "handled": 46,
    "unhandled": {
     "benefit": 38,
     "drawback": 2,
-    "unknown": 70
+    "unknown": 67
    },
    "needsOpponents": 0
   },
   "calibration/it-is-time": {
    "total": 157,
-   "handled": 30,
+   "handled": 41,
    "unhandled": {
     "benefit": 33,
     "drawback": 1,
-    "unknown": 93
+    "unknown": 82
    },
    "needsOpponents": 0
   },
   "calibration/iz-it-izzet": {
    "total": 152,
-   "handled": 30,
+   "handled": 32,
    "unhandled": {
     "benefit": 33,
     "drawback": 3,
-    "unknown": 86
+    "unknown": 84
    },
    "needsOpponents": 0
   },
   "calibration/izzet-big-mana": {
    "total": 139,
-   "handled": 30,
+   "handled": 32,
    "unhandled": {
     "benefit": 37,
     "drawback": 3,
-    "unknown": 69
+    "unknown": 67
    },
    "needsOpponents": 0
   },
@@ -366,47 +366,47 @@
    "total": 159,
    "handled": 56,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 32,
     "drawback": 1,
-    "unknown": 71
+    "unknown": 70
    },
    "needsOpponents": 0
   },
   "calibration/kuja-spellslinger": {
    "total": 180,
-   "handled": 56,
+   "handled": 57,
    "unhandled": {
     "benefit": 29,
     "drawback": 5,
-    "unknown": 90
+    "unknown": 89
    },
    "needsOpponents": 0
   },
   "calibration/lynde-cursing-mistress": {
    "total": 133,
-   "handled": 43,
+   "handled": 46,
    "unhandled": {
     "benefit": 26,
     "drawback": 0,
-    "unknown": 64
+    "unknown": 61
    },
    "needsOpponents": 0
   },
   "calibration/magar-spellslinger": {
    "total": 153,
-   "handled": 42,
+   "handled": 43,
    "unhandled": {
     "benefit": 30,
     "drawback": 9,
-    "unknown": 72
+    "unknown": 71
    },
    "needsOpponents": 0
   },
   "calibration/magda-mother-of-dragons": {
    "total": 157,
-   "handled": 17,
+   "handled": 18,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 45,
     "drawback": 10,
     "unknown": 84
    },
@@ -414,11 +414,11 @@
   },
   "calibration/marchesa-legends-matter": {
    "total": 198,
-   "handled": 40,
+   "handled": 43,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 48,
     "drawback": 3,
-    "unknown": 108
+    "unknown": 104
    },
    "needsOpponents": 0
   },
@@ -454,11 +454,11 @@
   },
   "calibration/mishra-controlling-one": {
    "total": 164,
-   "handled": 49,
+   "handled": 52,
    "unhandled": {
     "benefit": 40,
     "drawback": 1,
-    "unknown": 74
+    "unknown": 71
    },
    "needsOpponents": 0
   },
@@ -504,51 +504,51 @@
   },
   "calibration/naya-spellslinger": {
    "total": 148,
-   "handled": 37,
+   "handled": 40,
    "unhandled": {
     "benefit": 41,
     "drawback": 2,
-    "unknown": 68
+    "unknown": 65
    },
    "needsOpponents": 0
   },
   "calibration/obeka-upkeep-shenanigans": {
    "total": 167,
-   "handled": 43,
+   "handled": 46,
    "unhandled": {
     "benefit": 27,
     "drawback": 2,
-    "unknown": 95
+    "unknown": 92
    },
    "needsOpponents": 0
   },
   "calibration/orzhov-spellslinger": {
    "total": 150,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
     "benefit": 32,
     "drawback": 4,
-    "unknown": 80
+    "unknown": 79
    },
    "needsOpponents": 0
   },
   "calibration/otterly-awesome-spellslinger": {
    "total": 151,
-   "handled": 41,
+   "handled": 44,
    "unhandled": {
-    "benefit": 27,
+    "benefit": 26,
     "drawback": 5,
-    "unknown": 78
+    "unknown": 76
    },
    "needsOpponents": 0
   },
   "calibration/rakdos-landfall": {
    "total": 146,
-   "handled": 8,
+   "handled": 15,
    "unhandled": {
     "benefit": 42,
     "drawback": 4,
-    "unknown": 92
+    "unknown": 85
    },
    "needsOpponents": 0
   },
@@ -566,9 +566,9 @@
    "total": 164,
    "handled": 27,
    "unhandled": {
-    "benefit": 51,
+    "benefit": 52,
     "drawback": 6,
-    "unknown": 80
+    "unknown": 79
    },
    "needsOpponents": 0
   },
@@ -576,19 +576,19 @@
    "total": 141,
    "handled": 25,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 31,
     "drawback": 4,
-    "unknown": 83
+    "unknown": 81
    },
    "needsOpponents": 0
   },
   "calibration/taking-crew-to-the-town": {
    "total": 229,
-   "handled": 51,
+   "handled": 53,
    "unhandled": {
     "benefit": 47,
     "drawback": 2,
-    "unknown": 129
+    "unknown": 127
    },
    "needsOpponents": 0
   },
@@ -596,49 +596,49 @@
    "total": 183,
    "handled": 44,
    "unhandled": {
-    "benefit": 60,
+    "benefit": 61,
     "drawback": 1,
-    "unknown": 78
+    "unknown": 77
    },
    "needsOpponents": 0
   },
   "calibration/tribal-tribal": {
    "total": 135,
-   "handled": 33,
+   "handled": 43,
    "unhandled": {
     "benefit": 33,
     "drawback": 0,
-    "unknown": 69
+    "unknown": 59
    },
    "needsOpponents": 0
   },
   "calibration/unify-all-the-universes": {
    "total": 198,
-   "handled": 23,
+   "handled": 36,
    "unhandled": {
     "benefit": 38,
     "drawback": 2,
-    "unknown": 135
+    "unknown": 122
    },
    "needsOpponents": 0
   },
   "calibration/ups-all-chandras": {
    "total": 174,
-   "handled": 23,
+   "handled": 24,
    "unhandled": {
-    "benefit": 22,
+    "benefit": 23,
     "drawback": 5,
-    "unknown": 124
+    "unknown": 122
    },
    "needsOpponents": 0
   },
   "calibration/venser": {
    "total": 148,
-   "handled": 41,
+   "handled": 44,
    "unhandled": {
-    "benefit": 41,
+    "benefit": 43,
     "drawback": 3,
-    "unknown": 63
+    "unknown": 58
    },
    "needsOpponents": 0
   },
@@ -674,31 +674,31 @@
   },
   "calibration/wick-changelings": {
    "total": 154,
-   "handled": 40,
+   "handled": 43,
    "unhandled": {
     "benefit": 35,
     "drawback": 0,
-    "unknown": 79
+    "unknown": 76
    },
    "needsOpponents": 0
   },
   "calibration/yuna-grand-summoner": {
    "total": 189,
-   "handled": 33,
+   "handled": 36,
    "unhandled": {
     "benefit": 63,
     "drawback": 0,
-    "unknown": 93
+    "unknown": 90
    },
    "needsOpponents": 0
   },
   "calibration/yuna-hope-of-spira": {
    "total": 164,
-   "handled": 27,
+   "handled": 29,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 44,
     "drawback": 0,
-    "unknown": 92
+    "unknown": 91
    },
    "needsOpponents": 0
   },
@@ -724,19 +724,19 @@
   },
   "precon/AbzanArmor_TDC": {
    "total": 129,
-   "handled": 39,
+   "handled": 40,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 38,
     "drawback": 2,
-    "unknown": 51
+    "unknown": 49
    },
    "needsOpponents": 0
   },
   "precon/AdaptiveEnchantment_C18": {
    "total": 138,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 0,
     "unknown": 68
    },
@@ -744,9 +744,9 @@
   },
   "precon/AhoyMateys_LCC": {
    "total": 143,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 30,
+    "benefit": 29,
     "drawback": 1,
     "unknown": 83
    },
@@ -764,9 +764,9 @@
   },
   "precon/AnimatedArmy_BLC": {
    "total": 147,
-   "handled": 44,
+   "handled": 45,
    "unhandled": {
-    "benefit": 41,
+    "benefit": 40,
     "drawback": 1,
     "unknown": 61
    },
@@ -784,9 +784,9 @@
   },
   "precon/ArcaneWizardry_C17": {
    "total": 134,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
-    "benefit": 33,
+    "benefit": 32,
     "drawback": 1,
     "unknown": 68
    },
@@ -794,9 +794,9 @@
   },
   "precon/ArmForBattle_CMR": {
    "total": 115,
-   "handled": 27,
+   "handled": 28,
    "unhandled": {
-    "benefit": 17,
+    "benefit": 16,
     "drawback": 2,
     "unknown": 69
    },
@@ -804,9 +804,9 @@
   },
   "precon/AuraOfCourage_AFC": {
    "total": 159,
-   "handled": 36,
+   "handled": 37,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 41,
     "drawback": 0,
     "unknown": 81
    },
@@ -854,21 +854,21 @@
   },
   "precon/BlastFromThePast_WHO": {
    "total": 179,
-   "handled": 43,
+   "handled": 45,
    "unhandled": {
     "benefit": 47,
     "drawback": 2,
-    "unknown": 87
+    "unknown": 85
    },
    "needsOpponents": 0
   },
   "precon/BlightCurse_ECC": {
    "total": 141,
-   "handled": 31,
+   "handled": 33,
    "unhandled": {
-    "benefit": 50,
+    "benefit": 49,
     "drawback": 3,
-    "unknown": 57
+    "unknown": 56
    },
    "needsOpponents": 0
   },
@@ -876,17 +876,17 @@
    "total": 134,
    "handled": 26,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 44,
     "drawback": 1,
-    "unknown": 65
+    "unknown": 63
    },
    "needsOpponents": 0
   },
   "precon/BreedLethality_C16": {
    "total": 111,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 0,
     "unknown": 46
    },
@@ -894,9 +894,9 @@
   },
   "precon/BreedLethality_CM2": {
    "total": 111,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 0,
     "unknown": 46
    },
@@ -916,9 +916,9 @@
    "total": 111,
    "handled": 21,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 38,
     "drawback": 0,
-    "unknown": 53
+    "unknown": 52
    },
    "needsOpponents": 0
   },
@@ -926,9 +926,9 @@
    "total": 111,
    "handled": 21,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 38,
     "drawback": 0,
-    "unknown": 53
+    "unknown": 52
    },
    "needsOpponents": 0
   },
@@ -944,9 +944,9 @@
   },
   "precon/CallForBackup_MOC": {
    "total": 144,
-   "handled": 38,
+   "handled": 39,
    "unhandled": {
-    "benefit": 54,
+    "benefit": 53,
     "drawback": 0,
     "unknown": 52
    },
@@ -954,11 +954,11 @@
   },
   "precon/CallTheSpirits_C15": {
    "total": 111,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 33,
+    "benefit": 34,
     "drawback": 0,
-    "unknown": 56
+    "unknown": 54
    },
    "needsOpponents": 0
   },
@@ -974,9 +974,9 @@
   },
   "precon/CavalryCharge_MOC": {
    "total": 138,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 41,
+    "benefit": 40,
     "drawback": 1,
     "unknown": 65
    },
@@ -994,11 +994,11 @@
   },
   "precon/CorruptingInfluence_ONC": {
    "total": 118,
-   "handled": 35,
+   "handled": 36,
    "unhandled": {
     "benefit": 28,
     "drawback": 1,
-    "unknown": 54
+    "unknown": 53
    },
    "needsOpponents": 0
   },
@@ -1094,9 +1094,9 @@
   },
   "precon/DeathToll_DSC": {
    "total": 150,
-   "handled": 39,
+   "handled": 40,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 43,
     "drawback": 4,
     "unknown": 63
    },
@@ -1114,19 +1114,19 @@
   },
   "precon/DesertBloom_OTC": {
    "total": 148,
-   "handled": 34,
+   "handled": 38,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 3,
-    "unknown": 72
+    "unknown": 69
    },
    "needsOpponents": 0
   },
   "precon/DevourForPower_CM2": {
    "total": 105,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 1,
     "unknown": 45
    },
@@ -1134,9 +1134,9 @@
   },
   "precon/DevourForPower_CMD": {
    "total": 105,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 1,
     "unknown": 45
    },
@@ -1144,9 +1144,9 @@
   },
   "precon/DivineConvocation_MOC": {
    "total": 113,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 37,
     "drawback": 0,
     "unknown": 47
    },
@@ -1154,9 +1154,9 @@
   },
   "precon/DoomPrevailsCollectorSEdition_MSC": {
    "total": 148,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 24,
+    "benefit": 23,
     "drawback": 1,
     "unknown": 89
    },
@@ -1164,9 +1164,9 @@
   },
   "precon/DoomPrevails_MSC": {
    "total": 148,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 24,
+    "benefit": 23,
     "drawback": 1,
     "unknown": 89
    },
@@ -1214,9 +1214,9 @@
   },
   "precon/DungeonsOfDeath_AFC": {
    "total": 130,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 2,
     "unknown": 61
    },
@@ -1224,9 +1224,9 @@
   },
   "precon/EldraziIncursionCollectorSEdition_M3C": {
    "total": 175,
-   "handled": 47,
+   "handled": 48,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 1,
     "unknown": 88
    },
@@ -1234,9 +1234,9 @@
   },
   "precon/EldraziIncursion_M3C": {
    "total": 175,
-   "handled": 47,
+   "handled": 48,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 1,
     "unknown": 88
    },
@@ -1274,9 +1274,9 @@
   },
   "precon/EndlessPunishment_DSC": {
    "total": 138,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
-    "benefit": 21,
+    "benefit": 20,
     "drawback": 1,
     "unknown": 84
    },
@@ -1296,17 +1296,17 @@
    "total": 146,
    "handled": 32,
    "unhandled": {
-    "benefit": 49,
+    "benefit": 50,
     "drawback": 0,
-    "unknown": 65
+    "unknown": 64
    },
    "needsOpponents": 0
   },
   "precon/EntropicUprising_C16": {
    "total": 118,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 41,
+    "benefit": 40,
     "drawback": 2,
     "unknown": 38
    },
@@ -1316,17 +1316,17 @@
    "total": 110,
    "handled": 27,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 33,
     "drawback": 4,
-    "unknown": 48
+    "unknown": 46
    },
    "needsOpponents": 0
   },
   "precon/EternalMight_DRC": {
    "total": 143,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 34,
+    "benefit": 33,
     "drawback": 0,
     "unknown": 69
    },
@@ -1334,9 +1334,9 @@
   },
   "precon/EvasiveManeuvers_C13": {
    "total": 132,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 2,
     "unknown": 64
    },
@@ -1344,9 +1344,9 @@
   },
   "precon/EvasiveManeuvers_CMA": {
    "total": 132,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 2,
     "unknown": 64
    },
@@ -1394,9 +1394,9 @@
   },
   "precon/FacelessMenace_C19": {
    "total": 134,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 30,
     "drawback": 0,
     "unknown": 63
    },
@@ -1414,9 +1414,9 @@
   },
   "precon/FamilyMatters_BLC": {
    "total": 142,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 43,
     "drawback": 0,
     "unknown": 58
    },
@@ -1424,9 +1424,9 @@
   },
   "precon/FederationFleetCollectorSEdition_TRC": {
    "total": 148,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 1,
     "unknown": 78
    },
@@ -1434,9 +1434,9 @@
   },
   "precon/FederationFleet_TRC": {
    "total": 148,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 1,
     "unknown": 78
    },
@@ -1444,9 +1444,9 @@
   },
   "precon/FelineFerocity_C17": {
    "total": 152,
-   "handled": 39,
+   "handled": 40,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 43,
     "drawback": 0,
     "unknown": 69
    },
@@ -1466,17 +1466,17 @@
    "total": 145,
    "handled": 37,
    "unhandled": {
-    "benefit": 53,
+    "benefit": 54,
     "drawback": 2,
-    "unknown": 53
+    "unknown": 52
    },
    "needsOpponents": 0
   },
   "precon/ForcesOfTheImperiumCollectorSEdition_40K": {
    "total": 124,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 0,
     "unknown": 58
    },
@@ -1484,9 +1484,9 @@
   },
   "precon/ForcesOfTheImperium_40K": {
    "total": 124,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 0,
     "unknown": 58
    },
@@ -1504,11 +1504,11 @@
   },
   "precon/FromCuteToBrute_SLD": {
    "total": 242,
-   "handled": 58,
+   "handled": 59,
    "unhandled": {
     "benefit": 71,
     "drawback": 1,
-    "unknown": 112
+    "unknown": 111
    },
    "needsOpponents": 0
   },
@@ -1516,9 +1516,9 @@
    "total": 140,
    "handled": 25,
    "unhandled": {
-    "benefit": 35,
+    "benefit": 36,
     "drawback": 1,
-    "unknown": 79
+    "unknown": 78
    },
    "needsOpponents": 0
   },
@@ -1544,9 +1544,9 @@
   },
   "precon/GraveyardOverdriveCollectorSEdition_M3C": {
    "total": 148,
-   "handled": 40,
+   "handled": 42,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 37,
     "drawback": 3,
     "unknown": 66
    },
@@ -1554,9 +1554,9 @@
   },
   "precon/GraveyardOverdrive_M3C": {
    "total": 148,
-   "handled": 40,
+   "handled": 42,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 37,
     "drawback": 3,
     "unknown": 66
    },
@@ -1564,9 +1564,9 @@
   },
   "precon/GrowingThreat_MOC": {
    "total": 122,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 32,
+    "benefit": 31,
     "drawback": 1,
     "unknown": 59
    },
@@ -1574,9 +1574,9 @@
   },
   "precon/GuidedByNature_C14": {
    "total": 110,
-   "handled": 24,
+   "handled": 25,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 42,
     "drawback": 1,
     "unknown": 42
    },
@@ -1584,9 +1584,9 @@
   },
   "precon/GuidedByNature_CMA": {
    "total": 110,
-   "handled": 24,
+   "handled": 25,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 42,
     "drawback": 1,
     "unknown": 42
    },
@@ -1594,9 +1594,9 @@
   },
   "precon/HailCaesar_PIP": {
    "total": 160,
-   "handled": 36,
+   "handled": 37,
    "unhandled": {
-    "benefit": 51,
+    "benefit": 50,
     "drawback": 2,
     "unknown": 71
    },
@@ -1614,9 +1614,9 @@
   },
   "precon/HeadsIWinTailsYouLose_SLD": {
    "total": 154,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 33,
+    "benefit": 32,
     "drawback": 1,
     "unknown": 83
    },
@@ -1624,9 +1624,9 @@
   },
   "precon/HeavenlyInferno_CMA": {
    "total": 113,
-   "handled": 26,
+   "handled": 27,
    "unhandled": {
-    "benefit": 19,
+    "benefit": 18,
     "drawback": 2,
     "unknown": 66
    },
@@ -1634,9 +1634,9 @@
   },
   "precon/HeavenlyInferno_CMD": {
    "total": 113,
-   "handled": 26,
+   "handled": 27,
    "unhandled": {
-    "benefit": 19,
+    "benefit": 18,
     "drawback": 2,
     "unknown": 66
    },
@@ -1644,11 +1644,11 @@
   },
   "precon/InventSuperiority_C16": {
    "total": 124,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
     "benefit": 40,
     "drawback": 3,
-    "unknown": 53
+    "unknown": 52
    },
    "needsOpponents": 0
   },
@@ -1664,9 +1664,9 @@
   },
   "precon/JumpScare_DSC": {
    "total": 139,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 42,
     "drawback": 0,
     "unknown": 62
    },
@@ -1684,9 +1684,9 @@
   },
   "precon/KlingonFuryCollectorSEdition_TRC": {
    "total": 129,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 24,
+    "benefit": 23,
     "drawback": 1,
     "unknown": 67
    },
@@ -1694,9 +1694,9 @@
   },
   "precon/KlingonFury_TRC": {
    "total": 129,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 24,
+    "benefit": 23,
     "drawback": 1,
     "unknown": 67
    },
@@ -1704,9 +1704,9 @@
   },
   "precon/LandSWrath_ZNC": {
    "total": 123,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 44,
     "drawback": 1,
     "unknown": 49
    },
@@ -1714,9 +1714,9 @@
   },
   "precon/LandingPartyCollectorSEdition_TRC": {
    "total": 157,
-   "handled": 52,
+   "handled": 53,
    "unhandled": {
-    "benefit": 51,
+    "benefit": 50,
     "drawback": 0,
     "unknown": 54
    },
@@ -1724,9 +1724,9 @@
   },
   "precon/LandingParty_TRC": {
    "total": 157,
-   "handled": 52,
+   "handled": 53,
    "unhandled": {
-    "benefit": 51,
+    "benefit": 50,
     "drawback": 0,
     "unknown": 54
    },
@@ -1734,9 +1734,9 @@
   },
   "precon/LegendsLegacy_DMC": {
    "total": 137,
-   "handled": 36,
+   "handled": 37,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 1,
     "unknown": 64
    },
@@ -1784,9 +1784,9 @@
   },
   "precon/LoreholdSpirit_SOC": {
    "total": 145,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 41,
+    "benefit": 40,
     "drawback": 2,
     "unknown": 73
    },
@@ -1804,9 +1804,9 @@
   },
   "precon/MarduSurge_TDC": {
    "total": 140,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 41,
     "drawback": 4,
     "unknown": 57
    },
@@ -1814,19 +1814,19 @@
   },
   "precon/MastersOfEvil_WHO": {
    "total": 169,
-   "handled": 46,
+   "handled": 48,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 0,
-    "unknown": 83
+    "unknown": 82
    },
    "needsOpponents": 0
   },
   "precon/MercilessRage_C19": {
    "total": 132,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 42,
     "drawback": 2,
     "unknown": 57
    },
@@ -1854,9 +1854,9 @@
   },
   "precon/MiracleWorker_DSC": {
    "total": 150,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
-    "benefit": 60,
+    "benefit": 59,
     "drawback": 1,
     "unknown": 57
    },
@@ -1874,11 +1874,11 @@
   },
   "precon/MishraSBurnishedBanner_BRC": {
    "total": 147,
-   "handled": 46,
+   "handled": 47,
    "unhandled": {
     "benefit": 52,
     "drawback": 0,
-    "unknown": 49
+    "unknown": 48
    },
    "needsOpponents": 0
   },
@@ -1904,9 +1904,9 @@
   },
   "precon/MutantMenace_PIP": {
    "total": 148,
-   "handled": 37,
+   "handled": 38,
    "unhandled": {
-    "benefit": 54,
+    "benefit": 53,
     "drawback": 0,
     "unknown": 57
    },
@@ -1914,9 +1914,9 @@
   },
   "precon/MysticIntellect_C19": {
    "total": 120,
-   "handled": 36,
+   "handled": 37,
    "unhandled": {
-    "benefit": 30,
+    "benefit": 29,
     "drawback": 0,
     "unknown": 54
    },
@@ -1924,9 +1924,9 @@
   },
   "precon/NatureOfTheBeast_C13": {
    "total": 128,
-   "handled": 43,
+   "handled": 44,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 30,
     "drawback": 2,
     "unknown": 52
    },
@@ -1934,11 +1934,11 @@
   },
   "precon/NatureSVengeance_C18": {
    "total": 143,
-   "handled": 41,
+   "handled": 42,
    "unhandled": {
     "benefit": 54,
     "drawback": 1,
-    "unknown": 47
+    "unknown": 46
    },
    "needsOpponents": 0
   },
@@ -1974,19 +1974,19 @@
   },
   "precon/OddsAndEnds_SLD": {
    "total": 158,
-   "handled": 38,
+   "handled": 40,
    "unhandled": {
     "benefit": 37,
     "drawback": 0,
-    "unknown": 83
+    "unknown": 81
    },
    "needsOpponents": 0
   },
   "precon/OpenHostility_C16": {
    "total": 128,
-   "handled": 41,
+   "handled": 42,
    "unhandled": {
-    "benefit": 20,
+    "benefit": 19,
     "drawback": 0,
     "unknown": 67
    },
@@ -1994,9 +1994,9 @@
   },
   "precon/Painbow_DMC": {
    "total": 145,
-   "handled": 55,
+   "handled": 56,
    "unhandled": {
-    "benefit": 35,
+    "benefit": 34,
     "drawback": 0,
     "unknown": 55
    },
@@ -2004,11 +2004,11 @@
   },
   "precon/ParadoxPower_WHO": {
    "total": 161,
-   "handled": 42,
+   "handled": 44,
    "unhandled": {
     "benefit": 43,
     "drawback": 2,
-    "unknown": 74
+    "unknown": 72
    },
    "needsOpponents": 0
   },
@@ -2024,9 +2024,9 @@
   },
   "precon/PeaceOffering_BLC": {
    "total": 160,
-   "handled": 38,
+   "handled": 39,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 45,
     "drawback": 1,
     "unknown": 75
    },
@@ -2074,9 +2074,9 @@
   },
   "precon/PlunderTheGraves_C15": {
    "total": 106,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 2,
     "unknown": 42
    },
@@ -2084,9 +2084,9 @@
   },
   "precon/PlunderTheGraves_CMA": {
    "total": 106,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 2,
     "unknown": 42
    },
@@ -2094,9 +2094,9 @@
   },
   "precon/PoliticalPuppets_CMD": {
    "total": 88,
-   "handled": 14,
+   "handled": 15,
    "unhandled": {
-    "benefit": 21,
+    "benefit": 20,
     "drawback": 1,
     "unknown": 52
    },
@@ -2104,9 +2104,9 @@
   },
   "precon/PowerHungry_C13": {
    "total": 126,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 48,
+    "benefit": 47,
     "drawback": 2,
     "unknown": 47
    },
@@ -2114,9 +2114,9 @@
   },
   "precon/PrimalGenesis_C19": {
    "total": 131,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 46,
     "drawback": 2,
     "unknown": 48
    },
@@ -2124,9 +2124,9 @@
   },
   "precon/PrismariArtistry_SOC": {
    "total": 142,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 41,
     "drawback": 2,
     "unknown": 67
    },
@@ -2144,9 +2144,9 @@
   },
   "precon/QuandrixUnlimited_SOC": {
    "total": 162,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
-    "benefit": 63,
+    "benefit": 62,
     "drawback": 0,
     "unknown": 67
    },
@@ -2184,9 +2184,9 @@
   },
   "precon/ReapTheTides_CMR": {
    "total": 108,
-   "handled": 24,
+   "handled": 25,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 0,
     "unknown": 47
    },
@@ -2216,9 +2216,9 @@
    "total": 143,
    "handled": 29,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 47,
     "drawback": 1,
-    "unknown": 67
+    "unknown": 66
    },
    "needsOpponents": 0
   },
@@ -2226,9 +2226,9 @@
    "total": 146,
    "handled": 41,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 32,
     "drawback": 4,
-    "unknown": 70
+    "unknown": 69
    },
    "needsOpponents": 0
   },
@@ -2236,17 +2236,17 @@
    "total": 146,
    "handled": 41,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 32,
     "drawback": 4,
-    "unknown": 70
+    "unknown": 69
    },
    "needsOpponents": 0
   },
   "precon/RidersOfRohan_LTC": {
    "total": 150,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 35,
+    "benefit": 34,
     "drawback": 0,
     "unknown": 85
    },
@@ -2274,9 +2274,9 @@
   },
   "precon/Science_PIP": {
    "total": 167,
-   "handled": 41,
+   "handled": 42,
    "unhandled": {
-    "benefit": 52,
+    "benefit": 51,
     "drawback": 2,
     "unknown": 72
    },
@@ -2304,9 +2304,9 @@
   },
   "precon/ScrappySurvivors_PIP": {
    "total": 155,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 48,
+    "benefit": 47,
     "drawback": 1,
     "unknown": 72
    },
@@ -2314,9 +2314,9 @@
   },
   "precon/SeizeControl_C15": {
    "total": 105,
-   "handled": 17,
+   "handled": 18,
    "unhandled": {
-    "benefit": 35,
+    "benefit": 34,
     "drawback": 1,
     "unknown": 52
    },
@@ -2324,9 +2324,9 @@
   },
   "precon/SilverquillInfluence_SOC": {
    "total": 153,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 0,
     "unknown": 85
    },
@@ -2374,19 +2374,19 @@
   },
   "precon/SquirreledAway_BLC": {
    "total": 163,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
     "benefit": 66,
     "drawback": 3,
-    "unknown": 62
+    "unknown": 61
    },
    "needsOpponents": 0
   },
   "precon/StalwartUnity_C16": {
    "total": 128,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 2,
     "unknown": 59
    },
@@ -2404,19 +2404,19 @@
   },
   "precon/SultaiArisen_TDC": {
    "total": 135,
-   "handled": 35,
+   "handled": 36,
    "unhandled": {
     "benefit": 42,
     "drawback": 1,
-    "unknown": 57
+    "unknown": 56
    },
    "needsOpponents": 0
   },
   "precon/SwellTheHost_C15": {
    "total": 118,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 37,
     "drawback": 2,
     "unknown": 48
    },
@@ -2454,9 +2454,9 @@
   },
   "precon/TheFantasticFourCollectorSEdition_MSC": {
    "total": 137,
-   "handled": 33,
+   "handled": 34,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 1,
     "unknown": 74
    },
@@ -2464,9 +2464,9 @@
   },
   "precon/TheFantasticFour_MSC": {
    "total": 137,
-   "handled": 33,
+   "handled": 34,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 1,
     "unknown": 74
    },
@@ -2474,9 +2474,9 @@
   },
   "precon/TheHostsOfMordor_LTC": {
    "total": 138,
-   "handled": 33,
+   "handled": 34,
    "unhandled": {
-    "benefit": 23,
+    "benefit": 22,
     "drawback": 1,
     "unknown": 81
    },
@@ -2484,9 +2484,9 @@
   },
   "precon/TheRuinousPowersCollectorSEdition_40K": {
    "total": 120,
-   "handled": 25,
+   "handled": 26,
    "unhandled": {
-    "benefit": 30,
+    "benefit": 29,
     "drawback": 0,
     "unknown": 65
    },
@@ -2494,9 +2494,9 @@
   },
   "precon/TheRuinousPowers_40K": {
    "total": 120,
-   "handled": 25,
+   "handled": 26,
    "unhandled": {
-    "benefit": 30,
+    "benefit": 29,
     "drawback": 0,
     "unknown": 65
    },
@@ -2514,19 +2514,19 @@
   },
   "precon/TimeyWimey_WHO": {
    "total": 177,
-   "handled": 41,
+   "handled": 43,
    "unhandled": {
     "benefit": 37,
     "drawback": 0,
-    "unknown": 99
+    "unknown": 97
    },
    "needsOpponents": 0
   },
   "precon/TinkerTime_MOC": {
    "total": 134,
-   "handled": 32,
+   "handled": 33,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 41,
     "drawback": 0,
     "unknown": 60
    },
@@ -2554,21 +2554,21 @@
   },
   "precon/TrickyTerrainCollectorSEdition_M3C": {
    "total": 172,
-   "handled": 53,
+   "handled": 56,
    "unhandled": {
-    "benefit": 50,
+    "benefit": 49,
     "drawback": 1,
-    "unknown": 68
+    "unknown": 66
    },
    "needsOpponents": 0
   },
   "precon/TrickyTerrain_M3C": {
    "total": 172,
-   "handled": 53,
+   "handled": 56,
    "unhandled": {
-    "benefit": 50,
+    "benefit": 49,
     "drawback": 1,
-    "unknown": 68
+    "unknown": 66
    },
    "needsOpponents": 0
   },
@@ -2584,9 +2584,9 @@
   },
   "precon/TyranidSwarmCollectorSEdition_40K": {
    "total": 128,
-   "handled": 27,
+   "handled": 28,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 45,
     "drawback": 1,
     "unknown": 54
    },
@@ -2594,9 +2594,9 @@
   },
   "precon/TyranidSwarm_40K": {
    "total": 128,
-   "handled": 27,
+   "handled": 28,
    "unhandled": {
-    "benefit": 46,
+    "benefit": 45,
     "drawback": 1,
     "unknown": 54
    },
@@ -2636,27 +2636,27 @@
    "total": 114,
    "handled": 20,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 32,
     "drawback": 0,
-    "unknown": 65
+    "unknown": 62
    },
    "needsOpponents": 0
   },
   "precon/VampiricBloodlust_C17": {
    "total": 140,
-   "handled": 42,
+   "handled": 43,
    "unhandled": {
-    "benefit": 34,
+    "benefit": 35,
     "drawback": 0,
-    "unknown": 64
+    "unknown": 62
    },
    "needsOpponents": 0
   },
   "precon/VelociRampTor_LCC": {
    "total": 141,
-   "handled": 31,
+   "handled": 33,
    "unhandled": {
-    "benefit": 35,
+    "benefit": 33,
     "drawback": 0,
     "unknown": 75
    },
@@ -2674,9 +2674,9 @@
   },
   "precon/WadeIntoBattle_C15": {
    "total": 117,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 21,
+    "benefit": 20,
     "drawback": 1,
     "unknown": 64
    },
@@ -2684,9 +2684,9 @@
   },
   "precon/WadeIntoBattle_CM2": {
    "total": 117,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 21,
+    "benefit": 20,
     "drawback": 1,
     "unknown": 64
    },
@@ -2694,29 +2694,29 @@
   },
   "precon/WakandaForeverCollectorSEdition_MSC": {
    "total": 140,
-   "handled": 24,
+   "handled": 25,
    "unhandled": {
     "benefit": 37,
     "drawback": 0,
-    "unknown": 79
+    "unknown": 78
    },
    "needsOpponents": 0
   },
   "precon/WakandaForever_MSC": {
    "total": 140,
-   "handled": 24,
+   "handled": 25,
    "unhandled": {
     "benefit": 37,
     "drawback": 0,
-    "unknown": 79
+    "unknown": 78
    },
    "needsOpponents": 0
   },
   "precon/WeAreTheBorgCollectorSEdition_TRC": {
    "total": 152,
-   "handled": 42,
+   "handled": 43,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 2,
     "unknown": 72
    },
@@ -2724,9 +2724,9 @@
   },
   "precon/WeAreTheBorg_TRC": {
    "total": 152,
-   "handled": 42,
+   "handled": 43,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 2,
     "unknown": 72
    },
@@ -2734,11 +2734,11 @@
   },
   "precon/WitherbloomPestilence_SOC": {
    "total": 149,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
     "benefit": 60,
     "drawback": 4,
-    "unknown": 57
+    "unknown": 56
    },
    "needsOpponents": 0
   },
@@ -2746,17 +2746,17 @@
    "total": 126,
    "handled": 25,
    "unhandled": {
-    "benefit": 54,
+    "benefit": 56,
     "drawback": 1,
-    "unknown": 46
+    "unknown": 44
    },
    "needsOpponents": 0
   },
   "precon/WorldShaper_EOC": {
    "total": 149,
-   "handled": 28,
+   "handled": 29,
    "unhandled": {
-    "benefit": 49,
+    "benefit": 48,
     "drawback": 7,
     "unknown": 65
    },
@@ -2775,11 +2775,11 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9088,
+  "handled": 9347,
   "unhandled": {
-   "benefit": 10876,
+   "benefit": 10812,
    "drawback": 340,
-   "unknown": 18807
+   "unknown": 18612
   },
   "needsOpponents": 0
  }

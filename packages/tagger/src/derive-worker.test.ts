@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { carryStoredAmounts, deriveAsCorpus, deriveRow } from "./derive-worker.js";
+import { adoptGrammarUnits, carryStoredAmounts, deriveAsCorpus, deriveRow } from "./derive-worker.js";
 import { grammarClauseRecords } from "./grammar/clause-record.js";
 import { deriveCardTags, foldGrantTwins } from "./derive/derive.js";
 import { deriveInputOf } from "./derive-input.js";
@@ -405,4 +405,28 @@ test("a 'that much' with no split damage before it keeps its reading (carryStore
   const grammar = [{ id: 1, abilityType: "triggered", actions: [{ verb: "lose-life", object: "you", amount: "that much" }, { verb: "deal-damage", object: "each opponent", amount: "that much" }] }];
   const stored = [{ id: 1, abilityType: "triggered", actions: [{ verb: "lose-life", object: "you", amount: "that much" }, { verb: "deal-damage", object: "each opponent", amount: "that much" }] }];
   expect(carryStoredAmounts(grammar as never, stored as never)).toEqual(grammar);
+});
+
+// CF1b round 4: `adoptGrammarUnits` takes the grammar's unit only where it can vouch for every record the unit points at. Synthetic tags: one clause, a search then a put. The positive control adopts; each negative changes one thing the soundness checks pin.
+describe("adoptGrammarUnits: the model's unit is kept unless the grammar can vouch for its records", () => {
+  const ab = (over: Record<string, unknown> = {}): never => ({ kind: "on-cast", effect: { kind: "search", subject: { control: "you", token: null } }, amount: "1", emits: [{ verb: "search", subject: { control: "you" } }], clause: 1, repeats: "once", ...over }) as never;
+  const unitOf = (complete: boolean, extra: Record<string, unknown> = {}): never => ({ clause: 1, kind: "spell", steps: [{ op: "search", abilities: [0] }], read: { complete, unread: complete ? [] : ["order: unverified"] }, ...extra }) as never;
+  const tags = (abilities: never[], units: never[]): never => ({ abilities, units }) as never;
+  const adopted = (m: never, g: never): boolean => (adoptGrammarUnits(m, g) as { units: { read: { complete: boolean } }[] }).units[0]!.read.complete;
+  test("control: equal step abilities, model incomplete, grammar complete -> the grammar's unit", () => {
+    expect(adopted(tags([ab()], [unitOf(false)]), tags([ab()], [unitOf(true)]))).toBe(true);
+  });
+  test("(a) a referenced step ability that differs in ONE field (an emit) keeps the model's unit", () => {
+    const other = ab({ emits: [{ verb: "search", subject: { control: "any" } }] });
+    expect(adopted(tags([other], [unitOf(false)]), tags([ab()], [unitOf(true)]))).toBe(false);
+  });
+  test("(b) a second model ability in the same clause that the grammar's unit does not reference keeps the model's unit", () => {
+    expect(adopted(tags([ab(), ab({ effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you" } }] })], [unitOf(false)]), tags([ab()], [unitOf(true)]))).toBe(false);
+  });
+  test("(c) a COST ability whose payment differs keeps the model's unit; a differing emit alone does not", () => {
+    const cost = (over: Record<string, unknown>): never => ab({ kind: "activated", effect: { kind: "" }, cost: "{T}", payment: { tap: true }, ...over });
+    const u = (c: boolean): never => unitOf(c, { costAbilities: [0], steps: [] });
+    expect(adopted(tags([cost({ payment: { mana: "{1}" } })], [u(false)]), tags([cost({})], [u(true)]))).toBe(false);
+    expect(adopted(tags([cost({ emits: [{ verb: "x", subject: {} }] })], [u(false)]), tags([cost({})], [u(true)]))).toBe(true);
+  });
 });

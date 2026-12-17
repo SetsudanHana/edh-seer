@@ -105,8 +105,10 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     const engine = engineReasons(u, sentence)[0];
     if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
     if (engine !== undefined) { unhandled.push(row(engine, cls)); continue; }
+    // CEILING: a `reveal` step is no verb the engine must run: it is a bare event with no consumer fired (the CEILING at `CLAUSE_OPS`), so the join skips it. Measured 2026-12-17 over the 277 decks: 13 complete units carry one.
     const verbs = unitVerbs(u, sentence);
-    if (stepsOf(u).length === 0 || verbs.length === 0 || verbs.some((v) => !defVerbs.has(v))) { unhandled.push(row(NO_HANDLER, cls)); continue; }
+    const joined = verbs.filter((v) => v !== "reveal");
+    if (stepsOf(u).length === 0 || joined.length === 0 || joined.some((v) => !defVerbs.has(v))) { unhandled.push(row(NO_HANDLER, cls)); continue; }
     if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));
   }
   const cardRow = (reason: string): UnhandledRow => ({ card: name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });

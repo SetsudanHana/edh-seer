@@ -7,7 +7,7 @@
  *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
  *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
  *    5. `engineReasons` is empty (`unit-gaps.ts`: trigger verb, action verb, cost the engine does not pay);
- *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, `shuffle` (the end of every search) and `scry` / `surveil` (events that no-op the library: CEILING below). `create` stays `action: create (E7a)` (owner ruling pending);
+ *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, `shuffle` (the end of every search) `scry` / `surveil` (events that no-op the library: CEILING below) and `reveal` (the "reveal it" a tutor prints: CEILING below). `create` stays `action: create (E7a)` (owner ruling pending);
  *       cost-modify is `action: cost-modify (not in T1)`;
  *    7. the trigger waits for no other seat (`trigger: actor <who>`), uses no trigger field the filter list lacks (`trigger: <field>`) and its subject filter is on the evaluated list (`object.ts`);
  *    8. every step is carried whole: no `who`, `chooser`, `when` or `duration` (`step: <field>`), an amount that is fixed, X or a count over an evaluated filter, an object filter on the evaluated list, a search whose destination the put agrees with.
@@ -24,7 +24,8 @@ import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
-export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil"]);
+// CEILING: a `reveal` step (the "reveal it" a tutor prints, carried by CF1b round 2) compiles and, when run, EMITS nothing and leaves every zone as it is. The engine has no reveal event: the 8 consumers of a `reveal` event (schema.ts, AC11 batch 2) are NOT fired by a simulated tutor, as they are not by the real one today. Measured 2026-12-17 over the 277 decks: 199 units on 198 distinct cards carry a reveal step, 13 of them read complete, 12 compiled clauses (12 distinct cards) hold one.
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
 const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -196,6 +197,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const put = steps.find((s) => s.op === "put" || s.op === "return");
     if (toZones.length > 0 && put !== undefined && put.to !== toZones[0]) { skip(`zone: search to ${toZones[0]}, put to ${put.to}`); continue; }
     if (search !== undefined && put === undefined) { skip("zone: search with no put"); continue; }
+    // A SEARCH CARRIES WHERE ITS FOUND CARD GOES (CF1b: the put's `Step.to` is written from the printed words): a tutor to the hand says `to: hand` on the search itself, the fetch of a land `to: battlefield`.
+    const searchDef = steps.find((s) => s.op === "search");
+    if (searchDef !== undefined && put !== undefined && searchDef.to === undefined) searchDef.to = put.to;
     const def: ClauseDef = {
       id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: u.kind, listen: u.kind === "triggered" ? [...(u.trigger?.events ?? [])] : [],
       self: u.trigger?.self === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),
@@ -213,6 +217,14 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   const costly = tags.units.some((u) => u.read.unread.some((r) => COST.test(r)));
   if (costly && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "later: additional-cost (sibling clause)", all: ["later: additional-cost (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
+    skipped.sort((a, b) => a.clause - b.clause);
+    defs.length = 0;
+  }
+  // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
+  // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
+  const instead = tags.units.some((u) => u.read.unread.includes("link: instead"));
+  if (instead && defs.length > 0) {
+    for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
     defs.length = 0;
   }

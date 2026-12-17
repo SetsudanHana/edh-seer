@@ -2134,10 +2134,11 @@ export type Who = "you" | "each-opponent" | "target-opponent" | "each-player" | 
 /** A zone a step moves cards from or to, or an ability functions in. A unit that functions on the battlefield writes no `functionsIn`. */
 export type Zone = "battlefield" | "stack" | "hand" | "graveyard" | "library" | "exile" | "command";
 /** The CLOSED ACTION VERBS of the card form's `Step.op` (spec 2.9), plus `other` for a stored verb with none: a continuous effect (grant-ability, modify-pt, cant, animate), a tax, an unread `other`.
- *  `Step.verb` then keeps the stored verb, so the residue check can name it. `pay` has no stored verb yet (a cost is read apart from the steps from the next CF1 task on). */
+ *  `Step.verb` then keeps the stored verb, so the residue check can name it. `pay` has no stored verb yet (a cost is read apart from the steps from the next CF1 task on).
+ *  `reveal` (CR 701.20) has no stored verb either: `canonicalize` drops it from every record (`DROPPED_VERBS`), so the unit builder writes the step from the grammar's reading of the printed clause (CF1b round 2, #1993). */
 export const OPS = [
   "draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "other",
+  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "other",
 ] as const;
 export type Op = (typeof OPS)[number];
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */
@@ -2173,7 +2174,7 @@ export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replace
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
 export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
- *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
+ *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {
   /** The segmenter's clause id: the join key to `abilities[].clause` and to the printed text. 0 is the card-level unit: abilities no printed clause owns (an implied ability, an id no segment has). */
   clause: number;

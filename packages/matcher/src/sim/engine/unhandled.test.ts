@@ -65,6 +65,13 @@ describe("E5c: unhandled and needsOpponents", () => {
     for (const u of mine) { const sg = segs.find((x) => x.id === u.clause)!; expect(u.sentence).toBe(sg.text); expect(u.sentenceCount).toBe(sentenceCount(sg.text)); }
   });
 
+  test("CF1b round 2: a tutor's printed reveal is no verb the engine must run: the clause is handled by search, put and shuffle alone", () => {
+    // Sylvan Scrying's unit as derive writes it (units.test.ts): search, reveal, put, shuffle, complete.
+    const tutor = { card: { name: "Sylvan Scrying", typeLine: "Sorcery", oracleText: "Search your library for a land card, reveal it, put it into your hand, then shuffle.", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" }, tags: { units: [{ clause: 1, kind: "spell", steps: [{ op: "search", amount: { fixed: 1 } }, { op: "reveal" }, { op: "put", to: "hand" }, { op: "shuffle" }], read: { complete: true, unread: [] } }] } } as unknown as DeckCard;
+    expect(rowsOf(tutor, new Set(["search", "put", "shuffle"])).unhandled).toEqual([]);
+    expect(rowsOf(tutor, new Set(["search", "put"])).unhandled.map((r) => r.reason)).toEqual([NO_HANDLER]);
+  });
+
   test("needsOpponents: a read.complete clause whose trigger waits for an opponent (unit.trigger.actor each-opponent) and that has no other gap is listed there, not as unhandled (Rhystic Study, with the verb given)", () => {
     const rs = real("Rhystic Study");
     const u = rs.tags!.units!.find((x) => x.clause === 1)!;

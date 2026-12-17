@@ -140,7 +140,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -400,7 +400,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c259e16f-2a44-4552-8678-815f757a02e8",
@@ -413,9 +413,6 @@
      "object": "you may spend mana as though it were mana of any color to activate abilities of creatures you control",
      "verb": "other"
     }
-   ],
-   "unknownTriggers": [
-    "narrowing:exiled"
    ],
    "units": [
     {
@@ -508,6 +505,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "narrowing:exiled"
    ]
   }
  },
@@ -584,7 +584,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -751,7 +751,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "11f17f85-ca97-4551-838f-7cb32f0e5f10",
@@ -989,7 +989,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -1044,11 +1044,6 @@
      "object": "it",
      "verb": "tap"
     }
-   ],
-   "unknownTriggers": [
-    "chapter",
-    "chapter",
-    "chapter"
    ],
    "units": [
     {
@@ -1137,6 +1132,11 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "chapter",
+    "chapter",
+    "chapter"
    ]
   }
  },
@@ -1228,7 +1228,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -1376,7 +1376,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -1596,7 +1596,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -1785,7 +1785,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -1954,7 +1954,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -2172,7 +2172,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -2345,7 +2345,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b4d27fad-9a94-4760-80a6-6a2948109864",
@@ -2530,7 +2530,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -2809,7 +2809,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -3086,7 +3086,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -3157,7 +3157,6 @@
      "read": {
       "complete": false,
       "unread": [
-       "order: unverified",
        "later: counted amount",
        "filter: anyOf",
        "filter: no object"
@@ -3267,7 +3266,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -3474,7 +3473,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -3697,7 +3696,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -3777,7 +3776,6 @@
       "unread": [
        "derive: unclaimed",
        "later: counted amount",
-       "zone: hand",
        "filter: no object"
       ]
      },
@@ -3792,6 +3790,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -3801,7 +3802,8 @@
        }
       },
       {
-       "op": "put"
+       "op": "put",
+       "to": "hand"
       },
       {
        "abilities": [
@@ -3890,7 +3892,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -4308,7 +4310,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -4636,7 +4638,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -4874,7 +4876,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -5169,7 +5171,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "isOneShot": true,
    "manaLines": [
     {
@@ -5377,7 +5379,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -5658,7 +5660,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "5af48f87-7b94-44de-90e3-91f10ced00d3",
@@ -5833,7 +5835,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "77ccbea1-70af-4194-adad-39a904221c75",
@@ -6025,7 +6027,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -6099,7 +6101,6 @@
      "read": {
       "complete": false,
       "unread": [
-       "order: unverified",
        "later: choice",
        "later: counted amount",
        "zone: graveyard",
@@ -6115,6 +6116,9 @@
        "unread": [
         "counted amount"
        ]
+      },
+      {
+       "op": "reveal"
       },
       {
        "abilities": [
@@ -6256,7 +6260,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -6428,7 +6432,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -6651,7 +6655,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -6867,7 +6871,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -7104,7 +7108,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -7277,7 +7281,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -7428,7 +7432,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -7482,9 +7486,6 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "6418a1c1dcb81d24f33c8208b04d902a05976c9a776dc700de84a86899b7e37f",
-   "unknownTriggers": [
-    "taps-for-mana"
-   ],
    "units": [
     {
      "clause": 2,
@@ -7516,6 +7517,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
    ]
   }
  },
@@ -7591,7 +7595,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -7857,7 +7861,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -8048,7 +8052,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -8284,7 +8288,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "9fc28e1f-f4ea-4bf8-9442-a36dba3b3b29",
@@ -8302,6 +8306,7 @@
       "complete": false,
       "unread": [
        "cond: if",
+       "zone: destination",
        "zone: graveyard",
        "filter: target unread"
       ]
@@ -8540,7 +8545,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -8648,6 +8653,7 @@
        "link: may",
        "cond: trigger",
        "later: counted amount",
+       "zone: destination",
        "zone: graveyard",
        "filter: no object"
       ]
@@ -8838,7 +8844,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -9152,7 +9158,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3fa71348-fa4d-4f39-a451-cf1570591991",
@@ -9258,7 +9264,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b2c6aa39-2d2a-459c-a555-fb48ba993373",
@@ -9343,7 +9349,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -9513,7 +9519,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -9735,7 +9741,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8959a147-75b1-4f4a-a699-cb354ff55e59",
@@ -9898,7 +9904,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -10092,7 +10098,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "isOneShot": true,
    "manaLines": [
     {
@@ -10339,7 +10345,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -10490,7 +10496,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "a3fb7228-e76b-4e96-a40e-20b5fed75685",
@@ -10542,7 +10548,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ae1f2ab5-c6a5-4d49-a746-3cb4668bf805",
@@ -10806,7 +10812,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -11077,7 +11083,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -11235,7 +11241,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c4efdbab-711d-4269-9b24-b05d36f7e5c7",
@@ -11256,9 +11262,10 @@
      "read": {
       "complete": false,
       "unread": [
+       "link: record mismatch",
+       "op: reveal",
        "self: unplaced",
        "later: counted amount",
-       "zone: hand",
        "zone: library"
       ]
      },
@@ -11268,7 +11275,8 @@
         0
        ],
        "may": true,
-       "op": "put"
+       "op": "put",
+       "to": "hand"
       },
       {
        "op": "put"
@@ -11441,7 +11449,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -11649,7 +11657,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -11800,7 +11808,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -11850,9 +11858,6 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "bc0361b758f28529c07b7a90d56470fbb31b3f0d3a39e14fa4dbeb928d86c377",
-   "unknownTriggers": [
-    "taps-for-mana"
-   ],
    "units": [
     {
      "clause": 2,
@@ -11884,6 +11889,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
    ]
   }
  },
@@ -11983,7 +11991,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -12148,7 +12156,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -12336,7 +12344,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d90882ae-6572-4214-8d9c-0bdfb75f9be2",
@@ -12508,7 +12516,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -12713,7 +12721,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "180e1a7e-890d-477c-80a5-da8a5f2857b3",
@@ -12942,7 +12950,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -13202,7 +13210,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -13357,7 +13365,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -13504,7 +13512,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "131a7475-0b9e-46eb-9ade-fef1b9820184",
@@ -13691,7 +13699,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -13768,9 +13776,6 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "82fabbc1062c55f3fc97dca146bb22194cbf347989ae58fd2d797c6267d973e0",
-   "unknownTriggers": [
-    "mana-spent"
-   ],
    "units": [
     {
      "clause": 1,
@@ -13846,6 +13851,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "mana-spent"
    ]
   }
  },
@@ -13947,7 +13955,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -14119,7 +14127,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "56719f6a-1a6c-4c0a-8d21-18f7d7350b68",
@@ -14232,7 +14240,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "feb00c6d-ff43-49bc-84d5-57e2d4651258",
@@ -14431,7 +14439,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -14742,7 +14750,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -15005,7 +15013,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -15419,7 +15427,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -15766,7 +15774,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -15957,7 +15965,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -16011,9 +16019,6 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "d776a3c3c73974a962f5d1355ec31a04b125cc23c86325bf0e2130cf9875fbc7",
-   "unknownTriggers": [
-    "taps-for-mana"
-   ],
    "units": [
     {
      "clause": 2,
@@ -16064,6 +16069,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
    ]
   }
  },
@@ -16208,7 +16216,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -16370,7 +16378,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "db6174d7-211d-4817-b8e4-8384594c83f9",
@@ -16498,7 +16506,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -16553,9 +16561,6 @@
      "verb": "other"
     }
    ],
-   "unknownTriggers": [
-    "taps-for-mana"
-   ],
    "units": [
     {
      "clause": 2,
@@ -16607,6 +16612,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
    ]
   }
  },
@@ -16770,7 +16778,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -16874,7 +16882,6 @@
        "bundle: duplicate step",
        "derive: unclaimed",
        "later: counted amount",
-       "zone: hand",
        "filter: no object"
       ]
      },
@@ -16889,6 +16896,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -16901,7 +16911,8 @@
        "op": "put"
       },
       {
-       "op": "put"
+       "op": "put",
+       "to": "hand"
       },
       {
        "abilities": [
@@ -17046,7 +17057,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "spell",
     "reach": [
@@ -17126,7 +17137,6 @@
       "unread": [
        "derive: unclaimed",
        "later: counted amount",
-       "zone: hand",
        "filter: no object"
       ]
      },
@@ -17141,6 +17151,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -17150,7 +17163,8 @@
        }
       },
       {
-       "op": "put"
+       "op": "put",
+       "to": "hand"
       },
       {
        "abilities": [
@@ -17272,7 +17286,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4f890d42-e4f1-4eed-aa6c-718865de8927",
@@ -17423,7 +17437,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -17473,9 +17487,6 @@
    "promptVersion": 0,
    "schemaVersion": 1,
    "segmentHash": "0969ef07b32e566978426bbcd308f0662384227edb6afc8e91b1722bd25a4def",
-   "unknownTriggers": [
-    "taps-for-mana"
-   ],
    "units": [
     {
      "clause": 2,
@@ -17507,6 +17518,9 @@
      },
      "steps": []
     }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
    ]
   }
  },
@@ -17623,7 +17637,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "67a52a74-9474-4f4e-8785-6ff54078a8ca",
@@ -17827,7 +17841,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -17986,7 +18000,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "manaLines": [
     {
      "amount": {
@@ -18115,7 +18129,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 621,
+   "deriveVersion": 622,
    "model": "derived",
    "normalizeVersion": 18,
    "oracleId": "8dd5f5af-d2d8-4356-8617-8381081b930c",

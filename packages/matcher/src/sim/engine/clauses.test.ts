@@ -57,9 +57,9 @@ describe("compiled clauses: golden cards", () => {
     expect(d!.filter).toBeUndefined();
     expect(d!.steps).toEqual([{ op: "draw", amount: { fixed: 1 } }]);
   });
-  test("Brainstorm: the put-back goes to a zone the card form does not carry (`zone: hand`), so the whole clause is skipped", () => {
+  test("Brainstorm: the put-back goes INTO THE LIBRARY, whose position (on top, any order) the card form does not carry (`zone: library`), so the whole clause is skipped (CF1b: the hand it comes from is carried)", () => {
     expect(compileClauses(dc("Brainstorm"))).toEqual([]);
-    expect(reasons("Brainstorm")[0]).toBe("1: zone: hand");
+    expect(reasons("Brainstorm")[0]).toBe("1: zone: library");
   });
   test("a card with no tags or no units compiles nothing", () => {
     expect(compileClausesDetailed({ card: fx["Sol Ring"]!.card, tags: null } as unknown as DeckCard)).toEqual({ defs: [], skipped: [] });
@@ -71,10 +71,10 @@ describe("compiled clauses: golden cards", () => {
     expect(compileClauses(dc("Braids, Arisen Nightmare"))).toEqual([]);
     expect(reasons("Braids, Arisen Nightmare")[0]).toBe("1: link: may");
   });
-  test("LOST, zone: hand. Growth Spiral: `drawOf` runs its draw; the put of a land from the hand to the battlefield names a zone no step carries", () => {
+  test("LOST, filter: no object. Growth Spiral: `drawOf` runs its draw; the put of a land card FROM THE HAND is carried since CF1b (`from: hand`), and the land card's type is the object the card form still does not hold", () => {
     expect(drawOf(dc("Growth Spiral"))?.once).toBe(1);
     expect(compileClauses(dc("Growth Spiral"))).toEqual([]);
-    expect(reasons("Growth Spiral")[0]).toBe("1: zone: hand");
+    expect(reasons("Growth Spiral")[0]).toBe("1: filter: no object");
   });
   test("Preordain COMPILES: scry 2 then draw 1 (scry emits its event and no-ops the library: the CEILING in clauses.ts); `drawOf` reads the draw too", () => {
     expect(drawOf(dc("Preordain"))?.once).toBe(1);
@@ -90,23 +90,47 @@ describe("compiled clauses: golden cards", () => {
     expect(d!.steps.map((x) => x.op)).toEqual(["search", "put", "shuffle"]);
   });
   // THE ANOMALY PINS (E5b T1 follow-up): the same printed shape, different reasons. Quoted from Mongo at DERIVE 621; see the worklist in shadow.md.
-  test("Terramorphic Expanse vs Evolving Wilds: the same text, but Terramorphic's row is MODEL-sourced (its bought answer's diff group is not labelled `grammar right`), so the order check and an unclaimed `tap` stand", () => {
-    const u = (fx["Terramorphic Expanse"]!.tags.units as { read: { complete: boolean; unread: string[] } }[])[0]!;
-    expect(u.read).toEqual({ complete: false, unread: ["order: unverified", "filter: no object"] });
-    expect((fx["Evolving Wilds"]!.tags.units as { read: unknown }[])[0]!.read).toEqual({ complete: true, unread: [] });
+  test("CF1b: Terramorphic Expanse (MODEL-sourced row, the grammar's unit adopted), Scalding Tarn (the order check without the cost's verbs) and Polluted Delta (the life payment settled) read complete, like Evolving Wilds", () => {
+    for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Polluted Delta", "Evolving Wilds"]) {
+      expect((fx[n]!.tags.units as { read: unknown }[])[0]!.read, n).toEqual({ complete: true, unread: [] });
+      expect(reasons(n), n).toEqual([]);
+    }
   });
-  test("fetchlands that pay life: Polluted Delta (grammar-sourced) says `cost: unsettled` alone; Scalding Tarn (model-sourced) says `order: unverified` and `cost: unsettled`", () => {
-    expect((fx["Polluted Delta"]!.tags.units as { read: { unread: string[] } }[])[0]!.read.unread).toEqual(["cost: unsettled"]);
-    expect((fx["Scalding Tarn"]!.tags.units as { read: { unread: string[] } }[])[0]!.read.unread).toEqual(["order: unverified", "cost: unsettled"]);
-    expect(reasons("Polluted Delta")).toEqual(["1: cost: unsettled"]);
-    expect(compileClausesDetailed(dc("Scalding Tarn")).skipped[0]!.all).toEqual(["order: unverified", "cost: unsettled"]);
+  test("CF1b: the fetchlands compile: a search of the basic land (or the two types), the put to the battlefield, the shuffle; the life is the cost", () => {
+    for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Polluted Delta"]) {
+      const [d, ...rest] = compileClauses(dc(n));
+      expect(rest, n).toEqual([]);
+      expect(d!.steps.map((x) => x.op), n).toEqual(["search", "put", "shuffle"]);
+      expect(d!.steps[0], n).toMatchObject({ op: "search", to: "battlefield" });
+    }
+    expect(compileClauses(dc("Polluted Delta"))[0]!.cost).toMatchObject({ tap: true, life: "1" });
+    expect(compileClauses(dc("Terramorphic Expanse"))[0]!.steps[1]).toMatchObject({ op: "put", to: "battlefield", state: { tapped: true } });
   });
-  test("LOST, order: unverified. Terramorphic Expanse: the old fetch activation runs (`fetchesLand`); the unit is model-sourced and its step order unconfirmed, while Evolving Wilds (the same text, grammar-read) compiles", () => {
-    expect(compileClauses(dc("Terramorphic Expanse"))).toEqual([]);
-    expect(reasons("Terramorphic Expanse")[0]).toBe("1: order: unverified");
+  test("CF1b: a tutor to the hand compiles with `to: hand` on the search and on the put (Demonic Tutor)", () => {
+    const [d, ...rest] = compileClauses(dc("Demonic Tutor"));
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ kind: "spell" });
+    expect(d!.steps).toMatchObject([{ op: "search", to: "hand" }, { op: "put", to: "hand" }, { op: "shuffle" }]);
   });
 
   // REVIEW FIXES (E5b T1, Opus review): a ClauseDef states the printed effect faithfully, or the unit does not compile and says why.
+  test("CF1b round 4: a sibling clause that reads `link: instead` refuses the whole card (the base clause alone would play the non-instead branch)", () => {
+    const base = dc("Faithless Looting");
+    const card = { ...base.card, oracleText: "Draw two cards, then discard two cards.\nIf you control a Mountain, draw three cards instead." };
+    const units = [...(base.tags!.units as unknown[]), { clause: 2, kind: "spell", steps: [{ op: "draw", amount: { fixed: 3 } }], read: { complete: false, unread: ["link: instead"] } }];
+    const withInstead = { card, tags: { ...base.tags, units } } as unknown as DeckCard;
+    const c = compileClausesDetailed(withInstead);
+    expect(c.defs).toEqual([]);
+    expect(c.skipped.map((x) => `${x.clause}: ${x.reason}`)).toContain("1: link: instead (sibling clause)");
+    // the same card without the instead sibling compiles its clause
+    expect(compileClausesDetailed({ card, tags: base.tags } as unknown as DeckCard).defs).toHaveLength(1);
+  });
+  test("CF1b round 4, real cards: the tutors with an `instead` sibling (Traverse the Ulvenwald, Caravan Vigil, Demonic Counsel) compile nothing", () => {
+    for (const n of ["Traverse the Ulvenwald", "Caravan Vigil", "Demonic Counsel"]) {
+      expect(compileClauses(dc(n)), n).toEqual([]);
+      expect(reasons(n), n).toContain("1: link: instead (sibling clause)");
+    }
+  });
   test("1. an additional cost is never dropped: Thrill of Possibility (discard a card) and Crop Rotation (sacrifice a land) do not compile their effect clause", () => {
     for (const n of ["Thrill of Possibility", "Crop Rotation"]) {
       expect(compileClauses(dc(n))).toEqual([]);

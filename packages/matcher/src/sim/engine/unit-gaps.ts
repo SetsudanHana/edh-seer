@@ -20,8 +20,8 @@ import type { Step, Unit } from "@edh-seer/tagger/schema";
  *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
 export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "create", "discard", "sacrifice", "scry", "surveil"];
 /** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), but ONLY a shuffle of a
- *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside). */
-export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"];
+ *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside); `reveal` (CF1b round 2) is the "reveal it" a tutor prints, a bare step that emits nothing the engine acts on (see `CLAUSE_OPS`). */
+export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify", "reveal"];
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
@@ -145,7 +145,8 @@ export function classOfUnit(u: Unit, text: string, abilityType: string | undefin
   const effect = abilityType === "triggered" ? text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : text;
   const aimedAway = OPPONENT_OBJECT.test(effect);
   const otherPerforms = whoPerforms(text, abilityType, undefined, false).other;
-  const cls = unitVerbs(u, text).map((v): Verdict => {
+  // A reveal is neither a benefit nor a drawback: it takes no part in the class of the clause it sits in.
+  const cls = unitVerbs(u, text).filter((v) => v !== "reveal").map((v): Verdict => {
     if (v === "deal-damage:self") return "drawback";
     if (v === "deal-damage") return "unknown";
     if (DRAWBACK_VERBS.has(v)) return aimedAway || (otherPerforms && !OWN_ACT[v]?.test(text)) ? "benefit" : "drawback";
