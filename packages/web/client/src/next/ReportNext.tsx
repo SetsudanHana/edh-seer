@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import type { AnalyzeResponse } from "../types.js";
 import { lookupOf, type RecordSource } from "../lib/analysis-lookup.js";
 import { ReportLoading } from "../components/ReportLoading.js";
@@ -15,6 +15,9 @@ import { Combos } from "./Combos.js";
 import { SameJob } from "./SameJob.js";
 import { ThreeGroups } from "./ThreeGroups.js";
 import { useMapFocus } from "./use-map-focus.js";
+
+/** UNIT 4.9: THE SIM SECTION AND ITS WORKER, BEHIND `VITE_REPORT_SIM=1` (OFF BY DEFAULT). With the switch off the condition is a constant false, so the lazy import, the Worker chunk and the sim engine are not in the build. */
+const ReportSim = import.meta.env.VITE_REPORT_SIM === "1" ? lazy(() => import("./ReportSim.js").then((m) => ({ default: m.ReportSim }))) : null;
 
 /** THE NEW DECK REPORT, beside the current one (#1923). It reads the deck App already holds and never analyses again. */
 export const READ_GLOSSARY = "How each card in this deck was read: by our grammar, by the model once, or not at all.";
@@ -48,7 +51,7 @@ export function ReportNext({ data, loading = false, error = null, input, source 
       </div>
     );
   }
-  return (
+  const page = (
     <div className="flex flex-col gap-8">
       <NextSection
         id="read-share"
@@ -73,4 +76,6 @@ export function ReportNext({ data, loading = false, error = null, input, source 
       <SameJob data={data} source={lookup} />
     </div>
   );
+  // UNIT 4.9: with the switch off this is `page` alone, so the report's markup is what it was. On, the sim section sits above it.
+  return ReportSim ? <div className="flex flex-col gap-8"><Suspense fallback={null}><ReportSim data={data} /></Suspense>{page}</div> : page;
 }

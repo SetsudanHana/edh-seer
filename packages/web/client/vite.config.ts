@@ -1,6 +1,7 @@
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig } from "vite";
+import { reportSimBuild } from "./report-sim-build.js";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -116,8 +117,9 @@ const stripHtmlComments = {
   },
 };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   root: "client",
+  ...reportSimBuild(mode),
   plugins: [react(), tailwindcss(), staticOut, calibrateApi, stripHtmlComments],
   build: {
     rollupOptions: {
@@ -144,4 +146,4 @@ export default defineConfig({
       "/api/import": "http://127.0.0.1:8788",
     },
   },
-});
+}));
