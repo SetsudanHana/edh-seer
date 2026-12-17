@@ -76,7 +76,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "02a7d95a-0a45-4aa3-b5b8-01c0b36462d8",
@@ -259,7 +259,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d9c6c9cc-2dbf-48ac-ad3a-c500e7074c62",
@@ -336,7 +336,8 @@
       "complete": false,
       "unread": [
        "kind: modal",
-       "op: counter-spell"
+       "op: counter-spell",
+       "filter: target unread"
       ]
      },
      "steps": [
@@ -457,7 +458,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b2f43df5-ec64-4375-b67f-b198732ab0b1",
@@ -605,7 +606,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "42bb7ea9-f6e4-4551-8d93-3b1eae84b865",
@@ -705,7 +706,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "82246ef2-4267-4daf-9463-908c2e142e7d",
@@ -830,7 +831,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 20,
    "oracleId": "2e5440ef-6887-4c79-98f5-49db82406d71",
@@ -1018,7 +1019,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "3b06b242-caed-4c8f-b5ab-30e86061286e",
@@ -1238,7 +1239,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "ea8d1c55-e045-4a3f-92f0-4ecd86362b97",
@@ -1416,7 +1417,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "aab905ef-b945-4523-b26f-fb5e6932bb56",
@@ -1534,7 +1535,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "9a41a4ad-944f-4326-b53b-1176f98bcce4",
@@ -1549,7 +1550,8 @@
       "complete": false,
       "unread": [
        "op: phase-out",
-       "later: duration"
+       "later: duration",
+       "filter: target unread"
       ]
      },
      "steps": [
@@ -1717,7 +1719,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c21d3360-8be0-477e-a592-7e64a76570d3",
@@ -1876,7 +1878,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e46d0b57-5eec-4ab6-b9a7-a5c5cc01cc34",
@@ -2116,7 +2118,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d4424585-9564-4ec2-8267-3f5438e1f29e",
@@ -2273,7 +2275,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8e04a5e0-e22c-430b-a39a-c9f38e16ea86",
@@ -2384,7 +2386,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "d64d69bd-1815-4647-90bc-767fad5c7da7",
@@ -2935,7 +2937,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "manaLines": [
     {
      "amount": {
@@ -3023,7 +3025,8 @@
        "order: unverified",
        "op: transform",
        "later: timing-limit",
-       "later: counted amount"
+       "later: counted amount",
+       "filter: counter kind"
       ]
      },
      "steps": [
@@ -3075,7 +3078,8 @@
        "bundle: unattributed ability",
        "who: another player performs",
        "later: counted amount",
-       "zone: graveyard"
+       "zone: graveyard",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -3400,7 +3404,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ba48e067-f4d9-45b2-ade1-71cf8cda418c",
@@ -3728,7 +3732,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3ee451e7-2b2f-4ce7-af96-540bba555c60",
@@ -3766,7 +3770,9 @@
      "read": {
       "complete": false,
       "unread": [
-       "cond: trigger"
+       "cond: trigger",
+       "later: entry-state",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -3915,7 +3921,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "debc69ea-372a-4720-838a-16856cd50b07",
@@ -3935,7 +3941,8 @@
        "link: for-each",
        "op: cost-modify",
        "later: additional-cost",
-       "zone: hand"
+       "zone: hand",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -4071,7 +4078,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "448f5c55-7334-4fa4-9d90-0e57bae19444",
@@ -4236,7 +4243,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "c753e9e3-9374-4e3c-8622-94576a8c1da3",
@@ -4450,7 +4457,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8491de1e-dc37-4a89-b4f7-56a2c668f0fc",
@@ -4468,7 +4475,8 @@
        "order: unverified",
        "op: phase-out",
        "later: duration",
-       "later: counted amount"
+       "later: counted amount",
+       "filter: counter kind"
       ]
      },
      "steps": [
@@ -4747,7 +4755,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "295fe873-ecb5-4d5e-a73c-3af6c478afc5",
@@ -4905,7 +4913,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "7c158405-d3ef-4c10-a504-7b061ef71a74",
@@ -5015,7 +5023,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "504d5c29-7c37-4c31-8549-2a49eeef74c8",
@@ -5210,7 +5218,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6b5565a2-be5c-46b1-99df-8094e77446cc",
@@ -5366,7 +5374,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "45bcebd0-5e93-4433-b92f-b4c161d04bd6",
@@ -5486,7 +5494,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "416f49e2-feb1-43e7-befc-b0e02181b202",
@@ -5690,7 +5698,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "2ea2bf6c-a427-4d0c-b447-159959327697",
@@ -5827,7 +5835,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "34f52d00-301d-4065-a86b-8393b4c6e99d",
@@ -5977,7 +5985,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "82506e51-3fe1-446f-83c9-69e67583cefc",
@@ -6149,7 +6157,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 15,
    "oracleId": "0de4171e-5908-408e-9852-25f148d0fb47",
@@ -6385,7 +6393,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "manaLines": [
     {
      "amount": {
@@ -6645,7 +6653,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "371c993a-69b8-4a51-af89-982b79940b2d",
@@ -6761,7 +6769,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "8a3a8a02-b7da-4648-a772-c9efb7c332da",
@@ -6917,7 +6925,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
@@ -7073,7 +7081,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "9851d934-2e07-49c8-b08b-15f96d0f3f0c",
@@ -7234,7 +7242,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 22,
    "oracleId": "9381b4a5-a8e0-412d-bc7f-ae15afa0f135",
@@ -7384,7 +7392,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c6db2ea4-954c-443b-9603-c41596555c31",
@@ -7588,7 +7596,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 18,
    "oracleId": "e802fb53-7cf5-46bc-8a0b-f99cf5c20f74",
@@ -7863,7 +7871,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "7240037f-ddea-425e-9824-866e2bb0dc84",
@@ -8094,7 +8102,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "a0f25ffa-0e53-4e38-8001-d595fd2c2045",
@@ -8445,7 +8453,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "47c9ef8c-7ba7-4702-bd8c-5fedc59c8166",
@@ -8525,7 +8533,8 @@
       "complete": false,
       "unread": [
        "kind: chapter",
-       "link: if-did"
+       "link: if-did",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -8807,7 +8816,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8a5259cc-224d-4748-b764-63ad0e4e02f1",
@@ -8819,8 +8828,10 @@
      "clause": 1,
      "kind": "triggered",
      "read": {
-      "complete": true,
-      "unread": []
+      "complete": false,
+      "unread": [
+       "filter: counter kind"
+      ]
      },
      "steps": [
       {
@@ -8884,7 +8895,8 @@
       "complete": false,
       "unread": [
        "later: timing-limit",
-       "later: counted amount"
+       "later: counted amount",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -9124,7 +9136,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 15,
    "oracleId": "94d5c904-6504-4df2-b242-daf88a988475",
@@ -9454,7 +9466,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6b92a5f4-a241-48c8-9aec-c8e9d5b01fa5",
@@ -9510,7 +9522,8 @@
        "kind: chapter",
        "link: for-each",
        "who: another player performs",
-       "later: counted amount"
+       "later: counted amount",
+       "filter: no object"
       ]
      },
      "steps": [
@@ -9624,7 +9637,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "b6fee94a-30b8-415e-8567-ad03ccb1d658",
@@ -9800,7 +9813,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "c7c529c4-08eb-480b-a699-0d783215419b",
@@ -10133,7 +10146,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "164651c5-b831-4070-8491-16d30ac8395b",
@@ -10344,7 +10357,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "cd2791e8-0b61-49b8-8b72-ff2737df1049",
@@ -10462,7 +10475,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 21,
    "oracleId": "66fc64db-7dc4-43fa-8087-281a72286c35",
@@ -10630,7 +10643,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "c56d2c5b-c3e3-4236-bc38-286e250aa4f7",
@@ -10789,7 +10802,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "2f4360f6-9ac7-499f-b0a5-769550ea15ba",
@@ -10931,7 +10944,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ac935639-ba30-4b04-86f6-363527e85a8b",
@@ -11205,7 +11218,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "86851bdb-9b2f-4407-97a1-a6a9f2e0ef66",
@@ -11247,7 +11260,8 @@
       "unread": [
        "link: may",
        "link: for-each",
-       "who: another player performs"
+       "who: another player performs",
+       "filter: target unread"
       ]
      },
      "steps": [
@@ -11421,7 +11435,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 616,
+   "deriveVersion": 617,
    "model": "derived",
    "normalizeVersion": 21,
    "oracleId": "c54c1517-cf7c-4afb-92f8-70c9d1591b45",
@@ -11471,7 +11485,8 @@
      "read": {
       "complete": false,
       "unread": [
-       "cond: trigger"
+       "cond: trigger",
+       "filter: no object"
       ]
      },
      "steps": [

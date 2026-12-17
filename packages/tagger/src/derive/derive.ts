@@ -805,7 +805,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 614: #1993 -- CF1 task 5: modes, functionsIn stack, self steps and triggers; additive (units only)
 // 615: #1993 -- CF1 task 4: residue check (Unit.read), review fixes (enters-with self, folded placement, counted amounts, cost settlement, mana, unless); additive (units only)
 // 616: #1993 -- CF1 precision: a complete unit omits no printed fact whose absence the schema reads as a meaning (who, cond, untap-denial, duration, energy, mana restriction, counted amount); units only
-export const DERIVE_VERSION = 616;
+// 617: #1993 -- CF1 precision round 2: units read allow-lists (object, target, self pronoun, counter kind, unsplit cost, markers, distribute, or-option, parameter keywords)
+export const DERIVE_VERSION = 617;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

@@ -7254,5 +7254,2248 @@
    }
   ],
   "segmentHash": "639c72b3a07cdd6421852096b96fa8b62a21e80311a0a277bd979ec58715ff6c"
+ },
+ "Cast Down": {
+  "source": {
+   "name": "Cast Down",
+   "typeLine": "Instant",
+   "oracleText": "Destroy target nonlegendary creature.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "target nonlegendary creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "2dd5f28ed5b8a3e08ecf7e0068dd758cd64e2bc8e5a05ab7ced06fbb45804ab0"
+ },
+ "Shriekmaw": {
+  "source": {
+   "name": "Shriekmaw",
+   "typeLine": "Creature \u2014 Elemental",
+   "oracleText": "Fear (This creature can't be blocked except by artifact creatures and/or black creatures.)\nWhen this creature enters, destroy target nonartifact, nonblack creature.\nEvoke {1}{B} (You may cast this spell for its evoke cost. If you do, it's sacrificed when it enters.)",
+   "keywords": [
+    "Evoke",
+    "Fear"
+   ],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{B}",
+   "power": "3",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Fear",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "target nonartifact, nonblack creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Evoke {1}{B}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "98fe021345ef8b5a582a9a400dbb1b0dbd941fadcb53bb525a12cf0da084b713"
+ },
+ "Mandate of Abaddon": {
+  "source": {
+   "name": "Mandate of Abaddon",
+   "typeLine": "Sorcery",
+   "oracleText": "Choose target creature you control. Destroy all creatures with power less than that creature's power.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "all creatures with power less than target creature's power",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "fd2f9de9e75ab4de88cb5cb8180d8181f9d262a04306fc9e62eb18d3f716d8a9"
+ },
+ "Hurkyl's Recall": {
+  "source": {
+   "name": "Hurkyl's Recall",
+   "typeLine": "Instant",
+   "oracleText": "Return all artifacts target player owns to their hand.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "return",
+      "object": "all artifacts target player owns",
+      "fromZone": "battlefield",
+      "toZone": "hand",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "356be89cd4c52495708fcef678d07c503c429b940e891f9011abad91d945526e"
+ },
+ "Gateway Plaza": {
+  "source": {
+   "name": "Gateway Plaza",
+   "typeLine": "Land \u2014 Gate",
+   "oracleText": "This land enters tapped.\nWhen this land enters, sacrifice it unless you pay {1}.\n{T}: Add one mana of any color.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 0,
+   "manaCost": "",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "tap",
+      "object": "this",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this land",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false,
+      "unless": {
+       "cost": "{1}",
+       "payer": "you"
+      }
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "one mana of any color",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "72a57a7986587a631fd7f2dd8e560de430ff7c384efaf6b588535492478d5b1e"
+ },
+ "Glissa's Retriever": {
+  "source": {
+   "name": "Glissa's Retriever",
+   "typeLine": "Creature \u2014 Phyrexian Beast",
+   "oracleText": "Haste, toxic 3 (Players dealt combat damage by this creature also get three poison counters.)\nThis creature can't be blocked by creatures with power 2 or less.\nCorrupted \u2014 When this creature dies, exile it. When you do, return up to X target cards from your graveyard to your hand, where X is the number of opponents who have three or more poison counters.",
+   "keywords": [
+    "Toxic",
+    "Haste",
+    "Corrupted"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 6,
+   "manaCost": "{5}{G}",
+   "power": "6",
+   "toughness": "6",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Haste, toxic 3",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cant",
+      "object": "be blocked by creatures with power 2 or less",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "other",
+     "subject": "you do",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "return",
+      "object": "up to X target cards from your graveyard",
+      "fromZone": "graveyard",
+      "toZone": "hand",
+      "amount": "X, the number of opponents who have three or more poison counters",
+      "optional": true
+     }
+    ]
+   }
+  ],
+  "segmentHash": "87bfee4d1f5b55395a29234a2a35ac9bbd2ea7c8f116cb52f15124414feabb2b"
+ },
+ "Alabaster Dragon": {
+  "source": {
+   "name": "Alabaster Dragon",
+   "typeLine": "Creature \u2014 Dragon",
+   "oracleText": "Flying\nWhen this creature dies, shuffle it into its owner's library.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{W}{W}",
+   "power": "4",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "shuffle",
+      "object": "it",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "aa89fcf35369ece245957ab4fadd567590c8d6c7d56ccda671657955694eba99"
+ },
+ "Devoted Druid": {
+  "source": {
+   "name": "Devoted Druid",
+   "typeLine": "Creature \u2014 Elf Druid",
+   "oracleText": "{T}: Add {G}.\nPut a -1/-1 counter on this creature: Untap this creature.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{G}",
+   "power": "0",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{G}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "-1/-1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "untap",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "65fbc17b7ff2f6c005513f0fd75881eeaa75fd5818ca78158f264bfc3c0e9219"
+ },
+ "Attunement": {
+  "source": {
+   "name": "Attunement",
+   "typeLine": "Enchantment",
+   "oracleText": "Return this enchantment to its owner's hand: Draw three cards, then discard four cards.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "return",
+      "object": "this enchantment",
+      "fromZone": "battlefield",
+      "toZone": "hand"
+     },
+     {
+      "verb": "draw",
+      "object": "three cards",
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "discard",
+      "object": "four cards",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "9b358c8425269abc373b398d625c2b8fe7431d99741d9aac70f1720b90146a67"
+ },
+ "The Golden Throne": {
+  "source": {
+   "name": "The Golden Throne",
+   "typeLine": "Legendary Artifact",
+   "oracleText": "Arcane Life-support \u2014 If you would lose the game, instead exile The Golden Throne and your life total becomes 1.\nA Thousand Souls Die Every Day \u2014 {T}, Sacrifice a creature: Add three mana in any combination of colors.",
+   "keywords": [
+    "Arcane Life-support",
+    "A Thousand Souls Die Every Day"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 4,
+   "manaCost": "{4}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "The Golden Throne",
+      "fromZone": null,
+      "toZone": "exile",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "set-life",
+      "object": "1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "a creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-mana",
+      "object": "three mana in any combination of colors",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "a21e2a1399d51ccced68df8e3cba4e76b54617caf7026af3feebf2aab1b30bd7"
+ },
+ "Geyser Leaper": {
+  "source": {
+   "name": "Geyser Leaper",
+   "typeLine": "Creature \u2014 Human Warrior Ally",
+   "oracleText": "Flying\nWaterbend {4}: Draw a card, then discard a card. (While paying a waterbend cost, you can tap your artifacts and creatures to help. Each one pays for {1}.)",
+   "keywords": [
+    "Flying",
+    "Waterbend"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{U}",
+   "power": "4",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "discard",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "51ae41afeb91b0f62e8d36e9bed6701b51787d8c89a70b2ed06db954260b0d27"
+ },
+ "Loot, the Pathfinder": {
+  "source": {
+   "name": "Loot, the Pathfinder",
+   "typeLine": "Legendary Creature \u2014 Beast Noble",
+   "oracleText": "Double strike, vigilance, haste\nExhaust \u2014 {G}, {T}: Add three mana of any one color. (Activate each exhaust ability only once.)\nExhaust \u2014 {U}, {T}: Draw three cards.\nExhaust \u2014 {R}, {T}: Loot deals 3 damage to any target.",
+   "keywords": [
+    "Vigilance",
+    "Haste",
+    "Exhaust",
+    "Double strike"
+   ],
+   "colors": [
+    "G",
+    "R",
+    "U"
+   ],
+   "colorIdentity": [
+    "G",
+    "R",
+    "U"
+   ],
+   "manaValue": 5,
+   "manaCost": "{2}{G}{U}{R}",
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Double strike, vigilance, haste",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "three mana of any one color",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "any target",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "49f411ef4e964293405a6e0ee263ae69860ba33a0247c2008f0f5ea2932efda7"
+ },
+ "Pride of the Clouds": {
+  "source": {
+   "name": "Pride of the Clouds",
+   "typeLine": "Creature \u2014 Elemental Cat",
+   "oracleText": "Flying\nThis creature gets +1/+1 for each other creature on the battlefield with flying.\nForecast \u2014 {2}{W}{U}, Reveal this creature from your hand: Create a 1/1 white and blue Bird creature token with flying. (Activate only during your upkeep and only once each turn.)",
+   "keywords": [
+    "Flying",
+    "Forecast"
+   ],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "manaValue": 2,
+   "manaCost": "{W}{U}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "this creature +1/+1 for each other creature on the battlefield with flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "create",
+      "object": "a 1/1 white and blue Bird creature token with flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "539359350b15728e1859f85e83efe4e1bdf6eab7a3bf07ac3cddb34d992b9801"
+ },
+ "Pacesetter Paragon": {
+  "source": {
+   "name": "Pacesetter Paragon",
+   "typeLine": "Creature \u2014 Human Pilot",
+   "oracleText": "Exhaust \u2014 {2}{R}: Put a +1/+1 counter on this creature. It gains double strike until end of turn. (Activate each exhaust ability only once.)",
+   "keywords": [
+    "Exhaust"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{R}",
+   "power": "2",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "grant-ability",
+      "object": "double strike",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "eb46704bc0418e92c4a191ba8351b889a73e4eed40c7e0659abb8c5e5c01baa1"
+ },
+ "Inferno Titan": {
+  "source": {
+   "name": "Inferno Titan",
+   "typeLine": "Creature \u2014 Giant",
+   "oracleText": "{R}: This creature gets +1/+0 until end of turn.\nWhenever this creature enters or attacks, it deals 3 damage divided as you choose among one, two, or three targets.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{R}{R}",
+   "power": "6",
+   "toughness": "6",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "this creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "+1/+0",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "3 damage divided as you choose among one, two, or three targets",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "attacks",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "3 damage divided as you choose among one, two, or three targets",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "79a99b45d0433866b4117469a83f24315f7ea9c97be14de33bbae3c0d84d91b0"
+ },
+ "Case of the Trampled Garden": {
+  "source": {
+   "name": "Case of the Trampled Garden",
+   "typeLine": "Enchantment \u2014 Case",
+   "oracleText": "When this Case enters, distribute two +1/+1 counters among one or two target creatures you control.\nTo solve \u2014 Creatures you control have total power 8 or greater. (If unsolved, solve at the beginning of your end step.)\nSolved \u2014 Whenever you attack, put a +1/+1 counter on target attacking creature. It gains trample until end of turn.",
+   "keywords": [
+    "Solved"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{G}",
+   "power": null,
+   "toughness": null,
+   "layout": "case"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "2",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "other",
+      "object": "creatures you control have total power 8 or greater",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "attacks",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "trample until end of turn",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "211cd1fcc85b5fd093625895be1a65a01940c56b6a9de2e7a1e78c33469e3a5f"
+ },
+ "Fume Spitter": {
+  "source": {
+   "name": "Fume Spitter",
+   "typeLine": "Creature \u2014 Phyrexian Horror",
+   "oracleText": "Sacrifice this creature: Put a -1/-1 counter on target creature.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 1,
+   "manaCost": "{B}",
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this creature",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "add-counter",
+      "object": "-1/-1 counter",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "a1ad6c20de30793e0793354a4441b7f330c12af6c2a90495e9e5a9bd037185d3"
+ },
+ "Virulent Wound": {
+  "source": {
+   "name": "Virulent Wound",
+   "typeLine": "Instant",
+   "oracleText": "Put a -1/-1 counter on target creature. When that creature dies this turn, its controller gets a poison counter.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 1,
+   "manaCost": "{B}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "-1/-1",
+      "amount": null,
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "dies",
+     "subject": "that creature",
+     "control": "any"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "poison",
+      "amount": null,
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "392a80640309a2ee7853b1621c01ab107e7ea9c661c51f81927a317d31d2f094"
+ },
+ "Royal Warden": {
+  "source": {
+   "name": "Royal Warden",
+   "typeLine": "Artifact Creature \u2014 Necron",
+   "oracleText": "Phalanx Commander \u2014 When this creature enters, create two tapped 2/2 black Necron Warrior artifact creature tokens.\nUnearth {3}{B} ({3}{B}: Return this card from your graveyard to the battlefield. It gains haste. Exile it at the beginning of the next end step or if it would leave the battlefield. Unearth only as a sorcery.)",
+   "keywords": [
+    "Phalanx Commander",
+    "Unearth"
+   ],
+   "colors": [
+    "B"
+   ],
+   "colorIdentity": [
+    "B"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{B}{B}",
+   "power": "3",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "create",
+      "object": "two tapped 2/2 black Necron Warrior artifact creature tokens",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "2",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Unearth {3}{B}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "43d4e5f05bfcfc45f92c76c4caddecbee0cdd0863fa0025091616ad8c4fd85a7"
+ },
+ "Blast-Furnace Hellkite": {
+  "source": {
+   "name": "Blast-Furnace Hellkite",
+   "typeLine": "Creature \u2014 Dragon",
+   "oracleText": "Artifact offering (You may cast this spell as though it had flash by sacrificing an artifact and paying the difference in mana costs between this and the sacrificed artifact. Mana cost includes color.)\nFlying, double strike\nCreatures attacking your opponents have double strike.",
+   "keywords": [
+    "Flying",
+    "Offering",
+    "Double strike"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 9,
+   "manaCost": "{7}{R}{R}",
+   "power": "5",
+   "toughness": "5",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "none"
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying, double strike",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "double",
+      "object": "creatures attacking your opponents",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "1af7127df6f85611c290e00722a977d0dff7d7e4618dea9914a6d690de4e958c"
+ },
+ "Anthropede": {
+  "source": {
+   "name": "Anthropede",
+   "typeLine": "Creature \u2014 Insect",
+   "oracleText": "Reach\nWhen this creature enters, you may discard a card or pay {2}. When you do, destroy target Room.",
+   "keywords": [
+    "Reach"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{G}",
+   "power": "3",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Reach",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "discard",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "reflexive",
+     "subject": "discard a card",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "target Room",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "6b6578871f4228a521191c391f2bb95cdb496bc93ce7787432d56ba609be06fb"
+ },
+ "Stasis": {
+  "source": {
+   "name": "Stasis",
+   "typeLine": "Enchantment",
+   "oracleText": "Players skip their untap steps.\nAt the beginning of your upkeep, sacrifice this enchantment unless you pay {U}.",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "untap",
+      "object": "untap steps",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "upkeep",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false,
+      "unless": {
+       "cost": "{U}",
+       "payer": "you"
+      }
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f5a832a2d69d7d41b9bccc94eaf2c67bda93170fe008ada66b8dc709ecac953b"
+ },
+ "Victory Chimes": {
+  "source": {
+   "name": "Victory Chimes",
+   "typeLine": "Artifact",
+   "oracleText": "Untap this artifact during each other player's untap step.\n{T}: A player of your choice adds {C}.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 3,
+   "manaCost": "{3}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "untap",
+      "object": "this",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "38b161b231479c7e9caf24753bdf876bfd7dd9aa9cfb651490ca06de9636a351"
+ },
+ "Fire Nation Turret": {
+  "source": {
+   "name": "Fire Nation Turret",
+   "typeLine": "Artifact",
+   "oracleText": "At the beginning of combat on your turn, up to one target creature gets +2/+0 and gains firebending 2 until end of turn.\n{R}: Put a charge counter on this artifact.\nRemove fifty charge counters from this artifact: It deals 50 damage to any target.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "begin-combat",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "target creature",
+      "optional": true,
+      "amount": "+2/+0",
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "grant-ability",
+      "object": "target creature firebending 2",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "this artifact charge counter",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "remove-counter",
+      "object": "this artifact fifty charge counters",
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "deal-damage",
+      "object": "any target",
+      "amount": "50",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "8afa1a21e14a510293eef5212a56620db9deb77eb2353d5256ea123a1e6cb3db"
+ },
+ "Rasputin Dreamweaver": {
+  "source": {
+   "name": "Rasputin Dreamweaver",
+   "typeLine": "Legendary Creature \u2014 Human Wizard",
+   "oracleText": "Rasputin enters with seven dream counters on it.\nRemove a dream counter from Rasputin: Add {C}.\nRemove a dream counter from Rasputin: Prevent the next 1 damage that would be dealt to Rasputin this turn.\nAt the beginning of your upkeep, if Rasputin started the turn untapped, put a dream counter on it.\nRasputin can't have more than seven dream counters on it.",
+   "keywords": [],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{W}{U}",
+   "power": "4",
+   "toughness": "1",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "dream",
+      "amount": "7",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "remove-counter",
+      "object": "dream",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "remove-counter",
+      "object": "dream",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "prevent",
+      "object": "the next 1 damage that would be dealt to Rasputin this turn",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "upkeep",
+     "subject": "you",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "dream",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 5,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "cant",
+      "object": "have more than seven dream counters on it",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "1bd07a47be74900effe51d4d14e12f0f18ff91fcbbbd821c525d75f4bc2b3fb3"
+ },
+ "Seasoned Buttoneer": {
+  "source": {
+   "name": "Seasoned Buttoneer",
+   "typeLine": "Creature \u2014 Vedalken Employee",
+   "oracleText": "When this creature enters, open an Attraction. (Put the top card of your Attraction deck onto the battlefield.)",
+   "keywords": [
+    "Open an Attraction"
+   ],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "investigate",
+      "object": "an Attraction",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "e53c503cd5f44866dc87bfc965baa66fa32eef23a6b4962274441a4e1c5c0055"
+ },
+ "Labyrinth of Skophos": {
+  "source": {
+   "name": "Labyrinth of Skophos",
+   "typeLine": "Land",
+   "oracleText": "{T}: Add {C}.\n{4}, {T}: Remove target attacking or blocking creature from combat.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 0,
+   "manaCost": "",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "remove-counter",
+      "object": "target attacking or blocking creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "c47e0770c7bdc9f4003b8aa901b33d5df37aa78e5d481d97314df3a3559a3ba6"
+ },
+ "Craterize": {
+  "source": {
+   "name": "Craterize",
+   "typeLine": "Sorcery",
+   "oracleText": "Destroy target land.",
+   "keywords": [],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{R}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "target land",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "841b96a6092c61a78af3c595fc2ee85892b6d83335ba52f1f54fb4bf473a20ea"
+ },
+ "Major Teroh": {
+  "source": {
+   "name": "Major Teroh",
+   "typeLine": "Legendary Creature \u2014 Bird Soldier",
+   "oracleText": "Flying\n{3}{W}{W}, Sacrifice Major Teroh: Exile all black creatures.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{W}",
+   "power": "2",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Flying",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "Major Teroh",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "exile",
+      "object": "all black creatures",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "adccdd57fe3914204259e38d2b72b942350143fb5d0b1d0ea91583e58be6ae4c"
+ },
+ "Excoriate": {
+  "source": {
+   "name": "Excoriate",
+   "typeLine": "Sorcery",
+   "oracleText": "Exile target tapped creature.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{W}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "target tapped creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b8aa3d7ce37088150f2c82b8518b5bfac408e264de669cb89c5d3b20eeeb0fb7"
+ },
+ "HELIOS One": {
+  "source": {
+   "name": "HELIOS One",
+   "typeLine": "Land",
+   "oracleText": "{T}: Add {C}.\n{1}, {T}: You get {E} (an energy counter).\n{3}, {T}, Pay X {E}, Sacrifice this land: Destroy target nonland permanent with mana value X. Activate only as a sorcery.",
+   "keywords": [],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 0,
+   "manaCost": "",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "{C}",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "gain-life",
+      "object": "you",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "this land",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "destroy",
+      "object": "target nonland permanent with mana value X",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "1bdce0d2fe5400b087b30375418bb5b30036d0fc1c14944eaeb7c9699e39313f"
+ },
+ "Ursine Fylgja": {
+  "source": {
+   "name": "Ursine Fylgja",
+   "typeLine": "Creature \u2014 Spirit Bear",
+   "oracleText": "This creature enters with four healing counters on it.\nRemove a healing counter from this creature: Prevent the next 1 damage that would be dealt to this creature this turn.\n{2}{W}: Put a healing counter on this creature.",
+   "keywords": [],
+   "colors": [
+    "W"
+   ],
+   "colorIdentity": [
+    "W"
+   ],
+   "manaValue": 5,
+   "manaCost": "{4}{W}",
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "healing",
+      "amount": "4",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "prevent",
+      "object": "the next 1 damage that would be dealt to this creature this turn",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "healing",
+      "amount": "1",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "46846bed8255411fc063ceaa4ffa8f4e1d63acc0ef6d7953254ee7112764bfe6"
+ },
+ "Silvar, Devourer of the Free": {
+  "source": {
+   "name": "Silvar, Devourer of the Free",
+   "typeLine": "Legendary Creature \u2014 Cat Nightmare",
+   "oracleText": "Partner with Trynn, Champion of Freedom (When this creature enters, target player may put Trynn into their hand from their library, then shuffle.)\nMenace\nSacrifice a Human: Put a +1/+1 counter on Silvar. It gains indestructible until end of turn.",
+   "keywords": [
+    "Partner with",
+    "Partner",
+    "Menace"
+   ],
+   "colors": [
+    "B",
+    "R"
+   ],
+   "colorIdentity": [
+    "B",
+    "R"
+   ],
+   "manaValue": 5,
+   "manaCost": "{3}{B}{R}",
+   "power": "4",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "other",
+      "object": "Partner with Trynn, Champion of Freedom",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Menace",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "sacrifice",
+      "object": "a Human",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     },
+     {
+      "verb": "grant-ability",
+      "object": "indestructible until end of turn",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "210148fa74a1507734be90c0f237d3b77ceb5e0c93dfd741ce6775f1512f79ae"
+ },
+ "Space Beleren": {
+  "source": {
+   "name": "Space Beleren",
+   "typeLine": "Legendary Planeswalker \u2014 Jace",
+   "oracleText": "Space sculptor (Space Beleren divides the battlefield into alpha, beta, and gamma sectors. If a creature isn't assigned to a sector, its controller assigns it to one. Opponents assign first.)\n+1: Creatures in each sector can be blocked this turn only by creatures in the same sector.\n\u22121: Put a +1/+1 counter on each creature in the sector of your choice.\n\u22125: Destroy all creatures in the sector of your choice.",
+   "keywords": [],
+   "colors": [
+    "U",
+    "W"
+   ],
+   "colorIdentity": [
+    "U",
+    "W"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{W}{U}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "none"
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "cant",
+      "object": "creatures in each sector can be blocked this turn only by creatures in the same sector",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "destroy",
+      "object": "all creatures in the sector of your choice",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f6dd185b46cfa7de97857b8825359007a6d14873040b121af1cbaa608bf9c6d3"
+ },
+ "Boommobile": {
+  "source": {
+   "name": "Boommobile",
+   "typeLine": "Artifact \u2014 Vehicle",
+   "oracleText": "When this Vehicle enters, add four mana of any one color. Spend this mana only to activate abilities.\nExhaust \u2014 {X}{2}{R}: This Vehicle deals X damage to any target. Put a +1/+1 counter on this Vehicle. (Activate each exhaust ability only once.)\nCrew 2",
+   "keywords": [
+    "Crew",
+    "Exhaust"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 4,
+   "manaCost": "{2}{R}{R}",
+   "power": "5",
+   "toughness": "5",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "add-mana",
+      "object": "four mana of any one color. Spend this mana only to activate abilities",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "deal-damage",
+      "object": "any target",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "X",
+      "optional": false
+     },
+     {
+      "verb": "add-counter",
+      "object": "+1/+1 counter",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Crew 2",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "34e4559d76ba82579f6df3f384079f202df963d408764930ab757d6c6226212c"
+ },
+ "Mai, Jaded Edge": {
+  "source": {
+   "name": "Mai, Jaded Edge",
+   "typeLine": "Legendary Creature \u2014 Human Noble",
+   "oracleText": "Prowess (Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn.)\nExhaust \u2014 {3}: Put a double strike counter on Mai. (Activate each exhaust ability only once.)",
+   "keywords": [
+    "Prowess",
+    "Exhaust"
+   ],
+   "colors": [
+    "R"
+   ],
+   "colorIdentity": [
+    "R"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{R}",
+   "power": "1",
+   "toughness": "3",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Prowess",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "double strike counter",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "f02940d0e87f69d3c48e877fb35bb420f76f2498f8334a143f2a687de752bc35"
+ },
+ "Greenbelt Guardian": {
+  "source": {
+   "name": "Greenbelt Guardian",
+   "typeLine": "Creature \u2014 Elf Ranger",
+   "oracleText": "{G}: Target creature gains trample until end of turn.\nExhaust \u2014 {3}{G}: Put three +1/+1 counters on this creature. (Activate each exhaust ability only once.)",
+   "keywords": [
+    "Exhaust"
+   ],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 2,
+   "manaCost": "{1}{G}",
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "grant-ability",
+      "object": "target creature gains trample until end of turn",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "actions": [
+     {
+      "verb": "add-counter",
+      "object": "+1/+1",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "764f1d01d9a58779a0c901b8a30fba0dab53dbbdf87ec545fdca94231b99fc52"
  }
 }

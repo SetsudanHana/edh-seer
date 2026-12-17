@@ -5,27 +5,29 @@
  *   2. `link: may | if-did | for-each | unless | otherwise | instead | or`   a printed lexicon token with no structure, COUNTED PER TOKEN (two "may"s and one optional step is unread; so is an optional step with no printed "may"). `then` is order only and never a reason. `or`: an unless-pays the record states and the words do not
  *   2b. `cond: if | trigger | roll`   a printed "if" / "as long as" no step carries (the if-did lexicon's tokens are the links'); a trigger header whose subject says more than `Unit.trigger` holds
  *   3. `order: unverified`   a model-sourced unit of two or more steps whose stored action order the grammar's reading (or the printed words) does not confirm
- *   4. `op: <verb> | energy | note`   a step with no `Op` (the stored verb; a stored "other" is `op: other`)
+ *   4. `op: <verb> | energy | note | open | remove-from-combat`   a step with no `Op` (the stored verb; a stored "other" is `op: other`)
  *   5. `unit: no clause record` / `unit: record has no printed clause` / `unit: twin record mapped by content` / `unit: no step` (a stepless unit that is not a bare keyword list), `bundle: unattributed ability` / `bundle: duplicate step`   the bundle half's own reasons
- *   5b. `cost: unsettled | energy | exert`   a step shares a verb with the unit's printed cost and no cost item took it by object: kept as a step, not guessed away
+ *   5b. `cost: unsettled | unsplit | energy | exert`   a step shares a verb with the unit's printed cost and no cost item took it by object: kept as a step, not guessed away
  *   6. `keyword: <name>`   a keyword clause with a parameter (cost, number): the keyword table is CF3's
  *   7. `derive: unclaimed` / `derive: refused-trigger` per clause, `derive: unknownTriggers` on the card-level unit   derive's own refusal channels (the shipped shards drop `unclaimed`, so `read` carries it)
  *   8. `who: another player performs`   an action another player performs (`whoPerforms`, the census's words)
  *   9. `self: unplaced`   the effect names the card itself and no step, cost or trigger took self
  *  10. `later: additional-cost | alternative-cost | timing-limit | untap-denial | mode-cost | choice | random | cost-change | timing | entry-state | delayed | duration | counted amount | mana-restriction`   CF3 / CF5 fields no unit carries yet
  *  11. `zone: <zone> | functions`   a zone the records state that no step carries (`Step.from` / `to` are not written yet)
- *  12. `filter: <field> | shared-controller`   a subject qualifier outside the ObjectFilter list (spec 2.9)
+ *  12. `filter: <field> | shared-controller | target unread | no object | counter kind`   a subject qualifier outside the ObjectFilter list (spec 2.9)
  *
  *  Coverage reasons (`action:`, `unit:` of the engine, `trigger:`) are the ENGINE's, not derive's, and stay out of `read`.
  *  CEILING: `cond: trigger` is an allow-list of plain header shapes (anything else is unread), not a reading of the header; the other reasons are word tests (`if`, `during`, `until`, `at random`, ...), not parses; `zone` and `filter` are conservative, not exhaustive: `zone` reads only the zones of put / return / exile steps (draw, search, shuffle, mill, scry, counters, life and the like have theirs implied), and `filter` reads the
  *  subject of the abilities a step made; an object the records state in free text and in no subject field is not seen. */
+import { mentionsSelf } from "./self-reference.js";
+import { objectVerdict } from "./residue-object.js";
 import type { Action } from "../canonicalize.js";
 import type { Ability, Step } from "../schema.js";
 import { COUNTED, DURATION, LINK_RES, laterNeedsOf, orderCheck, whoPerforms } from "./census-shared.js";
 
 // ---- the words the CARD FORM refuses on top of the census's tables (precision review of CF1, 2026-12-17). Units-side only: the census (`census-shared.ts`) keeps its own words, so E5c's snapshot does not move.
 /** A schema field whose ABSENCE has a meaning (no `who` is you, no `when` is unconditional, no `duration` is permanent) is carried or refused, never omitted. Players other than you performing a verb the census's WHO_RE does not list. */
-const WHO_EXTRA = /\bany number of target players\b|\beach player (?:with|who|that)\b|\b(?:that|target|each) (?:player|opponent)(?: who [^,.]*?)? (?:gets|get|takes|loses|chooses|may|can|exiles|goes|skips|controls|casts|plays|sacrifices|discards|draws|mills|reveals|puts|returns|creates)\b|\b(?:their|its|that creature's|that permanent's) (?:controller|owner) (?:chooses|may)\b|\beach (?:other )?(?:player|opponent) (?:gets|takes|chooses|may|casts|plays|skips|reveals)\b/i;
+const WHO_EXTRA = /\bany number of target players\b|\ba player of your choice\b|\beach player (?:with|who|that)\b|\b(?:that|target|each) (?:player|opponent)(?: who [^,.]*?)? (?:gets|get|takes|loses|chooses|may|can|exiles|goes|skips|controls|casts|plays|sacrifices|discards|draws|mills|reveals|puts|returns|creates)\b|\b(?:their|its|that creature's|that permanent's) (?:controller|owner) (?:chooses|may)\b|\beach (?:other )?(?:player|opponent) (?:gets|takes|chooses|may|casts|plays|skips|reveals)\b/i;
 /** Another player performs a verb of this text. The drain exemption is gone: `Step.who` is never written, so "that player loses 2 life" would read as yours (CF2 owns who). */
 export function whoWords(text: string, abilityType?: string): boolean {
   const effect = abilityType === "triggered" ? text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : text;
@@ -40,7 +42,7 @@ export function condIf(text: string): boolean {
 /** Durations the census table lacks: "until this creature leaves the battlefield", "until an opponent becomes the monarch" (any "until"). */
 export const DURATION_EXTRA = /\buntil\b|\bduring (?:your|that player's|each) next\b|\bnext turn\b/i;
 /** "You may choose not to untap this artifact": a denial, not an untap. */
-const UNTAP_DENIAL = /\bchoose not to untap\b|\b(?:doesn't|don't|won't|can't|cannot|does not|do not) untap\b|\bnot untap\b|\buntaps? only\b/i;
+const UNTAP_DENIAL = /\bchoose not to untap\b|\b(?:doesn't|don't|won't|can't|cannot|does not|do not) untap\b|\bnot untap\b|\buntaps? only\b|\bskip (?:their |your |each |every )?(?:[a-z]+ )?untap steps?\b/i;
 /** A mana ability's rider: "Spend this mana only to cast ...". */
 const MANA_RESTRICTION = /\bspend (?:this|that|the) mana only\b|\bspend only\b|\bmana can't be spent\b|\bthis mana (?:can|may) (?:only|be spent)\b/i;
 /** A counted amount in words the census table lacks (a fraction of a total, "the number of"). */
@@ -76,7 +78,7 @@ export function triggerQualified(text: string, names: readonly string[] = []): b
   return true;
 }
 /** Entry states no step carries ("tapped and attacking", "enter untapped"). */
-const ENTRY_STATE = /\btapped and attacking\b|\band attacking\b|\benters? (?:the battlefield )?untapped\b/i;
+const ENTRY_STATE = /\btapped and attacking\b|\band attacking\b|\benters? (?:the battlefield )?untapped\b|\bcreates?\b[^.]*?\btapped\b/i;
 /** An energy payment ("Pay {E}{E}") is a cost the unit does not carry. */
 /** A die-roll table row ("1—9 | Tap that creature."): conditional on the roll. */
 const ROLL_ROW = /^\d+(?:[—–-]\d+)?\+? ?\|/;
@@ -88,7 +90,7 @@ const DURING = /\bduring\b/i;
 const EXERT = /\bexert\b/i;
 /** A random pick is not the player's choice. */
 const RANDOM = /\bat random\b|\brandom(?:ly)?\b/i;
-const ENERGY_COST = /\bpay (?:\{E\})+/i;
+const ENERGY_COST = /\bpay (?:x |\w+ )?(?:\{E\})+/i;
 /** A mode's weight ("{P} - ", Spree's "+ {1}{R} - ") is a cost the unit does not carry. */
 const MODE_COST = /^\+? ?(?:\{[^{}]+\})+ ?[—–-] /;
 /** An effect that refers back to a choice ("the chosen type", "choose a color"). */
@@ -100,21 +102,33 @@ const DELAYED = /\bat (?:the )?(?:beginning of|end of) (?:the )?(?:next |that |e
 /** An ability that works from another zone: its cost names "this card" ("Reveal this card from your hand"); absent `functionsIn` reads as the battlefield. */
 const FROM_OTHER_ZONE = /\bthis card\b[^:]*:/i;
 /** A clause whose only words are a keyword list, no parameter: the one stepless unit that is complete. */
-const BARE_KEYWORDS = /^[a-z][a-z ,]*$/i;
+const BARE_KEYWORDS = /^[a-z][a-z ,;]*$/i;
+/** Only the keywords that never take a parameter are a complete stepless unit; "Offering", "Partner with", "Space sculptor" and "Enchant" lines are refused by name. */
+const bareList = (t: string): boolean => BARE_KEYWORDS.test(t) && t.toLowerCase().split(/[,;]/).every((k) => BARE_OK.has(k.trim()) || /^enchant (?:creature|land|permanent|artifact|player)$/.test(k.trim()));
 /** A sentence whose verb no op reads ("Note the number and kind of counters"). */
 const UNREAD_VERB = /\bnote (?:the|that)\b/i;
 /** A delayed trigger's own header ("At the beginning of the next end step"): the trigger fires once, not at every one. */
 const DELAYED_HEADER = /\b(?:the )?next (?:end step|turn|upkeep|combat|main phase|draw step)\b/i;
 /** Activation limits the census's timing-limit words lack. */
-const ACTIVATE_ONLY = /\bactivate (?:this ability )?only\b|\bonly once\b|\bonce per turn\b|^(?:power-up|exhaust|forecast) —/i;
+const ACTIVATE_ONLY = /\bactivate (?:this ability )?only\b|\bonly once\b|\bonce per turn\b|^power-up —/i;
+/** Ability words whose reminder text is a limit (the segmenter strips the marker, so it is tested on `Clause.marker`). */
+const LIMIT_MARKER = /^(?:power-up|exhaust|forecast)$/i;
+const OR_OPTION = /\b(?:discard|sacrifice|pay|exile|return|tap|put|destroy)\b[^.,;:]*\bor (?:pay|discard|sacrifice|exile|return|tap|put|destroy|have)\b/i;
+const DISTRIBUTE = /\bdistribute\b|\bdivided\b|\bdivide\b/i;
+const OPEN_ATTRACTION = /\bopen an attraction\b/i;
+const FROM_COMBAT = /\bfrom combat\b/i;
+const BARE_OK = new Set(["flying", "first strike", "double strike", "deathtouch", "defender", "haste", "hexproof", "indestructible", "lifelink", "menace", "reach", "trample", "vigilance", "flash", "fear", "intimidate", "shroud", "skulk", "infect", "wither", "horsemanship", "shadow", "changeling", "devoid", "prowess", "undying", "persist", "cascade", "convoke", "delve", "improvise", "storm"]);
+const PARAM_KEYWORD = /^(?:.+ offering|partner with .+|space sculptor)$/i;
+const NUMBER_WORDS: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, thirty: 30, forty: 40, fifty: 50 };
 // the clause text drops reminder text, and these ability words' reminders are the limit (Power-up and Exhaust: "Activate each ... ability only once"; Forecast: "Activate only during your upkeep and only once each turn")
-import { mentionsSelf } from "./self-reference.js";
 
 /** The clause records a part of a unit read (a unit is one clause, or a modal header and its modes). */
 export interface PartFacts {
   text: string; abilityType?: string;
   /** The printed activation cost ("{2}{W}, Reveal this card from your hand"), which is not in `text`. */
   cost?: string;
+  /** The ability word the segmenter stripped ("Exhaust", "Forecast"): its reminder text is the limit. */
+  marker?: string;
   /** Per record of the clause: the live action verbs, aliased, with the cost's taken off (what `orderCheck` compares), and the grammar's reading of it. */
   records: { verbs: string[]; reading?: readonly { verb: string; actor?: { scope?: string; control?: string } }[] }[];
 }
@@ -137,6 +151,10 @@ export interface ResidueFacts {
   /** The unit holds a modal header's modes, a cost ability or a header's own ability: not a unit with nothing in it. */
   structured: boolean;
   isCardLevel: boolean;
+  /** The unit's cost (`Ability.payment`), for the printed-amount check. */
+  unitCost?: unknown;
+  /** The unit's trigger watches the card itself. */
+  selfTrigger?: boolean;
 }
 
 const BUNDLE_ORDER = ["unit: no clause record", "unit: record has no printed clause", "unit: twin record mapped by content", "bundle: unattributed ability"] as const;
@@ -164,6 +182,7 @@ export function residueOf(f: ResidueFacts): string[] {
   }
   // an unless-pays the record states and the sentence does not print ("you may pay {4}. If you do, ..." with "If you do" already a reason; "sacrifice a creature or pay {3}")
   if (steps.some((s) => s.unread?.includes("unless unbound")) && !out.includes("link: if-did")) out.push("link: or");
+  if (OR_OPTION.test(text) && !out.includes("link: or")) out.push("link: or");
 
   // 2b. a printed condition (after the links: "if you do" is the lexicon's), and a trigger header's qualifier
   if (condIf(text)) out.push("cond: if");
@@ -183,14 +202,27 @@ export function residueOf(f: ResidueFacts): string[] {
   // 4. ops, 5. the bundle's own
   for (const s of steps) if (s.op === "other") { const r = `op: ${s.verb ?? "other"}`; if (!out.includes(r)) out.push(r); }
   if (UNREAD_VERB.test(text)) out.push("op: note");
+  if (OPEN_ATTRACTION.test(text) && !out.includes("op: open")) out.push("op: open");
+  if (FROM_COMBAT.test(text) && steps.some((s) => s.op === "remove-counter") && !out.includes("op: remove-from-combat")) out.push("op: remove-from-combat");
   // {E} is energy (no "add"): an add-mana step beside it is a misread
   if (steps.some((s) => s.op === "add-mana") && /\{E\}/.test(text) && !/\badd\b/i.test(text)) out.push("op: energy");
   for (const r of BUNDLE_ORDER) if (f.flags.includes(r)) out.push(r);
   // a unit with no step carries nothing: complete only for a bare keyword list (no parameter)
-  if (!f.isCardLevel && steps.length === 0 && !f.structured && !f.parts.every((p) => BARE_KEYWORDS.test(p.text.replace(/\([^)]*\)/g, "").trim()))) out.push("unit: no step");
+  if (!f.isCardLevel && steps.length === 0 && !f.structured && !f.parts.every((p) => bareList(p.text.replace(/\([^)]*\)/g, "").trim()))) {
+    const named = f.parts.map((p) => p.text.replace(/\([^)]*\)/g, "").trim()).filter((t) => PARAM_KEYWORD.test(t)).map((t) => /offering$/i.test(t) ? "offering" : /^partner/i.test(t) ? "partner" : "space sculptor");
+    if (named.length > 0 && named.length === f.parts.length) for (const n of new Set(named)) out.push(`keyword: ${n}`);
+    else out.push("unit: no step");
+  }
   // two steps equal but for their abilities: two abilities of a multi-event trigger, read as both at each event
   if (!f.structured && steps.some((s, i) => steps.some((t, j) => j > i && t.op === s.op && JSON.stringify({ ...t, abilities: 0 }) === JSON.stringify({ ...s, abilities: 0 })))) out.push("bundle: duplicate step");
-  if (f.flags.includes("cost: unsettled")) out.push("cost: unsettled");
+  // a cost amount the record states that is not the printed number ("Remove fifty charge counters" stored as 1)
+  const printedCount = (c: string): number | undefined => { const m = /\bremove (\w+)\b/i.exec(c); const n = m ? NUMBER_WORDS[m[1]!.toLowerCase()] : undefined; return n; };
+  const costRecord = (f.unitCost ?? {}) as { removeCounter?: { amount?: string }[] };
+  const costText = f.parts.map((p) => p.cost ?? "").join(" ");
+  const amountMismatch = (costRecord.removeCounter ?? []).some((rc) => { const n = printedCount(costText); return n !== undefined && rc.amount !== undefined && rc.amount !== String(n); });
+  if (f.flags.includes("cost: unsettled") || amountMismatch) out.push("cost: unsettled");
+  // a static unit whose text still has a cost colon outside quotes: an ability whose cost was never split off
+  if (f.parts.some((p) => p.abilityType === "static" && !ROLL_ROW.test(p.text.trim()) && !p.text.includes("|") && /:/.test(p.text.replace(/"[^"]*"/g, "")))) out.push("cost: unsplit");
   if (EXERT.test(text) || f.parts.some((p) => EXERT.test(p.cost ?? ""))) out.push("cost: exert");
   if (ENERGY_COST.test(text) || f.parts.some((p) => ENERGY_COST.test(p.cost ?? ""))) out.push("cost: energy");
   for (const k of f.keywords) out.push(`keyword: ${k}`);
@@ -209,9 +241,12 @@ export function residueOf(f: ResidueFacts): string[] {
   const namesCard = (t: string): boolean => mentionsSelf(t) || t.includes("~") || f.cardNames.some((n) => n !== "" && t.toLowerCase().includes(n.toLowerCase()));
   if (!f.kinds.includes("kind: granted") && effects.some(namesCard) && !f.selfPlaced && !steps.some((s) => s.object === "self")) out.push("self: unplaced");
 
+  const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true);
+  if (ov.selfUnplaced && !out.includes("self: unplaced")) out.push("self: unplaced");
+
   // 10. later
   const later = new Set([...f.parts.flatMap((p) => laterNeedsOf(p.text)).map((n) => `later: ${n}`), ...f.flags.filter((x) => x.startsWith("later: "))]);
-  if (ACTIVATE_ONLY.test(text)) later.add("later: timing-limit");
+  if (ACTIVATE_ONLY.test(text) || f.parts.some((p) => LIMIT_MARKER.test(p.marker ?? ""))) later.add("later: timing-limit");
   for (const r of LATER_ORDER) if (later.has(r)) out.push(r);
   if (UNTAP_DENIAL.test(text)) out.push("later: untap-denial");
   if (RANDOM.test(text)) out.push("later: random");
@@ -224,13 +259,13 @@ export function residueOf(f: ResidueFacts): string[] {
   if (DURATION.test(text) || DURATION_EXTRA.test(text)) out.push("later: duration");
   // a counted amount is carried only when a step actually holds the count: an ability that scales is not a step that does
   const carriesCount = steps.some((s) => s.amount !== undefined && "count" in s.amount);
-  if (steps.some((s) => s.unread?.includes("counted amount")) || ((COUNTED.test(text) || COUNTED_EXTRA.test(text)) && !carriesCount)) out.push("later: counted amount");
+  if (steps.some((s) => s.unread?.includes("counted amount")) || ((COUNTED.test(text) || COUNTED_EXTRA.test(text)) && !carriesCount) || DISTRIBUTE.test(text)) out.push("later: counted amount");
 
   // 10b. a spend restriction is a rider no step carries
   const clauseText = text;
   if (MANA_RESTRICTION.test(clauseText)) out.push("later: mana-restriction");
 
-  if (f.parts.some((p) => p.abilityType === "activated" && FROM_OTHER_ZONE.test(`${p.cost ?? ""}: ${p.text}`.replace(/^: /, "")) && /\bthis card\b/i.test(p.cost ?? ""))) out.push("zone: functions");
+  if (f.parts.some((p) => p.abilityType === "activated" && FROM_OTHER_ZONE.test(`${p.cost ?? ""}: ${p.text}`.replace(/^: /, "")) && /\bthis card\b/i.test(p.cost ?? "")) || f.parts.some((p) => /^forecast$/i.test(p.marker ?? ""))) out.push("zone: functions");
 
   // 11. zones: only where a step's verb does not imply them
   const zones = new Set<string>();
@@ -262,5 +297,8 @@ export function residueOf(f: ResidueFacts): string[] {
   }
   for (const k of [...filters].sort()) out.push(`filter: ${k}`);
   if (SHARED_CONTROLLER.test(text)) out.push("filter: shared-controller");
+  if (ov.targetUnread) out.push("filter: target unread");
+  if (ov.noObject) out.push("filter: no object");
+  if (ov.counterKind) out.push("filter: counter kind");
   return out;
 }

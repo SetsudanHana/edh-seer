@@ -91,6 +91,44 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Scion of Stygia": { source: "model", units: [[2,"triggered",undefined,[["other:roll-dice",0]]],[3,"static",undefined,[["tap",1]]],[4,"static",undefined,[["tap"],["other:cant",2]]]] },
   "Hylda's Crown of Winter": { source: "model", units: [[1,"activated",undefined,[["tap",0]]],[2,"activated",undefined,[["draw",2]]]] },
   "Ohabi Caleria": { source: "grammar", units: [[2,"static",undefined,[["untap",0]]],[3,"triggered",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
+  // the seventh round (independent re-check): objects, counter kinds, ability words
+  "Cast Down": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
+  "Shriekmaw": { source: "grammar", units: [[2,"triggered",undefined,[["destroy",0]]],[0,"static",undefined,[]]] },
+  "Mandate of Abaddon": { source: "model", units: [[1,"spell",undefined,[["destroy",0]]]] },
+  "Hurkyl's Recall": { source: "grammar", units: [[1,"spell",undefined,[["return",0]]]] },
+  "Gateway Plaza": { source: "grammar", units: [[1,"static",undefined,[]],[2,"triggered",undefined,[["sacrifice",0]]],[3,"activated",undefined,[["add-mana",1]]]] },
+  "Glissa's Retriever": { source: "model", units: [[2,"static",undefined,[["other:cant",0]]],[3,"triggered",undefined,[["exile",1]]],[4,"triggered",undefined,[["return",2]]],[0,"static",undefined,[]]] },
+  "Alabaster Dragon": { source: "model", units: [[2,"triggered",undefined,[["shuffle",0]]]] },
+  "Devoted Druid": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"static",undefined,[["add-counter",1],["untap",2]]]] },
+  "Attunement": { source: "grammar", units: [[1,"static",undefined,[["return",0],["draw",1],["discard",2]]]] },
+  "The Golden Throne": { source: "model", units: [[1,"static",undefined,[["exile",0],["other:set-life",1]]],[2,"static",undefined,[["sacrifice",2],["add-mana",3]]]] },
+  "Geyser Leaper": { source: "model", units: [[2,"static",undefined,[["draw",0],["discard",1]]],[0,"static",undefined,[["other:cost-modify"],["other:cost-reduction",2]]]] },
+  "Loot, the Pathfinder": { source: "grammar", units: [[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["draw",1]]],[4,"activated",undefined,[["damage",2]]]] },
+  "Pride of the Clouds": { source: "model", units: [[2,"static",undefined,[["other:modify-pt",0]]],[3,"activated",undefined,[["create",1]]]] },
+  "Pacesetter Paragon": { source: "grammar", units: [[1,"activated",undefined,[["add-counter",0],["other:grant-ability",1]]]] },
+  "Inferno Titan": { source: "grammar", units: [[1,"activated",undefined,[["other:modify-pt",0]]],[2,"triggered",undefined,[["damage",1,2]]]] },
+  "Case of the Trampled Garden": { source: "model", units: [[1,"triggered",undefined,[["add-counter",0]]],[2,"static",undefined,[["other:undefined"]]],[3,"triggered",undefined,[["add-counter",1],["other:grant-ability",2]]]] },
+  "Fume Spitter": { source: "grammar", units: [[1,"activated",undefined,[["add-counter",1]]]] },
+  "Virulent Wound": { source: "grammar", units: [[1,"spell",undefined,[["add-counter",0]]],[2,"triggered",undefined,[["add-counter",1]]]] },
+  "Royal Warden": { source: "grammar", units: [[1,"triggered",undefined,[["create",0],["tap"]]],[0,"static",undefined,[]]] },
+  "Blast-Furnace Hellkite": { source: "model", units: [[1,"static",undefined,[]],[3,"static",undefined,[["other:double",0]]]] },
+  "Anthropede": { source: "model", units: [[2,"triggered",undefined,[["discard",0]]],[3,"triggered",undefined,[["destroy",1]]],[0,"static",undefined,[]]] },
+  "Stasis": { source: "model", units: [[1,"static",undefined,[["untap",0]]],[2,"triggered",undefined,[["sacrifice",1]]]] },
+  "Victory Chimes": { source: "model", units: [[1,"static",undefined,[["untap",0]]],[2,"activated",undefined,[["add-mana",1]]]] },
+  "Fire Nation Turret": { source: "model", units: [[1,"triggered",undefined,[["other:modify-pt",0],["other:grant-ability",1]]],[2,"activated",undefined,[["add-counter",2]]],[3,"activated",undefined,[["damage",4]]]] },
+  "Rasputin Dreamweaver": { source: "model", units: [[1,"static",undefined,[["add-counter",0]]],[2,"activated",undefined,[["add-mana",2]]],[3,"activated",undefined,[["other:prevent",4]]],[4,"triggered",undefined,[["add-counter",5]]],[5,"static",undefined,[["other:cant"]]],[0,"static",undefined,[]]] },
+  "Seasoned Buttoneer": { source: "model", units: [[1,"triggered",undefined,[["put",0]]]] },
+  "Labyrinth of Skophos": { source: "model", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["remove-counter",1]]]] },
+  "Craterize": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
+  "Major Teroh": { source: "model", units: [[2,"activated",undefined,[["exile",1]]]] },
+  "Excoriate": { source: "grammar", units: [[1,"spell",undefined,[["exile",0]]]] },
+  "HELIOS One": { source: "model", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["add-mana",1]]],[3,"static",undefined,[["sacrifice",2],["destroy",3]]]] },
+  "Ursine Fylgja": { source: "model", units: [[1,"static",undefined,[["add-counter",0]]],[2,"activated",undefined,[["other:prevent",1]]],[3,"activated",undefined,[["add-counter",2]]]] },
+  "Silvar, Devourer of the Free": { source: "grammar", units: [[1,"static",undefined,[]],[3,"activated",undefined,[["add-counter",1],["other:grant-ability",2]]]] },
+  "Space Beleren": { source: "model", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["other:cant"]]],[3,"activated",undefined,[["add-counter",0]]],[4,"activated",undefined,[["destroy",1]]]] },
+  "Boommobile": { source: "model", units: [[1,"triggered",undefined,[["add-mana",0]]],[2,"activated",undefined,[["damage",1],["add-counter",2]]],[0,"static",undefined,[]]] },
+  "Mai, Jaded Edge": { source: "grammar", units: [[2,"activated",undefined,[["add-counter",0]]]] },
+  "Greenbelt Guardian": { source: "grammar", units: [[1,"activated",undefined,[["other:grant-ability",0]]],[2,"activated",undefined,[["add-counter",1]]]] },
   "Rhystic Study": { source: "grammar", units: [[1, "triggered", undefined, [["draw", 0]]]] },
   // One modal unit on the header's clause: its steps are `modes` (below), the header's own face-a-dilemma ability is `headerAbilities`; the four mode clauses are no units.
   "Austere Command": { source: "grammar", units: [[1, "spell", undefined, []]] },
@@ -417,7 +455,7 @@ describe("modes, functionsIn, self and the trigger", () => {
 type ReadWant = [number, boolean, string[]];
 const READ: Record<string, ReadWant[]> = {
   // Two "may"s, one optional step; "If you do" and "who doesn't" have no structure in CF1; "For each opponent" is a count we do not carry; the model's order is not confirmed; "each opponent may sacrifice ... of their choice" is another player's edict.
-  "Braids, Arisen Nightmare": [[1, false, ["link: may", "link: if-did", "link: for-each", "order: unverified", "who: another player performs", "later: counted amount"]]],
+  "Braids, Arisen Nightmare": [[1, false, ["link: may", "link: if-did", "link: for-each", "order: unverified", "who: another player performs", "later: counted amount", "filter: no object"]]],
   // The flashback keyword has a cost and no unit of its own: the card-level unit says so.
   "Faithless Looting": [[1, true, []], [0, false, ["keyword: flashback"]]],
   "Evolving Wilds": [[1, true, []]],
@@ -427,17 +465,17 @@ const READ: Record<string, ReadWant[]> = {
   // The additional cost is a cost a later step carries (`later: additional-cost`); "this spell" there names what the cost is paid for, not an effect on the card.
   "Big Score": [[1, false, ["later: additional-cost"]], [2, true, []]],
   "Rhystic Study": [[1, true, []]],
-  "Austere Command": [[1, true, []]],
+  "Austere Command": [[1, false, ["filter: no object"]]],
   "Jet Medallion": [[1, false, ["op: cost-modify"]]],
   // "Target player searches" is another player's action; the counter the cost removes is the cost.
   "Fertilid": [[1, true, []], [2, false, ["who: another player performs"]]],
   "Artisan of Kozilek": [[1, false, ["zone: graveyard"]], [0, false, ["keyword: annihilator"]]],
-  "Kamiz, Obscura Oculus": [[1, false, ["op: cant", "op: connive", "op: grant-ability", "later: duration", "filter: combat"]]],
+  "Kamiz, Obscura Oculus": [[1, false, ["op: cant", "op: connive", "op: grant-ability", "later: duration", "filter: combat", "filter: target unread"]]],
   // fixtures of the per-token, order, self and chapter rules
   "Galvanoth": [[1, false, ["link: may", "cond: if", "op: cast", "later: alternative-cost", "zone: library"]]],
   "Aura Graft": [[1, false, ["order: unverified", "op: gain-control", "op: attach"]]],
-  "Arc Mage": [[1, false, ["self: unplaced"]]],
-  "Fall of the Thran": [[2, false, ["kind: chapter"]], [3, false, ["kind: chapter", "who: another player performs", "zone: graveyard"]], [0, false, ["derive: unknownTriggers"]]],
+  "Arc Mage": [[1, false, ["self: unplaced", "later: counted amount"]]],
+  "Fall of the Thran": [[2, false, ["kind: chapter", "filter: no object"]], [3, false, ["kind: chapter", "who: another player performs", "zone: graveyard"]], [0, false, ["derive: unknownTriggers"]]],
 };
 describe("the residue check: each fixture card's exact read", () => {
   test("every residue-golden card is a fixture card", () => { for (const n of Object.keys(READ)) expect(F[n], n).toBeDefined(); });
@@ -627,12 +665,57 @@ describe("precision fixes: an absent field is never read as its default", () => 
     ["Hylda's Crown of Winter", 1, ["later: cost-change"]],
     // the sixth sample (seed 621): "during each other player's untap step" is a timing no step carries
     ["Ohabi Caleria", 2, ["later: timing"]],
+    // the independent re-check (seed 90417): a step is complete only when its object is accounted for
+    ["Cast Down", 1, ["filter: target unread"]],
+    ["Mandate of Abaddon", 1, ["filter: no object"]],
+    ["Hurkyl's Recall", 1, ["filter: no object"]],
+    // a trigger on the card itself: "sacrifice it" is the card or it is unplaced
+    ["Gateway Plaza", 2, ["self: unplaced"]],
+    ["Alabaster Dragon", 2, ["self: unplaced"]],
+    ["Rasputin Dreamweaver", 1, ["self: unplaced"]],
+    // a cost the segmenter left in a static clause, and the energy payments
+    ["Devoted Druid", 2, ["cost: unsplit"]],
+    ["Attunement", 1, ["cost: unsplit"]],
+    ["The Golden Throne", 2, ["cost: unsplit"]],
+    ["Geyser Leaper", 2, ["cost: unsplit"]],
+    ["HELIOS One", 3, ["cost: energy"]],
+    ["Fire Nation Turret", 3, ["cost: unsettled"]],
+    // the segmenter strips the ability word: the marker is what says "only once"
+    ["Loot, the Pathfinder", 2, ["later: timing-limit"]],
+    ["Loot, the Pathfinder", 3, ["later: timing-limit"]],
+    ["Mai, Jaded Edge", 2, ["later: timing-limit"]],
+    ["Greenbelt Guardian", 2, ["later: timing-limit"]],
+    ["Pride of the Clouds", 3, ["later: timing-limit", "zone: functions"]],
+    // divided or distributed amounts
+    ["Inferno Titan", 2, ["later: counted amount"]],
+    ["Case of the Trampled Garden", 1, ["later: counted amount"]],
+    // a counter of no stated kind
+    ["Fume Spitter", 1, ["filter: counter kind"]],
+    ["Virulent Wound", 1, ["filter: counter kind"]],
+    ["Ursine Fylgja", 1, ["filter: counter kind"]],
+    ["Royal Warden", 1, ["later: entry-state"]],
+    // keywords with a parameter that no keyword table holds yet
+    ["Blast-Furnace Hellkite", 1, ["keyword: offering"]],
+    ["Silvar, Devourer of the Free", 1, ["keyword: partner"]],
+    ["Space Beleren", 1, ["keyword: space sculptor"]],
+    ["Anthropede", 2, ["link: or"]],
+    ["Stasis", 1, ["later: untap-denial"]],
+    ["Victory Chimes", 2, ["who: another player performs"]],
+    ["Seasoned Buttoneer", 1, ["op: open"]],
+    ["Labyrinth of Skophos", 2, ["op: remove-from-combat"]],
   ];
   test.each(SAMPLE_CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
     const r = read(name, clause);
     expect(r.complete).toBe(false);
     for (const x of reasons) expect(r.unread).toContain(x);
   });
+  // objects that need one of several reasons (the reading that applies depends on how the record stored the target)
+  test.each([["Shriekmaw", 2], ["Excoriate", 1], ["Major Teroh", 2], ["Austere Command", 1]] as [string, number][])("%s clause %i has no accounted object", (name, clause) => {
+    const r = read(name, clause);
+    expect(r.complete).toBe(false);
+    expect(r.unread.some((x) => x === "filter: target unread" || x === "filter: no object")).toBe(true);
+  });
+  test("a target the record covers stays complete (Craterize)", () => { expect(read("Craterize", 1)).toEqual({ complete: true, unread: [] }); });
   test("a bare keyword clause, a modal header and a plain trigger stay complete", () => {
     expect(read("Falconer Adept", 1).unread).not.toContain("cond: trigger");
     expect(read("Galadriel, Gift-Giver", 1).unread).not.toContain("unit: no step");
