@@ -7,8 +7,8 @@
  *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
  *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
  *    5. `engineReasons` is empty (`unit-gaps.ts`: trigger verb, action verb, cost the engine does not pay);
- *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, and `shuffle` (the end of every search: ASSUMED, not in the brief's list). `create` stays `action: create (E7a)` (owner ruling pending);
- *       scry, surveil and cost-modify are `action: <verb> (not in T1)`;
+ *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, `shuffle` (the end of every search) and `scry` / `surveil` (events that no-op the library: CEILING below). `create` stays `action: create (E7a)` (owner ruling pending);
+ *       cost-modify is `action: cost-modify (not in T1)`;
  *    7. the trigger waits for no other seat (`trigger: actor <who>`), uses no trigger field the filter list lacks (`trigger: <field>`) and its subject filter is on the evaluated list (`object.ts`);
  *    8. every step is carried whole: no `who`, `chooser`, `when` or `duration` (`step: <field>`), an amount that is fixed, X or a count over an evaluated filter, an object filter on the evaluated list, a search whose destination the put agrees with.
  *  A unit with no printed link, `read.complete`, is by construction a unit whose links the structure carries (`may`, `unless`, `for each`); the ones `ClauseDef` does not carry (`when`) are refused in 8.
@@ -23,7 +23,8 @@ import { E5B_TRIGGER_VERBS, engineReasons, stepVerb, stepsOf } from "./unit-gaps
 import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
-export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle"]);
+// CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
 const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -66,7 +67,7 @@ export interface ClauseDef {
   /** CF1's `modes`: typed, never filled in T1 (`engineReasons` refuses a modal unit first). */
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][] };
 }
-export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
+export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
 export interface Compiled { defs: ClauseDef[]; skipped: Skipped[] }
 
 const reasonOf = (r: string): string => r;
@@ -148,7 +149,10 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u === undefined) continue;
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text)).filter((v): v is string => v !== null);
-    const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => { skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), class: cls, verbs }); };
+    const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text)].filter((r, i, a) => a.indexOf(r) === i);
+      skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
+    };
     if (seg.kind !== "ability") { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined) { skip("kind: modal"); continue; }

@@ -57,10 +57,13 @@ export function newReadingOf(defs: readonly ClauseDef[], isLand: boolean): { rea
       if (s.op === "draw" && (d.kind === "spell" || selfEnters)) set("once", amountValue(s.amount));
       else if (s.op === "draw" && phase) { set("upkeep", amountValue(s.amount)); if (d.listen.includes("end-step") && !d.listen.includes("upkeep")) set("endStep", amountValue(s.amount)); }
       else if (s.op === "draw" && d.kind === "activated") set("act", amountValue(s.amount));
-      else if (s.op === "search" && d.kind === "spell") {
-        const put = d.steps.find((x) => x.op === "put");
-        if (put?.to === "hand") set("tutor", true); else if (put?.to === "battlefield") set("fetchSpell", true);
-      } else if (s.op === "search" && d.kind === "activated" && isLand) set("fetchAct", true);
+      else if (s.op === "search") {
+        // A search is read by where its card goes: to the hand (a cast tutor), or onto the battlefield (a fetch land's activation; the fetch SPELL of any nonland, whatever its kind: `searchNames`).
+        const put = d.steps.find((x) => x.op === "put" || x.op === "return");
+        if (put?.to === "hand" && d.kind === "spell") set("tutor", true);
+        else if (put?.to === "battlefield") set(d.kind === "activated" && isLand ? "fetchAct" : "fetchSpell", true);
+        else extras.push(`search @ ${where}`);
+      }
       else if (s.op === "put" || s.op === "shuffle") continue; // a search's own put and shuffle
       else extras.push(`${s.op} @ ${where}`);
     }
@@ -82,6 +85,8 @@ export interface CardRow {
   extras: string[];
   /** lost (and a changed card's missing fact): the first reason the unit holding the fact did not compile. */
   reason?: string;
+  /** lost: every reason of each unit holding a lost fact */
+  allReasons: string[][];
   commanderOnly: boolean;
   /** the card's compiled clauses, by id */
   clauses: string[];
@@ -91,24 +96,29 @@ const same = (a: Value, b: Value): boolean => a === b || (typeof a === "number" 
 /** The verbs a fact comes from, to find the unit that held it. */
 const VERB_OF: Record<Key, string> = { once: "draw", upkeep: "draw", endStep: "draw", act: "draw", tutor: "search", toHand: "search", fetchAct: "search", fetchSpell: "search" };
 
-export function classOf(old: Reading, nw: Reading, compiled: number, skipped: readonly Skipped[]): { class: Class; how: string[]; reason?: string } {
+export function classOf(old: Reading, nw: Reading, compiled: number, skipped: readonly Skipped[]): { class: Class; how: string[]; reason?: string; all: string[][] } {
   const oldKeys = KEYS.filter((k) => old[k] !== undefined);
-  if (oldKeys.length === 0) return { class: compiled > 0 ? "gained" : "neither", how: [] };
+  if (oldKeys.length === 0) return { class: compiled > 0 ? "gained" : "neither", how: [], all: [] };
   const how: string[] = [];
   let kept = 0, missing = 0;
   let reason: string | undefined;
+  /** Every reason of every unit that holds a missing fact: what a fix must clear (one list per unit). */
+  const all: string[][] = [];
   for (const k of oldKeys) {
     const o = old[k]!, n = nw[k];
     if (n === undefined) {
       missing++;
       how.push(`${k}: old ${o}, new none`);
-      reason ??= (skipped.find((s) => s.class === "unhandled" && s.verbs.includes(VERB_OF[k])) ?? skipped.find((s) => s.class === "unhandled"))?.reason ?? "no unit";
+      const held = skipped.filter((x) => x.class === "unhandled" && x.verbs.includes(VERB_OF[k]));
+      const unit = held[0] ?? skipped.find((x) => x.class === "unhandled");
+      reason ??= unit?.reason ?? "compiled, fact unmapped";
+      for (const h of held.length > 0 ? held : unit ? [unit] : []) all.push(h.all);
     } else if (same(o, n)) kept++;
     else how.push(`${k}: old ${o}, new ${n}`);
   }
   for (const k of KEYS) if (old[k] === undefined && nw[k] !== undefined) how.push(`${k}: old none, new ${nw[k]}`);
-  if (kept === 0 && missing === oldKeys.length) return { class: "lost", how, ...(reason !== undefined ? { reason } : {}) };
-  return { class: how.length > 0 ? "changed" : "kept", how, ...(reason !== undefined ? { reason } : {}) };
+  if (kept === 0 && missing === oldKeys.length) return { class: "lost", how, all, ...(reason !== undefined ? { reason } : {}) };
+  return { class: how.length > 0 ? "changed" : "kept", how, all, ...(reason !== undefined ? { reason } : {}) };
 }
 
 export interface ShadowDeck { id: string; library: readonly DeckCard[]; commanders: readonly DeckCard[] }
@@ -126,7 +136,7 @@ export function oldReadingsOfDeck(d: ShadowDeck): Map<string, Reading> {
   return out;
 }
 
-export interface Shadow { rows: CardRow[]; deckDependent: number; decks: number; distinct: number }
+export interface Shadow { rows: CardRow[]; deckDependent: number; decks: number; distinct: number; /** compiled clauses holding a scry or surveil step, over the distinct cards (the CEILING's number), and the cards */ scry: { clauses: number; cards: number } }
 
 export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
   const cards = new Map<string, { dc: DeckCard; decks: Set<string>; old: Reading | undefined; sig: Set<string> }>();
@@ -143,17 +153,20 @@ export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
   }
   const rows: CardRow[] = [];
   let deckDependent = 0;
+  const scry = { clauses: 0, cards: 0 };
   for (const [name, e] of cards) {
     if (e.sig.size > 1) deckDependent++;
     const isLand = countsAsLand(e.dc.card);
     const { defs, skipped } = compileClausesDetailed(e.dc);
     const nw = newReadingOf(defs, isLand);
+    const sc = defs.filter((d) => d.steps.some((x) => x.op === "scry" || x.op === "surveil")).length;
+    scry.clauses += sc; if (sc > 0) scry.cards++;
     const old = e.old ?? {};
     const c = classOf(old, nw.reading, defs.length, skipped);
-    rows.push({ name, oracleText: e.dc.card.oracleText ?? "", decks: e.decks.size, class: c.class, old, new: nw.reading, how: c.how, extras: nw.extras, ...(c.reason !== undefined ? { reason: c.reason } : {}), commanderOnly: e.old === undefined, clauses: defs.map((d) => d.id) });
+    rows.push({ name, oracleText: e.dc.card.oracleText ?? "", decks: e.decks.size, class: c.class, old, new: nw.reading, how: c.how, extras: nw.extras, ...(c.reason !== undefined ? { reason: c.reason } : {}), allReasons: c.all, commanderOnly: e.old === undefined, clauses: defs.map((d) => d.id) });
   }
   rows.sort((a, b) => b.decks - a.decks || (a.name < b.name ? -1 : 1));
-  return { rows, deckDependent, decks: decks.length, distinct: rows.length };
+  return { rows, deckDependent, decks: decks.length, distinct: rows.length, scry };
 }
 
 export const CLASSES: readonly Class[] = ["kept", "gained", "changed", "lost", "neither"];
@@ -170,6 +183,36 @@ export function summarise(rows: readonly CardRow[]): Summary {
     if (r.class === "lost") { const e = reasons.get(r.reason ?? "no unit") ?? { cards: 0, weighted: 0 }; e.cards++; e.weighted += r.decks; reasons.set(r.reason ?? "no unit", e); }
   }
   return { distinct, weighted, lostReasons: [...reasons].sort((a, b) => b[1].weighted - a[1].weighted || (a[0] < b[0] ? -1 : 1)), keptWithExtras };
+}
+
+/** WHERE A FIX FOR A LOST CARD LIVES. Each reason names one group; the site is the file and function a follow-up unit would change. A reason outside every rule is `unclassed` (the report lists them, so a new reason cannot hide). */
+export interface FixGroup { id: string; title: string; site: string; test: (reason: string) => boolean }
+export const FIX_GROUPS: readonly FixGroup[] = [
+  { id: "cost", title: "CF1 derive: a cost item no step matches (`cost: unsettled`)", site: "packages/tagger/src/derive/action-verbs.ts `settleCostStrict` (called at derive/units.ts:246): a \"Pay N life\" cost item has object \"1 life\", the stored lose-life step has object \"you\", so neither side matches and the unit is flagged", test: (r) => /^cost: /.test(r) },
+  { id: "order", title: "CF1 derive: model-sourced unit whose step order is unverified (`order: unverified`)", site: "packages/tagger/src/derive-worker.ts `deriveRow` (the card-by-card switch keeps the bought answer when its `deriveDiff` group is not labelled \"grammar right\" in grammar-only-triage.json) and derive/residue.ts rule 3 (`orderCheck` cannot place `tap`, which has no printed word)", test: (r) => r === "order: unverified" },
+  { id: "to", title: "CF1 derive: `Step.to` / `Step.from` never written (`zone: ...`): tutors and puts to the hand", site: "packages/tagger/src/derive/units.ts (steps carry no `to`) and derive/residue.ts rule 11 (`zone: <z>` for any non-battlefield destination)", test: (r) => /^zone: /.test(r) },
+  { id: "links", title: "CF2 links: may / if-did / for-each / unless / or / otherwise / instead printed and not carried", site: "packages/tagger/src/derive/residue.ts rule 2 (`LINK_RES` counted per token against `Step.may`, `when`, `amount.count`); the structure is written by derive/units.ts", test: (r) => /^link: /.test(r) },
+  { id: "cond", title: "CF1/CF2 conditions: a printed if / trigger-header qualifier / ability word no step carries (`cond: ...`)", site: "packages/tagger/src/derive/residue.ts rule 2b (`condIf`, `triggerQualified`, `MARKER_FREE`)", test: (r) => /^cond: /.test(r) },
+  { id: "seats", title: "OWNER SCOPE: another player performs the action, or the trigger waits for an opponent (`who: ...`, `trigger: actor ...`)", site: "CF2 `Step.who` / CF4 seat choices (spec 2.9); the engine side is O0/O1 (seats). Owner decides scope", test: (r) => /^who: /.test(r) || /^trigger: actor /.test(r) },
+  { id: "later", title: "CF3 / CF5 fields: counted amounts, additional costs, timing, durations, keyword parameters (`later: ...`, `keyword: ...`)", site: "packages/tagger/src/derive/residue.ts rule 10 / 6 (`laterNeedsOf`, census-shared.ts); the fields are CF3 and CF5 (spec 2.9)", test: (r) => /^later: /.test(r) || /^keyword: /.test(r) },
+  { id: "derive", title: "CF1 derive: refusal channels and bundling (`derive: ...`, `bundle: ...`, `unit: ...`, `self: ...`, `filter: ...`)", site: "packages/tagger/src/derive/residue.ts rules 5, 7, 9, 12 and derive/units.ts (the bundle half)", test: (r) => /^(?:derive|bundle|unit|self|filter): /.test(r) },
+  { id: "ops", title: "CF1 schema: a verb with no `Op` (`op: proliferate`, `op: drain`, `op: play`, ...) or a unit kind nobody builds (`kind: chapter`, `modal`, `mode`)", site: "packages/tagger/src/schema.ts `OPS` and derive/units.ts (ops); `Unit.modes` / chapter units (kinds)", test: (r) => /^(?:op|kind): /.test(r) },
+  { id: "engine", title: "ENGINE scope, not derive: an action or trigger outside T1's lists, or a compiled clause whose fact the shadow does not map", site: "packages/matcher/src/sim/engine/clauses.ts (`CLAUSE_OPS`, create waits for E7a) and unit-gaps.ts", test: (r) => /^(?:action|trigger|engine): /.test(r) || r === "compiled, fact unmapped" },
+];
+export const groupOf = (reason: string): string => FIX_GROUPS.find((g) => g.test(reason))?.id ?? "unclassed";
+
+export interface WorkItem { id: string; title: string; site: string; first: { cards: number; weighted: number }; /** every reason of every unit holding a lost fact is in this group: fixing it ALONE rescues the card */ alone: { cards: number; weighted: number }; reasons: [string, number][]; top: { name: string; decks: number; reason: string }[] }
+export function worklistOf(rows: readonly CardRow[]): { items: WorkItem[]; lostCards: number; lostWeighted: number } {
+  const lost = rows.filter((r) => r.class === "lost");
+  const groups = [...FIX_GROUPS.map((g) => ({ id: g.id, title: g.title, site: g.site })), { id: "unclassed", title: "unclassed (a reason no group names)", site: "-" }];
+  const items = groups.map((g): WorkItem => {
+    const mine = lost.filter((r) => groupOf(r.reason ?? "") === g.id);
+    const alone = lost.filter((r) => r.allReasons.length > 0 && r.allReasons.every((l) => l.every((x) => groupOf(x) === g.id)));
+    const reasons = new Map<string, number>();
+    for (const r of mine) reasons.set(r.reason ?? "", (reasons.get(r.reason ?? "") ?? 0) + r.decks);
+    return { id: g.id, title: g.title, site: g.site, first: { cards: mine.length, weighted: mine.reduce((n, r) => n + r.decks, 0) }, alone: { cards: alone.length, weighted: alone.reduce((n, r) => n + r.decks, 0) }, reasons: [...reasons].sort((a, b) => b[1] - a[1]), top: mine.slice(0, 5).map((r) => ({ name: r.name, decks: r.decks, reason: r.reason ?? "" })) };
+  }).filter((i) => i.first.cards > 0 || i.id !== "unclassed");
+  return { items, lostCards: lost.length, lostWeighted: lost.reduce((n, r) => n + r.decks, 0) };
 }
 
 const fmtReading = (r: Reading): string => { const s = KEYS.filter((k) => r[k] !== undefined).map((k) => `${k} ${r[k]}`).join(", "); return s === "" ? "nothing" : s; };
@@ -195,5 +238,12 @@ export function reportOf(s: Shadow, meta: { deriveVersion: number; commit: strin
       L.push(`  > ${oneLine(r.oracleText)}`);
     }
   }
+  const w = worklistOf(s.rows);
+  L.push(``, `## Lost cards by fix site (the input to a CF1 follow-up unit)`, ``, `${w.lostCards} lost cards, ${w.lostWeighted} deck-weighted. "first" = the card's first reason falls in the group (the groups partition the lost cards). "alone" = EVERY reason of EVERY unit holding the lost fact falls in the group, so fixing that group alone rescues the card (groups overlap: a card with two kinds of blocker is in no "alone" count).`, ``, `| group | first: cards | first: weighted | alone: cards | alone: weighted |`, `|---|---:|---:|---:|---:|`);
+  for (const i of w.items) L.push(`| ${i.title} | ${i.first.cards} | ${i.first.weighted} | ${i.alone.cards} | ${i.alone.weighted} |`);
+  for (const i of w.items) {
+    L.push(``, `### ${i.title}`, ``, `Fix site: ${i.site}`, ``, `Reasons (deck-weighted): ${i.reasons.map(([r, n]) => `${r} ${n}`).join("; ") || "-"}`, `Biggest: ${i.top.map((t) => `${t.name} (${t.decks})`).join(", ") || "-"}`);
+  }
+  L.push(``, `Compiled clauses holding a scry or surveil step (the CEILING's number): ${s.scry.clauses} clauses on ${s.scry.cards} distinct cards.`);
   return L.join("\n") + "\n";
 }

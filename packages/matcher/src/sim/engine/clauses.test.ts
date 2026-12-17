@@ -75,10 +75,30 @@ describe("compiled clauses: golden cards", () => {
     expect(compileClauses(dc("Growth Spiral"))).toEqual([]);
     expect(reasons("Growth Spiral")[0]).toBe("1: zone: hand");
   });
-  test("LOST, action: scry. Preordain: `drawOf` runs the draw; the unit is complete and the engine has no scry in T1's list (spec 2.4 has it: owner-approved no-op)", () => {
+  test("Preordain COMPILES: scry 2 then draw 1 (scry emits its event and no-ops the library: the CEILING in clauses.ts); `drawOf` reads the draw too", () => {
     expect(drawOf(dc("Preordain"))?.once).toBe(1);
-    expect(compileClauses(dc("Preordain"))).toEqual([]);
-    expect(reasons("Preordain")[0]).toBe("1: action: scry (not in T1)");
+    const [d, ...rest] = compileClauses(dc("Preordain"));
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ kind: "spell" });
+    expect(d!.steps).toEqual([{ op: "scry", amount: { fixed: 2 } }, { op: "draw", amount: { fixed: 1 } }]);
+  });
+  test("Sakura-Tribe Elder HAS a complete unit and compiles: an activated search to the battlefield, tapped, for its own sacrifice (the census's 'no unit' was the shadow's mapping, not the unit)", () => {
+    const [d, ...rest] = compileClauses(dc("Sakura-Tribe Elder"));
+    expect(rest).toEqual([]);
+    expect(d).toMatchObject({ kind: "activated", cost: { sacrifice: [{ amount: "1", subject: { self: true } }] } });
+    expect(d!.steps.map((x) => x.op)).toEqual(["search", "put", "shuffle"]);
+  });
+  // THE ANOMALY PINS (E5b T1 follow-up): the same printed shape, different reasons. Quoted from Mongo at DERIVE 621; see the worklist in shadow.md.
+  test("Terramorphic Expanse vs Evolving Wilds: the same text, but Terramorphic's row is MODEL-sourced (its bought answer's diff group is not labelled `grammar right`), so the order check and an unclaimed `tap` stand", () => {
+    const u = (fx["Terramorphic Expanse"]!.tags.units as { read: { complete: boolean; unread: string[] } }[])[0]!;
+    expect(u.read).toEqual({ complete: false, unread: ["order: unverified", "filter: no object"] });
+    expect((fx["Evolving Wilds"]!.tags.units as { read: unknown }[])[0]!.read).toEqual({ complete: true, unread: [] });
+  });
+  test("fetchlands that pay life: Polluted Delta (grammar-sourced) says `cost: unsettled` alone; Scalding Tarn (model-sourced) says `order: unverified` and `cost: unsettled`", () => {
+    expect((fx["Polluted Delta"]!.tags.units as { read: { unread: string[] } }[])[0]!.read.unread).toEqual(["cost: unsettled"]);
+    expect((fx["Scalding Tarn"]!.tags.units as { read: { unread: string[] } }[])[0]!.read.unread).toEqual(["order: unverified", "cost: unsettled"]);
+    expect(reasons("Polluted Delta")).toEqual(["1: cost: unsettled"]);
+    expect(compileClausesDetailed(dc("Scalding Tarn")).skipped[0]!.all).toEqual(["order: unverified", "cost: unsettled"]);
   });
   test("LOST, order: unverified. Terramorphic Expanse: the old fetch activation runs (`fetchesLand`); the unit is model-sourced and its step order unconfirmed, while Evolving Wilds (the same text, grammar-read) compiles", () => {
     expect(compileClauses(dc("Terramorphic Expanse"))).toEqual([]);

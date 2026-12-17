@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { classOf, reportOf, shadowOf, summarise, type CardRow } from "./clause-shadow-core.js";
+import { classOf, groupOf, reportOf, shadowOf, summarise, worklistOf, type CardRow } from "./clause-shadow-core.js";
 
 const fx = JSON.parse(readFileSync(new URL("../../matcher/src/sim/engine/__fixtures__/clauses-golden.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, unknown> }>;
 const dc = (n: string): DeckCard => ({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
@@ -19,7 +19,7 @@ describe("classOf", () => {
     expect(classOf({ once: 2 }, { once: 2, act: 1 }, 1, []).how).toEqual(["act: old none, new 1"]);
   });
   test("every old fact missing: lost, with the reason of the skipped unit holding that verb", () => {
-    const sk = [{ card: "x", clause: 1, reason: "zone: hand", class: "unhandled" as const, verbs: ["search"] }, { card: "x", clause: 2, reason: "cond: trigger", class: "unhandled" as const, verbs: ["draw"] }];
+    const sk = [{ card: "x", clause: 1, reason: "zone: hand", all: ["zone: hand"], class: "unhandled" as const, verbs: ["search"] }, { card: "x", clause: 2, reason: "cond: trigger", all: ["cond: trigger"], class: "unhandled" as const, verbs: ["draw"] }];
     expect(classOf({ tutor: true }, {}, 0, sk)).toMatchObject({ class: "lost", reason: "zone: hand" });
     expect(classOf({ once: 1 }, {}, 0, sk)).toMatchObject({ class: "lost", reason: "cond: trigger" });
   });
@@ -56,5 +56,47 @@ describe("shadowOf, golden cards", () => {
     const md = reportOf(s, { deriveVersion: 621, commit: "x" });
     expect(md).toContain("**Brainstorm** (2 decks)");
     expect(md).toContain("Draw three cards, then put two cards from your hand");
+  });
+
+  test("Sakura-Tribe Elder is KEPT (a nonland activated fetch: the old reading is the fetch spell, `searchNames`; the clause is an activated search to the battlefield; the census's 'lost: no unit' was an unmapped fact), as Evolving Wilds is for the land's activation", () => {
+    const f = shadowOf([{ id: "F", library: [dc("Sakura-Tribe Elder"), dc("Evolving Wilds"), dc("Wayfarer's Bauble")], commanders: [] }]);
+    for (const [n, k] of [["Sakura-Tribe Elder", "fetchSpell"], ["Evolving Wilds", "fetchAct"]] as const) {
+      expect(f.rows.find((r) => r.name === n)).toMatchObject({ class: "kept", old: { [k]: true }, new: { [k]: true } });
+    }
+    // Wayfarer's Bauble: no extractor reads its fetch (the accelerant marks do), so the clause is a gain
+    expect(f.rows.find((r) => r.name === "Wayfarer's Bauble")).toMatchObject({ class: "gained", old: {}, new: { fetchSpell: true } });
+  });
+  test("Preordain: its draw is read by both (kept); the scry is the one clause's extra", () => {
+    const f = shadowOf([{ id: "P", library: [dc("Preordain")], commanders: [] }]);
+    expect(f.rows[0]).toMatchObject({ class: "kept", old: { once: 1 }, new: { once: 1 }, extras: ["scry @ spell"] });
+    expect(f.scry).toEqual({ clauses: 1, cards: 1 });
+  });
+});
+
+describe("the worklist by fix site", () => {
+  test("every reason of the vocabulary names a group, in order", () => {
+    expect(groupOf("cost: unsettled")).toBe("cost");
+    expect(groupOf("order: unverified")).toBe("order");
+    expect(groupOf("zone: hand")).toBe("to");
+    expect(groupOf("link: may")).toBe("links");
+    expect(groupOf("who: another player performs")).toBe("seats");
+    expect(groupOf("trigger: actor each-opponent")).toBe("seats");
+    expect(groupOf("later: counted amount")).toBe("later");
+    expect(groupOf("op: proliferate")).toBe("ops");
+    expect(groupOf("action: create (E7a)")).toBe("engine");
+    expect(groupOf("something new")).toBe("unclassed");
+  });
+  test("a lost card is `alone`-rescued only when every reason of its unit is in the group", () => {
+    const f = shadowOf([{ id: "W", library: [dc("Brainstorm"), dc("Braids, Arisen Nightmare"), dc("Polluted Delta"), dc("Scalding Tarn")], commanders: [] }]);
+    const w = worklistOf(f.rows);
+    const by = (id: string) => w.items.find((i) => i.id === id)!;
+    expect(by("to").first.cards).toBe(1);
+    expect(by("to").alone.cards).toBe(1);
+    expect(by("cost").first.cards).toBe(1);
+    expect(by("cost").alone.cards).toBe(1);
+    // Scalding Tarn's first reason is `order`, and it ALSO needs the cost fix: in no group's `alone`
+    expect(by("order").first.cards).toBe(1);
+    expect(by("order").alone.cards).toBe(0);
+    expect(w.lostCards).toBe(f.rows.filter((r) => r.class === "lost").length);
   });
 });

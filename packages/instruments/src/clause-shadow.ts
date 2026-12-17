@@ -12,7 +12,7 @@ import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { reportOf, shadowOf, summarise, type ShadowDeck } from "./clause-shadow-core.js";
+import { reportOf, shadowOf, summarise, worklistOf, type ShadowDeck } from "./clause-shadow-core.js";
 
 const { values } = parseArgs({ options: { out: { type: "string" } }, strict: true });
 const out = values.out ?? "/tmp/clause-shadow.md";
@@ -37,7 +37,8 @@ await store.close();
 const shadow = shadowOf(decks);
 const meta = { deriveVersion: DERIVE_VERSION, commit };
 writeFileSync(out, reportOf(shadow, meta));
-writeFileSync(out.replace(/\.md$/, "") + ".json", JSON.stringify({ meta, decks: shadow.decks, distinct: shadow.distinct, deckDependent: shadow.deckDependent, summary: summarise(shadow.rows), rows: shadow.rows }, null, 1) + "\n");
+writeFileSync(out.replace(/\.md$/, "") + ".json", JSON.stringify({ meta, decks: shadow.decks, distinct: shadow.distinct, deckDependent: shadow.deckDependent, summary: summarise(shadow.rows), scry: shadow.scry, worklist: worklistOf(shadow.rows), rows: shadow.rows }, null, 1) + "\n");
 const s = summarise(shadow.rows);
 console.log(`clause-shadow: DERIVE_VERSION ${DERIVE_VERSION}; commit ${commit}; ${shadow.decks} decks; ${shadow.distinct} distinct cards`);
+console.log(`scry/surveil compiled clauses ${JSON.stringify(shadow.scry)}`);
 console.log(`distinct ${JSON.stringify(s.distinct)}\nweighted ${JSON.stringify(s.weighted)}\nwritten ${out}`);
