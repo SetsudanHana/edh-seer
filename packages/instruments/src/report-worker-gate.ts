@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join, normalize, resolve } from "node:path";
+import { extname, join, resolve } from "node:path";
 import { deflateRawSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -75,13 +75,22 @@ try {
 
   // 4. SERVE `dist` AND `/static`, DRIVE CHROMIUM.
   const mime: Record<string, string> = { ".js": "text/javascript", ".html": "text/html", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".txt": "text/plain" };
+  // The server answers only files listed here at start (URL path -> file on disk), so no request path ever reaches the file system.
+  const served = new Map<string, string>();
+  const list = (root: string, prefix: string): void => {
+    for (const e of readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!e.isFile()) continue;
+      const abs = join(e.parentPath, e.name);
+      served.set(prefix + abs.slice(root.length).split("\\").join("/"), abs);
+    }
+  };
+  list(dist, "");
+  list(staticOut, "/static");
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? "/").split("?")[0]!);
-    const inStatic = path.startsWith("/static/");
-    const root = inStatic ? staticOut : dist;
-    let file = normalize(join(root, inStatic ? path.slice("/static".length) : path));
-    if (!file.startsWith(root)) { res.statusCode = 403; return res.end(); }
-    if (!existsSync(file) || statSync(file).isDirectory()) { if (inStatic) { res.statusCode = 404; return res.end("{}"); } file = join(dist, "index.html"); }
+    const hit = served.get(path);
+    if (hit === undefined && path.startsWith("/static/")) { res.statusCode = 404; return res.end("{}"); }
+    const file = hit ?? join(dist, "index.html");
     res.setHeader("content-type", mime[extname(file)] ?? "application/octet-stream");
     res.end(readFileSync(file));
   });
