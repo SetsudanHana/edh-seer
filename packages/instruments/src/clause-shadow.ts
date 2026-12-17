@@ -3,7 +3,9 @@
  *
  *  Usage: npx tsx packages/instruments/src/clause-shadow.ts [--out <report.md>]   (JSON beside it, same stem) */
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
 import { parseCommanderBox } from "@edh-seer/data/sections";
@@ -15,7 +17,8 @@ import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { reportOf, shadowOf, summarise, worklistOf, type ShadowDeck } from "./clause-shadow-core.js";
 
 const { values } = parseArgs({ options: { out: { type: "string" } }, strict: true });
-const out = values.out ?? "/tmp/clause-shadow.md";
+// The default is a fresh private directory (mkdtemp, mode 0700), never a fixed name in the shared temp dir.
+const out = values.out ?? join(mkdtempSync(join(tmpdir(), "edh-seer-clause-shadow-")), "clause-shadow.md");
 const commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
 
 const store = await connect(loadConfig());
