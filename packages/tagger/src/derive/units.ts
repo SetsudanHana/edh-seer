@@ -373,7 +373,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     }
     home.abilities.push(a);
     if (home.clause !== 0 && placed && at !== undefined && placed.draft === home) {
-      if (at === "cost") { home.costAbilities.push(i); counts.costAbilities++; return; }
+      // CF1b round 3: a cost record states no effect (every other cost record has effect.kind ""): one that does (Steelshaper Apprentice's bounce) states the cost twice.
+      if (at === "cost") { home.costAbilities.push(i); counts.costAbilities++; if ((abilities[i]!.effect?.kind ?? "") !== "") flag(home, "cost: unsettled"); return; }
       attach(home.steps[at]!, i); counts.attributed++; return;
     }
     if (home.clause !== 0) { counts.unattributedInUnit++; flag(home, "bundle: unattributed ability"); }

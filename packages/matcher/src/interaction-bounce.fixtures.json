@@ -2692,6 +2692,7 @@
       "unread": [
        "cond: marker",
        "zone: functions",
+       "zone: destination",
        "zone: graveyard"
       ]
      },
@@ -4317,6 +4318,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "zone: destination",
        "zone: exile"
       ]
      },
@@ -4923,8 +4925,10 @@
      ],
      "kind": "activated",
      "read": {
-      "complete": true,
-      "unread": []
+      "complete": false,
+      "unread": [
+       "cost: unsettled"
+      ]
      },
      "steps": [
       {
@@ -7131,6 +7135,7 @@
       "complete": false,
       "unread": [
        "later: timing-limit",
+       "zone: destination",
        "zone: exile"
       ]
      },
@@ -7180,6 +7185,7 @@
       "complete": false,
       "unread": [
        "kind: chapter",
+       "zone: destination",
        "zone: exile",
        "filter: no object"
       ]
@@ -7515,6 +7521,7 @@
       "unread": [
        "link: may",
        "later: counted amount",
+       "zone: destination",
        "zone: graveyard",
        "filter: target unread",
        "filter: no object"
@@ -11053,6 +11060,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "zone: destination",
        "zone: graveyard"
       ]
      },
@@ -13665,6 +13673,7 @@
       "complete": false,
       "unread": [
        "bundle: duplicate step",
+       "zone: destination",
        "zone: graveyard"
       ]
      },

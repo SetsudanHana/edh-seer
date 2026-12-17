@@ -255,6 +255,13 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   // Clause 4 is printed on the back face; the stored answer's 5th record is its textless twin ("enters or attacks") and adds no steps: its ability is on the partner's step.
   "Visage of Dread // Dread Osseosaur": { source: "model", units: [[1, "triggered", undefined, [["reveal"], ["discard", 0]]], [2, "activated", undefined, [["exile", 1], ["exile", 2]]], [4, "triggered", 1, [["mill", 3, 4]]]] },
   // CF1b (#1993): the fetchlands, tutors and hand puts of E5b's lost list
+  "Environmental Sciences": { source: "model", units: [[1,"spell",undefined,[["search",0],["reveal"],["put",1],["shuffle",2],["gain-life",3]]]] },
+  "Horizon Spellbomb": { source: "model", units: [[1,"activated",undefined,[["search",1],["reveal"],["put",2],["shuffle",3]]],[2,"triggered",undefined,[["draw",4]]]] },
+  "Mystical Teachings": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]],[0,"static",undefined,[]]] },
+  "Waterlogged Teachings // Inundated Archive": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]],[2,"static",1,[]],[3,"activated",1,[["add-mana",2]]]] },
+  "Grimgrin, Corpse-Born": { source: "model", units: [[1,"static",undefined,[["other:cant",0]]],[2,"activated",undefined,[["untap",2],["add-counter",3]]],[3,"triggered",undefined,[["destroy",4],["add-counter",5]]]] },
+  "Selenia, Dark Angel": { source: "model", units: [[2,"activated",undefined,[["return",1]]]] },
+  "Steelshaper Apprentice": { source: "grammar", units: [[1,"activated",undefined,[["search",1],["reveal"],["put"],["shuffle",2]]]] },
   "Scalding Tarn": { source: "model", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
   "Polluted Delta": { source: "grammar", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
   "Terramorphic Expanse": { source: "model", units: [[1,"activated",undefined,[["search",1],["put",2],["shuffle",3]]]] },
@@ -565,13 +572,13 @@ const READ: Record<string, ReadWant[]> = {
   "Jet Medallion": [[1, false, ["op: cost-modify"]]],
   // "Target player searches" is another player's action; the counter the cost removes is the cost.
   "Fertilid": [[1, true, []], [2, false, ["who: another player performs"]]],
-  "Artisan of Kozilek": [[1, false, ["zone: graveyard"]], [0, false, ["keyword: annihilator"]]],
+  "Artisan of Kozilek": [[1, false, ["zone: destination", "zone: graveyard"]], [0, false, ["keyword: annihilator"]]],
   "Kamiz, Obscura Oculus": [[1, false, ["op: cant", "op: connive", "op: grant-ability", "later: duration", "filter: combat", "filter: target unread"]]],
   // fixtures of the per-token, order, self and chapter rules
   "Galvanoth": [[1, false, ["link: may", "cond: if", "op: cast", "later: alternative-cost", "zone: library"]]],
   "Aura Graft": [[1, false, ["order: unverified", "op: gain-control", "op: attach"]]],
   "Arc Mage": [[1, false, ["self: unplaced", "later: counted amount"]]],
-  "Fall of the Thran": [[2, false, ["kind: chapter", "filter: no object"]], [3, false, ["kind: chapter", "who: another player performs", "zone: graveyard"]], [0, false, ["derive: unknownTriggers"]]],
+  "Fall of the Thran": [[2, false, ["kind: chapter", "filter: no object"]], [3, false, ["kind: chapter", "who: another player performs", "zone: destination", "zone: graveyard"]], [0, false, ["derive: unknownTriggers"]]],
 };
 describe("the residue check: each fixture card's exact read", () => {
   test("every residue-golden card is a fixture card", () => { for (const n of Object.keys(READ)) expect(F[n], n).toBeDefined(); });
@@ -584,7 +591,7 @@ describe("the residue check: each fixture card's exact read", () => {
   });
   test("the reasons are in the fixed order and the closed vocabulary", () => {
     const FAMILY = ["kind", "link", "cond", "order", "op", "unit", "bundle", "cost", "keyword", "derive", "who", "self", "later", "zone", "filter"];
-    const LINKS = ["may", "if-did", "for-each", "unless", "otherwise", "instead", "or"];
+    const LINKS = ["may", "if-did", "for-each", "unless", "otherwise", "instead", "or", "record mismatch"];
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) {
       const fam = u.read.unread.map((r) => r.split(":")[0]!);
       expect(fam.every((f) => FAMILY.includes(f)), `${name} ${u.clause} ${u.read.unread}`).toBe(true);
@@ -1070,5 +1077,38 @@ describe("CF1b round 2: a tutor's printed 'reveal' is a step, never an omission"
     expect(u.steps[0]).toEqual({ op: "reveal", unread: ["reveal object"] });
     expect(u.read.complete).toBe(false);
     expect(u.read.unread).toContain("op: reveal");
+  });
+});
+
+/** CF1b round 3: the precision judge's seven wrong units, as general guards on what a unit points at. Cards and records quoted from Mongo / derive (2026-12-17). */
+describe("CF1b round 3: a unit is complete only if every record it points at says what the clause prints", () => {
+  const unit = (name: string, clause: number): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("B: a put that points at a second `search` record is not complete (Environmental Sciences, Horizon Spellbomb)", () => {
+    for (const [n, c] of [["Environmental Sciences", 1], ["Horizon Spellbomb", 1]] as const) {
+      expect(unit(n, c).read.complete, n).toBe(false);
+      expect(unit(n, c).read.unread, n).toContain("link: record mismatch");
+    }
+  });
+  test("B: a tutor whose put points at its own record stays complete (Sylvan Scrying, Demonic Tutor)", () => {
+    expect(unit("Sylvan Scrying", 1).read.complete).toBe(true);
+    expect(unit("Demonic Tutor", 1).read.complete).toBe(true);
+  });
+  test("C: 'an instant card or a card with flash' read as instant AND flash is not complete (Mystical Teachings, Waterlogged Teachings)", () => {
+    expect(unit("Mystical Teachings", 1).read.unread).toContain("filter: or read as and");
+    const wt = derive("Waterlogged Teachings // Inundated Archive").tags.units!.find((u) => u.steps.some((s) => s.op === "search"))!;
+    expect(wt.read.unread).toContain("filter: or read as and");
+  });
+  test("C: 'a Forest or Island card' is one filter of two subtypes and stays complete (Scalding Tarn)", () => {
+    expect(unit("Scalding Tarn", 1).read.unread).not.toContain("filter: or read as and");
+  });
+  test("D: 'Untap Grimgrin and put a +1/+1 counter on it' - the counter's `it` is the card, the step carries no self: not complete", () => {
+    expect(unit("Grimgrin, Corpse-Born", 2).read.complete).toBe(false);
+    expect(unit("Grimgrin, Corpse-Born", 2).read.unread).toContain("self: pronoun");
+  });
+  test("E: 'Return Selenia to its owner's hand' whose record carries no destination is not complete", () => {
+    expect(unit("Selenia, Dark Angel", 2).read.unread).toContain("zone: destination");
+  });
+  test("F: a cost record that also states an effect is `cost: unsettled` (Steelshaper Apprentice: 'Return this creature to its owner's hand')", () => {
+    expect(unit("Steelshaper Apprentice", 1).read.unread).toContain("cost: unsettled");
   });
 });

@@ -5692,6 +5692,7 @@
        "cond: trigger",
        "derive: unclaimed",
        "later: delayed",
+       "zone: destination",
        "zone: exile",
        "filter: no object"
       ]

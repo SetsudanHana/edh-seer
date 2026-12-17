@@ -8306,6 +8306,7 @@
       "complete": false,
       "unread": [
        "cond: if",
+       "zone: destination",
        "zone: graveyard",
        "filter: target unread"
       ]
@@ -8652,6 +8653,7 @@
        "link: may",
        "cond: trigger",
        "later: counted amount",
+       "zone: destination",
        "zone: graveyard",
        "filter: no object"
       ]
@@ -11260,6 +11262,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "link: record mismatch",
        "op: reveal",
        "self: unplaced",
        "later: counted amount",

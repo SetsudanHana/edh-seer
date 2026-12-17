@@ -4357,6 +4357,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "zone: destination",
        "zone: exile"
       ]
      },

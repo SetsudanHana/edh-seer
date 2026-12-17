@@ -4,41 +4,41 @@
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2050,
+   "cardsComplete": 2038,
    "units": 53203,
-   "complete": 6437
+   "complete": 6415
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 1984,
+   "cardsComplete": 1974,
    "units": 40016,
-   "complete": 5676
+   "complete": 5660
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 66,
+   "cardsComplete": 64,
    "units": 13187,
-   "complete": 761
+   "complete": 755
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 2883,
+   "cardsComplete": 2881,
    "units": 41321,
-   "complete": 9854
+   "complete": 9841
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2716,
+   "cardsComplete": 2714,
    "units": 31002,
-   "complete": 8386
+   "complete": 8380
   },
   "model": {
    "cards": 5041,
    "cardsComplete": 167,
    "units": 10319,
-   "complete": 1468
+   "complete": 1461
   }
  },
  "perDeck": {
@@ -292,7 +292,7 @@
    "cards": 97,
    "cardsComplete": 7,
    "units": 203,
-   "complete": 34
+   "complete": 33
   },
   "calibration/mari-takes-control": {
    "cards": 89,
@@ -472,7 +472,7 @@
    "cards": 100,
    "cardsComplete": 8,
    "units": 193,
-   "complete": 50
+   "complete": 48
   },
   "precon/AbzanArmor_TDC": {
    "cards": 85,
@@ -496,7 +496,7 @@
    "cards": 71,
    "cardsComplete": 5,
    "units": 130,
-   "complete": 21
+   "complete": 19
   },
   "precon/AnimatedArmy_BLC": {
    "cards": 84,
@@ -790,7 +790,7 @@
    "cards": 86,
    "cardsComplete": 13,
    "units": 169,
-   "complete": 53
+   "complete": 51
   },
   "precon/ElvenCouncil_LTC": {
    "cards": 76,
@@ -1006,7 +1006,7 @@
    "cards": 88,
    "cardsComplete": 12,
    "units": 154,
-   "complete": 45
+   "complete": 43
   },
   "precon/HeadsIWinTailsYouLose_SLD": {
    "cards": 87,
@@ -1048,7 +1048,7 @@
    "cards": 67,
    "cardsComplete": 13,
    "units": 116,
-   "complete": 34
+   "complete": 32
   },
   "precon/KlingonFuryCollectorSEdition_TRC": {
    "cards": 86,
@@ -1304,9 +1304,9 @@
   },
   "precon/PowerHungry_C13": {
    "cards": 83,
-   "cardsComplete": 16,
+   "cardsComplete": 15,
    "units": 129,
-   "complete": 41
+   "complete": 40
   },
   "precon/PrimalGenesis_C19": {
    "cards": 84,
@@ -1352,9 +1352,9 @@
   },
   "precon/ReapTheTides_CMR": {
    "cards": 72,
-   "cardsComplete": 10,
+   "cardsComplete": 9,
    "units": 112,
-   "complete": 31
+   "complete": 30
   },
   "precon/RebellionRising_ONC": {
    "cards": 80,
@@ -1715,12 +1715,12 @@
    "cond: trigger": 8334,
    "cost: energy": 103,
    "cost: exert": 41,
-   "cost: unsettled": 91,
+   "cost: unsettled": 208,
    "cost: unsplit": 183,
    "derive: refused-trigger": 22,
    "derive: unclaimed": 4491,
    "derive: unknownTriggers": 3022,
-   "filter: *": 10299,
+   "filter: *": 10301,
    "keyword: *": 3759,
    "kind: after-level": 100,
    "kind: chapter": 632,
@@ -1750,17 +1750,19 @@
    "link: may": 2281,
    "link: or": 53,
    "link: otherwise": 147,
+   "link: record mismatch": 258,
    "link: unless": 669,
    "op: *": 21811,
    "order: unverified": 2138,
    "self: other source": 549,
+   "self: pronoun": 45,
    "self: unplaced": 5726,
    "unit: no clause record": 2,
    "unit: no step": 1152,
    "unit: record has no printed clause": 39,
    "unit: twin record mapped by content": 20,
    "who: another player performs": 3606,
-   "zone: *": 4973
+   "zone: *": 4999
   },
   "decks": {
    "bundle: duplicate step": 1088,
@@ -1771,7 +1773,7 @@
    "cond: trigger": 5453,
    "cost: energy": 85,
    "cost: exert": 19,
-   "cost: unsettled": 52,
+   "cost: unsettled": 100,
    "cost: unsplit": 101,
    "derive: refused-trigger": 8,
    "derive: unclaimed": 5619,
@@ -1806,17 +1808,19 @@
    "link: may": 1877,
    "link: or": 18,
    "link: otherwise": 76,
+   "link: record mismatch": 145,
    "link: unless": 894,
    "op: *": 12309,
    "order: unverified": 1600,
    "self: other source": 188,
+   "self: pronoun": 27,
    "self: unplaced": 5980,
    "unit: no clause record": 2,
    "unit: no step": 2653,
    "unit: record has no printed clause": 19,
    "unit: twin record mapped by content": 14,
    "who: another player performs": 2712,
-   "zone: *": 3511
+   "zone: *": 3522
   }
  }
 }

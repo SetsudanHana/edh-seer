@@ -199,6 +199,21 @@ const FILTER_OK = new Set(["type", "notType", "allTypes", "subtype", "notSubtype
 
 const present = (v: unknown): boolean => v !== undefined && v !== null && v !== false;
 
+/** CF1b round 3: the printed words of a search for ALTERNATIVE cards ("an instant card or a card with flash", "a creature card or a land card"). String scans, no regex. */
+// CEILING: the alternative is found by the words " card or " after "search" and a subject holding two kinds of qualifier (type + keyword); "a green or blue creature card" (colours + type, one object) has no " card or " and is not touched, but "a land card or a creature card" with a type AND a subtype in one subject would be refused. Measured 2 units refused over the 35,018 cards (2026-12-17).
+function alternativeCards(text: string): boolean {
+  const lower = text.toLowerCase();
+  const at = lower.indexOf(" card or ");
+  return at >= 0 && lower.indexOf("search") >= 0 && lower.indexOf("search") < at;
+}
+/** How many KINDS of qualifier a search subject holds (type, subtype, keyword, colour, supertype ...), `anyOf` aside: 0 when it is a disjunction. */
+function conjoinedKinds(subject: Record<string, unknown> | undefined): number {
+  if (subject === undefined || subject["anyOf"] !== undefined) return 0;
+  return ["type", "subtype", "keyword", "colors", "supertype", "legendary", "basic", "notType", "notSubtype"].filter((k) => { const v = subject[k]; return v !== undefined && v !== null && v !== false && !(Array.isArray(v) && v.length === 0); }).length;
+}
+const POINTS_AT_IT: ReadonlySet<string> = new Set(["add-counter", "remove-counter", "untap", "tap", "sacrifice", "exile", "destroy"]);
+const PRONOUN_STEP = /\b(?:on|to|untap|tap|sacrifice|exile|destroy) it\b/i;
+
 export function residueOf(f: ResidueFacts): string[] {
   const out: string[] = [...f.kinds];
   if (f.afterLevel === true) out.push("kind: after-level");
@@ -219,6 +234,8 @@ export function residueOf(f: ResidueFacts): string[] {
   // an unless-pays the record states and the sentence does not print ("you may pay {4}. If you do, ..." with "If you do" already a reason; "sacrifice a creature or pay {3}")
   if (steps.some((s) => s.unread?.includes("unless unbound")) && !out.includes("link: if-did")) out.push("link: or");
   if ((OR_OPTION.test(text) || OR_TOKEN.test(text)) && !out.includes("link: or")) out.push("link: or");
+  // B: a step that is no search pointing at a `search` record (a second, ownerless search the clause never prints).
+  if (f.steps.some((sf) => sf.step.op !== "search" && sf.made.some((a) => a.effect?.kind === "search"))) out.push("link: record mismatch");
 
   // 2b. a printed condition (after the links: "if you do" is the lexicon's), and a trigger header's qualifier
   if (condIf(text) || ESCAPES_WITH.test(text)) out.push("cond: if");
@@ -294,6 +311,8 @@ export function residueOf(f: ResidueFacts): string[] {
 
   if (ov.selfUnplaced && !out.includes("self: unplaced")) out.push("self: unplaced");
   if (otherDealer) out.push("self: other source");
+  // D: "... and put a +1/+1 counter on it" after a step that names the card itself: the pronoun is the card, and neither the step nor its record says so.
+  if (f.steps.some((sf, i) => PRONOUN_STEP.test(text) && POINTS_AT_IT.has(sf.step.op) && sf.step.object === undefined && sf.step.target !== true && f.steps.slice(0, i).some((p) => p.step.object === "self") && sf.made.length > 0 && !sf.made.some((a) => a.effect?.subject?.self === true || (a.emits ?? []).some((e) => e.subject?.self === true)))) out.push("self: pronoun");
 
   // 10. later
   const later = new Set([...f.parts.flatMap((p) => laterNeedsOf(p.text)).map((n) => `later: ${n}`), ...f.flags.filter((x) => x.startsWith("later: "))]);
@@ -335,6 +354,8 @@ export function residueOf(f: ResidueFacts): string[] {
       zones.add(z);
     }
   }
+  // CF1b round 3 E: a return whose destination is carried nowhere (not on the step, not a bounce record, not a `toZone`) defaults to the hand in the clauses; the records do not say so.
+  if (f.steps.some((sf) => sf.step.op === "return" && sf.step.to === undefined && sf.made.length > 0 && !sf.made.some((a) => a.toZone !== undefined || a.effect?.kind === "bounce"))) zones.add("destination");
   if (COST_SPELL.test(costText)) zones.add("stack");
   for (const z of [...zones].sort()) out.push(`zone: ${z}`);
 
@@ -351,6 +372,8 @@ export function residueOf(f: ResidueFacts): string[] {
     }
   }
   for (const k of [...filters].sort()) out.push(`filter: ${k}`);
+  // C: "<a> card or a <b> card" read as one filter holding both (an instant WITH flash): two kinds of qualifier in one subject and no `anyOf`. Two values of ONE qualifier ("Forest or Island card": subtype [forest, island]) are the either-or reading and stay.
+  if (f.steps.some((sf) => sf.step.op === "search" && sf.made.some((a) => alternativeCards(text) && conjoinedKinds(a.effect?.subject as Record<string, unknown> | undefined) >= 2))) out.push("filter: or read as and");
   if (SHARED_CONTROLLER.test(text)) out.push("filter: shared-controller");
   if (ov.targetUnread) out.push("filter: target unread");
   if (ov.noObject) out.push("filter: no object");
