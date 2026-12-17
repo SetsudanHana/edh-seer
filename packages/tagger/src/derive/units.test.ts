@@ -1112,3 +1112,28 @@ describe("CF1b round 3: a unit is complete only if every record it points at say
     expect(unit("Steelshaper Apprentice", 1).read.unread).toContain("cost: unsettled");
   });
 });
+
+describe("CF1b round 3 guards: the negatives that must stay complete", () => {
+  const derived = (name: string, clause: number): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("D: 'put a +1/+1 counter on it' whose step carries the card (object self) stays complete (Mikaeus, the Lunarch; Fertilid)", () => {
+    for (const [n, c] of [["Mikaeus, the Lunarch", 1], ["Mikaeus, the Lunarch", 2], ["Fertilid", 1]] as const) {
+      const u = derived(n, c);
+      expect(u.steps.find((x) => x.op === "add-counter")!.object, n).toBe("self");
+      expect(u.read.complete, n).toBe(true);
+      expect(u.read.unread, n).not.toContain("self: pronoun");
+    }
+  });
+  test("D: the same Grimgrin clause with the counter's action read as the card itself (self) is not refused for the pronoun", () => {
+    const f = F["Grimgrin, Corpse-Born"]!;
+    const own = f.canonical.map((c) => ({ ...c, actions: (c.actions ?? []).map((a) => (a.verb === "add-counter" ? { ...a, self: true } : a)) }));
+    const u = deriveCardTags(deriveInputOf(f.source as never, "x", "Grimgrin, Corpse-Born", own as never)).units!.find((x) => x.clause === 2)!;
+    expect(u.steps.find((x) => x.op === "add-counter")!.object).toBe("self");
+    expect(u.read.unread).not.toContain("self: pronoun");
+  });
+  test("E: a return whose record is a bounce stays complete (Clutch of Currents)", () => {
+    const u = derived("Clutch of Currents", 1);
+    expect(u.steps.some((x) => x.op === "return")).toBe(true);
+    expect(u.read.complete).toBe(true);
+    expect(u.read.unread).not.toContain("zone: destination");
+  });
+});

@@ -114,6 +114,23 @@ describe("compiled clauses: golden cards", () => {
   });
 
   // REVIEW FIXES (E5b T1, Opus review): a ClauseDef states the printed effect faithfully, or the unit does not compile and says why.
+  test("CF1b round 4: a sibling clause that reads `link: instead` refuses the whole card (the base clause alone would play the non-instead branch)", () => {
+    const base = dc("Faithless Looting");
+    const card = { ...base.card, oracleText: "Draw two cards, then discard two cards.\nIf you control a Mountain, draw three cards instead." };
+    const units = [...(base.tags!.units as unknown[]), { clause: 2, kind: "spell", steps: [{ op: "draw", amount: { fixed: 3 } }], read: { complete: false, unread: ["link: instead"] } }];
+    const withInstead = { card, tags: { ...base.tags, units } } as unknown as DeckCard;
+    const c = compileClausesDetailed(withInstead);
+    expect(c.defs).toEqual([]);
+    expect(c.skipped.map((x) => `${x.clause}: ${x.reason}`)).toContain("1: link: instead (sibling clause)");
+    // the same card without the instead sibling compiles its clause
+    expect(compileClausesDetailed({ card, tags: base.tags } as unknown as DeckCard).defs).toHaveLength(1);
+  });
+  test("CF1b round 4, real cards: the tutors with an `instead` sibling (Traverse the Ulvenwald, Caravan Vigil, Demonic Counsel) compile nothing", () => {
+    for (const n of ["Traverse the Ulvenwald", "Caravan Vigil", "Demonic Counsel"]) {
+      expect(compileClauses(dc(n)), n).toEqual([]);
+      expect(reasons(n), n).toContain("1: link: instead (sibling clause)");
+    }
+  });
   test("1. an additional cost is never dropped: Thrill of Possibility (discard a card) and Crop Rotation (sacrifice a land) do not compile their effect clause", () => {
     for (const n of ["Thrill of Possibility", "Crop Rotation"]) {
       expect(compileClauses(dc(n))).toEqual([]);

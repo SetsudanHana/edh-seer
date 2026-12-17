@@ -220,6 +220,14 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     skipped.sort((a, b) => a.clause - b.clause);
     defs.length = 0;
   }
+  // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
+  // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
+  const instead = tags.units.some((u) => u.read.unread.includes("link: instead"));
+  if (instead && defs.length > 0) {
+    for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
+    skipped.sort((a, b) => a.clause - b.clause);
+    defs.length = 0;
+  }
   return { defs, skipped };
 }
 

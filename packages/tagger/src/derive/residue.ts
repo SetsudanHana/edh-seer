@@ -212,6 +212,7 @@ function conjoinedKinds(subject: Record<string, unknown> | undefined): number {
   return ["type", "subtype", "keyword", "colors", "supertype", "legendary", "basic", "notType", "notSubtype"].filter((k) => { const v = subject[k]; return v !== undefined && v !== null && v !== false && !(Array.isArray(v) && v.length === 0); }).length;
 }
 const POINTS_AT_IT: ReadonlySet<string> = new Set(["add-counter", "remove-counter", "untap", "tap", "sacrifice", "exile", "destroy"]);
+// CEILING: guard D matches the pronoun against the whole clause text, not the step's own sentence, and only for "it" ("them", "that creature" are not read), after any step that names the card. Measured over the 35,018 cards (2026-12-17): 46 units hit, 1 effective (Grimgrin, Corpse-Born).
 const PRONOUN_STEP = /\b(?:on|to|untap|tap|sacrifice|exile|destroy) it\b/i;
 
 export function residueOf(f: ResidueFacts): string[] {
