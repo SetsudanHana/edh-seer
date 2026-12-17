@@ -6,6 +6,7 @@ import { grammarClauseRecords } from "../grammar/clause-record.js";
 import type { ClauseRecord } from "../canonicalize.js";
 import { OPS, type Cond, type Step, type Unit } from "../schema.js";
 import { chooseOf, opOf, reindexUnits, type UnitCounts } from "./units.js";
+import { whoWords } from "./residue.js";
 import fixtures from "./units.fixtures.json" with { type: "json" };
 
 /** THE GOLDEN-UNITS FIXTURE (CF1; spec 2.9 gap table): the twelve cards of the table, one token (Treasure) and two double-faced cards (Delver, Visage of Dread), each with the oracle text as the corpus holds it and the
@@ -29,6 +30,67 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Tireless Tracker": { source: "model", units: [[1, "triggered", undefined, [["create", 0]]], [2, "triggered", undefined, [["add-counter", 1]]]] },
   // The additional cost is clause 1, a discard step for now (task 3 makes it `cost.discard`).
   "Big Score": { source: "grammar", units: [[1, "spell", undefined, [["discard", 0]]], [2, "spell", undefined, [["draw", 1], ["create", 2]]]] },
+  // the precision-fix cards (2026-12-17): their steps are as before; only `read` changed
+  "Inalla, Archmage Ritualist": { source: "grammar", units: [[1,"triggered",undefined,[["create",0],["other:grant-ability",1],["exile"]]],[2,"activated",undefined,[["lose-life",3]]]] },
+  "Bolas's Citadel": { source: "grammar", units: [[1,"static",undefined,[]],[2,"static",undefined,[["other:play",0],["other:cast",1],["other:cost-modify"],["lose-life",2]]],[3,"activated",undefined,[["lose-life",4]]]] },
+  "Massacre Wurm": { source: "grammar", units: [[1,"triggered",undefined,[["other:modify-pt",0]]],[2,"triggered",undefined,[["lose-life",1]]]] },
+  "Cabal Conditioning": { source: "model", units: [[1,"spell",undefined,[["discard",0]]]] },
+  "Tales of the Ancestors": { source: "model", units: [[1,"spell",undefined,[["draw",0]]],[0,"static",undefined,[]]] },
+  "Necrogen Rotpriest": { source: "model", units: [[2,"triggered",undefined,[["add-counter",0]]],[3,"activated",undefined,[["other:grant-ability",1]]],[0,"static",undefined,[]]] },
+  "Fell Specter": { source: "grammar", units: [[2,"triggered",undefined,[["discard",0]]],[3,"triggered",undefined,[["lose-life",1]]]] },
+  "An-Havva Inn": { source: "model", units: [[1,"spell",undefined,[["gain-life",0]]]] },
+  "Dire Fleet Ravager": { source: "model", units: [[2,"triggered",undefined,[["lose-life",0]]]] },
+  "Temple of the False God": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]]] },
+  "Plan the Heist": { source: "grammar", units: [[1,"spell",undefined,[["surveil",0],["draw",1]]],[0,"static",undefined,[]]] },
+  "Fabled Passage": { source: "grammar", units: [[1,"activated",undefined,[["search",1],["put",2],["shuffle",3],["untap",4]]]] },
+  "Skitterbeam Battalion": { source: "grammar", units: [[1,"static",undefined,[]],[3,"triggered",undefined,[["create",0]]],[0,"static",undefined,[]]] },
+  "Conclave Tribunal": { source: "grammar", units: [[2,"triggered",undefined,[["exile",0]]]] },
+  "Palace Jailer": { source: "grammar", units: [[1,"triggered",undefined,[["other:monarch",0]]],[2,"triggered",undefined,[["exile",1]]]] },
+  "Vedalken Shackles": { source: "grammar", units: [[1,"static",undefined,[["untap",0]]],[2,"activated",undefined,[["other:gain-control",1]]]] },
+  "Glint-Sleeve Siphoner": { source: "model", units: [[2,"triggered",undefined,[["add-mana",0,1],["add-mana"]]],[3,"triggered",undefined,[["draw",2],["lose-life",3]]]] },
+  "Abstract Paintmage": { source: "model", units: [[1,"triggered",undefined,[["add-mana",0]]],[0,"static",undefined,[]]] },
+  "Shrine of Piercing Vision": { source: "model", units: [[1,"triggered",undefined,[["add-counter",0],["add-counter",1]]],[2,"activated",undefined,[["put",3],["put"]]]] },
+  "Zimone, Infinite Analyst": { source: "model", units: [[1,"static",undefined,[["other:cost-modify",0]]],[2,"triggered",undefined,[["add-counter",1]]],[0,"static",undefined,[]]] },
+  "Falconer Adept": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]]] },
+  "Whirler Virtuoso": { source: "model", units: [[1,"triggered",undefined,[["add-mana",0]]],[2,"static",undefined,[["create",1]]]] },
+  "Season of Weaving": { source: "model", units: [[1,"spell",undefined,[]],[2,"spell",undefined,[["draw",0]]],[3,"spell",undefined,[["create",1]]],[4,"spell",undefined,[["return",2]]]] },
+  "Season of Gathering": { source: "model", units: [[1,"spell",undefined,[]],[2,"spell",undefined,[["add-counter",0],["other:grant-ability",1]]],[3,"spell",undefined,[["destroy",2]]],[4,"spell",undefined,[["draw",3]]]] },
+  "Spelunking": { source: "model", units: [[1,"triggered",undefined,[["draw",0],["put",1],["gain-life",2]]],[2,"static",undefined,[["tap",3]]]] },
+  "Bespoke Battlewagon": { source: "model", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"static",undefined,[["tap",1]]],[3,"static",undefined,[["draw",2]]],[4,"static",undefined,[["other:animate",3]]],[0,"static",undefined,[]]] },
+  "Run Away Together": { source: "model", units: [[1,"spell",undefined,[["return",0]]]] },
+  "Quicksilver Behemoth": { source: "model", units: [[1,"static",undefined,[["other:cost-modify",0]]],[2,"triggered",undefined,[["return",1,2]]]] },
+  "Barrin's Spite": { source: "model", units: [[1,"spell",undefined,[["sacrifice",0],["return",1]]]] },
+  "Clutch of Currents": { source: "grammar", units: [[1,"spell",undefined,[["return",0]]],[2,"static",undefined,[]]] },
+  "Rootwire Amalgam": { source: "grammar", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["create",1],["other:grant-ability",2]]]] },
+  "Rushed Rebirth": { source: "model", units: [[1,"spell",undefined,[]],[2,"triggered",undefined,[["search",0],["put",1],["shuffle",2]]]] },
+  "Joraga Treespeaker": { source: "model", units: [[2,"static",undefined,[]],[3,"static",undefined,[]],[4,"activated",undefined,[["add-mana",0]]],[5,"static",undefined,[]],[6,"static",undefined,[]],[7,"static",undefined,[["other:grant-ability",1]]],[8,"activated",undefined,[["add-mana",2]]],[0,"static",undefined,[]]] },
+  "Swell of Courage": { source: "model", units: [[1,"spell",undefined,[["other:modify-pt",0]]],[2,"spell",undefined,[]]] },
+  "Vanguard of Brimaz": { source: "grammar", units: [[2,"triggered",undefined,[["create",0]]]] },
+  "Galadriel, Gift-Giver": { source: "grammar", units: [[1,"triggered",undefined,[]]] },
+  "Brigone, Soldier of Meletis": { source: "model", units: [[2,"triggered",undefined,[["add-counter",0]]],[3,"activated",undefined,[["draw",2]]]] },
+  "Merchant Ship": { source: "grammar", units: [[1,"static",undefined,[["other:cant"]]],[2,"triggered",undefined,[["gain-life",0]]],[3,"triggered",undefined,[["sacrifice",1]]],[0,"static",undefined,[]]] },
+  "Tawnos's Coffin": { source: "model", units: [[1,"static",undefined,[["other:cant"]]],[2,"activated",undefined,[["exile",0]]],[3,"triggered",undefined,[["return",1,2,5],["return",3,4,6]]]] },
+  "Piercing Rays": { source: "model", units: [[1,"spell",undefined,[["exile",0]]],[2,"activated",undefined,[["tap",1]]]] },
+  "Redoubled Stormsinger": { source: "model", units: [[2,"triggered",undefined,[["create",0]]],[3,"triggered",undefined,[["sacrifice"]]]] },
+  "Vitalizing Cascade": { source: "model", units: [[1,"spell",undefined,[["gain-life",0]]]] },
+  "Niko Aris": { source: "model", units: [[1,"triggered",undefined,[["create",0]]],[2,"activated",undefined,[["other:cant",1]]],[3,"triggered",undefined,[["return",2]]],[4,"activated",undefined,[["damage",3]]],[5,"activated",undefined,[["create",4]]]] },
+  "Aerial Doombot": { source: "model", units: [[2,"static",undefined,[["add-counter",0]]]] },
+  "Dissipation Field": { source: "model", units: [[1,"triggered",undefined,[["return",0]]],[0,"static",undefined,[]]] },
+  "Devoted Grafkeeper // Departed Soulkeeper": { source: "model", units: [[1,"triggered",undefined,[["mill",0]]],[2,"triggered",undefined,[["tap",1]]],[5,"static",1,[["other:cant"]]],[6,"static",1,[["exile",2]]],[0,"static",undefined,[]]] },
+  "Spark Elemental": { source: "grammar", units: [[2,"triggered",undefined,[["sacrifice",0]]]] },
+  "Aeon Chronicler": { source: "model", units: [[1,"static",undefined,[["other:modify-pt",0]]],[2,"static",undefined,[]],[3,"triggered",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
+  "Oasis Ritualist": { source: "model", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["add-mana",1]]]] },
+  "Zndrsplt, Eye of Wisdom": { source: "model", units: [[1,"static",undefined,[["other:undefined"]]],[2,"triggered",undefined,[["other:flip-coin",0]]],[3,"triggered",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
+  "Enduring Bondwarden": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]],[0,"static",undefined,[]]] },
+  "Muerra, Trash Tactician": { source: "model", units: [[1,"triggered",undefined,[["add-mana",0]]],[2,"triggered",undefined,[["gain-life",1]]],[3,"triggered",undefined,[["exile",2],["other:play"]]],[0,"static",undefined,[]]] },
+  "Hanabi Blast": { source: "model", units: [[1,"spell",undefined,[["damage",0],["return",1],["discard",2]]]] },
+  "Sleeping Potion": { source: "model", units: [[2,"triggered",undefined,[["tap"],["other:ability",0]]],[3,"static",undefined,[["other:cant",1]]],[4,"triggered",undefined,[["sacrifice",2]]],[0,"static",undefined,[]]] },
+  "Psychic Impetus": { source: "grammar", units: [[2,"static",undefined,[["other:modify-pt",0],["other:goad",1]]],[3,"triggered",undefined,[["scry",2]]]] },
+  "Departed Deckhand": { source: "grammar", units: [[1,"triggered",undefined,[["sacrifice",0]]],[2,"static",undefined,[["other:cant",1]]],[3,"activated",undefined,[["other:cant",2]]],[0,"static",undefined,[]]] },
+  "Swarmborn Giant": { source: "model", units: [[1,"triggered",undefined,[["sacrifice",0]]],[2,"activated",undefined,[["other:monstrosity",1]]],[3,"static",undefined,[["other:grant-ability",2]]]] },
+  "Scion of Stygia": { source: "model", units: [[2,"triggered",undefined,[["other:roll-dice",0]]],[3,"static",undefined,[["tap",1]]],[4,"static",undefined,[["tap"],["other:cant",2]]]] },
+  "Hylda's Crown of Winter": { source: "model", units: [[1,"activated",undefined,[["tap",0]]],[2,"activated",undefined,[["draw",2]]]] },
+  "Ohabi Caleria": { source: "grammar", units: [[2,"static",undefined,[["untap",0]]],[3,"triggered",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
   "Rhystic Study": { source: "grammar", units: [[1, "triggered", undefined, [["draw", 0]]]] },
   // One modal unit on the header's clause: its steps are `modes` (below), the header's own face-a-dilemma ability is `headerAbilities`; the four mode clauses are no units.
   "Austere Command": { source: "grammar", units: [[1, "spell", undefined, []]] },
@@ -360,7 +422,8 @@ const READ: Record<string, ReadWant[]> = {
   "Faithless Looting": [[1, true, []], [0, false, ["keyword: flashback"]]],
   "Evolving Wilds": [[1, true, []]],
   "Sol Ring": [[1, true, []]],
-  "Tireless Tracker": [[1, true, []], [2, true, []]],
+  // "a land you control enters": the land is a qualifier Unit.trigger does not hold
+  "Tireless Tracker": [[1, false, ["cond: trigger"]], [2, false, ["cond: trigger"]]],
   // The additional cost is a cost a later step carries (`later: additional-cost`); "this spell" there names what the cost is paid for, not an effect on the card.
   "Big Score": [[1, false, ["later: additional-cost"]], [2, true, []]],
   "Rhystic Study": [[1, true, []]],
@@ -371,7 +434,7 @@ const READ: Record<string, ReadWant[]> = {
   "Artisan of Kozilek": [[1, false, ["zone: graveyard"]], [0, false, ["keyword: annihilator"]]],
   "Kamiz, Obscura Oculus": [[1, false, ["op: cant", "op: connive", "op: grant-ability", "later: duration", "filter: combat"]]],
   // fixtures of the per-token, order, self and chapter rules
-  "Galvanoth": [[1, false, ["link: may", "op: cast", "later: alternative-cost", "zone: library"]]],
+  "Galvanoth": [[1, false, ["link: may", "cond: if", "op: cast", "later: alternative-cost", "zone: library"]]],
   "Aura Graft": [[1, false, ["order: unverified", "op: gain-control", "op: attach"]]],
   "Arc Mage": [[1, false, ["self: unplaced"]]],
   "Fall of the Thran": [[2, false, ["kind: chapter"]], [3, false, ["kind: chapter", "who: another player performs", "zone: graveyard"]], [0, false, ["derive: unknownTriggers"]]],
@@ -386,7 +449,7 @@ describe("the residue check: each fixture card's exact read", () => {
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) expect(u.read.complete, `${name} ${u.clause}`).toBe(u.read.unread.length === 0);
   });
   test("the reasons are in the fixed order and the closed vocabulary", () => {
-    const FAMILY = ["kind", "link", "order", "op", "unit", "bundle", "cost", "keyword", "derive", "who", "self", "later", "zone", "filter"];
+    const FAMILY = ["kind", "link", "cond", "order", "op", "unit", "bundle", "cost", "keyword", "derive", "who", "self", "later", "zone", "filter"];
     const LINKS = ["may", "if-did", "for-each", "unless", "otherwise", "instead", "or"];
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) {
       const fam = u.read.unread.map((r) => r.split(":")[0]!);
@@ -469,5 +532,121 @@ describe("review fixes: self, folded placement, amounts, cost, mana and unless",
   });
   test("6. 'X unless you discard Y' filed as an optional step of its own: the printed 'may' count does not match", () => {
     for (const n of ["Thirst for Discovery", "Body Snatcher"]) expect(unit(n).read.unread, n).toEqual(expect.arrayContaining(["link: may", "link: unless"]));
+  });
+});
+
+/** CF1 PRECISION FIXES (Opus branch review of 4f242ff4): a complete unit omits no printed fact whose ABSENCE the schema reads as a meaning (no `who` is you, no `when` is unconditional, no `duration` is permanent). Oracle text is quoted in units.fixtures.json
+ *  (Mongo, 2026-12-17); each case below was `read.complete: true` before this block. */
+describe("precision fixes: an absent field is never read as its default", () => {
+  const read = (name: string, clause: number) => derive(name).tags.units!.find((u) => u.clause === clause)!.read;
+  const CASES: [string, number, string[]][] = [
+    // who: a drain by another player was exempt because the ability's subject says who, but `Step.who` is never written
+    ["Massacre Wurm", 2, ["who: another player performs"]],
+    ["Bolas's Citadel", 3, ["who: another player performs"]],
+    ["Fell Specter", 3, ["who: another player performs"]],
+    ["Inalla, Archmage Ritualist", 2, ["who: another player performs"]],
+    // who words the census WHO_RE does not know
+    ["Cabal Conditioning", 1, ["who: another player performs"]],
+    ["Tales of the Ancestors", 1, ["who: another player performs"]],
+    ["Necrogen Rotpriest", 2, ["who: another player performs"]],
+    // counted amounts: the ability scales, the unit carries no amount
+    ["An-Havva Inn", 1, ["later: counted amount"]],
+    ["Dire Fleet Ravager", 2, ["who: another player performs", "later: counted amount"]],
+    // printed conditions
+    ["Temple of the False God", 1, ["cond: if", "later: timing-limit"]],
+    ["Plan the Heist", 1, ["cond: if"]],
+    ["Fabled Passage", 1, ["cond: if"]],
+    ["Skitterbeam Battalion", 3, ["cond: if"]],
+    // durations the census table lacks
+    ["Conclave Tribunal", 2, ["later: duration"]],
+    ["Palace Jailer", 2, ["later: duration"]],
+    // "you may choose not to untap" is a denial, not a self-untap
+    ["Vedalken Shackles", 1, ["later: untap-denial"]],
+    // {E} is energy, not mana; a spend restriction is a rider the step does not carry
+    ["Glint-Sleeve Siphoner", 2, ["op: energy"]],
+    ["Abstract Paintmage", 1, ["later: mana-restriction"]],
+  ];
+  test.each(CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
+    const r = read(name, clause);
+    expect(r.complete).toBe(false);
+    for (const x of reasons) expect(r.unread).toContain(x);
+  });
+  // the stratified precision sample (seed 616) found these complete units wrong: each is unread now
+  const SAMPLE_CASES: [string, number, string[]][] = [
+    // two abilities made one step each from a two-event trigger: the unit would read as both counters at both events
+    ["Shrine of Piercing Vision", 1, ["bundle: duplicate step"]],
+    // a trigger's subject qualifier ("first spell with {X} each turn", "a spell that targets", "another Dragon") is not in Unit.trigger
+    ["Zimone, Infinite Analyst", 2, ["cond: trigger"]],
+    ["Brigone, Soldier of Meletis", 2, ["cond: trigger"]],
+    ["Vanguard of Brimaz", 2, ["cond: trigger"]],
+    // "tapped and attacking" and "enter untapped" are entry states no step carries
+    ["Falconer Adept", 1, ["later: entry-state"]],
+    ["Spelunking", 2, ["later: entry-state"]],
+    // an energy payment is a cost the unit does not carry
+    ["Whirler Virtuoso", 2, ["cost: energy"]],
+    ["Bespoke Battlewagon", 2, ["cost: energy"]],
+    // a mode's pip weight, and a choice the effect refers back to ("the chosen type")
+    ["Season of Weaving", 4, ["later: mode-cost"]],
+    ["Season of Gathering", 3, ["later: mode-cost", "later: choice"]],
+    // a constraint on which targets, and the controller choosing
+    ["Run Away Together", 1, ["filter: shared-controller"]],
+    ["Barrin's Spite", 1, ["filter: shared-controller", "who: another player performs"]],
+    // a delayed timing
+    ["Quicksilver Behemoth", 2, ["later: delayed"]],
+    // a unit with no step carries nothing: complete only for a bare keyword list
+    ["Clutch of Currents", 2, ["unit: no step"]],
+    ["Rootwire Amalgam", 1, ["unit: no step"]],
+    ["Rushed Rebirth", 1, ["unit: no step"]],
+    ["Joraga Treespeaker", 5, ["unit: no step"]],
+    ["Swell of Courage", 2, ["unit: no step"]],
+    // the second stratified sample (seed 617): a trigger's extra condition, a nested delayed trigger, an ability that works from the hand, an "X plus N" amount
+    ["Merchant Ship", 2, ["cond: trigger"]],
+    ["Tawnos's Coffin", 2, ["op: note"]],
+    ["Redoubled Stormsinger", 3, ["later: delayed"]],
+    ["Piercing Rays", 2, ["zone: functions"]],
+    ["Vitalizing Cascade", 1, ["later: counted amount"]],
+    // the third sample (seed 618): "create X tokens" stored as one, a reminder's "only once", a trigger's recipient, source zone, "the end step" (every turn's), "while it's exiled"
+        ["Aerial Doombot", 2, ["later: timing-limit"]],
+    ["Dissipation Field", 1, ["cond: trigger"]],
+    ["Devoted Grafkeeper // Departed Soulkeeper", 2, ["cond: trigger"]],
+    ["Spark Elemental", 2, ["cond: trigger"]],
+    ["Aeon Chronicler", 3, ["cond: trigger"]],
+    // the fourth sample (seed 619): the trigger header is now an ALLOW-list (a plain self event, "you cast a spell", "at the beginning of your upkeep"); anything else is unread
+    ["Zndrsplt, Eye of Wisdom", 3, ["cond: trigger"]],
+    ["Muerra, Trash Tactician", 2, ["cond: trigger"]],
+    ["Sleeping Potion", 4, ["cond: trigger"]],
+    ["Psychic Impetus", 3, ["cond: trigger"]],
+    ["Departed Deckhand", 1, ["cond: trigger"]],
+    ["Swarmborn Giant", 1, ["cond: trigger"]],
+    // an exert cost, "its counters", "at random"
+    ["Oasis Ritualist", 2, ["cost: exert"]],
+    ["Enduring Bondwarden", 2, ["later: counted amount"]],
+    ["Hanabi Blast", 1, ["later: random"]],
+    // the fifth sample (seed 620): a die-roll table row, and "This ability costs {1} less"
+    ["Scion of Stygia", 3, ["cond: roll"]],
+    ["Hylda's Crown of Winter", 1, ["later: cost-change"]],
+    // the sixth sample (seed 621): "during each other player's untap step" is a timing no step carries
+    ["Ohabi Caleria", 2, ["later: timing"]],
+  ];
+  test.each(SAMPLE_CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
+    const r = read(name, clause);
+    expect(r.complete).toBe(false);
+    for (const x of reasons) expect(r.unread).toContain(x);
+  });
+  test("a bare keyword clause, a modal header and a plain trigger stay complete", () => {
+    expect(read("Falconer Adept", 1).unread).not.toContain("cond: trigger");
+    expect(read("Galadriel, Gift-Giver", 1).unread).not.toContain("unit: no step");
+  });
+  test("Niko Aris's 'create X Shard tokens' is an X amount, and clause 5 is a plain one", () => {
+    expect(derive("Niko Aris").tags.units!.find((u) => u.clause === 1)!.steps[0]!.amount).toEqual({ x: true });
+    expect(read("Niko Aris", 5).unread).not.toContain("later: counted amount");
+  });
+  test("a plain 'you lose N life' stays complete: the gate is not a blanket refusal", () => {
+    // Fell Specter's trigger is an opponent's discard; no card in the fixtures is a pure self-loss, so test the words directly
+    expect(whoWords("You lose 2 life.")).toBe(false);
+    expect(whoWords("Each opponent loses 2 life.")).toBe(true);
+    expect(whoWords("Any number of target players each discard a card.")).toBe(true);
+    expect(whoWords("That player gets an additional poison counter.")).toBe(true);
+    expect(whoWords("Each player with fewer cards in hand than you draws a card.")).toBe(true);
   });
 });

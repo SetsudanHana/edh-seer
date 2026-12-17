@@ -468,7 +468,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     // The residue check: the clauses the unit stands for (a modal header and its modes), what each read, and what the unit carries.
     const clauses = d.clause === 0 ? [] : [d.clause, ...(m ? m.kids.map((k) => k.clause) : [])];
     const parts: PartFacts[] = clauses.map((c) => ({
-      text: clauseTexts?.[c] ?? "", ...(entriesOf.get(c)?.[0]?.abilityType ? { abilityType: entriesOf.get(c)![0]!.abilityType! } : {}),
+      text: clauseTexts?.[c] ?? "", ...(input.clauseCosts?.[c] ? { cost: input.clauseCosts[c] } : {}), ...(entriesOf.get(c)?.[0]?.abilityType ? { abilityType: entriesOf.get(c)![0]!.abilityType! } : {}),
       records: (entriesOf.get(c) ?? []).map((e) => ({ verbs: recordVerbs.get(e) ?? [], ...(e.reading ? { reading: e.reading } : {}) })),
     }));
     const parent = clauseParents?.[d.clause];
@@ -485,7 +485,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         unknownTriggers: d.clause === 0 && cardUnknownTriggers,
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
-      cardNames,
+      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0,
     });
     if (unread.length === 0) counts.readComplete++;
     units.push({

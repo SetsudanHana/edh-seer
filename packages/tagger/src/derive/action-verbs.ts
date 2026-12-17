@@ -53,6 +53,17 @@ const COST_HEAD: readonly (readonly [RegExp, string])[] = [
   [/^sacrifice\b/i, "sacrifice"], [/^discard\b/i, "discard"], [/^exile\b/i, "exile"], [/^return\b/i, "return"], [/^put\b/i, "put"], [/^tap\b/i, "tap"], [/^untap\b/i, "untap"], [/^mill\b/i, "mill"],
 ];
 /** The cost items of a clause's printed cost ("{T}, Sacrifice two lands and this artifact" -> sacrifice "two lands", sacrifice "this artifact"): the verb and the object of each. Mana, {T} and loyalty are no item. */
+/** "a Goblin and a Wizard" -> two items: split on the word, with no regex (a `\\s+and\\s+` split is a CodeQL-prone shape). */
+function splitAnd(text: string): string[] {
+  const out: string[] = [];
+  let cur: string[] = [];
+  for (const w of text.split(" ")) {
+    if (w === "") continue;
+    if (w.toLowerCase() === "and") { out.push(cur.join(" ")); cur = []; } else cur.push(w);
+  }
+  out.push(cur.join(" "));
+  return out;
+}
 export function costItemsOf(costText: string): { verb: string; object: string; self: boolean }[] {
   const out: { verb: string; object: string; self: boolean }[] = [];
   let verb: string | undefined;
@@ -65,7 +76,7 @@ export function costItemsOf(costText: string): { verb: string; object: string; s
     const rest = head ? part.replace(/^\w+\s*/, "") : part.replace(/^and\s+/i, "");
     if (head) verb = head[1];
     if (!verb) continue;
-    for (const o of rest.split(/\s+and\s+/i)) if (o.trim() !== "") out.push({ verb, object: o.trim(), self: selfWords.test(o.trim()) });
+    for (const o of splitAnd(rest)) if (o.trim() !== "") out.push({ verb, object: o.trim(), self: selfWords.test(o.trim()) });
   }
   return out;
 }
