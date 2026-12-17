@@ -3,6 +3,7 @@ import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
 import wasteNot from "../../fixtures/e5c-waste-not.json" with { type: "json" };
 import joinCards from "../../fixtures/e5c-join-cards.json" with { type: "json" };
+import activated2 from "../../fixtures/e5c2-activated.json" with { type: "json" };
 import lands2 from "../../fixtures/e5c2-lands.json" with { type: "json" };
 import type { DeckCard } from "../../types.js";
 import { simulatePair } from "../entry.js";
@@ -13,7 +14,7 @@ import type { CardDef } from "./compile.js";
 import { defVerbsOf, NO_HANDLER, NO_CARD_FORM, pureEntersTapped, rowsOf } from "./unhandled.js";
 
 const pool = goldfishCards as unknown as DeckCard[];
-const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (lands2 as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (joinCards as unknown as DeckCard[]).find((x) => x.card.name.startsWith(n)); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
+const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (activated2 as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (lands2 as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (joinCards as unknown as DeckCard[]).find((x) => x.card.name.startsWith(n)); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const filler = (i: number): DeckCard => ({ card: { name: `Five ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
 const deckWith = (...cards: DeckCard[]): DeckCard[] => [...Array.from({ length: 36 }, () => real("Forest")), ...cards, ...Array.from({ length: 60 - cards.length }, (_, i) => filler(i))];
 const base: LegacyOptions = { answers: new Set<string>(), protection: new Set<string>(), trials: 30, turns: 6, seed: 7 } as LegacyOptions;
@@ -224,5 +225,17 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     const id = clauseOf(shrine, "As this land enters, you may pay 2 life.");
     expect(one(shrine).unhandled!.some((u) => u.clause === id)).toBe(false);
     expect(one(shrine, { landsUntapped: true }).unhandled!.some((u) => u.clause === id)).toBe(true);
+  });
+
+  test("an ACTIVATED unit is handled only if the engine pays its whole cost: a sacrifice-this draw is no activation the engine runs, though the same card's enters draw is (Spare Supplies clause 3, Futurist Forge clause 2)", () => {
+    for (const [name, clause, enters] of [["Spare Supplies", 3, 2], ["Futurist Forge", 2, 1]] as const) {
+      const dc = real(name);
+      const u = dc.tags!.units!.find((x) => x.clause === clause)!;
+      expect(u.read.complete).toBe(true);
+      expect(u.cost?.sacrifice?.length).toBe(1);
+      const rows = one(dc).unhandled!.filter((x) => x.card === name);
+      expect(rows.find((x) => x.clause === clause)?.reason, name).toBe("action: pay sacrifice");
+      expect(rows.some((x) => x.clause === enters), `${name}: the enters draw the engine runs stays handled`).toBe(false);
+    }
   });
 });

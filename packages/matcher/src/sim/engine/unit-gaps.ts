@@ -10,7 +10,7 @@
  *    2. `trigger: ...`           a triggered unit with no event, or an event outside E5b's trigger list
  *    3. `action: ...`            a step whose op the card form has and the engine does not run (destroy, exile, deal-damage, remove-counter, tap, pay, put/return to another zone)
  *    4. `unit: ...`              a step with no `Op` (`other`: a continuous effect, a tax), named by its stored verb
- *    5. `action: pay ...`        a MANA ability, or an activated SEARCH (a fetch), whose cost uses up a resource the engine does not pay (`costResources`)
+ *    5. `action: pay ...`        an ACTIVATED unit (a mana ability, a fetch, a draw, anything) whose cost uses up a resource the engine does not pay (`costResources`)
  *    (then, in `rowsOf`: `engine: no handler (E5b)` for a step on a covered verb the compiled deck has no def for, or a unit with no step.) */
 import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import { whoPerforms } from "@edh-seer/tagger/census-shared";
@@ -81,15 +81,16 @@ export function engineReasons(u: Unit, text: string): string[] {
   const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
-  const pays = u.mana === true ? costResources(u.cost, false) : u.kind === "activated" && u.steps.some((x) => x.op === "search") ? costResources(u.cost, true) : [];
+  const fetch = u.kind === "activated" && u.mana !== true && u.steps.some((x) => x.op === "search");
+  const pays = u.mana === true ? costResources(u.cost, false) : fetch ? costResources(u.cost, true) : u.kind === "activated" ? costResources(u.cost, false, true) : [];
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
   return out;
 }
 
 /** The cost items the engine does not pay. A MANA ability: the engine's mana lines refuse a self-sacrifice and everything `paidWithResource` names (`goldfish.ts` `playableLines`: another permanent sacrificed or tapped, a counter, energy or a discard, an exile, a return to hand), so such a clause is
  *  never tapped, whatever a sibling mana clause of the card does (the join is per verb). A FETCH (an activated search): the engine pays the tap, mana and life and the fetch's own self-sacrifice (a fetchland, Sakura-Tribe Elder, `selfSacrificeOk`), but a
- *  sacrifice of another permanent, a counter, a discard and the like are never paid, though `isFetchSource` counts the fetch as a source (Wight of the Reliquary). */
-export function costResources(c: Unit["cost"], selfSacrificeOk: boolean): string[] {
+ *  sacrifice of another permanent, a counter, a discard and the like are never paid, though `isFetchSource` counts the fetch as a source (Wight of the Reliquary). ANY OTHER ACTIVATED UNIT (a draw, ...): the only activated paths are the fetch and `drawOf`'s repeatable activation, which `activationCost` / `ratesOf` (`extraCost` refused) leave with mana and the tap alone, so a sacrifice (the card's own too: Spare Supplies, Futurist Forge), a discard, life or any other piece is never paid; `withLife` adds the life that the mana lines alone allow. A loyalty cost is not flagged (no engine path pays or refuses it per unit). */
+export function costResources(c: Unit["cost"], selfSacrificeOk: boolean, withLife = false): string[] {
   if (c === undefined) return [];
   const out: string[] = [];
   const isSelf = (o: { subject: unknown }): boolean => (o.subject as { self?: true } | null)?.self === true;
@@ -100,6 +101,7 @@ export function costResources(c: Unit["cost"], selfSacrificeOk: boolean): string
   if ((c.returnToHand?.length ?? 0) > 0) out.push("return-to-hand");
   if ((c.removeCounter?.length ?? 0) > 0) out.push("remove-counter");
   if ((c.other?.length ?? 0) > 0) out.push("other");
+  if (withLife && c.life !== undefined) out.push("life");
   return out;
 }
 

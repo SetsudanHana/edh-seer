@@ -34,6 +34,14 @@ describe("engineReasons", () => {
     // a mana ability that sacrifices its own card is never tapped (`playableLines`: not a self-sacrifice)
     expect(engineReasons(m({ tap: true, sacrifice: [{ amount: "a", subject: { self: true } }] }), "x")).toEqual(["action: pay sacrifice"]);
   });
+  test("any other ACTIVATED unit: a draw that sacrifices (even itself), pays life or discards is `action: pay`; a mana-and-tap draw is not", () => {
+    const d = (cost: Unit["cost"]): Unit => unit([{ op: "draw" }], { kind: "activated", ...(cost ? { cost } : {}) });
+    expect(engineReasons(d({ tap: true, mana: "{2}", sacrifice: [{ amount: "1", subject: { self: true } }] }), "x")).toEqual(["action: pay sacrifice"]);
+    expect(engineReasons(d({ tap: true, life: "2" }), "x")).toEqual(["action: pay life"]);
+    expect(engineReasons(d({ mana: "{1}", discard: [{ amount: "1", subject: { types: [] } as never }] }), "x")).toEqual(["action: pay discard"]);
+    expect(engineReasons(d({ tap: true, mana: "{2}" }), "x")).toEqual([]);
+    expect(engineReasons(unit([{ op: "draw" }], { kind: "spell", cost: { sacrifice: [{ amount: "1", subject: { self: true } }] } }), "x")).toEqual([]);
+  });
   test("a modal unit is `kind: modal`, first of the order", () => {
     expect(engineReasons(unit([{ op: "exile" }], { modes: { choose: 1, modes: [[{ op: "draw" } as Step]] } }), "x")).toEqual(["kind: modal", "action: exile"]);
   });
