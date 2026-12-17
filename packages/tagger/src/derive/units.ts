@@ -485,7 +485,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         unknownTriggers: d.clause === 0 && cardUnknownTriggers,
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
-      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true,
+      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerEvents: trigger?.events?.length ?? 0,
+      afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && /^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     });
     if (unread.length === 0) counts.readComplete++;
     units.push({

@@ -12,7 +12,7 @@ import type { Ability } from "../schema.js";
 import type { StepFact } from "./residue.js";
 
 export const OBJECT_OPS: ReadonlySet<string> = new Set(["destroy", "exile", "return", "tap", "untap", "sacrifice", "damage", "add-counter", "remove-counter", "put", "shuffle"]);
-const STOP = new Set(["a", "an", "the", "target", "targets", "up", "to", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "x", "all", "each", "every", "other", "another", "any", "number", "of", "and", "or", "your", "with", "that", "this", "those", "these", "is", "are", "its", "their", "than", "greater", "less", "more", "equal", "fewer", "power", "toughness", "mana", "value", "total", "you", "control", "controls", "in", "into", "from", "onto", "on", "top", "bottom", "library", "hand", "graveyard", "battlefield", "exile", "owner", "owners", "it", "them", "s"]);
+const STOP = new Set(["a", "an", "the", "target", "targets", "up", "to", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "x", "all", "each", "every", "any", "number", "of", "and", "or", "your", "with", "that", "this", "those", "these", "is", "are", "its", "their", "than", "greater", "less", "more", "equal", "fewer", "power", "toughness", "mana", "value", "total", "you", "control", "controls", "in", "into", "from", "onto", "on", "top", "bottom", "library", "hand", "graveyard", "battlefield", "exile", "owner", "owners", "it", "them", "s"]);
 /** Words a printed object may use with no field of the record holding them. "spell" is NOT one: "target spell or nonland permanent" names a spell the record's type list lacks. Beside an "or" / comma alternative only the first four are generic. */
 const GENERIC = new Set(["permanent", "card", "object", "thing", "player", "opponent", "source", "creature-or-planeswalker"]);
 const GENERIC_IN_LIST = new Set(["permanent", "card", "object", "thing"]);
@@ -86,7 +86,8 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
     // a counter's kind: "+1/+1" by default; any other kind must be stated by an attributed ability (`subject.counter`)
     if (op === "add-counter" || op === "remove-counter") {
       const kind = (sf.action?.object ?? "").toLowerCase();
-      if (!/\+1\/\+1/.test(kind) && !sources.some((s) => typeof s.counter === "string")) v.counterKind = true;
+      if (!/(?:^|, )\+1\/\+1(?: counters?)?$/.test(kind.trim().replace(/^(?:an?|one|two|three|four|five|x|that many|\d+) /, "")) && !sources.some((s) => typeof s.counter === "string")) v.counterKind = true;
+      if (/\byour choice of\b/i.test(text)) v.counterKind = true;
       if (/\benters with\b/i.test(text) && !isSelf) v.selfUnplaced = true;
     }
     // the grammar reads a printed "it" as the card's own name ("sacrifice it" -> "this land"): in a unit that watches the card, with nothing earlier for "it" to name, the printed word is what counts
@@ -114,6 +115,7 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
         const words = q.replace(/'s\b/g, "").split(/[^a-z0-9+\-/]+/).filter((w) => w !== "");
         const alt = /\bor\b|,/.test(q);
         const covered = words.every((w) => {
+          if (w === "other" || w === "another") return cover.has("other");
           if (STOP.has(w)) return true;
           const s1 = sing(w);
           if (cover.has(w) || cover.has(s1)) return true;
@@ -121,7 +123,7 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
           if ((alt ? GENERIC_IN_LIST : GENERIC).has(s1)) return true;
           return false;
         });
-        ok = covered && controlOk;
+        ok = covered && controlOk && countOk(phrase, op, sf, targets.length);
       }
     }
     if (!ok && !(PRONOUN.test(phrase) && selfTrigger && v.selfUnplaced)) { if (/\btarget\b/.test(phrase) && sources.length > 0) v.targetUnread = true; else v.noObject = true; }
@@ -135,11 +137,16 @@ function tokenVerdict(text: string, subjects: readonly Record<string, unknown>[]
   const at = /\bcreates?\b/i.exec(text);
   if (!at) return;
   const tail = text.slice(at.index);
-  if (/\battached to\b|["\u201c\u201d]/.test(tail)) v.tokenDef = true;
+  if (/\battached to\b|["\u201c\u201d]|\bcop(?:y|ies)\b|\byour choice of\b|\bthat abilit(?:y|ies)\b/i.test(tail)) v.tokenDef = true;
+  // a printed power/toughness the record's `stats` does not hold ("an X/X Ooze")
+  const first = tail.split(/[.;]/)[0] ?? "";
+  if (/(?:\d+|x|\*)\/(?:\d+|x|\*)/i.test(first) && !subjects.some((s) => Array.isArray(s.stats) && s.stats.length > 0)) v.tokenDef = true;
   const kw = new Set(subjects.flatMap((s) => (Array.isArray(s.keyword) ? (s.keyword as unknown[]) : []).map((k) => String(k).toLowerCase())));
-  const sentence = tail.split(/[.;]/)[0] ?? "";
-  const w = /\b(?:with|has|have)\b\s+(.*)$/i.exec(sentence);
-  if (!w) return;
+  // the create sentence, and the sentences that go on to describe the token ("It has trample, haste, and ...")
+  const sentences = tail.split(/[.;]/).filter((x, i) => i === 0 || /^\s*(?:it|they|the tokens?|that token|each token)\s+(?:has|have|gains?)\b/i.test(x));
+  for (const sentence of sentences) {
+  const w = /\b(?:with|has|have|gains?)\b\s+(.*)$/i.exec(sentence);
+  if (!w) continue;
   for (const raw of w[1]!.split(/, | and | or |,/)) {
     const item = raw.trim().toLowerCase();
     if (item === "") continue;
@@ -147,6 +154,7 @@ function tokenVerdict(text: string, subjects: readonly Record<string, unknown>[]
     if (mv) { if (!v.keywordValues.includes(mv[1]!)) v.keywordValues.push(mv[1]!); continue; }
     if (kw.has(item) || kw.has(sing(item))) continue;
     v.tokenDef = true;
+  }
   }
 }
 
@@ -156,4 +164,16 @@ function isSelfPhrase(phrase: string, names: readonly string[]): boolean {
   if (p.startsWith("this ")) { const sp = p.indexOf(" ", 5); p = sp === -1 ? "" : p.slice(sp).trim(); if (p !== "" && !/^(?:card|permanent|spell)$/.test(p)) return false; return true; }
   if (p === "~" || p === "itself") return true;
   return names.includes(p);
+}
+
+const COUNT_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+/** A number word or X before "target" ("destroy six target creatures"): the record must carry that count, in the step's amount (the count of things, not of damage or counters) or as that many target slots. */
+function countOk(phrase: string, op: string, sf: StepFact, slots: number): boolean {
+  const m = /\b(two|three|four|five|six|seven|eight|nine|ten|x)\b(?: other| additional| different)? target\b/.exec(phrase);
+  if (!m) return true;
+  const n = m[1] === "x" ? "x" : COUNT_WORDS[m[1]!]!;
+  if (n !== "x" && slots === n) return true;
+  if (op === "damage" || op === "add-counter" || op === "remove-counter") return false;
+  const a = sf.step.amount as { fixed?: number; x?: boolean } | undefined;
+  return a !== undefined && (n === "x" ? a.x === true : a.fixed === n);
 }

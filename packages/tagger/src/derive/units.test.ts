@@ -19,6 +19,35 @@ const derive = (name: string) => { const f = F[name]!; return deriveAsCorpus({ d
 /** [clause, kind, face, [[op, abilities...], ...]]; `op` is `other:<verb>` for an op with no name. */
 type Want = [number, Unit["kind"], number | undefined, (string | number)[][]];
 const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
+  "Hex": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
+  "By Force": { source: "grammar", units: [[1,"spell",undefined,[["destroy",0]]]] },
+  "Icy Blast": { source: "grammar", units: [[1,"spell",undefined,[["tap",0]]],[2,"spell",undefined,[["other:cant",1]]]] },
+  "Aether Gale": { source: "grammar", units: [[1,"spell",undefined,[["return",0]]]] },
+  "Oblivion Ring": { source: "grammar", units: [[1,"triggered",undefined,[["exile",0]]],[2,"triggered",undefined,[["return",1]]]] },
+  "Fiend Hunter": { source: "grammar", units: [[1,"triggered",undefined,[["exile",0]]],[2,"triggered",undefined,[["return",1]]]] },
+  "Marshal of Zhalfir": { source: "grammar", units: [[1,"static",undefined,[["other:modify-pt",0]]],[2,"activated",undefined,[["tap",1]]]] },
+  "Muraganda Raceway": { source: "grammar", units: [[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["add-mana",1]]]] },
+  "Fearless Liberator": { source: "grammar", units: [[1,"activated",undefined,[["create",0]]]] },
+  "Enclave Cryptologist": { source: "model", units: [[2,"static",undefined,[]],[3,"static",undefined,[]],[4,"activated",undefined,[["draw",0],["discard",1]]],[5,"static",undefined,[]],[6,"static",undefined,[]],[7,"activated",undefined,[["draw",2]]],[0,"static",undefined,[]]] },
+  "Grafted Skullcap": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0]]],[2,"triggered",undefined,[["discard",1]]],[0,"static",undefined,[]]] },
+  "Well of Ideas": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0]]],[2,"triggered",undefined,[["draw",1]]],[3,"triggered",undefined,[["draw",2]]],[0,"static",undefined,[]]] },
+  "Slime Molding": { source: "grammar", units: [[1,"spell",undefined,[["create",0]]]] },
+  "Applied Geometry": { source: "model", units: [[1,"spell",undefined,[["create",0],["add-counter",1]]]] },
+  "Transmutation Font": { source: "grammar", units: [[1,"activated",undefined,[["create",0]]],[2,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
+  "Sparkspitter": { source: "model", units: [[1,"activated",undefined,[["create",1]]],[2,"triggered",undefined,[["sacrifice"]]]] },
+  "Succumb to the Cold": { source: "grammar", units: [[1,"spell",undefined,[["tap",0],["add-counter",1]]]] },
+  "Counterintelligence": { source: "grammar", units: [[1,"spell",undefined,[["return",0]]]] },
+  "Sorin Markov": { source: "model", units: [[1,"activated",undefined,[["damage",0],["gain-life",1]]],[2,"activated",undefined,[["lose-life",2]]],[3,"activated",undefined,[["other:gain-control",3]]]] },
+  "Soulgorger Orgg": { source: "model", units: [[2,"triggered",undefined,[["lose-life",0]]],[3,"triggered",undefined,[["gain-life",1]]]] },
+  "Breakthrough": { source: "model", units: [[1,"spell",undefined,[["draw",0],["discard",1]]]] },
+  "Loamcrafter Faun": { source: "model", units: [[1,"triggered",undefined,[["discard",0]]],[2,"triggered",undefined,[["return",1]]],[0,"static",undefined,[]]] },
+  "Me, the Immortal": { source: "model", units: [[1,"triggered",undefined,[["add-counter",0]]],[2,"static",undefined,[["other:undefined"]]],[3,"static",undefined,[["other:cast",1],["discard",2]]]] },
+  "Visions": { source: "model", units: [[1,"spell",undefined,[["shuffle",0]]]] },
+  "River Song": { source: "model", units: [[1,"static",undefined,[["draw",0]]],[2,"triggered",undefined,[["add-counter",1,2,3],["damage",4,5,6]]]] },
+  "Veil of Secrecy": { source: "grammar", units: [[1,"spell",undefined,[["other:grant-ability",0],["other:cant",1]]],[2,"spell",undefined,[["return",2]]]] },
+  "Fleet Captain Christopher Pike": { source: "grammar", units: [[1,"activated",undefined,[["untap",0]]],[2,"activated",undefined,[["tap",1]]]] },
+  "Mikaeus, the Lunarch": { source: "model", units: [[1,"static",undefined,[["add-counter",0]]],[2,"activated",undefined,[["add-counter",1]]],[3,"activated",undefined,[["add-counter",3]]]] },
+  "Lotus Cobra": { source: "grammar", units: [[1,"triggered",undefined,[["add-mana",0]]]] },
   "Tatsumasa, the Dragon's Fang": { source: "model", units: [[1,"static",undefined,[["other:modify-pt",0]]],[2,"activated",undefined,[["create",2],["return",3]]],[0,"static",undefined,[]]] },
   "Stangg": { source: "model", units: [[1,"triggered",undefined,[["create",0],["exile",1],["sacrifice",2]]]] },
   "Diabolic Servitude": { source: "model", units: [[1,"triggered",undefined,[["return",0]]],[2,"triggered",undefined,[["exile",1],["return",2]]],[3,"triggered",undefined,[["exile",3]]]] },
@@ -729,6 +758,36 @@ describe("precision fixes: an absent field is never read as its default", () => 
     // a mid-sentence "when ..." sets up a delayed or reflexive trigger the unit does not carry
     ["Tatsumasa, the Dragon's Fang", 2, ["later: delayed"]],
     ["Stangg", 1, ["later: delayed"]],
+    // independent re-check of 619 (seed 48213): families of complete units that misstate their card
+    ["Hex", 1, ["filter: target unread"]],
+    ["By Force", 1, ["filter: target unread"]],
+    ["Icy Blast", 1, ["filter: target unread"]],
+    ["Aether Gale", 1, ["filter: target unread"]],
+    ["Oblivion Ring", 1, ["filter: target unread"]],
+    ["Fiend Hunter", 1, ["filter: target unread"]],
+    ["Marshal of Zhalfir", 2, ["filter: target unread"]],
+    ["Fleet Captain Christopher Pike", 1, ["filter: target unread"]],
+    ["Fleet Captain Christopher Pike", 2, ["filter: target unread"]],
+    ["Muraganda Raceway", 3, ["cond: marker"]],
+    ["Fearless Liberator", 1, ["cond: marker"]],
+    ["Enclave Cryptologist", 4, ["kind: after-level"]],
+    ["Enclave Cryptologist", 7, ["kind: after-level"]],
+    ["Grafted Skullcap", 1, ["cond: trigger"]],
+    ["Well of Ideas", 3, ["cond: trigger"]],
+    ["Slime Molding", 1, ["later: token-definition"]],
+    ["Applied Geometry", 1, ["later: token-definition"]],
+    ["Transmutation Font", 1, ["later: token-definition"]],
+    ["Sparkspitter", 1, ["later: token-definition"]],
+    ["Succumb to the Cold", 1, ["later: counted amount"]],
+    ["Counterintelligence", 1, ["later: counted amount"]],
+    ["Sorin Markov", 2, ["op: set-life"]],
+    ["Soulgorger Orgg", 2, ["later: counted amount"]],
+    ["Breakthrough", 1, ["later: counted amount"]],
+    ["Loamcrafter Faun", 1, ["later: counted amount"]],
+    ["Me, the Immortal", 1, ["filter: counter kind"]],
+    ["Visions", 1, ["who: another player performs"]],
+    ["River Song", 1, ["kind: static-effect"]],
+    ["Veil of Secrecy", 2, ["keyword: splice"]],
   ];
   test.each(SAMPLE_CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
     const r = read(name, clause);
@@ -743,6 +802,9 @@ describe("precision fixes: an absent field is never read as its default", () => 
   });
   // a token the tables cover, or whose keywords the record carries, is not refused
   test.each([["Gold Pan", 1], ["Resolute Reinforcements", 2], ["Bitterblossom", 1]] as [string, number][])("%s clause %i stays complete", (name, clause) => {
+    expect(read(name, clause)).toEqual({ complete: true, unread: [] });
+  });
+  test.each([["Mikaeus, the Lunarch", 3], ["Muraganda Raceway", 2]] as [string, number][])("%s clause %i stays complete", (name, clause) => {
     expect(read(name, clause)).toEqual({ complete: true, unread: [] });
   });
   test("a target the record covers stays complete (Craterize)", () => { expect(read("Craterize", 1)).toEqual({ complete: true, unread: [] }); });
