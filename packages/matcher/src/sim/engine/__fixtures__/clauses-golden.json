@@ -1511,6 +1511,7 @@
       },
       {
        "op": "put",
+       "from": "hand",
        "abilities": [
         1
        ]
@@ -1519,7 +1520,6 @@
      "read": {
       "complete": false,
       "unread": [
-       "zone: hand",
        "zone: library"
       ]
      }
@@ -1870,6 +1870,7 @@
       {
        "op": "put",
        "may": true,
+       "from": "hand",
        "abilities": [
         1
        ]
@@ -1878,7 +1879,6 @@
      "read": {
       "complete": false,
       "unread": [
-       "zone: hand",
        "filter: no object"
       ]
      }
@@ -2130,11 +2130,8 @@
       }
      ],
      "read": {
-      "complete": false,
-      "unread": [
-       "order: unverified",
-       "filter: no object"
-      ]
+      "complete": true,
+      "unread": []
      }
     }
    ],
@@ -3223,18 +3220,10 @@
       ]
      },
      "costAbilities": [
-      0
+      0,
+      1
      ],
      "steps": [
-      {
-       "op": "lose-life",
-       "amount": {
-        "fixed": 1
-       },
-       "abilities": [
-        1
-       ]
-      },
       {
        "op": "search",
        "amount": {
@@ -3258,11 +3247,8 @@
       }
      ],
      "read": {
-      "complete": false,
-      "unread": [
-       "order: unverified",
-       "cost: unsettled"
-      ]
+      "complete": true,
+      "unread": []
      }
     }
    ],
@@ -3578,18 +3564,10 @@
       ]
      },
      "costAbilities": [
+      0,
       1
      ],
      "steps": [
-      {
-       "op": "lose-life",
-       "amount": {
-        "fixed": 1
-       },
-       "abilities": [
-        0
-       ]
-      },
       {
        "op": "search",
        "amount": {
@@ -3613,10 +3591,8 @@
       }
      ],
      "read": {
-      "complete": false,
-      "unread": [
-       "cost: unsettled"
-      ]
+      "complete": true,
+      "unread": []
      }
     }
    ],
@@ -6044,6 +6020,130 @@
    "normalizeVersion": 12,
    "segmentHash": "1f0e2e2a6858ac386bc4c6500c36ad2b4dec55afec2fcc4029ab0bdbbcbb8aee",
    "clauseSource": "grammar"
+  }
+ },
+ "Demonic Tutor": {
+  "card": {
+   "id": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "name": "Demonic Tutor",
+   "oracleText": "Search your library for a card, put that card into your hand, then shuffle.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{1}{B}",
+   "colors": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "fromZone": "library"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 12,
+   "segmentHash": "72bdeaad2a453b223de50aeb572faa7a19ff7d7a3c04a6370fd876949656cbca",
+   "clauseSource": "grammar",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "to": "hand"
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ]
   }
  }
 }

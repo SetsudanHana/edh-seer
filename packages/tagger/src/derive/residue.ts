@@ -13,7 +13,7 @@
  *   8. `who: another player performs`   an action another player performs (`whoPerforms`, the census's words)
  *   9. `self: unplaced | other source`   the effect names the card itself and no step, cost or trigger took self
  *  10. `later: additional-cost | alternative-cost | timing-limit | untap-denial | mode-cost | choice | random | cost-change | timing | entry-state | token-definition | delayed | duration | counted amount | mana-restriction`   CF3 / CF5 fields no unit carries yet
- *  11. `zone: <zone> | functions`   a zone the records state that no step carries (`Step.from` / `to` are not written yet)
+ *  11. `zone: <zone> | functions`   a zone the records state that no step carries (`Step.from` / `to` are written for a put from or into the hand only, CF1b)
  *  12. `filter: <field> | shared-controller | target unread | no object | counter kind`   a subject qualifier outside the ObjectFilter list (spec 2.9)
  *
  *  Coverage reasons (`action:`, `unit:` of the engine, `trigger:`) are the ENGINE's, not derive's, and stay out of `read`.
@@ -323,6 +323,8 @@ export function residueOf(f: ResidueFacts): string[] {
     // a put out of the library after a search is the search's own result; a return to the hand and an exile to exile are the verb's default
     for (const [z, side] of [[a.fromZone, "from"], [a.toZone, "to"]] as const) {
       if (!z || z === "battlefield") continue;
+      // CF1b: a zone the step carries (`Step.from` / `Step.to`, written from the printed words) is no residue
+      if ((side === "from" ? sf.step.from : sf.step.to) === z) continue;
       if (sf.step.op === "return" && side === "to" && z === "hand") continue;
       if (sf.step.op === "exile" && side === "to" && z === "exile") continue;
       if (sf.step.op === "put" && side === "from" && z === "library" && steps.some((s) => s.op === "search")) continue;

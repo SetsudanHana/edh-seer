@@ -11,7 +11,7 @@ import { reindexUnits } from "./derive/units.js";
 import { BACK_REF_AMOUNT, QUANTIFIER_AMOUNT, deriveCardTags, foldGrantTwins } from "./derive/derive.js";
 import { alignVerbs } from "./grammar/action.js";
 import { segmentHash, type CardClausesDoc, type DerivedTagsDoc } from "./clause-store.js";
-import type { CardTags } from "./schema.js";
+import type { CardTags, Unit } from "./schema.js";
 import type { ClauseRecord } from "./canonicalize.js";
 
 export interface DeriveItem { doc: CardClausesDoc; source: Record<string, unknown>; isToken: boolean }
@@ -62,6 +62,34 @@ function rederived(source: Record<string, unknown>, doc: CardClausesDoc, records
   return searches ? deriveCardTags(input) : folded(decided, input.clauseTexts);
 }
 
+/** CF1b (#1993): THE GRAMMAR'S UNIT FOR A ROW THAT KEEPS THE MODEL ANSWER. The card-by-card switch keeps a bought answer whose difference from the grammar's reading is not labelled "grammar right", though the grammar reads the clause completely.
+ *  The row's abilities, tags and mana stay the model's; only a UNIT the model's reading leaves incomplete (a stray stored `tap` of the fetched land the printed "tapped" already carries; a model order the words confirm) is taken from the grammar's reading, and
+ *  only where it can vouch for what the row holds: the unit's `abilities` index the row's own list, so every ability the grammar's unit references must be the SAME ability (equal JSON) in the model's list at the same index, and the model's list must hold
+ *  no other ability of that clause. A unit whose abilities differ keeps the model's reading: it would otherwise say "complete" for subjects, amounts or emits its linked abilities do not carry. No field but `units` changes.
+ *  The abilities a step made must be equal whole; a COST ability only in what the unit reads of it (`sameCostAbility`).
+ *  CEILING: whole-ability equality for step abilities, not a field-by-field comparison: a model ability that differs from the grammar's in any field (an emit the grammar words otherwise) keeps the model's unit, though the unit might be right. */
+/** A COST ability is one the unit carries as `Unit.cost` (read from `payment`), not as a step: it is the same when the clause, kind, cost words, count and payment are. Its emits and amount are edge facts the unit does not read (the grammar types the sacrificed land, the model does not). */
+const sameCostAbility = (a: CardTags["abilities"][number], b: CardTags["abilities"][number]): boolean =>
+  a.clause === b.clause && (a.face ?? 0) === (b.face ?? 0) && a.kind === b.kind && a.cost === b.cost && JSON.stringify(a.count) === JSON.stringify(b.count) && JSON.stringify(a.payment) === JSON.stringify(b.payment) && JSON.stringify(a.effect) === JSON.stringify(b.effect);
+export function adoptGrammarUnits(model: CardTags, grammar: CardTags): CardTags {
+  if (model.units === undefined || grammar.units === undefined) return model;
+  const refs = (u: Unit): number[] => [...(u.costAbilities ?? []), ...(u.headerAbilities ?? []), ...u.steps.flatMap((x) => x.abilities ?? [])].sort((a, b) => a - b);
+  let changed = false;
+  const units = model.units.map((mu) => {
+    if (mu.read.complete || mu.clause === 0 || mu.modes !== undefined) return mu;
+    const gu = grammar.units!.find((u) => u.clause === mu.clause && u.face === mu.face);
+    if (gu === undefined || !gu.read.complete || gu.modes !== undefined || gu.kind !== mu.kind) return mu;
+    const mine = refs(mu), theirs = refs(gu);
+    if (JSON.stringify(mine) !== JSON.stringify(theirs)) return mu;
+    const costs = new Set([...(gu.costAbilities ?? []), ...(gu.headerAbilities ?? [])]);
+    if (theirs.some((i) => model.abilities[i] === undefined || !(costs.has(i) ? sameCostAbility(model.abilities[i]!, grammar.abilities[i]!) : JSON.stringify(model.abilities[i]) === JSON.stringify(grammar.abilities[i])))) return mu;
+    if (model.abilities.some((a, i) => a.clause === mu.clause && (a.face ?? 0) === (mu.face ?? 0) && !theirs.includes(i))) return mu;
+    changed = true;
+    return gu;
+  });
+  return changed ? { ...model, units } : model;
+}
+
 export function deriveRow({ doc, source, isToken }: DeriveItem): DeriveResult {
   // Always re-read printed characteristics from the card/token document. Reusing the existing
   // derived doc's copy would carry stale colours or a stale type line forward through every
@@ -71,11 +99,13 @@ export function deriveRow({ doc, source, isToken }: DeriveItem): DeriveResult {
   // completely derives from its printed text alone -- no model answer in the loop -- when that gives
   // the same abilities as the stored answer, or a difference whose group is labelled "grammar right"
   // in grammar-only-triage.json. Every other card keeps its stored answer until its group is labelled.
+  let grammarSide: { records: ClauseRecord[]; readings: Parameters<typeof deriveInputOf>[5]; tags: CardTags } | undefined;
   if (!isToken) {
     const g = grammarClauseRecords(source as never);
     if (g.complete) {
       const records = carryStoredAmounts(g.records, doc.canonical as ClauseRecord[]);
       const grammarTags = deriveCardTags(deriveInputOf(source as never, doc.oracleId, doc.name, records, undefined, g.readings), { foldGrantTwins: false, collapseZoneSearches: false });
+      grammarSide = { records, readings: g.readings, tags: grammarTags };
       const key = deriveDiff(tags.abilities, grammarTags.abilities);
       // A labelled difference switches only when the grammar claims at least what the stored answer
       // claims (`lostClaims`): the label was judged on a few cards, the guard holds for every card.
@@ -97,7 +127,13 @@ export function deriveRow({ doc, source, isToken }: DeriveItem): DeriveResult {
       if ((key === null || right || sameButDoubled) && !manaDiffers(tags, grammarTags)) return { tags: rederived(source, doc, records, g.readings, grammarTags), fromGrammar: true };
     }
   }
-  return { tags: rederived(source, doc, doc.canonical as ClauseRecord[], undefined, tags, isToken), fromGrammar: false };
+  const kept = rederived(source, doc, doc.canonical as ClauseRecord[], undefined, tags, isToken);
+  // CF1b: a unit the model's reading leaves incomplete may be the grammar's (`adoptGrammarUnits`); the grammar's side is derived only for a row that has one.
+  if (grammarSide !== undefined && kept.units?.some((u) => !u.read.complete && u.clause !== 0)) {
+    const grammarKept = rederived(source, doc, grammarSide.records, grammarSide.readings, grammarSide.tags);
+    return { tags: adoptGrammarUnits(kept, grammarKept), fromGrammar: false };
+  }
+  return { tags: kept, fromGrammar: false };
 }
 
 /** The grammar's reading of a card that derive-corpus derives from its printed text alone (#1482; G-T1): the grammar reads it completely and no stored answer matches the text it prints now

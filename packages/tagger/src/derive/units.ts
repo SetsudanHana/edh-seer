@@ -135,6 +135,18 @@ export function sentenceOf(text: string, verb: string, nth: number): string {
   const sentences = text.split(/(?<=[.!?])\s+/).filter((x) => re.test(x));
   return sentences.length === 0 ? text : sentences[Math.min(nth, sentences.length - 1)]!;
 }
+/** A search that names more than one card to find ("a Forest card and a Plains card", "an Aura card and/or an Equipment card", "a Plains card, an Island card, a Swamp card, and a Mountain card"): the target is cut at the printed
+ *  ", reveal" / ", put" / ", then" and split on ", ", " and/or " and " and "; more than one piece naming a card is several cards. "an Aura, Equipment, or Spacecraft card" is one card of three kinds, "an instant card or a card with flash" one of two.
+ *  Words split with no regex (a split on a regex alternation is a CodeQL-prone shape). */
+export function searchesSeveralCards(sentence: string): boolean {
+  const lower = sentence.toLowerCase();
+  const at = lower.indexOf(" for ", Math.max(0, lower.indexOf("search")));
+  if (at < 0) return false;
+  let target = lower.slice(at + 5);
+  for (const stop of [", reveal", ", put", ", then", " and put", ".", ";"]) { const i = target.indexOf(stop); if (i >= 0) target = target.slice(0, i); }
+  const pieces = target.split(", ").flatMap((x) => x.split(" and/or ")).flatMap((x) => x.split(" and "));
+  return pieces.filter((x) => x.split(" ").some((w) => w === "card" || w === "cards")).length > 1;
+}
 /** An enters-with sentence whose subject is not the card itself: "that creature enters with X additional +1/+1 counters" (Communal Brewing), "each other Vehicle and creature enters with ...". "it" is the card only after a clause that names the card
  *  ("If this creature was kicked, it enters with ..."). Subjects it cannot place are not self either. */
 export function entersWithNotSelf(text: string, cardName: string): boolean {
@@ -217,6 +229,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   const firstOfClause = new Map<number, ReadEntry>();
   /** Per record: the live verbs (aliased, the cost's taken off) in stored order, and the records each clause read: what the order check compares. */
   const recordVerbs = new Map<ReadEntry, string[]>();
+  const readingOf = new Map<ReadEntry, NonNullable<ReadEntry["reading"]>>();
   /** Per record: its printed clause text, for the sentence a step's amount, unless and self are judged on. */
   const entryText = new Map<ReadEntry, string>();
   const entriesOf = new Map<number, ReadEntry[]>();
@@ -242,10 +255,16 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const liveAt = e.actions.map((a, i) => i).filter((i) => !NO_ACTION.has(e.actions[i]!.verb ?? "other"));
     const verbs = liveAt.map((i) => { const v = e.actions[i]!.verb ?? "other"; return VERB_ALIAS[v] ?? v; });
     const objects = liveAt.map((i) => String(e.actions[i]!.object ?? ""));
-    const settled = settleCostStrict(verbs, objects, liveAt.map((i) => e.actions[i]!.self === true), r ? clauseCosts?.[r.clause] ?? "" : "", r ? clauseTexts?.[r.clause] ?? "" : "");
+    const settled = settleCostStrict(verbs, objects, liveAt.map((i) => e.actions[i]!.self === true), r ? clauseCosts?.[r.clause] ?? "" : "", r ? clauseTexts?.[r.clause] ?? "" : "", liveAt.map((i) => String(e.actions[i]!.amount ?? "")));
     if (settled.unsettled) flag(d, "cost: unsettled");
     if (r) entryText.set(e, clauseTexts?.[r.clause] ?? "");
     recordVerbs.set(e, verbs.filter((_, k) => !settled.gone.has(k)));
+    // CF1b: the grammar's reading lists the cost's verbs and the put's "tapped" too; the order check compares what the unit's steps are, so each verb the unit settled away (a cost, a tapped state) is taken out of the reading once.
+    if (e.reading) {
+      const rest = e.reading.map((x) => ({ ...x }));
+      verbs.forEach((v, k) => { if (!settled.gone.has(k)) return; const at = rest.findIndex((x) => (VERB_ALIAS[x.verb] ?? x.verb) === v); if (at >= 0) rest.splice(at, 1); });
+      readingOf.set(e, rest);
+    }
     const at: (number | "cost" | undefined)[] = e.actions.map(() => undefined);
     liveAt.forEach((i, k) => {
       if (settled.gone.has(k)) { at[i] = "cost"; return; }
@@ -324,6 +343,13 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           counts.stepsUnless++;
         } else { (out.unread ??= []).push("unless payer"); counts.stepsUnlessUnread++; }
       }
+      // CF1b: the zones a put prints, written only where the sentence says them in your own words ("put a land card from your hand onto the battlefield", "put that card into your hand").
+      // "Put THIS CARD from your hand onto the battlefield" is an ability that works from the hand (CR 113.6): it stays `zone: hand` until the form carries where an ability functions (CF3).
+      // CEILING: only a put, only the hand as source or destination. A put INTO the library says where (on top, on the bottom, Nth from the top, any order) and the form has no position, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
+      if (out.op === "put") {
+        if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) out.from = "hand";
+        if (action.toZone === "hand" && /\b(?:into|to|in) your hand\b/i.test(sentence)) out.to = "hand";
+      }
       if (out.op !== "other" && out.op !== "add-mana") {
         let amt = amountOf(action.amount, made);
         // An amount counted from the sentence ("for each ...", "equal to", "twice X", "that many", "the number of", "up to", "where X is ...") is not the number the record states: a count of opponents where the sentence is "For each opponent, <verb>",
@@ -333,6 +359,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           if (/^for each opponent(?: you have)?,/i.test(first) && (action.amount ?? "").trim() !== "" && /^(?:1|one)$/i.test((action.amount ?? "").trim())) amt = { count: "opponents" };
           else if (/^for each\b/i.test(first) || AMOUNT_COUNT_WORDS.test(sentence) || ("x" in amt && /\bwhere x is\b/i.test(text))) amt = "unread";
         }
+        // CF1b: "Search your library for a Forest card and a Plains card" is a search for TWO cards; the record's amount of 1 is the search, not the cards found.
+        if (out.op === "search" && searchesSeveralCards(sentence)) amt = "unread";
         if (amt === "unread") { (out.unread ??= []).push("counted amount"); counts.stepsAmountUnread++; }
         else if (amt) {
           out.amount = amt;
@@ -472,7 +500,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const clauses = d.clause === 0 ? [] : [d.clause, ...(m ? m.kids.map((k) => k.clause) : [])];
     const parts: PartFacts[] = clauses.map((c) => ({
       text: clauseTexts?.[c] ?? "", ...(input.clauseCosts?.[c] ? { cost: input.clauseCosts[c] } : {}), ...(input.clauseMarkers?.[c] ? { marker: input.clauseMarkers[c] } : {}), ...(entriesOf.get(c)?.[0]?.abilityType ? { abilityType: entriesOf.get(c)![0]!.abilityType! } : {}),
-      records: (entriesOf.get(c) ?? []).map((e) => ({ verbs: recordVerbs.get(e) ?? [], ...(e.reading ? { reading: e.reading } : {}) })),
+      records: (entriesOf.get(c) ?? []).map((e) => ({ verbs: recordVerbs.get(e) ?? [], ...(e.reading ? { reading: readingOf.get(e) ?? e.reading } : {}) })),
     }));
     const parent = clauseParents?.[d.clause];
     const kinds: string[] = [];

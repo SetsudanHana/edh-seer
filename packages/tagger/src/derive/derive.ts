@@ -810,7 +810,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 619: #1993 -- CF1 precision round 4: a mid-sentence when/whenever is a delayed or reflexive trigger the unit does not carry; units only
 // 620: #1993 -- CF1 precision round 5: target counts, other/another, marker and level gates, triggers with no events, token P/T/copy/choice, up-to ranges, set-life, amount-less ops, static one-shots, splice; units only
 // 621: #1993 -- CF1 precision round 6: named tokens, escapes with, opponent trigger actor, cost wording, cleave brackets, pay, move counter, other damage source, big numbers
-export const DERIVE_VERSION = 621;
+// 622: #1993 -- CF1b: a Pay N life cost settles against its lose-life step; the grammar's unit for a model-kept row whose abilities agree; Step.from/to for a put from or into the hand (units only)
+export const DERIVE_VERSION = 622;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

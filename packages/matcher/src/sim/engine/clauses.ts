@@ -196,6 +196,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const put = steps.find((s) => s.op === "put" || s.op === "return");
     if (toZones.length > 0 && put !== undefined && put.to !== toZones[0]) { skip(`zone: search to ${toZones[0]}, put to ${put.to}`); continue; }
     if (search !== undefined && put === undefined) { skip("zone: search with no put"); continue; }
+    // A SEARCH CARRIES WHERE ITS FOUND CARD GOES (CF1b: the put's `Step.to` is written from the printed words): a tutor to the hand says `to: hand` on the search itself, the fetch of a land `to: battlefield`.
+    const searchDef = steps.find((s) => s.op === "search");
+    if (searchDef !== undefined && put !== undefined && searchDef.to === undefined) searchDef.to = put.to;
     const def: ClauseDef = {
       id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: u.kind, listen: u.kind === "triggered" ? [...(u.trigger?.events ?? [])] : [],
       self: u.trigger?.self === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),

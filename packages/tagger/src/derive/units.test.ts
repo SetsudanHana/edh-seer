@@ -6,6 +6,7 @@ import { grammarClauseRecords } from "../grammar/clause-record.js";
 import type { ClauseRecord } from "../canonicalize.js";
 import { OPS, type Cond, type Step, type Unit } from "../schema.js";
 import { chooseOf, opOf, reindexUnits, type UnitCounts } from "./units.js";
+import { costItemsOf, settleCostStrict } from "./action-verbs.js";
 import { whoWords } from "./residue.js";
 import fixtures from "./units.fixtures.json" with { type: "json" };
 
@@ -253,6 +254,27 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Delver of Secrets // Insectile Aberration": { source: "grammar", units: [[1, "triggered", undefined, [["other:transform", 0]]]] },
   // Clause 4 is printed on the back face; the stored answer's 5th record is its textless twin ("enters or attacks") and adds no steps: its ability is on the partner's step.
   "Visage of Dread // Dread Osseosaur": { source: "model", units: [[1, "triggered", undefined, [["discard", 0]]], [2, "activated", undefined, [["exile", 1], ["exile", 2]]], [4, "triggered", 1, [["mill", 3, 4]]]] },
+  // CF1b (#1993): the fetchlands, tutors and hand puts of E5b's lost list
+  "Scalding Tarn": { source: "model", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
+  "Polluted Delta": { source: "grammar", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
+  "Terramorphic Expanse": { source: "model", units: [[1,"activated",undefined,[["search",1],["put",2],["shuffle",3]]]] },
+  "Cultivate": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put",1],["put"],["shuffle",2]]]] },
+  "Kodama's Reach": { source: "model", units: [[1,"spell",undefined,[["search",0],["put",1],["put"],["shuffle",2]]]] },
+  "Demonic Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
+  "Brainstorm": { source: "grammar", units: [[1,"spell",undefined,[["draw",0],["put",1]]]] },
+  "Growth Spiral": { source: "grammar", units: [[1,"spell",undefined,[["draw",0],["put",1]]]] },
+  "Mystical Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["shuffle",1],["put",2]]]] },
+  "Grim Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1],["lose-life",2]]]] },
+  "Sylvan Scrying": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
+  "Sarkhan's Triumph": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
+  "Riverwise Augur": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0],["put",1]]]] },
+  "Quest for the Gemblades": { source: "model", units: [[1,"triggered",undefined,[["add-counter",0]]],[2,"activated",undefined,[["sacrifice",1],["add-counter",3]]],[0,"static",undefined,[]]] },
+  "Talon Gates of Madara": { source: "grammar", units: [[1,"triggered",undefined,[["other:phase-out",0]]],[2,"activated",undefined,[["add-mana",1]]],[3,"activated",undefined,[["add-mana",2]]],[4,"activated",undefined,[["put",3]]]] },
+  "Krosan Verge": { source: "model", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
+  "Axgard Armory": { source: "grammar", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["search",2],["put"],["shuffle",3]]]] },
+  "Shard Convergence": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
+  "Federation Resupply": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]],[0,"static",undefined,[]]] },
+  "Worldly Tutor": { source: "model", units: [[1,"spell",undefined,[["search",0],["shuffle",1],["put",2]]]] },
 };
 
 const shape = (u: Unit): Want => [u.clause, u.kind, u.face, u.steps.map((s) => [s.op === "other" ? `other:${s.verb}` : s.op, ...(s.abilities ?? [])])];
@@ -425,7 +447,7 @@ describe("the card-form schema is pinned", () => {
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
     expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "may", "object", "op", "state", "unread", "verb", "when"]);
+    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "state", "to", "unread", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     expect([...triggerKeys].sort()).toEqual(["actor", "events", "self"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
@@ -888,5 +910,136 @@ describe("precision fixes: an absent field is never read as its default", () => 
     expect(whoWords("Any number of target players each discard a card.")).toBe(true);
     expect(whoWords("That player gets an additional poison counter.")).toBe(true);
     expect(whoWords("Each player with fewer cards in hand than you draws a card.")).toBe(true);
+  });
+});
+
+/** CF1b (#1993): the three reading gaps behind E5b's "lost" list. Cards are quoted from Mongo (fixtures dumped 2026-12-17, DERIVE 621). */
+describe("CF1b group 1: a printed 'Pay N life' cost settles against the lose-life step it produced", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("Polluted Delta (grammar) and Scalding Tarn (model answer): the life payment is the cost, not a step, and the amount is carried", () => {
+    for (const n of ["Polluted Delta", "Scalding Tarn"]) {
+      const u = unit(n);
+      expect(u.steps.map((s) => s.op), n).toEqual(["search", "put", "shuffle"]);
+      expect(u.cost, n).toMatchObject({ tap: true, life: "1" });
+      expect(u.read.unread, n).not.toContain("cost: unsettled");
+    }
+  });
+  test("every ability is still in exactly one place (the lose-life ability is a cost ability)", () => {
+    for (const n of ["Polluted Delta", "Scalding Tarn"]) {
+      const u = unit(n);
+      const placed = [...(u.costAbilities ?? []), ...u.steps.flatMap((s) => s.abilities ?? [])].sort((a, b) => a - b);
+      expect(placed, n).toEqual(derive(n).tags.abilities.map((_, i) => i));
+    }
+  });
+  test("Polluted Delta reads complete", () => { expect(unit("Polluted Delta").read).toEqual({ complete: true, unread: [] }); });
+  test("a life payment of another amount than the step's stays unsettled (the step is kept, the unit says so)", () => {
+    const r = settleCostStrict(["lose-life", "search"], ["you", "your library"], [false, false], "{T}, Pay 2 life", "Search your library.", ["1", ""]);
+    expect([...r.gone]).toEqual([]);
+    expect(r.unsettled).toBe(true);
+  });
+  test("a matching amount settles it; the amount is the item's own number", () => {
+    const r = settleCostStrict(["lose-life", "search"], ["you", "your library"], [false, false], "{T}, Pay 2 life", "Search your library.", ["2", ""]);
+    expect([...r.gone]).toEqual([0]);
+    expect(r.unsettled).toBe(false);
+  });
+  test("an effect that loses life beside a life cost is not the cost (the step with the other amount stays)", () => {
+    const r = settleCostStrict(["lose-life", "lose-life"], ["you", "each opponent"], [false, false], "Pay 1 life", "Each opponent loses 3 life.", ["1", "3"]);
+    expect([...r.gone]).toEqual([0]);
+    expect(r.unsettled).toBe(false);
+  });
+});
+
+describe("CF1b: a cost printed as 'Remove a counter and sacrifice it' is two cost items, not one", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("Quest for the Gemblades: the payment carries the counter and not the sacrifice, so the sacrifice step is NOT taken off as a cost (it would vanish): the unit says `cost: unsettled`", () => {
+    const u = unit("Quest for the Gemblades", 2);
+    expect(u.steps.map((s) => s.op)).toEqual(["sacrifice", "add-counter"]);
+    expect(u.cost).toMatchObject({ removeCounter: [{ counter: "quest" }] });
+    expect(u.cost!.sacrifice).toBeUndefined();
+    expect(u.read.complete).toBe(false);
+    expect(u.read.unread).toContain("cost: unsettled");
+  });
+  test("the cost items: a verb after 'and' starts a new item", () => {
+    expect(costItemsOf("Remove a quest counter from this enchantment and sacrifice it")).toEqual([
+      { verb: "remove-counter", object: "a quest counter from this enchantment", self: true },
+      { verb: "sacrifice", object: "it", self: true, joined: true },
+    ]);
+    expect(costItemsOf("Sacrifice a Goblin and a Wizard")).toEqual([{ verb: "sacrifice", object: "a Goblin", self: false }, { verb: "sacrifice", object: "a Wizard", self: false }]);
+  });
+});
+
+describe("CF1b group 2: the grammar's unit where the grammar reads the clause completely and the row keeps the model answer", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("Terramorphic Expanse and Scalding Tarn read complete; the stored answer is kept", () => {
+    for (const n of ["Terramorphic Expanse", "Scalding Tarn"]) {
+      const r = derive(n);
+      expect(r.fromGrammar, n).toBe(false);
+      expect(unit(n).read, n).toEqual({ complete: true, unread: [] });
+    }
+  });
+  test("no field but `units` moves: the abilities equal the stored answer's own derive", () => {
+    for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Kodama's Reach"]) {
+      const f = F[n]!;
+      const model = deriveCardTags(deriveInputOf(f.source as never, n, n, f.canonical));
+      const got = derive(n).tags;
+      const { units: _a, ...a } = got as unknown as Record<string, unknown>;
+      const { units: _b, ...b } = model as unknown as Record<string, unknown>;
+      expect(a, n).toEqual(b);
+    }
+  });
+  test("the unit's abilities are the model's own: every referenced ability is the one the unit was judged on", () => {
+    const u = unit("Terramorphic Expanse");
+    const abilities = derive("Terramorphic Expanse").tags.abilities;
+    const placed = [...(u.costAbilities ?? []), ...u.steps.flatMap((s) => s.abilities ?? [])].sort((a, b) => a - b);
+    expect(placed).toEqual(abilities.map((_, i) => i));
+  });
+  test("a clause the grammar leaves incomplete keeps its model unit (Kodama's Reach: up to two, a hand card)", () => {
+    expect(unit("Kodama's Reach").read.complete).toBe(false);
+  });
+});
+
+describe("CF1b group 3: Step.from / Step.to written from the printed words", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  test("a tutor to the hand: the put carries to: hand and the unit reads complete (Demonic Tutor, Grim Tutor)", () => {
+    expect(unit("Demonic Tutor").steps.map((s) => [s.op, s.to])).toEqual([["search", undefined], ["put", "hand"], ["shuffle", undefined]]);
+    expect(unit("Demonic Tutor").read).toEqual({ complete: true, unread: [] });
+    expect(unit("Grim Tutor").steps.find((s) => s.op === "put")!.to).toBe("hand");
+  });
+  test("a put from the hand carries from: hand (Growth Spiral); only its object is still unread", () => {
+    const put = unit("Growth Spiral").steps.find((s) => s.op === "put")!;
+    expect(put).toMatchObject({ from: "hand", may: true });
+    expect(put.to).toBeUndefined();
+    expect(unit("Growth Spiral").read.unread).toEqual(["filter: no object"]);
+  });
+  test("a put into the library is NOT carried: its position (top, bottom, any order) is a printed fact the form lacks (Brainstorm, Mystical Tutor)", () => {
+    const b = unit("Brainstorm");
+    expect(b.steps.find((s) => s.op === "put")).toMatchObject({ from: "hand" });
+    expect(b.steps.find((s) => s.op === "put")!.to).toBeUndefined();
+    expect(b.read.unread).toContain("zone: library");
+    expect(unit("Mystical Tutor").steps.find((s) => s.op === "put")!.to).toBeUndefined();
+    expect(unit("Mystical Tutor").read.unread).toContain("zone: library");
+  });
+  test("an ability that works FROM the hand is not a battlefield ability: 'Put this card from your hand onto the battlefield' carries no `from`, the unit says `zone: hand` (Talon Gates of Madara)", () => {
+    const u = unit("Talon Gates of Madara", 4);
+    expect(u.steps[0]!.from).toBeUndefined();
+    expect(u.read.complete).toBe(false);
+    expect(u.read.unread).toContain("zone: hand");
+  });
+  test("a search for SEVERAL cards ('a Forest card and a Plains card', 'an Aura card and/or an Equipment card', four named lands) is no search for one: its amount is unread, so the unit is not complete", () => {
+    for (const [n, clause] of [["Krosan Verge", 3], ["Axgard Armory", 3], ["Shard Convergence", 1]] as const) {
+      const u = unit(n, clause);
+      const search = u.steps.find((s) => s.op === "search")!;
+      expect(search.amount, n).toBeUndefined();
+      expect(search.unread, n).toEqual(["counted amount"]);
+      expect(u.read.unread, n).toContain("later: counted amount");
+    }
+  });
+  test("one card of several kinds ('an Aura, Equipment, or Spacecraft card') stays a search for one card and complete (Federation Resupply)", () => {
+    expect(unit("Federation Resupply").steps[0]).toMatchObject({ op: "search", amount: { fixed: 1 } });
+    expect(unit("Federation Resupply").read).toEqual({ complete: true, unread: [] });
+  });
+  test("a zone the sentence does not print is not written (Cultivate's battlefield put has no `to`)", () => {
+    const puts = unit("Cultivate").steps.filter((s) => s.op === "put");
+    expect(puts.map((s) => s.to)).toEqual([undefined, "hand"]);
   });
 });
