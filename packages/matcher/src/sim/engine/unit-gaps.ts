@@ -107,8 +107,22 @@ export function costResources(c: Unit["cost"], selfSacrificeOk: boolean, withLif
 
 /** Is the clause NOTHING BUT an enters-tapped condition, in a form the land classifier reads (`classifyLand`)? Reminder text is dropped; every sentence must be one of: "<this land> enters tapped[ unless ...]", "As <it> enters, you may pay N life | reveal ... from your hand",
  *  "If you don't, <it> enters tapped", "If you control ..., <it> enters tapped". Anything more ("with two charge counters on it", "As it enters, choose a color") is another effect the engine does not run, and keeps its normal path. */
+/** Each "(" up to the next ")" becomes one space, exactly as `/\([^)]*\)/g` did, in one linear pass (the regex is quadratic on a run of unclosed "(": CodeQL polynomial-redos). */
+export function dropParens(s: string): string {
+  let out = "", i = 0;
+  while (i < s.length) {
+    const open = s.indexOf("(", i);
+    if (open < 0) break;
+    const close = s.indexOf(")", open + 1);
+    if (close < 0) break;
+    out += s.slice(i, open) + " ";
+    i = close + 1;
+  }
+  return out + s.slice(i);
+}
+
 export function pureEntersTapped(text: string): boolean {
-  const t = text.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  const t = dropParens(text.toLowerCase()).replace(/\s+/g, " ").trim().replace(/\.$/, "");
   const sentences = t.split(/\.\s+/);
   const forms = [
     /^[^.,]+? enters(?: the battlefield)? tapped(?: unless [^.]+)?$/,
