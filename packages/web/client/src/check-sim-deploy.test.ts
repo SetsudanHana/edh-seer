@@ -131,6 +131,17 @@ test("the minified writer literal (a template string) is still read as inert", (
   expect(simDeployProblem(root, { VITE_REPORT_SIM: "1" }, NOCLIENT)).toContain("sim-worker-AbC123.js");
 });
 
+test("an inert writer literal in a RENAMED chunk is refused with the switch off (every asset is scanned, not only sim-worker*)", () => {
+  putWorker(join(NOCLIENT, "dist"), INERT_WORKER, "renamed-Zx9.js");
+  const msg = simDeployProblem(root, {}, NOCLIENT)!;
+  expect(msg).toContain("renamed-Zx9.js");
+  expect(msg).toContain("inert");
+  // and a chunk that merely mentions the schema without the inert literal is not refused
+  rmSync(join(NOCLIENT, "dist"), { recursive: true });
+  putWorker(join(NOCLIENT, "dist"), LIVE_WORKER, "renamed-Zx9.js");
+  expect(simDeployProblem(root, {}, NOCLIENT)).toBeNull();
+});
+
 test("VITE_REPORT_SIM=1 with no Worker chunk to judge is refused (not known to be live is not live)", () => {
   expect(simDeployProblem(root, { VITE_REPORT_SIM: "1" }, NOCLIENT)).toContain("no Worker chunk");
 });

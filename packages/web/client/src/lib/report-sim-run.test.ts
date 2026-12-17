@@ -38,3 +38,17 @@ test("an unreadable answer rejects", async () => {
   const w = new FakeWorker((self) => self.onmessageerror?.());
   await expect(runSimWorker(REQ, asWorker(w))).rejects.toThrow("could not be read");
 });
+
+test("an abort terminates the Worker at once and rejects, so a superseded request stops simulating; an aborted signal never starts one", async () => {
+  const w = new FakeWorker(() => undefined);
+  const ctl = new AbortController();
+  const p = runSimWorker(REQ, asWorker(w), ctl.signal);
+  expect(w.terminated).toBe(false);
+  ctl.abort();
+  await expect(p).rejects.toThrow("superseded");
+  expect(w.terminated).toBe(true);
+  const w2 = new FakeWorker(() => undefined);
+  const done = new AbortController(); done.abort();
+  await expect(runSimWorker(REQ, asWorker(w2), done.signal)).rejects.toThrow("superseded");
+  expect(w2.posted).toEqual([]);
+});

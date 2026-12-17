@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { createReadStream, existsSync } from "node:fs";
 import { join } from "node:path";
-import { defineConfig, loadEnv } from "vite";
+import { defineConfig } from "vite";
+import { reportSimBuild } from "./report-sim-build.js";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
@@ -116,17 +116,6 @@ const stripHtmlComments = {
     },
   },
 };
-
-/** UNIT 4.9: THE REPORT'S SIM WORKER, OFF BY DEFAULT (`VITE_REPORT_SIM=1`, `src/lib/report-sim-switch.ts`). With it ON the build gets (a) the Worker chunk as an ES module and (b) `VITE_REPORT_SIM_ENGINE`, the sim's engine graph hash (`scripts/sim-engine-hash.mts`, the build's own `simGraph`),
- *  so the Worker's `sim.json` says the same `engine` the precon build's does. With it OFF nothing here changes the build: a plain build is byte-identical to the one before 4.9. */
-function reportSimBuild(mode: string): { define?: Record<string, string>; worker?: { format: "es" } } {
-  const env = { ...loadEnv(mode, join(process.cwd(), "client"), "VITE_"), ...process.env };
-  if (env.VITE_REPORT_SIM !== "1") return {};
-  const root = process.cwd().replace(/\/packages\/.*$/, "");
-  const engine = env.VITE_REPORT_SIM_ENGINE || execFileSync(join(root, "node_modules", ".bin", "tsx"), [join(root, "packages", "web", "scripts", "sim-engine-hash.mts")], { encoding: "utf8" }).trim();
-  if (!/^[0-9a-f]{64}$/.test(engine)) throw new Error(`VITE_REPORT_SIM=1: the engine graph hash is not a sha256 hex (${engine.slice(0, 80)})`);
-  return { define: { "import.meta.env.VITE_REPORT_SIM_ENGINE": JSON.stringify(engine) }, worker: { format: "es" } };
-}
 
 export default defineConfig(({ mode }) => ({
   root: "client",

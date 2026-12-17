@@ -13,14 +13,15 @@ export function ReportSim({ data }: { data: AnalyzeResponse }): React.JSX.Elemen
   useEffect(() => {
     if (!input) return;
     let live = true;
+    const abort = new AbortController();
     setState(null);
     // @ts-ignore (`VITE_REPORT_SIM_ENGINE` is defined by client/vite.config.ts when the switch is on)
     const engine: string = import.meta.env.VITE_REPORT_SIM_ENGINE ?? "";
-    runSimWorker({ engine, decklist: input.decklist, commanders: input.commanders, base: input.base }).then(
+    runSimWorker({ engine, decklist: input.decklist, commanders: input.commanders, base: input.base }, undefined, abort.signal).then(
       (bytes) => { if (live) setState({ sim: JSON.parse(bytes) as SimJsonV1 }); },
       (e: unknown) => { if (live) setState({ error: e instanceof Error ? e.message : String(e) }); },
     );
-    return () => { live = false; };
+    return () => { live = false; abort.abort(); };
   }, [input]);
   if (!input) return null;
   if (!state) return <p className="text-sm text-(--muted)" data-testid="report-sim-running">Running the mana simulation.</p>;
