@@ -106,6 +106,8 @@ const BARE_KEYWORDS = /^[a-z][a-z ,;]*$/i;
 /** Only the keywords that never take a parameter are a complete stepless unit; "Offering", "Partner with", "Space sculptor" and "Enchant" lines are refused by name. */
 const bareList = (t: string): boolean => BARE_KEYWORDS.test(t) && t.toLowerCase().split(/[,;]/).every((k) => BARE_OK.has(k.trim()) || /^enchant (?:creature|land|permanent|artifact|player)$/.test(k.trim()));
 /** A sentence whose verb no op reads ("Note the number and kind of counters"). */
+/** A printed "reveal" / "reveals" (CR 701.20); "revealed" is a state, not the action. */
+const REVEAL_PRINTED = /\breveals?\b/i;
 const UNREAD_VERB = /\bnote (?:the|that)\b/i;
 /** A delayed trigger's own header ("At the beginning of the next end step"): the trigger fires once, not at every one. */
 const DELAYED_HEADER = /\b(?:the )?next (?:end step|turn|upkeep|combat|main phase|draw step)\b/i;
@@ -238,6 +240,8 @@ export function residueOf(f: ResidueFacts): string[] {
   // 4. ops, 5. the bundle's own
   for (const s of steps) if (s.op === "other") { const r = `op: ${s.verb ?? "other"}`; if (!out.includes(r)) out.push(r); }
   if (UNREAD_VERB.test(text)) out.push("op: note");
+  // CF1b round 2: a printed reveal the unit does not carry as a plain step (another player's, a hand, the top card, "may reveal", or none read at all) is an event the unit omits.
+  if ((steps.some((s) => s.op === "reveal" && s.unread?.includes("reveal object")) || (REVEAL_PRINTED.test(text) && !steps.some((s) => s.op === "reveal"))) && !out.includes("op: reveal")) out.push("op: reveal");
   if (LIFE_SET.test(text)) out.push("op: set-life");
   if (MOVE_COUNTER.test(text)) out.push("op: move-counter");
   if (PAY_PRINTED.test(text.replace(UNLESS_PAYS, " ")) && !steps.some((s) => s.op === "pay")) out.push("op: pay");

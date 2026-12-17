@@ -47,7 +47,7 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Cytoplast Root-Kin": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]],[3,"activated",undefined,[["remove-counter",1],["add-counter",2]]],[0,"static",undefined,[]]] },
   "Simic Fluxmage": { source: "grammar", units: [[2,"activated",undefined,[["remove-counter",0],["add-counter",1]]]] },
   "Case of the Gateway Express": { source: "model", units: [[1,"triggered",undefined,[["damage",0]]],[2,"static",undefined,[]],[3,"static",undefined,[["other:modify-pt",1]]]] },
-  "Asmoranomardicadaistinaculdacar": { source: "model", units: [[1,"static",undefined,[["other:cost-modify"]]],[2,"triggered",undefined,[["search",0],["put"],["shuffle",1]]],[3,"activated",undefined,[["damage",3]]]] },
+  "Asmoranomardicadaistinaculdacar": { source: "model", units: [[1,"static",undefined,[["other:cost-modify"]]],[2,"triggered",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]],[3,"activated",undefined,[["damage",3]]]] },
   "Manaforge Cinder": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]]] },
   "Ant-Man's Army": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]]] },
   "Incremental Growth": { source: "grammar", units: [[1,"spell",undefined,[["add-counter",0],["add-counter",1],["add-counter",2]]]] },
@@ -251,30 +251,30 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Wrench": { source: "grammar", units: [[1, "static", undefined, [["other:modify-pt", 0], ["other:grant-ability", 1], ["other:grant-ability"]]], [2, "activated", undefined, [["tap", 2]]], [3, "activated", undefined, [["draw", 4]]], [0, "static", undefined, []]] },
   "Lotus Ring": { source: "grammar", units: [[2, "static", undefined, [["other:modify-pt", 0], ["other:grant-ability", 1], ["other:grant-ability"]]], [3, "activated", undefined, [["add-mana", 3]]], [0, "static", undefined, []]] },
   "Stroke of Genius": { source: "grammar", units: [[1, "spell", undefined, [["draw", 0]]]] },
-  "Delver of Secrets // Insectile Aberration": { source: "grammar", units: [[1, "triggered", undefined, [["other:transform", 0]]]] },
+  "Delver of Secrets // Insectile Aberration": { source: "grammar", units: [[1, "triggered", undefined, [["reveal"], ["other:transform", 0]]]] },
   // Clause 4 is printed on the back face; the stored answer's 5th record is its textless twin ("enters or attacks") and adds no steps: its ability is on the partner's step.
-  "Visage of Dread // Dread Osseosaur": { source: "model", units: [[1, "triggered", undefined, [["discard", 0]]], [2, "activated", undefined, [["exile", 1], ["exile", 2]]], [4, "triggered", 1, [["mill", 3, 4]]]] },
+  "Visage of Dread // Dread Osseosaur": { source: "model", units: [[1, "triggered", undefined, [["reveal"], ["discard", 0]]], [2, "activated", undefined, [["exile", 1], ["exile", 2]]], [4, "triggered", 1, [["mill", 3, 4]]]] },
   // CF1b (#1993): the fetchlands, tutors and hand puts of E5b's lost list
   "Scalding Tarn": { source: "model", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
   "Polluted Delta": { source: "grammar", units: [[1,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
   "Terramorphic Expanse": { source: "model", units: [[1,"activated",undefined,[["search",1],["put",2],["shuffle",3]]]] },
-  "Cultivate": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put",1],["put"],["shuffle",2]]]] },
-  "Kodama's Reach": { source: "model", units: [[1,"spell",undefined,[["search",0],["put",1],["put"],["shuffle",2]]]] },
+  "Cultivate": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put",1],["put"],["shuffle",2]]]] },
+  "Kodama's Reach": { source: "model", units: [[1,"spell",undefined,[["search",0],["reveal"],["put",1],["put"],["shuffle",2]]]] },
   "Demonic Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
   "Brainstorm": { source: "grammar", units: [[1,"spell",undefined,[["draw",0],["put",1]]]] },
   "Growth Spiral": { source: "grammar", units: [[1,"spell",undefined,[["draw",0],["put",1]]]] },
-  "Mystical Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["shuffle",1],["put",2]]]] },
+  "Mystical Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["shuffle",1],["put",2]]]] },
   "Grim Tutor": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1],["lose-life",2]]]] },
-  "Sylvan Scrying": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
-  "Sarkhan's Triumph": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
+  "Sylvan Scrying": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]]] },
+  "Sarkhan's Triumph": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]]] },
   "Riverwise Augur": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0],["put",1]]]] },
   "Quest for the Gemblades": { source: "model", units: [[1,"triggered",undefined,[["add-counter",0]]],[2,"activated",undefined,[["sacrifice",1],["add-counter",3]]],[0,"static",undefined,[]]] },
   "Talon Gates of Madara": { source: "grammar", units: [[1,"triggered",undefined,[["other:phase-out",0]]],[2,"activated",undefined,[["add-mana",1]]],[3,"activated",undefined,[["add-mana",2]]],[4,"activated",undefined,[["put",3]]]] },
   "Krosan Verge": { source: "model", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["search",2],["put",3],["shuffle",4]]]] },
-  "Axgard Armory": { source: "grammar", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["search",2],["put"],["shuffle",3]]]] },
-  "Shard Convergence": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]]] },
-  "Federation Resupply": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["put"],["shuffle",1]]],[0,"static",undefined,[]]] },
-  "Worldly Tutor": { source: "model", units: [[1,"spell",undefined,[["search",0],["shuffle",1],["put",2]]]] },
+  "Axgard Armory": { source: "grammar", units: [[1,"static",undefined,[]],[2,"activated",undefined,[["add-mana",0]]],[3,"activated",undefined,[["search",2],["reveal"],["put"],["shuffle",3]]]] },
+  "Shard Convergence": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]]] },
+  "Federation Resupply": { source: "grammar", units: [[1,"spell",undefined,[["search",0],["reveal"],["put"],["shuffle",1]]],[0,"static",undefined,[]]] },
+  "Worldly Tutor": { source: "model", units: [[1,"spell",undefined,[["search",0],["reveal"],["shuffle",1],["put",2]]]] },
 };
 
 const shape = (u: Unit): Want => [u.clause, u.kind, u.face, u.steps.map((s) => [s.op === "other" ? `other:${s.verb}` : s.op, ...(s.abilities ?? [])])];
@@ -415,7 +415,7 @@ describe("ops", () => {
   });
   test("the Op list is the spec's closed list of action verbs, plus other", () => {
     expect([...OPS]).toEqual(["draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "other"]);
+      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "other"]);
   });
 });
 
@@ -1041,5 +1041,34 @@ describe("CF1b group 3: Step.from / Step.to written from the printed words", () 
   test("a zone the sentence does not print is not written (Cultivate's battlefield put has no `to`)", () => {
     const puts = unit("Cultivate").steps.filter((s) => s.op === "put");
     expect(puts.map((s) => s.to)).toEqual([undefined, "hand"]);
+  });
+});
+
+/** CF1b round 2: a clause that prints "reveal it" carries the reveal, in printed order. Cards quoted from Mongo (2026-12-17). */
+describe("CF1b round 2: a tutor's printed 'reveal' is a step, never an omission", () => {
+  const unit = (name: string, clause = 1): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  const ops = (name: string): string[] => unit(name).steps.map((s) => s.op);
+  test("'Search your library for a land card, reveal it, put it into your hand, then shuffle.' (Sylvan Scrying): search, reveal, put, shuffle; complete", () => {
+    expect(ops("Sylvan Scrying")).toEqual(["search", "reveal", "put", "shuffle"]);
+    expect(unit("Sylvan Scrying").steps[2]!.to).toBe("hand");
+    expect(unit("Sylvan Scrying").read).toEqual({ complete: true, unread: [] });
+  });
+  test("a model-sourced tutor passes the order check with the reveal (Worldly Tutor: reveal it, then shuffle and put the card on top): the reveal sits after the search", () => {
+    expect(ops("Worldly Tutor")).toEqual(["search", "reveal", "shuffle", "put"]);
+    expect(unit("Worldly Tutor").read.unread).not.toContain("order: unverified");
+  });
+  test("'reveal those cards' (Cultivate, Kodama's Reach) carries the reveal between the search and the puts; the unit stays unread for its other reasons", () => {
+    expect(ops("Cultivate")).toEqual(["search", "reveal", "put", "put", "shuffle"]);
+    expect(ops("Kodama's Reach")).toEqual(["search", "reveal", "put", "put", "shuffle"]);
+    expect(unit("Cultivate").read.complete).toBe(false);
+  });
+  test("a tutor that prints no reveal gets none (Demonic Tutor)", () => {
+    expect(ops("Demonic Tutor")).toEqual(["search", "put", "shuffle"]);
+  });
+  test("a reveal whose object is not the searched card stays unread, as `op: reveal` (Delver of Secrets: 'reveal the top card of your library')", () => {
+    const u = unit("Delver of Secrets // Insectile Aberration");
+    expect(u.steps[0]).toEqual({ op: "reveal", unread: ["reveal object"] });
+    expect(u.read.complete).toBe(false);
+    expect(u.read.unread).toContain("op: reveal");
   });
 });

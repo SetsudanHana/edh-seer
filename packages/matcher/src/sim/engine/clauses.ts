@@ -7,7 +7,7 @@
  *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
  *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
  *    5. `engineReasons` is empty (`unit-gaps.ts`: trigger verb, action verb, cost the engine does not pay);
- *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, `shuffle` (the end of every search) and `scry` / `surveil` (events that no-op the library: CEILING below). `create` stays `action: create (E7a)` (owner ruling pending);
+ *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, `shuffle` (the end of every search) `scry` / `surveil` (events that no-op the library: CEILING below) and `reveal` (the "reveal it" a tutor prints: CEILING below). `create` stays `action: create (E7a)` (owner ruling pending);
  *       cost-modify is `action: cost-modify (not in T1)`;
  *    7. the trigger waits for no other seat (`trigger: actor <who>`), uses no trigger field the filter list lacks (`trigger: <field>`) and its subject filter is on the evaluated list (`object.ts`);
  *    8. every step is carried whole: no `who`, `chooser`, `when` or `duration` (`step: <field>`), an amount that is fixed, X or a count over an evaluated filter, an object filter on the evaluated list, a search whose destination the put agrees with.
@@ -24,7 +24,8 @@ import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
-export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil"]);
+// CEILING: a `reveal` step (the "reveal it" a tutor prints, carried by CF1b round 2) compiles and, when run, EMITS nothing and leaves every zone as it is. The engine has no reveal event: the 8 consumers of a `reveal` event (schema.ts, AC11 batch 2) are NOT fired by a simulated tutor, as they are not by the real one today. Measured 2026-12-17 over the 277 decks: 199 units on 198 distinct cards carry a reveal step, 13 of them read complete, 12 compiled clauses (12 distinct cards) hold one.
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
 const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);

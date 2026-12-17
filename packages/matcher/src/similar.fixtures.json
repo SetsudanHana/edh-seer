@@ -1337,10 +1337,17 @@
      "read": {
       "complete": false,
       "unread": [
+       "op: reveal",
        "filter: nameRelation"
       ]
      },
      "steps": [
+      {
+       "op": "reveal",
+       "unread": [
+        "reveal object"
+       ]
+      },
       {
        "abilities": [
         0
@@ -1349,6 +1356,9 @@
         "fixed": 1
        },
        "op": "search"
+      },
+      {
+       "op": "reveal"
       },
       {
        "op": "put",
@@ -7961,11 +7971,18 @@
      "read": {
       "complete": false,
       "unread": [
+       "op: reveal",
        "who: another player performs",
        "later: counted amount"
       ]
      },
      "steps": [
+      {
+       "op": "reveal",
+       "unread": [
+        "reveal object"
+       ]
+      },
       {
        "abilities": [
         1
@@ -11146,6 +11163,9 @@
        "unread": [
         "counted amount"
        ]
+      },
+      {
+       "op": "reveal"
       },
       {
        "may": true,

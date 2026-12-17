@@ -20,7 +20,8 @@ export interface ReadEntry { id: number | string; actions: readonly Action[]; /*
 /** The action of a clause record that made an ability (`action` is an index into `entry.actions`, or -1: made by no action, a drain or a synthesized event). */
 export interface ReadSlot { entry: ReadEntry; action: number }
 
-const OP_SET: ReadonlySet<string> = new Set(OPS);
+// `reveal` is written by the unit builder from the grammar's reading, never from a stored verb (`revealStepsOf`): a stored `reveal` stays `other`, so the residue names it.
+const OP_SET: ReadonlySet<string> = new Set(OPS.filter((o) => o !== "reveal"));
 /** Stored verbs whose Op is another word. */
 const OP_NAME: Readonly<Record<string, Op>> = { "deal-damage": "damage" };
 
@@ -135,6 +136,50 @@ export function sentenceOf(text: string, verb: string, nth: number): string {
   const sentences = text.split(/(?<=[.!?])\s+/).filter((x) => re.test(x));
   return sentences.length === 0 ? text : sentences[Math.min(nth, sentences.length - 1)]!;
 }
+/** What a printed "reveal" may name for the unit to carry it as a plain step: the card or cards the clause just searched for or took ("reveal it", "reveal them", "reveal that card", "reveal those cards", "reveal the card(s)"). */
+const REVEAL_BACK_REFERENCES: readonly string[] = ["it", "them", "that card", "those cards", "the card", "the cards"];
+/** Whether the nth printed "reveal" of a clause text reveals a back-reference and is unconditional ("you MAY reveal ..." is an optional step the form would have to carry as `may`). String scans only. */
+function plainReveal(text: string, nth: number): boolean {
+  const lower = text.toLowerCase();
+  let from = 0;
+  for (let seen = 0; ; seen++) {
+    let at = -1;
+    for (let k = from; k < lower.length; k++) {
+      if (lower.startsWith("reveal", k) && (k === 0 || !/[a-z]/.test(lower[k - 1]!))) { at = k; break; }
+    }
+    if (at < 0) return false;
+    let end = at + "reveal".length;
+    if (lower[end] === "s") end++;
+    if (seen === nth) {
+      if (/[a-z]/.test(lower[end] ?? " ")) return false;
+      if (lower.slice(Math.max(0, at - 4), at) === "may ") return false;
+      const rest = lower.slice(end).trimStart();
+      return REVEAL_BACK_REFERENCES.some((w) => rest.startsWith(w) && !/[a-z]/.test(rest[w.length] ?? " "));
+    }
+    from = end;
+  }
+}
+/**
+ * CF1b round 2 (#1993): THE REVEAL STEPS of one record. `canonicalize` drops `reveal` from every record, so the grammar's reading (`ReadEntry.reading`, in printed order) is the only place the verb survives. Each reading `reveal` becomes a step positioned
+ * after the step of the reading verb before it (matched against the record's kept verbs, in order), else before the first kept step. A reveal that is not a plain back-reference (a hand, the top card, another player's reveal, "may reveal") is a step with
+ * `unread: ["reveal object"]`, so the residue names `op: reveal` and the unit is not complete. CEILING: the reveal is a bare step (no object, no zone, no actor): nothing downstream reads it yet.
+ */
+function revealStepsOf(reading: NonNullable<ReadEntry["reading"]> | undefined, text: string, kept: readonly { verb: string; step: Step }[]): { step: Step; prev: Step | undefined; next: Step | undefined; pos: number }[] {
+  if (!reading || !reading.some((x) => x.verb === "reveal")) return [];
+  const out: { step: Step; prev: Step | undefined; next: Step | undefined; pos: number }[] = [];
+  let j = 0, nth = 0;
+  for (const x of reading) {
+    if (x.verb === "reveal") {
+      const actorIsYou = x.actor === undefined || ((x.actor.scope === undefined || x.actor.scope === "you") && (x.actor.control === undefined || x.actor.control === "you"));
+      const step: Step = { op: "reveal" };
+      if (!actorIsYou || !plainReveal(text, nth)) step.unread = ["reveal object"];
+      out.push({ step, prev: j > 0 ? kept[j - 1]!.step : undefined, next: kept[j]?.step, pos: j });
+      nth++;
+    } else if (j < kept.length && (VERB_ALIAS[x.verb] ?? x.verb) === kept[j]!.verb) j++;
+  }
+  return out;
+}
+
 /** A search that names more than one card to find ("a Forest card and a Plains card", "an Aura card and/or an Equipment card", "a Plains card, an Island card, a Swamp card, and a Mountain card"): the target is cut at the printed
  *  ", reveal" / ", put" / ", then" and split on ", ", " and/or " and " and "; more than one piece naming a card is several cards. "an Aura, Equipment, or Spacecraft card" is one card of three kinds, "an instant card or a card with flash" one of two.
  *  Words split with no regex (a split on a regex alternation is a CodeQL-prone shape). */
@@ -224,6 +269,9 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   // ---- the steps: each record's actions, in record order, once per record (a record visited twice, a mode under two header triggers, is one record).
   /** Per record: its unit's draft, and per action index the step it made (a number), `"cost"` for a verb that is the unit's cost or a put's state, or undefined for no action (`none`). */
   const stepAt = new Map<ReadEntry, { draft: Draft; at: (number | "cost" | undefined)[] }>();
+  /** The reveal steps (`revealStepsOf`) to put before / after a step when the draft is finished: step indices (`at`, `Step.abilities`) are positions in `d.steps`, so a reveal is never spliced into it. */
+  const revealBefore = new Map<Step, Step[]>();
+  const revealAfter = new Map<Step, Step[]>();
   /** The record action each step came from, for the amount, may and unless read below. */
   const actionOfStep = new Map<Step, { action: Action; entry: ReadEntry; /** Which of the record's actions of this verb it is (0 = the first): the sentence it was printed in. */ nth: number }>();
   const firstOfClause = new Map<number, ReadEntry>();
@@ -278,6 +326,18 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       const putLike = liveAt.map((i, k) => ({ i, k })).filter(({ k }) => !settled.gone.has(k) && ["put", "return", "create", "search"].includes(verbs[k]!));
       const put = putLike.find(({ k }) => verbs[k] === "put") ?? putLike[0];
       if (put) d.steps[at[put.i] as number]!.state = { tapped: true };
+    }
+    // CF1b round 2: the printed "reveal it" is a step of its own, in the order the grammar read it (CR 701.20). No record carries it (`canonicalize` drops the verb), so it comes from the reading.
+    const reveals = revealStepsOf(readingOf.get(e), entryText.get(e) ?? "", liveAt.map((i, k) => k).filter((k) => !settled.gone.has(k)).map((k) => ({ verb: verbs[k]!, step: d.steps[at[liveAt[k]!] as number]! })));
+    if (reveals.length > 0) {
+      const rv = [...(recordVerbs.get(e) ?? [])];
+      reveals.forEach((r, n) => {
+        rv.splice(r.pos + n, 0, "reveal");
+        if (r.prev) revealAfter.set(r.prev, [...(revealAfter.get(r.prev) ?? []), r.step]);
+        else if (r.next) revealBefore.set(r.next, [...(revealBefore.get(r.next) ?? []), r.step]);
+        else d.steps.push(r.step);
+      });
+      recordVerbs.set(e, rv);
     }
     stepAt.set(e, { draft: d, at });
   }
@@ -373,7 +433,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
   };
 
   /** The steps of a draft, finished (amount, may, unless, self), with the abilities each made. */
-  const finish = (d: Draft, sink: StepFact[], drop?: ReadonlySet<Step>): Step[] => d.steps.filter((s) => !drop?.has(s)).map((s) => {
+  const finish = (d: Draft, sink: StepFact[], drop?: ReadonlySet<Step>): Step[] => d.steps.filter((s) => !drop?.has(s)).flatMap((s) => [...(revealBefore.get(s) ?? []), s, ...(revealAfter.get(s) ?? [])]).map((s) => {
     const idx = stepIndices.get(s);
     const mine = idx ? [...new Set(idx)].sort((x, y) => x - y) : undefined;
     const made = (mine ?? []).map((i) => abilities[i]!);

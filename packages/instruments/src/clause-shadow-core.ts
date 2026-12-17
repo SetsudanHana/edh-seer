@@ -65,7 +65,7 @@ export function newReadingOf(defs: readonly ClauseDef[], isLand: boolean): { rea
         else if (put?.to === "battlefield") set(d.kind === "activated" && isLand ? "fetchAct" : "fetchSpell", true);
         else extras.push(`search @ ${where}`);
       }
-      else if (s.op === "put" || s.op === "shuffle") continue; // a search's own put and shuffle
+      else if (s.op === "put" || s.op === "shuffle" || s.op === "reveal") continue; // a search's own put, reveal and shuffle
       else extras.push(`${s.op} @ ${where}`);
     }
   }
@@ -148,7 +148,7 @@ export function oldReadingsOfDeck(d: ShadowDeck): { readings: Map<string, Readin
   return { readings: out, held };
 }
 
-export interface Shadow { rows: CardRow[]; deckDependent: number; decks: number; distinct: number; /** compiled clauses holding a scry or surveil step, over the distinct cards (the CEILING's number), and the cards */ scry: { clauses: number; cards: number } }
+export interface Shadow { /** compiled clauses holding a `reveal` step, over the distinct cards (the second CEILING's number in clauses.ts) */ reveal: { clauses: number; cards: number }; rows: CardRow[]; deckDependent: number; decks: number; distinct: number; /** compiled clauses holding a scry or surveil step, over the distinct cards (the CEILING's number), and the cards */ scry: { clauses: number; cards: number } }
 
 export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
   const cards = new Map<string, { dc: DeckCard; decks: Set<string>; old: Reading | undefined; sig: Set<string>; lib: number; held: number }>();
@@ -166,6 +166,7 @@ export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
   const rows: CardRow[] = [];
   let deckDependent = 0;
   const scry = { clauses: 0, cards: 0 };
+  const reveal = { clauses: 0, cards: 0 };
   for (const [name, e] of cards) {
     if (e.sig.size > 1) deckDependent++;
     const isLand = countsAsLand(e.dc.card);
@@ -173,13 +174,15 @@ export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
     const nw = newReadingOf(defs, isLand);
     const sc = defs.filter((d) => d.steps.some((x) => x.op === "scry" || x.op === "surveil")).length;
     scry.clauses += sc; if (sc > 0) scry.cards++;
+    const rc = defs.filter((d) => d.steps.some((x) => x.op === "reveal")).length;
+    reveal.clauses += rc; if (rc > 0) reveal.cards++;
     const old = e.old ?? {};
     const c = classOf(old, nw.reading, defs.length, skipped);
     const isHeld = e.lib > 0 && e.held === e.lib && c.class !== "neither";
     rows.push({ name, oracleText: e.dc.card.oracleText ?? "", decks: e.decks.size, class: isHeld ? "held" : c.class, ...(isHeld ? { wouldBe: c.class } : {}), heldDecks: e.held, old, new: nw.reading, how: c.how, extras: nw.extras, ...(c.reason !== undefined ? { reason: c.reason } : {}), allReasons: c.all, commanderOnly: e.old === undefined, clauses: defs.map((d) => d.id) });
   }
   rows.sort((a, b) => b.decks - a.decks || (a.name < b.name ? -1 : 1));
-  return { rows, deckDependent, decks: decks.length, distinct: rows.length, scry };
+  return { rows, deckDependent, decks: decks.length, distinct: rows.length, scry, reveal };
 }
 
 export const CLASSES: readonly Class[] = ["kept", "gained", "changed", "lost", "held", "neither"];
@@ -201,9 +204,9 @@ export function summarise(rows: readonly CardRow[]): Summary {
 /** WHERE A FIX FOR A LOST CARD LIVES. Each reason names one group; the site is the file and function a follow-up unit would change. A reason outside every rule is `unclassed` (the report lists them, so a new reason cannot hide). */
 export interface FixGroup { id: string; title: string; site: string; test: (reason: string) => boolean }
 export const FIX_GROUPS: readonly FixGroup[] = [
-  { id: "cost", title: "CF1 derive: a cost item no step matches (`cost: unsettled`)", site: "packages/tagger/src/derive/action-verbs.ts `settleCostStrict` (called at derive/units.ts:246): a \"Pay N life\" cost item has object \"1 life\", the stored lose-life step has object \"you\", so neither side matches and the unit is flagged", test: (r) => /^cost: /.test(r) },
-  { id: "order", title: "CF1 derive: model-sourced unit whose step order is unverified (`order: unverified`)", site: "packages/tagger/src/derive-worker.ts `deriveRow` (the card-by-card switch keeps the bought answer when its `deriveDiff` group is not labelled \"grammar right\" in grammar-only-triage.json) and derive/residue.ts rule 3 (`orderCheck` cannot place `tap`, which has no printed word)", test: (r) => r === "order: unverified" },
-  { id: "to", title: "CF1 derive: `Step.to` / `Step.from` never written (`zone: ...`): tutors and puts to the hand", site: "packages/tagger/src/derive/units.ts (steps carry no `to`) and derive/residue.ts rule 11 (`zone: <z>` for any non-battlefield destination)", test: (r) => /^zone: /.test(r) },
+  { id: "cost", title: "CF1 derive: a cost item no step matches (`cost: unsettled`): what remains after CF1b settled \"Pay N life\" is a joined item (\"Remove a counter and sacrifice it\"), a cost the stored payment lacks, an unmatched object", site: "packages/tagger/src/derive/action-verbs.ts `settleCostStrict` / `costItemsOf` (called at derive/units.ts): an item with no step of its kind, or one that opens with its own cost verb after \"and\", flags the unit", test: (r) => /^cost: /.test(r) },
+  { id: "order", title: "CF1 derive: model-sourced unit whose step order is unverified (`order: unverified`): what remains after CF1b is a model-kept row whose clause the grammar does not read completely, or a reading whose verbs differ from the stored ones", site: "packages/tagger/src/derive-worker.ts `deriveRow` / `adoptGrammarUnits` (the grammar's unit is adopted only when the grammar reads the clause completely and the model's abilities match) and derive/residue.ts rule 3 (`orderCheck` against the reading, the settled cost verbs and the reveal taken into account)", test: (r) => r === "order: unverified" },
+  { id: "to", title: "CF1 derive: a zone the step does not carry (`zone: ...`): what remains after CF1b is a put INTO the library (its position: top, bottom, Nth, any order), a put from the library, graveyard, exile or stack, and an ability that works from the hand (\"put this card from your hand\")", site: "packages/tagger/src/derive/units.ts `finishStep` (writes `from` / `to` for a put to or from the hand only) and derive/residue.ts rule 11 (`zone: <z>` for any zone the step does not carry); the library position needs a field the form lacks", test: (r) => /^zone: /.test(r) },
   { id: "links", title: "CF2 links: may / if-did / for-each / unless / or / otherwise / instead printed and not carried", site: "packages/tagger/src/derive/residue.ts rule 2 (`LINK_RES` counted per token against `Step.may`, `when`, `amount.count`); the structure is written by derive/units.ts", test: (r) => /^link: /.test(r) },
   { id: "cond", title: "CF1/CF2 conditions: a printed if / trigger-header qualifier / ability word no step carries (`cond: ...`)", site: "packages/tagger/src/derive/residue.ts rule 2b (`condIf`, `triggerQualified`, `MARKER_FREE`)", test: (r) => /^cond: /.test(r) },
   { id: "seats", title: "OWNER SCOPE: another player performs the action, or the trigger waits for an opponent (`who: ...`, `trigger: actor ...`)", site: "CF2 `Step.who` / CF4 seat choices (spec 2.9); the engine side is O0/O1 (seats). Owner decides scope", test: (r) => /^who: /.test(r) || /^trigger: actor /.test(r) },
@@ -261,6 +264,7 @@ export function reportOf(s: Shadow, meta: { deriveVersion: number; commit: strin
   for (const i of w.items) {
     L.push(``, `### ${i.title}`, ``, `Fix site: ${i.site}`, ``, `Reasons (deck-weighted): ${i.reasons.map(([r, n]) => `${r} ${n}`).join("; ") || "-"}`, `Biggest: ${i.top.map((t) => `${t.name} (${t.decks})`).join(", ") || "-"}`);
   }
+  L.push(``, `Compiled clauses holding a reveal step (the CEILING's number): ${s.reveal.clauses} clauses on ${s.reveal.cards} distinct cards.`);
   L.push(``, `Compiled clauses holding a scry or surveil step (the CEILING's number): ${s.scry.clauses} clauses on ${s.scry.cards} distinct cards.`);
   return L.join("\n") + "\n";
 }

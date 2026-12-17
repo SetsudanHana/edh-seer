@@ -4,9 +4,9 @@
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2049,
+   "cardsComplete": 2050,
    "units": 53203,
-   "complete": 6432
+   "complete": 6437
   },
   "grammar": {
    "cards": 26087,
@@ -16,9 +16,9 @@
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 65,
+   "cardsComplete": 66,
    "units": 13187,
-   "complete": 756
+   "complete": 761
   }
  },
  "decks": {
@@ -26,7 +26,7 @@
    "cards": 23483,
    "cardsComplete": 2883,
    "units": 41321,
-   "complete": 9853
+   "complete": 9854
   },
   "grammar": {
    "cards": 18442,
@@ -38,7 +38,7 @@
    "cards": 5041,
    "cardsComplete": 167,
    "units": 10319,
-   "complete": 1467
+   "complete": 1468
   }
  },
  "perDeck": {
@@ -1588,7 +1588,7 @@
    "cards": 93,
    "cardsComplete": 10,
    "units": 168,
-   "complete": 32
+   "complete": 33
   },
   "precon/TyranidSwarmCollectorSEdition_40K": {
    "cards": 81,
@@ -1707,7 +1707,7 @@
  },
  "reasons": {
   "corpus": {
-   "bundle: duplicate step": 1566,
+   "bundle: duplicate step": 1567,
    "bundle: unattributed ability": 862,
    "cond: if": 6116,
    "cond: marker": 770,
@@ -1720,7 +1720,7 @@
    "derive: refused-trigger": 22,
    "derive: unclaimed": 4491,
    "derive: unknownTriggers": 3022,
-   "filter: *": 10373,
+   "filter: *": 10299,
    "keyword: *": 3759,
    "kind: after-level": 100,
    "kind: chapter": 632,
@@ -1751,12 +1751,12 @@
    "link: or": 53,
    "link: otherwise": 147,
    "link: unless": 669,
-   "op: *": 21099,
-   "order: unverified": 2283,
+   "op: *": 21811,
+   "order: unverified": 2138,
    "self: other source": 549,
-   "self: unplaced": 5750,
+   "self: unplaced": 5726,
    "unit: no clause record": 2,
-   "unit: no step": 1194,
+   "unit: no step": 1152,
    "unit: record has no printed clause": 39,
    "unit: twin record mapped by content": 20,
    "who: another player performs": 3606,
@@ -1776,7 +1776,7 @@
    "derive: refused-trigger": 8,
    "derive: unclaimed": 5619,
    "derive: unknownTriggers": 1762,
-   "filter: *": 7291,
+   "filter: *": 7232,
    "keyword: *": 2304,
    "kind: after-level": 34,
    "kind: chapter": 406,
@@ -1807,12 +1807,12 @@
    "link: or": 18,
    "link: otherwise": 76,
    "link: unless": 894,
-   "op: *": 11708,
-   "order: unverified": 1713,
+   "op: *": 12309,
+   "order: unverified": 1600,
    "self: other source": 188,
-   "self: unplaced": 5996,
+   "self: unplaced": 5980,
    "unit: no clause record": 2,
-   "unit: no step": 2892,
+   "unit: no step": 2653,
    "unit: record has no printed clause": 19,
    "unit: twin record mapped by content": 14,
    "who: another player performs": 2712,

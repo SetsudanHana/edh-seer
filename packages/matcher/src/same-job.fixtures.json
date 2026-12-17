@@ -1038,6 +1038,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -6921,6 +6924,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "op: reveal",
        "bundle: duplicate step",
        "derive: unclaimed",
        "who: another player performs",

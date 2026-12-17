@@ -2390,12 +2390,19 @@
       "unread": [
        "cond: if",
        "order: unverified",
+       "op: reveal",
        "derive: unclaimed",
        "who: another player performs",
        "zone: library"
       ]
      },
      "steps": [
+      {
+       "op": "reveal",
+       "unread": [
+        "reveal object"
+       ]
+      },
       {
        "abilities": [
         0

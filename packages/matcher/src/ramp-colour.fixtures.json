@@ -3790,6 +3790,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -6098,7 +6101,6 @@
      "read": {
       "complete": false,
       "unread": [
-       "order: unverified",
        "later: choice",
        "later: counted amount",
        "zone: graveyard",
@@ -6114,6 +6116,9 @@
        "unread": [
         "counted amount"
        ]
+      },
+      {
+       "op": "reveal"
       },
       {
        "abilities": [
@@ -11255,6 +11260,7 @@
      "read": {
       "complete": false,
       "unread": [
+       "op: reveal",
        "self: unplaced",
        "later: counted amount",
        "zone: library"
@@ -16887,6 +16893,9 @@
        ]
       },
       {
+       "op": "reveal"
+      },
+      {
        "abilities": [
         1
        ],
@@ -17137,6 +17146,9 @@
        "unread": [
         "counted amount"
        ]
+      },
+      {
+       "op": "reveal"
       },
       {
        "abilities": [
