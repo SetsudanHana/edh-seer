@@ -17,6 +17,7 @@ import { grammarClauseRecords, segment, type Clause } from "@edh-seer/tagger";
 import { LINK_NAMES, LINK_RES, COUNTED, DURATION, KEYWORD_PARAM, laterNeedsOf, orderCheck, whoPerforms, type LinkName, type OrderCheck } from "@edh-seer/tagger/census-shared";
 import { EMIT_ACTION, EMIT_CAUSES, ENTERS_TAPPED, NO_ACTION, VERB_ALIAS, settleCost } from "@edh-seer/tagger/action-verbs";
 import type { DeckCard } from "../types.js";
+import { E5B_COVERAGE_ASSUMED, E5B_COVERAGE_SPEC, E5B_COVERAGE, E5B_TRIGGER_VERBS, STEP_OP, isStepOp, sentenceCount } from "./engine/unit-gaps.js";
 
 // ---------------------------------------------------------------------------------------------------------------------------------------------------------
 // Inputs. Structural, so a fixture JSON is a valid input without importing the schema.
@@ -66,13 +67,8 @@ export interface CensusCardInput {
 
 export { LINK_NAMES, type LinkName, type OrderCheck };
 
-/** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
- *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
-export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "create", "discard", "sacrifice", "scry", "surveil"];
-/** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), but ONLY a shuffle of a
- *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside). */
-export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"];
-export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
+// E5B_COVERAGE_SPEC / _ASSUMED / E5B_COVERAGE, E5B_TRIGGER_VERBS, STEP_OP, isStepOp and sentenceCount moved to `engine/unit-gaps.ts` (E5c-2: the product sim's engine gap reads the same sets and must not import the census).
+export { E5B_COVERAGE_SPEC, E5B_COVERAGE_ASSUMED, E5B_COVERAGE, E5B_TRIGGER_VERBS, STEP_OP, isStepOp, sentenceCount };
 
 /** What the census assumes. DEFAULT is the final definition. The sensitivity block in the report runs the others. */
 export interface CensusOptions {
@@ -86,11 +82,6 @@ export interface CensusOptions {
 }
 export const DEFAULT_OPTIONS: CensusOptions = { assumeShuffle: true, assumeCostMod: true, triggerGate: true, credit: true, bundling: true };
 export const LITERAL_OPTIONS: CensusOptions = { assumeShuffle: false, assumeCostMod: false, triggerGate: false, credit: false, bundling: false };
-/** E5b's trigger verbs (section 4 row E5b). */
-export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
-/** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
-export const isStepOp = (v: string): boolean => STEP_OP.test(v);
-const STEP_OP = /^(?:destroy|exile|deal-damage(?::self)?|remove-counter|tap|pay)$|^(?:put|return):/;
 export function coverageOf(o: CensusOptions): ReadonlySet<string> {
   return new Set([...E5B_COVERAGE_SPEC, ...(o.assumeShuffle ? ["shuffle"] : []), ...(o.assumeCostMod ? ["cost-modify"] : [])]);
 }
@@ -174,11 +165,6 @@ export interface CardCensus {
 
 const RULES_KINDS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const KIND_STEP: Readonly<Record<string, Step>> = { mode: "CF1", modal: "CF1", chapter: "kind", granted: "kind", level: "kind" };
-
-/** Sentences of a clause, quoted text folded: the advisor's count (21.6% hold two or more). */
-export function sentenceCount(text: string): number {
-  return text.replace(/"[^"]*"/g, "Q").split(/[.!?](?:\s|$)/).filter((s) => s.trim() !== "").length;
-}
 
 const PER_PLAYER = /\b(?:each|target|another|an|every) (?:other )?(?:opponents?|players?)\b|\bwho doesn't\b|\bthat player\b/i;
 

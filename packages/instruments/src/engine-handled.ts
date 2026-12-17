@@ -1,19 +1,18 @@
 /** FREE (Mongo read-only). THE HANDLED-SHARE RATCHET (unit E5c, #1993). Over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall: the printed clauses the engine HANDLES, the ones it leaves UNHANDLED by class
- *  (benefit / drawback / unknown) and the ones that NEED OPPONENTS. The verdicts are E0's WITH the stored clause records (`classifyWith`, `readCensusRecords`: what the precon build passes), and the result is the real join:
- *  `simulatePair` with `clauseReads` at 1 trial. The snapshot is `packages/instruments/engine-handled.json`, stamped with DERIVE_VERSION.
+ *  (benefit / drawback / unknown) and the ones that NEED OPPONENTS. The verdicts are the card form's (E5c-2: each card's own `CardTags.units`, the same rows the precon build and the Worker compute, no stored record), and the result is the real join:
+ *  `simulatePair` with `reportUnhandled` at 1 trial. The snapshot is `packages/instruments/engine-handled.json`, stamped with DERIVE_VERSION.
  *  Exit 1 when the overall handled share FALLS, and exit 1 when it RISES (or any count moves) and is not banked, as `scripts/check_ceiling_count.mjs` does. `--bank` rewrites the snapshot.
  *
  *  Usage: npx tsx packages/instruments/src/engine-handled.ts [--bank] */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
-import { normalizeName } from "@edh-seer/data/names";
 import { parseCommanderBox } from "@edh-seer/data/sections";
 import type { Precon } from "@edh-seer/data/precons";
-import { createTagsLookup, DERIVE_VERSION, readCensusRecords } from "@edh-seer/tagger";
+import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
 import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
-import { classifyWith, type CardCensus } from "@edh-seer/matcher/sim-clause-census";
+import { clauseTotal } from "@edh-seer/matcher/sim-unhandled";
 import { canonicalDeck, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
@@ -36,20 +35,14 @@ for (const d of inputs) {
   if (r.missing.length > 0) throw new Error(`${d.id}: ${r.missing.length} card(s) did not resolve: ${r.missing.slice(0, 5).join(", ")}`);
   const cmd = new Set(r.commanderResolved);
   const cards = await buildDeckCards(r.cards, lookup, tagsLookup);
-  // the census of each distinct card, as the precon build computes it (build-precons.mts `readsOf`)
-  const ids = new Map<string, string>();
-  for (const dc of cards) { const doc = await lookup.findByName(normalizeName(dc.card.name)); if (doc) ids.set(dc.card.name, doc._id); }
-  const recs = await readCensusRecords(store.db as never, [...new Set(ids.values())]);
-  const reads = new Map<string, CardCensus>();
-  for (const [name, id] of ids) reads.set(name, classifyWith(cards.find((dc) => dc.card.name === name)!.card, (recs.get(id) ?? {}) as never));
   const c = canonicalDeck(cards.filter((dc) => cmd.has(dc.card.name)), cards.filter((dc) => !cmd.has(dc.card.name)));
   const held = answerNames([...c.commanders, ...c.library]);
-  const pair = simulatePair(c.commanders, c.library, { trials: 1, turns: 10, answers: held.answers, protection: held.protection, clauseReads: reads });
+  const pair = simulatePair(c.commanders, c.library, { trials: 1, turns: 10, answers: held.answers, protection: held.protection, reportUnhandled: true });
   const g = pair.greedy as unknown as { unhandled: { clause: number; class: "benefit" | "drawback" | "unknown" }[]; needsOpponents: unknown[] };
   // the same distinct tagged cards the join walks: the clauses with rules text
-  const names = new Set([...c.commanders, ...c.library].filter((dc) => dc.tags !== null).map((dc) => dc.card.name));
+  const names = new Set<string>([...c.commanders, ...c.library].filter((dc) => dc.tags !== null).map((dc) => dc.card.name));
   let total = 0;
-  for (const n of names) total += reads.get(n)?.clauses.filter((k) => k.rules).length ?? 0;
+  for (const dc of [...c.commanders, ...c.library]) if (dc.tags !== null && names.has(dc.card.name)) { total += clauseTotal(dc); names.delete(dc.card.name); }
   // A CARD-LEVEL row (clause -1: the card's unknownTriggers, or an unclaimed action naming no rules clause) is a unit of its own beside the clauses: it counts in the total so handled = total - unhandled - needsOpponents holds.
   total += g.unhandled.filter((u) => u.clause < 0).length;
   decks[d.id] = countsOf(total, g.unhandled, g.needsOpponents.length);

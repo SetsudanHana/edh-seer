@@ -2,7 +2,7 @@
  *
  *  No Node import and nothing from instruments or web: it runs in the browser. Key order is fixed by construction (every object is built literally), never by the order of a Map. Every `Arm` field is an integer game count: no per-card map, no per-game array, no `payableShareAt`.
  *
- *  WHAT THE CALLER MUST PASS to `simulatePair`: `payableShareBins: true` (the only option; the other counters are on at their `"histogram"` default). `clauseReads` is optional: without it `read.unhandled` and `read.needsOpponents` are empty arrays.
+ *  WHAT THE CALLER MUST PASS to `simulatePair`: `payableShareBins: true` (the only option; the other counters are on at their `"histogram"` default). `reportUnhandled` is optional: without it `read.unhandled` and `read.needsOpponents` are empty arrays.
  *  The schema carries `payableShare`, not `castableShare` (owner 2026-12-16, C10): it is the colour-blind share of nonland cards whose mana value fits the mana the board makes. */
 import { canonicalDeck, type SimPairResult, type SimJson } from "./entry.js";
 import type { DeckCard } from "../types.js";

@@ -46,7 +46,7 @@ test("the pair read back from JSON writes the bytes the live pair writes (the ca
   const j = job("a");
   const c = canonicalDeck(j.commanders, j.library);
   const held = answerNames([...c.commanders, ...c.library]);
-  const live = simulatePair(c.commanders, c.library, { trials: 20, turns: 10, answers: held.answers, protection: held.protection, payableShareBins: true });
+  const live = simulatePair(c.commanders, c.library, { trials: 20, turns: 10, answers: held.answers, protection: held.protection, payableShareBins: true, reportUnhandled: true });
   const meta = { engine: engineOf(GRAPH), records: recordsHash(j.commanders, j.library) };
   expect(simJsonBytes(j, simulateBytes(j, 20, 10), GRAPH)).toBe(JSON.stringify(toSimJsonV1(live, meta)));
 });

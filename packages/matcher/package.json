@@ -87,6 +87,7 @@
     "./split-cost": "./src/split-cost.ts",
     "./sim-held-answers": "./src/sim/held-answers.ts",
     "./sim-clause-census": "./src/sim/clause-census.ts",
+    "./sim-unhandled": "./src/sim/engine/unhandled.ts",
     "./sim-hold-identity": "./src/sim/hold-identity.ts",
     "./sim-mana-per-turn": "./src/sim/mana-per-turn.ts",
     "./sim-json": "./src/sim/sim-json.ts",

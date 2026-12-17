@@ -1,20 +1,23 @@
-/** THE `unhandled` AND `needsOpponents` RESULT FIELDS (unit E5c, spec 2.4 "Unread, unhandled, needs opponents"; owner rulings 2026-12-16).
+/** THE `unhandled` AND `needsOpponents` RESULT FIELDS (unit E5c; unit E5c-2 moved their source to the card form; spec 2.4 "Unread, unhandled, needs opponents"; owner rulings 2026-12-16).
  *
- *  A clause the tagger read but the engine cannot run yet STAYS NAMED AND DOES NOTHING; the result lists it, one row per printed ability (a clause, CR 113.3), not per sentence. The VERDICT comes from the CALLER
- *  (`LegacyOptions.clauseReads`: the census of each card, `classifyCard`): the sim never reads Mongo and never classifies. This file only JOINS the verdict to what `compileDefs` compiled.
+ *  A clause the tagger read but the engine cannot run yet STAYS NAMED AND DOES NOTHING; the result lists it, one row per printed ability (a clause, CR 113.3), not per sentence. THE VERDICT IS COMPUTED HERE, from the card's own `CardTags.units`
+ *  (they ship in the shards, so the build and the browser's Worker compute the identical list from the same DeckCards; E5c-2): a clause is HANDLED only if its unit is `read.complete` (the READING gap, `Unit.read.unread`, derive's) AND the engine has
+ *  a handler for every step and trigger (the ENGINE gap, `unit-gaps.ts`'s `engineReasons`, then a compiled def for every action verb, `defVerbsOf`). Otherwise it is one row, `reason` the first reading reason, else the first engine reason (`unit-gaps.ts`, order).
+ *  `sentence` and `sentenceCount` come from `segment()` over the card's printed text (`dc.card`); the sim reads `dc.tags.units` of the FULL tags (never a matcher view: several views keep the whole `units` beside a filtered `abilities`, so step attributions point at the wrong abilities).
  *
- *  HANDLED, before E5b: the census says "executable now" AND every action verb of the clause has a def compiled for the card (`defVerbsOf`). Not handled: a census reason, or `engine: no handler (E5b)`.
- *  NEEDS OPPONENTS: ALL the clause's triggers fire on an opponent's action (`trigger.subject.control: "opp"`) and the clause has NO OTHER GAP (census-executable, every verb with a def). The seat is the gap, not the reading.
+ *  A LAND'S OWN ENTERS-TAPPED CLAUSE is E4a's and handled whatever its unit says (`e4aClause`; CF1 flags it `unit: no step`, `self: unplaced`, `derive: unclaimed`): see `rowsOf`.
+ *  NEEDS OPPONENTS: a handled clause (no gap at all) whose trigger waits for an opponent's action (`Unit.trigger.actor` is `each-opponent`). The seat is the gap, not the reading.
  *
- *  CEILING: the join is per CARD and VERB, not per clause: a card with two draw clauses where `drawOf` reads only one shows both as handled (measured over the 277 decks, 2026-12-16: 125 distinct cards hold two or more census-executable clauses sharing an action verb, in 198 of the 277 decks; most are lands and mana cards with two add-mana clauses). E5b's clause ids replace the join.
- *  Type-only imports from the census: the sim's import graph takes no census code. */
+ *  CEILING: the join is per CARD and VERB, not per clause: a card with two draw clauses where `drawOf` reads only one shows both as handled (measured over the 277 decks, 2026-12-16: 125 distinct cards hold two or more census-executable clauses sharing an action verb, in 198 of the 277 decks; most are lands and mana cards with two add-mana clauses). E5b's clause ids replace the join. */
 import type { DeckCard } from "../../types.js";
-import type { CardCensus, Verdict } from "../clause-census.js";
+import { segment } from "@edh-seer/tagger/segment";
+import type { Unit } from "@edh-seer/tagger/schema";
+import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, type Verdict } from "./unit-gaps.js";
 import type { CardDef } from "./compile.js";
 
 export interface UnhandledRow {
   card: string;
-  /** The clause's index among the card's segments (the census's `id`), or -1 for a CARD-LEVEL row: the card's `unknownTriggers`, or an `unclaimed` entry that names no rules clause (reason `derive: unknownTriggers` / `derive: unclaimed`, empty `sentence`, `sentenceCount` 0, class unknown). Other `derive:` reasons (`derive: refused-trigger`, `derive: unclaimed`) are per clause. */
+  /** The clause's index among the card's segments (the unit's `clause`), or -1 for a CARD-LEVEL row: the card's `unknownTriggers`, or an `unclaimed` entry that names no rules clause (reason `derive: unknownTriggers` / `derive: unclaimed`, empty `sentence`, `sentenceCount` 0, class unknown). Other `derive:` reasons (`derive: refused-trigger`, `derive: unclaimed`) are per clause. */
   clause: number;
   /** The WHOLE printed clause: one row per ability, not per sentence (owner 2026-12-16). */
   sentence: string;
@@ -55,63 +58,68 @@ export function defVerbsOf(def: CardDef, mana: boolean): Set<string> {
   return v;
 }
 
-/** Is the clause NOTHING BUT an enters-tapped condition, in a form the land classifier reads (`classifyLand`)? Reminder text is dropped; every sentence must be one of: "<this land> enters tapped[ unless ...]", "As <it> enters, you may pay N life | reveal ... from your hand",
- *  "If you don't, <it> enters tapped", "If you control ..., <it> enters tapped". Anything more ("with two charge counters on it", "As it enters, choose a color") is another effect the engine does not run, and keeps its normal path. */
-export function pureEntersTapped(text: string): boolean {
-  const t = text.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().replace(/\.$/, "");
-  const sentences = t.split(/\.\s+/);
-  const forms = [
-    /^[^.,]+? enters(?: the battlefield)? tapped(?: unless [^.]+)?$/,
-    /^as [^.,]+? enters, you may (?:pay \d+ life|reveal [^.]+ from your hand)$/,
-    /^if you don't, [^.,]+? enters(?: the battlefield)? tapped$/,
-    /^if you control [^.,]+, [^.,]+? enters(?: the battlefield)? tapped$/,
-  ];
-  return sentences.length > 0 && sentences.every((x) => forms.some((f) => f.test(x)));
+export { pureEntersTapped };
+
+/** Rules clauses: the segment kinds a unit of the card form compiles (the census's `rules`). Keyword and reminder clauses carry no verdict. */
+const RULES_KINDS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
+export const NO_CARD_FORM = "unit: no card form";
+export const NO_UNIT = "unit: no unit";
+
+/** The number of rules clauses `rowsOf` judges for a card: each rules segment with a unit of its own (a mode clause under a parsed header is its header's), or none at all (a row of its own: `unit: no unit`). The denominator of the handled-share ratchet. 0 for an unread card. */
+export function clauseTotal(dc: DeckCard): number {
+  if (dc.tags === null) return 0;
+  const units = (dc.tags.units ?? []) as readonly Unit[];
+  return segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((s) => RULES_KINDS.has(s.kind) && (s.kind !== "mode" || units.some((u) => u.clause === s.id))).length;
 }
 
-type TriggerLike = { clause?: number; claimsNothing?: string; trigger?: { verbs?: string[]; subject?: { control?: string } } };
-
-/** All of the clause's triggers fire on an opponent's action (and there is at least one). `trigger.subject.control` is the schema's `Control` ("you" | "opp" | "any"). */
-const oppOnly = (abs: readonly TriggerLike[]): boolean => abs.length > 0 && abs.every((a) => a.trigger?.subject?.control === "opp");
-
-/** One card's rows. `defVerbs` are the verbs the engine runs for the card (`defVerbsOf`, every copy; one name), `dc` the card as the caller passed it (its derived `abilities` say who a trigger waits for, which clause is refused or unclaimed).
- *  A land's E4a clause is HANDLED (the engine runs it; derive's flags on it do not matter). Any other clause is UNHANDLED for the first of: a census reason; `claimsNothing: "refused-trigger"` or an `unclaimed` action on it (derive's channels, spec 2.4 item 2); no action and not E4a's land clause (nothing the engine runs);
- *  an action verb with no run def. The card's `unknownTriggers`, and an `unclaimed` entry that names no rules clause, are ONE card-level row (clause -1, no sentence). */
-export function rowsOf(dc: DeckCard, census: CardCensus, defVerbs: ReadonlySet<string>, landTemplate?: string): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+/** One card's rows, from its `CardTags.units`. `defVerbs` are the verbs the engine runs for the card (`defVerbsOf`, every copy; one name), `landTemplate` the template of its compiled enters-tapped replacement (none when `landsUntapped` drops it).
+ *  For each rules clause of `segment()` over the printed text, in clause order: its unit (the clause's id) is HANDLED when `read.complete`, no engine reason (`engineReasons`), and every action verb has a compiled def (`defVerbs`): a unit with no step runs nothing (`engine: no handler (E5b)`).
+ *  A LAND's enters-tapped clause is exempt (`e4aClause`): E4a compiles the tapped replacement from the printed text with `classifyLand`, so the clause is handled when the def exists and the classifier read it (`landTemplate` is not `unclassified`), whatever the unit's reading says of it.
+ *  The choice (against overriding CF1's reasons for that shape in derive) keeps the exemption where the engine's own path is, and leaves a land clause with another effect on the normal path (`pureEntersTapped`).
+ *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
+ *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate?: string): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
-  const abilities = (dc.tags?.abilities ?? []) as unknown as readonly TriggerLike[];
-  const rulesIds = new Set(census.clauses.filter((c) => c.rules).map((c) => c.id));
-  // from the CENSUS, never from `dc.tags`: the shipped shards drop `unclaimed` (`shippedTags`)
-  const unclaimedOn = (id: number): boolean => census.unclaimedClauses.includes(id);
-  for (const c of census.clauses) {
-    if (!c.rules) continue;
-    const row = (reason: string): UnhandledRow => ({ card: census.name, clause: c.id, sentence: c.text, sentenceCount: c.sentences, reason, class: c.class });
-    if (!c.executable.now) { unhandled.push(row(c.reasons.map((r) => r.text).join("; "))); continue; }
-    // A LAND'S ENTERS-TAPPED CLAUSE IS E4a's (`EntersTappedDef`, `compileDefs`): the engine runs the tapped replacement, so a clause that is NOTHING BUT that condition is handled whatever derive's flags say of it (an `unclaimed` "tap this land" sits on it in 662 of 772 flagged land rows).
-    // It must be compiled for the card (`landTemplate`: none when `landsUntapped` drops it) and read by the classifier (`unclassified` is a conservative guess, not the printed condition); a clause with another effect on it keeps its normal path.
-    const e4aRuns = c.e4aLand && landTemplate !== undefined && landTemplate !== "unclassified" && pureEntersTapped(c.text);
-    if (!e4aRuns) {
-      if (abilities.some((a) => a.clause === c.id && a.claimsNothing === "refused-trigger")) { unhandled.push(row("derive: refused-trigger")); continue; }
-      if (unclaimedOn(c.id)) { unhandled.push(row("derive: unclaimed")); continue; }
-      // Any other clause with no action runs nothing.
-      const verbs = [...new Set(c.actions)];
-      if (verbs.length === 0 || verbs.some((v) => !defVerbs.has(v))) { unhandled.push(row(NO_HANDLER)); continue; }
+  const tags = dc.tags;
+  if (tags === null) return { unhandled, needsOpponents };
+  const name = dc.card.name;
+  const typeLine = dc.card.typeLine ?? "";
+  const isLand = /\bLand\b/.test(typeLine);
+  const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], typeLine);
+  const units = (tags.units ?? []) as readonly Unit[];
+  const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
+  for (const seg of segs) {
+    if (!RULES_KINDS.has(seg.kind)) continue;
+    const sentence = seg.text, count = sentenceCount(sentence);
+    const row = (reason: string, cls: Verdict): UnhandledRow => ({ card: name, clause: seg.id, sentence, sentenceCount: count, reason, class: cls });
+    const u = units.find((x) => x.clause === seg.id);
+    if (u === undefined) {
+      if (seg.kind === "mode") continue; // the header's unit holds its modes
+      unhandled.push(row(tags.units === undefined ? NO_CARD_FORM : NO_UNIT, "unknown"));
+      continue;
     }
-    const trig = abilities.filter((a) => a.clause === c.id && a.trigger !== undefined);
-    if (oppOnly(trig)) needsOpponents.push(row(`needs opponents: ${[...new Set(trig.flatMap((a) => a.trigger!.verbs ?? []))].join(", ")}`));
+    const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
+    const cls = classOfUnit(u, sentence, seg.abilityType, riders);
+    if (landTemplate !== undefined && landTemplate !== "unclassified" && e4aClause(isLand, seg.abilityType, sentence)) continue; // E4a runs it
+    const reading = u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread");
+    const engine = engineReasons(u, sentence)[0];
+    if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
+    if (engine !== undefined) { unhandled.push(row(engine, cls)); continue; }
+    const verbs = unitVerbs(u, sentence);
+    if (stepsOf(u).length === 0 || verbs.length === 0 || verbs.some((v) => !defVerbs.has(v))) { unhandled.push(row(NO_HANDLER, cls)); continue; }
+    if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));
   }
-  const cardRow = (reason: string): UnhandledRow => ({ card: census.name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });
-  if (census.unknownTriggers) unhandled.push(cardRow("derive: unknownTriggers"));
-  if (census.unclaimed && !census.unclaimedClauses.some((id) => rulesIds.has(id))) unhandled.push(cardRow("derive: unclaimed"));
+  const cardRow = (reason: string): UnhandledRow => ({ card: name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });
+  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") unhandled.push(cardRow(r));
   return { unhandled, needsOpponents };
 }
 
 /** Code-unit order (never a locale compare), then the clause index. */
 const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card < b.card ? -1 : a.card > b.card ? 1 : a.clause - b.clause);
 
-/** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped; a card without a census entry is skipped (the caller did not judge it).
+/** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean }[], reads: ReadonlyMap<string, CardCensus>): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean }[]): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string }>();
   for (const { dc, def, mana } of cards) {
     if (dc.tags === null) continue;
@@ -121,10 +129,8 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
     else verbsOf.set(dc.card.name, { dc, verbs: defVerbsOf(def, mana), land });
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
-  for (const [name, { dc, verbs, land }] of verbsOf) {
-    const census = reads.get(name);
-    if (!census) continue;
-    const r = rowsOf(dc, census, verbs, land);
+  for (const { dc, verbs, land } of verbsOf.values()) {
+    const r = rowsOf(dc, verbs, land);
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };
