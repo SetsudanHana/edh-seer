@@ -73,6 +73,20 @@ describe("shadowOf, golden cards", () => {
   });
 });
 
+describe("held cards (6)", () => {
+  test("Cryptic Command is HELD (an answer the no-opponents preset never casts): its own class, whatever its readings", () => {
+    const deck = { id: "H", library: [dc("Cryptic Command"), dc("Phyrexian Arena")], commanders: [] };
+    const s = shadowOf([deck, { ...deck, id: "H2" }]);
+    const c = s.rows.find((r) => r.name === "Cryptic Command")!;
+    expect(c).toMatchObject({ class: "held", heldDecks: 2 });
+    expect(s.rows.find((r) => r.name === "Phyrexian Arena")!.class).toBe("kept");
+    const sum = summarise(s.rows);
+    expect(sum.distinct.held).toBe(1);
+    expect(sum.weighted.held).toBe(2);
+    expect(sum.distinct.lost + sum.distinct.kept + sum.distinct.gained).toBe(1);
+  });
+});
+
 describe("the worklist by fix site", () => {
   test("every reason of the vocabulary names a group, in order", () => {
     expect(groupOf("cost: unsettled")).toBe("cost");
@@ -84,6 +98,9 @@ describe("the worklist by fix site", () => {
     expect(groupOf("later: counted amount")).toBe("later");
     expect(groupOf("op: proliferate")).toBe("ops");
     expect(groupOf("action: create (E7a)")).toBe("engine");
+    expect(groupOf("step: mana unread")).toBe("carry");
+    expect(groupOf("filter: type spell")).toBe("carry");
+    expect(groupOf("filter: no object")).toBe("derive");
     expect(groupOf("something new")).toBe("unclassed");
   });
   test("a lost card is `alone`-rescued only when every reason of its unit is in the group", () => {

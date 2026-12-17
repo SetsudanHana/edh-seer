@@ -25,7 +25,7 @@ describe("the SubjectFilter key census", () => {
     for (const k of schemaKeys()) {
       const cls = FILTER_CLASS[k as keyof typeof FILTER_CLASS];
       expect(["evaluated", "unhandled"]).toContain(cls);
-      const probe = { [k]: k === "stats" ? [{ metric: "power", op: "gte", value: 1 }] : k === "control" ? "you" : k === "ref" ? "trigger" : true } as never;
+      const probe = { [k]: k === "stats" ? [{ metric: "power", op: "gte", value: 1 }] : k === "control" ? "you" : k === "ref" ? "trigger" : k === "type" ? "creature" : k === "notType" || k === "allTypes" ? ["creature"] : true } as never;
       if (cls === "unhandled") expect(filterGaps(probe)).toEqual([`filter: ${k}`]);
       else expect(filterGaps(probe)).toEqual([]);
     }
@@ -88,5 +88,17 @@ describe("objectSatisfies", () => {
   test("a filter with an unhandled key satisfies nothing", () => {
     expect(objectSatisfies({ keyword: ["flying"], control: "any", token: null }, obj())).toBe(false);
     expect(filterGaps({ keyword: ["flying"], zone: "graveyard", control: "any", token: null })).toEqual(["filter: keyword", "filter: zone"]);
+  });
+
+  test("`permanent` is any permanent type; `spell` is no card type and is a gap, never a silent never-match", () => {
+    const f = { type: "permanent", control: "any", token: null } as never;
+    for (const t of ["land", "creature", "artifact", "enchantment", "planeswalker", "battle"]) expect(objectSatisfies(f, obj({ types: [t] }))).toBe(true);
+    expect(objectSatisfies(f, obj({ types: ["instant"] }))).toBe(false);
+    expect(objectSatisfies({ notType: ["permanent"], control: "any", token: null }, obj({ types: ["instant"] }))).toBe(true);
+    expect(objectSatisfies({ notType: ["permanent"], control: "any", token: null }, obj({ types: ["land"] }))).toBe(false);
+    expect(filterGaps(f)).toEqual([]);
+    expect(filterGaps({ type: "spell", control: "any", token: null })).toEqual(["filter: type spell"]);
+    expect(filterGaps({ type: ["instant", "spell"], control: "any", token: null })).toEqual(["filter: type spell"]);
+    expect(objectSatisfies({ type: "spell", control: "any", token: null }, obj({ types: ["instant"] }))).toBe(false);
   });
 });

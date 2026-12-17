@@ -3669,5 +3669,2381 @@
    "segmentHash": "b2cce815359bc1d6cdb74b11b2d0ced386931f163271bfeff1fec0170bc2823c",
    "clauseSource": "grammar"
   }
+ },
+ "Thrill of Possibility": {
+  "card": {
+   "id": "1cb0610b-a731-42c2-b93f-0a29f63cebf4",
+   "name": "Thrill of Possibility",
+   "oracleText": "As an additional cost to cast this spell, discard a card.\nDraw two cards.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{1}{R}",
+   "colors": [
+    "R"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "1cb0610b-a731-42c2-b93f-0a29f63cebf4",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: additional-cost"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 13,
+   "segmentHash": "e9f5e6f0be8c9393beae6493365b73ca0155fdb69918342867dbcbd97e0b96da",
+   "clauseSource": "grammar"
+  }
+ },
+ "Crop Rotation": {
+  "card": {
+   "id": "28b46183-c62f-47b1-9fee-3ba148202cab",
+   "name": "Crop Rotation",
+   "oracleText": "As an additional cost to cast this spell, sacrifice a land.\nSearch your library for a land card, put that card onto the battlefield, then shuffle.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 1,
+   "manaCost": "{G}",
+   "colors": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "28b46183-c62f-47b1-9fee-3ba148202cab",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "fromZone": "library"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "fromZone": "library",
+        "owner": "you"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "sacrifice",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: additional-cost",
+       "filter: no object"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "put",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "fetch",
+     "repeats": "once",
+     "cost": {
+      "mana": 1,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "unread": false,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "net": 0,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "landFetch": {
+    "kind": "spell",
+    "tapped": false,
+    "reach": [
+     "W",
+     "U",
+     "B",
+     "R",
+     "G"
+    ]
+   },
+   "deriveVersion": 621,
+   "normalizeVersion": 14,
+   "segmentHash": "03da36c7911690170a6fdcbc5d839ffea720e3f063bb9ac7f68d267ce44c2773",
+   "clauseSource": "grammar"
+  }
+ },
+ "Vizier of Tumbling Sands": {
+  "card": {
+   "id": "699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26",
+   "name": "Vizier of Tumbling Sands",
+   "oracleText": "{T}: Untap another target permanent.\nCycling {1}{U} ({1}{U}, Discard this card: Draw a card.)\nWhen you cycle this card, untap target permanent.",
+   "typeLine": "Creature — Human Cleric",
+   "keywords": [
+    "Cycling"
+   ],
+   "layout": "normal",
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": "1",
+   "toughness": "3"
+  },
+  "tags": {
+   "oracleId": "699fc7cf-1ad3-4c32-b3e4-49f9a2da4b26",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "cleric"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "cycling"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "permanent",
+       "scope": "target",
+       "other": true
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "other": true,
+        "type": "permanent",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "permanent",
+       "scope": "target"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent",
+        "scope": "target"
+       }
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "untap",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "untap",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: cycling",
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "cycled"
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 13,
+   "segmentHash": "f1a33cde7576fe04233e64a0a696720faad6683143d891ba94fbf6bc432074e4",
+   "clauseSource": "grammar"
+  }
+ },
+ "Pristine Angel": {
+  "card": {
+   "id": "275f70e9-a5b8-4eeb-935d-8f4cffc3293b",
+   "name": "Pristine Angel",
+   "oracleText": "Flying\nAs long as this creature is untapped, it has protection from artifacts and from each color.\nWhenever you cast a spell, you may untap this creature.",
+   "typeLine": "Creature — Angel",
+   "keywords": [
+    "Flying"
+   ],
+   "layout": "normal",
+   "manaValue": 6,
+   "manaCost": "{4}{W}{W}",
+   "colors": [
+    "W"
+   ],
+   "power": "4",
+   "toughness": "4"
+  },
+  "tags": {
+   "oracleId": "275f70e9-a5b8-4eeb-935d-8f4cffc3293b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "angel"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 6,
+    "power": "4",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "keyword-grant"
+     },
+     "clause": 2,
+     "repeats": "continuous",
+     "grants": [
+      "protection"
+     ],
+     "grantsSelf": true
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "spell"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "creature",
+        "self": true
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: grant-ability",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "untap",
+       "object": "self",
+       "may": true,
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 14,
+   "segmentHash": "6d66ddd4b28473c9573ba3b5b9968647d167211d68b62d08e9ce1a0b7a520655",
+   "clauseSource": "grammar"
+  }
+ },
+ "Moggcatcher": {
+  "card": {
+   "id": "4845dc21-7534-4896-b298-4d44cd7a3b27",
+   "name": "Moggcatcher",
+   "oracleText": "{3}, {T}: Search your library for a Goblin permanent card, put it onto the battlefield, then shuffle.",
+   "typeLine": "Creature — Human Mercenary",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{2}{R}{R}",
+   "colors": [
+    "R"
+   ],
+   "power": "2",
+   "toughness": "2"
+  },
+  "tags": {
+   "oracleId": "4845dc21-7534-4896-b298-4d44cd7a3b27",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "mercenary"
+    ],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "permanent",
+       "subtype": "goblin"
+      }
+     },
+     "cost": "{3}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "permanent",
+        "subtype": "goblin",
+        "fromZone": "library"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{3}, {T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "permanent",
+        "subtype": "goblin",
+        "fromZone": "library",
+        "owner": "you"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{3}, {T}",
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "payment": {
+      "mana": "{3}",
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "mana": "{3}",
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 14,
+   "segmentHash": "ea604fdd5fef972121a8085406eaff039f11e8134a4cb3017af2fe147db254b8",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dragonstorm": {
+  "card": {
+   "id": "d74c3871-018a-4450-a613-f67703bb0d72",
+   "name": "Dragonstorm",
+   "oracleText": "Search your library for a Dragon permanent card, put it onto the battlefield, then shuffle.\nStorm (When you cast this spell, copy it for each spell cast before it this turn.)",
+   "typeLine": "Sorcery",
+   "keywords": [
+    "Storm"
+   ],
+   "layout": "normal",
+   "manaValue": 9,
+   "manaCost": "{8}{R}",
+   "colors": [
+    "R"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "d74c3871-018a-4450-a613-f67703bb0d72",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 9,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "storm"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "permanent",
+       "subtype": "dragon"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "permanent",
+        "subtype": "dragon",
+        "fromZone": "library"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "permanent",
+        "subtype": "dragon",
+        "fromZone": "library",
+        "owner": "you"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 14,
+   "segmentHash": "f10ecc553f91b9a4f34ab7afb8bd9bdb1cf1952894edad1f6580fcd24e679242",
+   "clauseSource": "grammar"
+  }
+ },
+ "Wilderness Reclamation": {
+  "card": {
+   "id": "6f856f99-4cb4-479d-958d-964220965ed6",
+   "name": "Wilderness Reclamation",
+   "oracleText": "At the beginning of your end step, untap all lands you control.",
+   "typeLine": "Enchantment",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{3}{G}",
+   "colors": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "6f856f99-4cb4-479d-958d-964220965ed6",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "scope": "all"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "end-step"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "scope": "all"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "scope": "all"
+      }
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "end-step"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "untap",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 14,
+   "segmentHash": "617da08b982b77f2a2dfd904b2a095a6c7aef62fd0aab0180eae21206e9ab083",
+   "clauseSource": "grammar"
+  }
+ },
+ "Steel Overseer": {
+  "card": {
+   "id": "986ae327-f433-4c58-93dc-afc544b9bfcb",
+   "name": "Steel Overseer",
+   "oracleText": "{T}: Put a +1/+1 counter on each artifact creature you control.",
+   "typeLine": "Artifact Creature — Construct",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{2}",
+   "colors": [],
+   "power": "1",
+   "toughness": "1"
+  },
+  "tags": {
+   "oracleId": "986ae327-f433-4c58-93dc-afc544b9bfcb",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact",
+     "creature"
+    ],
+    "subtypes": [
+     "construct"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact"
+       ],
+       "allTypes": [
+        "artifact",
+        "creature"
+       ],
+       "scope": "each"
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact"
+        ],
+        "allTypes": [
+         "artifact",
+         "creature"
+        ],
+        "scope": "each",
+        "counter": "+1/+1"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 12,
+   "segmentHash": "7e0afb0bc6fedc820099819e900e4b09ed9419ec281cb7ea91800ffabcaaaa4e",
+   "clauseSource": "grammar"
+  }
+ },
+ "Rapturous Moment": {
+  "card": {
+   "id": "c997afb7-82cb-4579-885e-3628cb1b51e4",
+   "name": "Rapturous Moment",
+   "oracleText": "Draw three cards, then discard two cards. Add {U}{U}{R}{R}{R}.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 6,
+   "manaCost": "{4}{U}{R}",
+   "colors": [
+    "R",
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "producedMana": [
+    "R",
+    "U"
+   ]
+  },
+  "tags": {
+   "oracleId": "c997afb7-82cb-4579-885e-3628cb1b51e4",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R",
+     "U"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 6,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "5",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 5,
+      "ceiling": 5
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "discard",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "add-mana",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "one-shot-spell",
+     "repeats": "once",
+     "cost": {
+      "mana": 6,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "U",
+      "R"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 5,
+      "scales": null
+     },
+     "unread": false,
+     "net": -1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "isOneShot": true,
+   "deriveVersion": 621,
+   "normalizeVersion": 13,
+   "segmentHash": "4198fff3d33c351b3eb002cdbe9cf095cceadff7ce48cfe9aabc47ba3844aba8",
+   "clauseSource": "grammar"
+  }
+ },
+ "Blast Zone": {
+  "card": {
+   "id": "393a254f-be31-431a-9341-a51286f8cbce",
+   "name": "Blast Zone",
+   "oracleText": "This land enters with a charge counter on it.\n{T}: Add {C}.\n{X}{X}, {T}: Put X charge counters on this land.\n{3}, {T}, Sacrifice this land: Destroy each nonland permanent with mana value equal to the number of charge counters on this land.",
+   "typeLine": "Land",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 0,
+   "manaCost": "",
+   "colors": [],
+   "power": null,
+   "toughness": null,
+   "producedMana": [
+    "C"
+   ]
+  },
+  "tags": {
+   "oracleId": "393a254f-be31-431a-9341-a51286f8cbce",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "enters-with-counters"
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "charge",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "continuous",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "counter": "charge"
+      },
+      "scaling": "x-cost"
+     },
+     "cost": "{X}{X}, {T}",
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "charge",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     },
+     "payment": {
+      "mana": "{X}{X}",
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{3}, {T}, Sacrifice this land",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{3}, {T}, Sacrifice this land",
+     "emits": [
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": [
+         "creature",
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "battle"
+        ],
+        "notType": [
+         "land"
+        ],
+        "scope": "each",
+        "stats": [
+         {
+          "metric": "mana-value",
+          "op": "eq",
+          "variable": true
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "type": [
+        "creature",
+        "artifact",
+        "enchantment",
+        "planeswalker",
+        "battle"
+       ],
+       "notType": [
+        "land"
+       ],
+       "scope": "each",
+       "stats": [
+        {
+         "metric": "mana-value",
+         "op": "eq",
+         "variable": true
+        }
+       ]
+      }
+     },
+     "payment": {
+      "mana": "{3}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: counter kind"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{X}{X}",
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "x": true
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "mana": "{3}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      3
+     ],
+     "steps": [
+      {
+       "op": "destroy",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: counted amount",
+       "filter: no object"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 12,
+   "segmentHash": "b8f4572d204ed462af95946b8330fb0af19071edae016ca2ebd516105ecbc77d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Wall of Limbs": {
+  "card": {
+   "id": "1aabb6bd-8061-42a5-9a71-f9eac718bd22",
+   "name": "Wall of Limbs",
+   "oracleText": "Defender (This creature can't attack.)\nWhenever you gain life, put a +1/+1 counter on this creature.\n{5}{B}{B}, Sacrifice this creature: Target player loses X life, where X is this creature's power.",
+   "typeLine": "Creature — Zombie Wall",
+   "keywords": [
+    "Defender"
+   ],
+   "layout": "normal",
+   "manaValue": 3,
+   "manaCost": "{2}{B}",
+   "colors": [
+    "B"
+   ],
+   "power": "0",
+   "toughness": "3"
+  },
+  "tags": {
+   "oracleId": "1aabb6bd-8061-42a5-9a71-f9eac718bd22",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "zombie",
+     "wall"
+    ],
+    "defender": true,
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 3,
+    "power": "0",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "defender"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "gain-life"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{5}{B}{B}, Sacrifice this creature",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{5}{B}{B}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "player-life-loss",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "scope": "target"
+      }
+     },
+     "cost": "{5}{B}{B}, Sacrifice this creature",
+     "amount": "this creature's power",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "player": true
+      }
+     ],
+     "repeats": "once",
+     "payment": {
+      "mana": "{5}{B}{B}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "gain-life"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{5}{B}{B}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 12,
+   "segmentHash": "6fdb77490414b5f731cce664558bd16d1ccac6ab34e40877c2dd2f6010a93464",
+   "clauseSource": "grammar"
+  }
+ },
+ "Cryptic Command": {
+  "card": {
+   "id": "a3e51a35-09df-4189-b131-08a21e6a557d",
+   "name": "Cryptic Command",
+   "oracleText": "Choose two —\n• Counter target spell.\n• Return target permanent to its owner's hand.\n• Tap all creatures your opponents control.\n• Draw a card.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{1}{U}{U}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "a3e51a35-09df-4189-b131-08a21e6a557d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "face-a-dilemma",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "counter-spell",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "spell",
+        "scope": "target"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "spell"
+      }
+     ],
+     "repeats": "once"
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "permanent",
+       "scope": "target",
+       "zone": "battlefield"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "permanent",
+        "scope": "target",
+        "fromZone": "battlefield"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "targets": [
+      {
+       "type": "permanent"
+      }
+     ],
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "taps",
+       "subject": {
+        "control": "opp",
+        "token": null,
+        "type": "creature",
+        "scope": "all"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 4,
+     "repeats": "once",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "opp",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 5,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "headerAbilities": [
+      0
+     ],
+     "modes": {
+      "choose": 2,
+      "modes": [
+       [
+        {
+         "op": "other",
+         "verb": "counter-spell",
+         "abilities": [
+          1
+         ]
+        }
+       ],
+       [
+        {
+         "op": "return",
+         "abilities": [
+          2
+         ]
+        }
+       ],
+       [
+        {
+         "op": "tap",
+         "abilities": [
+          3
+         ]
+        }
+       ],
+       [
+        {
+         "op": "draw",
+         "amount": {
+          "fixed": 1
+         },
+         "abilities": [
+          4
+         ]
+        }
+       ]
+      ]
+     },
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: counter-spell",
+       "filter: no object"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 621,
+   "normalizeVersion": 12,
+   "segmentHash": "1f0e2e2a6858ac386bc4c6500c36ad2b4dec55afec2fcc4029ab0bdbbcbb8aee",
+   "clauseSource": "grammar"
+  }
  }
 }

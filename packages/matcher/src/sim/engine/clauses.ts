@@ -31,7 +31,7 @@ const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted",
 /** Trigger events whose subject is an object (a permanent or a spell); the others (upkeep, end-step, draw, discard, gain-life, lose-life, land-play) name a player or a step. */
 const TRIGGER_FIELDS_OK: ReadonlySet<string> = new Set(["verbs", "subject"]);
 
-export type ClauseAmount = { fixed: number } | { x: true } | { count: SubjectFilter | "opponents"; plus?: number };
+export type ClauseAmount = { fixed: number } | { x: true } | { all: true } | { count: SubjectFilter | "opponents"; plus?: number };
 export interface ClauseStep {
   op: Op;
   amount?: ClauseAmount;
@@ -44,6 +44,10 @@ export interface ClauseStep {
   target?: true;
   upTo?: true;
   may?: true;
+  /** How many objects the step reaches (lifted from the object filter's `scope`): `target` one chosen, `each` / `all` every object that satisfies the filter. */
+  scope?: "target" | "each" | "all";
+  /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
+  counter?: string;
 }
 export interface ClauseDef {
   /** `<card>#<clause>` */
@@ -89,6 +93,8 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
   if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text) ?? s.op}`;
+  // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
+  if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
   const out: ClauseStep = { op: s.op };
@@ -103,6 +109,12 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.op === "put") out.to = s.to ?? "battlefield";
   else if (s.op === "return") out.to = s.to ?? "hand";
   else if (s.to !== undefined) out.to = s.to;
+  if (s.op === "add-counter") {
+    // The kind is on the counter-added emit the step's abilities made; a step with none is refused. CEILING: a step whose abilities name two kinds takes none. Measured 0 clauses refused over the 31,295 derived cards (2026-12-17).
+    const kinds = new Set(abilitiesOf(dc, s).flatMap((a) => (a.emits ?? []).filter((e) => e.verb === "counter-added" && typeof e.subject?.counter === "string").map((e) => e.subject!.counter as string)));
+    if (kinds.size !== 1) return "step: counter kind unread";
+    out.counter = [...kinds][0]!;
+  }
   if (s.object === "self") out.object = "self";
   else if (OBJECT_OPS.has(s.op) && s.object === undefined) {
     const subjects = abilitiesOf(dc, s).map((a) => a.effect?.subject).filter((x): x is SubjectFilter => x !== undefined);
@@ -113,6 +125,12 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
       if (gaps.length > 0) return gaps[0]!;
       const { ref: _ref, ...rest } = f;
       if (f.self === true) out.object = "self"; else out.object = rest as SubjectFilter;
+      // THE QUANTIFIER: "untap all lands", "a counter on each artifact creature", "untap target permanent". `all` / `each` with no stated amount of an untap or a sacrifice is ALL of them.
+      if (f.scope !== undefined) {
+        out.scope = f.scope;
+        if (f.scope === "target") out.target = true;
+        else if (out.amount === undefined && (s.op === "untap" || s.op === "sacrifice")) out.amount = { all: true };
+      }
     }
   } else if (typeof s.object === "object" && s.object !== null) return "step: object ref";
   void u;
@@ -187,6 +205,16 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
     defs.push(def);
+  }
+  // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the
+  // effect clause on its own is a FREE spell, not what the card does. Every other clause of such a card is refused too.
+  // CEILING: refuse the whole card rather than carry the cost (the card form has no cost field for a spell yet, CF3). Measured 42 clauses refused over the 31,295 derived cards (2026-12-17).
+  const COST = /^later: (?:additional|alternative)-cost$/;
+  const costly = tags.units.some((u) => u.read.unread.some((r) => COST.test(r)));
+  if (costly && defs.length > 0) {
+    for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "later: additional-cost (sibling clause)", all: ["later: additional-cost (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
+    skipped.sort((a, b) => a.clause - b.clause);
+    defs.length = 0;
   }
   return { defs, skipped };
 }

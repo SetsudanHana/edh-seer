@@ -13,6 +13,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { compileDefs, drawFxOf, fetchOf, tutorOf, toHandOf, type CardDef } from "@edh-seer/matcher/sim-compile";
 import { compileClausesDetailed, type ClauseAmount, type ClauseDef, type Skipped } from "@edh-seer/matcher/sim-clauses";
 import { markDeck } from "@edh-seer/matcher/sim-policy";
+import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 
 export const KEYS = ["once", "upkeep", "endStep", "act", "tutor", "toHand", "fetchAct", "fetchSpell"] as const;
@@ -71,7 +72,8 @@ export function newReadingOf(defs: readonly ClauseDef[], isLand: boolean): { rea
   return { reading: r, extras };
 }
 
-export type Class = "kept" | "gained" | "changed" | "lost" | "neither";
+/** `held`: the no-opponents preset NEVER CASTS the card (an answer or a protection spell, `markDeck`'s `held`) in any deck that has it, so neither reading runs and a kept / gained / lost verdict would be about a card nobody plays. */
+export type Class = "kept" | "gained" | "changed" | "lost" | "neither" | "held";
 export interface CardRow {
   name: string;
   oracleText: string;
@@ -88,6 +90,10 @@ export interface CardRow {
   /** lost: every reason of each unit holding a lost fact */
   allReasons: string[][];
   commanderOnly: boolean;
+  /** in how many of its decks the card is held (never cast); `class` is `held` when that is every deck that has it in the library */
+  heldDecks: number;
+  /** the class the card would have had, when `held` */
+  wouldBe?: Class;
   /** the card's compiled clauses, by id */
   clauses: string[];
 }
@@ -124,29 +130,35 @@ export function classOf(old: Reading, nw: Reading, compiled: number, skipped: re
 export interface ShadowDeck { id: string; library: readonly DeckCard[]; commanders: readonly DeckCard[] }
 
 /** The old reading of every library card of a deck, compiled the way `simulateLegacy` does (the deck's own gate deck and accelerant marks; no stripped draws; no gate weigher, as `sim/entry.ts` passes none). */
-export function oldReadingsOfDeck(d: ShadowDeck): Map<string, Reading> {
+export function oldReadingsOfDeck(d: ShadowDeck): { readings: Map<string, Reading>; held: Set<string> } {
   const deck = d.library;
   const slots = deck.map((_, i) => i);
   const gateDeck = [...deck, ...d.commanders];
   const cheapest = Math.min(Infinity, ...deck.filter((dc) => !countsAsLand(dc.card)).map((dc) => dc.card.manaValue ?? 0));
-  const marks = markDeck(deck, (i) => countsAsLand(deck[i]!.card), d.commanders, { gateDeck, vanillaUnread: true, answers: new Set(), protection: new Set() });
+  // THE HELD NAMES, as every caller of the entry computes them (`sim-byte-identity`, `sim-unread-core`): over the commanders and the library; the marks then hold an answer that is an instant or sorcery, and a protection spell, under `held`.
+  const kinds = answerNames([...d.commanders, ...deck]);
+  const marks = markDeck(deck, (i) => countsAsLand(deck[i]!.card), d.commanders, { gateDeck, vanillaUnread: true, answers: kinds.answers, protection: kinds.protection });
   const defs = compileDefs(deck, slots, false, { gateDeck, cheapest, vanillaUnread: true, landColours: undefined }, { cards: d.commanders, slots: d.commanders.map((_, i) => deck.length + i) }, { stripDraws: false, isAccelerant: (s) => !!marks.library[s]!.accel, gates: NO_GATES });
   const out = new Map<string, Reading>();
-  deck.forEach((dc, i) => { if (!out.has(dc.card.name)) out.set(dc.card.name, oldReadingOf(defs.of.get(i)!, countsAsLand(dc.card))); });
-  return out;
+  const held = new Set<string>();
+  deck.forEach((dc, i) => {
+    if (!out.has(dc.card.name)) out.set(dc.card.name, oldReadingOf(defs.of.get(i)!, countsAsLand(dc.card)));
+    if (marks.library[i]!.held !== undefined) held.add(dc.card.name);
+  });
+  return { readings: out, held };
 }
 
 export interface Shadow { rows: CardRow[]; deckDependent: number; decks: number; distinct: number; /** compiled clauses holding a scry or surveil step, over the distinct cards (the CEILING's number), and the cards */ scry: { clauses: number; cards: number } }
 
 export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
-  const cards = new Map<string, { dc: DeckCard; decks: Set<string>; old: Reading | undefined; sig: Set<string> }>();
+  const cards = new Map<string, { dc: DeckCard; decks: Set<string>; old: Reading | undefined; sig: Set<string>; lib: number; held: number }>();
   for (const d of decks) {
-    const olds = oldReadingsOfDeck(d);
+    const { readings: olds, held } = oldReadingsOfDeck(d);
     const note = (dc: DeckCard, lib: boolean): void => {
       let e = cards.get(dc.card.name);
-      if (!e) { e = { dc, decks: new Set(), old: undefined, sig: new Set() }; cards.set(dc.card.name, e); }
+      if (!e) { e = { dc, decks: new Set(), old: undefined, sig: new Set(), lib: 0, held: 0 }; cards.set(dc.card.name, e); }
       e.decks.add(d.id);
-      if (lib) { const o = olds.get(dc.card.name)!; e.old ??= o; e.sig.add(JSON.stringify(o)); }
+      if (lib) { const o = olds.get(dc.card.name)!; e.old ??= o; e.sig.add(JSON.stringify(o)); e.lib++; if (held.has(dc.card.name)) e.held++; }
     };
     for (const dc of d.library) note(dc, true);
     for (const dc of d.commanders) note(dc, false);
@@ -163,17 +175,18 @@ export function shadowOf(decks: readonly ShadowDeck[]): Shadow {
     scry.clauses += sc; if (sc > 0) scry.cards++;
     const old = e.old ?? {};
     const c = classOf(old, nw.reading, defs.length, skipped);
-    rows.push({ name, oracleText: e.dc.card.oracleText ?? "", decks: e.decks.size, class: c.class, old, new: nw.reading, how: c.how, extras: nw.extras, ...(c.reason !== undefined ? { reason: c.reason } : {}), allReasons: c.all, commanderOnly: e.old === undefined, clauses: defs.map((d) => d.id) });
+    const isHeld = e.lib > 0 && e.held === e.lib && c.class !== "neither";
+    rows.push({ name, oracleText: e.dc.card.oracleText ?? "", decks: e.decks.size, class: isHeld ? "held" : c.class, ...(isHeld ? { wouldBe: c.class } : {}), heldDecks: e.held, old, new: nw.reading, how: c.how, extras: nw.extras, ...(c.reason !== undefined ? { reason: c.reason } : {}), allReasons: c.all, commanderOnly: e.old === undefined, clauses: defs.map((d) => d.id) });
   }
   rows.sort((a, b) => b.decks - a.decks || (a.name < b.name ? -1 : 1));
   return { rows, deckDependent, decks: decks.length, distinct: rows.length, scry };
 }
 
-export const CLASSES: readonly Class[] = ["kept", "gained", "changed", "lost", "neither"];
+export const CLASSES: readonly Class[] = ["kept", "gained", "changed", "lost", "held", "neither"];
 export interface Summary { distinct: Record<Class, number>; weighted: Record<Class, number>; lostReasons: [string, { cards: number; weighted: number }][]; keptWithExtras: number }
 
 export function summarise(rows: readonly CardRow[]): Summary {
-  const z = (): Record<Class, number> => ({ kept: 0, gained: 0, changed: 0, lost: 0, neither: 0 });
+  const z = (): Record<Class, number> => ({ kept: 0, gained: 0, changed: 0, lost: 0, held: 0, neither: 0 });
   const distinct = z(), weighted = z();
   const reasons = new Map<string, { cards: number; weighted: number }>();
   let keptWithExtras = 0;
@@ -195,6 +208,7 @@ export const FIX_GROUPS: readonly FixGroup[] = [
   { id: "cond", title: "CF1/CF2 conditions: a printed if / trigger-header qualifier / ability word no step carries (`cond: ...`)", site: "packages/tagger/src/derive/residue.ts rule 2b (`condIf`, `triggerQualified`, `MARKER_FREE`)", test: (r) => /^cond: /.test(r) },
   { id: "seats", title: "OWNER SCOPE: another player performs the action, or the trigger waits for an opponent (`who: ...`, `trigger: actor ...`)", site: "CF2 `Step.who` / CF4 seat choices (spec 2.9); the engine side is O0/O1 (seats). Owner decides scope", test: (r) => /^who: /.test(r) || /^trigger: actor /.test(r) },
   { id: "later", title: "CF3 / CF5 fields: counted amounts, additional costs, timing, durations, keyword parameters (`later: ...`, `keyword: ...`)", site: "packages/tagger/src/derive/residue.ts rule 10 / 6 (`laterNeedsOf`, census-shared.ts); the fields are CF3 and CF5 (spec 2.9)", test: (r) => /^later: /.test(r) || /^keyword: /.test(r) },
+  { id: "carry", title: "CLAUSES scope, not derive: a step field `ClauseDef` does not carry yet (`step: when`, `step: mana unread`, `step: counter kind unread`) or a `filter: type` the engine cannot evaluate", site: "packages/matcher/src/sim/engine/clauses.ts `stepOf` (the unless-pays `when`, the add-mana output, the counter kind) and object.ts `filterGaps` (`type spell`)", test: (r) => /^step: /.test(r) || /^filter: type /.test(r) },
   { id: "derive", title: "CF1 derive: refusal channels and bundling (`derive: ...`, `bundle: ...`, `unit: ...`, `self: ...`, `filter: ...`)", site: "packages/tagger/src/derive/residue.ts rules 5, 7, 9, 12 and derive/units.ts (the bundle half)", test: (r) => /^(?:derive|bundle|unit|self|filter): /.test(r) },
   { id: "ops", title: "CF1 schema: a verb with no `Op` (`op: proliferate`, `op: drain`, `op: play`, ...) or a unit kind nobody builds (`kind: chapter`, `modal`, `mode`)", site: "packages/tagger/src/schema.ts `OPS` and derive/units.ts (ops); `Unit.modes` / chapter units (kinds)", test: (r) => /^(?:op|kind): /.test(r) },
   { id: "engine", title: "ENGINE scope, not derive: an action or trigger outside T1's lists, or a compiled clause whose fact the shadow does not map", site: "packages/matcher/src/sim/engine/clauses.ts (`CLAUSE_OPS`, create waits for E7a) and unit-gaps.ts", test: (r) => /^(?:action|trigger|engine): /.test(r) || r === "compiled, fact unmapped" },
@@ -222,7 +236,7 @@ const oneLine = (t: string): string => t.split("\n").map((l) => l.trim()).join("
 export function reportOf(s: Shadow, meta: { deriveVersion: number; commit: string }): string {
   const sum = summarise(s.rows);
   const L: string[] = [];
-  L.push(`# clause-shadow (E5b T1)`, ``, `DERIVE_VERSION ${meta.deriveVersion}; commit ${meta.commit}; ${s.decks} decks (OWN-71 + PRE-206); ${s.distinct} distinct cards. Report-only: no engine behaviour moves.`);
+  L.push(`# clause-shadow (E5b T1)`, ``, `DERIVE_VERSION ${meta.deriveVersion}; commit ${meta.commit}; ${s.decks} decks (OWN-71 + PRE-206); ${s.distinct} distinct cards. Report-only: no engine behaviour moves. A card the no-opponents preset never casts (an answer or protection spell, held in every deck that has it) is class \`held\` and is in no other class.`);
   L.push(`Old reading = \`compileDefs\` (draw once / upkeep / end-step / activated, tutor, land-to-hand, fetch land, fetch spell). New = ClauseDefs from the card form. Commander-only cards have an empty old reading (compileDefs gives a commander no effects, #1985). ${s.deckDependent} cards read differently in different decks (the first deck's reading is used).`);
   L.push(`The old draw is NET: \`drawOf\` prices a draw against its discard or put-back companion (a loot reads 0, Brainstorm 1), while a clause carries the draw and the discard apart. So a loot is \`gained\` and a draw-then-discard-less-than-drawn is \`changed\` by the discard's amount; the nonland activated fetch (Wayfarer's Bauble) and the landfall / mana reads are not among the nine facts, so those cards show their clauses as \`extras\`.`, ``);
   L.push(`## Classes`, ``, `| class | distinct cards | deck-weighted (card x decks) |`, `|---|---:|---:|`);
@@ -230,6 +244,9 @@ export function reportOf(s: Shadow, meta: { deriveVersion: number; commit: strin
   L.push(``, `${sum.keptWithExtras} kept cards also compile steps the old reading did not hold (extras).`, ``);
   L.push(`## Lost: first-reason histogram`, ``, `| reason | cards | deck-weighted |`, `|---|---:|---:|`);
   for (const [r, v] of sum.lostReasons) L.push(`| ${r} | ${v.cards} | ${v.weighted} |`);
+  const heldRows = s.rows.filter((r) => r.class === "held");
+  L.push(``, `## held (${heldRows.length} cards): never cast under the no-opponents preset, so excluded from kept / gained / changed / lost`, ``);
+  for (const r of heldRows) L.push(`- **${r.name}** (${r.decks} decks, held in ${r.heldDecks}): would be ${r.wouldBe}; old ${fmtReading(r.old)}; new ${fmtReading(r.new)}${r.reason !== undefined ? ` | reason: ${r.reason}` : ""}`);
   for (const c of ["lost", "changed", "gained"] as const) {
     const rows = s.rows.filter((r) => r.class === c);
     L.push(``, `## ${c} (${rows.length} cards)`, ``);

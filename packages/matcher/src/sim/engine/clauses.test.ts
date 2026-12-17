@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { compileClauses, compileClausesDetailed } from "./clauses.js";
 import { drawOf } from "../../goldfish.js";
+import { objectSatisfies, type ObjectFacts } from "./object.js";
 import { rowsOf } from "./unhandled.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clauses-golden.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, unknown> }>;
@@ -103,5 +104,52 @@ describe("compiled clauses: golden cards", () => {
   test("LOST, order: unverified. Terramorphic Expanse: the old fetch activation runs (`fetchesLand`); the unit is model-sourced and its step order unconfirmed, while Evolving Wilds (the same text, grammar-read) compiles", () => {
     expect(compileClauses(dc("Terramorphic Expanse"))).toEqual([]);
     expect(reasons("Terramorphic Expanse")[0]).toBe("1: order: unverified");
+  });
+
+  // REVIEW FIXES (E5b T1, Opus review): a ClauseDef states the printed effect faithfully, or the unit does not compile and says why.
+  test("1. an additional cost is never dropped: Thrill of Possibility (discard a card) and Crop Rotation (sacrifice a land) do not compile their effect clause", () => {
+    for (const n of ["Thrill of Possibility", "Crop Rotation"]) {
+      expect(compileClauses(dc(n))).toEqual([]);
+      expect(reasons(n)).toContain("2: later: additional-cost (sibling clause)");
+    }
+    // the sibling is the clause that PRINTS the cost; it keeps its own first reason
+    expect(reasons("Thrill of Possibility")[0]).toBe("1: later: additional-cost");
+  });
+  const facts = (o: Partial<ObjectFacts>): ObjectFacts => ({ isSelf: false, controller: "you", types: [], subtypes: [], supertypes: [], token: false, manaValue: 0, colors: [], tapped: false, ...o });
+  test("2. `permanent` is read as what it means: Vizier of Tumbling Sands untaps ANY permanent; Moggcatcher and Dragonstorm search for a Goblin / Dragon PERMANENT card", () => {
+    const viz = compileClauses(dc("Vizier of Tumbling Sands"))[0]!.steps[0]!.object as never;
+    for (const t of ["land", "creature", "artifact", "enchantment", "planeswalker"]) expect(objectSatisfies(viz, facts({ types: [t], controller: "opp" }))).toBe(true);
+    expect(objectSatisfies(viz, facts({ types: ["instant"] }))).toBe(false);
+    expect(objectSatisfies(viz, facts({ types: ["land"], isSelf: true }))).toBe(false); // "another"
+    for (const [n, sub] of [["Moggcatcher", "goblin"], ["Dragonstorm", "dragon"]] as const) {
+      const f = compileClauses(dc(n))[0]!.steps[0]!.object as never;
+      expect(objectSatisfies(f, facts({ types: ["creature"], subtypes: [sub] }))).toBe(true);
+      expect(objectSatisfies(f, facts({ types: ["instant"], subtypes: [sub] }))).toBe(false);
+      expect(objectSatisfies(f, facts({ types: ["creature"], subtypes: ["elf"] }))).toBe(false);
+    }
+  });
+  test("2b. Pristine Angel's cast trigger (`a spell`) is either carried whole or refused: never a filter that matches nothing", () => {
+    const c = compileClausesDetailed(dc("Pristine Angel"));
+    const d = c.defs.find((x) => x.clause === 3);
+    if (d === undefined) expect(c.skipped.find((x) => x.clause === 3)!.reason).toMatch(/^filter: type/);
+    else expect(d.filter === undefined || objectSatisfies(d.filter, facts({ types: ["instant"] }))).toBe(true);
+  });
+  test("3. scope is carried: Wilderness Reclamation untaps ALL lands (amount all); Steel Overseer puts one +1/+1 counter on EACH artifact creature", () => {
+    const [w] = compileClauses(dc("Wilderness Reclamation"));
+    expect(w!.steps[0]).toMatchObject({ op: "untap", scope: "all", amount: { all: true } });
+    const [o] = compileClauses(dc("Steel Overseer"));
+    expect(o!.steps[0]).toMatchObject({ op: "add-counter", scope: "each", amount: { fixed: 1 }, counter: "+1/+1" });
+  });
+  test("3b. a targeted step says so: Vizier's untap is `scope: target` and `target: true`", () => {
+    expect(compileClauses(dc("Vizier of Tumbling Sands"))[0]!.steps[0]).toMatchObject({ scope: "target", target: true });
+  });
+  test("4. add-mana in a non-mana unit is refused until its output is carried: Rapturous Moment", () => {
+    expect(compileClauses(dc("Rapturous Moment"))).toEqual([]);
+    expect(reasons("Rapturous Moment")).toEqual(["1: step: mana unread"]);
+  });
+  test("5. add-counter carries its counter kind: Blast Zone's X charge counters, Wall of Limbs' +1/+1", () => {
+    const bz = compileClauses(dc("Blast Zone")).find((x) => x.clause === 3)!;
+    expect(bz.steps[0]).toMatchObject({ op: "add-counter", counter: "charge", amount: { x: true }, object: "self" });
+    expect(compileClauses(dc("Wall of Limbs"))[0]!.steps[0]).toMatchObject({ op: "add-counter", counter: "+1/+1", object: "self" });
   });
 });

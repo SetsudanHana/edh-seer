@@ -3,7 +3,7 @@
  *  someone classes it (a filter silently read as satisfied is a silent wrong answer). `filterGaps` names the unhandled keys a filter uses, as `filter: <key>`, the reason vocabulary of `read.unread` and `unit-gaps.ts`.
  *
  *  Evaluated: self / other (the source itself), control, card types (type, notType, allTypes), subtypes (subtype, notSubtype), supertypes (legendary, basic, snow), token / nontoken, mana value, power and toughness against a number (`stats` with a `value`),
- *  colour (colors, notColors), tapped / untapped. `scope` is a QUANTIFIER (target, each, all): it says how many objects, not which, so it is the step's (`target`, `upTo`), and no object fails it.
+ *  colour (colors, notColors), tapped / untapped. `scope` is a QUANTIFIER (target, each, all): it says how many objects, not which, so no object fails it here; `clauses.ts` LIFTS it into `ClauseStep.scope` (and `target`, and the amount `all`) and reads nothing of it from the filter.
  *  Pure and browser-safe. */
 import type { SubjectFilter } from "@edh-seer/tagger";
 
@@ -52,6 +52,13 @@ const used = (key: string, v: unknown): boolean => v !== undefined && v !== null
 /** `stats` the engine compares against a number: power, toughness or mana value against a stated `value`, or odd / even. A predicate that compares with another object (`vs`), a variable (X) or a total is not one. */
 const statReadable = (p: NonNullable<SubjectFilter["stats"]>[number]): boolean => p.vs === undefined && p.variable !== true && (p as { total?: unknown }).total === undefined && (p.op === "odd" || p.op === "even" || typeof p.value === "number");
 
+// CEILING: `spell` (a stack object) is refused as `filter: type spell` rather than evaluated: the engine has no stack objects in a filter yet. Measured 2026-12-17 over the 31,295 derived cards: 19 clauses that would otherwise compile.
+/** The card types a `type` / `allTypes` / `notType` value may name, and `permanent`, which stands for the permanent types. Any other value (`spell`, `card`, an unknown word) is `filter: type <value>`: `spell` is a stack object, not a card type, and nothing here knows the stack. */
+export const CARD_TYPES: ReadonlySet<string> = new Set(["artifact", "battle", "creature", "enchantment", "instant", "kindred", "land", "planeswalker", "sorcery", "tribal"]);
+export const PERMANENT_TYPES: readonly string[] = ["artifact", "battle", "creature", "enchantment", "land", "planeswalker"];
+const typeValues = (f: SubjectFilter): string[] => [...(Array.isArray(f.type) ? f.type : f.type === undefined ? [] : [f.type]), ...(f.allTypes ?? []), ...(f.notType ?? [])];
+const typeKnown = (t: string): boolean => CARD_TYPES.has(t.toLowerCase()) || t.toLowerCase() === "permanent";
+
 /** `filter: <key>` for every key the filter uses that the engine does not evaluate, in key order, distinct. A `stats` predicate it cannot compare is `filter: stats`. `ref: sentence` ("it", the step order) is no demand. */
 export function filterGaps(f: SubjectFilter | null | undefined): string[] {
   if (f === undefined || f === null) return [];
@@ -63,6 +70,7 @@ export function filterGaps(f: SubjectFilter | null | undefined): string[] {
     if (cls !== "evaluated") out.push(`filter: ${k}`);
     else if (k === "stats" && !(v as NonNullable<SubjectFilter["stats"]>).every(statReadable)) out.push("filter: stats");
   }
+  for (const t of typeValues(f)) { const r = `filter: type ${t.toLowerCase()}`; if (!typeKnown(t) && !out.includes(r)) out.push(r); }
   return out;
 }
 
@@ -94,10 +102,11 @@ export function objectSatisfies(f: SubjectFilter, o: ObjectFacts): boolean {
   if (f.control === "opp" && o.controller !== "opp") return false;
   const types = lc(o.types);
   const wantTypes = lc(asList(f.type));
-  // `type` is an OR ("instant or sorcery"); `allTypes` is an AND ("artifact creature").
-  if (wantTypes.length > 0 && !wantTypes.some((t) => types.includes(t))) return false;
-  if (f.allTypes !== undefined && !lc(f.allTypes).every((t) => types.includes(t))) return false;
-  if (f.notType !== undefined && lc(f.notType).some((t) => types.includes(t))) return false;
+  // `type` is an OR ("instant or sorcery"); `allTypes` is an AND ("artifact creature"). `permanent` is any permanent type.
+  const hasType = (t: string): boolean => (t === "permanent" ? PERMANENT_TYPES.some((p) => types.includes(p)) : types.includes(t));
+  if (wantTypes.length > 0 && !wantTypes.some(hasType)) return false;
+  if (f.allTypes !== undefined && !lc(f.allTypes).every(hasType)) return false;
+  if (f.notType !== undefined && lc(f.notType).some(hasType)) return false;
   const subs = lc(o.subtypes);
   const wantSubs = lc(asList(f.subtype));
   if (wantSubs.length > 0 && !wantSubs.some((t) => subs.includes(t))) return false;
