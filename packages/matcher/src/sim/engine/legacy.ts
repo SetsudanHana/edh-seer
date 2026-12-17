@@ -561,13 +561,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const kindsOfSlot = (c: DeckSlot): number => { let k = kindCache.get(c.typeLine); if (k === undefined) { k = kindsOf(c.typeLine); kindCache.set(c.typeLine, k); } return k; };
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!marksOf.get(s)!.accel, gates: opts.gates });
-  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop: the caller's census of each card against the verbs `compileDefs` compiled for it. Only with `clauseReads`; nothing per game.
+  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop: each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
   // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
   const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
-  const unhandledFields = opts.clauseReads === undefined ? undefined : joinUnhandled([
+  const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
     ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
     ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!) })),
-  ], opts.clauseReads);
+  ]);
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {

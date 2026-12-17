@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../fixtures/goldfish-cards.json" with { type: "json" };
 import type { DeckCard } from "../types.js";
-import { censusExtraOf, censusInputOf, classifyCard, type CardCensus } from "./clause-census.js";
 import { answerNames } from "./held-answers.js";
 import { simulatePair, type SimPairOptions } from "./entry.js";
 import { simulateLegacy, type LegacyOptions } from "./engine/legacy.js";
@@ -16,23 +15,17 @@ const GOLDEN = fileURLToPath(new URL("./__fixtures__/sim-json-v1.golden.json", i
 const pool = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const filler = (i: number): DeckCard => ({ card: { name: `Five ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
-const censusOf = (dc: DeckCard): CardCensus => classifyCard(censusInputOf(dc), censusExtraOf(dc));
-const readsOf = (cards: readonly DeckCard[], reverse = false): Map<string, CardCensus> => {
-  const rows = cards.filter((c) => c.tags !== null).map((c) => [c.card.name, censusOf(c)] as const);
-  return new Map(reverse ? rows.reverse() : rows);
-};
-
 /** THE GOLDEN DECK: a 60-card green ramp deck over real fixture cards (Sol Ring, Mind Stone, Llanowar Elves, Nature's Lore, Kodama's Reach, Wild Growth, Pitiless Plunderer, Mana Drain, Culling the Weak), Jegantha as commander and unread fillers. */
 const NAMES = ["Sol Ring", "Mind Stone", "Llanowar Elves", "Nature's Lore", "Kodama's Reach", "Wild Growth", "Pitiless Plunderer", "Mana Drain", "Culling the Weak"];
 const libOf = (): DeckCard[] => [...Array.from({ length: 30 }, () => real("Forest")), ...NAMES.map(real), ...Array.from({ length: 21 }, (_, i) => filler(i))];
 const cmdOf = (): DeckCard[] => [real("Jegantha, the Wellspring")];
 const TRIALS = 60, TURNS = 10;
-const optsFor = (cmd: DeckCard[], lib: DeckCard[], reverse = false): SimPairOptions => {
+const optsFor = (cmd: DeckCard[], lib: DeckCard[]): SimPairOptions => {
   const held = answerNames([...cmd, ...lib]);
-  return { trials: TRIALS, turns: TURNS, answers: held.answers, protection: held.protection, payableShareBins: true, clauseReads: readsOf([...cmd, ...lib], reverse) };
+  return { trials: TRIALS, turns: TURNS, answers: held.answers, protection: held.protection, payableShareBins: true, reportUnhandled: true };
 };
 const META = { engine: "0123456789ab", records: recordsHash(cmdOf(), libOf()) };
-const write = (cmd = cmdOf(), lib = libOf(), reverse = false): string => JSON.stringify(toSimJsonV1(simulatePair(cmd, lib, optsFor(cmd, lib, reverse)), META));
+const write = (cmd = cmdOf(), lib = libOf()): string => JSON.stringify(toSimJsonV1(simulatePair(cmd, lib, optsFor(cmd, lib)), META));
 
 describe("toSimJsonV1: golden", () => {
   test("the golden deck's bytes equal the committed golden file (UPDATE_GOLDEN=1 rewrites it)", () => {
@@ -45,11 +38,10 @@ describe("toSimJsonV1: golden", () => {
 
 describe("toSimJsonV1: byte identity", () => {
   test("two runs give identical bytes", () => { expect(write()).toBe(write()); });
-  test("the clauseReads insertion order and the deck card order do not move a byte", () => {
+  test("the deck card order does not move a byte", () => {
     const a = write();
-    expect(write(cmdOf(), libOf(), true)).toBe(a);
-    expect(write(cmdOf(), [...libOf()].reverse())).toBe(a);
-    expect(write([...cmdOf()].reverse(), [...libOf()].reverse(), true)).toBe(a);
+        expect(write(cmdOf(), [...libOf()].reverse())).toBe(a);
+    expect(write([...cmdOf()].reverse(), [...libOf()].reverse())).toBe(a);
   });
 });
 
@@ -92,9 +84,9 @@ describe("toSimJsonV1: schema shape", () => {
     expect(j.read.unhandled.map((u) => u.card)).toContain("Pitiless Plunderer");
     expect(keysDeep(j.arms).includes("unhandled")).toBe(false);
   });
-  test("without clauseReads the rows are empty arrays", () => {
+  test("without reportUnhandled the rows are empty arrays", () => {
     const cmd = cmdOf(), lib = libOf();
-    const { clauseReads: _c, ...o } = optsFor(cmd, lib);
+    const { reportUnhandled: _c, ...o } = optsFor(cmd, lib);
     const r = toSimJsonV1(simulatePair(cmd, lib, o), META);
     expect(r.read.unhandled).toEqual([]); expect(r.read.needsOpponents).toEqual([]);
   });

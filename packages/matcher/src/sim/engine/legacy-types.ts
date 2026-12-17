@@ -1,6 +1,5 @@
 /** THE FORK'S OWN TYPES (rebuild unit D, #1993). Until D the fork's options and result were `SimulateOptions` and `SimulateResult` of `goldfish.ts` with the options-on fields in them. D deleted those fields from the frozen `simulate` (nothing frozen reaches them), so the fork declares what it takes and returns here:
  *  the frozen types, plus the answer names, the five counters and the two falsifier hooks it reads, and the fields it adds to the result and to the per-turn view. `castPlainSpells`, `xAsOne` and `discardToSeven` are not options of the fork at all: it has them folded in as true. */
-import type { CardCensus } from "../clause-census.js";
 import type { UnhandledRow } from "./unhandled.js";
 import type { SimulateOptions, SimulateResult, TurnView } from "../../goldfish.js";
 
@@ -41,8 +40,8 @@ export interface OptionsOnOptions {
   unreadAsPrinted?: boolean;
   /** 4.8a: PAYABLE SHARE IN 5% BINS. COUNTING ONLY (nothing drawn, nothing changes); absent, the result has no `payableShareBins` and every byte is what it was. Fills `SimulateResult.payableShareBins`. */
   payableShareBins?: boolean;
-  /** E5c (#1993): THE CALLER'S VERDICT of each card, by card name (`classifyCard`, `sim/clause-census.ts`). The sim never reads Mongo and never classifies: with it, the result carries `unhandled` and `needsOpponents` (`unhandled.ts`); without it, neither field. Changes nothing else. */
-  clauseReads?: ReadonlyMap<string, CardCensus>;
+  /** E5c (#1993; E5c-2): REPORT THE NOT-RUN LIST. With it the result carries `unhandled` and `needsOpponents`, computed once per run from each card's own `CardTags.units` (`unhandled.ts`): the build and the browser's Worker pass the same DeckCards and get the same rows. The sim reads no Mongo. Without it, neither field. Changes nothing else. */
+  reportUnhandled?: boolean;
 }
 
 /** The fields the fork adds to the frozen result. */
@@ -59,9 +58,9 @@ export interface OptionsOnResult {
   /** PRESENT ONLY WITH AN UNREAD CARD (the fork always plays plain spells) (`DeckCard.tags` null; rebuild unit 4.5d, spec D1 P16). `cards`: the name of every unread card of the deck and of the priced commanders, in code-unit order; each was played as a vanilla card. `landsByType`: those of them that are lands with a basic
    *  land type, which tapped for one mana of the colours of their types (CR 305.6); an unread land not named there makes no mana. The field is absent from a result with no unread card. */
   unread?: { cards: string[]; landsByType: string[] };
-  /** PRESENT ONLY WITH `clauseReads` (E5c). One row per PRINTED ABILITY (a clause) the tagger read and the engine cannot run yet, by card in code-unit order and then clause index: `sentence` is the whole clause text, `reason` the census's, `engine: no handler (E5b)` or a `derive:` reason (`derive: refused-trigger`, `derive: unclaimed` per clause; `derive: unknownTriggers` / `derive: unclaimed` as a CARD-LEVEL row at `clause` -1 with an empty `sentence`), `class` benefit / drawback / unknown. Each such clause stays named and does nothing. */
+  /** PRESENT ONLY WITH `reportUnhandled` (E5c). One row per PRINTED ABILITY (a clause) the tagger read and the engine cannot run yet, by card in code-unit order and then clause index: `sentence` is the whole clause text, `reason` the census's, `engine: no handler (E5b)` or a `derive:` reason (`derive: refused-trigger`, `derive: unclaimed` per clause; `derive: unknownTriggers` / `derive: unclaimed` as a CARD-LEVEL row at `clause` -1 with an empty `sentence`), `class` benefit / drawback / unknown. Each such clause stays named and does nothing. */
   unhandled?: UnhandledRow[];
-  /** PRESENT ONLY WITH `clauseReads` (E5c). The clauses whose every trigger waits for an opponent's action and that have no other gap: a seat fact, not a reading gap. Same row shape and order as `unhandled`. */
+  /** PRESENT ONLY WITH `reportUnhandled` (E5c). The clauses whose every trigger waits for an opponent's action and that have no other gap: a seat fact, not a reading gap. Same row shape and order as `unhandled`. */
   needsOpponents?: UnhandledRow[];
   /** PRESENT ONLY WITH `payableShareBins` (4.8a). Per priced turn (`[turn - 1]`), 21 integer game counts: `[b]` the games whose `payableShareAt` was in [b/20, (b+1)/20), b = floor(20 * affordable / nonlands), bin 20 = every nonland payable. Integer arithmetic, so a share on a bin edge is in the bin it starts. The row sums to `trials`. The same colour-blind share as `payableShareAt`: it is payable, not castable (C10). */
   payableShareBins?: number[][];

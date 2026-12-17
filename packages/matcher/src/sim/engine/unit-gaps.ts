@@ -1,0 +1,144 @@
+/** THE ENGINE GAP OF A CARD-FORM UNIT (unit E5c-2, #1993; spec 2.4 "Unread, unhandled, needs opponents", 2.9).
+ *
+ *  A clause's not-run list has TWO parts. The READING gap is `Unit.read.unread`: derive's residue check, shipped with the card. The ENGINE gap is this file: what the engine cannot run yet, read off the unit's
+ *  `steps[].op`, `trigger.events`, `modes` and `kind` against the engine's handled sets. It is no property of derive, so it lives here, in the matcher, and the browser's Worker computes it from the same shipped `CardTags`.
+ *
+ *  Pure, browser-safe: it imports only the tagger's closed tables (`action-verbs`, `census-shared`, both free of Node and of Mongo). Outside the census (`clause-census.ts` imports the sets from HERE).
+ *
+ *  THE ORDER OF REASONS (stable, documented): a row's `reason` is the first of `read.unread` if there is one (derive's own order, `residue.ts`), else the first ENGINE reason, in this order:
+ *    1. `kind: modal`            the unit has `modes` (the engine runs no modal choice yet)
+ *    2. `trigger: ...`           a triggered unit with no event, or an event outside E5b's trigger list
+ *    3. `action: ...`            a step whose op the card form has and the engine does not run (destroy, exile, deal-damage, remove-counter, tap, pay, put/return to another zone)
+ *    4. `unit: ...`              a step with no `Op` (`other`: a continuous effect, a tax), named by its stored verb
+ *    5. `action: pay ...`        a MANA ability, or an activated SEARCH (a fetch), whose cost uses up a resource the engine does not pay (`costResources`)
+ *    (then, in `rowsOf`: `engine: no handler (E5b)` for a step on a covered verb the compiled deck has no def for, or a unit with no step.) */
+import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
+import { whoPerforms } from "@edh-seer/tagger/census-shared";
+import type { Step, Unit } from "@edh-seer/tagger/schema";
+
+/** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
+ *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
+export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "create", "discard", "sacrifice", "scry", "surveil"];
+/** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), but ONLY a shuffle of a
+ *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside). */
+export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"];
+export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
+/** E5b's trigger verbs (section 4 row E5b). */
+export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
+/** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
+export const STEP_OP = /^(?:destroy|exile|deal-damage(?::self)?|remove-counter|tap|pay)$|^(?:put|return):/;
+export const isStepOp = (v: string): boolean => STEP_OP.test(v);
+
+export type Verdict = "benefit" | "drawback" | "unknown";
+const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
+const DRAWBACK_VERBS: ReadonlySet<string> = new Set(["discard", "sacrifice", "lose-life"]);
+/** Damage a clause deals to its own controller ("This land deals 1 damage to you", Talisman, Battlefield Forge) is a drawback. */
+const SELF_DAMAGE_TEXT = /\bdeals? (?:\d+|x) damage to you\b/i;
+/** An object that names another player: a drawback verb aimed there is a benefit to us, a benefit verb is unknown. */
+const OPPONENT_OBJECT = /\b(?:each|target|an?|every) (?:other )?opponents?\b|\bdefending player\b|\bthat player\b|\btarget player\b|\beach other player\b/i;
+const OWN_ACT: Readonly<Record<string, RegExp>> = { sacrifice: /\byou (?:may )?sacrifice\b/i, discard: /\byou (?:may )?discard\b/i, "lose-life": /\byou (?:may )?lose\b/i };
+const INTO_LIBRARY = /\bshuffles? [^.;]*?\binto\b[^.;]*?\blibrary\b/i;
+
+/** Sentences of a clause, quoted text folded: the advisor's count (21.6% hold two or more). */
+export function sentenceCount(text: string): number {
+  return text.replace(/"[^"]*"/g, "Q").split(/[.!?](?:\s|$)/).filter((s) => s.trim() !== "").length;
+}
+
+/** The action verb of a step, in the census's names: the op, or the stored verb of an `other`; damage is `deal-damage` (`:self` to the controller); a put / return to a zone other than the hand or the battlefield is `put:<zone>`;
+ *  a shuffle "into" a library is `put:library`; a cost change is `cost-modify` for a reduction of ours and `cost-modify:tax` otherwise. Null: a verb that is no action (`none`). */
+export function stepVerb(s: Step, text: string): string | null {
+  const raw = s.op === "other" ? (s.verb ?? "other") : s.op === "damage" ? "deal-damage" : s.op;
+  if (NO_ACTION.has(raw)) return null;
+  const v = VERB_ALIAS[raw] ?? raw;
+  if (v === "other" && /\bno maximum hand size\b/i.test(text)) return "other:no-max-hand-size";
+  if (v === "deal-damage" && SELF_DAMAGE_TEXT.test(text)) return "deal-damage:self";
+  if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield") return `${v}:${s.to}`;
+  if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
+  if (v === "cost-modify") return /\bcosts? (?:\{[^{}]+\})+ less\b/i.test(text) && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
+  return v;
+}
+
+/** Every step of the unit in printed order, the modes' steps after the header's. */
+export const stepsOf = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [])];
+
+/** The unit's action verbs, in step order, distinct kept as stated (a repeat is one verb for every use below). */
+export function unitVerbs(u: Unit, text: string): string[] {
+  const out: string[] = [];
+  for (const s of stepsOf(u)) { const v = stepVerb(s, text); if (v !== null) out.push(v); }
+  return out;
+}
+
+/** THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
+export function engineReasons(u: Unit, text: string): string[] {
+  const out: string[] = [];
+  if (u.modes !== undefined) out.push("kind: modal");
+  if (u.kind === "triggered") {
+    const ev = u.trigger?.events ?? [];
+    if (ev.length === 0) out.push("trigger: none derived");
+    else { const outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e)))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
+  }
+  const outside = [...new Set(unitVerbs(u, text).filter((v) => !E5B_COVERAGE.has(v)))];
+  const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
+  if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
+  if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
+  const pays = u.mana === true ? costResources(u.cost, false) : u.kind === "activated" && u.steps.some((x) => x.op === "search") ? costResources(u.cost, true) : [];
+  if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
+  return out;
+}
+
+/** The cost items the engine does not pay. A MANA ability: the engine's mana lines refuse a self-sacrifice and everything `paidWithResource` names (`goldfish.ts` `playableLines`: another permanent sacrificed or tapped, a counter, energy or a discard, an exile, a return to hand), so such a clause is
+ *  never tapped, whatever a sibling mana clause of the card does (the join is per verb). A FETCH (an activated search): the engine pays the tap, mana and life and the fetch's own self-sacrifice (a fetchland, Sakura-Tribe Elder, `selfSacrificeOk`), but a
+ *  sacrifice of another permanent, a counter, a discard and the like are never paid, though `isFetchSource` counts the fetch as a source (Wight of the Reliquary). */
+export function costResources(c: Unit["cost"], selfSacrificeOk: boolean): string[] {
+  if (c === undefined) return [];
+  const out: string[] = [];
+  const isSelf = (o: { subject: unknown }): boolean => (o.subject as { self?: true } | null)?.self === true;
+  if ((c.sacrifice ?? []).some((o) => !(selfSacrificeOk && isSelf(o)))) out.push("sacrifice");
+  if ((c.discard?.length ?? 0) > 0) out.push("discard");
+  if ((c.exile?.length ?? 0) > 0) out.push("exile");
+  if ((c.tapOther?.length ?? 0) > 0) out.push("tap-other");
+  if ((c.returnToHand?.length ?? 0) > 0) out.push("return-to-hand");
+  if ((c.removeCounter?.length ?? 0) > 0) out.push("remove-counter");
+  if ((c.other?.length ?? 0) > 0) out.push("other");
+  return out;
+}
+
+/** Is the clause NOTHING BUT an enters-tapped condition, in a form the land classifier reads (`classifyLand`)? Reminder text is dropped; every sentence must be one of: "<this land> enters tapped[ unless ...]", "As <it> enters, you may pay N life | reveal ... from your hand",
+ *  "If you don't, <it> enters tapped", "If you control ..., <it> enters tapped". Anything more ("with two charge counters on it", "As it enters, choose a color") is another effect the engine does not run, and keeps its normal path. */
+export function pureEntersTapped(text: string): boolean {
+  const t = text.toLowerCase().replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim().replace(/\.$/, "");
+  const sentences = t.split(/\.\s+/);
+  const forms = [
+    /^[^.,]+? enters(?: the battlefield)? tapped(?: unless [^.]+)?$/,
+    /^as [^.,]+? enters, you may (?:pay \d+ life|reveal [^.]+ from your hand)$/,
+    /^if you don't, [^.,]+? enters(?: the battlefield)? tapped$/,
+    /^if you control [^.,]+, [^.,]+? enters(?: the battlefield)? tapped$/,
+  ];
+  return sentences.length > 0 && sentences.every((x) => forms.some((f) => f.test(x)));
+}
+
+/** A LAND'S OWN ENTERS-TAPPED CLAUSE, run by E4a (`EntersTappedDef`, `compileDefs`): the clause is a land's, static (or unlabelled), says "enters tapped", and is nothing but that condition. The engine reads the condition off the printed text (`classifyLand`),
+ *  never off the unit, so the unit's own reading (CF1 flags it `unit: no step`, `self: unplaced`, `derive: unclaimed`) is no gap in what the engine runs. The caller also needs the def compiled (`landTemplate` set and not `unclassified`). */
+export function e4aClause(isLand: boolean, abilityType: string | undefined, text: string): boolean {
+  return isLand && (abilityType === "static" || abilityType === undefined) && ENTERS_TAPPED.test(text) && pureEntersTapped(text);
+}
+
+/** The class of a clause, for display: a fixed table over action verbs (spec 2.4), as the census had it. All benefit: benefit; all drawback: drawback; anything else, or no verb: unknown. An opponent-aimed drawback verb is a benefit to us; a benefit verb aimed there is unknown;
+ *  an ability the tagger marks `mana-rider` or `self-loss` is one more drawback. CEILING: "aimed" is a word test over the clause's EFFECT text (the trigger header is cut off), not a per-step object, because `Step.who` is not written yet (CF2). */
+export function classOfUnit(u: Unit, text: string, abilityType: string | undefined, riders: number): Verdict {
+  const effect = abilityType === "triggered" ? text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : text;
+  const aimedAway = OPPONENT_OBJECT.test(effect);
+  const otherPerforms = whoPerforms(text, abilityType, undefined, false).other;
+  const cls = unitVerbs(u, text).map((v): Verdict => {
+    if (v === "deal-damage:self") return "drawback";
+    if (v === "deal-damage") return "unknown";
+    if (DRAWBACK_VERBS.has(v)) return aimedAway || (otherPerforms && !OWN_ACT[v]?.test(text)) ? "benefit" : "drawback";
+    if (BENEFIT_VERBS.has(v)) return aimedAway ? "unknown" : "benefit";
+    return "unknown";
+  });
+  for (let i = 0; i < riders; i++) cls.push("drawback");
+  if (cls.length === 0) return "unknown";
+  if (cls.every((c) => c === "benefit")) return "benefit";
+  if (cls.every((c) => c === "drawback")) return "drawback";
+  return "unknown";
+}

@@ -201,6 +201,93 @@
      "impulse": true
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "derive: unclaimed",
+       "later: timing",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "activated",
+     "cost": {
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "exile",
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "play",
+       "may": true
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: play",
+       "derive: unclaimed",
+       "later: duration",
+       "zone: library",
+       "filter: no object"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -256,7 +343,7 @@
      "object": "those cards"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 18,
    "segmentHash": "e65168c173b08913df1ce68474653a42cf575f810492da125763bd4ff6926547",
    "clauseSource": "model"
@@ -445,6 +532,40 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -478,7 +599,7 @@
      "trigger": null
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 13,
    "segmentHash": "f339cf6284bd1c9de8b6cb3a1bc33b3cc32e8c8315d676d3fa74ee2300e25111",
    "clauseSource": "grammar"
@@ -574,6 +695,41 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -616,7 +772,7 @@
      "object": "This artifact"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "516d82bd19a75f4ba88c191b8ed911f19821a5071af9d1029a0446741d98ae93",
    "clauseSource": "grammar"
@@ -762,6 +918,64 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "return",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -805,7 +1019,7 @@
      "object": "This land"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "676cdc68919eb5a564a12d2907b8ec3f555e46d688025e8dbccc3c6d028f3730",
    "clauseSource": "grammar"
@@ -1002,6 +1216,93 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "remove-counter",
+       "object": "self",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "add-mana",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "cond: trigger",
+       "later: counted amount",
+       "filter: counter kind"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -1090,7 +1391,7 @@
    "unknownTriggers": [
     "main-phase"
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "f58be47bb379d637da985f41419b3292bfccc92beea304272d895b78e079acc0",
    "clauseSource": "model"
@@ -1361,6 +1662,55 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "put",
+       "state": {
+        "tapped": true
+       },
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -1418,7 +1768,7 @@
      "object": "that card"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 12,
    "segmentHash": "ec73fe87456680c92fb57d872799ca3da5b135f2c56f446be9505defa015d86f",
    "clauseSource": "grammar"
@@ -1595,6 +1945,51 @@
      "repeats": "once"
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "state": {
+        "tapped": true
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "put"
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "derive: unclaimed",
+       "later: counted amount",
+       "zone: hand",
+       "filter: no object"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -1659,7 +2054,7 @@
      "toZone": "hand"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 12,
    "segmentHash": "c608be79525998240b9dc869486242dac66f627c06caf3c48acc50db9099f1a9",
    "clauseSource": "model"
@@ -1962,6 +2357,94 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "search",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "state": {
+        "tapped": true
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 4,
+     "face": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: grant-ability",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 5,
+     "face": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 1,
@@ -2056,7 +2539,7 @@
      "object": "them"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "0ddcd661d81dea689e60ccaafa397ac9c6e73b6f71e69eba5fdb0f943aae1b70",
    "clauseSource": "grammar"
@@ -2209,6 +2692,24 @@
     "keywords": []
    },
    "abilities": [],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: may",
+       "link: if-did",
+       "op: pay",
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    }
+   ],
    "unclaimed": [
     {
      "clause": 2,
@@ -2216,7 +2717,7 @@
      "object": "this"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 12,
    "segmentHash": "1de82e44f6f15eba3a19be518f3a6863c391ebc113f27f43c932f7fbb3634b6a",
    "clauseSource": "model"
@@ -2413,6 +2914,83 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unclaimed",
+       "filter: counter kind"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true,
+      "removeCounter": [
+       {
+        "amount": "1",
+        "counter": "charge",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      2
+     ],
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -2492,7 +3070,7 @@
      "object": "This land"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "1350ef12ad5256e7bb668f5383bfd249aebc54eab592770e162d19511b95d9f4",
    "clauseSource": "grammar"
@@ -2629,6 +3207,45 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced",
+       "later: choice"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: choice",
+       "filter: chosenColor"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -2671,7 +3288,7 @@
      "object": "this"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "768e7caf5ab37f87374a66b03b3dc2146f5258200135cc081267f65f9b562a6f",
    "clauseSource": "model"
@@ -2801,7 +3418,42 @@
      }
     }
    ],
-   "deriveVersion": 611,
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "cast"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "may": true,
+       "when": {
+        "kind": "unless-pays",
+        "payer": "that-player",
+        "cost": {
+         "mana": "{1}"
+        }
+       },
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 621,
    "normalizeVersion": 21,
    "segmentHash": "338084681cfa80007bf1d00c9f9349200b71d06732b63786d1d66378afb9e4fa",
    "clauseSource": "grammar"
@@ -2950,6 +3602,38 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "draw"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: may",
+       "link: if-did",
+       "op: pay",
+       "who: another player performs"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -2989,7 +3673,7 @@
      "trigger": null
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 14,
    "segmentHash": "4bdb500cf3e6efc939bebc36b376558688a8c3352b40cfeac7c2671cd297f0a3",
    "clauseSource": "model"
@@ -3085,6 +3769,31 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "ability",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: unless",
+       "op: ability",
+       "bundle: unattributed ability",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    }
+   ],
    "unclaimed": [
     {
      "clause": 2,
@@ -3092,7 +3801,7 @@
      "object": "This land"
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 12,
    "segmentHash": "70c3987644483743580d1d60ba5f3160a40640a02ea86511871ca6dfc1c72b88",
    "clauseSource": "grammar"

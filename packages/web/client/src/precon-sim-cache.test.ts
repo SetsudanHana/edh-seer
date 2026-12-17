@@ -1,10 +1,13 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { canonicalJson, preconSimBatch, preconSimCached, readEntry, simGraph, SIM_ENTRIES, SIM_HARNESS, SIM_TURNS, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
+import { shippedTags } from "@edh-seer/matcher/build-static-core";
+import goldfish from "../../../matcher/src/fixtures/goldfish-cards.json" with { type: "json" };
+import { canonicalJson, KEY_FORMAT, preconSimBatch, preconSimCached, readEntry, simGraph, simJsonBytes, simKey, SIM_ENTRIES, SIM_HARNESS, SIM_TURNS, simulateBytes, type SimConfig, type SimJob } from "../../scripts/precon-sim-cache.mjs";
 
 /** Mongo-free: a fake deck, a counting fake simulation, a scratch cache directory. */
 const card = (name: string, extra: Record<string, unknown> = {}, tags: Record<string, unknown> | null = { tags: ["ramp"], deriveVersion: 611, normalizeVersion: 3, schemaVersion: 2 }): DeckCard =>
@@ -57,17 +60,50 @@ test("a card's printed content changing is a MISS", async () => {
   expect(await misses(job({ library: [card("Forest"), card("Forest"), card("Sol Ring", { manaValue: 1 })] }), base())).toBe(true);
 });
 
-/** E5c (#1993): the census verdicts are a Mongo-sourced input of the bytes (`unhandled`, `needsOpponents`), so they are in the key. */
-const reads = (cls = "benefit"): SimJob["clauseReads"] => new Map([["Sol Ring", { name: "Sol Ring", clauses: [{ id: 0, class: cls }] }], ["Forest", { name: "Forest", clauses: [] }]]) as unknown as SimJob["clauseReads"];
+/** E5c-2: the not-run rows come from each card's own units, which ride in the DeckCards (and so in the `records` part of the key); there is no census part. A changed unit is a MISS. */
+test("a card's units changing is a MISS (they are in the key through the DeckCards); no census input remains", async () => {
+  const withUnits = (read: unknown): DeckCard => card("Sol Ring", {}, { tags: ["ramp"], units: [{ clause: 1, kind: "activated", steps: [], read }] });
+  const a = job({ library: [card("Forest"), withUnits({ complete: true, unread: [] })] });
+  await preconSimCached(a, base());
+  expect(await misses(job({ library: [card("Forest"), withUnits({ complete: true, unread: [] })] }), base())).toBe(false);
+  expect(await misses(job({ library: [card("Forest"), withUnits({ complete: false, unread: ["unit: no step"] })] }), base())).toBe(true);
+  expect("clauseReads" in a).toBe(false);
+});
 
-test("clauseReads: the same verdicts hit (whatever their insertion order); different verdicts, or none, miss", async () => {
-  await preconSimCached(job({ clauseReads: reads() }), base());
-  expect(await misses(job({ clauseReads: reads() }), base())).toBe(false);
-  const rev = new Map([...reads()!].reverse());
-  expect(await misses(job({ clauseReads: rev }), base())).toBe(false);
-  expect(await misses(job({ clauseReads: reads("drawback") }), base())).toBe(true);
-  await preconSimCached(job({ clauseReads: reads() }), base());
-  expect(await misses(job(), base())).toBe(true);
+test("KEY_FORMAT 4: an entry written in the old format 3 under the current key is never served", async () => {
+  const j = job();
+  const key = simKey(j, base());
+  const bytes = JSON.stringify({ n: 3, old: "format 3: rows from the stored-record census" });
+  const sha = createHash("sha256").update(bytes).digest("hex");
+  writeFileSync(join(dir, `deck@${key}.sim`), `${JSON.stringify({ format: 3, key, sha256: sha, length: bytes.length })}\n${bytes}`);
+  expect(KEY_FORMAT).toBe(4);
+  expect(readEntry(dir, "deck", key)).toBeNull();
+  const r = await preconSimCached(j, base());
+  expect(r.hit).toBe(false);
+  expect(r.bytes).not.toBe(bytes);
+  expect(readEntry(dir, "deck", key)).toBe(r.bytes);
+});
+
+/** THE SEED OF 4.9's GATE (E5c-2): the build's path and a Worker-shaped call give identical `sim.json` bytes with no Mongo. The build resolves DeckCards from a `StaticLookup` (the shipped shards: `shippedTags`, JSON, no `unclaimed`); the Worker does the same
+ *  from the same shards. Here the one fixture precon is given as full Mongo-shaped tags (the build's DeckCards of before E5c-2 read stored records off them) and as the shard shape (JSON round trip, `unclaimed` dropped): the rows, and so the bytes, are the same. */
+test("sim.json bytes: DeckCards from the full tags and DeckCards from the shipped-shard shape (no Mongo) give identical toSimJsonV1 bytes", () => {
+  const pool = goldfish as unknown as DeckCard[];
+  const pick = (n: string): DeckCard => structuredClone(pool.find((c) => c.card.name === n)!);
+  const NAMES = ["Sol Ring", "Mind Stone", "Llanowar Elves", "Nature's Lore", "Kodama's Reach", "Wild Growth", "Pitiless Plunderer", "Mana Drain", "Culling the Weak", "Selesnya Sanctuary"].filter((n) => pool.some((c) => c.card.name === n));
+  expect(NAMES.length).toBeGreaterThan(6);
+  const cards = (): DeckCard[] => [...Array.from({ length: 30 }, () => pick("Forest")), ...NAMES.map(pick)];
+  const shardShape = (dc: DeckCard): DeckCard => ({ card: JSON.parse(JSON.stringify(dc.card)), tags: dc.tags === null ? null : (shippedTags(JSON.parse(JSON.stringify(dc.tags)) as object) as never) });
+  const full = job({ commanders: [pick("Wood Elves")], library: cards() });
+  const shard = job({ commanders: [shardShape(pick("Wood Elves"))], library: cards().map(shardShape) });
+  expect(full.library.some((c) => (c.tags as { unclaimed?: unknown } | null)?.unclaimed !== undefined)).toBe(true);
+  expect(shard.library.some((c) => (c.tags as { unclaimed?: unknown } | null)?.unclaimed !== undefined)).toBe(false);
+  const bytesOf = (j: SimJob): string => simJsonBytes(j, simulateBytes(j, 40, 10), "0123456789abcdef");
+  const a = bytesOf(full), b = bytesOf(shard);
+  expect(JSON.parse(a).read.unhandled.length).toBeGreaterThan(0);
+  // `records` hashes the tags the run read, `unclaimed` included, so the two shapes differ there and only there; two shard-shaped DeckCards (the build's and the Worker's) are byte-identical whole.
+  const noRecords = (x: string): string => JSON.stringify({ ...JSON.parse(x), records: undefined });
+  expect(noRecords(b)).toBe(noRecords(a));
+  expect(bytesOf(job({ commanders: [shardShape(pick("Wood Elves"))], library: cards().map(shardShape) }))).toBe(b);
 });
 
 test("a changed sim-graph hash is a MISS", async () => {

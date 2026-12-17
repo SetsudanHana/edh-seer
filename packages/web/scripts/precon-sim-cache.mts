@@ -1,7 +1,7 @@
 /** THE PRECON BUILD'S SIM CACHE (rebuild unit 4.7, #1989; spec 2026-11-18 §7a "Build mechanics", owner ruling O6).
  *
  *  Per precon, the no-opponents pair (`simulatePair`: greedy and hold-up, ONE seed) at `SIM_TRIALS` trials over T1-T`SIM_TURNS`, run through a cache that lives OUTSIDE `static-out`
- *  (`build-static` wipes that directory). UNIT 4.8b: it still holds the PAIR's bytes, now run with `payableShareBins: true` (`KEY_FORMAT` 3, so no format-2 entry is served); `simJsonBytes` writes the page's
+ *  (`build-static` wipes that directory). UNIT 4.8b: it still holds the PAIR's bytes, now run with `payableShareBins: true` (`KEY_FORMAT` 4 since E5c-2, so no format-3 entry is served); `simJsonBytes` writes the page's
  *  `<slug>.sim.json` from them at build time, so a change to `toSimJsonV1` needs no re-simulation. `preconSimCached` answers the pair's JSON BYTES and whether they came from the cache; a hit simulates nothing.
  *
  *  THE KEY (sha256, first 32 hex digits) is the canonical JSON of:
@@ -12,8 +12,7 @@
  *   (c) runtime data files -- NONE: the graph holds no Node builtin (`SimGraph.externals` is empty and `precon-sim-cache.test.ts` fails if one appears). A module that reads a file at
  *                     runtime would import `node:fs`; when one does, its file must join the key here.
  *   (d) `arms`, (e) `seed` (the entry's own: FNV-1a of the canonical decklist) and its `text`, (f) `trials`, and `turns`.
- *   (g) `reads`   -- the census verdict of every card of the deck (`SimJob.clauseReads`, E5c): it is computed from Mongo's stored clause records, which the DeckCards do not hold, so it joins the key
- *                     whole (sorted by card name). A different verdict is different `unhandled` bytes; a cache hit never serves another verdict's.
+ *   There is no census part: since E5c-2 the `unhandled` and `needsOpponents` rows come from each card's own `CardTags.units`, which ride in the DeckCards, so `records` already covers them (format 3 keyed a Mongo-sourced census verdict; no format-3 entry is served).
  *  An entry is `<slug>@<key>.sim`: a header line (`{"format","key","sha256","length"}`) then the pair's bytes. It is read back only when the key, the length and the digest all agree;
  *  anything else is a miss. It is written to a temporary name and renamed, so a reader never sees half a file; a write also drops the slug's older entries, so the directory stays one
  *  entry per precon. */
@@ -25,7 +24,6 @@ import { build } from "esbuild";
 import { canonicalDeck, seedOfText, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import type { CardCensus } from "@edh-seer/matcher/sim-clause-census";
 import { recordsHash, toSimJsonV1 } from "@edh-seer/matcher/sim-json";
 
 export const SIM_TRIALS = 2000;
@@ -38,8 +36,9 @@ export const SIM_ENTRIES: readonly string[] = ["packages/matcher/src/sim/entry.t
 export const SIM_HARNESS: readonly string[] = ["packages/web/scripts/precon-sim-cache.mts", "packages/web/scripts/precon-sim-worker.mts"];
 /** Written by a derive or a normalize, never read by the sim. */
 export const STRIPPED_KEYS: ReadonlySet<string> = new Set(["deriveVersion", "normalizeVersion", "schemaVersion"]);
-/** Bumped when the key's own shape or the entry format changes, and when the CACHED CONTENT does: 3 (unit 4.8b) is a pair run with `payableShareBins: true`, which `toSimJsonV1` needs; a format-2 entry lacks the bins, so it must miss. */
-const KEY_FORMAT = 3;
+/** Bumped when the key's own shape or the entry format changes, and when the CACHED CONTENT does: 3 (unit 4.8b) is a pair run with `payableShareBins: true`, which `toSimJsonV1` needs; a format-2 entry lacks the bins, so it must miss.
+ *  4 (unit E5c-2): the key has no `reads` part and the pair's `unhandled` rows come from the units (`reportUnhandled`); a format-3 entry holds rows from the stored-record census, so it must miss. */
+export const KEY_FORMAT = 4;
 
 /** Where the cache lives unless told otherwise: outside the repo and outside `static-out`. */
 export const defaultCacheDir = (): string => process.env.EDH_SEER_SIM_CACHE ?? join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "edh-seer", "precon-sim");
@@ -80,8 +79,6 @@ export async function simGraph(repo: string, entries: readonly string[] = SIM_EN
 
 export interface SimJob {
   slug: string; commanders: readonly DeckCard[]; library: readonly DeckCard[];
-  /** E5c: the census verdict of each card by name (with the stored clause records, as E0 reads them), computed by the build from Mongo. Absent: the sim runs without `unhandled`. */
-  clauseReads?: ReadonlyMap<string, CardCensus>;
 }
 
 export interface SimConfig {
@@ -109,7 +106,7 @@ export interface SimOutcome { slug: string; key: string; bytes: string; hit: boo
 export function simulateBytes(job: SimJob, trials: number = SIM_TRIALS, turns: number = SIM_TURNS): string {
   const c = canonicalDeck(job.commanders, job.library);
   const held = answerNames([...c.commanders, ...c.library]);
-  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection, payableShareBins: true, ...(job.clauseReads ? { clauseReads: job.clauseReads } : {}) }));
+  return JSON.stringify(simulatePair(c.commanders, c.library, { trials, turns, answers: held.answers, protection: held.protection, payableShareBins: true, reportUnhandled: true }));
 }
 
 /** The 12 hex of the sim's module graph that `sim.json`'s `engine` carries: `simGraph(...).hash` (which already covers the harness), cut. */
@@ -127,7 +124,6 @@ export function simKey(job: SimJob, cfg: Pick<SimConfig, "graphHash" | "trials" 
   const body = canonicalJson({
     format: KEY_FORMAT, graph: cfg.graphHash, arms: cfg.arms ?? SIM_ARMS, seed, text: c.text, trials: cfg.trials ?? SIM_TRIALS, turns: cfg.turns ?? SIM_TURNS,
     commanders: c.commanders, library: c.library,
-    reads: job.clauseReads ? [...job.clauseReads].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null,
   });
   return createHash("sha256").update(body).digest("hex").slice(0, 32);
 }

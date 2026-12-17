@@ -137,20 +137,6 @@ if (wantSim) {
   const t0 = performance.now();
   const cacheDir = resolve(arg("--sim-cache") ?? defaultCacheDir());
   if (!remote && (cacheDir + "/").startsWith(resolve(source) + "/")) throw new Error(`--sim-cache ${cacheDir} is inside ${source}, which build-static wipes`);
-  // THE CENSUS VERDICTS (E5c, owner 2026-12-16): the build has Mongo, so it reads each card's stored clause record as E0's `engine-census.ts` does (`censusOf` + `readCensusRecords`) and passes
-  // the verdict to the sim. The sim never reads Mongo. They join the cache key (`SimJob.clauseReads`).
-  // Variable specifiers again: the stamp does not follow them (the sim's bytes are in the cache key, the verdicts too).
-  const dataModule = "@edh-seer/data", taggerModule = "@edh-seer/tagger", censusModule = "@edh-seer/matcher/sim-clause-census";
-  const { connect, loadConfig } = await import(dataModule) as typeof import("@edh-seer/data");
-  const { readCensusRecords } = await import(taggerModule) as typeof import("@edh-seer/tagger");
-  const { classifyWith } = await import(censusModule) as typeof import("@edh-seer/matcher/sim-clause-census");
-  const store = await connect(loadConfig());
-  const readsOf = async (cards: Awaited<ReturnType<typeof buildDeckCards>>): Promise<Map<string, import("@edh-seer/matcher/sim-clause-census").CardCensus>> => {
-    const ids = new Map<string, string>();
-    for (const dc of cards) { const doc = await lookup.findByName(normalizeName(dc.card.name)); if (doc) ids.set(dc.card.name, doc._id); }
-    const recs = await readCensusRecords(store.db as never, [...new Set(ids.values())]);
-    return new Map([...ids].map(([name, id]) => [name, classifyWith(cards.find((dc) => dc.card.name === name)!.card, (recs.get(id) ?? {}) as never)] as const));
-  };
   const jobs: SimJob[] = [];
   const slugs = new Set<string>();
   for (const p of precons) {
@@ -161,9 +147,8 @@ if (wantSim) {
     if (r.missing.length > 0) throw new Error(`${p.name}: ${r.missing.length} card(s) did not resolve for the sim: ${r.missing.slice(0, 5).join(", ")}`);
     const cards = await buildDeckCards(r.cards, lookup, lookup);
     const cmd = new Set(r.commanderResolved);
-    jobs.push({ slug: assignSlug(p, slugs), commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)), clauseReads: await readsOf(cards) });
+    jobs.push({ slug: assignSlug(p, slugs), commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
   }
-  await store.close();
   const graph = await simGraph(repo);
   if (graph.externals.length > 0) throw new Error(`the sim's import graph reaches ${graph.externals.join(", ")}: a runtime read the cache key does not cover`);
   const workers = Number(arg("--sim-workers") ?? 0) || undefined;

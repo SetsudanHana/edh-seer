@@ -224,6 +224,86 @@
      }
     }
    ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "discard"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "discard"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "discard"
+      ],
+      "actor": "each-opponent"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    }
+   ],
    "manaLines": [
     {
      "face": 0,
@@ -267,7 +347,7 @@
      }
     }
    ],
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "normalizeVersion": 12,
    "segmentHash": "34c98857b51de75cacc0ed4c870a665a21cf9f8d45d9db1392c3ba1b3946d704",
    "clauseSource": "grammar"
