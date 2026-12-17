@@ -1,0 +1,191 @@
+/** CLAUSES COMPILED FROM THE CARD FORM (spec 2.4, 2.9; unit E5b task T1, #1993): one `ClauseDef` per printed clause the engine could run, read off the card's `CardTags.units` (never a matcher view: the steps' `abilities` indices are right only on the FULL tags).
+ *  NOTHING RUNS THESE YET. T1 compiles them and the `clause-shadow` instrument compares them with the extractors `compileDefs` uses today (`drawOf`, `landToHandOf`, `tutorFilter`); the engine's behaviour does not move.
+ *
+ *  A UNIT BECOMES A CLAUSEDEF ONLY WHEN ALL OF THESE HOLD, and `skipped` says the FIRST that failed (this order):
+ *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`: `engineReasons` refuses `Unit.modes`, so `ClauseDef.modes` is typed and never filled yet);
+ *    2. the unit is a spell, a triggered or an activated ability (`kind: static` / `kind: replacement` otherwise);
+ *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
+ *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
+ *    5. `engineReasons` is empty (`unit-gaps.ts`: trigger verb, action verb, cost the engine does not pay);
+ *    6. every action is on E5b's list: draw, add-mana, search, put / return (to the hand or the battlefield), untap, add-counter, gain-life, lose-life, mill, discard, sacrifice, and `shuffle` (the end of every search: ASSUMED, not in the brief's list). `create` stays `action: create (E7a)` (owner ruling pending);
+ *       scry, surveil and cost-modify are `action: <verb> (not in T1)`;
+ *    7. the trigger waits for no other seat (`trigger: actor <who>`), uses no trigger field the filter list lacks (`trigger: <field>`) and its subject filter is on the evaluated list (`object.ts`);
+ *    8. every step is carried whole: no `who`, `chooser`, `when` or `duration` (`step: <field>`), an amount that is fixed, X or a count over an evaluated filter, an object filter on the evaluated list, a search whose destination the put agrees with.
+ *  A unit with no printed link, `read.complete`, is by construction a unit whose links the structure carries (`may`, `unless`, `for each`); the ones `ClauseDef` does not carry (`when`) are refused in 8.
+ *
+ *  Where an object filter lives: `Step.object` is only `"self"`; the class the step acts on is the `effect.subject` of the abilities the step made (`Step.abilities` indexes `CardTags.abilities`), the trigger's is the `trigger.subject` of the clause's triggered ability.
+ *  Pure and browser-safe (imports only the tagger's schema and segmenter). */
+import type { SubjectFilter } from "@edh-seer/tagger";
+import { segment } from "@edh-seer/tagger/segment";
+import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
+import type { DeckCard } from "../../types.js";
+import { E5B_TRIGGER_VERBS, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { filterGaps } from "./object.js";
+
+/** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle"]);
+/** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
+const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
+const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
+/** Trigger events whose subject is an object (a permanent or a spell); the others (upkeep, end-step, draw, discard, gain-life, lose-life, land-play) name a player or a step. */
+const TRIGGER_FIELDS_OK: ReadonlySet<string> = new Set(["verbs", "subject"]);
+
+export type ClauseAmount = { fixed: number } | { x: true } | { count: SubjectFilter | "opponents"; plus?: number };
+export interface ClauseStep {
+  op: Op;
+  amount?: ClauseAmount;
+  /** The class the step acts on: `"self"` (the card itself), or a filter on the evaluated list. Absent: a player, or the step's own previous object ("it"). */
+  object?: SubjectFilter | "self";
+  from?: Zone;
+  /** The destination of a put (default the battlefield) or a return (default the hand), made explicit; also a search's, from its ability. */
+  to?: Zone;
+  state?: { tapped?: true };
+  target?: true;
+  upTo?: true;
+  may?: true;
+}
+export interface ClauseDef {
+  /** `<card>#<clause>` */
+  id: string;
+  card: string;
+  clause: number;
+  face?: number;
+  kind: "spell" | "triggered" | "activated";
+  /** The events the clause listens for (a triggered clause); empty otherwise. */
+  listen: string[];
+  /** The trigger watches the card itself. */
+  self: boolean;
+  actor: Who | undefined;
+  /** The trigger's subject filter, when it says more than "the card itself". */
+  filter?: SubjectFilter;
+  functionsIn?: Zone[];
+  steps: ClauseStep[];
+  cost?: Payment & { mana?: string };
+  /** Some step is optional ("you may"). */
+  may: boolean;
+  /** CF1's `modes`: typed, never filled in T1 (`engineReasons` refuses a modal unit first). */
+  modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][] };
+}
+export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
+export interface Compiled { defs: ClauseDef[]; skipped: Skipped[] }
+
+const reasonOf = (r: string): string => r;
+
+/** The abilities a step made, in index order. */
+const abilitiesOf = (dc: DeckCard, s: Step): Ability[] => (s.abilities ?? []).map((i) => dc.tags!.abilities[i]).filter((a): a is Ability => a !== undefined);
+
+function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
+  if (a === undefined) return undefined;
+  if ("fixed" in a) return { fixed: a.fixed };
+  if ("x" in a) return { x: true };
+  if ("count" in a) {
+    if (a.count !== "opponents") { const g = filterGaps(a.count); if (g.length > 0) return g[0]!; }
+    return a.plus === undefined ? { count: a.count } : { count: a.count, plus: a.plus };
+  }
+  return "amount: that-many";
+}
+
+/** One step as a ClauseStep, or the reason it is not carried. */
+function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
+  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text) ?? s.op}`;
+  for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined) return `step: ${f}`;
+  if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
+  const out: ClauseStep = { op: s.op };
+  const amt = amountOf(s.amount);
+  if (typeof amt === "string") return amt;
+  if (amt !== undefined) out.amount = amt;
+  if (s.from !== undefined) out.from = s.from;
+  if (s.state !== undefined) out.state = s.state;
+  if (s.target === true) out.target = true;
+  if (s.upTo === true) out.upTo = true;
+  if (s.may === true) out.may = true;
+  if (s.op === "put") out.to = s.to ?? "battlefield";
+  else if (s.op === "return") out.to = s.to ?? "hand";
+  else if (s.to !== undefined) out.to = s.to;
+  if (s.object === "self") out.object = "self";
+  else if (OBJECT_OPS.has(s.op) && s.object === undefined) {
+    const subjects = abilitiesOf(dc, s).map((a) => a.effect?.subject).filter((x): x is SubjectFilter => x !== undefined);
+    if (subjects.length > 1 && new Set(subjects.map((x) => JSON.stringify(x))).size > 1) return "step: object differs between abilities";
+    const f = subjects[0];
+    if (f !== undefined) {
+      const gaps = filterGaps(f);
+      if (gaps.length > 0) return gaps[0]!;
+      const { ref: _ref, ...rest } = f;
+      if (f.self === true) out.object = "self"; else out.object = rest as SubjectFilter;
+    }
+  } else if (typeof s.object === "object" && s.object !== null) return "step: object ref";
+  void u;
+  return out;
+}
+
+/** The trigger of a triggered unit: its filter and the first reason it cannot be carried. */
+function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; reason?: string } {
+  const abs = dc.tags!.abilities.filter((a) => a.clause === u.clause && a.kind === "triggered" && (u.face === undefined ? a.face === undefined || a.face === 0 : a.face === u.face));
+  const triggers = abs.map((a) => a.trigger).filter((t): t is NonNullable<Ability["trigger"]> => t !== undefined);
+  if (triggers.length === 0) return {};
+  if (new Set(triggers.map((t) => JSON.stringify(t.subject))).size > 1) return { reason: "trigger: subjects differ" };
+  for (const t of triggers) for (const k of Object.keys(t)) if (!TRIGGER_FIELDS_OK.has(k) && (t as unknown as Record<string, unknown>)[k] !== undefined) return { reason: `trigger: ${k}` };
+  const subject = triggers[0]!.subject;
+  const gaps = filterGaps(subject);
+  if (gaps.length > 0) return { reason: gaps[0]! };
+  if (u.trigger?.self === true || subject.self === true) return {};
+  // Only a subject that names more than the owner's seat is a filter ("control: you" alone is the actor).
+  const { control, token, ...rest } = subject;
+  void control; void token;
+  return Object.keys(rest).length > 0 ? { filter: subject } : {};
+}
+
+/** Compile one card's units: the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
+export function compileClausesDetailed(dc: DeckCard): Compiled {
+  const defs: ClauseDef[] = [], skipped: Skipped[] = [];
+  const tags = dc.tags;
+  if (tags === null || tags.units === undefined) return { defs, skipped };
+  const name = dc.card.name;
+  const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
+  for (const seg of segs) {
+    if (!SEGMENT_RULES.has(seg.kind)) continue;
+    const u = tags.units.find((x) => x.clause === seg.id);
+    if (u === undefined) continue;
+    const text = seg.text;
+    const verbs = stepsOf(u).map((s) => stepVerb(s, text)).filter((v): v is string => v !== null);
+    const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => { skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), class: cls, verbs }); };
+    if (seg.kind !== "ability") { skip(`kind: ${seg.kind}`); continue; }
+    if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
+    if (u.modes !== undefined) { skip("kind: modal"); continue; }
+    if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
+    if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
+    const eng = engineReasons(u, text)[0];
+    if (eng !== undefined) { skip(eng); continue; }
+    if (u.steps.length === 0) { skip("unit: no step"); continue; }
+    const outside = verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
+    if (outside !== undefined) { skip(outside === "create" ? "action: create (E7a)" : `action: ${outside} (not in T1)`); continue; }
+    if (u.kind === "triggered" && u.trigger !== undefined && u.trigger.events.some((e) => !E5B_TRIGGER_VERBS.has(e))) { skip(`trigger: ${u.trigger.events.join(", ")}`); continue; }
+    if (u.kind === "triggered" && u.trigger?.actor !== undefined && u.trigger.actor !== "you") { skip(`trigger: actor ${u.trigger.actor}`); continue; }
+    if (u.functionsIn !== undefined && u.functionsIn.some((z) => z !== "stack" && z !== "battlefield")) { skip(`zone: functions ${u.functionsIn.join(", ")}`); continue; }
+    const tr = u.kind === "triggered" ? triggerOf(dc, u) : {};
+    if (tr.reason !== undefined) { skip(tr.reason); continue; }
+    const steps: ClauseStep[] = [];
+    let bad: string | undefined;
+    for (const s of u.steps) { const r = stepOf(dc, u, s, text); if (typeof r === "string") { bad = r; break; } steps.push(r); }
+    if (bad !== undefined) { skip(bad); continue; }
+    // A search's destination is the ability's `toZone`; the put that follows it takes the default. They must agree, else the unit says two things.
+    const search = u.steps.find((s) => s.op === "search");
+    const toZones = search === undefined ? [] : abilitiesOf(dc, search).map((a) => a.toZone).filter((z) => z !== undefined);
+    const put = steps.find((s) => s.op === "put" || s.op === "return");
+    if (toZones.length > 0 && put !== undefined && put.to !== toZones[0]) { skip(`zone: search to ${toZones[0]}, put to ${put.to}`); continue; }
+    if (search !== undefined && put === undefined) { skip("zone: search with no put"); continue; }
+    const def: ClauseDef = {
+      id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: u.kind, listen: u.kind === "triggered" ? [...(u.trigger?.events ?? [])] : [],
+      self: u.trigger?.self === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),
+    };
+    if (u.face !== undefined) def.face = u.face;
+    if (tr.filter !== undefined) def.filter = tr.filter;
+    if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
+    if (u.cost !== undefined) def.cost = u.cost;
+    defs.push(def);
+  }
+  return { defs, skipped };
+}
+
+/** The card's ClauseDefs, in clause order. */
+export const compileClauses = (dc: DeckCard): ClauseDef[] => compileClausesDetailed(dc).defs;
