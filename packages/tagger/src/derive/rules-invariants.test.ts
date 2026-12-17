@@ -46,6 +46,8 @@ const TESTED: Record<string, string> = {
   "603.1": "matcher partners-core.test.ts — a claimsNothing ability is still a triggered ability: a copier is offered the copies|triggered key (#1253)",
   "306.5b": "derive/mana-lines.test.ts — a planeswalker's printed loyalty rides on each of its loyalty-cost mana lines (ManaLine.startLoyalty, #1169)",
   "606.6": "derive/mana-lines.test.ts — a loyalty cost needs that many counters, so the line carries the starting loyalty a consumer compares it with (#1169)",
+  "113.6d": "derive/units.test.ts — an own-cost modifier (\"This spell costs {1} less\") functions on the stack: its unit carries functionsIn [stack] with stack \"cost\" (CF1)",
+  "113.6k": "derive/units.test.ts — a trigger on casting the card itself cannot trigger from the battlefield: its unit carries functionsIn [stack] with stack \"cast\" (CF1)",
   "113.6": "derive.test.ts — a card whose own static says it isn't a creature under a condition is marked creatureOnlyIf (#797)",
   "608.2c": "derive.test.ts — an unnamed draw is yours; a named one is the player it names (#697)",
   "508.1a": "derive/intervening-if.test.ts — only a creature attacks, so \"if you attacked this turn\" cares about attacks:creature (#1088)",

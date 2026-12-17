@@ -70,13 +70,37 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "52159875-354c-47f9-bb1c-cd65395fcc68",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0bc49b57a75c684af29391081412b379392fea41f86cecc2fc95d3ca10c4b067"
+   "segmentHash": "0bc49b57a75c684af29391081412b379392fea41f86cecc2fc95d3ca10c4b067",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "replacement",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: instead",
+       "cond: if",
+       "op: triple",
+       "self: other source"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "triple"
+      }
+     ]
+    }
+   ]
   }
  },
  "Goblin Instigator": {
@@ -228,13 +252,41 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8b022754-6d16-470e-b754-4df6e4f4709e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "dd9136846586ebb00b6b3adafa928d43046e92bb4a9b519dfbe2d9d084bd826f"
+   "segmentHash": "dd9136846586ebb00b6b3adafa928d43046e92bb4a9b519dfbe2d9d084bd826f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Hordeling Outburst": {
@@ -375,13 +427,34 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a6450b8e-eb18-431c-9eb7-7daf107978b2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "23ba3d198a3be770b28abfb177f74b7cf054b322ef51b027a8e274c9173c7994"
+   "segmentHash": "23ba3d198a3be770b28abfb177f74b7cf054b322ef51b027a8e274c9173c7994",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 3
+       },
+       "op": "create"
+      }
+     ]
+    }
+   ]
   }
  },
  "Warstorm Surge": {
@@ -479,13 +552,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "42fb1a1c-ab3d-4cdc-a6ff-a591f7481583",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e30b3a23ab3e0ec6d565406e189eabf0be69b078d42cf0a8e0400b6fbbee15d4"
+   "segmentHash": "e30b3a23ab3e0ec6d565406e189eabf0be69b078d42cf0a8e0400b6fbbee15d4",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "damage",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  }
 }

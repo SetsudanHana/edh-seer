@@ -89,13 +89,54 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "79189464-9645-4411-8886-68fd40a588ed",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3867e35d9ceb7a1d34be8e0004cfc93268285f29bab08e30007d557e1a4d5851"
+   "segmentHash": "3867e35d9ceb7a1d34be8e0004cfc93268285f29bab08e30007d557e1a4d5851",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Accursed Centaur": {
@@ -186,13 +227,40 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "b1e6921e-e460-4e58-82b0-d98ee31c279d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a098820c1c34ccd0307afb2b9858ee3e585a3232da3a5d035fdc3372a20115ef"
+   "segmentHash": "a098820c1c34ccd0307afb2b9858ee3e585a3232da3a5d035fdc3372a20115ef",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Agoraphobia": {
@@ -296,13 +364,54 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "b268fe15-2860-4730-865e-eed7f308fc45",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "167d9f798ab1be6fe1123888b58733d225c795f269908873a5595242f466f173"
+   "segmentHash": "167d9f798ab1be6fe1123888b58733d225c795f269908873a5595242f466f173",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{2}{U}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "return"
+      }
+     ]
+    }
+   ]
   }
  },
  "Ajani's Pridemate": {
@@ -388,13 +497,41 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "95e94dea-5ac0-4d6f-adec-ca147aee861f",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "20e6a55f48cb8b0bbd4bb28cd287b474e9fe75a6d54005b419756686c985e4a5"
+   "segmentHash": "20e6a55f48cb8b0bbd4bb28cd287b474e9fe75a6d54005b419756686c985e4a5",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "object": "self",
+       "op": "add-counter"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "gain-life"
+      ]
+     }
+    }
+   ]
   }
  },
  "Ajani's Welcome": {
@@ -476,13 +613,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "4a782bf9-4051-4613-8852-33b0d85a0edd",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "68031a73d4cbb90e58ee93b2b00c7e2d7c6b76e9e202f4b704add003285615a1"
+   "segmentHash": "68031a73d4cbb90e58ee93b2b00c7e2d7c6b76e9e202f4b704add003285615a1",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Ancient Tomb": {
@@ -581,7 +747,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -620,7 +786,40 @@
    "oracleId": "23467047-6dba-4498-b783-1ebc4f74b8c2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "daea3d124952aa6f1cefe22486d7a807a5a82e1b80ff675fc1efa7142e826970"
+   "segmentHash": "daea3d124952aa6f1cefe22486d7a807a5a82e1b80ff675fc1efa7142e826970",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "Angel's Feather": {
@@ -697,13 +896,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3d0d4ba4-d5aa-4d9f-89ab-46687637fecf",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "2a8463192b725ab1d61adc8fc8a6f3f6b72d30898781e33e521a9897844a2d48"
+   "segmentHash": "2a8463192b725ab1d61adc8fc8a6f3f6b72d30898781e33e521a9897844a2d48",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Apothecary Initiate": {
@@ -791,13 +1020,45 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "a74d80ec-9f42-418d-ab98-897acc23c319",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "79c94ae48fa414b1f47fc4cb506f585cb40a785eb9d5cea23363515f96bc1721"
+   "segmentHash": "79c94ae48fa414b1f47fc4cb506f585cb40a785eb9d5cea23363515f96bc1721",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "cond: trigger",
+       "op: pay"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Archfiend of Despair": {
@@ -904,13 +1165,64 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "9c36760b-57c5-488b-afc9-ef141942c6ab",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "89369b0ad09998386aab120e1efed5ab53eeeeb7b8a2df408bc2d3c746c79e47"
+   "segmentHash": "89369b0ad09998386aab120e1efed5ab53eeeeb7b8a2df408bc2d3c746c79e47",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs",
+       "later: duration",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "end-step"
+      ]
+     }
+    }
+   ]
   }
  },
  "Assembly Hall": {
@@ -1007,13 +1319,50 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "8da9f975-519d-455a-80c1-2b468cad79a1",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "2557afef1449e34859f5bff1c5ad29b29502616d8c0add97ecb418030eb8ae66"
+   "segmentHash": "2557afef1449e34859f5bff1c5ad29b29502616d8c0add97ecb418030eb8ae66",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{4}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: hand",
+       "filter: nameRelation"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Attrition": {
@@ -1161,13 +1510,47 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a85ee0cf-39ce-49f2-874a-f6f54ca1775f",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "8b5e264b0133993ed2f074dbcaf2ff804db9a7f262e844115ae4594dc21b2046"
+   "segmentHash": "8b5e264b0133993ed2f074dbcaf2ff804db9a7f262e844115ae4594dc21b2046",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{B}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "destroy"
+      }
+     ]
+    }
+   ]
   }
  },
  "Auriok Champion": {
@@ -1257,13 +1640,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "633fd158-19d0-4d97-a076-2ad897bbed19",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b22cb50db031e119b84017ad7b3985a15ec3997ebb9f9499ab158ab311ebb5cf"
+   "segmentHash": "b22cb50db031e119b84017ad7b3985a15ec3997ebb9f9499ab158ab311ebb5cf",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Auspicious Ancestor": {
@@ -1388,13 +1801,71 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "82fb9834-de65-41a5-b908-f49668dee3ec",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "675557912631bb892006d070372f834eced81f045be8e79429f389c0d5652133"
+   "segmentHash": "675557912631bb892006d070372f834eced81f045be8e79429f389c0d5652133",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 3
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "dies"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "cond: trigger",
+       "op: pay"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Balduvian Rage": {
@@ -1493,13 +1964,59 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "1bc7d73b-0f54-4807-b13a-3def0c5e5616",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "7c2b34184b4de3692e9a6598c3f882a8a8b91e556dfd8a96b7ccc9c732e64e96"
+   "segmentHash": "7c2b34184b4de3692e9a6598c3f882a8a8b91e556dfd8a96b7ccc9c732e64e96",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "later: duration",
+       "filter: combat",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Basilica Skullbomb": {
@@ -1788,13 +2305,100 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "43057d84-b424-489c-abec-3fb4cb823d80",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b69f97054ca524cc0b3af4c016f5b13cbb12378b68b7649e593e816142f4215b"
+   "segmentHash": "b69f97054ca524cc0b3af4c016f5b13cbb12378b68b7649e593e816142f4215b",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{2}{W}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      2
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "op: grant-ability",
+       "later: timing-limit",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Befuddle": {
@@ -1887,13 +2491,54 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "664c1219-acfa-41da-b811-503a63fc8d84",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "771921245e7acf36431c29683500aa9b372403ed733f933b7da360f2320a7647"
+   "segmentHash": "771921245e7acf36431c29683500aa9b372403ed733f933b7da360f2320a7647",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Blade Banish": {
@@ -1996,13 +2641,33 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "d8838e16-96ca-4f73-ad61-7e98a76c4baf",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "bad6a8738777bf2be502e7a3d9f10e1e57565d90a989d86b7853e7acb46aa034"
+   "segmentHash": "bad6a8738777bf2be502e7a3d9f10e1e57565d90a989d86b7853e7acb46aa034",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      }
+     ]
+    }
+   ]
   }
  },
  "Blood Artist": {
@@ -2285,13 +2950,71 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "310f141c-7f37-4729-aed6-dd9c09db448d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0af8d6274dc4ad32988084eeb18618499b245ab76b101c64e19c6c904cf87cfe"
+   "segmentHash": "0af8d6274dc4ad32988084eeb18618499b245ab76b101c64e19c6c904cf87cfe",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: drain",
+       "bundle: unattributed ability",
+       "bundle: duplicate step",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0,
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        2,
+        3
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "drain"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "other",
+       "verb": "drain"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "dies"
+      ]
+     }
+    }
+   ]
   }
  },
  "Bloodbond Vampire": {
@@ -2378,13 +3101,41 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a2057118-9fd1-431d-9441-fef198d67ff2",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "59bc8b9294618fe62998a74b392b13e01b54f5a1b27ec36465a2f2528cde66f8"
+   "segmentHash": "59bc8b9294618fe62998a74b392b13e01b54f5a1b27ec36465a2f2528cde66f8",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "object": "self",
+       "op": "add-counter"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "gain-life"
+      ]
+     }
+    }
+   ]
   }
  },
  "Boggart Forager": {
@@ -2520,13 +3271,48 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "cef9e0d3-5e28-4c5f-88fc-0d78af5a4db1",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "78d4886a1723c254ff3a76afaf6ba18440a1c79b92fac247b7901b63b1b80a51"
+   "segmentHash": "78d4886a1723c254ff3a76afaf6ba18440a1c79b92fac247b7901b63b1b80a51",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{R}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Bone Splinters": {
@@ -2632,13 +3418,50 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0c936582-d4c0-4da8-bc7e-49da5a433939",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "42039a49c6d75e0a85fbeb62f6fea0630b431e24853a6f0180e3c18b48182372"
+   "segmentHash": "42039a49c6d75e0a85fbeb62f6fea0630b431e24853a6f0180e3c18b48182372",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: additional-cost",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "destroy"
+      }
+     ]
+    }
+   ]
   }
  },
  "Bontu's Monument": {
@@ -2795,13 +3618,80 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "940ba435-7abc-40f8-a5af-c1c653b3284e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "2db72ad9dd854cacec235809b5be469d6dd3c394d4cf7b380a0461253a9f9fcd"
+   "segmentHash": "2db72ad9dd854cacec235809b5be469d6dd3c394d4cf7b380a0461253a9f9fcd",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cost-modify"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cost-modify"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: drain",
+       "bundle: unattributed ability",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "other",
+       "verb": "drain"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Cathars' Crusade": {
@@ -2888,13 +3778,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "cc65ac73-5bef-4ecb-ad8e-39199084c027",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e2881be71378eef4f2f919400977f3dc559c1668279d9d6335af0a2a053296ac"
+   "segmentHash": "e2881be71378eef4f2f919400977f3dc559c1668279d9d6335af0a2a053296ac",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Cephalid Pathmage": {
@@ -3034,13 +3953,69 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "c5c5f3f4-42e3-4d60-b6b1-8411ac51ce4e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "902e352edbfccbe6d46079b3c071d456bef39ee548d841441375b22b25e771ae"
+   "segmentHash": "902e352edbfccbe6d46079b3c071d456bef39ee548d841441375b22b25e771ae",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      1
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    }
+   ]
   }
  },
  "Clarion Spirit": {
@@ -3188,7 +4163,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "dec20b18-afe6-405e-b47d-a757a5645c63",
@@ -3197,6 +4172,40 @@
    "segmentHash": "e34f85d0c9cc204e618dc2a6796780b31759f54f9036d7b4a467b3de8d4e17fc",
    "unknownTriggers": [
     "narrowing:cast"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -3324,13 +4333,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6879f5ce-7a1b-4606-bad1-885779b0d456",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "bb91335a236ae2359b9002b450c5fd2a6e32253f82220ca364594260e20ef6f5"
+   "segmentHash": "bb91335a236ae2359b9002b450c5fd2a6e32253f82220ca364594260e20ef6f5",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: exile"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "return"
+      }
+     ]
+    }
+   ]
   }
  },
  "Corpse Knight": {
@@ -3422,13 +4457,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0c77b805-728d-4ae4-88a9-223f4b7b52e0",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "335abf3cc5e39b7b26553241961e6a94fa4f7fec83f729884fd95e18fc942fd5"
+   "segmentHash": "335abf3cc5e39b7b26553241961e6a94fa4f7fec83f729884fd95e18fc942fd5",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Demon's Horn": {
@@ -3505,13 +4570,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "ee38377f-8d3a-402e-a5d7-a01cfe3a5322",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "34bbb939ede7569d64656cca2ec43d0823efa38feace371fed9d2d993e1879b9"
+   "segmentHash": "34bbb939ede7569d64656cca2ec43d0823efa38feace371fed9d2d993e1879b9",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Diabolic Edict": {
@@ -3597,13 +4692,34 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "058917c1-21ab-488a-9f9c-591c55f3c596",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "586fa74bddb6ac2962143227dbf73ab93154c7ca5f57c2b34cfcf868cf34649c"
+   "segmentHash": "586fa74bddb6ac2962143227dbf73ab93154c7ca5f57c2b34cfcf868cf34649c",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    }
+   ]
   }
  },
  "Donate": {
@@ -3677,13 +4793,35 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "049d1fb2-cce7-40e7-a633-e84cf9782d89",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "65964008f9afc80af2f444e6a7a3e7a1e6a8e459880d830d1e6eaed8fb877f87"
+   "segmentHash": "65964008f9afc80af2f444e6a7a3e7a1e6a8e459880d830d1e6eaed8fb877f87",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: gain-control",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "gain-control"
+      }
+     ]
+    }
+   ]
   }
  },
  "Doom Blade": {
@@ -3762,13 +4900,31 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "59e7f2ae-4535-4191-98be-3e65b6b2befa",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e9ba62376378650e60132495456df154a9743b048779069ade4a7486c5cb9e87"
+   "segmentHash": "e9ba62376378650e60132495456df154a9743b048779069ade4a7486c5cb9e87",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "destroy"
+      }
+     ]
+    }
+   ]
   }
  },
  "Dragon's Claw": {
@@ -3845,13 +5001,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "bd8d707d-1201-42c6-bce6-fbda12ce5ea8",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "7c50695f5db549b6d84feac3a4035690c241817d3693d188fc0cae876a7ecb96"
+   "segmentHash": "7c50695f5db549b6d84feac3a4035690c241817d3693d188fc0cae876a7ecb96",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Dune Diviner": {
@@ -3941,7 +5127,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "4bf308fc-a54e-4fba-b0fd-3bedb4db3b18",
@@ -3953,6 +5139,42 @@
      "clause": 1,
      "object": "an untapped Desert you control",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{1}",
+      "tapOther": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "subtype": "desert",
+         "token": null
+        }
+       }
+      ]
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unclaimed"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ]
     }
    ]
   }
@@ -4041,13 +5263,41 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "02acf8b2-6108-4496-9803-7199ca7e199a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "f2df626b13a4cc55064f00c4cac4c290178468e8f0303128b9ed9282d19e81ce"
+   "segmentHash": "f2df626b13a4cc55064f00c4cac4c290178468e8f0303128b9ed9282d19e81ce",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{X}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: timing-limit",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ]
+    }
+   ]
   }
  },
  "Essence Warden": {
@@ -4133,13 +5383,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6ca2a89e-7032-4864-b4e9-66f3178f90ab",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d9e9e17a54596c11aa5d9571f70ecec62adaa25c703fade5e47c3b0dcfdde99e"
+   "segmentHash": "d9e9e17a54596c11aa5d9571f70ecec62adaa25c703fade5e47c3b0dcfdde99e",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Evolving Wilds": {
@@ -4340,7 +5619,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -4402,6 +5681,56 @@
      "clause": 1,
      "object": "it",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put",
+       "state": {
+        "tapped": true
+       }
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -4527,13 +5856,51 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "9a0bb238-f832-4b37-97ae-520899798e7a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c000f692c381426968a29d3a03ae8594f3df1e1925ac256f94ff6bec4b187d07"
+   "segmentHash": "c000f692c381426968a29d3a03ae8594f3df1e1925ac256f94ff6bec4b187d07",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null
+        }
+       }
+      ],
+      "mana": "{1}{R}",
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    }
+   ]
   }
  },
  "Forbidden Orchard": {
@@ -4702,7 +6069,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -4750,6 +6117,62 @@
    "segmentHash": "4d819b59d540a11786b757006bc37244bd5e4a80465d82e5e1850acb89bbb522",
    "unknownTriggers": [
     "taps-for-mana"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -4847,7 +6270,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "bd532f8d-789f-4ee1-a2f3-ae30e8282c76",
@@ -4856,6 +6279,44 @@
    "segmentHash": "bf0ec47cc0ad449abd0b932af2652891afe419c6f15640cc0cf1a21ed029094c",
    "unknownTriggers": [
     "cycled"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "may": true,
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: cycling",
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -5098,7 +6559,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -5137,7 +6598,80 @@
    "oracleId": "2ec4288e-34c6-4831-a2c0-ba1ca1d9d1dc",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0a9c404124d3e997e547496893c8e1dd5764e3f6e26008673b96b5e05370614d"
+   "segmentHash": "0a9c404124d3e997e547496893c8e1dd5764e3f6e26008673b96b5e05370614d",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      1
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "destroy"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Impact Tremors": {
@@ -5228,13 +6762,44 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "9242cd3e-1a71-4700-8182-9c1005616033",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "899821e59e5364c5704c77a3c138a9a503b8b56a07de099931e85ea47d2dead7"
+   "segmentHash": "899821e59e5364c5704c77a3c138a9a503b8b56a07de099931e85ea47d2dead7",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "self: unplaced",
+       "filter: player"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "damage"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Impassioned Orator": {
@@ -5320,13 +6885,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c7107a2d-2dcf-42e9-9ea9-d0fc0d6d2ec6",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4354c78435a2288616e5d65bab1e761d1a258af1e881439e93c557906f247782"
+   "segmentHash": "4354c78435a2288616e5d65bab1e761d1a258af1e881439e93c557906f247782",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Kraken's Eye": {
@@ -5403,13 +6997,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "14a21d8a-2097-4150-8af5-8c155049477a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "cc703bbfa87f0885dc031ee003e3913bd91fc55d84e1013d83458f309847c45d"
+   "segmentHash": "cc703bbfa87f0885dc031ee003e3913bd91fc55d84e1013d83458f309847c45d",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Lantern of Insight": {
@@ -5534,13 +7158,58 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e4d9c9c9-90e4-4397-9a88-9457fc6854fa",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e40a4121c1c12092fb007e6f748b4ad5160392e1cf2eb69196dd6b0c4d9eac56"
+   "segmentHash": "e40a4121c1c12092fb007e6f748b4ad5160392e1cf2eb69196dd6b0c4d9eac56",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step"
+      ]
+     },
+     "steps": []
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Lightning Bolt": {
@@ -5654,13 +7323,36 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "4457ed35-7c10-48c8-9776-456485fdf070",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "2dddbcdc2e0ab07ca6ca92afa96b7fba5745e9ffa8fd55706de2e3a414954255"
+   "segmentHash": "2dddbcdc2e0ab07ca6ca92afa96b7fba5745e9ffa8fd55706de2e3a414954255",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 3
+       },
+       "op": "damage"
+      }
+     ]
+    }
+   ]
   }
  },
  "Llanowar Elves": {
@@ -5747,7 +7439,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -5788,7 +7480,29 @@
    "oracleId": "68954295-54e3-4303-a6bc-fc4547a4e3a3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd"
+   "segmentHash": "02ab38ff881cfe07df0fbf730a861bd9aa196da25f2561fc0633d67ee78c3edd",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Magnetic Web": {
@@ -5887,7 +7601,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "c62c8006-5650-43cb-8247-da097aa42376",
@@ -5904,6 +7618,87 @@
      "clause": 2,
      "object": "creatures with magnet counters on them can't not block that creature this turn if able",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: cant",
+       "derive: unclaimed"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "order: unverified",
+       "op: cant",
+       "op: ability",
+       "bundle: unattributed ability",
+       "derive: unclaimed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cant"
+      },
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "ability"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "attacks"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{1}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: counter kind"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ]
     }
    ]
   }
@@ -6001,13 +7796,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "67a3541c-8408-40c8-b44f-90035b860f57",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c1bd73ffecf58426501f3977944c744bcaf28c70bf450a2d84b1f3a4cbce1395"
+   "segmentHash": "c1bd73ffecf58426501f3977944c744bcaf28c70bf450a2d84b1f3a4cbce1395",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "return"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Mind Extraction": {
@@ -6108,13 +7928,56 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "0077740a-528b-4ee3-b331-fac321b95302",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "1c8f356c0932d7b623ad5d1436d644f24903c33db35af7adb2e0b0726b621fa1"
+   "segmentHash": "1c8f356c0932d7b623ad5d1436d644f24903c33db35af7adb2e0b0726b621fa1",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: additional-cost",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "discard",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ]
+    }
+   ]
   }
  },
  "Myr Mindservant": {
@@ -6178,13 +8041,35 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c0ea83ab-f62e-43ee-b7ad-ddbbc8916632",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e1d32e9b61e3fe6030b783dcca2926166bd47b6ab4c51965a01562d84fcb3ae0"
+   "segmentHash": "e1d32e9b61e3fe6030b783dcca2926166bd47b6ab4c51965a01562d84fcb3ae0",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "shuffle"
+      }
+     ]
+    }
+   ]
   }
  },
  "Path to Exile": {
@@ -6334,7 +8219,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
@@ -6346,6 +8231,48 @@
      "clause": 1,
      "object": "that card",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "search"
+      },
+      {
+       "op": "put",
+       "state": {
+        "tapped": true
+       }
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -6459,13 +8386,49 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 22,
    "oracleId": "ee579a32-a048-4335-b966-231ba731cdea",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3056468506a046dfb53296a083a34582066c0392eb69935c7260419f7cc8add9"
+   "segmentHash": "3056468506a046dfb53296a083a34582066c0392eb69935c7260419f7cc8add9",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    }
+   ]
   }
  },
  "Professor Onyx": {
@@ -6907,13 +8870,194 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 16,
    "oracleId": "9df2e909-ed13-456a-9636-7398732009a9",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "30b3d4167515ea700399f3d0b2f4d2fe519d2161a1f210f737aa561ac453b2d8"
+   "segmentHash": "30b3d4167515ea700399f3d0b2f4d2fe519d2161a1f210f737aa561ac453b2d8",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "order: unverified",
+       "op: drain",
+       "bundle: unattributed ability",
+       "bundle: duplicate step",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0,
+        1
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        2,
+        3
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "gain-life"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "drain"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "other",
+       "verb": "drain"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "cast",
+       "copy"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "loyalty": "+1"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "bundle: duplicate step",
+       "later: counted amount",
+       "zone: graveyard",
+       "zone: hand",
+       "zone: library"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        6
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        7
+       ],
+       "op": "put"
+      },
+      {
+       "abilities": [
+        8
+       ],
+       "op": "put"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "loyalty": "-3"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        9
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "cost": {
+      "loyalty": "-8"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        10
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "discard"
+      },
+      {
+       "abilities": [
+        11
+       ],
+       "amount": {
+        "fixed": 3
+       },
+       "op": "lose-life"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: record has no printed clause"
+      ]
+     },
+     "steps": [
+      {
+       "amount": {
+        "fixed": 2
+       },
+       "op": "lose-life"
+      },
+      {
+       "amount": {
+        "fixed": 2
+       },
+       "op": "gain-life"
+      }
+     ]
+    }
+   ]
   }
  },
  "Puncture Bolt": {
@@ -7046,13 +9190,46 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "c8e53740-c633-42f8-9e02-3434d6dc0b30",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "b49b7c0cd544254f11c4e11a388e0ca8af35c53edacc13c740f575cb598be61a"
+   "segmentHash": "b49b7c0cd544254f11c4e11a388e0ca8af35c53edacc13c740f575cb598be61a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced",
+       "filter: counter kind"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "damage"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ]
+    }
+   ]
   }
  },
  "Rakdos Cluestone": {
@@ -7209,7 +9386,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -7251,7 +9428,63 @@
    "oracleId": "b4f0bda0-1051-4ab8-b254-891f427b33ad",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "ef0e8f6c901c76f25b5d461f50f011bcb433b537e2b1e7514386d4e534431c67"
+   "segmentHash": "ef0e8f6c901c76f25b5d461f50f011bcb433b537e2b1e7514386d4e534431c67",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{B}{R}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      1
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Rune-Scarred Demon": {
@@ -7371,13 +9604,52 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "14aefe99-fb60-4f1c-a71f-7ffbe94c8b13",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "2b928a095bb156eaf17c76cf45f2b71423593cdef8fd5eb336f454f74d5806ec"
+   "segmentHash": "2b928a095bb156eaf17c76cf45f2b71423593cdef8fd5eb336f454f74d5806ec",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: hand"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "shuffle"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Sakura-Tribe Elder": {
@@ -7585,7 +9857,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "landFetch": {
     "kind": "permanent",
     "reach": [
@@ -7647,6 +9919,55 @@
      "clause": 1,
      "object": "that card",
      "verb": "tap"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "search"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "put",
+       "state": {
+        "tapped": true
+       }
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "shuffle"
+      }
+     ]
     }
    ]
   }
@@ -7724,7 +10045,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "4e215ede-e4ac-482a-a2e1-cacb20affa70",
@@ -7733,6 +10054,45 @@
    "segmentHash": "d4b267ec80baaeb77ef9767ae56672d5bbae8c6e963aac893ba4cde7bad429f8",
    "unknownTriggers": [
     "if:end-step"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "who: another player performs",
+       "self: unplaced",
+       "later: duration",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -7843,13 +10203,56 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "05861ff2-ec85-43d1-b641-c5d2da819c03",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c0844099ca385e1cc30c79de0a63c71e4d844124d25eefa1e7aa99a42b143878"
+   "segmentHash": "c0844099ca385e1cc30c79de0a63c71e4d844124d25eefa1e7aa99a42b143878",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "later: untap-denial",
+       "later: timing"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{W}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "return"
+      }
+     ]
+    }
+   ]
   }
  },
  "Shrieking Affliction": {
@@ -7921,7 +10324,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "9e3f5d0b-103f-40e2-beb5-26b1fcb136f3",
@@ -7930,6 +10333,42 @@
    "segmentHash": "ea95cf7dec0ed8ea0b45380f2a28ec57e8ac92fa1022608b6f67927b0bb8d908",
    "unknownTriggers": [
     "if:upkeep"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 3
+       },
+       "op": "lose-life"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -7992,7 +10431,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -8031,7 +10470,29 @@
    "oracleId": "6ad8011d-3471-4369-9d68-b264cc027487",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97"
+   "segmentHash": "17632accec9769553f4e43cfe11a932c81a8cc736f9d74c13d2af1c0166c4b97",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    }
+   ]
   }
  },
  "Soldier of the Pantheon": {
@@ -8121,13 +10582,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "a97f3131-586b-440f-a646-50d65e12e13f",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c892f05f3c010e8b2dc8d0ec97848bc1678284f1bf275bf708825ce1e14518f7"
+   "segmentHash": "c892f05f3c010e8b2dc8d0ec97848bc1678284f1bf275bf708825ce1e14518f7",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-opponent",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Soul Warden": {
@@ -8213,13 +10703,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "f3fad295-1af2-4ecc-8546-b121ad6be27b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c6dd2e9a2507cc07b1ff22e1f0d3ddc65160ac0a577e2aaa2cfd144e174c4f70"
+   "segmentHash": "c6dd2e9a2507cc07b1ff22e1f0d3ddc65160ac0a577e2aaa2cfd144e174c4f70",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Soul's Attendant": {
@@ -8305,13 +10824,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "045a9d3d-c20d-427f-a77b-0bffc6f55526",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "a1b55e55d832a50e05f58316af02c0640ad8c08f3ea7718f6594b624e0dabff7"
+   "segmentHash": "a1b55e55d832a50e05f58316af02c0640ad8c08f3ea7718f6594b624e0dabff7",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Spontaneous Flight": {
@@ -8411,13 +10960,44 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "04da8c46-9703-47f2-974b-c144464ec380",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "e39bdb9959f1af238b7443f148c914c18c1bcd0e9929f7792be73c6c5ff1b791"
+   "segmentHash": "e39bdb9959f1af238b7443f148c914c18c1bcd0e9929f7792be73c6c5ff1b791",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ]
+    }
+   ]
   }
  },
  "Squadron Hawk": {
@@ -8539,13 +11119,58 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "00ab9841-934f-4a66-a98d-68d01661b1c9",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d6daf783003adabf28cc371bbc7dc7ed107590ada73faaceeb9e717984e7eaa8"
+   "segmentHash": "d6daf783003adabf28cc371bbc7dc7ed107590ada73faaceeb9e717984e7eaa8",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: may",
+       "later: counted amount",
+       "zone: hand",
+       "filter: named"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "may": true,
+       "op": "search",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "may": true,
+       "op": "put"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "may": true,
+       "op": "shuffle"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Stun": {
@@ -8640,13 +11265,54 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d3491972-44c5-4962-a680-42b79357a189",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3a4201322edaefaa47336516d8846cff7268b8a1f4f7abdabec8885179278c1c"
+   "segmentHash": "3a4201322edaefaa47336516d8846cff7268b8a1f4f7abdabec8885179278c1c",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Suture Priest": {
@@ -8768,13 +11434,72 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c4d36522-3ace-4bfb-bf2d-1a366f458698",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "34c620f10d8f2a21b0698251694da1aff71ae3657df7a8a03d423fb1d5e67bc8"
+   "segmentHash": "34c620f10d8f2a21b0698251694da1aff71ae3657df7a8a03d423fb1d5e67bc8",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "lose-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-opponent",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Swords to Plowshares": {
@@ -8890,13 +11615,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558"
+   "segmentHash": "9d92e25877ba3988ea86ddd995ebbd73c237949df06ebabcbc3888471aead558",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "who: another player performs",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ]
+    }
+   ]
   }
  },
  "Sythis, Harvest's Hand": {
@@ -9022,13 +11777,51 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "0fc64fd6-f057-4056-9dca-47accb7ff036",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "605e21a91e7d155ce238f21ec060c8cead0a877d17f4044c47d7f88da2c18497"
+   "segmentHash": "605e21a91e7d155ce238f21ec060c8cead0a877d17f4044c47d7f88da2c18497",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Threaten": {
@@ -9153,13 +11946,49 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3dc8d15a-3ca7-4d1f-a819-c1b7f947a59e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "95b025c279c260974f7d27bd95e80598628e3724cf44eeacffadc87b9fb692ad"
+   "segmentHash": "95b025c279c260974f7d27bd95e80598628e3724cf44eeacffadc87b9fb692ad",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: gain-control",
+       "op: grant-ability",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "untap"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "gain-control"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Viashino Lashclaw": {
@@ -9272,13 +12101,50 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "02358f98-99d5-45a3-b7e3-f2cbf08fa52c",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "cc04c658e53790f2239161c53326507bbf6e1a9a1ad356af299f96d3e9cdf5bf"
+   "segmentHash": "cc04c658e53790f2239161c53326507bbf6e1a9a1ad356af299f96d3e9cdf5bf",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "discard": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      0
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Village Rites": {
@@ -9384,13 +12250,53 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "365548fb-5acc-4a8a-b20b-26d28b7d029f",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "25dab1341428c0eb51eab05df18d7421df37ea69d8c97f9c9f7634535bf0e59a"
+   "segmentHash": "25dab1341428c0eb51eab05df18d7421df37ea69d8c97f9c9f7634535bf0e59a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: additional-cost",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "sacrifice"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "draw"
+      }
+     ]
+    }
+   ]
   }
  },
  "Whitemane Lion": {
@@ -9483,13 +12389,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e8d6084b-9b72-438e-a30a-851b888f3e4d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d1eccaf03a4ab6ab88a0652f2c151775c937d534958635811a917a1bb38049d2"
+   "segmentHash": "d1eccaf03a4ab6ab88a0652f2c151775c937d534958635811a917a1bb38049d2",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "return"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Witty Roastmaster": {
@@ -9588,13 +12519,44 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "34edbf1b-0826-49f1-a04d-15cc8c543b22",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "d1d49677bd0ef625f0e403af4147804f7b1d9c2004899cd77b5d4e7bf2081b23"
+   "segmentHash": "d1d49677bd0ef625f0e403af4147804f7b1d9c2004899cd77b5d4e7bf2081b23",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "self: unplaced",
+       "filter: player"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "damage"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ]
+     }
+    }
+   ]
   }
  },
  "Wrath of God": {
@@ -9669,7 +12631,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "34515b16-c9a4-4f98-8c77-416a7a523407",
@@ -9681,6 +12643,32 @@
      "clause": 1,
      "object": "be regenerated",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "derive: unclaimed",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "destroy"
+      },
+      {
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
     }
    ]
   }
@@ -9759,13 +12747,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "69476326-fda5-48c8-a506-e71eb7c81c2f",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4199677c0913db5574f97eade7505e94bbb369914719d9f5e07f09dc93d2a6ac"
+   "segmentHash": "4199677c0913db5574f97eade7505e94bbb369914719d9f5e07f09dc93d2a6ac",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "may": true,
+       "op": "gain-life"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "cast"
+      ]
+     }
+    }
+   ]
   }
  },
  "Zulaport Cutthroat": {
@@ -10012,13 +13030,71 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "76b003e0-15af-4f22-bdf2-1ade5430964a",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0b8bdcf698ee92c579890d7d0f00e3d2f6063d93dda086ea238c8a83bbd5e562"
+   "segmentHash": "0b8bdcf698ee92c579890d7d0f00e3d2f6063d93dda086ea238c8a83bbd5e562",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: drain",
+       "bundle: unattributed ability",
+       "bundle: duplicate step",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0,
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "lose-life"
+      },
+      {
+       "abilities": [
+        2,
+        3
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "gain-life"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "drain"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "other",
+       "verb": "drain"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "dies"
+      ]
+     }
+    }
+   ]
   }
  }
 }

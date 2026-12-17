@@ -59,6 +59,9 @@ export interface Action {
   fromOwner?: "opp";
   /** A zone half of a split multi-zone exile that is NOT the first (#1311): it is the same printed "exile" as the half before it, so it shares that half's "if" gate. Set at derive time, never stored. */
   splitFrom?: true;
+  /** THE ACTION'S OBJECT IS THE CARD ITSELF, as the action grammar read it (`ActionReading.object.self`: "put a +1/+1 counter on this creature"), where the stored object is a class or a bare word (Tireless Tracker's is `{control: any}`). Set at derive time
+   *  (`withGrammarActions`, model and grammar paths alike), never stored; read only by the card form (`Step.object: "self"`). Only `true` is written. */
+  self?: true;
 }
 
 export interface ClauseRecord {
@@ -66,6 +69,9 @@ export interface ClauseRecord {
   abilityType?: string;
   trigger?: { event?: string; subject?: string; control?: string } | null;
   actions?: Action[];
+  /** THE GRAMMAR'S READING OF THE CLAUSE'S ACTIONS, as `withGrammarActions` took it: each reading's verb and named actor. Set at derive time, never stored; read only by the card form's residue check (the order of the verbs, who performs them),
+   *  which has no other way to see a reading on the model path. Absent where the grammar read nothing for the clause. */
+  reading?: { verb: string; actor?: { scope?: string; control?: string } }[];
 }
 
 

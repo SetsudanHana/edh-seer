@@ -7,6 +7,7 @@ import { charsFrom, deriveInputOf } from "./derive-input.js";
 import { grammarClauseRecords } from "./grammar/clause-record.js";
 import { deriveDiff, lostClaims, lostScaledAmount, lostSubjectFields, lostTriggerFlags, manaDiffers, refusedForAmount } from "./grammar/derive-diff.js";
 import triage from "../grammar-only-triage.json" with { type: "json" };
+import { reindexUnits } from "./derive/units.js";
 import { BACK_REF_AMOUNT, QUANTIFIER_AMOUNT, deriveCardTags, foldGrantTwins } from "./derive/derive.js";
 import { alignVerbs } from "./grammar/action.js";
 import { segmentHash, type CardClausesDoc, type DerivedTagsDoc } from "./clause-store.js";
@@ -48,7 +49,11 @@ export function carryStoredAmounts(grammar: ClauseRecord[], stored: ClauseRecord
 }
 
 /** The keyword-grant twin fold (#1391; since F4 also an identical twin in an "instead" clause) applies to whichever tags win, never before the switch. */
-const folded = (t: CardTags, texts?: Record<number, string>): CardTags => ({ ...t, abilities: foldGrantTwins(t.abilities, texts) });
+const folded = (t: CardTags, texts?: Record<number, string>): CardTags => {
+  const abilities = foldGrantTwins(t.abilities, texts);
+  // The card form's steps index `abilities`: re-pointed at the folded list (`reindexUnits`), so the fold moves no unit but the indices.
+  return { ...t, abilities, ...(t.units ? { units: reindexUnits(t.units, t.abilities, abilities) } : {}) };
+};
 
 /** The winner of the switch derived with the defaults (zone searches collapsed, grant twins folded). Only a card whose records hold a multi-search clause is derived again; the rest is the decision's tags, folded. */
 function rederived(source: Record<string, unknown>, doc: CardClausesDoc, records: ClauseRecord[], readings: Parameters<typeof deriveInputOf>[5], decided: CardTags, isToken = false): CardTags {

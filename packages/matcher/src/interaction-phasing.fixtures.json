@@ -76,13 +76,39 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "02a7d95a-0a45-4aa3-b5b8-01c0b36462d8",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "af76e366118bc420a980ba9170dba1843f6033ef2a2398adb538c9559f9db768"
+   "segmentHash": "af76e366118bc420a980ba9170dba1843f6033ef2a2398adb538c9559f9db768",
+   "units": [
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{3}{W}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: marker",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Brokers Confluence": {
@@ -234,13 +260,98 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d9c6c9cc-2dbf-48ac-ad3a-c500e7074c62",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "faf9927d9909899fbd43df68a86fe5b120ec8a0d99f6ce0ac3b56ca1d95e80aa"
+   "segmentHash": "faf9927d9909899fbd43df68a86fe5b120ec8a0d99f6ce0ac3b56ca1d95e80aa",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "link: may",
+       "op: face-a-dilemma",
+       "bundle: unattributed ability"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "face-a-dilemma"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "op: proliferate"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "proliferate"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "op: counter-spell",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "other",
+       "verb": "counter-spell"
+      }
+     ]
+    }
+   ]
   }
  },
  "Change of Plans": {
@@ -348,13 +459,45 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "b2f43df5-ec64-4375-b67f-b198732ab0b1",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c283672596fc691579764642cf5d09a6df3ac51b4610c036b77eed8318535255"
+   "segmentHash": "c283672596fc691579764642cf5d09a6df3ac51b4610c036b77eed8318535255",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: connive",
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "connive"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "may": true,
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Clever Concealment": {
@@ -465,13 +608,35 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "42bb7ea9-f6e4-4551-8d93-3b1eae84b865",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "45b3eb6e6050b796eeb46c946a04acf85d109f2a4f2638b3f6815573395a7329"
+   "segmentHash": "45b3eb6e6050b796eeb46c946a04acf85d109f2a4f2638b3f6815573395a7329",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Crystal Golem": {
@@ -544,13 +709,41 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "82246ef2-4267-4daf-9463-908c2e142e7d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "daa013376ae1ddfd2fef7015d1a637acd97441a25f5e8b2cf9eede5a47cb1b16"
+   "segmentHash": "daa013376ae1ddfd2fef7015d1a637acd97441a25f5e8b2cf9eede5a47cb1b16",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "end-step"
+      ]
+     }
+    }
+   ]
   }
  },
  "Disciple of Caelus Nin": {
@@ -641,7 +834,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 20,
    "oracleId": "2e5440ef-6887-4c79-98f5-49db82406d71",
@@ -653,6 +846,54 @@
      "clause": 2,
      "object": "phase in",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "who: another player performs",
+       "later: choice",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "derive: unclaimed"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
     }
    ]
   }
@@ -782,13 +1023,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "3b06b242-caed-4c8f-b5ab-30e86061286e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "9726a617e24f0c4c854217ed7f09e5e86e141e1da2702472d7e0e910d36d4c24"
+   "segmentHash": "9726a617e24f0c4c854217ed7f09e5e86e141e1da2702472d7e0e910d36d4c24",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: instead",
+       "cond: if",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "exile"
+      }
+     ]
+    }
+   ]
   }
  },
  "Dream Fighter": {
@@ -973,13 +1243,54 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "ea8d1c55-e045-4a3f-92f0-4ecd86362b97",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "1650ef0d174d5e4529523dcf93dc0ec2fbed49c93ad37e6a643c82eaeca42813"
+   "segmentHash": "1650ef0d174d5e4529523dcf93dc0ec2fbed49c93ad37e6a643c82eaeca42813",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "order: unverified",
+       "op: phase-out",
+       "bundle: duplicate step"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0,
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        2,
+        3
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "blocks",
+       "becomes-blocked"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Equipoise": {
@@ -1110,13 +1421,59 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "aab905ef-b945-4523-b26f-fb5e6932bb56",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "1859fd76d422b2cb0287af99b7da46dafc385f0e2f5d4738d55e5bf7e64087d9"
+   "segmentHash": "1859fd76d422b2cb0287af99b7da46dafc385f0e2f5d4738d55e5bf7e64087d9",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "order: unverified",
+       "op: phase-out",
+       "bundle: duplicate step",
+       "who: another player performs",
+       "later: choice"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    }
+   ]
   }
  },
  "Ferris Wheel": {
@@ -1182,13 +1539,37 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "9a41a4ad-944f-4326-b53b-1176f98bcce4",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "f976b914810657cb6bde0a43dbd568ea34bfab61ca2916e929956f01cf766d1f"
+   "segmentHash": "f976b914810657cb6bde0a43dbd568ea34bfab61ca2916e929956f01cf766d1f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: marker",
+       "op: phase-out",
+       "later: duration",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Frenetic Efreet": {
@@ -1343,13 +1724,54 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c21d3360-8be0-477e-a592-7e64a76570d3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6e6b4533b6d6d67fcfad657f00f68a744d8e5229d1bd3ffcc59f8171b9c7ac1a"
+   "segmentHash": "6e6b4533b6d6d67fcfad657f00f68a744d8e5229d1bd3ffcc59f8171b9c7ac1a",
+   "units": [
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{0}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: flip-coin",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "flip-coin"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "object": "self",
+       "op": "sacrifice"
+      }
+     ]
+    }
+   ]
   }
  },
  "Galadriel's Dismissal": {
@@ -1461,13 +1883,57 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "e46d0b57-5eec-4ab6-b9a7-a5c5cc01cc34",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6e0d9e29734826c9339603150a7ae596fe2acce0b91c94997417dd7a2d0d119d"
+   "segmentHash": "6e0d9e29734826c9339603150a7ae596fe2acce0b91c94997417dd7a2d0d119d",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: instead",
+       "cond: if",
+       "op: phase-out",
+       "bundle: duplicate step",
+       "who: another player performs",
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: kicker"
+      ]
+     },
+     "steps": []
+    }
+   ]
   }
  },
  "Gallifrey Falls // No More": {
@@ -1657,13 +2123,66 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "d4424585-9564-4ec2-8267-3f5438e1f29e",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c7013a9576a633314bbe4e887f66af20d9b5933e0e6d65d88865ac8a2229b706"
+   "segmentHash": "c7013a9576a633314bbe4e887f66af20d9b5933e0e6d65d88865ac8a2229b706",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: instead",
+       "cond: if",
+       "self: other source",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 4
+       },
+       "op": "damage"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "exile"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Guardian of Faith": {
@@ -1763,13 +2282,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8e04a5e0-e22c-430b-a39a-c9f38e16ea86",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "5304f2bb2b5d5fcd8e2f70a2e4346313c6ced96a4eca49a843ff941c6bf48bd8"
+   "segmentHash": "5304f2bb2b5d5fcd8e2f70a2e4346313c6ced96a4eca49a843ff941c6bf48bd8",
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Haystack": {
@@ -1846,13 +2394,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "d64d69bd-1815-4647-90bc-767fad5c7da7",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "87f73b384c7eaa27f4c2c9147720234fc2b7213b676101c8aa7516cd61265b09"
+   "segmentHash": "87f73b384c7eaa27f4c2c9147720234fc2b7213b676101c8aa7516cd61265b09",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Hostile Hostel // Creeping Inn": {
@@ -2372,7 +2945,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -2411,7 +2984,179 @@
    "oracleId": "1b340f71-502f-48e9-85ed-9af62f356115",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "645e04190acbf802c7899fdc17d61dc955d9bc3d8b355ffd438e83ef9882a153"
+   "segmentHash": "645e04190acbf802c7899fdc17d61dc955d9bc3d8b355ffd438e83ef9882a153",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{1}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ],
+      "tap": true
+     },
+     "costAbilities": [
+      1
+     ],
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "order: unverified",
+       "op: transform",
+       "later: timing-limit",
+       "later: counted amount",
+       "filter: counter kind"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "object": "self",
+       "op": "add-counter"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "object": "self",
+       "op": "remove-counter",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "transform"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "op": "untap"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "order: unverified",
+       "op: drain",
+       "bundle: unattributed ability",
+       "who: another player performs",
+       "later: counted amount",
+       "zone: graveyard",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        6
+       ],
+       "may": true,
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        7
+       ],
+       "op": "lose-life",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "abilities": [
+        8
+       ],
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "abilities": [
+        9
+       ],
+       "op": "other",
+       "verb": "drain"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "attacks"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 4,
+     "cost": {
+      "mana": "{4}"
+     },
+     "face": 1,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        10
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Kaito Shizuki": {
@@ -2667,7 +3412,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ba48e067-f4d9-45b2-ade1-71cf8cda418c",
@@ -2676,6 +3421,144 @@
    "segmentHash": "84e31c7cfffb9e51e3bfa27233059c5d5f2c751722640cd8425fab60f14cb023",
    "unknownTriggers": [
     "if:end-step"
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "op: phase-out",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "loyalty": "+1"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: unless",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "discard"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "loyalty": "-2"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced",
+       "later: token-definition"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "cost": {
+      "loyalty": "-7"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: emblem"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "emblem"
+      }
+     ]
+    },
+    {
+     "clause": 5,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: granted",
+       "cond: trigger"
+      ]
+     },
+     "steps": [
+      {
+       "op": "search"
+      },
+      {
+       "op": "put"
+      },
+      {
+       "op": "shuffle"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -2859,7 +3742,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "3ee451e7-2b2f-4ce7-af96-540bba555c60",
@@ -2869,6 +3752,65 @@
    "unknownTriggers": [
     "becomes-target",
     "phases-in"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: entry-state",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      },
+      {
+       "op": "tap"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -2989,13 +3931,70 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "debc69ea-372a-4720-838a-16856cd50b07",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "7573540b88a32b1c24f075b0770f9ed0cf2cc1213e6f4c8ef78436367aa75281"
+   "segmentHash": "7573540b88a32b1c24f075b0770f9ed0cf2cc1213e6f4c8ef78436367aa75281",
+   "units": [
+    {
+     "clause": 1,
+     "functionsIn": [
+      "stack"
+     ],
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "op: cost-modify",
+       "later: additional-cost",
+       "later: counted amount",
+       "zone: hand",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "may": true,
+       "op": "exile"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "cost-modify"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Mist Dragon": {
@@ -3091,7 +4090,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "448f5c55-7334-4fa4-9d90-0e57bae19444",
@@ -3103,6 +4102,72 @@
      "clause": 2,
      "object": "flying",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{0}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "derive: unclaimed"
+      ]
+     },
+     "steps": [
+      {
+       "object": "self",
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{3}{U}{U}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
     }
    ]
   }
@@ -3190,13 +4255,40 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "c753e9e3-9374-4e3c-8622-94576a8c1da3",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c49672e39c93122b400c7681e37e5d637cddcfa20c552121b3bc4bda9bb56f71"
+   "segmentHash": "c49672e39c93122b400c7681e37e5d637cddcfa20c552121b3bc4bda9bb56f71",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "tap"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Out of Time": {
@@ -3377,13 +4469,62 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8491de1e-dc37-4a89-b4f7-56a2c668f0fc",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "781a50093c28c6303cb0ba8a15c822cf13ec16b284de3d60c6550932ff2d281a"
+   "segmentHash": "781a50093c28c6303cb0ba8a15c822cf13ec16b284de3d60c6550932ff2d281a",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "order: unverified",
+       "op: phase-out",
+       "later: duration",
+       "later: counted amount",
+       "filter: counter kind"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "untap"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "object": "self",
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    }
+   ]
   }
  },
  "Perch Protection": {
@@ -3626,7 +4767,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "295fe873-ecb5-4d5e-a73c-3af6c478afc5",
@@ -3638,6 +4779,71 @@
      "clause": 2,
      "object": "your life total can't change",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "order: unverified",
+       "op: phase-out",
+       "op: cant",
+       "op: grant-ability",
+       "derive: unclaimed",
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 4
+       },
+       "op": "create"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "op": "other",
+       "verb": "cant"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "object": "self",
+       "op": "exile"
+      }
+     ]
     }
    ]
   }
@@ -3719,13 +4925,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "7c158405-d3ef-4c10-a504-7b061ef71a74",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "973cf5b17575be1a2130a08cee1fd7de83be85f3b241a991a40779ea3958d06e"
+   "segmentHash": "973cf5b17575be1a2130a08cee1fd7de83be85f3b241a991a40779ea3958d06e",
+   "units": [
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{U}{U}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Reality Ripple": {
@@ -3804,13 +5035,34 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "504d5c29-7c37-4c31-8549-2a49eeef74c8",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "c7e0583eb7926549e328220ada06bd70d6dc3c78aa6f68a9d0efedf5f92719d9"
+   "segmentHash": "c7e0583eb7926549e328220ada06bd70d6dc3c78aa6f68a9d0efedf5f92719d9",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Renegade Silent": {
@@ -3978,13 +5230,60 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6b5565a2-be5c-46b1-99df-8094e77446cc",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6329f90e16f75ac0391dbb21de2f88d2676db2b63822894eaa898a7c7c443843"
+   "segmentHash": "6329f90e16f75ac0391dbb21de2f88d2676db2b63822894eaa898a7c7c443843",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: goad",
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "goad"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "end-step"
+      ]
+     }
+    }
+   ]
   }
  },
  "Ripples of Potential": {
@@ -4087,13 +5386,43 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "45bcebd0-5e93-4433-b92f-b4c161d04bd6",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4b82bcf2e9aa5edcfde394319cf3e6a316436c57263b2c7d91936c7c86bb0e66"
+   "segmentHash": "4b82bcf2e9aa5edcfde394319cf3e6a316436c57263b2c7d91936c7c86bb0e66",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: proliferate",
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "proliferate"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Robe of Stars": {
@@ -4178,13 +5507,68 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "416f49e2-feb1-43e7-befc-b0e02181b202",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3a1956148c779eaa3e9ce929b6f45f1cc510622d8a19fb243c9ec1e1ac77646b"
+   "segmentHash": "3a1956148c779eaa3e9ce929b6f45f1cc510622d8a19fb243c9ec1e1ac77646b",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "modify-pt"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{1}{W}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: marker",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: equip"
+      ]
+     },
+     "steps": []
+    }
+   ]
   }
  },
  "Sapphire Charm": {
@@ -4328,13 +5712,67 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "2ea2bf6c-a427-4d0c-b447-159959327697",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "0b878e686226829cb6f1a97c97afdf82ea20e5bc0def3ef49df50ee217ea0e7c"
+   "segmentHash": "0b878e686226829cb6f1a97c97afdf82ea20e5bc0def3ef49df50ee217ea0e7c",
+   "units": [
+    {
+     "clause": 1,
+     "headerAbilities": [
+      0
+     ],
+     "kind": "spell",
+     "modes": {
+      "choose": 1,
+      "modes": [
+       [
+        {
+         "abilities": [
+          1
+         ],
+         "amount": {
+          "fixed": 1
+         },
+         "op": "draw"
+        }
+       ],
+       [
+        {
+         "abilities": [
+          2
+         ],
+         "op": "other",
+         "verb": "grant-ability"
+        }
+       ],
+       [
+        {
+         "abilities": [
+          3
+         ],
+         "op": "other",
+         "verb": "phase-out"
+        }
+       ]
+      ]
+     },
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability",
+       "op: phase-out",
+       "who: another player performs",
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": []
+    }
+   ]
   }
  },
  "Shimmering Efreet": {
@@ -4411,7 +5849,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "34f52d00-301d-4065-a86b-8393b4c6e99d",
@@ -4420,6 +5858,39 @@
    "segmentHash": "c0aac7d990ace968e3ccfa205e6973a08e425047548c3e5ab9952d86279e8482",
    "unknownTriggers": [
     "phases-in"
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -4528,13 +5999,43 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "82506e51-3fe1-446f-83c9-69e67583cefc",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4eab3512e909e7e93fd3284194a52786ceb07e8c501449a00d2126fb2b78ff2f"
+   "segmentHash": "4eab3512e909e7e93fd3284194a52786ceb07e8c501449a00d2126fb2b78ff2f",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Spectral Adversary": {
@@ -4670,7 +6171,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 15,
    "oracleId": "0de4171e-5908-408e-9852-25f148d0fb47",
@@ -4679,6 +6180,81 @@
    "segmentHash": "b76172f2b9f23829bcb8b3ff08c8660a0535c3416fab0f2c4b74d0eda0915e54",
    "unknownTriggers": [
     "other"
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: may",
+       "op: ability",
+       "op: pay",
+       "bundle: unattributed ability",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "ability"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: phase-out",
+       "op: pay",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ]
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -4834,7 +6410,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "manaLines": [
     {
      "amount": {
@@ -4910,7 +6486,99 @@
    "oracleId": "8c45bf9d-a017-43bf-9e32-67810a8a217b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "4d6f6c4a5f2a10b4350b4dab503d4584228637d096a00925b7bad1d7a9818380"
+   "segmentHash": "4d6f6c4a5f2a10b4350b4dab503d4584228637d096a00925b7bad1d7a9818380",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{1}",
+      "tap": true
+     },
+     "kind": "activated",
+     "mana": true,
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "add-mana"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "cost": {
+      "mana": "{4}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: hand"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "object": "self",
+       "op": "put"
+      }
+     ]
+    }
+   ]
   }
  },
  "Taniwha": {
@@ -5003,13 +6671,40 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "371c993a-69b8-4a51-af89-982b79940b2d",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "85e4dde8b0f7bda5454e40bee1e0397b69b3045df9189856878ef3336bd06c1b"
+   "segmentHash": "85e4dde8b0f7bda5454e40bee1e0397b69b3045df9189856878ef3336bd06c1b",
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    }
+   ]
   }
  },
  "Teferi's Honor Guard": {
@@ -5092,13 +6787,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "8a3a8a02-b7da-4648-a772-c9efb7c332da",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6d36bef88a9fa9597993e0861ed180950013e522073031d1e4c7211fa7694ccb"
+   "segmentHash": "6d36bef88a9fa9597993e0861ed180950013e522073031d1e4c7211fa7694ccb",
+   "units": [
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{U}{U}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Teferi's Protection": {
@@ -5223,7 +6943,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "0d4ecdb1-ec90-497f-a7a4-1c68092b8757",
@@ -5235,6 +6955,60 @@
      "clause": 1,
      "object": "your life total can't change",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: other",
+       "op: grant-ability",
+       "op: phase-out",
+       "derive: unclaimed",
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      },
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "object": "self",
+       "op": "exile"
+      }
+     ]
     }
    ]
   }
@@ -5325,13 +7099,42 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "9851d934-2e07-49c8-b08b-15f96d0f3f0c",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "01b374e570969d2f2ee1de169ab4f6e708433ad678fff954def1f576d83d4481"
+   "segmentHash": "01b374e570969d2f2ee1de169ab4f6e708433ad678fff954def1f576d83d4481",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: phase-out",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "each-player",
+      "events": [
+       "upkeep"
+      ]
+     }
+    }
+   ]
   }
  },
  "Teferi's Reproach": {
@@ -5457,7 +7260,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 22,
    "oracleId": "9381b4a5-a8e0-412d-bc7f-ae15afa0f135",
@@ -5474,6 +7277,58 @@
      "clause": 1,
      "object": "target opponent's life total can't change until that player's next turn",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: other",
+       "op: phase-out",
+       "bundle: duplicate step",
+       "derive: unclaimed",
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other"
+      },
+      {
+       "op": "other"
+      },
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: stack"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "object": "self",
+       "op": "exile"
+      }
+     ]
     }
    ]
   }
@@ -5555,13 +7410,42 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "c6db2ea4-954c-443b-9603-c41596555c31",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "cdba4495f18f37a918cd6c7f6b4a62a53a9c4c1c2825edc7104b2bce43a553db"
+   "segmentHash": "cdba4495f18f37a918cd6c7f6b4a62a53a9c4c1c2825edc7104b2bce43a553db",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "op: phase-out",
+       "later: delayed"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "attacks"
+      ]
+     }
+    }
+   ]
   }
  },
  "Teferi, Master of Time": {
@@ -5730,7 +7614,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 18,
    "oracleId": "e802fb53-7cf5-46bc-8a0b-f99cf5c20f74",
@@ -5742,6 +7626,110 @@
      "clause": 1,
      "object": "you may activate loyalty abilities of ~ on any player's turn any time you could cast an instant",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "op: extra-loyalty",
+       "bundle: unattributed ability",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "may": true,
+       "op": "other"
+      },
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "extra-loyalty"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "loyalty": "+1"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "discard"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "loyalty": "-3"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "cost": {
+      "loyalty": "-10"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: extra-turn"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "other",
+       "verb": "extra-turn"
+      }
+     ]
     }
    ]
   }
@@ -5901,7 +7889,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "7240037f-ddea-425e-9824-866e2bb0dc84",
@@ -5913,6 +7901,82 @@
      "clause": 3,
      "object": "phase in",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "loyalty": "+1"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": true,
+      "unread": []
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "loyalty": "-3"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "zone: library"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "put"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "loyalty": "-8"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "op: cant",
+       "derive: unclaimed",
+       "who: another player performs",
+       "later: delayed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
     }
    ]
   }
@@ -6056,13 +8120,68 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "a0f25ffa-0e53-4e38-8001-d595fd2c2045",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "37602b84a63cc7c56252884805eec6de3c70d246e913bad44569b96bf7ab02e0"
+   "segmentHash": "37602b84a63cc7c56252884805eec6de3c70d246e913bad44569b96bf7ab02e0",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "self: unplaced",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 5
+       },
+       "op": "damage"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: kicker"
+      ]
+     },
+     "steps": []
+    }
+   ]
   }
  },
  "The City on the Edge of Forever": {
@@ -6352,7 +8471,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "47c9ef8c-7ba7-4702-bd8c-5fedc59c8166",
@@ -6363,6 +8482,109 @@
     "chapter",
     "chapter",
     "chapter"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: chapter",
+       "op: phase-out",
+       "later: token-definition"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "create"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: chapter",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "draw"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "lose-life"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: chapter",
+       "link: if-did",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "op": "sacrifice"
+      },
+      {
+       "abilities": [
+        5
+       ],
+       "amount": {
+        "fixed": 5
+       },
+       "op": "gain-life"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -6613,13 +8835,106 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "8a5259cc-224d-4748-b764-63ad0e4e02f1",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "59b49109c3d67a8b7105d25306a3c1a2b59c8911dae44977b2ce365ff0937dc9"
+   "segmentHash": "59b49109c3d67a8b7105d25306a3c1a2b59c8911dae44977b2ce365ff0937dc9",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "filter: counter kind"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "object": "self",
+       "op": "add-counter"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{2}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: phase-out",
+       "self: unplaced",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "untap"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "mana": "{3}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: timing-limit",
+       "later: counted amount",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "destroy"
+      },
+      {
+       "abilities": [
+        4
+       ],
+       "object": "self",
+       "op": "sacrifice"
+      }
+     ]
+    }
+   ]
   }
  },
  "The Pandorica": {
@@ -6840,7 +9155,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 15,
    "oracleId": "94d5c904-6504-4df2-b242-daf88a988475",
@@ -6857,6 +9172,102 @@
      "clause": 2,
      "object": "phase in for as long as ~ remains tapped",
      "verb": "cant"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cant",
+       "derive: unclaimed",
+       "self: unplaced",
+       "later: untap-denial",
+       "later: timing"
+      ]
+     },
+     "steps": [
+      {
+       "may": true,
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{1}{W}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: phase-out",
+       "op: cant",
+       "unit: twin record mapped by content",
+       "bundle: duplicate step",
+       "derive: unclaimed",
+       "self: unplaced",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "untap"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "op": "other",
+       "verb": "cant"
+      },
+      {
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: timing-limit"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2,
+        3
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "untaps",
+       "leaves"
+      ],
+      "self": true
+     }
     }
    ]
   }
@@ -7074,7 +9485,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "6b92a5f4-a241-48c8-9aec-c8e9d5b01fa5",
@@ -7091,6 +9502,78 @@
    "unknownTriggers": [
     "chapter",
     "chapter"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: chapter",
+       "cond: if",
+       "op: phase-out",
+       "op: cant",
+       "derive: unclaimed",
+       "later: duration"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "op": "other",
+       "verb": "cant"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: chapter",
+       "link: for-each",
+       "who: another player performs",
+       "later: counted amount",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "destroy"
+      },
+      {
+       "abilities": [
+        2
+       ],
+       "op": "create",
+       "unread": [
+        "counted amount"
+       ]
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -7173,7 +9656,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "b6fee94a-30b8-415e-8567-ad03ccb1d658",
@@ -7185,6 +9668,33 @@
      "clause": 1,
      "object": "all phased-out creatures",
      "verb": "phase-in"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-in",
+       "op: phase-out",
+       "derive: unclaimed"
+      ]
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "phase-in"
+      },
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
     }
    ]
   }
@@ -7322,13 +9832,71 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 0,
    "oracleId": "c7c529c4-08eb-480b-a699-0d783215419b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3ce296ab401cf4391c3a0d55f9694fe91921268f986710c11fdaad7b92085478"
+   "segmentHash": "3ce296ab401cf4391c3a0d55f9694fe91921268f986710c11fdaad7b92085478",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "bundle: duplicate step",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      },
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "enters"
+      ],
+      "self": true
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: roll",
+       "op: grant-ability"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Unite the Coalition": {
@@ -7598,13 +10166,138 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "164651c5-b831-4070-8491-16d30ac8395b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "6ed43179eb38ad80b703d325830d63467d762fe6c48d51a9e6a6b72fd4df07d7"
+   "segmentHash": "6ed43179eb38ad80b703d325830d63467d762fe6c48d51a9e6a6b72fd4df07d7",
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "link: may",
+       "op: face-a-dilemma",
+       "bundle: unattributed ability"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "face-a-dilemma"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "who: another player performs"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "draw"
+      }
+     ]
+    },
+    {
+     "clause": 4,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "zone: graveyard"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        3
+       ],
+       "op": "exile"
+      }
+     ]
+    },
+    {
+     "clause": 5,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal",
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        4
+       ],
+       "amount": {
+        "fixed": 2
+       },
+       "op": "damage"
+      }
+     ]
+    },
+    {
+     "clause": 6,
+     "kind": "spell",
+     "read": {
+      "complete": false,
+      "unread": [
+       "kind: modal"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        5
+       ],
+       "op": "destroy"
+      }
+     ]
+    }
+   ]
   }
  },
  "Vanishing": {
@@ -7684,13 +10377,37 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "cd2791e8-0b61-49b8-8b72-ff2737df1049",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "8680a4667dc42181f0b53c06ca6984ac86099db67c642903c587553046bce3fd"
+   "segmentHash": "8680a4667dc42181f0b53c06ca6984ac86099db67c642903c587553046bce3fd",
+   "units": [
+    {
+     "clause": 2,
+     "cost": {
+      "mana": "{U}{U}"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Vaporous Djinn": {
@@ -7778,13 +10495,48 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 21,
    "oracleId": "66fc64db-7dc4-43fa-8087-281a72286c35",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "f3e32a32c9a0a702a0b76e1610defbad15d9a149531ccf7868533ddca8b6b2d4"
+   "segmentHash": "f3e32a32c9a0a702a0b76e1610defbad15d9a149531ccf7868533ddca8b6b2d4",
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out",
+       "when": {
+        "cost": {
+         "mana": "{U}{U}"
+        },
+        "kind": "unless-pays",
+        "payer": "you"
+       }
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    }
+   ]
   }
  },
  "Vision Charm": {
@@ -7911,7 +10663,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "c56d2c5b-c3e3-4236-bc38-286e250aa4f7",
@@ -7923,6 +10675,57 @@
      "clause": 3,
      "object": "each land of the first chosen type becomes the second chosen type until end of turn",
      "verb": "other"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "headerAbilities": [
+      0
+     ],
+     "kind": "spell",
+     "modes": {
+      "choose": 1,
+      "modes": [
+       [
+        {
+         "abilities": [
+          1
+         ],
+         "amount": {
+          "fixed": 4
+         },
+         "op": "mill"
+        }
+       ],
+       [
+        {
+         "op": "other"
+        }
+       ],
+       [
+        {
+         "abilities": [
+          2
+         ],
+         "op": "other",
+         "verb": "phase-out"
+        }
+       ]
+      ]
+     },
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "op: phase-out",
+       "derive: unclaimed",
+       "who: another player performs",
+       "later: choice",
+       "later: duration"
+      ]
+     },
+     "steps": []
     }
    ]
   }
@@ -8019,7 +10822,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "2f4360f6-9ac7-499f-b0a5-769550ea15ba",
@@ -8030,6 +10833,59 @@
     "if:cast",
     "if:cast",
     "if:cast"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "modes": {
+      "choose": 1,
+      "modes": [
+       [
+        {
+         "abilities": [
+          0
+         ],
+         "amount": {
+          "fixed": 1
+         },
+         "object": "self",
+         "op": "add-counter"
+        }
+       ],
+       [
+        {
+         "abilities": [
+          1
+         ],
+         "object": "self",
+         "op": "other",
+         "verb": "phase-out"
+        }
+       ]
+      ]
+     },
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "op: phase-out"
+      ]
+     },
+     "steps": []
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  },
@@ -8109,13 +10965,38 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "ac935639-ba30-4b04-86f6-363527e85a8b",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "3a140ff58e004c4acb380bf41d4ea50c79d55ee2ccb4f5fb2d0951d5d91ec39c"
+   "segmentHash": "3a140ff58e004c4acb380bf41d4ea50c79d55ee2ccb4f5fb2d0951d5d91ec39c",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "mana": "{U}{U}",
+      "tap": true
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    }
+   ]
   }
  },
  "Vronos, Masked Inquisitor": {
@@ -8358,13 +11239,106 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 13,
    "oracleId": "86851bdb-9b2f-4407-97a1-a6a9f2e0ef66",
    "promptVersion": 0,
    "schemaVersion": 1,
-   "segmentHash": "61bd52dbb7bc0ad878f5e2127e18df02d9a8a8627e00e898a1764d12944e0b1b"
+   "segmentHash": "61bd52dbb7bc0ad878f5e2127e18df02d9a8a8627e00e898a1764d12944e0b1b",
+   "units": [
+    {
+     "clause": 1,
+     "cost": {
+      "loyalty": "+1"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out",
+       "later: delayed",
+       "later: counted amount"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "op": "other",
+       "verb": "phase-out"
+      }
+     ]
+    },
+    {
+     "clause": 2,
+     "cost": {
+      "loyalty": "-2"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: may",
+       "link: for-each",
+       "who: another player performs",
+       "later: counted amount",
+       "filter: target unread"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "may": true,
+       "op": "return"
+      }
+     ]
+    },
+    {
+     "clause": 3,
+     "cost": {
+      "loyalty": "-7"
+     },
+     "kind": "activated",
+     "read": {
+      "complete": false,
+      "unread": [
+       "order: unverified",
+       "op: animate",
+       "op: grant-ability",
+       "bundle: duplicate step",
+       "self: unplaced"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        2
+       ],
+       "op": "other",
+       "verb": "animate"
+      },
+      {
+       "abilities": [
+        3
+       ],
+       "op": "other",
+       "verb": "grant-ability"
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability"
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ]
+    }
+   ]
   }
  },
  "Warping Wurm": {
@@ -8484,7 +11458,7 @@
     ]
    },
    "clauseSource": "model",
-   "deriveVersion": 611,
+   "deriveVersion": 621,
    "model": "derived",
    "normalizeVersion": 21,
    "oracleId": "c54c1517-cf7c-4afb-92f8-70c9d1591b45",
@@ -8493,6 +11467,74 @@
    "segmentHash": "36f938d5b57d2d015f4eb2b4855a1481064eab1602e81d5aab39d0c12f95d79a",
    "unknownTriggers": [
     "phases-in"
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: phase-out"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        0
+       ],
+       "object": "self",
+       "op": "other",
+       "verb": "phase-out",
+       "when": {
+        "cost": {
+         "mana": "{2}{G}{U}"
+        },
+        "kind": "unless-pays",
+        "payer": "you"
+       }
+      }
+     ],
+     "trigger": {
+      "actor": "you",
+      "events": [
+       "upkeep"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "filter: no object"
+      ]
+     },
+     "steps": [
+      {
+       "abilities": [
+        1
+       ],
+       "amount": {
+        "fixed": 1
+       },
+       "op": "add-counter"
+      }
+     ]
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     },
+     "steps": []
+    }
    ]
   }
  }

@@ -11,7 +11,7 @@ import { grantedToOwnEmblem, grantedToOwnToken, segment } from "./segment.js";
 import { hasEmblemPart } from "./emblem.js";
 import type { DerivedTagsDoc } from "./clause-store.js";
 import type { ClauseRecord } from "./canonicalize.js";
-import type { Clause } from "./segment.js";
+import type { Clause, ClauseKind } from "./segment.js";
 import type { DeriveInput } from "./derive/derive.js";
 import type { MeldParts } from "./derive/meld-pair.js";
 import { missedCost } from "./grammar/preamble.js";
@@ -128,6 +128,19 @@ export function clauseGrants(doc: { oracleText?: string; keywords?: string[]; ty
   return out;
 }
 
+/** Clause id -> the segmenter's kind, parent and ability-word marker, from the same `segment()` call: the card form's units (`derive/units.ts`) are one per rules clause, and a mode takes its header's `parentId`.
+ *  A marker is the ability word or chapter / level label the segmenter stripped from the clause text ("Landfall", "II"). Absent keys are absent facts: a clause with no parent or marker has no entry in that map. */
+export function clauseStructure(doc: { oracleText?: string; keywords?: string[]; typeLine?: string }): { kinds: Record<number, ClauseKind>; parents: Record<number, number>; markers: Record<number, string>; costActions: Record<number, string[]> } {
+  const kinds: Record<number, ClauseKind> = {}, parents: Record<number, number> = {}, markers: Record<number, string> = {}, costActions: Record<number, string[]> = {};
+  for (const c of segment(doc.oracleText ?? "", doc.keywords ?? [], doc.typeLine ?? "")) {
+    kinds[c.id] = c.kind;
+    if (c.parentId !== undefined) parents[c.id] = c.parentId;
+    if (c.marker !== undefined) markers[c.id] = c.marker;
+    if (c.costActions?.length) costActions[c.id] = c.costActions;
+  }
+  return { kinds, parents, markers, costActions };
+}
+
 /** The clause ids that are a modal spell's or ability's header, from the same `segment()` call: the `face-a-dilemma` event is emitted from each (Star Trek, #1349). */
 export function modalHeads(doc: { oracleText?: string; keywords?: string[]; typeLine?: string }): ReadonlySet<number> {
   return modalHeaderIds(segment(doc.oracleText ?? "", doc.keywords ?? [], doc.typeLine ?? ""));
@@ -212,6 +225,7 @@ export function deriveInputOf(card: CardDocLike, oracleId: string, name: string,
   // A cost the segmenter missed is split off only for a clause the RECORDS call activated: a stored answer
   // that called it static keeps the text it was derived against (Wall of Roots' "this creature").
   const activatedIds = new Set(clauses.filter((c) => c.abilityType === "activated").map((c) => c.id));
+  const structure = clauseStructure(card);
   return {
     oracleId,
     name,
@@ -224,6 +238,12 @@ export function deriveInputOf(card: CardDocLike, oracleId: string, name: string,
     clauseFaces: readings === undefined ? clauseFacesWithTwins(card, clauses) : clauseFaces(card),
     clauseGrants: clauseGrants(card, clauses),
     modalHeads: modalHeads(card),
+    clauseKinds: structure.kinds,
+    clauseParents: structure.parents,
+    clauseMarkers: structure.markers,
+    clauseCostActions: structure.costActions,
+    // The textless twins (a record numbered past the segmenter's last id: a stored answer's split, and the grammar's second record of an "enters or attacks" trigger) map to the clause they were printed in (`twinClauseOf`).
+    clauseTwins: Object.fromEntries(twinClauseOf(clauses, segment(card.oracleText ?? "", card.keywords ?? [], card.typeLine ?? ""))),
     manaCosts: faceManaCosts(card),
     ...(faceLoyalties(card) ? { startLoyalty: faceLoyalties(card)! } : {}),
     oracleText: card.oracleText,
