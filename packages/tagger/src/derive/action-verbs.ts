@@ -80,7 +80,10 @@ export function costItemsOf(costText: string): { verb: string; object: string; s
   }
   return out;
 }
-const norm = (o: string): string => o.toLowerCase().replace(/\b(?:a|an|the|one|two|three|four|five|x|\d+)\b/g, "").replace(/\s+/g, " ").trim();
+const NORM_DROP = new Set(["a", "an", "the", "one", "two", "three", "four", "five", "x"]);
+/** A cost or step object lower-cased, with whole words that are articles, small number words or digits removed and the punctuation kept, whitespace collapsed.
+ *  Split into word / non-word runs and filtered, so it is the same result as a `\b(...)\b` replace without being a regex replace. */
+const norm = (o: string): string => o.toLowerCase().split(/(\w+)/).filter((t) => !(NORM_DROP.has(t) || /^\d+$/.test(t))).join("").split(/\s+/).filter((t) => t !== "").join(" ");
 /** THE CARD FORM'S COST SETTLEMENT (CF1 review fix): a step is taken off as a cost ONLY where it matches a cost item's object as well as its verb. A self item matches a self step (the action grammar read the card itself, or its words are
  *  "this ..."); a class item matches a step whose object names the same class. A step with a cost verb that no item takes, and an item no step takes while such a step stays, is AMBIGUOUS: the step is kept and `unsettled` says so
  *  (the unit gets `cost: unsettled`). The put's tapped state and a land's own enters-tapped are `settleCost`'s, unchanged. `settleCost` itself is the census's and is left as it was (E5c's snapshot must not move). */
