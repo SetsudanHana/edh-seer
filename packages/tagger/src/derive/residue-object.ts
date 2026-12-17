@@ -10,11 +10,14 @@
  *  CEILING: coverage is word-for-word over the values and keys of the attributed subjects, not a parse of the object phrase; an uncovered word is a refusal, a covered one is accepted even when the subject uses it for another field. */
 import type { Ability } from "../schema.js";
 import type { StepFact } from "./residue.js";
-import { mentionsSelf } from "./self-reference.js";
 
 export const OBJECT_OPS: ReadonlySet<string> = new Set(["destroy", "exile", "return", "tap", "untap", "sacrifice", "damage", "add-counter", "remove-counter", "put", "shuffle"]);
 const STOP = new Set(["a", "an", "the", "target", "targets", "up", "to", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "x", "all", "each", "every", "other", "another", "any", "number", "of", "and", "or", "your", "with", "that", "this", "those", "these", "is", "are", "its", "their", "than", "greater", "less", "more", "equal", "fewer", "power", "toughness", "mana", "value", "total", "you", "control", "controls", "in", "into", "from", "onto", "on", "top", "bottom", "library", "hand", "graveyard", "battlefield", "exile", "owner", "owners", "it", "them", "s"]);
-const GENERIC = new Set(["permanent", "card", "object", "thing", "player", "opponent", "spell", "source", "creature-or-planeswalker"]);
+/** Words a printed object may use with no field of the record holding them. "spell" is NOT one: "target spell or nonland permanent" names a spell the record's type list lacks. Beside an "or" / comma alternative only the first four are generic. */
+const GENERIC = new Set(["permanent", "card", "object", "thing", "player", "opponent", "source", "creature-or-planeswalker"]);
+const GENERIC_IN_LIST = new Set(["permanent", "card", "object", "thing"]);
+/** A keyword printed with a number or a cost ("toxic 1", "ward {2}"): the record's `keyword` list holds the name only. */
+const KEYWORD_VALUE = /^([a-z]+(?: [a-z]+)?) (?:(?:\{[^{}]+\})+|\d+|x)$/i;
 const UNCOVERABLE = /\b(?:owns?|owned|defending|controlled by|its controller|their controller|that player's|without)\b/;
 const COLOUR = { w: "white", u: "blue", b: "black", r: "red", g: "green", c: "colorless" } as const;
 
@@ -58,15 +61,22 @@ function phraseOf(sf: StepFact, text: string): string {
 
 const PRONOUN = /^(?:it|them|itself|that [a-z]+|those [a-z]+|its [a-z]+|their [a-z]+|the (?:other|rest|chosen|exiled|sacrificed|destroyed|returned)\b.*)$/i;
 
-export interface ObjectVerdict { noObject: boolean; targetUnread: boolean; selfUnplaced: boolean; counterKind: boolean }
+export interface ObjectVerdict { noObject: boolean; targetUnread: boolean; selfUnplaced: boolean; counterKind: boolean; /** A created token whose attachment, quoted ability or keywords the record does not carry. */ tokenDef: boolean; /** Keywords printed with a value the record does not carry. */ keywordValues: string[] }
 
 export function objectVerdict(steps: readonly StepFact[], text: string, cardNames: readonly string[], selfTrigger: boolean): ObjectVerdict {
-  const v: ObjectVerdict = { noObject: false, targetUnread: false, selfUnplaced: false, counterKind: false };
+  const v: ObjectVerdict = { noObject: false, targetUnread: false, selfUnplaced: false, counterKind: false, tokenDef: false, keywordValues: [] };
+  let tokenChecked = false;
   const names = cardNames.filter((n) => n !== "").map((n) => n.toLowerCase());
   for (const sf of steps) if (sf.made.some((a) => (a.targets ?? []).some((t) => (t as { unread?: boolean }).unread === true))) v.targetUnread = true;
   let antecedent = false;
   for (const sf of steps) {
     const op = sf.step.op;
+    if (op === "create" && !sf.own) {
+      const made = subjectsOf(sf.made);
+      // coverage comes from the ability attributed to THIS step: a target the sentence prints on a sibling step ("Return target ... You create a token") is not this step's
+      if (made.targets.length > 0 && !/\btarget\b/i.test(sf.action?.object ?? "")) v.targetUnread = true;
+      if (!tokenChecked) { tokenChecked = true; tokenVerdict(text, made.subjects, v); }
+    }
     // an earlier step of any op (a search's found card, a created token, a drawn card) is what a later "it" names
     if (!OBJECT_OPS.has(op) || sf.own) { if (!sf.own) antecedent = true; continue; }
     const phrase = phraseOf(sf, text).toLowerCase().replace(/[’]/g, "'").trim();
@@ -91,7 +101,7 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
       else ok = false;
     } else if (/^(?:you|yourself)$/.test(phrase)) ok = true;
     else if (op === "shuffle" && /^(?:your|their|that player's|target player's|each player's|its owner's|his or her) library$/.test(phrase)) ok = true;
-    else if (/^this\b/.test(phrase) || names.some((n) => phrase.includes(n)) || mentionsSelf(phrase)) ok = true;
+    else if (isSelfPhrase(phrase, names)) ok = true;
     else if (!UNCOVERABLE.test(phrase) && sources.length > 0) {
       const needSubject = /^(?:all|each|every)\b/.test(phrase);
       if (!needSubject || subjects.length > 0) {
@@ -102,19 +112,48 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
         const controls = new Set(sources.map((s) => s.control));
         const controlOk = (!youControl || controls.has("you")) && (!oppControl || controls.has("opp"));
         const words = q.replace(/'s\b/g, "").split(/[^a-z0-9+\-/]+/).filter((w) => w !== "");
+        const alt = /\bor\b|,/.test(q);
         const covered = words.every((w) => {
           if (STOP.has(w)) return true;
           const s1 = sing(w);
           if (cover.has(w) || cover.has(s1)) return true;
           if (w.startsWith("non") && (cover.has(w.slice(3)) || cover.has(sing(w.slice(3))))) return true;
-          if (GENERIC.has(s1)) return true;
+          if ((alt ? GENERIC_IN_LIST : GENERIC).has(s1)) return true;
           return false;
         });
         ok = covered && controlOk;
       }
     }
-    if (!ok && !(PRONOUN.test(phrase) && selfTrigger && v.selfUnplaced)) v.noObject = true;
+    if (!ok && !(PRONOUN.test(phrase) && selfTrigger && v.selfUnplaced)) { if (/\btarget\b/.test(phrase) && sources.length > 0) v.targetUnread = true; else v.noObject = true; }
     if (!PRONOUN.test(phrase) || ok) antecedent = true;
   }
   return v;
+}
+
+/** A created token is covered only when the record carries everything the sentence prints about it: no attachment, no quoted ability, and every keyword of a "with ..." / "has ..." list in `subject.keyword` (a keyword with a value is refused by name). The Treasure, Clue, Food, Blood, Map and Powerstone tables need no words and pass. */
+function tokenVerdict(text: string, subjects: readonly Record<string, unknown>[], v: ObjectVerdict): void {
+  const at = /\bcreates?\b/i.exec(text);
+  if (!at) return;
+  const tail = text.slice(at.index);
+  if (/\battached to\b|["\u201c\u201d]/.test(tail)) v.tokenDef = true;
+  const kw = new Set(subjects.flatMap((s) => (Array.isArray(s.keyword) ? (s.keyword as unknown[]) : []).map((k) => String(k).toLowerCase())));
+  const sentence = tail.split(/[.;]/)[0] ?? "";
+  const w = /\b(?:with|has|have)\b\s+(.*)$/i.exec(sentence);
+  if (!w) return;
+  for (const raw of w[1]!.split(/, | and | or |,/)) {
+    const item = raw.trim().toLowerCase();
+    if (item === "") continue;
+    const mv = KEYWORD_VALUE.exec(item);
+    if (mv) { if (!v.keywordValues.includes(mv[1]!)) v.keywordValues.push(mv[1]!); continue; }
+    if (kw.has(item) || kw.has(sing(item))) continue;
+    v.tokenDef = true;
+  }
+}
+
+/** The phrase is the card itself and nothing more ("this creature", the card's name, "~"): a phrase that merely contains the name ("the creature put onto the battlefield with this enchantment") is another object. */
+function isSelfPhrase(phrase: string, names: readonly string[]): boolean {
+  let p = phrase.trim();
+  if (p.startsWith("this ")) { const sp = p.indexOf(" ", 5); p = sp === -1 ? "" : p.slice(sp).trim(); if (p !== "" && !/^(?:card|permanent|spell)$/.test(p)) return false; return true; }
+  if (p === "~" || p === "itself") return true;
+  return names.includes(p);
 }

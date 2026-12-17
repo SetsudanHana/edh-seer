@@ -19,6 +19,17 @@ const derive = (name: string) => { const f = F[name]!; return deriveAsCorpus({ d
 /** [clause, kind, face, [[op, abilities...], ...]]; `op` is `other:<verb>` for an op with no name. */
 type Want = [number, Unit["kind"], number | undefined, (string | number)[][]];
 const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
+  "Diabolic Servitude": { source: "model", units: [[1,"triggered",undefined,[["return",0]]],[2,"triggered",undefined,[["exile",1],["return",2]]],[3,"triggered",undefined,[["exile",3]]]] },
+  "Melira, the Living Cure": { source: "model", units: [[1,"static",undefined,[["add-counter",0],["other:cant"]]],[2,"activated",undefined,[]],[3,"triggered",undefined,[["return",2]]]] },
+  "Sink into Stupor // Soporific Springs": { source: "model", units: [[1,"spell",undefined,[["return",0]]],[2,"static",1,[]],[3,"activated",1,[["add-mana",1]]]] },
+  "Banish into Fable": { source: "model", units: [[1,"triggered",undefined,[["other:copy",0],["other:copy",1]]],[2,"spell",undefined,[["return",2],["create",3]]],[0,"static",undefined,[]]] },
+  "Estrid, the Masked": { source: "model", units: [[1,"activated",undefined,[["untap",0]]],[2,"activated",undefined,[["create",1]]],[3,"activated",undefined,[["mill",2],["return",3],["return",4]]],[4,"static",undefined,[["other:undefined"]]]] },
+  "Jace, Cunning Castaway": { source: "model", units: [[1,"activated",undefined,[["draw",0],["discard",1]]],[2,"activated",undefined,[["create",2]]],[3,"triggered",undefined,[["sacrifice"]]],[4,"activated",undefined,[["create",3]]],[0,"static",undefined,[]]] },
+  "Goliath Hatchery": { source: "model", units: [[1,"triggered",undefined,[["create",0]]],[2,"triggered",undefined,[["draw",1]]]] },
+  "Hoverguard Sweepers": { source: "grammar", units: [[2,"triggered",undefined,[["return",0]]]] },
+  "Gold Pan": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]],[2,"static",undefined,[["other:modify-pt",1]]],[0,"static",undefined,[]]] },
+  "Resolute Reinforcements": { source: "grammar", units: [[2,"triggered",undefined,[["create",0]]]] },
+  "Bitterblossom": { source: "grammar", units: [[1,"triggered",undefined,[["lose-life",0],["create",1]]]] },
   // Gap table: the target form has 4 steps (sacrifice, sacrifice, lose-life, draw); the stored record has 3 actions, in the model's order (CF2/CF4 close it).
   "Braids, Arisen Nightmare": { source: "model", units: [[1, "triggered", undefined, [["sacrifice", 0], ["draw", 1], ["lose-life", 2]]]] },
   // The flashback keyword clause is no rules clause: no unit (CF3's keyword table).
@@ -668,7 +679,7 @@ describe("precision fixes: an absent field is never read as its default", () => 
     // the independent re-check (seed 90417): a step is complete only when its object is accounted for
     ["Cast Down", 1, ["filter: target unread"]],
     ["Mandate of Abaddon", 1, ["filter: no object"]],
-    ["Hurkyl's Recall", 1, ["filter: no object"]],
+    ["Hurkyl's Recall", 1, ["filter: target unread"]],
     // a trigger on the card itself: "sacrifice it" is the card or it is unplaced
     ["Gateway Plaza", 2, ["self: unplaced"]],
     ["Alabaster Dragon", 2, ["self: unplaced"]],
@@ -703,6 +714,16 @@ describe("precision fixes: an absent field is never read as its default", () => 
     ["Victory Chimes", 2, ["who: another player performs"]],
     ["Seasoned Buttoneer", 1, ["op: open"]],
     ["Labyrinth of Skophos", 2, ["op: remove-from-combat"]],
+    // the leak families the precision sample named (seed 622)
+    ["Sink into Stupor // Soporific Springs", 1, ["filter: target unread"]],
+    ["Banish into Fable", 2, ["filter: target unread"]],
+    ["Estrid, the Masked", 2, ["later: token-definition"]],
+    ["Jace, Cunning Castaway", 2, ["later: token-definition"]],
+    ["Goliath Hatchery", 1, ["keyword: toxic"]],
+    ["Hoverguard Sweepers", 2, ["later: counted amount"]],
+    // found by the reviewer's population scripts on the first 618 dump
+    ["Diabolic Servitude", 3, ["filter: no object"]],
+    ["Melira, the Living Cure", 2, ["unit: no step"]],
   ];
   test.each(SAMPLE_CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
     const r = read(name, clause);
@@ -714,6 +735,10 @@ describe("precision fixes: an absent field is never read as its default", () => 
     const r = read(name, clause);
     expect(r.complete).toBe(false);
     expect(r.unread.some((x) => x === "filter: target unread" || x === "filter: no object")).toBe(true);
+  });
+  // a token the tables cover, or whose keywords the record carries, is not refused
+  test.each([["Gold Pan", 1], ["Resolute Reinforcements", 2], ["Bitterblossom", 1]] as [string, number][])("%s clause %i stays complete", (name, clause) => {
+    expect(read(name, clause)).toEqual({ complete: true, unread: [] });
   });
   test("a target the record covers stays complete (Craterize)", () => { expect(read("Craterize", 1)).toEqual({ complete: true, unread: [] }); });
   test("a bare keyword clause, a modal header and a plain trigger stay complete", () => {

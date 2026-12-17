@@ -12,7 +12,7 @@
  *   7. `derive: unclaimed` / `derive: refused-trigger` per clause, `derive: unknownTriggers` on the card-level unit   derive's own refusal channels (the shipped shards drop `unclaimed`, so `read` carries it)
  *   8. `who: another player performs`   an action another player performs (`whoPerforms`, the census's words)
  *   9. `self: unplaced`   the effect names the card itself and no step, cost or trigger took self
- *  10. `later: additional-cost | alternative-cost | timing-limit | untap-denial | mode-cost | choice | random | cost-change | timing | entry-state | delayed | duration | counted amount | mana-restriction`   CF3 / CF5 fields no unit carries yet
+ *  10. `later: additional-cost | alternative-cost | timing-limit | untap-denial | mode-cost | choice | random | cost-change | timing | entry-state | token-definition | delayed | duration | counted amount | mana-restriction`   CF3 / CF5 fields no unit carries yet
  *  11. `zone: <zone> | functions`   a zone the records state that no step carries (`Step.from` / `to` are not written yet)
  *  12. `filter: <field> | shared-controller | target unread | no object | counter kind`   a subject qualifier outside the ObjectFilter list (spec 2.9)
  *
@@ -114,6 +114,8 @@ const ACTIVATE_ONLY = /\bactivate (?:this ability )?only\b|\bonly once\b|\bonce 
 /** Ability words whose reminder text is a limit (the segmenter strips the marker, so it is tested on `Clause.marker`). */
 const LIMIT_MARKER = /^(?:power-up|exhaust|forecast)$/i;
 const OR_OPTION = /\b(?:discard|sacrifice|pay|exile|return|tap|put|destroy)\b[^.,;:]*\bor (?:pay|discard|sacrifice|exile|return|tap|put|destroy|have)\b/i;
+/** "up to two target creatures": the step's amount would read as exactly that many (`Step.upTo` is never written yet). */
+const UP_TO = /\bup to (?:\w+|\{x\}) (?:other )?(?:target )?\w/i;
 const DISTRIBUTE = /\bdistribute\b|\bdivided\b|\bdivide\b/i;
 const OPEN_ATTRACTION = /\bopen an attraction\b/i;
 const FROM_COMBAT = /\bfrom combat\b/i;
@@ -170,6 +172,7 @@ export function residueOf(f: ResidueFacts): string[] {
   const out: string[] = [...f.kinds];
   const text = f.parts.map((p) => p.text).join(" ");
   const steps = f.steps.map((s) => s.step);
+  const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true);
 
   // 2. links, per token
   const carried: Record<string, number> = { may: steps.filter((s) => s.may === true).length, unless: steps.filter((s) => s.when?.kind === "unless-pays").length, "for-each": steps.filter((s) => s.amount !== undefined && "count" in s.amount).length };
@@ -208,7 +211,7 @@ export function residueOf(f: ResidueFacts): string[] {
   if (steps.some((s) => s.op === "add-mana") && /\{E\}/.test(text) && !/\badd\b/i.test(text)) out.push("op: energy");
   for (const r of BUNDLE_ORDER) if (f.flags.includes(r)) out.push(r);
   // a unit with no step carries nothing: complete only for a bare keyword list (no parameter)
-  if (!f.isCardLevel && steps.length === 0 && !f.structured && !f.parts.every((p) => bareList(p.text.replace(/\([^)]*\)/g, "").trim()))) {
+  if (!f.isCardLevel && steps.length === 0 && (!f.structured || f.parts.some((p) => p.abilityType === "activated" || p.abilityType === "triggered")) && !f.kinds.some((k) => k === "kind: modal") && !f.parts.every((p) => bareList(p.text.replace(/\([^)]*\)/g, "").trim()))) {
     const named = f.parts.map((p) => p.text.replace(/\([^)]*\)/g, "").trim()).filter((t) => PARAM_KEYWORD.test(t)).map((t) => /offering$/i.test(t) ? "offering" : /^partner/i.test(t) ? "partner" : "space sculptor");
     if (named.length > 0 && named.length === f.parts.length) for (const n of new Set(named)) out.push(`keyword: ${n}`);
     else out.push("unit: no step");
@@ -226,6 +229,7 @@ export function residueOf(f: ResidueFacts): string[] {
   if (EXERT.test(text) || f.parts.some((p) => EXERT.test(p.cost ?? ""))) out.push("cost: exert");
   if (ENERGY_COST.test(text) || f.parts.some((p) => ENERGY_COST.test(p.cost ?? ""))) out.push("cost: energy");
   for (const k of f.keywords) out.push(`keyword: ${k}`);
+  for (const k of ov.keywordValues) if (!out.includes(`keyword: ${k}`)) out.push(`keyword: ${k}`);
 
   // 7. derive's own channels
   if (f.derive.unclaimed) out.push("derive: unclaimed");
@@ -241,7 +245,6 @@ export function residueOf(f: ResidueFacts): string[] {
   const namesCard = (t: string): boolean => mentionsSelf(t) || t.includes("~") || f.cardNames.some((n) => n !== "" && t.toLowerCase().includes(n.toLowerCase()));
   if (!f.kinds.includes("kind: granted") && effects.some(namesCard) && !f.selfPlaced && !steps.some((s) => s.object === "self")) out.push("self: unplaced");
 
-  const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true);
   if (ov.selfUnplaced && !out.includes("self: unplaced")) out.push("self: unplaced");
 
   // 10. later
@@ -255,11 +258,12 @@ export function residueOf(f: ResidueFacts): string[] {
   if (f.parts.some((p) => MODE_COST.test(p.text.trim()))) out.push("later: mode-cost");
   if (CHOICE.test(text)) out.push("later: choice");
   if (ENTRY_STATE.test(text)) out.push("later: entry-state");
+  if (ov.tokenDef) out.push("later: token-definition");
   if (DELAYED_HEADER.test(text) || f.parts.some((p) => DELAYED.test(p.abilityType === "triggered" ? p.text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : p.text))) out.push("later: delayed");
   if (DURATION.test(text) || DURATION_EXTRA.test(text)) out.push("later: duration");
   // a counted amount is carried only when a step actually holds the count: an ability that scales is not a step that does
   const carriesCount = steps.some((s) => s.amount !== undefined && "count" in s.amount);
-  if (steps.some((s) => s.unread?.includes("counted amount")) || ((COUNTED.test(text) || COUNTED_EXTRA.test(text)) && !carriesCount) || DISTRIBUTE.test(text)) out.push("later: counted amount");
+  if (steps.some((s) => s.unread?.includes("counted amount")) || ((COUNTED.test(text) || COUNTED_EXTRA.test(text)) && !carriesCount) || DISTRIBUTE.test(text) || (UP_TO.test(text) && !steps.some((s) => s.upTo === true))) out.push("later: counted amount");
 
   // 10b. a spend restriction is a rider no step carries
   const clauseText = text;
