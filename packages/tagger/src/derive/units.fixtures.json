@@ -10275,5 +10275,145 @@
    }
   ],
   "segmentHash": "aafbc629c8c62c31319b52f2a56fb79de13e3e275cb281b7b5d3814a08eed153"
+ },
+ "Tatsumasa, the Dragon's Fang": {
+  "source": {
+   "name": "Tatsumasa, the Dragon's Fang",
+   "typeLine": "Legendary Artifact \u2014 Equipment",
+   "oracleText": "Equipped creature gets +5/+5.\n{6}, Exile Tatsumasa: Create a 5/5 blue Dragon Spirit creature token with flying. Return Tatsumasa to the battlefield under its owner's control when that token dies.\nEquip {3}",
+   "keywords": [
+    "Equip"
+   ],
+   "colors": [],
+   "colorIdentity": [],
+   "manaValue": 6,
+   "manaCost": "{6}",
+   "power": null,
+   "toughness": null,
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "static",
+    "actions": [
+     {
+      "verb": "modify-pt",
+      "object": "equipped creature",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "+5/+5",
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "activated",
+    "trigger": {
+     "event": "dies",
+     "subject": "that token",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "exile",
+      "object": "Tatsumasa",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "create",
+      "object": "a 5/5 blue Dragon Spirit creature token with flying",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     },
+     {
+      "verb": "return",
+      "object": "Tatsumasa",
+      "fromZone": null,
+      "toZone": "battlefield",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "abilityType": "none",
+    "actions": [
+     {
+      "verb": "none",
+      "object": "Equip {3}",
+      "fromZone": null,
+      "toZone": null
+     }
+    ]
+   }
+  ],
+  "segmentHash": "133f158b8c85d43dd758a169fa45b0bad205613d698adb7cf64c2348dddbddda"
+ },
+ "Stangg": {
+  "source": {
+   "name": "Stangg",
+   "typeLine": "Legendary Creature \u2014 Human Warrior",
+   "oracleText": "When Stangg enters, create Stangg Twin, a legendary 3/4 red and green Human Warrior creature token. Exile that token when Stangg leaves the battlefield. Sacrifice Stangg when that token leaves the battlefield.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "R"
+   ],
+   "colorIdentity": [
+    "G",
+    "R"
+   ],
+   "manaValue": 6,
+   "manaCost": "{4}{R}{G}",
+   "power": "3",
+   "toughness": "4",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "Stangg",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "create",
+      "object": "Stangg Twin, a legendary 3/4 red and green Human Warrior creature token",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "exile",
+      "object": "that token",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "sacrifice",
+      "object": "Stangg",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b513e812fb5d9835a07a30800183318621642e7c89ddbb6d4208fdf12516f150"
  }
 }

@@ -1,12 +1,12 @@
 {
  "format": 1,
- "deriveVersion": 618,
+ "deriveVersion": 619,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2034,
+   "cardsComplete": 2033,
    "units": 53203,
-   "complete": 6453
+   "complete": 6451
   },
   "grammar": {
    "cards": 26087,
@@ -16,9 +16,9 @@
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 64,
+   "cardsComplete": 63,
    "units": 13187,
-   "complete": 775
+   "complete": 773
   }
  },
  "decks": {
@@ -1731,7 +1731,7 @@
    "later: choice": 772,
    "later: cost-change": 53,
    "later: counted amount": 6066,
-   "later: delayed": 860,
+   "later: delayed": 872,
    "later: duration": 8791,
    "later: entry-state": 310,
    "later: mana-restriction": 195,
@@ -1783,7 +1783,7 @@
    "later: choice": 868,
    "later: cost-change": 88,
    "later: counted amount": 4300,
-   "later: delayed": 537,
+   "later: delayed": 541,
    "later: duration": 3647,
    "later: entry-state": 225,
    "later: mana-restriction": 145,

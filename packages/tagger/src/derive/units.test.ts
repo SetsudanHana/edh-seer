@@ -19,6 +19,8 @@ const derive = (name: string) => { const f = F[name]!; return deriveAsCorpus({ d
 /** [clause, kind, face, [[op, abilities...], ...]]; `op` is `other:<verb>` for an op with no name. */
 type Want = [number, Unit["kind"], number | undefined, (string | number)[][]];
 const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
+  "Tatsumasa, the Dragon's Fang": { source: "model", units: [[1,"static",undefined,[["other:modify-pt",0]]],[2,"activated",undefined,[["create",2],["return",3]]],[0,"static",undefined,[]]] },
+  "Stangg": { source: "model", units: [[1,"triggered",undefined,[["create",0],["exile",1],["sacrifice",2]]]] },
   "Diabolic Servitude": { source: "model", units: [[1,"triggered",undefined,[["return",0]]],[2,"triggered",undefined,[["exile",1],["return",2]]],[3,"triggered",undefined,[["exile",3]]]] },
   "Melira, the Living Cure": { source: "model", units: [[1,"static",undefined,[["add-counter",0],["other:cant"]]],[2,"activated",undefined,[]],[3,"triggered",undefined,[["return",2]]]] },
   "Sink into Stupor // Soporific Springs": { source: "model", units: [[1,"spell",undefined,[["return",0]]],[2,"static",1,[]],[3,"activated",1,[["add-mana",1]]]] },
@@ -724,6 +726,9 @@ describe("precision fixes: an absent field is never read as its default", () => 
     // found by the reviewer's population scripts on the first 618 dump
     ["Diabolic Servitude", 3, ["filter: no object"]],
     ["Melira, the Living Cure", 2, ["unit: no step"]],
+    // a mid-sentence "when ..." sets up a delayed or reflexive trigger the unit does not carry
+    ["Tatsumasa, the Dragon's Fang", 2, ["later: delayed"]],
+    ["Stangg", 1, ["later: delayed"]],
   ];
   test.each(SAMPLE_CASES)("%s clause %i is unread: %j", (name, clause, reasons) => {
     const r = read(name, clause);

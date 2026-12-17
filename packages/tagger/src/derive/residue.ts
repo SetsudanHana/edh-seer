@@ -98,7 +98,7 @@ const CHOICE = /\bchosen\b|\bchoose (?:a|an) (?:color|colour|creature type|card 
 /** A constraint across the targets. */
 const SHARED_CONTROLLER = /\bcontrolled by (?:different|the same|two different) players?\b/i;
 /** A delayed timing inside an effect ("at end of combat", "at the beginning of the next end step"). */
-const DELAYED = /\bat (?:the )?(?:beginning of|end of) (?:the )?(?:next |that |each |your )?(?:turn|combat|end step|upkeep|[a-z]+ step)\b|\bat end of (?:turn|combat)\b|\bat the beginning of the next\b|[.;] (?:when|whenever)\b(?! you do)/i;
+const DELAYED = /\bat (?:the )?(?:beginning of|end of) (?:the )?(?:next |that |each |your )?(?:turn|combat|end step|upkeep|[a-z]+ step)\b|\bat end of (?:turn|combat)\b|\bat the beginning of the next\b|[.;] (?:when|whenever)\b(?! you do)|[a-z] (?:when|whenever) (?!you do\b)/i;
 /** An ability that works from another zone: its cost names "this card" ("Reveal this card from your hand"); absent `functionsIn` reads as the battlefield. */
 const FROM_OTHER_ZONE = /\bthis card\b[^:]*:/i;
 /** A clause whose only words are a keyword list, no parameter: the one stepless unit that is complete. */
