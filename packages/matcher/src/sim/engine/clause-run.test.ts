@@ -228,21 +228,17 @@ describe("clauses: false runs no dispatcher code", () => {
 });
 const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });
 describe("the plain step's commander test reads the hand length as the step opened (handN)", () => {
-  // Free vanilla spells are cast FIRST in the plain step (a spell that costs nothing is cast whatever else happens); a {0} "Whenever you cast a spell, draw a card." permanent (cast before the plain step: it is a draw card) answers each by drawing, so the hand grows while the step still holds the commander's index (handN + k).
-  // (This was a row of net-zero Faithless Lootings until E5b T4: a loot is a draw card under the flag now, cast ahead of the plain step, so it no longer fills the step.)
-  const castDrawer = synth("Cast Drawer", "Artifact", "{0}", 0, "Whenever you cast a spell, draw a card.", { kind: "triggered", trigger: { events: ["cast"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("cast") });
-  const loots = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => ({ card: { name: `Net Zero Loot ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "{0}" } as never, tags: null }));
-  const d = [castDrawer, ...loots(12), ...forests(47)];
+  // Net-zero loots (the real Faithless Looting row at {0}) are cast FIRST in the plain step (a spell that costs nothing is cast whatever else happens): each draws two, and the hand grows while the step still holds the commander's index (handN + k).
+  const loots = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => { const fl = real("Faithless Looting"); fl.card = { ...fl.card, name: `Net Zero Loot ${i}`, manaCost: "{0}", manaValue: 0 } as never; return fl; });
+  const d = [...loots(12), ...forests(48)];
   const seen = new Map<number, Map<number, number>>(); // trial -> turn -> loots cast
   const names = new Set<string>();
   const beast = new Map<number, number>(); // trial -> times the commander was cast
-  let drawerFires = 0;
-  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true, forceName: "Cast Drawer", forceTurn: 1,
+  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true,
     observe: (v: { commandersCast: string[] }) => { void v; },
-    clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string }) => { if (e.kind === "fire" && e.clause === "Cast Drawer#1") drawerFires++; if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
+    clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
   const res = simulateLegacy(d, o);
   test("the commander is cast from the command zone, and only hand cards are counted as plain spells (plainCast)", () => {
-    expect(drawerFires, "the drawer drew inside the plain step, so the hand grew while the commander's index was held").toBeGreaterThan(100);
     expect(names.has("Big Beast"), "the commander was cast").toBe(true);
     expect(names.has("Forest"), "no land was cast as the commander's index").toBe(false);
     // It leaves the command zone when cast (`leaveCommand`): once a game, never again.

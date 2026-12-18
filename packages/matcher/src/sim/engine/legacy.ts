@@ -615,8 +615,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
     (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
     const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
-      if (dc.tags === null) return;
-      const runnable = planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template).run;
+      const runnable = dc.tags === null ? [] : planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template).run;
+      // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch is off under the flag, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
+      // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
+      const mk = marksOf.get(slot);
+      if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
       if (runnable.length === 0) return;
       for (const d of runnable) {
         // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
@@ -639,7 +642,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // E5b T4: UNDER `clauses` THE POLICY'S CAST ORDER STAYS (a draw or tutor spell is cast ahead of the plain spells, rule 3b), but the record that says so is no extractor's: a library card whose run clauses draw, or search for a card to the hand, carries a marker with nothing to draw or find (`castDraw` and `tutorPool` below never read the record under the flag).
   if (clausesOn) for (const [slot, ds] of [...spellDefs, ...trigDefs]) {
     if (isExtra(slot)) continue;
-    const draws = ds.some((d) => d.steps.some((x) => x.op === "draw")), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
+    // A DRAW CARD IS ONE THAT DRAWS MORE THAN IT DISCARDS, as `drawOf` nets it (a loot is 0), and only for the events `drawOf` reads (a cast, the card's own enters, an upkeep or end step; a draw on dies or leaves does not make a draw card): the same classification, so a net-zero loot is a plain spell flag on as flag off.
+    const draws = ds.some((d) => (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step")) && d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : x.op === "discard" ? -(x.amount as { fixed: number }).fixed : 0), 0) > 0), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
     if (!draws && !finds) continue;
     const r = slotFx.get(slot)!;
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });

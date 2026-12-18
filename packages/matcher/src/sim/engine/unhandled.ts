@@ -8,7 +8,7 @@
  *  A LAND'S OWN ENTERS-TAPPED CLAUSE is E4a's and handled whatever its unit says (`e4aClause`; CF1 flags it `unit: no step`, `self: unplaced`, `derive: unclaimed`): see `rowsOf`.
  *  NEEDS OPPONENTS: a handled clause (no gap at all) whose trigger waits for an opponent's action (`Unit.trigger.actor` is `each-opponent`). The seat is the gap, not the reading.
  *
- *  UNDER `LegacyOptions.clauses` (E5b T4) the join is BY CLAUSE ID and the per-card-and-verb CEILING below is retired for that path: see `rowsOf`'s `plan` and `keptVerbsOf`. Flag off keeps today's join exactly.
+ *  UNDER `LegacyOptions.clauses` (E5b T4) the join is BY CLAUSE ID for every clause the clause engine runs, and for every clause it does not run (a row with its own reason): see `rowsOf`'s `plan`. Only the KEPT non-clause paths (mana, a fetchland, `keptVerbsOf`) still join per card and verb: the CEILING at the kept check below. Flag off keeps today's join exactly.
  *
  *  CEILING: the join is per CARD and VERB, not per clause: a card with two draw clauses where `drawOf` reads only one shows both as handled (measured over the 277 decks, 2026-12-16: 125 distinct cards hold two or more census-executable clauses sharing an action verb, in 198 of the 277 decks; most are lands and mana cards with two add-mana clauses). E5b's clause ids replace the join. */
 import type { DeckCard } from "../../types.js";
@@ -16,7 +16,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, type Verdict } from "./unit-gaps.js";
 import type { CardDef } from "./compile.js";
-import { planCard, type ClausePlan } from "./clause-plan.js";
+import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
 
 export interface UnhandledRow {
   card: string;
@@ -81,7 +81,7 @@ const RULES_KINDS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "c
 export const NO_CARD_FORM = "unit: no card form";
 /** A clause the plan has no reason for (it compiled neither to a def nor to a skip): never expected, never a silent handled. */
 export const NOT_COMPILED = "engine: not compiled";
-export const NO_UNIT = "unit: no unit";
+export { NO_UNIT };
 
 /** The number of rules clauses `rowsOf` judges for a card: each rules segment with a unit of its own (a mode clause under a parsed header is its header's), or none at all (a row of its own: `unit: no unit`). The denominator of the handled-share ratchet. 0 for an unread card. */
 export function clauseTotal(dc: DeckCard): number {
@@ -127,6 +127,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
       if (plan.ran.has(seg.id)) continue;
       if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
       if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
+      // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
       const kept = unitVerbs(u, sentence).filter((v) => v !== "reveal");
       if (engine === undefined && stepsOf(u).length > 0 && kept.length > 0 && kept.every((v) => defVerbs.has(v))) {
         if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));

@@ -18,6 +18,8 @@ import { e4aClause } from "./unit-gaps.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
+/** A rules segment with no unit of its own (`unhandled.ts` NO_UNIT): the card form does not say what it does, so it may be the limit or the drawback of a clause that is read. */
+export const NO_UNIT = "unit: no unit";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
 
 export interface ClausePlan {
@@ -33,6 +35,7 @@ export interface ClausePlan {
   refusal: string | undefined;
 }
 
+const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
@@ -57,13 +60,21 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
   }
+  // A RULES SEGMENT WITH NO UNIT, and a CARD-LEVEL `derive:` reason (clause 0: `unknownTriggers`, `unclaimed`), are what `rowsOf` reports as rows of their own; the card is not whole while either stands (`compileClausesDetailed` does not see them).
+  for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
+    if (!RULES_SEGMENTS.has(g.kind) || g.kind === "mode" || units.some((x) => x.clause === g.id)) continue;
+    if (e4a !== undefined && e4a.includes(g.id)) continue;
+    own.set(g.id, NO_UNIT);
+  }
+  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (!own.has(-1)) own.set(-1, r); }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
-  const refusing = [...own].sort((a, b) => a[0] - b[0]);
+  // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
+  const refusing = [...own].sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
   if (refusing.length === 0) return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined };
   const first = refusing[0]![1];

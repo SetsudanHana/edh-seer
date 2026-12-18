@@ -1,5 +1,5 @@
 /** THE NOT-RUN LIST BY CLAUSE ID, A STRICT FLAG-ON PATH, AND COMMANDERS' CLAUSES (E5b T4, #1993). Real rows from Mongo at DERIVE 622 (`__fixtures__/clause-notrun-cards.json`), oracle text as stored:
- *    Staff of Nin        "At the beginning of your upkeep, draw a card. / {6}: Staff of Nin deals 1 damage to any target."  (its second clause does not read: the card is not whole)
+ *    Staff of Nin        "At the beginning of your upkeep, draw a card. / {T}: This artifact deals 1 damage to any target."  (its second clause does not read: the card is not whole)
  *    Phyrexian Arena     "At the beginning of your upkeep, you draw a card and lose 1 life."
  *    Farseek             "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle."
  *    Gallifrey Council Chamber  "When Gallifrey Council Chamber enters, surveil 1. / {T}: Add {C}. / {T}: Add one mana of any color. Spend this mana only to cast a Time Lord or Alien spell ..."  (two add-mana clauses)
@@ -61,7 +61,7 @@ const report = (card: DeckCard, clauses: boolean, extra: Partial<LegacyOptions> 
 };
 
 describe("STRICT: under the flag a card's draw, search and put happen only through the clause engine", () => {
-  test("Staff of Nin (real row, {0}) is not run whole (its {6} clause does not read): flag on it draws nothing, flag off it draws every upkeep", () => {
+  test("Staff of Nin (real row, {0}) is not run whole (its {T} damage clause does not read): flag on it draws nothing, flag off it draws every upkeep", () => {
     const staff = free(real("Staff of Nin"));
     expect(planCard(staff, false).run, "the card is not whole").toEqual([]);
     const d = [staff, ...forests(59)];
@@ -178,8 +178,16 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
 
 describe("COMMANDERS' CLAUSES (#1985)", () => {
   const CMD_1985 = ["Braids, Arisen Nightmare", "Dr. Eggman", "Hidetsugu and Kairi", "Lynde, Cheerful Tormentor", "Yuma, Proud Protector", "Commander Spock", "Davros, Dalek Creator", "Y'shtola, Night's Blessed", "Kynaios and Tiro of Meletis", "Wilhelt, the Rotcleaver"];
-  test("the ten commanders of #1985 are named in the census: none runs whole at DERIVE 622 (each has a clause the card form does not read: may, if, trigger conditions), so the commander tests below are synthetic", () => {
+  // The ten commanders' stored rows (units and abilities as the tagger derived them at DERIVE 622): none runs whole, and the plan says which clause refuses and why.
+  const WHY: Record<string, [number, string]> = { "Braids, Arisen Nightmare": [1, "link: may"], "Dr. Eggman": [2, "link: may"], "Hidetsugu and Kairi": [2, "zone: library"], "Lynde, Cheerful Tormentor": [2, "cond: trigger"], "Yuma, Proud Protector": [1, "link: for-each"],
+    "Commander Spock": [1, "cond: if"], "Davros, Dalek Creator": [2, "link: may"], "Y'shtola, Night's Blessed": [2, "cond: if"], "Kynaios and Tiro of Meletis": [1, "bundle: duplicate step"], "Wilhelt, the Rotcleaver": [1, "cond: if"] };
+  test("each of the ten commanders of #1985 (stored rows): the plan runs nothing, and the clause that refuses it carries the expected reason", () => {
     expect(CMD_1985.length).toBe(10);
+    for (const n of CMD_1985) {
+      const p = planCard(real(n), true);
+      expect(p.run, n).toEqual([]);
+      expect(p.reasons.get(WHY[n]![0]), n).toBe(WHY[n]![1]);
+    }
   });
 
   test("SYN-CMD-DRAW: a commander with an ETB draw draws after it is cast and not before; its spell clauses do not apply", () => {
@@ -233,8 +241,58 @@ describe("COMMANDERS' CLAUSES (#1985)", () => {
       expect(left, `trial ${t}: it left`).toBeGreaterThan(sac);
       const next = e.findIndex((r, i) => i > left && r.ev === "emit" && r.kind === EV_CAST && r.card === "Cmd Etb Drawer");
       expect(fire(left, next < 0 ? e.length : next), `trial ${t}: no fire while it is out of the battlefield`).toBe(0);
-      if (next >= 0) { expect(fire(next, e.length), `trial ${t}: it draws again when cast again`).toBeGreaterThanOrEqual(1); again++; }
+      // Exactly one draw per cast after it left: a second subscription on the recast would draw twice.
+      expect(fire(left, e.length), `trial ${t}: one draw per recast`).toBe(casts(left, e.length));
+      if (next >= 0) again++;
     }
     expect(again, "games where it was sacrificed and cast again").toBeGreaterThan(5);
+  });
+});
+
+describe("FIX ROUND 1", () => {
+  /** The game-turns, at the point the turn's draw and accelerant steps are over and the plain step has not begun (`observe`), at which a card named `name` is still in the hand and `mana` or more is untapped. Either flag. */
+  const stillInHand = (d: DeckCard[], name: string, mana: number, o: Partial<LegacyOptions>): number => {
+    let n = 0;
+    simulateLegacy(d, { ...answerNames(d), trials: 1500, turns: 5, seed: 5, holdUp: 0, mulligan: false, cardsAvailable: "perGame", ...o, observe: (v: { hand: { name: string }[]; made: number }) => { if (v.made >= mana && v.hand.some((c) => c.name === name)) n++; } } as unknown as LegacyOptions);
+    return n;
+  };
+
+  test("1. Search for Tomorrow (real row; its Suspend clause does not read, so the plan does not run it): flag on it loses its land-fetch accelerant mark (it waits for the plain step); flag off it is still an accelerant, cast in the accelerant step whenever it is affordable", () => {
+    const sft = real("Search for Tomorrow");
+    expect(planCard(sft, false).run).toEqual([]);
+    const d = [sft, ...forests(59)];
+    expect(stillInHand(d, "Search for Tomorrow", 3, { clauses: false }), "flag off: cast as soon as 3 mana are up").toBe(0);
+    expect(stillInHand(d, "Search for Tomorrow", 3, { clauses: true }), "flag on: left for the plain step").toBeGreaterThan(0);
+    // The control: a whole fetch (Farseek, real row, {0}) keeps its mark flag on: the clause engine does the search.
+    const seek = free(real("Farseek"));
+    expect(planCard(seek, false).run.length).toBeGreaterThan(0);
+    expect(stillInHand([seek, ...Array.from({ length: 20 }, () => gold("Island")), ...forests(39)], "Farseek", 0, { clauses: true }), "a run fetch is still an accelerant").toBe(0);
+  });
+
+  test("2. the draw marker follows drawOf's net: Faithless Looting (real row, {0}, a net-zero loot) is a plain spell flag on as flag off; a pure draw ({0} Divination) is a draw card, cast before the plain step", () => {
+    const loot = free(real("Faithless Looting")), div = free(real("Divination"));
+    expect(planCard(loot, false).run.length, "Faithless Looting runs whole").toBeGreaterThan(0);
+    const d = [...Array.from({ length: 8 }, () => structuredClone(loot)), ...Array.from({ length: 8 }, () => structuredClone(div)), ...forests(44)];
+    expect(stillInHand(d, "Faithless Looting", 0, { clauses: false }), "flag off: a loot waits for the plain step").toBeGreaterThan(0);
+    expect(stillInHand(d, "Faithless Looting", 0, { clauses: true }), "flag on: so does it").toBeGreaterThan(0);
+    expect(stillInHand(d, "Divination", 0, { clauses: false })).toBe(0);
+    expect(stillInHand(d, "Divination", 0, { clauses: true }), "a pure draw is cast first").toBe(0);
+  });
+
+  test("4. a card with a complete draw clause and a segment that has no unit runs nothing; the segment has its own reason and the draw clause says `whole-card:`; a card-level `derive:` row refuses the card too", () => {
+    const arena = free(real("Phyrexian Arena"));
+    arena.card = { ...arena.card, oracleText: `${arena.card.oracleText}\nThis spell does something no unit reads.` } as never;
+    const p = planCard(arena, false);
+    expect(p.run).toEqual([]);
+    expect(p.reasons.get(2)).toBe("unit: no unit");
+    expect(p.reasons.get(1)).toBe(`${WHOLE_CARD}unit: no unit`);
+    const d = [arena, ...forests(59)];
+    expect(run(d, "Phyrexian Arena").rows.filter((r) => r.ev === "fire")).toEqual([]);
+    expect(report(arena, true).unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}unit: no unit` }, { clause: 2, reason: "unit: no unit" }]);
+    const card = free(real("Phyrexian Arena"));
+    (card.tags as any).units = [{ clause: 0, kind: "static", steps: [], read: { complete: false, unread: ["derive: unknownTriggers"] } }, ...(card.tags as any).units];
+    const q = planCard(card, false);
+    expect(q.run).toEqual([]);
+    expect(q.reasons.get(1)).toBe(`${WHOLE_CARD}derive: unknownTriggers`);
   });
 });
