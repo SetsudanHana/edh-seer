@@ -33,6 +33,8 @@ const TESTED: Record<string, string> = {
   "605.1b": "sim/engine/mana-defs.test.ts — a tap bonus (Forsaken Monument, Leyline of Abundance, Crypt Ghast, Nissa) compiles to a triggered mana ability on tapped-for-mana, on a deck card and on a commander (E4b)",
   "604.2": "sim/engine/timings.test.ts — a static fixer (Chromatic Lantern) changes the colours a land taps for from the turn it enters, so a spell needing it is cast that turn (E4b)",
   "611.3a": "sim/engine/timings.test.ts — a static fixer is not locked in at cast: it applies at any moment it is on the battlefield, including the turn it entered (E4b)",
+  "603.5": "sim/engine/clause-may.test.ts — an optional triggered ability (Solemn Simulacrum's \"you may search ...\", \"you may draw\") goes on the stack and the choice is made as it resolves: the clause executor runs the run of may steps as one choice (E5b-F1)",
+  "608.2d": "sim/engine/clause-may.test.ts — a choice an effect offers is announced while applying it: a run of consecutive may steps is ONE choice, a no skips all of it and the steps after still run (E5b-F1)",
   "603.2": "sim/engine/timings.test.ts — a tap bonus (Nissa) triggers from the turn it enters; landfall counting after the source enters is measured by sim-engine-move --mode timings, not asserted here (E4b)",
   "121.2": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: 'draw two cards' is two draws, each its own `draw` event (draw, draw, discard)",
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",

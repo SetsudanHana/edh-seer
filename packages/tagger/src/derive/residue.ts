@@ -115,7 +115,7 @@ const DELAYED_HEADER = /\b(?:the )?next (?:end step|turn|upkeep|combat|main phas
 const ACTIVATE_ONLY = /\bactivate (?:this ability )?only\b|\bonly once\b|\bonce per turn\b|^power-up —|\bno more than\b/i;
 /** Ability words whose reminder text is a limit (the segmenter strips the marker, so it is tested on `Clause.marker`). */
 const LIMIT_MARKER = /^(?:power-up|exhaust|forecast)$/i;
-const OR_OPTION = /\b(?:discard|sacrifice|pay|exile|return|tap|put|destroy)\b[^.,;:]*\bor (?:pay|discard|sacrifice|exile|return|tap|put|destroy|have)\b/i;
+const OR_OPTION = /\b(?:discard|sacrifice|pay|exile|return|tap|put|destroy)\b[^.,;:]*\bor (?:pay|discard|sacrifice|exile|return|tap|untap|put|destroy|have)\b/i;
 const OR_TOKEN = /\bcreates? an? (?:\w+ ){1,4}tokens? or an? \w/i;
 /** "up to two target creatures": the step's amount would read as exactly that many (`Step.upTo` is never written yet). */
 const UP_TO = /\bup to (?:\w+|\{x\}) (?:other )?(?:target )?\w|\b(?:one or two|one or more|any number of)\b (?:other )?(?:target|\w)|\ball but\b|\bthe rest\b/i;
@@ -215,6 +215,15 @@ const POINTS_AT_IT: ReadonlySet<string> = new Set(["add-counter", "remove-counte
 // CEILING: guard D matches the pronoun against the whole clause text, not the step's own sentence, and only for "it" ("them", "that creature" are not read), after any step that names the card. Measured over the 35,018 cards (2026-12-17): 46 units hit, 1 effective (Grimgrin, Corpse-Born).
 const PRONOUN_STEP = /\b(?:on|to|untap|tap|sacrifice|exile|destroy) it\b/i;
 
+/** How many printed "may"s the steps need: a printed "may" covers one MAXIMAL RUN of consecutive `may` steps ("you may A and B" makes B optional too, owner ruling #1214). */
+export function mayRuns(steps: readonly { may?: boolean }[]): number {
+  let runs = 0;
+  for (let i = 0; i < steps.length; i++) if (steps[i]!.may === true && (i === 0 || steps[i - 1]!.may !== true)) runs++;
+  return runs;
+}
+/** `link: may`, judged both ways. Each printed "may" covers one or more consecutive optional steps, so a reading is consistent iff runs <= tokens <= may steps. An optional step with no printed "may" (Thirst for Discovery's "unless you discard") leaves tokens < runs; a printed "may" no step carries leaves tokens > may steps. */
+export const mayLink = (tokens: number, mays: readonly boolean[]): boolean => tokens < mayRuns(mays.map((may) => ({ may }))) || tokens > mays.filter((m) => m).length;
+
 export function residueOf(f: ResidueFacts): string[] {
   const out: string[] = [...f.kinds];
   if (f.afterLevel === true) out.push("kind: after-level");
@@ -224,13 +233,12 @@ export function residueOf(f: ResidueFacts): string[] {
   const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true);
 
   // 2. links, per token
-  const carried: Record<string, number> = { may: steps.filter((s) => s.may === true).length, unless: steps.filter((s) => s.when?.kind === "unless-pays").length, "for-each": steps.filter((s) => s.amount !== undefined && "count" in s.amount).length };
+  const carried: Record<string, number> = { unless: steps.filter((s) => s.when?.kind === "unless-pays").length, "for-each": steps.filter((s) => s.amount !== undefined && "count" in s.amount).length };
   for (const [name, re] of LINK_RES) {
     if (name === "then") continue;
     const tokens = (text.match(re) ?? []).length;
-    // `may` is judged both ways: a step the record made optional with no printed "may" (Thirst for Discovery's "unless you discard", filed as an optional step of its own) is not a "may" either.
-    const have = carried[name] ?? 0;
-    if (name === "may" ? tokens !== have : tokens > have) out.push(`link: ${name}`);
+    // `may` is judged both ways, by RUNS of `may` steps (E5b-F1): see `mayLink`.
+    if (name === "may" ? mayLink(tokens, steps.map((s) => s.may === true)) : tokens > (carried[name] ?? 0)) out.push(`link: ${name}`);
   }
   // an unless-pays the record states and the sentence does not print ("you may pay {4}. If you do, ..." with "If you do" already a reason; "sacrifice a creature or pay {3}")
   if (steps.some((s) => s.unread?.includes("unless unbound")) && !out.includes("link: if-did")) out.push("link: or");
