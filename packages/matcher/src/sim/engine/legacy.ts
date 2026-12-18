@@ -39,7 +39,8 @@ import { loseLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import type { ClauseDef } from "./clauses.js";
-import { planCard } from "./clause-plan.js";
+import { planCard, type ClausePlan } from "./clause-plan.js";
+import { changedCards, type ChangedCard, type ChangedIn } from "./clause-changed.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
@@ -331,6 +332,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   clauses?: boolean;
   /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size, our life and the library and graveyard sizes at that moment. */
   clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
+  /** E5b T5 TEST HOOK (counting only; needs `clauses`): called ONCE per run, before the first game, with the cards the flip changes (`clause-changed.ts`): decided from the plans, the marks and the slot records the engine itself runs on, plus a second compile with the flag off. Unset: nothing is computed. */
+  clauseChanged?: (cards: ChangedCard[]) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
@@ -581,6 +584,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // CEILING: the falsifier option `stripDraws` (F1: every draw and tutor stripped) strips the extractors only, so under `clauses` it changes nothing: a clause still draws. No caller sets both (the F1 instrument, `sim-cards-available --f1`, runs the flag off); a falsifier for the clause engine would have to strip clauses, and none exists.
   const clausesOn = opts.clauses === true;
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { clauses: clausesOn, stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!marksOf.get(s)!.accel, gates: opts.gates });
+  // E5b T5 (test hook only): THE FLAG-OFF VIEW, taken before `plan` below drops a mark: a second compile with the extractors on, and a copy of every card's marks as `markDeck` made them.
+  const offView = clausesOn && opts.clauseChanged !== undefined
+    ? { defs: compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras }, { clauses: false, stripDraws: opts.stripDraws === true, isAccelerant: (s) => !!marksOf.get(s)!.accel, gates: opts.gates }), marks: new Map([...marksOf].map(([s, m]) => [s, { ...m }] as const)) }
+    : undefined;
+  const planOf = new Map<DeckSlot, ClausePlan | undefined>();
   // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop: each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
   // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
   const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
@@ -615,7 +623,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
     (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
     const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
-      const runnable = dc.tags === null ? [] : planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template).run;
+      const pl = dc.tags === null ? undefined : planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
+      if (offView !== undefined) planOf.set(slot, pl);
+      const runnable = pl === undefined ? [] : pl.run;
       // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch is off under the flag, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
       // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
       const mk = marksOf.get(slot);
@@ -647,6 +657,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (!draws && !finds) continue;
     const r = slotFx.get(slot)!;
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
+  }
+  if (offView !== undefined) {
+    const offFx = slotFxOf(offView.defs.of, offView.marks);
+    const items: ChangedIn<DeckSlot>[] = [...deck.map((dc, i) => ({ dc, slot: slots[i]!, commander: false })), ...(alsoPrice ?? []).map((dc, i) => ({ dc, slot: extras[i]!, commander: true }))]
+      .map((x) => ({ slot: x.slot, dc: x.dc, commander: x.commander, isLand: x.slot.isLand, offDef: offView.defs.of.get(x.slot)!, offFx: offFx.get(x.slot)!, onFx: slotFx.get(x.slot)!, plan: planOf.get(x.slot) }));
+    const offMakes = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(offView.defs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(offView.marks.get(sl)!.accel) || castDefs.has(sl));
+    const offJoin = joinUnhandled([...deck.map((dc, i) => ({ dc, def: offView.defs.of.get(slots[i]!)!, mana: offMakes(slots[i]!) })), ...(alsoPrice ?? []).map((dc, i) => ({ dc, def: offView.defs.of.get(extras[i]!)!, mana: offMakes(extras[i]!), commander: true }))], false);
+    opts.clauseChanged!(changedCards(items, offJoin.unhandled));
   }
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
   const anyRitual = slots.some((c) => slotFx.get(c)!.ritual !== undefined);

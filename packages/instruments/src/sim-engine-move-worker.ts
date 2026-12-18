@@ -3,6 +3,9 @@ import { isMainThread } from "node:worker_threads";
 import { serveWorker } from "@edh-seer/data/parallel";
 import { createHash } from "node:crypto";
 import { readCastTriggers, readScaling, simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
+import { EV_CAST } from "@edh-seer/matcher/sim-events";
+import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
+import { clauseAttribution, type Cell as ClauseCell, type ClausesRow } from "./sim-engine-move-clauses-core.js";
 import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
 import { castableManaCost } from "@edh-seer/matcher/split-cost";
@@ -12,8 +15,10 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "clauses" | "clauses-time"; trials: number; /** `clauses` kind: the instrument's own A/A: NEW also runs with `clauses` off, so every game must be equal. */ aa?: boolean; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "clauses"; deck: number; rows: Omit<ClausesRow, "deck">[]; changed: ChangedCard[] }
+  | { kind: "clauses-time"; deck: number; off: number; on: number }
   | { kind: "cast-trigger"; deck: number; rows: Omit<CastRow, "deck">[] }
   | { kind: "cast-trigger-time"; deck: number; off: number; on: number }
   | { kind: "scaling"; deck: number; rows: Omit<ScaleRow, "deck">[] }
@@ -29,6 +34,8 @@ export type Reply =
   | { kind: "commit"; deck: number; arm: 0 | 1; games: number; flaggedGames: number; checks: number; commitDifferingChecks: number; commitReverse: number; ms: number; /** Set only with `verify`: the result with the counter on is byte for byte the result with it off. */ digestEqual?: boolean };
 
 let decks: PortDeck[] = [];
+/** For a test: what a broadcast does. */
+export function setDecks(d: PortDeck[]): void { decks = d; }
 
 type Per = number[][];
 interface Shape {
@@ -374,8 +381,74 @@ function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scal
   return { kind: "scaling-time", deck: 0, off: median(offs), on: median(ons) };
 }
 
+/** `--mode clauses`: one arm of the product call with `clauses` as given. NEW (flag on) also traces: the first turn a run clause fired or resolved a step, the first turn a CHANGED card was cast (the `emit` of a cast event), and the first turn one was in hand, on the battlefield (a land: `landNames`) or in the command zone. The changed set comes from the engine's own plans (`LegacyOptions.clauseChanged`), once, before the first game. */
+function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean) {
+  const c = canonicalDeck(deck.commanders, deck.library);
+  const hands: number[][] = [], plains: number[][] = [], firstFired: number[] = [], firstCast: number[] = [], firstSeen: number[] = [];
+  let changed: ChangedCard[] = [];
+  let names = new Set<string>();
+  let cmdChanged = false;
+  const t0 = performance.now();
+  const r = simulateLegacy(c.library, {
+    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
+    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", ...(flag ? { clauses: true } : {}) }),
+    ...(flag ? {
+      clauseChanged: (cs: ChangedCard[]) => { changed = cs; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); },
+      clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string }) => {
+        if (e.kind === "fire" || e.kind === "step") { if ((firstFired[e.trial] ?? 0) === 0) firstFired[e.trial] = e.turn; }
+        else if (e.kind === "emit" && e.event === EV_CAST && names.has(e.card)) { if ((firstCast[e.trial] ?? 0) === 0) firstCast[e.trial] = e.turn; }
+      },
+    } : {}),
+    holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
+    observe: (g) => {
+      (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|"));
+      if (flag && (firstSeen[g.trial] ?? 0) === 0 && (cmdChanged || g.hand.some((n) => names.has(n.name)) || g.landNames.some((n) => names.has(n)))) firstSeen[g.trial] = g.turn;
+    },
+  });
+  const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
+  const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
+  const castCell = (): ClauseCell => { let s = 0, q = 0; for (let g = 0; g < trials; g++) { const x = casts(g); s += x; q += x * x; } return { id: "casts/game T1-T10", n: trials, sum: s, sumSq: q }; };
+  return { rec, firstFired, firstCast, firstSeen, changed: () => changed, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0 };
+}
+function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, { kind: "clauses" }> {
+  const rows: Omit<ClausesRow, "deck">[] = [];
+  let changed: ChangedCard[] = [];
+  for (const holdUp of [0, "held"] as const) {
+    const old = clausesArm(deck, trials, holdUp, false), now = clausesArm(deck, trials, holdUp, !aa);
+    changed = now.changed();
+    let moved = 0, strict = 0, loose = 0, unattributed = 0, fired = 0;
+    const firstUnattributed: { trial: number; turn: number; check: string }[] = [];
+    for (let g = 0; g < trials; g++) {
+      if ((now.firstFired[g] ?? 0) > 0) fired++;
+      const m = compareRecords(old.rec(g), now.rec(g));
+      if (!m) continue;
+      moved++;
+      const k = clauseAttribution({ fired: now.firstFired[g] ?? 0, cast: now.firstCast[g] ?? 0, seen: now.firstSeen[g] ?? 0 }, m.turn);
+      if (k === "strict") strict++;
+      else if (k === "loose") loose++;
+      else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
+    }
+    rows.push({ arm: holdUp === 0 ? "greedy" : "held", games: trials, moved, strict, loose, unattributed, firstUnattributed, fired, changedCount: changed.length, cellsOld: old.cells, cellsNew: now.cells, oldMs: old.ms, newMs: now.ms });
+  }
+  return { kind: "clauses", deck: 0, rows, changed };
+}
+/** `--mode clauses` speed: the product pair call (greedy + held) with the flag off and on, alternating, three repeats, the median of each. */
+function clausesTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "clauses-time" }> {
+  const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
+  const o = { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection };
+  const offs: number[] = [], ons: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    offs.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, clauses: false })));
+    ons.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, clauses: true })));
+  }
+  const median = (xs: number[]): number => xs.slice().sort((x, y) => x - y)[1]!;
+  return { kind: "clauses-time", deck: 0, off: median(offs), on: median(ons) };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "clauses") return { ...clausesRun(deck, item.trials, item.aa === true), deck: item.deck };
+  if (item.kind === "clauses-time") return { ...clausesTime(deck, item.trials), deck: item.deck };
   if (item.kind === "scaling") return { ...scaleRun(deck, item.trials), deck: item.deck };
   if (item.kind === "scaling-time") return { ...scaleTime(deck, item.trials), deck: item.deck };
   if (item.kind === "cast-trigger") return { ...castRun(deck, item.trials), deck: item.deck };
