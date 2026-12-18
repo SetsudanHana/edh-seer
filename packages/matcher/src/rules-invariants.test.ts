@@ -39,6 +39,8 @@ const TESTED: Record<string, string> = {
   "701.24": "sim/engine/clause-run.test.ts — Wood Elves: the search's shuffle step emits its event (a no-op on the library, CEILING in clause-exec.ts)",
   "701.9a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a discard moves the card from the hand to the graveyard and emits `discard`",
   "603.10a": "sim/engine/clause-zones.test.ts — a leaves-the-battlefield clause looks back in time: a sacrificed Thalakos Seer's own clause fires after it has left the board, and draws (E5b T3)",
+  "903.9a": "sim/engine/clause-zones.test.ts — a sacrificed commander goes to the graveyard and its owner puts it back into the command zone as a state-based action; it is cast again (E5b T3)",
+  "602.2b": "sim/engine/clause-zones.test.ts — a fetchland's sacrifice is a cost paid as the ability is activated: a sacrifice listener's trigger resolves before the fetched land enters (E5b T3)",
   "609.3": "sim/engine/clause-zones.test.ts — a sacrifice with no land to sacrifice does nothing, and a mill past the end of the library puts what is there (E5b T3)",
   "603.3": "sim/engine/stack.test.ts — a trigger waits while a spell or ability resolves and goes on the stack only at the next priority; landfall mana (Lotus Cobra, Omnath) compiles to an ordinary enters trigger, not a mana ability (mana-defs.test.ts)",
   "116.3": "sim/engine/stack-landfall.test.ts — a land play is a special action and the player receives priority after it: Lotus Cobra's landfall trigger for a played land waits for it, and a fetched land's follows the fetchland's ability",
@@ -208,7 +210,6 @@ const PROSE: Record<string, string> = {
   "504.2": "the active player gets priority in the draw step (legacy.ts's draw handler asks priority after the draw, where an empty-library draw is checked)",
   "704.5": "the list of state-based actions (sba.ts names each kind and what stands today)",
   "704.5i": "a planeswalker at loyalty 0: loyalty is not tracked until E7c (sba.ts names it)",
-  "903.9a": "a commander in the graveyard or exile: none leaves the battlefield (sba.ts names it)",
   "301.7a": "partners-core: a Vehicle prints power and toughness without being a creature, so it carries `pow`/`tou` in the index and answers a Power range -- printed, not \"is a creature\"",
 };
 

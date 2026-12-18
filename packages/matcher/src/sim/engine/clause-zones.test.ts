@@ -45,7 +45,7 @@ const filler = (name: string, mv: number): DeckCard => ({ card: { name, typeLine
 /** A land that taps for two {C}: Forest's row with Sol Ring's mana line. */
 const bigLand = (name: string): DeckCard => { const dc = real("Forest"); dc.card = { ...dc.card, name, typeLine: "Land", oracleText: "{T}: Add {C}{C}.", producedMana: ["C"] } as never; (dc.tags as any).manaLines = (gold("Sol Ring").tags as any).manaLines; return dc; };
 
-interface Row { ev: string; kind: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number; trial: number; turn: number; board: string[]; lands: string[]; counters: Record<string, number> }
+interface Row { ev: string; kind: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number; trial: number; turn: number; board: string[]; lands: string[]; newLands: string[]; counters: Record<string, number> }
 const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions> = {}): { rows: Row[]; res: ReturnType<typeof simulateLegacy> } => {
   const rows: Row[] = [];
   const was = zoneCheck.on;
@@ -55,7 +55,7 @@ const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions>
       clauseTrace: (e: { kind: string; event: number; card: string; hand: number; trial: number; turn: number; clause?: string; life?: number; lib?: number; gy?: number }) => {
         const bf = zoneCheck.board;
         rows.push({ ev: e.kind, kind: e.event, card: e.card, clause: e.clause, hand: e.hand, life: e.life ?? NaN, lib: e.lib ?? NaN, gy: e.gy ?? NaN, trial: e.trial, turn: e.turn,
-          board: bf.map((p) => p.card?.name ?? "?"), lands: bf.filter((p) => p.land !== undefined).map((p) => p.card?.name ?? "?"), counters: Object.fromEntries(bf.flatMap((p) => Object.entries(p.counters ?? {}).map(([k, v]) => [`${p.card?.name}:${k}`, v]))) });
+          board: bf.map((p) => p.card?.name ?? "?"), lands: bf.filter((p) => p.land !== undefined).map((p) => p.card?.name ?? "?"), newLands: bf.filter((p) => p.land !== undefined && p.enteredTurn === e.turn).map((p) => p.card?.name ?? "?"), counters: Object.fromEntries(bf.flatMap((p) => Object.entries(p.counters ?? {}).map(([k, v]) => [`${p.card?.name}:${k}`, v]))) });
       },
     } as LegacyOptions);
     return { rows, res };
@@ -191,6 +191,89 @@ describe("every structure that counts the board stays consistent after a leave (
         expect(boardCheck.checked, "the board checks ran").toBeGreaterThan(checked);
       }
     } finally { [boardCheck.on, boardMemoCheck.on] = was as [boolean, boolean]; }
+  });
+});
+
+const commanderCard = (name: string): DeckCard => ({ card: { name, typeLine: "Legendary Creature — Beast", oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}", power: "2", toughness: "2" } as never, tags: null });
+
+describe("review round 1 (E5b T3)", () => {
+  const observer = (): DeckCard => synth("Death Observer", "Creature — Test", "{0}", 0, "Whenever a creature you control dies, draw a card.", { kind: "triggered", trigger: { events: ["dies"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] },
+    { kind: "triggered", ...trigEv("dies"), effect: { kind: "" }, emits: [{ verb: "draw", subject: subj }] });
+  const sacs = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => sacSpell(`Sac Creature ${i}`, 1, "creature"));
+  const bodies = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => body(`Body ${i}`));
+
+  test("1. a NON-self listener that was sacrificed hears no later death: its subscription is gone", () => {
+    const { rows } = run([observer(), ...bodies(6), ...sacs(15), ...forests(38)], "Death Observer", { trials: 150, turns: 8 });
+    let n = 0;
+    for (const t of trials(rows)) {
+      const rs = rows.map((r, i) => [r, i] as const).filter(([r]) => r.trial === t);
+      const own = rs.find(([r]) => r.ev === "emit" && r.kind === EV_DIES && r.card === "Death Observer");
+      if (own === undefined) continue;
+      const later = rs.filter(([r, i]) => i > own[1] && r.ev === "emit" && r.kind === EV_DIES && r.card.startsWith("Body"));
+      if (later.length === 0) continue;
+      n++;
+      expect(rs.filter(([r, i]) => i > own[1] && r.ev === "fire" && r.clause === "Death Observer#1").length, `trial ${t}: only its own death fired it`).toBe(1);
+    }
+    expect(n, "games where a creature died after the observer").toBeGreaterThan(10);
+  });
+
+  test("2. sacrifice key 2 counts the draws the candidate's own death clause makes: with a vanilla body out, Dies Drawer goes (+1 card)", () => {
+    const { rows } = run([diesDrawer(), ...bodies(6), ...sacs(15), ...forests(38)], "Dies Drawer", { trials: 150, turns: 8 });
+    let n = 0;
+    for (const t of trials(rows)) {
+      const at = rows.findIndex((r) => r.trial === t && r.ev === "step" && r.card === "sacrifice");
+      if (at < 0 || !rows[at]!.board.includes("Dies Drawer") || !rows[at]!.board.some((x) => x.startsWith("Body"))) continue;
+      const sac = rows.find((r, i) => i > at && r.trial === t && r.ev === "emit" && r.kind === EV_SACRIFICE)!;
+      expect(sac.card, `trial ${t}`).toBe("Dies Drawer");
+      n++;
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+
+  test("3. Lotus Cobra's landfall and a scaling source stay consistent when a land that entered this turn is sacrificed (the board checks on)", () => {
+    const saccer = (i: number): DeckCard => etb(`Land Saccer ${i}`, "When this creature enters, sacrifice a land.", [{ op: "sacrifice", abilities: [0] }], { effect: { kind: "", subject: { ...subj, type: "land" } }, emits: [{ verb: "sacrifice", subject: { ...subj, type: "land" } }] });
+    const cobra = gold("Lotus Cobra"); cobra.card = { ...cobra.card, manaCost: "{0}", manaValue: 0 } as never;
+    const d = [cobra, gold("Gaea's Cradle"), ...Array.from({ length: 6 }, (_, i) => saccer(i)), ...bodies(4), ...Array.from({ length: 4 }, (_, i) => bigLand(`Big Land ${i}`)), ...forests(44)];
+    const was = [boardCheck.on, boardMemoCheck.on];
+    boardCheck.on = true; boardMemoCheck.on = true;
+    try {
+      const { rows } = run(d, undefined, { trials: 400, turns: 8, scalingLiteral: true, taps: "committed" } as Partial<LegacyOptions>);
+      let fresh = 0;
+      for (const r of rows) if (r.ev === "step" && r.card === "sacrifice" && r.board.includes("Lotus Cobra") && r.lands.filter((x) => x === "Forest").length === 1 && r.newLands.includes("Forest")) fresh++;
+      expect(fresh, "a Forest played this turn, after Lotus Cobra, was the only Forest and was sacrificed").toBeGreaterThan(0);
+    } finally { [boardCheck.on, boardMemoCheck.on] = was as [boolean, boolean]; }
+  });
+
+  test("4. a sacrificed commander returns to the command zone (CR 903.9a) and is cast again", () => {
+    const { rows } = run([...sacs(20), ...forests(40)], undefined, { trials: 200, turns: 10, alsoPrice: [commanderCard("Big Beast")] });
+    let again = 0;
+    for (const t of trials(rows)) {
+      const e = emits(rows, t);
+      const s = e.findIndex((r) => r.kind === EV_SACRIFICE && r.card === "Big Beast");
+      if (s < 0) continue;
+      if (e.slice(0, s).filter((r) => r.kind === EV_CAST && r.card === "Big Beast").length === 1 && e.slice(s).some((r) => r.kind === EV_CAST && r.card === "Big Beast")) again++;
+    }
+    expect(again, "games where it was sacrificed and cast again").toBeGreaterThan(5);
+  });
+
+  test("5. a fetchland's sacrifice is a cost paid on activation: a sacrifice listener's trigger resolves before the fetched land enters (CR 602.2b)", () => {
+    const listener = synth("Sac Listener", "Artifact", "{0}", 0, "Whenever you sacrifice a permanent, draw a card.", { kind: "triggered", trigger: { events: ["sacrifice"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] },
+      { kind: "triggered", ...trigEv("sacrifice"), effect: { kind: "" }, emits: [{ verb: "draw", subject: subj }] });
+    const d = [listener, ...Array.from({ length: 12 }, () => gold("Polluted Delta")), ...Array.from({ length: 24 }, () => gold("Island")), ...Array.from({ length: 23 }, () => gold("Swamp"))];
+    const { rows } = run(d, "Sac Listener", { trials: 200, turns: 5 });
+    let n = 0;
+    for (const t of trials(rows)) {
+      const rs = rows.map((r, i) => [r, i] as const).filter(([r]) => r.trial === t);
+      for (const [r, i] of rs) {
+        if (!(r.ev === "emit" && r.kind === EV_SACRIFICE && r.card === "Polluted Delta" && r.board.includes("Sac Listener"))) continue;
+        const resolved = rs.find(([x, j]) => j > i && x.ev === "resolve-end" && x.clause === "Sac Listener#1");
+        const entered = rs.find(([x, j]) => j > i && x.ev === "emit" && x.kind === EV_ENTERS);
+        expect(resolved, `trial ${t}: the listener resolved`).toBeDefined();
+        expect(resolved![1], `trial ${t}: before the found land enters`).toBeLessThan(entered![1]);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(5);
   });
 });
 

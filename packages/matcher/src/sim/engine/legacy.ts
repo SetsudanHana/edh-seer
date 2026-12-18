@@ -1097,13 +1097,29 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** The engines the board keeps without `skip`: our permanents with at least one clause run (the §2.6 proxy's third key). */
     const enginesWithout = (skip: Bf): number => { let n = 0; for (const q of game.battlefield) if (q !== skip && q.card !== null && trigDefs.has(q.card)) n++; return n; };
-    /** THE SACRIFICE CHOICE (spec 2.6): the option whose state, read right after it, is lexicographically best on (P(next), cards in hand, engines); never a commander while another choice is legal. A tie keeps the FIRST on the battlefield (today's tie-break; E1b's policy stream replaces it).
-     *  CEILING: the tie-break is board order, not the policy stream: E1b (the separate stream, spec 5) changes it. Cards in hand is the same for every option (a sacrifice moves no hand card), so it never decides here. */
+    /** The cards the option draws as it leaves (spec 2.6 key 2, "cards in hand plus cards drawn by the option"): the draws of its OWN clauses that listen to dies, leaves or a sacrifice and hear its own leaving (self, or a class it satisfies; an untyped dies is a creature).
+     *  CEILING: only the candidate's own clauses count. A draw another permanent's clause makes when it leaves, a discard or a life loss it sets off, and what a draw finds are not read (the proxy looks one step, not the stack). Measured 2026-12-18 over the 277 decks: 0 run cards hold a sacrifice clause, so no real option differs on this key; only a synthetic deck does (clause-zones.test.ts). */
+    const drawsOnLeave = (q: Bf): number => {
+      const tl = q.card === null ? undefined : trigDefs.get(q.card);
+      if (tl === undefined) return 0;
+      const f = slotFacts.get(q.card!)!;
+      f.isSelf = true;
+      let n = 0;
+      for (const d of tl) {
+        if (!d.listen.some((v) => v === "dies" || v === "leaves" || v === "sacrifice")) continue;
+        if (!d.self && d.filter !== undefined && !objectSatisfies(d.filter, f)) continue;
+        if (!d.self && !d.listen.some((v) => v === "leaves" || v === "sacrifice") && (d.filter === undefined || (d.filter.type === undefined && d.filter.allTypes === undefined)) && !f.types.includes("creature")) continue;
+        for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+      }
+      return n;
+    };
+    /** THE SACRIFICE CHOICE (spec 2.6): the option whose state, read right after it, is lexicographically best on (P(next), cards in hand plus the cards it draws, engines); never a commander while another choice is legal. A tie keeps the FIRST on the battlefield (today's tie-break).
+     *  CEILING: the tie-break is board order, not the policy stream: E1b (the separate stream, spec 5) changes it. */
     const chooseSacrifice = (cands: Bf[]): Bf => {
       const pool = cands.some((q) => !isExtra(q.card!)) ? cands.filter((q) => !isExtra(q.card!)) : cands;
       let best = pool[0]!, bm = -1, bc = -1, be = -1;
       for (const q of pool) {
-        const m = nextMana(q), c = game.hand.length, e = enginesWithout(q);
+        const m = nextMana(q), c = game.hand.length + drawsOnLeave(q), e = enginesWithout(q);
         if (bm < 0 || m > bm || (m === bm && (c > bc || (c === bc && e > be)))) { best = q; bm = m; bc = c; be = e; }
       }
       return best;
@@ -1115,7 +1131,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const v = deriveViews(game.battlefield);
       lands = v.lands; policyEnv.lands = lands; landsReadAt = -1;
       perms = v.perms; rocks = v.rocks; dorks = v.dorks; bonuses = v.bonuses; landfalls = v.landfalls; statics = v.statics; castTrigs = v.castTrigs;
-      if (li >= 0) for (const f of landfalls) if (f.at > li) f.at--;
+      if (li >= 0) {
+        // A land that entered THIS turn after a landfall permanent and leaves takes its trigger out of the ledger's count (`enteredSince`), though the trigger resolved: counted here so `boardCheck` holds the ledger to the right number.
+        if (p.land!.enteredTurn === game.turn) { let g = 0; for (const f of landfalls) if (f.at <= li) g++; if (g > 0) { if (lfGoneTurn !== game.turn) { lfGoneTurn = game.turn; lfGoneN = 0; } lfGoneN += g; } }
+        for (const f of landfalls) if (f.at > li) f.at--;
+      }
       permsReal = perms.length;
       if (scaleOn) {
         scaleStanding.length = 0; scaleAcc.length = 0; scaleLive = 0;
@@ -1134,7 +1154,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** A PERMANENT LEAVES the battlefield for its owner's graveyard (CR 700.4; a sacrifice, CR 701.21a, first). It leaves its views, then the events are emitted -- sacrifice, leaves, dies -- while its subscriptions still stand, so its own clause and every other that listens meets them
      *  (CR 603.10a: leaves-the-battlefield abilities look back in time); then its subscriptions go and a draw engine it was stops drawing.
-     *  CEILING: a leave in the middle of a turn shifts the keys of the sources after it (`l<i>`, `r<i>`, `d<i>`: positions in the views), which the turn's earlier payments name: the ledger re-reads them against the new positions, so a payment already made can be re-read against a different source of the same turn; and the phase's `pool` is not lowered by the mana of a source that left after it was counted. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 0 cards run a sacrifice clause, so the 15,426 sacrifices are all fetchland activations, which have no view entry to shift (a fetchland is sacrificed the turn it is played and brings no land entry); only a synthetic deck reaches this (clause-zones.test.ts runs it with the board checks on). */
+     *  CEILING: a leave in the middle of a turn shifts the keys of the sources after it (`l<i>`, `r<i>`, `d<i>`: positions in the views), which the turn's earlier payments name: the ledger re-reads them against the new positions, so a payment already made can be re-read against a different source of the same turn; and the phase's `pool` is not lowered by the mana of a source that left after it was counted; and the mana a landfall permanent added for a land that entered this turn and then left is no longer priced (`enteredSince` counts lands on the board). The last needs a landfall permanent, a land played after it and a sacrifice of that land in one turn. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 0 cards run a sacrifice clause, so the 15,426 sacrifices are all fetchland activations, which have no view entry to shift (a fetchland is sacrificed the turn it is played and brings no land entry); only a synthetic deck reaches this (clause-zones.test.ts runs it with the board checks on). */
     const leave = (p: Bf, sacrificed: boolean): void => {
       const at = game.battlefield.indexOf(p);
       if (at < 0) return;
@@ -1150,6 +1170,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const tl = trigDefs.get(c);
       if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step")) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
       for (let i = engines.length - 1; i >= 0; i--) if (engines[i]!.slot === c) engines.splice(i, 1);
+      // CR 903.9a: a commander put into a graveyard goes back to the command zone as a state-based action (its owner may; the policy always does), and is cast again from there. A commander the engine keeps in the hand for its mana returns to the hand, which is its stand-in for the command zone.
+      // CEILING: the commander tax is not charged on the second cast (the engine charges none on any cast: CR 903.8 is prose in the rules ledger). Measured 2026-12-18 over the 277 decks: 0 cards run a sacrifice clause, so no commander is sacrificed; only a synthetic deck does.
+      if (isExtra(c)) {
+        game.graveyard.splice(game.graveyard.lastIndexOf(c), 1);
+        cmdCast.delete(c);
+        if (isExtraAccel(c)) game.hand.push(c); else game.command.push(c);
+      }
     };
     // LAND PLAY AND THE LAND POLICY (E4a), built once per run (the policy reads the game's lands through `policyEnv.lands`, set for each game by the trial loop). THE RULES SIDE (`land.ts`) moves the cards; `make` is the entry: the replacement (`compile.ts`: enters tapped, CR 614.12) is applied on the board as it stands BEFORE the land, and the permanent carries the entry the views read.
     // A fetchland that is PLAYED brings no land entry: it is sacrificed to its own activation at once, and the land it finds is what stands there (a land that is FOUND always brings one).
@@ -1168,7 +1195,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       enter,
       landsOnBoard: () => lands.length,
     };
-    // E5b T3: under `clauses` a fetchland's sacrifice is a real leave (events, views, subscriptions); without it `activateFetch` moves the card itself, as it always did.
+    // E5b T3: under `clauses` a fetchland's sacrifice is a real leave (events, views, subscriptions), paid at activation; without it `activateFetch` moves the card itself, as it always did.
     if (disp !== null) landRules.sacrifice = (p) => leave(p, true);
     // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
     // costed as `payableAtOpen` costs them.
@@ -1211,6 +1238,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The cast triggers' resolution, set by the turn's main phase (it adds to that turn's `temps`), and the landfall triggers resolved so far this game. */
     let castMana: (d: CastTrigDef) => void = NO_CAST_MANA;
     let lfResolved = 0;
+    /** E5b T3 (`clauses` only): the landfall triggers of this turn whose land has since left (`resync`), so `boardCheck` can count what the ledger no longer does. */
+    let lfGoneTurn = -1, lfGoneN = 0;
     // E5b T2: what a clause that resolves OUTSIDE the main phase's own code (an upkeep trigger, a draw-step trigger) cannot reach: the main phase sets these as it opens and they are put back as it ends. `addPool`: mana a land a clause put onto the battlefield untapped adds to the phase's.
     let addPool: (n: number) => void = NO_POOL;
     let productionNow: () => number = ZERO;
@@ -1391,9 +1420,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const act = policy.chooseActivation(played.card!);
         if (act !== null) {
           // A FETCHLAND'S ACTIVATION is an activated ability (CR 602.2): it goes on the stack, all players pass, and it resolves (CR 405.5); the player receives priority after it (CR 117.3b).
-          putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
-          resolveTop(stk, played);
-          activateFetch(game, played, act, landRules, policy);
+          if (disp !== null) {
+            // E5b T3, `clauses`: THE SACRIFICE IS A COST, paid as the ability is activated (CR 602.2b, which applies 601.2h): its events are emitted first, and the triggers they set off go on the stack above the ability and resolve before it does (CR 603.3), so before the search.
+            landRules.sacrifice!(played);
+            putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
+            if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+            resolveTop(stk, played);
+            activateFetch(game, played, act, landRules, policy, true);
+          } else {
+            putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
+            resolveTop(stk, played);
+            activateFetch(game, played, act, landRules, policy);
+          }
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         }
         return true;
@@ -3085,7 +3123,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           boardCheck.checked++;
           let want = 0;
           for (const f of landfalls) want += enteredSince(f.at);
-          if (lfResolved - lfAtOpen !== want) throw new Error(`legacy: ${lfResolved - lfAtOpen} landfall triggers resolved at T${turn} and the ledger counts ${want} lands entered after a landfall permanent`);
+          if (lfResolved - lfAtOpen !== want + (lfGoneTurn === turn ? lfGoneN : 0)) throw new Error(`legacy: ${lfResolved - lfAtOpen} landfall triggers resolved at T${turn} and the ledger counts ${want} lands entered after a landfall permanent`);
         }
         plays += cast.size + castRituals.size;
         // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
@@ -3415,6 +3453,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       castTrigs = [];
       castMana = NO_CAST_MANA;
       lfResolved = 0;
+      lfGoneTurn = -1;
       libraryLost = false;
       lifeLost = false;
       drewLand = false;
