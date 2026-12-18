@@ -38,7 +38,7 @@ import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./tu
 import { resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
-import { compileClauses, type ClauseDef } from "./clauses.js";
+import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_CAST, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_UPKEEP } from "./events.js";
@@ -325,7 +325,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause T2 can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
   clauses?: boolean;
   /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size at that moment. */
-  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end"; event: number; card: string; clause?: string; hand: number }) => void;
+  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard"; event: number; card: string; clause?: string; hand: number }) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
@@ -614,18 +614,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   if (clausesOn) {
     deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
+    // The commanders emit cast and enters events too (their own clauses are T4's), so a filtered clause of the library meets them: they need facts as well.
+    (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
     deck.forEach((dc, i) => {
       const slot = slots[i]!;
       if (dc.tags === null) return;
+      const det = compileClausesDetailed(dc);
+      // A CARD IS RUN WHOLE OR NOT AT ALL: a sibling clause that is not run (it did not read completely, or holds an op T2 does not run, or is a static or an activation) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit). Today's path keeps the card.
+      // Mana-line clauses are the mana path's, no gap.
+      if (det.skipped.some((x) => x.class === "unhandled") || det.defs.some((d) => unrunnable(d) !== undefined)) return;
       const runnable: ClauseDef[] = [];
-      for (const d of compileClauses(dc)) {
-        if (unrunnable(d) !== undefined) continue;
-        // A search's pool is the deck's cards its filter admits (`objectSatisfies`); one that puts onto the battlefield may find lands only (the land policy is the one choice the engine has for it).
+      for (const d of det.defs) {
+        // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
         const st = d.steps.find((x) => x.op === "search");
         if (st !== undefined) {
           const pool = new Set<DeckSlot>();
           deck.forEach((_o, j) => { if (j !== i && objectSatisfies(st.object as SubjectFilter, slotFacts.get(slots[j]!)!)) pool.add(slots[j]!); });
-          if (st.to === "battlefield" && [...pool].some((x) => !x.isLand)) continue;
           searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
         }
         runnable.push(d);
@@ -768,7 +772,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const drawBound = deckDefs.drawBound(forceTurn);
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
-  const prefixK = opts.forceName !== undefined && !clausesOn && !slots.some((s) => tutorAt(s) !== undefined)
+  // A deck with no runnable clause plays the same under the flag, so its forced shuffle is the flag-off one: only a clause's draws can outrun `drawBound`.
+  const prefixK = opts.forceName !== undefined && !(clausesOn && spellDefs.size + trigDefs.size > 0) && !slots.some((s) => tutorAt(s) !== undefined)
     ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + drawBound + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
@@ -1138,7 +1143,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let addPool: (n: number) => void = NO_POOL;
     let productionNow: () => number = ZERO;
     // THE PLAIN STEP'S HAND (`clauses` only): its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
-    // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured: no card of the 277 decks has a discard clause that is not a draw spell's (those resolve in rule 3b, where the hand is whole).
+    // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
     let plainProtect: Set<DeckSlot> | null = null;
     let plainGone: Set<DeckSlot> | null = null;
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run, only under `clauses`. */
@@ -1146,9 +1151,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       draw: (): void => { drawCards(1); },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
-        if (pool.length === 0) return;
+        if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
         // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
         const out = pool[choices.discardIndex(pool)]!;
+        if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: out.name, hand: game.hand.length });
         if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
         game.graveyard.push(out);
         if (out.isLand) landsDiscarded++;
@@ -1236,6 +1242,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     hooks.handlers[Step.Cleanup] = (): void => {
       let real = game.hand.filter((c) => !isExtra(c));
       while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; if (disp !== null) emit(EV_DISCARD, out); }
+      // CEILING: the 514.3a loop discards in the cleanup's own order (`discardIndex`) and ends when the hand is at seven with nothing waiting, which a discard-then-draw trigger reaches only when the library is empty. Measured 2026-12-18: 0 cards of the 277 decks hold a discard-listening clause that draws.
+      // CEILING: `heldManaUp`'s `hmPredicted` hook (below) throws if a cleanup trigger changes the hand it counted; a test hook only, and no card of the 277 decks has such a trigger (0 measured 2026-12-18).
       // CR 514.3a: a trigger the discard set off (and any state-based action) puts the active player in priority, and when the stack is empty another cleanup step follows. Only a run with `clauses` has a trigger to wait here.
       while (disp !== null && (stk.pendN | stk.sbaDirty) !== 0) {
         priority(stk, stackHooks);

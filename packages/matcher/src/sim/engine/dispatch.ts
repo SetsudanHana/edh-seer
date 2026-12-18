@@ -4,7 +4,7 @@
  *  A match does NOT run the clause: it calls `fire`, which queues the trigger (CR 603.2); it goes on the stack the next time a player would receive priority (CR 603.3).
  *  It exists only under `LegacyOptions.clauses`; with the flag off none is made (`dispatchCounters.created` stays 0, which a test pins).
  *
- *  CEILING: a subscription is never removed. `lands` only grows today and nothing leaves the battlefield until T3 (leaving, dies), which unsubscribes. Measured: no card of the 277 decks leaves the battlefield in this engine.
+ *  CEILING: a subscription is never removed. Permanents DO leave the battlefield in this engine (`activateFetch` sacrifices a fetchland, land.ts), but no subscribed clause belongs to a permanent that leaves: a fetchland's clause is activated, and activated clauses are not run in T2. T3 (leaving, dies) unsubscribes. Measured 2026-12-18 over the 277 decks: 69 cards run, 0 of them hold an activated clause, 4 are lands (scry lands: Zhalfirin Void, The Grey Havens, Gallifrey Council Chamber, Conduit Pylons), none a fetchland.
  *  CEILING: `tapped` of an object is read as untapped (the engine taps nothing it could read; legacy prices mana from the ledger), so a filter that says `tapped: true` never matches. */
 import type { DeckCard } from "../../types.js";
 import { frontTypeLine } from "../../goldfish.js";

@@ -9,7 +9,7 @@ import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { dispatchCounters } from "./dispatch.js";
 import { EV_PUT, EV_QUEUE, EV_RESOLVE, EV_SBA, FX_CLAUSE, OBJ_SPELL, OBJ_TRIGGER } from "./stack.js";
-import { EV_CAST, EV_DISCARD, EV_DRAW } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_SHUFFLE, EV_UPKEEP } from "./events.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => { const f = fx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
@@ -23,13 +23,14 @@ function synth(name: string, typeLine: string, manaCost: string, mv: number, tex
   (dc.tags as any).abilities = [{ clause: 1, repeats: "per-cycle", count: { floor: 1, ceiling: 1 }, amount: "1", ...ability }];
   return dc;
 }
-const drawAb = { kind: "triggered", effect: { kind: "draw-card", subject: subj }, emits: [{ verb: "draw", subject: subj }] };
+/** The ability the unit's step points at. It is NOT a `draw-card` effect (the real row's is): today's `drawOf` reads only a `draw-card` ability, so with it stripped nothing but the clause can draw, and a pass through `drawOf` cannot make these fixtures green. */
+const drawAb = { kind: "triggered", effect: { kind: "" }, emits: [{ verb: "draw", subject: subj }] };
 const trig = (verb: string): Record<string, unknown> => ({ trigger: { verbs: [verb], subject: subj } });
 /** {0} "At the beginning of your upkeep, draw a card." (Staff of Nin's unit without the {6} and the second clause). */
 const upkeepDrawer = (): DeckCard => synth("Upkeep Drawer", "Artifact", "{0}", 0, "At the beginning of your upkeep, draw a card.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("upkeep") });
 const endDrawer = (): DeckCard => synth("End Drawer", "Artifact", "{0}", 0, "At the beginning of your end step, draw a card.", { kind: "triggered", trigger: { events: ["end-step"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("end-step") });
 /** Elvish Visionary's unit and ability, a {0} body under another name. */
-const etbDrawer = (name: string): DeckCard => { const dc = real("Elvish Visionary"); dc.card = { ...dc.card, name, manaCost: "{0}", manaValue: 0 } as never; return dc; };
+const etbDrawer = (name: string): DeckCard => { const dc = real("Elvish Visionary"); dc.card = { ...dc.card, name, manaCost: "{0}", manaValue: 0 } as never; for (const a of (dc.tags as any).abilities) if (a.effect?.kind === "draw-card") a.effect.kind = ""; return dc; };
 const discardDrawer = (): DeckCard => synth("Discard Drawer", "Artifact", "{0}", 0, "Whenever you discard a card, draw a card.", { kind: "triggered", trigger: { events: ["discard"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("discard") });
 /** "Draw two cards, then discard a card." Faithless Looting's unit with the discard cut to one. */
 const loot1 = (i: number): DeckCard => {
@@ -52,23 +53,28 @@ const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions>
   } as LegacyOptions);
   return { rows, res };
 };
+const fires = (rows: Row[], clause: string): Row[] => rows.filter((r) => r.src === "clause" && r.ev === "fire" && r.clause === clause);
 const avail = (res: ReturnType<typeof simulateLegacy>, turn: number): number[] => res.cardsAvailableGames![turn - 1]!;
 
 describe("SYN-UPKEEP: a {0} upkeep draw, forced T1: cards available(T) = 7 + T + (T - 1)", () => {
   test("every game, every turn", () => {
-    const { res } = run([upkeepDrawer(), ...forests(59)], "Upkeep Drawer");
+    const { res, rows } = run([upkeepDrawer(), ...forests(59)], "Upkeep Drawer");
+    // One fire per upkeep from T2: the clause drew, not today's extractor (its `draw-card` ability is stripped).
+    expect(fires(rows, "Upkeep Drawer#1").length).toBe(40 * 5);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + (T - 1)]));
   });
 });
 describe("SYN-ETB: a {0} enters draw, forced T1: 7 + T + 1", () => {
   test("every game, every turn", () => {
-    const { res } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer");
+    const { res, rows } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer");
+    expect(fires(rows, "Enter Drawer#1").length).toBe(40);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + 1]));
   });
 });
 describe("SYN-ENDSTEP: a {0} end-step draw, forced T1: 7 + T + T, drawn before the cleanup discard", () => {
   test("every game, every turn", () => {
-    const { res } = run([endDrawer(), ...forests(59)], "End Drawer");
+    const { res, rows } = run([endDrawer(), ...forests(59)], "End Drawer");
+    expect(fires(rows, "End Drawer#1").length).toBe(40 * 6);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + T]));
   });
 });
@@ -93,7 +99,7 @@ describe("SYN-DRAWBACK: a discard trigger and Loot 1 sorceries: draw, draw, disc
   test("after Loot 1 resolves: draw, draw, discard; then, once the discard trigger is out, it waits (queue), goes on the stack, resolves, and draws", () => {
     let withTrigger = 0;
     for (const i of casts) {
-      const after = rows.slice(i + 1).filter((r) => !(r.src === "clause" && r.ev === "step")).slice(0, 7).map((r) => (r.src === "clause" ? `${r.ev}:${r.kind}` : `${r.ev}:${r.kind}:${r.fx}`));
+      const after = rows.slice(i + 1).filter((r) => !(r.src === "clause" && (r.ev === "step" || r.ev === "discard"))).slice(0, 7).map((r) => (r.src === "clause" ? `${r.ev}:${r.kind}` : `${r.ev}:${r.kind}:${r.fx}`));
       expect(after.slice(0, 3), `cast at row ${i}`).toEqual([`emit:${EV_DRAW}`, `emit:${EV_DRAW}`, `emit:${EV_DISCARD}`]);
       // (The first Loot of a game is cast in rule 3b, before the permanent is cast in the plain step: it has no trigger to wait for.)
       if (after[3] === `fire:${EV_DISCARD}`) { withTrigger++; expect(after.slice(3), `cast at row ${i}`).toEqual([`fire:${EV_DISCARD}`, `queue:${OBJ_TRIGGER}:${FX_CLAUSE}`, `put:${OBJ_TRIGGER}:${FX_CLAUSE}`, `resolve:${OBJ_TRIGGER}:${FX_CLAUSE}`]); }
@@ -113,6 +119,27 @@ describe("SYN-DRAWBACK: a discard trigger and Loot 1 sorceries: draw, draw, disc
       n++;
     });
     expect(n).toBeGreaterThan(5);
+  });
+});
+describe("CR 514.3a: a trigger a cleanup discard sets off gets priority, and the cleanup repeats", () => {
+  test("after the end step: discard, the trigger resolves and draws, and a second discard follows", () => {
+    const d = [discardDrawer(), ...Array.from({ length: 30 }, (_, i) => loot1(i)), ...forests(29)];
+    const { rows } = run(d, "Discard Drawer", { trials: 150, turns: 2 });
+    let repeated = 0;
+    const byTrial = new Map<number, Row[]>();
+    for (const r of rows) if (r.src === "clause") (byTrial.get(r.trial!) ?? byTrial.set(r.trial!, []).get(r.trial!)!).push(r);
+    for (const rs of byTrial.values()) {
+      rs.forEach((r0, e) => {
+        if (!(r0.ev === "emit" && r0.kind === EV_END_STEP)) return;
+        const rest = rs.slice(e + 1).filter((r) => r.ev !== "step").map((r) => `${r.ev}:${r.kind}`);
+        const up = rest.indexOf(`emit:${EV_UPKEEP}`);
+        const seq = up < 0 ? rest : rest.slice(0, up); // the cleanup of this turn only
+        const i = seq.indexOf(`emit:${EV_DISCARD}`);
+        const j = i < 0 ? -1 : seq.indexOf("resolve-end:0", i), k = j < 0 ? -1 : seq.indexOf(`emit:${EV_DISCARD}`, j);
+        if (i >= 0 && j > i && k > j) repeated++;
+      });
+    }
+    expect(repeated, "games whose cleanup discarded, resolved the trigger and discarded again").toBeGreaterThan(0);
   });
 });
 describe("a trigger a step fires mid-resolution is not put on the stack before the spell finishes (CR 603.3)", () => {
@@ -142,9 +169,19 @@ describe("a clause with an op T2 does not run is not run at all (never half a cl
   });
 });
 describe("real cards run: a spell's clause (Divination, Faithless Looting) and a search (Farseek)", () => {
-  test("Divination draws two as it resolves, with no trigger", () => {
-    const { rows } = run([real("Divination"), ...forests(59)], "Divination", { trials: 20, turns: 4 });
-    expect(rows.filter((r) => r.src === "clause" && r.ev === "emit" && r.kind === EV_DRAW && r.card !== undefined).length).toBeGreaterThan(0);
+  test("Divination draws exactly two as it resolves, with no trigger", () => {
+    // {2}{U} in a Forest deck is never paid: the real row with a {1} cost.
+    const dv = real("Divination"); dv.card = { ...dv.card, manaCost: "{1}", manaValue: 1 } as never;
+    const { rows } = run([dv, ...forests(59)], "Divination", { trials: 20, turns: 4 });
+    let n = 0;
+    rows.forEach((r, i) => {
+      if (!(r.src === "stack" && r.ev === "resolve" && r.kind === OBJ_SPELL && r.name === "Divination")) return;
+      const next = rows.slice(i + 1), stop = next.findIndex((x) => x.src === "stack" || (x.ev === "emit" && x.kind === EV_END_STEP));
+      const mine = next.slice(0, stop < 0 ? undefined : stop);
+      expect(mine.filter((x) => x.ev === "emit" && x.kind === EV_DRAW).length).toBe(2);
+      n++;
+    });
+    expect(n, "Divination was cast").toBeGreaterThan(10);
     expect(rows.filter((r) => r.src === "stack" && r.ev === "queue" && r.fx === FX_CLAUSE)).toEqual([]);
   });
   test("Faithless Looting: draw, draw, discard, discard in order", () => {
@@ -162,6 +199,11 @@ describe("real cards run: a spell's clause (Divination, Faithless Looting) and a
     const at = seq.findIndex((r) => r.ev === "step" && r.card === "search");
     expect(at, "the search ran").toBeGreaterThan(-1);
     expect(seq.slice(at, at + 3).map((r) => `${r.ev}:${r.card}`)).toEqual(["step:search", "step:put", "emit:Forest"]);
+    // CR 701.24: the search ends with a shuffle, which emits its own event.
+    const after = rows.filter((r) => r.src === "clause" && r.trial === 0).map((r) => `${r.ev}:${r.kind}:${r.card}`);
+    const sAt = after.indexOf("step:0:put");
+    expect(after.slice(sAt).findIndex((x, i) => i > 0 && x.startsWith("step:0:shuffle")), "a shuffle step after the put").toBeGreaterThan(-1);
+    expect(after.slice(sAt).includes(`emit:${EV_SHUFFLE}:`), "EV_SHUFFLE was emitted").toBe(true);
     for (let T = 1; T <= 3; T++) expect(new Set(avail(res, T)), `a search to the battlefield adds no card to the hand, T${T}`).toEqual(new Set([7 + T]));
   });
   test("a tutor to the HAND (the same row, put to the hand): +1 card available, taken out of the library", () => {
@@ -183,10 +225,57 @@ describe("clauses: false runs no dispatcher code", () => {
     expect(dispatchCounters.created).toBe(before.created + 1);
     expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
   });
-  test("a commander held in the command zone is still cast from it when the plain step's casts draw (the hand-length snapshot)", () => {
-    const d = [...forests(30), ...Array.from({ length: 10 }, (_, i) => filler(`Two ${i}`, 2))];
-    const a = simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: true } as LegacyOptions);
-    expect(a.trials).toBe(30);
+});
+const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });
+describe("the plain step's commander test reads the hand length as the step opened (handN)", () => {
+  // Net-zero loots (the real Faithless Looting row at {0}) are cast FIRST in the plain step (a spell that costs nothing is cast whatever else happens): each draws two, and the hand grows while the step still holds the commander's index (handN + k).
+  const loots = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => { const fl = real("Faithless Looting"); fl.card = { ...fl.card, name: `Net Zero Loot ${i}`, manaCost: "{0}", manaValue: 0 } as never; return fl; });
+  const d = [...loots(12), ...forests(48)];
+  const seen = new Map<number, Map<number, number>>(); // trial -> turn -> loots cast
+  const names = new Set<string>();
+  const beast = new Map<number, number>(); // trial -> times the commander was cast
+  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true,
+    observe: (v: { commandersCast: string[] }) => { void v; },
+    clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
+  const res = simulateLegacy(d, o);
+  test("the commander is cast from the command zone, and only hand cards are counted as plain spells (plainCast)", () => {
+    expect(names.has("Big Beast"), "the commander was cast").toBe(true);
+    expect(names.has("Forest"), "no land was cast as the commander's index").toBe(false);
+    // It leaves the command zone when cast (`leaveCommand`): once a game, never again.
+    expect(Math.max(...beast.values())).toBe(1);
+    expect(beast.size, "the commander was cast in many games").toBeGreaterThan(20);
+    // plainCast[T-1][k] = games with exactly k plain spells cast by T: here the loots, cumulative.
+    for (let T = 1; T <= 6; T++) {
+      const hist: number[] = [];
+      for (let t = 0; t < 60; t++) { let n = 0; for (const [turn, c] of seen.get(t) ?? []) if (turn <= T) n += c; hist[n] = (hist[n] ?? 0) + 1; }
+      expect(res.plainCast![T - 1], `T${T}`).toEqual(Array.from(hist, (x) => x ?? 0));
+    }
+  });
+});
+describe("a filtered non-self clause meets a commander's events (facts exist for the commanders too)", () => {
+  /** "Whenever you cast a creature spell, draw a card." */
+  const creatureCaster = (): DeckCard => synth("Creature Caster", "Artifact", "{0}", 0, "Whenever you cast a creature spell, draw a card.", { kind: "triggered", trigger: { events: ["cast"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, trigger: { verbs: ["cast"], subject: { ...subj, type: "creature" } } });
+  test("a creature commander cast fires it, a sorcery does not, and nothing throws", () => {
+    const d = [creatureCaster(), ...Array.from({ length: 6 }, (_, i) => filler(`Cheap Sorcery ${i}`, 1)), ...forests(53)];
+    const { rows } = run(d, "Creature Caster", { trials: 60, turns: 6, alsoPrice: [commander("Big Beast")] });
+    const f = fires(rows, "Creature Caster#1");
+    expect(f.some((r) => r.card === "Big Beast"), "fired on the commander").toBe(true);
+    expect(f.some((r) => r.card?.startsWith("Cheap Sorcery"))).toBe(false);
+  });
+});
+describe("a card with any clause that is not run keeps ALL its clauses on today's path", () => {
+  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {T} damage clause does not read: the card draws as it does with the flag off, no clause fires", () => {
+    const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
+    const d = [staff, ...forests(59)];
+    const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
+    expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
+    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
+  });
+  test("Song of Creation (real row): no clause of it compiles; it plays as with the flag off", () => {
+    const d = [real("Song of Creation"), ...forests(59)];
+    const on = run(d, "Song of Creation"), off = run(d, "Song of Creation", { clauses: false });
+    expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
+    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
   });
 });
 void EV_QUEUE; void EV_PUT; void EV_RESOLVE;
