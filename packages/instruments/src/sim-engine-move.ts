@@ -338,8 +338,8 @@ if (values.mode === "clauses") {
   }
   const vK = evaluateClauses(rowsK, prereg);
   const pcK = (x: number): string => `${(100 * x).toFixed(2)}%`;
-  console.log(`${"deck".padEnd(46)} arm    changed  moved    strict loose unattr  fired`);
-  for (const r of rowsK.filter((x) => x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${String(r.changedCount).padStart(7)} ${pcK(r.moved / r.games).padStart(7)} ${String(r.strict).padStart(8)} ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)} ${String(r.fired).padStart(6)}`);
+  console.log(`${"deck".padEnd(46)} arm    changed  moved    strict (chg-only) loose unattr  fired | base rate, unmoved at T10: strict (chg-only) loose / unmoved`);
+  for (const r of rowsK.filter((x) => x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${String(r.changedCount).padStart(7)} ${pcK(r.moved / r.games).padStart(7)} ${String(r.strict).padStart(8)} (${String(r.strictChangedOnly).padStart(4)}) ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)} ${String(r.fired).padStart(6)} | ${r.baseStrict} (${r.baseStrictChangedOnly}) ${r.baseLoose} / ${r.unmoved}`);
   for (const line of vK.lines) console.log(line);
   // THE CHANGED SET: per deck (median, max) and the cards most often changed, with their reasons; the gained list and every changed card with oracle text and the number of decks holding it (S-FIX has no Mongo text and is left out of the card list).
   const sizes = [...changedBy.values()].map((c) => c.length).sort((a, b) => a - b);

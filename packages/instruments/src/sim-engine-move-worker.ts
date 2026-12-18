@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import { readCastTriggers, readScaling, simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { EV_CAST } from "@edh-seer/matcher/sim-events";
 import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
-import { clauseAttribution, type Cell as ClauseCell, type ClausesRow } from "./sim-engine-move-clauses-core.js";
-import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
+import { clauseAttribution, pairedSumsOf, type Cell as ClauseCell, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
+import { canonicalDeck, legacyCallOf, noOpponentsOptions, pairArmOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
 import { castableManaCost } from "@edh-seer/matcher/split-cost";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
@@ -382,33 +382,52 @@ function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scal
 }
 
 /** `--mode clauses`: one arm of the product call with `clauses` as given. NEW (flag on) also traces: the first turn a run clause fired or resolved a step, the first turn a CHANGED card was cast (the `emit` of a cast event), and the first turn one was in hand, on the battlefield (a land: `landNames`) or in the command zone. The changed set comes from the engine's own plans (`LegacyOptions.clauseChanged`), once, before the first game. */
-function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean) {
-  const c = canonicalDeck(deck.commanders, deck.library);
-  const hands: number[][] = [], plains: number[][] = [], firstFired: number[] = [], firstCast: number[] = [], firstSeen: number[] = [];
+/** The entry options both the move and the timing read, so they measure the same game: the product pair's, with `clauses` as given. */
+function clausesEntry(deck: PortDeck, trials: number, clauses: boolean) {
+  return { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const, ...(clauses ? { clauses: true } : {}) };
+}
+export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean, mode: { /** Set the trace hooks (default true): the changed set, the clause trace and the observe. */ hooks?: boolean; /** Also return the sha256 of the full result (default false). */ digest?: boolean } = {}) {
+  const hooks = mode.hooks !== false;
+  const hands: number[][] = [], plains: number[][] = [], firstFired: number[] = [], firstFiredChanged: number[] = [], firstCast: number[] = [], firstSeen: number[] = [];
   let changed: ChangedCard[] = [];
   let names = new Set<string>();
   let cmdChanged = false;
   const t0 = performance.now();
-  const r = simulateLegacy(c.library, {
-    trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
-    ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", ...(flag ? { clauses: true } : {}) }),
-    ...(flag ? {
+  // THE PRODUCT CALL: the arm's options are `simulatePair`'s own (`pairArmOptions`, `legacyCallOf`), only `clauses` differs and the hooks are added.
+  const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions(clausesEntry(deck, trials, flag), holdUp));
+  const r = simulateLegacy(call.library, {
+    ...call.options,
+    ...(flag && hooks ? {
       clauseChanged: (cs: ChangedCard[]) => { changed = cs; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); },
-      clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string }) => {
-        if (e.kind === "fire" || e.kind === "step") { if ((firstFired[e.trial] ?? 0) === 0) firstFired[e.trial] = e.turn; }
+      clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string; clause?: string }) => {
+        if (e.kind === "fire" || e.kind === "step") { if ((firstFired[e.trial] ?? 0) === 0) firstFired[e.trial] = e.turn; if (e.clause !== undefined && names.has(e.clause.slice(0, e.clause.lastIndexOf("#"))) && (firstFiredChanged[e.trial] ?? 0) === 0) firstFiredChanged[e.trial] = e.turn; }
         else if (e.kind === "emit" && e.event === EV_CAST && names.has(e.card)) { if ((firstCast[e.trial] ?? 0) === 0) firstCast[e.trial] = e.turn; }
       },
     } : {}),
-    holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
-    observe: (g) => {
-      (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|"));
+    ...(hooks ? { holdTrace: (g: { trial: number; turn: number; plain: number }) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; } } : {}),
+    ...(hooks ? { observe: (g: { trial: number; turn: number; hand: readonly { name: string }[]; landNames: readonly string[] }) => {
+      (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|"));
       if (flag && (firstSeen[g.trial] ?? 0) === 0 && (cmdChanged || g.hand.some((n) => names.has(n.name)) || g.landNames.some((n) => names.has(n)))) firstSeen[g.trial] = g.turn;
-    },
-  });
+    } } : {}),
+  } as never);
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
   const castCell = (): ClauseCell => { let s = 0, q = 0; for (let g = 0; g < trials; g++) { const x = casts(g); s += x; q += x * x; } return { id: "casts/game T1-T10", n: trials, sum: s, sumSq: q }; };
-  return { rec, firstFired, firstCast, firstSeen, changed: () => changed, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0 };
+  /** Every headline cell's per-game value (the indicator or the count the cell is a rate of), checked against the cell the histograms give. */
+  const values = (): Record<string, number[]> => {
+    const x = r as unknown as { manaAt: number[][]; cardsAvailableGames: number[][]; doNothingGames: number[][]; heldManaUpGames: { answer: number[][] }; landsInHandGames: { lands: number[][] } };
+    const out: Record<string, number[]> = {
+      "casts/game T1-T10": Array.from({ length: trials }, (_, g) => casts(g)),
+      "mana>=6@T6": Array.from({ length: trials }, (_, g) => (x.manaAt[5]![g]! >= 6 ? 1 : 0)),
+      "mean-cards@T8": Array.from({ length: trials }, (_, g) => x.cardsAvailableGames[7]![g]!),
+      "doNothing(a)@T4": x.doNothingGames[3]!.map((c) => (c === 1 ? 1 : 0)), "doNothing(a)@T8": x.doNothingGames[7]!.map((c) => (c === 1 ? 1 : 0)),
+      "doNothing(b)@T4": x.doNothingGames[3]!.map((c) => (c === 2 ? 1 : 0)), "doNothing(b)@T8": x.doNothingGames[7]!.map((c) => (c === 2 ? 1 : 0)),
+      "held-mana-up@T8": x.heldManaUpGames.answer[7]!.map((c) => (c > 0 ? 1 : 0)),
+      "lands-in-hand>=2@T5": x.landsInHandGames.lands[4]!.map((c) => (c >= 2 ? 1 : 0)),
+    };
+    return out;
+  };
+  return { rec, casts, values, hist: (): number[] => { const c = (r as unknown as { cardsAvailable: number[][] }).cardsAvailable[7]!; return c.slice(); }, firstFired, firstFiredChanged, firstCast, firstSeen, changed: () => changed, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0, digest: mode.digest ? createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") : "" };
 }
 function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, { kind: "clauses" }> {
   const rows: Omit<ClausesRow, "deck">[] = [];
@@ -416,30 +435,44 @@ function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, 
   for (const holdUp of [0, "held"] as const) {
     const old = clausesArm(deck, trials, holdUp, false), now = clausesArm(deck, trials, holdUp, !aa);
     changed = now.changed();
-    let moved = 0, strict = 0, loose = 0, unattributed = 0, fired = 0;
+    let moved = 0, strict = 0, loose = 0, unattributed = 0, fired = 0, strictChangedOnly = 0, unmoved = 0, baseStrict = 0, baseLoose = 0, baseStrictChangedOnly = 0;
     const firstUnattributed: { trial: number; turn: number; check: string }[] = [];
     for (let g = 0; g < trials; g++) {
       if ((now.firstFired[g] ?? 0) > 0) fired++;
+      const ev = { fired: now.firstFired[g] ?? 0, cast: now.firstCast[g] ?? 0, seen: now.firstSeen[g] ?? 0 };
+      const evChanged = { ...ev, fired: now.firstFiredChanged[g] ?? 0 };
       const m = compareRecords(old.rec(g), now.rec(g));
-      if (!m) continue;
+      if (!m) {
+        // THE BASE RATE: an unmoved game read at the end of the game (turn 0: every traced event counts).
+        unmoved++;
+        const k = clauseAttribution(ev, 0);
+        if (k === "strict") baseStrict++; else if (k === "loose") baseLoose++;
+        if (clauseAttribution(evChanged, 0) === "strict") baseStrictChangedOnly++;
+        continue;
+      }
       moved++;
-      const k = clauseAttribution({ fired: now.firstFired[g] ?? 0, cast: now.firstCast[g] ?? 0, seen: now.firstSeen[g] ?? 0 }, m.turn);
+      const k = clauseAttribution(ev, m.turn);
       if (k === "strict") strict++;
       else if (k === "loose") loose++;
       else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
+      if (clauseAttribution(evChanged, m.turn) === "strict") strictChangedOnly++;
     }
-    rows.push({ arm: holdUp === 0 ? "greedy" : "held", games: trials, moved, strict, loose, unattributed, firstUnattributed, fired, changedCount: changed.length, cellsOld: old.cells, cellsNew: now.cells, oldMs: old.ms, newMs: now.ms });
+    const vo = old.values(), vn = now.values();
+    const paired: Record<string, PairedSums> = {};
+    for (const id of Object.keys(vo)) paired[id] = pairedSumsOf(vo[id]!, vn[id]!);
+    // The per-game values must give the cells the histograms give.
+    for (const c of old.cells) if (c.k !== undefined && vo[c.id]!.reduce((a, b) => a + b, 0) !== c.k) throw new Error(`clauses: per-game ${c.id} does not add up to its cell`);
+    rows.push({ arm: holdUp === 0 ? "greedy" : "held", games: trials, moved, strict, loose, unattributed, firstUnattributed, fired, strictChangedOnly, unmoved, baseStrict, baseLoose, baseStrictChangedOnly, changedCount: changed.length, paired, cardsHistOld: old.hist(), cardsHistNew: now.hist(), cellsOld: old.cells, cellsNew: now.cells, oldMs: old.ms, newMs: now.ms });
   }
   return { kind: "clauses", deck: 0, rows, changed };
 }
 /** `--mode clauses` speed: the product pair call (greedy + held) with the flag off and on, alternating, three repeats, the median of each. */
 function clausesTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "clauses-time" }> {
   const timed = (f: () => unknown): number => { const t = performance.now(); f(); return performance.now() - t; };
-  const o = { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection };
   const offs: number[] = [], ons: number[] = [];
   for (let i = 0; i < 3; i++) {
-    offs.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, clauses: false })));
-    ons.push(timed(() => simulatePair(deck.commanders, deck.library, { ...o, clauses: true })));
+    offs.push(timed(() => simulatePair(deck.commanders, deck.library, clausesEntry(deck, trials, false))));
+    ons.push(timed(() => simulatePair(deck.commanders, deck.library, clausesEntry(deck, trials, true))));
   }
   const median = (xs: number[]): number => xs.slice().sort((x, y) => x - y)[1]!;
   return { kind: "clauses-time", deck: 0, off: median(offs), on: median(ons) };

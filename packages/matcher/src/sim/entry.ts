@@ -127,16 +127,22 @@ export function simResultJson(r: LegacyResult): SimJson {
 
 export interface SimEntryResult { seed: number; text: string; result: SimJson }
 
-export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): SimEntryResult {
+/** THE LEGACY CALL OF ONE ARM, as `simulateCanonical` makes it (E5b T5): the instruments that need hooks on the product call build it here, add their hooks and call `simulateLegacy`, so no option is copied by hand. */
+export function legacyCallOf(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): { seed: number; text: string; library: readonly DeckCard[]; options: LegacyOptions } {
   const c = canonicalDeck(commanders, library);
   const seed = seedOfText(c.text);
-  const result = simulateLegacy(c.library, {
+  return { seed, text: c.text, library: c.library, options: {
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
     ...noOpponentsOptions(opts),
     ...(opts.observe ? { observe: opts.observe } : {}),
-  });
-  return { seed, text: c.text, result: simResultJson(result) };
+  } };
+}
+
+export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): SimEntryResult {
+  const call = legacyCallOf(commanders, library, opts);
+  const result = simulateLegacy(call.library, call.options);
+  return { seed: call.seed, text: call.text, result: simResultJson(result) };
 }
 
 /** THE PAIR (rebuild unit 4.6, spec D1 1.4 and P19): greedy (holdUp 0) and hold-up (H1: `holdUp: "held"`) always go out together, from the ONE canonical seed, never as one number and never averaged.
@@ -149,10 +155,14 @@ export type SimPairOptions = Omit<SimEntryOptions, "holdUp"> & { holdUp?: never 
 /** The arms in a fixed order: `greedy`, then `holdUp`. The hold-up arm alone carries `underReserved`. */
 export interface SimPairResult { seed: number; text: string; greedy: SimJson; holdUp: SimJson }
 
+/** The entry options of one arm of the pair: the product's defaults (cast-trigger mana and scaling read literally) and the arm's hold-up. `simulatePair` and the instruments that must run the product call both read it. */
+export function pairArmOptions(opts: SimPairOptions, holdUp: 0 | "held"): SimEntryOptions {
+  return { ...opts, castTriggerMana: opts.castTriggerMana ?? true, scalingLiteral: opts.scalingLiteral ?? true, holdUp };
+}
+
 export function simulatePair(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimPairOptions): SimPairResult {
   if ((opts as { holdUp?: unknown }).holdUp !== undefined) throw new Error("simulatePair runs the pair: it takes no holdUp, a single arm is not an output");
-  const o = { ...opts, castTriggerMana: opts.castTriggerMana ?? true, scalingLiteral: opts.scalingLiteral ?? true };
-  const greedy = simulateCanonical(commanders, library, { ...o, holdUp: 0 });
-  const held = simulateCanonical(commanders, library, { ...o, holdUp: "held" });
+  const greedy = simulateCanonical(commanders, library, pairArmOptions(opts, 0));
+  const held = simulateCanonical(commanders, library, pairArmOptions(opts, "held"));
   return { seed: greedy.seed, text: greedy.text, greedy: greedy.result, holdUp: held.result };
 }
