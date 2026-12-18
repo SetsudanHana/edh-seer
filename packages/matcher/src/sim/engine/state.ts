@@ -1,6 +1,6 @@
 /** THE GAME STATE (spec 2.2), as far as E3 needs it: the clock (turn, step, active player), the mana pool, the attacker count, the zones legacy keeps (library, hand, command) and the battlefield.
  *  One `Game` is made per run and reset per trial, so the loop allocates nothing per turn. The zones hold whatever the caller's card is (`C`: legacy.ts's `DeckSlot`, the slot reference it has always used; a CardId index when the
- *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: counters, damage and per-turn use (nothing reads them). */
+ *  engine owns the deck, E4). WHAT IS NOT HERE, because legacy does not track it: damage and per-turn use (nothing reads them); counters are on a `Permanent` under `clauses` only (E5b T3). */
 import type { Step } from "./turn.js";
 import { STARTING_LIFE } from "./sba.js";
 
@@ -14,6 +14,8 @@ export interface Permanent<C = unknown> {
   tapped: boolean;
   /** The turn it entered, 1-based. */
   enteredTurn: number;
+  /** COUNTERS on it, by kind (CR 122.1; E5b T3, `clauses` only): absent until the first is put there, so a game that never counts keeps the shape it always had. */
+  counters?: Record<string, number>;
 }
 
 export interface Game<C = unknown, P extends Permanent<C> = Permanent<C>> {

@@ -38,6 +38,8 @@ const TESTED: Record<string, string> = {
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",
   "701.24": "sim/engine/clause-run.test.ts — Wood Elves: the search's shuffle step emits its event (a no-op on the library, CEILING in clause-exec.ts)",
   "701.9a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a discard moves the card from the hand to the graveyard and emits `discard`",
+  "603.10a": "sim/engine/clause-zones.test.ts — a leaves-the-battlefield clause looks back in time: a sacrificed Thalakos Seer's own clause fires after it has left the board, and draws (E5b T3)",
+  "609.3": "sim/engine/clause-zones.test.ts — a sacrifice with no land to sacrifice does nothing, and a mill past the end of the library puts what is there (E5b T3)",
   "603.3": "sim/engine/stack.test.ts — a trigger waits while a spell or ability resolves and goes on the stack only at the next priority; landfall mana (Lotus Cobra, Omnath) compiles to an ordinary enters trigger, not a mana ability (mana-defs.test.ts)",
   "116.3": "sim/engine/stack-landfall.test.ts — a land play is a special action and the player receives priority after it: Lotus Cobra's landfall trigger for a played land waits for it, and a fetched land's follows the fetchland's ability",
   "903.7": "sim/engine/sba.test.ts — a Commander game starts at 40 life, and a new game starts over at 40",
