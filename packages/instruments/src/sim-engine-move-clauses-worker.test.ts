@@ -1,0 +1,42 @@
+/** The instrument's own A/A (E5b T5): `--mode clauses` on S-FIX, 20 trials; NEW with `clauses` off too, so OLD = NEW in every game and the table says nothing moved. */
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import type { DeckCard } from "@edh-seer/matcher/types";
+import { portDeck, sFix } from "./sim-engine-port-core.js";
+import { createHash } from "node:crypto";
+import { simulatePair } from "@edh-seer/matcher/sim-entry";
+import { clausesArm, run, setDecks, type Reply } from "./sim-engine-move-worker.js";
+import { CLAUSE_CELLS } from "./sim-engine-move-clauses-core.js";
+
+const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
+const deck = portDeck(sFix(cards));
+setDecks([deck]);
+const clauses = (aa: boolean): Extract<Reply, { kind: "clauses" }> => run({ deck: 0, arm: 0, kind: "clauses", trials: 20, aa }) as Extract<Reply, { kind: "clauses" }>;
+
+describe("the clauses worker", () => {
+  test("A/A: NEW with clauses off moves no game, in either arm, and carries every headline cell", () => {
+    const r = clauses(true);
+    expect(r.rows.map((x) => x.arm)).toEqual(["greedy", "held"]);
+    for (const row of r.rows) {
+      expect(row.moved, row.arm).toBe(0);
+      expect(row.unattributed).toBe(0);
+      expect(row.cellsOld).toEqual(row.cellsNew);
+      expect(row.cellsOld.map((c) => c.id)).toEqual([...CLAUSE_CELLS]);
+    }
+    expect(r.changed).toEqual([]);
+  }, 120_000);
+  test("flag on: moves games, every moved game is attributed, and the trace hooks change nothing (sha256 with clauseChanged and clauseTrace = without)", () => {
+    const r = clauses(false);
+    for (const row of r.rows) { expect(row.games).toBe(20); expect(row.moved).toBe(row.strict + row.loose + row.unattributed); expect(row.unattributed).toBe(0); }
+    expect(r.rows.reduce((n, x) => n + x.moved, 0)).toBeGreaterThan(0);
+    for (const holdUp of [0, "held"] as const) expect(clausesArm(deck, 100, holdUp, true, { digest: true, hooks: true }).digest).toBe(clausesArm(deck, 100, holdUp, true, { digest: true, hooks: false }).digest);
+  }, 120_000);
+  test("OLD is the product call: its per-arm digest equals simulatePair's (cast-trigger mana and scaling read literally, S-FIX holds Birgi and Gaea's Cradle), and differs from the same call with both off", () => {
+    const sha = (j: unknown): string => createHash("sha256").update(JSON.stringify(j)).digest("hex");
+    const o = { trials: 100, turns: 10, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const };
+    const pair = simulatePair(deck.commanders, deck.library, o);
+    expect(clausesArm(deck, 100, 0, false, { digest: true }).digest).toBe(sha(pair.greedy));
+    expect(clausesArm(deck, 100, "held", false, { digest: true }).digest).toBe(sha(pair.holdUp));
+    expect(sha(simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: false, scalingLiteral: false }).greedy)).not.toBe(sha(pair.greedy));
+  }, 120_000);
+});
