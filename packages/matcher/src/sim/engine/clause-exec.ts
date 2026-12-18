@@ -1,8 +1,8 @@
 /** THE CLAUSE EXECUTOR (spec 2.4, 2.5, E5b T2; #1993): runs a compiled `ClauseDef` step by step, in printed order (CR 608.2c). Each step emits its own event as it happens (`ExecEnv`); the triggers those events cause WAIT (CR 603.3) and go on the stack
  *  after the resolving spell or ability finishes: this module never touches the stack.
  *
- *  T2 RUNS: draw, discard, search + put / return (to the hand or the battlefield), reveal, shuffle, scry, surveil. ANY OTHER OP (counters, life, mill, sacrifice, untap, create, add-mana) IS NOT RUN, and a clause holding one is not run at all
- *  (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today; T3 adds the ops.
+ *  T2 RUNS: draw, discard, search + put / return (to the hand or the battlefield), reveal, shuffle, scry, surveil. T3 ADDS: sacrifice (mandatory, of the source or of a class of our permanents), add-counter (on the source or on each of a class), gain-life, lose-life (ours) and mill.
+ *  ANY OTHER OP (untap, create, add-mana) IS NOT RUN, and a clause holding one is not run at all (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today. add-mana waits for E2's pool (the mana ledger is frozen), create for E7a.
  *
  *  CEILING: a `shuffle` step emits its event and leaves the library as it is (the library is already in random order and a search takes its card out in place; nothing reads the order). Measured: 41 activated and 13 spell search clauses over the 277 decks end in one (2026-12-17).
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
@@ -21,8 +21,10 @@ export function landOnly(f: SubjectFilter): boolean {
   return subs.length > 0 && subs.every((t) => BASIC_LAND_TYPES.has(t));
 }
 
-/** The ops T2 runs. */
-export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil"]);
+/** The ops the executor runs. */
+export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill"]);
+/** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
+const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
 
 /** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause only: an activated one stays on today's path. */
 export function unrunnable(def: ClauseDef): string | undefined {
@@ -36,8 +38,26 @@ export function unrunnable(def: ClauseDef): string | undefined {
   }
   let searched = false;
   for (const s of def.steps) {
-    if (!RUN_OPS.has(s.op)) return `action: ${s.op}`;
+    if (!RUN_OPS.has(s.op)) return HELD_BACK[s.op] ?? `action: ${s.op}`;
     if (s.may === true) return "step: may";
+    if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
+      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 0) return `amount: ${s.op}`;
+      if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
+    }
+    if (s.op === "sacrifice") {
+      // CR 701.21a: only a permanent we control can be sacrificed. The source ("sacrifice this"), or a class: a choice of the policy (`ExecEnv.sacrifice`). "Each opponent sacrifices" has a `who` and never compiles.
+      if (s.target === true || s.scope === "target") return "step: target";
+      if (s.object === undefined) return "step: sacrifice object";
+      if (s.object !== "self" && s.object.control === "opp") return "step: sacrifice object";
+      if (s.amount !== undefined && !("fixed" in s.amount) && !("all" in s.amount)) return "amount: sacrifice";
+    }
+    if (s.op === "add-counter") {
+      if (s.target === true || s.scope === "target") return "step: target";
+      if (s.amount === undefined || !("fixed" in s.amount) || s.counter === undefined) return "amount: add-counter";
+      // The source, or EVERY permanent of a class (a choice among them has no policy).
+      if (s.object === undefined || (s.object !== "self" && s.scope !== "each" && s.scope !== "all")) return "step: counter object";
+      if (s.object !== "self" && s.object.control === "opp") return "step: counter object";
+    }
     if (s.op === "draw" || s.op === "discard") { if (s.amount === undefined || !("fixed" in s.amount)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
     if (s.op === "search") {
       if (searched) return "step: two searches";
@@ -62,6 +82,14 @@ export function unrunnable(def: ClauseDef): string | undefined {
 
 /** What a clause step needs of the game. `legacy.ts` supplies it, built once per run. Every method that moves a card emits the event itself. */
 export interface ExecEnv<S> {
+  /** SACRIFICE (CR 701.21a) `n` permanents of ours that the step's object admits (`src` itself for "this"), each chosen by the policy and moved before the next is chosen; nothing when none matches (CR 609.3). Emits sacrifice, leaves, dies. */
+  sacrifice(step: ClauseStep, n: number, src: S | null): void;
+  /** Put `n` counters of the step's kind on the source or on every permanent of the step's class (CR 122.1); emits `counter-added` once per permanent. */
+  addCounter(step: ClauseStep, n: number, src: S | null): void;
+  /** Our life moves by `delta` (CR 119.3); emits gain-life or lose-life, about the source. */
+  life(delta: number, src: S | null): void;
+  /** Mill `n`: the top `n` cards of the library go to the graveyard, or all there are (CR 701.17a, 609.3). */
+  mill(n: number): void;
   /** Draw one card (CR 121.2); emits `draw` when a card was drawn. */
   draw(): void;
   /** Discard one card of the hand by the cleanup's choice (CR 701.9a); emits `discard`. Nothing when the hand has no card to give. */
@@ -76,8 +104,8 @@ export interface ExecEnv<S> {
   step(def: ClauseDef, step: ClauseStep): void;
 }
 
-/** Run the clause. `src` is nothing the steps read yet (a step on "this card" is T3's). */
-export function runClause<S>(def: ClauseDef, env: ExecEnv<S>): void {
+/** Run the clause. `src` is the card the clause belongs to: the permanent whose trigger it is, or the spell being resolved. */
+export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): void {
   let found: S | undefined;
   for (const s of def.steps) {
     env.step(def, s);
@@ -86,6 +114,11 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>): void {
       case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.discard(); break;
       case "search": found = env.search(s); break;
       case "put": case "return": if (found !== undefined) { env.put(found, s); found = undefined; } break;
+      case "sacrifice": env.sacrifice(s, s.amount !== undefined && "all" in s.amount ? Infinity : s.amount === undefined ? 1 : (s.amount as { fixed: number }).fixed, src); break;
+      case "add-counter": env.addCounter(s, (s.amount as { fixed: number }).fixed, src); break;
+      case "gain-life": env.life((s.amount as { fixed: number }).fixed, src); break;
+      case "lose-life": env.life(-(s.amount as { fixed: number }).fixed, src); break;
+      case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
       case "shuffle": env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
       case "surveil": env.emit(EV_SURVEIL); break;

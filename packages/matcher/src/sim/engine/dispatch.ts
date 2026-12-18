@@ -4,11 +4,13 @@
  *  A match does NOT run the clause: it calls `fire`, which queues the trigger (CR 603.2); it goes on the stack the next time a player would receive priority (CR 603.3).
  *  It exists only under `LegacyOptions.clauses`; with the flag off none is made (`dispatchCounters.created` stays 0, which a test pins).
  *
- *  CEILING: a subscription is never removed. Permanents DO leave the battlefield in this engine (`activateFetch` sacrifices a fetchland, land.ts), but no subscribed clause belongs to a permanent that leaves: a fetchland's clause is activated, and activated clauses are not run in T2. T3 (leaving, dies) unsubscribes. Measured 2026-12-18 over the 277 decks: 69 cards run, 0 of them hold an activated clause, 4 are lands (scry lands: Zhalfirin Void, The Grey Havens, Gallifrey Council Chamber, Conduit Pylons), none a fetchland.
+ *  A permanent's subscriptions are REMOVED when it leaves the battlefield (`unsubscribe`, E5b T3), AFTER the leave's events have been emitted: a leaves-the-battlefield trigger looks back in time (CR 603.10a), so the permanent's own clause (and any other it hears) meets the event it caused.
+ *  DIES carries the implied class of the verb (schema `VERB_IMPLIED_CLASS`: an untyped `dies` subject is a creature, and the card form does not store it): a non-self clause whose filter names no type hears only a creature die. The event itself is emitted for any permanent put into a graveyard (CR 700.4).
+ *  CEILING: a clause that listens to BOTH `leaves` and `dies` is subscribed to both lists, so one leave to the graveyard fires it twice (CR 603.2 would trigger it once per event, and "leaves or dies" is one event in the rules). Measured 2026-12-18 over the 277 decks: 0 compiled clauses listen to both.
  *  CEILING: `tapped` of an object is read as untapped (the engine taps nothing it could read; legacy prices mana from the ledger), so a filter that says `tapped: true` never matches. */
 import type { DeckCard } from "../../types.js";
 import { frontTypeLine } from "../../goldfish.js";
-import { EV_KINDS, EVENT_OF_VERB } from "./events.js";
+import { EV_DIES, EV_KINDS, EVENT_OF_VERB } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 
@@ -20,6 +22,8 @@ export interface Dispatcher<S> {
   subscribe(def: ClauseDef, card: S): void;
   /** An event of `kind` about `card` (null: no object, a step). Every matching subscription is passed to `fire`, in subscription order. */
   emit(kind: number, card: S | null): void;
+  /** The card left the battlefield: every subscription of it goes (E5b T3). Emit the leave's events first (CR 603.10a). */
+  unsubscribe(card: S): void;
   /** A new game: nothing is subscribed. */
   reset(): void;
 }
@@ -50,6 +54,9 @@ export interface DispatchEnv<S> {
   fire(sub: Sub<S>, kind: number, card: S | null): void;
 }
 
+/** Does the clause's trigger filter say a card type itself? */
+const namesType = (f: ClauseDef["filter"]): boolean => f !== undefined && (f.type !== undefined || f.allTypes !== undefined);
+
 export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
   dispatchCounters.created++;
   const subs: Sub<S>[][] = Array.from({ length: EV_KINDS }, () => []);
@@ -67,9 +74,14 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
         // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`).
         if (d.self) { if (card === null || card !== sub.card) continue; }
         else if (d.filter !== undefined) { if (card === null || !objectSatisfies(d.filter, env.facts(card, card === sub.card))) continue; }
+        // The implied class of `dies` (a creature) where the clause names no type of its own.
+        if (kind === EV_DIES && !d.self && card !== null && !namesType(d.filter) && !env.facts(card, card === sub.card).types.includes("creature")) continue;
         dispatchCounters.fired++;
         env.fire(sub, kind, card);
       }
+    },
+    unsubscribe(card): void {
+      for (const l of subs) for (let i = l.length - 1; i >= 0; i--) if (l[i]!.card === card) l.splice(i, 1);
     },
     reset(): void { for (const l of subs) l.length = 0; },
   };

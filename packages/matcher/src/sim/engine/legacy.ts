@@ -35,13 +35,13 @@ import { committedHeadroom, committedPayable, committedPayableCounted, committed
 import { canPayNow, unitsMax } from "./pay.js";
 import { makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
-import { resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
+import { loseLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
 import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
-import { type ActionEventKind, EV_CAST, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_UPKEEP } from "./events.js";
+import { type ActionEventKind, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
@@ -94,6 +94,7 @@ function contentOf(board: readonly PaySource[]): string {
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
 /** No cast trigger resolves outside a main phase: the phase sets the resolution (`castMana`) as it opens and this is put back as it ends. */
 const NO_POOL = (_n: number): void => {};
+const NO_FN = (): void => {};
 const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
@@ -322,10 +323,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerMana?: boolean;
   /** TEST HOOK (E5a, counting only): every stack event (`stack.ts`): an object put on the stack, one that resolves, a trigger that triggers and waits, a state-based action check. Changes nothing in the game; `null` (the product) costs one compare per event. */
   stackTrace?: StackSink;
-  /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause T2 can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
+  /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause the executor can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil; E5b T3 adds sacrifice, add-counter, gain-life, lose-life and mill, and permanents that LEAVE the battlefield) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
   clauses?: boolean;
-  /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size at that moment. */
-  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard"; event: number; card: string; clause?: string; hand: number }) => void;
+  /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size, our life and the library and graveyard sizes at that moment. */
+  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
@@ -952,7 +953,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     /** E5b T2: ONE EVENT EMITTED, to the dispatcher (and the test trace). Only a run with `clauses` calls it. */
     const emit = (kind: number, card: DeckSlot | null): void => {
-      if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "emit", event: kind, card: card?.name ?? "", hand: game.hand.length });
+      if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "emit", event: kind, card: card?.name ?? "", hand: game.hand.length });
       disp!.emit(kind, card);
     };
     /** `drawCardsPlain`, one `draw` event per card drawn (CR 121.2: cards are drawn one at a time), emitted as each is taken so a trigger it sets off is queued at that moment (CR 603.2). */
@@ -965,7 +966,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
     };
     if (disp !== null) fireHook = (sub, kind, card): void => {
-      if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
+      if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
       queueTrigger(stk, FX_CLAUSE, sub);
     };
     /** The cards the end steps of the permanents out will draw (a peek for `cardsAvailable` and `heldManaUp`, which count a turn's end-step draw at that turn): per game, `clauses` only. */
@@ -1081,6 +1082,102 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
       if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
     };
+    // E5b T3: A PERMANENT LEAVES THE BATTLEFIELD (CR 700.4, 701.21), only under `clauses` (`leave` is null otherwise; nothing here exists with the flag off).
+    /** The mana the board makes on the NEXT turn, without `skip`: the lands, rocks and dorks as `production` prices them, summoning sickness applied (CR 302.6: a dork that entered this turn works next turn). The §2.6 proxy's first key (P(next)).
+     *  CEILING: a landfall trigger, a tap bonus and a floating source are not in it (they need a land entering or a tap to be read), and a scaling tap is read on the board as it stands, with `skip` still on it. A comparison of two options, not a payment. */
+    const nextMana = (skip: Bf | null): number => {
+      const T = game.turn + 1;
+      const ls = skip !== null && skip.land !== undefined ? lands.filter((l) => l !== skip.land) : lands;
+      const ps = skip !== null && skip.perm !== undefined ? perms.filter((q) => q !== skip.perm) : perms;
+      let n = 0;
+      for (const l of ls) { const m = l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, ls, ps, T, l.enteredTurn, false); if (m > 0) n += m; }
+      for (const r of rocks) { if (r === skip?.rock || (r.until !== undefined && T > r.until)) continue; const m = r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, ls, ps, T, r.turn, false, r.readyFrom) : r.mana; if (m > 0) n += m; }
+      for (const d of dorks) { if (d === skip?.dork || d.turn >= T || (d.until !== undefined && T > d.until)) continue; const m = d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, ls, ps, T, d.turn, false, d.readyFrom) : d.mana; if (m > 0) n += m; }
+      return n;
+    };
+    /** The engines the board keeps without `skip`: our permanents with at least one clause run (the §2.6 proxy's third key). */
+    const enginesWithout = (skip: Bf): number => { let n = 0; for (const q of game.battlefield) if (q !== skip && q.card !== null && trigDefs.has(q.card)) n++; return n; };
+    /** The cards the option draws as it leaves (spec 2.6 key 2, "cards in hand plus cards drawn by the option"): the draws of its OWN clauses that listen to dies, leaves or a sacrifice and hear its own leaving (self, or a class it satisfies; an untyped dies is a creature).
+     *  CEILING: only the candidate's own clauses count. A draw another permanent's clause makes when it leaves, a discard or a life loss it sets off, and what a draw finds are not read (the proxy looks one step, not the stack). Measured 2026-12-18 over the 277 decks: 0 run cards hold a sacrifice clause, so no real option differs on this key; only a synthetic deck does (clause-zones.test.ts). */
+    const drawsOnLeave = (q: Bf): number => {
+      const tl = q.card === null ? undefined : trigDefs.get(q.card);
+      if (tl === undefined) return 0;
+      const f = slotFacts.get(q.card!)!;
+      f.isSelf = true;
+      let n = 0;
+      for (const d of tl) {
+        if (!d.listen.some((v) => v === "dies" || v === "leaves" || v === "sacrifice")) continue;
+        if (!d.self && d.filter !== undefined && !objectSatisfies(d.filter, f)) continue;
+        if (!d.self && !d.listen.some((v) => v === "leaves" || v === "sacrifice") && (d.filter === undefined || (d.filter.type === undefined && d.filter.allTypes === undefined)) && !f.types.includes("creature")) continue;
+        for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+      }
+      return n;
+    };
+    /** THE SACRIFICE CHOICE (spec 2.6): the option whose state, read right after it, is lexicographically best on (P(next), cards in hand plus the cards it draws, engines); never a commander while another choice is legal. A tie keeps the FIRST on the battlefield (today's tie-break).
+     *  CEILING: the tie-break is board order, not the policy stream: E1b (the separate stream, spec 5) changes it. */
+    const chooseSacrifice = (cands: Bf[]): Bf => {
+      const pool = cands.some((q) => !isExtra(q.card!)) ? cands.filter((q) => !isExtra(q.card!)) : cands;
+      let best = pool[0]!, bm = -1, bc = -1, be = -1;
+      for (const q of pool) {
+        const m = nextMana(q), c = game.hand.length + drawsOnLeave(q), e = enginesWithout(q);
+        if (bm < 0 || m > bm || (m === bm && (c > bc || (c === bc && e > be)))) { best = q; bm = m; bc = c; be = e; }
+      }
+      return best;
+    };
+    /** The board's views after a permanent left: rebuilt whole from the battlefield (`deriveViews`, the reference `zoneCheck` compares with), in place of `enter`'s incremental pushes. A landfall trigger counts the lands that entered AFTER it (`at`, an index into `lands`): a land that left from before it moves it down one. */
+    let boardChanged: () => void = NO_FN;
+    const resync = (p: Bf): void => {
+      const li = p.land !== undefined ? lands.indexOf(p.land) : -1;
+      const v = deriveViews(game.battlefield);
+      lands = v.lands; policyEnv.lands = lands; landsReadAt = -1;
+      perms = v.perms; rocks = v.rocks; dorks = v.dorks; bonuses = v.bonuses; landfalls = v.landfalls; statics = v.statics; castTrigs = v.castTrigs;
+      if (li >= 0) {
+        // A land that entered THIS turn after a landfall permanent and leaves takes its trigger out of the ledger's count (`enteredSince`), though the trigger resolved: counted here so `boardCheck` holds the ledger to the right number.
+        if (p.land!.enteredTurn === game.turn) { let g = 0; for (const f of landfalls) if (f.at <= li) g++; if (g > 0) { if (lfGoneTurn !== game.turn) { lfGoneTurn = game.turn; lfGoneN = 0; } lfGoneN += g; } }
+        for (const f of landfalls) if (f.at > li) f.at--;
+      }
+      permsReal = perms.length;
+      if (scaleOn) {
+        scaleStanding.length = 0; scaleAcc.length = 0; scaleLive = 0;
+        for (const q of game.battlefield) {
+          const sc = q.land?.scale ?? q.rock?.scale ?? q.dork?.scale;
+          if (sc === undefined) continue;
+          scaleLive++;
+          const d = sc.def;
+          let a = 0;
+          for (let i = 0; i < permsReal && a >= 0; i++) a = accAdd(d.rule, a, countKey(d.rule, perms[i]!, factsFor, d.name));
+          scaleStanding.push(d); scaleAcc.push(a);
+        }
+        scaleVer++;
+      }
+      boardChanged();
+    };
+    /** A PERMANENT LEAVES the battlefield for its owner's graveyard (CR 700.4; a sacrifice, CR 701.21a, first). It leaves its views, then the events are emitted -- sacrifice, leaves, dies -- while its subscriptions still stand, so its own clause and every other that listens meets them
+     *  (CR 603.10a: leaves-the-battlefield abilities look back in time); then its subscriptions go and a draw engine it was stops drawing.
+     *  CEILING: a leave in the middle of a turn shifts the keys of the sources after it (`l<i>`, `r<i>`, `d<i>`: positions in the views), which the turn's earlier payments name: the ledger re-reads them against the new positions, so a payment already made can be re-read against a different source of the same turn; and the phase's `pool` is not lowered by the mana of a source that left after it was counted; and the mana a landfall permanent added for a land that entered this turn and then left is no longer priced (`enteredSince` counts lands on the board). The last needs a landfall permanent, a land played after it and a sacrifice of that land in one turn. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 0 cards run a sacrifice clause, so the 15,426 sacrifices are all fetchland activations, which have no view entry to shift (a fetchland is sacrificed the turn it is played and brings no land entry); only a synthetic deck reaches this (clause-zones.test.ts runs it with the board checks on). */
+    const leave = (p: Bf, sacrificed: boolean): void => {
+      const at = game.battlefield.indexOf(p);
+      if (at < 0) return;
+      game.battlefield.splice(at, 1);
+      const c = p.card;
+      if (c !== null) game.graveyard.push(c);
+      resync(p);
+      if (c === null) return;
+      if (sacrificed) emit(EV_SACRIFICE, c);
+      emit(EV_LEAVES, c);
+      emit(EV_DIES, c);
+      disp!.unsubscribe(c);
+      const tl = trigDefs.get(c);
+      if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step")) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
+      for (let i = engines.length - 1; i >= 0; i--) if (engines[i]!.slot === c) engines.splice(i, 1);
+      // CR 903.9a: a commander put into a graveyard goes back to the command zone as a state-based action (its owner may; the policy always does), and is cast again from there. A commander the engine keeps in the hand for its mana returns to the hand, which is its stand-in for the command zone.
+      // CEILING: the commander tax is not charged on the second cast (the engine charges none on any cast: CR 903.8 is prose in the rules ledger). Measured 2026-12-18 over the 277 decks: 0 cards run a sacrifice clause, so no commander is sacrificed; only a synthetic deck does.
+      if (isExtra(c)) {
+        game.graveyard.splice(game.graveyard.lastIndexOf(c), 1);
+        cmdCast.delete(c);
+        if (isExtraAccel(c)) game.hand.push(c); else game.command.push(c);
+      }
+    };
     // LAND PLAY AND THE LAND POLICY (E4a), built once per run (the policy reads the game's lands through `policyEnv.lands`, set for each game by the trial loop). THE RULES SIDE (`land.ts`) moves the cards; `make` is the entry: the replacement (`compile.ts`: enters tapped, CR 614.12) is applied on the board as it stands BEFORE the land, and the permanent carries the entry the views read.
     // A fetchland that is PLAYED brings no land entry: it is sacrificed to its own activation at once, and the land it finds is what stands there (a land that is FOUND always brings one).
     const landRules: LandRules<DeckSlot, Bf> = {
@@ -1098,6 +1195,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       enter,
       landsOnBoard: () => lands.length,
     };
+    // E5b T3: under `clauses` a fetchland's sacrifice is a real leave (events, views, subscriptions), paid at activation; without it `activateFetch` moves the card itself, as it always did.
+    if (disp !== null) landRules.sacrifice = (p) => leave(p, true);
     // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
     // costed as `payableAtOpen` costs them.
     // (Built once per run: they read `game.turn`, so the closure is made once and no per-turn closure is stored.)
@@ -1139,6 +1238,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The cast triggers' resolution, set by the turn's main phase (it adds to that turn's `temps`), and the landfall triggers resolved so far this game. */
     let castMana: (d: CastTrigDef) => void = NO_CAST_MANA;
     let lfResolved = 0;
+    /** E5b T3 (`clauses` only): the landfall triggers of this turn whose land has since left (`resync`), so `boardCheck` can count what the ledger no longer does. */
+    let lfGoneTurn = -1, lfGoneN = 0;
     // E5b T2: what a clause that resolves OUTSIDE the main phase's own code (an upkeep trigger, a draw-step trigger) cannot reach: the main phase sets these as it opens and they are put back as it ends. `addPool`: mana a land a clause put onto the battlefield untapped adds to the phase's.
     let addPool: (n: number) => void = NO_POOL;
     let productionNow: () => number = ZERO;
@@ -1146,15 +1247,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
     let plainProtect: Set<DeckSlot> | null = null;
     let plainGone: Set<DeckSlot> | null = null;
+    /** The facts of a card on the battlefield for an object test; it is `src` itself when the clause is about it ("another", "this"). */
+    const factsOnBoard = (c: DeckSlot, src: DeckSlot | null): ObjectFacts => { const f = slotFacts.get(c)!; f.isSelf = c === src; return f; };
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run, only under `clauses`. */
     const execEnv: ExecEnv<DeckSlot> | null = disp === null ? null : {
       draw: (): void => { drawCards(1); },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
-        if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
+        if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
         // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
         const out = pool[choices.discardIndex(pool)]!;
-        if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: out.name, hand: game.hand.length });
+        if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: out.name, hand: game.hand.length });
         if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
         game.graveyard.push(out);
         if (out.isLand) landsDiscarded++;
@@ -1173,10 +1276,37 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (!bf.tapped) addPool(1);
       },
       emit: (kind): void => { emit(kind, null); },
-      step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
+      sacrifice: (step, n, src): void => {
+        if (step.object === "self") {
+          const me = src === null ? undefined : game.battlefield.find((q) => q.card === src);
+          if (me !== undefined) leave(me, true);
+          return;
+        }
+        const f = step.object as SubjectFilter;
+        // CR 701.21a: a permanent we control, one at a time, each chosen on the board the one before left. CR 609.3: with none that matches, nothing happens.
+        for (let k = 0; k < n; k++) {
+          const cands = game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsOnBoard(q.card, src)));
+          if (cands.length === 0) return;
+          leave(cands.length === 1 ? cands[0]! : chooseSacrifice(cands), true);
+        }
+      },
+      // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) and no loyalty or charge counter is spent. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
+      addCounter: (step, n, src): void => {
+        const f = step.object as SubjectFilter | "self";
+        const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsOnBoard(q.card, src)));
+        for (const q of to) { const cs = (q.counters ??= {}); cs[step.counter!] = (cs[step.counter!] ?? 0) + n; emit(EV_COUNTER_ADDED, q.card); }
+      },
+      life: (delta, src): void => {
+        if (delta === 0) return;
+        if (delta > 0) game.life += delta; else loseLife(game, stk, -delta);
+        emit(delta > 0 ? EV_GAIN_LIFE : EV_LOSE_LIFE, src);
+      },
+      // CEILING: a mill emits no event: E5b's trigger list (`E5B_TRIGGER_VERBS`) has no verb that listens to one, so nothing could hear it; the cards go to the graveyard one by one (CR 701.17a), and a library of fewer than `n` mills what is there (CR 609.3). Measured 2026-12-18 over the 277 decks: 2 cards run a mill clause (Stitcher's Supplier, Mire Triton); 0 hold a clause that listens to a mill.
+      mill: (n): void => { for (let k = 0; k < n && game.library.length > 0; k++) game.graveyard.push(game.library.shift()!); },
+      step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
     };
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
-    const runSpell = (c: DeckSlot): void => { const l = spellDefs.get(c); if (l !== undefined) for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!); };
+    const runSpell = (c: DeckSlot): void => { const l = spellDefs.get(c); if (l !== undefined) for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!, c); };
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per run.
      *  EVERY PRIORITY OF THE TURN IS WRITTEN WITH ITS GUARD AT THE CALL SITE (`(stk.pendN | stk.sbaDirty) !== 0`, the test `priority` makes itself): nothing waits at almost every priority, so the call is skipped. (Written when the game's closures were made anew each game; they are made once per run since #2036, and whether the guard still pays was not measured again.) */
     const stackHooks: StackHooks = {
@@ -1190,8 +1320,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else if (fx === FX_CLAUSE) {
           const sub = src as Sub<DeckSlot>;
-          runClause(sub.def, execEnv!);
-          if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
+          runClause(sub.def, execEnv!, sub.card);
+          if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
         }
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
       },
@@ -1290,9 +1420,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const act = policy.chooseActivation(played.card!);
         if (act !== null) {
           // A FETCHLAND'S ACTIVATION is an activated ability (CR 602.2): it goes on the stack, all players pass, and it resolves (CR 405.5); the player receives priority after it (CR 117.3b).
-          putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
-          resolveTop(stk, played);
-          activateFetch(game, played, act, landRules, policy);
+          if (disp !== null) {
+            // E5b T3, `clauses`: THE SACRIFICE IS A COST, paid as the ability is activated (CR 602.2b, which applies 601.2h): its events are emitted first, and the triggers they set off go on the stack above the ability and resolve before it does (CR 603.3), so before the search.
+            landRules.sacrifice!(played);
+            putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
+            if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+            resolveTop(stk, played);
+            activateFetch(game, played, act, landRules, policy, true);
+          } else {
+            putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
+            resolveTop(stk, played);
+            activateFetch(game, played, act, landRules, policy);
+          }
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         }
         return true;
@@ -2697,7 +2836,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const lfAtOpen = lfResolved;
         const firstDrop = dropLand();
         pool = production();
-        if (disp !== null) { addPool = poolAdder; productionNow = production; }
+        if (disp !== null) { addPool = poolAdder; productionNow = production; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
         plays = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
@@ -2984,7 +3123,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           boardCheck.checked++;
           let want = 0;
           for (const f of landfalls) want += enteredSince(f.at);
-          if (lfResolved - lfAtOpen !== want) throw new Error(`legacy: ${lfResolved - lfAtOpen} landfall triggers resolved at T${turn} and the ledger counts ${want} lands entered after a landfall permanent`);
+          if (lfResolved - lfAtOpen !== want + (lfGoneTurn === turn ? lfGoneN : 0)) throw new Error(`legacy: ${lfResolved - lfAtOpen} landfall triggers resolved at T${turn} and the ledger counts ${want} lands entered after a landfall permanent`);
         }
         plays += cast.size + castRituals.size;
         // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
@@ -3235,7 +3374,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; } if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; boardChanged = NO_FN; } if (ncOn && game.turn === turns) tallyNever(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
     for (t = 0; t < trials; t++) {
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
@@ -3314,6 +3453,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       castTrigs = [];
       castMana = NO_CAST_MANA;
       lfResolved = 0;
+      lfGoneTurn = -1;
       libraryLost = false;
       lifeLost = false;
       drewLand = false;

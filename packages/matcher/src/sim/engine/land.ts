@@ -11,6 +11,8 @@ export interface LandRules<C, P extends Permanent<C>> {
   enter(p: P): void;
   /** How many lands the controller has on the battlefield now. */
   landsOnBoard(): number;
+  /** E5b T3, under `clauses` only: the caller's own SACRIFICE of `p` (it leaves its views, the sacrifice and leave events are emitted, its subscriptions go). The caller pays the cost itself with it, as the ability is activated, and passes `costPaid` to `activateFetch`. */
+  sacrifice?(p: P): void;
 }
 
 /** The part of the policy a fetch activation asks: the one land to put onto the battlefield (`bf`), chosen from the library's lands that are in `names`. */
@@ -35,8 +37,8 @@ export function sacrificePermanent<C, P extends Permanent<C>>(g: Game<C, P>, p: 
 
 /** ACTIVATE a fetchland (a search-put effect): pay its cost (the sacrifice), then search -- the policy names the land -- and put it onto the battlefield, tapped if the effect says so (unless the board already holds `untapsAt` lands) or its own replacement does. An empty pool finds nothing
  *  (CR 701.23b: a search for a quality may come up empty) and the sacrifice, being part of the cost, has been paid all the same. Returns the land put onto the battlefield, or `null`. */
-export function activateFetch<C, P extends Permanent<C>>(g: Game<C, P>, p: P, a: FetchActivation, rules: LandRules<C, P>, policy: FetchChooser<C>): P | null {
-  sacrificePermanent(g, p);
+export function activateFetch<C, P extends Permanent<C>>(g: Game<C, P>, p: P, a: FetchActivation, rules: LandRules<C, P>, policy: FetchChooser<C>, costPaid?: true): P | null {
+  if (costPaid !== true) sacrificePermanent(g, p);
   const f = policy.chooseFetched(a.effect.names, 0).bf;
   if (f === undefined) return null;
   g.library.splice(g.library.indexOf(f), 1);
