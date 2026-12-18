@@ -4,8 +4,12 @@
  *  T2 RUNS: draw, discard, search + put / return (to the hand or the battlefield), reveal, shuffle, scry, surveil. T3 ADDS: sacrifice (mandatory, of the source or of a class of our permanents), add-counter (on the source or on each of a class), gain-life, lose-life (ours) and mill.
  *  ANY OTHER OP (untap, create, add-mana) IS NOT RUN, and a clause holding one is not run at all (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today. add-mana waits for E2's pool (the mana ledger is frozen), create for E7a.
  *
+ *  A RUN of consecutive `may` steps is ONE choice, made at resolution (CR 603.5; CR 608.2d): "you may A and B" makes B optional too (owner ruling #1214), so the grammar marks every step after the "you may". The policy says YES to a run whose steps are all benefit verbs (`BENEFIT_VERBS`, unit-gaps.ts;
+ *  a `reveal` is no action that costs anything, so it rides along); a run holding anything else (a discard, a sacrifice, a life payment) is not run at all: `step: may`, until CF2's if-did says what the choice is for. A NO (`ExecEnv.may`) skips the run's steps and the steps after it still run.
+ *  CEILING: the run's yes is unconditional (a benefit is always taken); no state is read, so a may-search that would thin a library the deck needs, or a may-draw at one card left, still says yes.
  *  CEILING: a `shuffle` step emits its event and leaves the library as it is (the library is already in random order and a search takes its card out in place; nothing reads the order). Measured: 41 activated and 13 spell search clauses over the 277 decks end in one (2026-12-17).
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
+import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
@@ -39,7 +43,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
   let searched = false;
   for (const s of def.steps) {
     if (!RUN_OPS.has(s.op)) return HELD_BACK[s.op] ?? `action: ${s.op}`;
-    if (s.may === true) return "step: may";
+    if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op)) return "step: may";
     if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
       if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 0) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
@@ -100,6 +104,8 @@ export interface ExecEnv<S> {
   put(card: S, step: ClauseStep): void;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
+  /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
+  may?(def: ClauseDef, run: readonly ClauseStep[]): boolean;
   /** Test trace: a step is about to run. */
   step(def: ClauseDef, step: ClauseStep): void;
 }
@@ -107,7 +113,16 @@ export interface ExecEnv<S> {
 /** Run the clause. `src` is the card the clause belongs to: the permanent whose trigger it is, or the spell being resolved. */
 export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): void {
   let found: S | undefined;
-  for (const s of def.steps) {
+  let skipping = false;
+  for (let i = 0; i < def.steps.length; i++) {
+    const s = def.steps[i]!;
+    if (s.may === true && (i === 0 || def.steps[i - 1]!.may !== true)) {
+      // The run starts here: one choice for all of it.
+      let end = i + 1;
+      while (end < def.steps.length && def.steps[end]!.may === true) end++;
+      skipping = env.may !== undefined && !env.may(def, def.steps.slice(i, end));
+    } else if (s.may !== true) skipping = false;
+    if (skipping) continue;
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;

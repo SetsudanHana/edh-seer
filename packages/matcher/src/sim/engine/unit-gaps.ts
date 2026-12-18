@@ -30,7 +30,7 @@ export const STEP_OP = /^(?:destroy|exile|deal-damage(?::self)?|remove-counter|t
 export const isStepOp = (v: string): boolean => STEP_OP.test(v);
 
 export type Verdict = "benefit" | "drawback" | "unknown";
-const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
+export const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
 const DRAWBACK_VERBS: ReadonlySet<string> = new Set(["discard", "sacrifice", "lose-life"]);
 /** Damage a clause deals to its own controller ("This land deals 1 damage to you", Talisman, Battlefield Forge) is a drawback. */
 const SELF_DAMAGE_TEXT = /\bdeals? (?:\d+|x) damage to you\b/i;

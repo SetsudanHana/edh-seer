@@ -1,44 +1,44 @@
 {
  "format": 1,
- "deriveVersion": 622,
+ "deriveVersion": 623,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2038,
+   "cardsComplete": 2052,
    "units": 53203,
-   "complete": 6415
+   "complete": 6434
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 1974,
+   "cardsComplete": 1987,
    "units": 40016,
-   "complete": 5660
+   "complete": 5676
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 64,
+   "cardsComplete": 65,
    "units": 13187,
-   "complete": 755
+   "complete": 758
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 2881,
+   "cardsComplete": 2935,
    "units": 41321,
-   "complete": 9841
+   "complete": 9898
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2714,
+   "cardsComplete": 2768,
    "units": 31002,
-   "complete": 8380
+   "complete": 8436
   },
   "model": {
    "cards": 5041,
    "cardsComplete": 167,
    "units": 10319,
-   "complete": 1461
+   "complete": 1462
   }
  },
  "perDeck": {
@@ -128,21 +128,21 @@
   },
   "calibration/colorless-honest-magic": {
    "cards": 97,
-   "cardsComplete": 17,
+   "cardsComplete": 18,
    "units": 209,
-   "complete": 78
+   "complete": 79
   },
   "calibration/colorless-spellslinger": {
    "cards": 97,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 207,
-   "complete": 59
+   "complete": 60
   },
   "calibration/cult-of-clones": {
    "cards": 91,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 182,
-   "complete": 47
+   "complete": 48
   },
   "calibration/deadpool-group-hug-slug": {
    "cards": 89,
@@ -320,9 +320,9 @@
   },
   "calibration/mono-blue-blink": {
    "cards": 75,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 130,
-   "complete": 29
+   "complete": 30
   },
   "calibration/mono-blue-plainswalker-control": {
    "cards": 80,
@@ -368,15 +368,15 @@
   },
   "calibration/rakdos-landfall": {
    "cards": 83,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 152,
-   "complete": 26
+   "complete": 27
   },
   "calibration/rocket-the-mechanist": {
    "cards": 84,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 167,
-   "complete": 34
+   "complete": 36
   },
   "calibration/sarevok-lord-of-pain": {
    "cards": 85,
@@ -398,9 +398,9 @@
   },
   "calibration/the-capitoline-triad": {
    "cards": 97,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 191,
-   "complete": 64
+   "complete": 65
   },
   "calibration/tribal-tribal": {
    "cards": 100,
@@ -506,9 +506,9 @@
   },
   "precon/ArcaneMaelstrom_C20": {
    "cards": 85,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 147,
-   "complete": 41
+   "complete": 42
   },
   "precon/ArcaneWizardry_C17": {
    "cards": 83,
@@ -518,9 +518,9 @@
   },
   "precon/ArmForBattle_CMR": {
    "cards": 79,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 132,
-   "complete": 27
+   "complete": 28
   },
   "precon/AuraOfCourage_AFC": {
    "cards": 89,
@@ -548,9 +548,9 @@
   },
   "precon/BlameGame_MKC": {
    "cards": 86,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 148,
-   "complete": 36
+   "complete": 37
   },
   "precon/BlastFromThePast_WHO": {
    "cards": 96,
@@ -584,21 +584,21 @@
   },
   "precon/BuckleUp_NEC": {
    "cards": 72,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 109,
-   "complete": 21
+   "complete": 22
   },
   "precon/BuiltFromScratch_C14": {
    "cards": 72,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 119,
-   "complete": 43
+   "complete": 44
   },
   "precon/BuiltFromScratch_CM2": {
    "cards": 72,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 119,
-   "complete": 43
+   "complete": 44
   },
   "precon/CabarettiCacophony_NCC": {
    "cards": 87,
@@ -632,9 +632,9 @@
   },
   "precon/ChaosIncarnate_SCD": {
    "cards": 73,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 117,
-   "complete": 29
+   "complete": 30
   },
   "precon/CorruptingInfluence_ONC": {
    "cards": 83,
@@ -674,15 +674,15 @@
   },
   "precon/CreativeEnergyCollectorSEdition_M3C": {
    "cards": 83,
-   "cardsComplete": 3,
+   "cardsComplete": 4,
    "units": 177,
-   "complete": 39
+   "complete": 40
   },
   "precon/CreativeEnergy_M3C": {
    "cards": 83,
-   "cardsComplete": 3,
+   "cardsComplete": 4,
    "units": 177,
-   "complete": 39
+   "complete": 40
   },
   "precon/DanceOfTheElements_ECC": {
    "cards": 89,
@@ -698,9 +698,9 @@
   },
   "precon/DeathToll_DSC": {
    "cards": 88,
-   "cardsComplete": 19,
+   "cardsComplete": 20,
    "units": 157,
-   "complete": 52
+   "complete": 53
   },
   "precon/DeepClueSea_MKC": {
    "cards": 89,
@@ -716,15 +716,15 @@
   },
   "precon/DevourForPower_CM2": {
    "cards": 76,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 113,
-   "complete": 26
+   "complete": 27
   },
   "precon/DevourForPower_CMD": {
    "cards": 76,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 113,
-   "complete": 26
+   "complete": 27
   },
   "precon/DivineConvocation_MOC": {
    "cards": 79,
@@ -752,9 +752,9 @@
   },
   "precon/DraconicDissent_CLB": {
    "cards": 78,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 151,
-   "complete": 30
+   "complete": 31
   },
   "precon/DraconicDomination_C17": {
    "cards": 87,
@@ -770,9 +770,9 @@
   },
   "precon/DungeonsOfDeath_AFC": {
    "cards": 84,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 139,
-   "complete": 37
+   "complete": 38
   },
   "precon/EldraziIncursionCollectorSEdition_M3C": {
    "cards": 100,
@@ -788,33 +788,33 @@
   },
   "precon/EldraziUnbound_CMM": {
    "cards": 86,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 169,
-   "complete": 51
+   "complete": 52
   },
   "precon/ElvenCouncil_LTC": {
    "cards": 76,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 124,
-   "complete": 34
+   "complete": 35
   },
   "precon/ElvenEmpire_KHC": {
    "cards": 73,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 108,
-   "complete": 21
+   "complete": 22
   },
   "precon/EndlessPunishment_DSC": {
    "cards": 86,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 146,
-   "complete": 30
+   "complete": 31
   },
   "precon/EnduringEnchantments_CMM": {
    "cards": 84,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 154,
-   "complete": 32
+   "complete": 33
   },
   "precon/EnhancedEvolution_C20": {
    "cards": 85,
@@ -842,15 +842,15 @@
   },
   "precon/EvasiveManeuvers_C13": {
    "cards": 83,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 138,
-   "complete": 37
+   "complete": 38
   },
   "precon/EvasiveManeuvers_CMA": {
    "cards": 83,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 138,
-   "complete": 37
+   "complete": 38
   },
   "precon/EveryoneSInvited_SLD": {
    "cards": 93,
@@ -890,9 +890,9 @@
   },
   "precon/FamilyMatters_BLC": {
    "cards": 90,
-   "cardsComplete": 22,
+   "cardsComplete": 23,
    "units": 145,
-   "complete": 49
+   "complete": 50
   },
   "precon/FederationFleetCollectorSEdition_TRC": {
    "cards": 89,
@@ -986,15 +986,15 @@
   },
   "precon/GuidedByNature_C14": {
    "cards": 76,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 117,
-   "complete": 32
+   "complete": 33
   },
   "precon/GuidedByNature_CMA": {
    "cards": 76,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 117,
-   "complete": 32
+   "complete": 33
   },
   "precon/HailCaesar_PIP": {
    "cards": 89,
@@ -1028,9 +1028,9 @@
   },
   "precon/InventSuperiority_C16": {
    "cards": 86,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 134,
-   "complete": 39
+   "complete": 40
   },
   "precon/JeskaiStriker_TDC": {
    "cards": 89,
@@ -1064,9 +1064,9 @@
   },
   "precon/LandSWrath_ZNC": {
    "cards": 82,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 127,
-   "complete": 28
+   "complete": 29
   },
   "precon/LandingPartyCollectorSEdition_TRC": {
    "cards": 95,
@@ -1100,15 +1100,15 @@
   },
   "precon/LivingEnergy_DRC": {
    "cards": 87,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 166,
-   "complete": 43
+   "complete": 44
   },
   "precon/LoreholdLegacies_C21": {
    "cards": 82,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 138,
-   "complete": 43
+   "complete": 44
   },
   "precon/LoreholdSpirit_SOC": {
    "cards": 85,
@@ -1124,21 +1124,21 @@
   },
   "precon/MarduSurge_TDC": {
    "cards": 88,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 150,
-   "complete": 44
+   "complete": 45
   },
   "precon/MastersOfEvil_WHO": {
    "cards": 97,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 176,
-   "complete": 40
+   "complete": 41
   },
   "precon/MercilessRage_C19": {
    "cards": 82,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 150,
-   "complete": 34
+   "complete": 35
   },
   "precon/MindFlayarrrs_CLB": {
    "cards": 82,
@@ -1154,9 +1154,9 @@
   },
   "precon/MiracleWorker_DSC": {
    "cards": 89,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 157,
-   "complete": 40
+   "complete": 41
   },
   "precon/MirrorMastery_CMD": {
    "cards": 75,
@@ -1202,9 +1202,9 @@
   },
   "precon/NatureSVengeance_C18": {
    "cards": 85,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 147,
-   "complete": 41
+   "complete": 42
   },
   "precon/NecronDynastiesCollectorSEdition_40K": {
    "cards": 71,
@@ -1238,9 +1238,9 @@
   },
   "precon/Painbow_DMC": {
    "cards": 94,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 148,
-   "complete": 42
+   "complete": 43
   },
   "precon/ParadoxPower_WHO": {
    "cards": 92,
@@ -1268,9 +1268,9 @@
   },
   "precon/PhantomPremonition_KHC": {
    "cards": 77,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 129,
-   "complete": 33
+   "complete": 34
   },
   "precon/PlanarPortal_AFC": {
    "cards": 75,
@@ -1316,9 +1316,9 @@
   },
   "precon/PrismariArtistry_SOC": {
    "cards": 87,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 146,
-   "complete": 30
+   "complete": 31
   },
   "precon/PrismariPerformance_C21": {
    "cards": 83,
@@ -1334,9 +1334,9 @@
   },
   "precon/QuantumQuandrix_C21": {
    "cards": 81,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 140,
-   "complete": 32
+   "complete": 33
   },
   "precon/QuickDraw_OTC": {
    "cards": 75,
@@ -1358,9 +1358,9 @@
   },
   "precon/RebellionRising_ONC": {
    "cards": 80,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 140,
-   "complete": 39
+   "complete": 40
   },
   "precon/ReignOfDragons_FDC": {
    "cards": 69,
@@ -1376,15 +1376,15 @@
   },
   "precon/RevivalTranceCollectorSEditionFinalFantasyVi_FIC": {
    "cards": 93,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 155,
-   "complete": 42
+   "complete": 43
   },
   "precon/RevivalTranceFinalFantasyVi_FIC": {
    "cards": 93,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 155,
-   "complete": 42
+   "complete": 43
   },
   "precon/RidersOfRohan_LTC": {
    "cards": 84,
@@ -1394,9 +1394,9 @@
   },
   "precon/RiveteersRampage_NCC": {
    "cards": 88,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 146,
-   "complete": 36
+   "complete": 37
   },
   "precon/RuthlessRegiment_C20": {
    "cards": 87,
@@ -1406,9 +1406,9 @@
   },
   "precon/Science_PIP": {
    "cards": 90,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 177,
-   "complete": 42
+   "complete": 43
   },
   "precon/ScionsSpellcraftCollectorSEditionFinalFantasyXiv_FIC": {
    "cards": 92,
@@ -1490,9 +1490,9 @@
   },
   "precon/SwellTheHost_C15": {
    "cards": 77,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 128,
-   "complete": 39
+   "complete": 40
   },
   "precon/SwornToDarkness_C14": {
    "cards": 69,
@@ -1562,9 +1562,9 @@
   },
   "precon/TokenTriumph_SCD": {
    "cards": 73,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 102,
-   "complete": 30
+   "complete": 31
   },
   "precon/TramplesaurusRex_FDC": {
    "cards": 69,
@@ -1576,13 +1576,13 @@
    "cards": 95,
    "cardsComplete": 9,
    "units": 176,
-   "complete": 54
+   "complete": 55
   },
   "precon/TrickyTerrain_M3C": {
    "cards": 95,
    "cardsComplete": 9,
    "units": 176,
-   "complete": 54
+   "complete": 55
   },
   "precon/TurtlePower_TMC": {
    "cards": 93,
@@ -1616,9 +1616,9 @@
   },
   "precon/UrzaSIronAlliance_BRC": {
    "cards": 92,
-   "cardsComplete": 17,
+   "cardsComplete": 18,
    "units": 151,
-   "complete": 50
+   "complete": 51
   },
   "precon/VampiricBloodline_VOC": {
    "cards": 77,
@@ -1658,15 +1658,15 @@
   },
   "precon/WakandaForeverCollectorSEdition_MSC": {
    "cards": 78,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 152,
-   "complete": 27
+   "complete": 28
   },
   "precon/WakandaForever_MSC": {
    "cards": 78,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 152,
-   "complete": 27
+   "complete": 28
   },
   "precon/WeAreTheBorgCollectorSEdition_TRC": {
    "cards": 91,
@@ -1747,8 +1747,8 @@
    "link: for-each": 1707,
    "link: if-did": 1625,
    "link: instead": 1023,
-   "link: may": 2281,
-   "link: or": 53,
+   "link: may": 1941,
+   "link: or": 100,
    "link: otherwise": 147,
    "link: record mismatch": 258,
    "link: unless": 669,
@@ -1805,8 +1805,8 @@
    "link: for-each": 1450,
    "link: if-did": 1280,
    "link: instead": 571,
-   "link: may": 1877,
-   "link: or": 18,
+   "link: may": 1510,
+   "link: or": 32,
    "link: otherwise": 76,
    "link: record mismatch": 145,
    "link: unless": 894,
