@@ -1000,8 +1000,8 @@ describe("CF1b group 2: the grammar's unit where the grammar reads the clause co
     const placed = [...(u.costAbilities ?? []), ...u.steps.flatMap((s) => s.abilities ?? [])].sort((a, b) => a - b);
     expect(placed).toEqual(abilities.map((_, i) => i));
   });
-  test("a clause the grammar leaves incomplete keeps its model unit (Kodama's Reach: up to two, a hand card)", () => {
-    expect(unit("Kodama's Reach").read.complete).toBe(false);
+  test("a clause the grammar leaves incomplete keeps its model unit (Kodama's Reach: up to two, a hand card); E5b-F2 reads its split put, so the model unit is now whole", () => {
+    expect(unit("Kodama's Reach").read).toEqual({ complete: true, unread: [] });
   });
 });
 
@@ -1064,10 +1064,10 @@ describe("CF1b round 2: a tutor's printed 'reveal' is a step, never an omission"
     expect(ops("Worldly Tutor")).toEqual(["search", "reveal", "shuffle", "put"]);
     expect(unit("Worldly Tutor").read.unread).not.toContain("order: unverified");
   });
-  test("'reveal those cards' (Cultivate, Kodama's Reach) carries the reveal between the search and the puts; the unit stays unread for its other reasons", () => {
+  test("'reveal those cards' (Cultivate, Kodama's Reach) carries the reveal between the search and the puts; and E5b-F2 reads the up-to-two count and the split put, so both units are whole", () => {
     expect(ops("Cultivate")).toEqual(["search", "reveal", "put", "put", "shuffle"]);
     expect(ops("Kodama's Reach")).toEqual(["search", "reveal", "put", "put", "shuffle"]);
-    expect(unit("Cultivate").read.complete).toBe(false);
+    expect(unit("Cultivate").read).toEqual({ complete: true, unread: [] });
   });
   test("a tutor that prints no reveal gets none (Demonic Tutor)", () => {
     expect(ops("Demonic Tutor")).toEqual(["search", "put", "shuffle"]);
