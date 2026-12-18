@@ -1,0 +1,81 @@
+/** THE CLAUSE EXECUTOR (spec 2.4, 2.5, E5b T2; #1993): runs a compiled `ClauseDef` step by step, in printed order (CR 608.2c). Each step emits its own event as it happens (`ExecEnv`); the triggers those events cause WAIT (CR 603.3) and go on the stack
+ *  after the resolving spell or ability finishes: this module never touches the stack.
+ *
+ *  T2 RUNS: draw, discard, search + put / return (to the hand or the battlefield), reveal, shuffle, scry, surveil. ANY OTHER OP (counters, life, mill, sacrifice, untap, create, add-mana) IS NOT RUN, and a clause holding one is not run at all
+ *  (`unrunnable`): never half a clause. That clause stays on the not-run list exactly as today; T3 adds the ops.
+ *
+ *  CEILING: a `shuffle` step emits its event and leaves the library as it is (the library is already in random order and a search takes its card out in place; nothing reads the order). Measured: 41 activated and 13 spell search clauses over the 277 decks end in one (2026-12-17).
+ *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
+import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
+import type { ClauseDef, ClauseStep } from "./clauses.js";
+
+/** The ops T2 runs. */
+export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil"]);
+
+/** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause only: an activated one stays on today's path. */
+export function unrunnable(def: ClauseDef): string | undefined {
+  if (def.kind === "activated") return "kind: activated";
+  if (def.modes !== undefined) return "kind: modal";
+  if (def.kind === "triggered") {
+    if (def.listen.length === 0) return "trigger: no event";
+    for (const v of def.listen) { const k = EVENT_OF_VERB[v]; if (k === undefined || !EMITTED_KINDS.has(k)) return `trigger: ${v} (not emitted yet)`; }
+    if (def.functionsIn !== undefined && def.functionsIn.some((z) => z !== "battlefield")) return `zone: functions ${def.functionsIn.join(", ")}`;
+    if (def.actor !== undefined && def.actor !== "you") return `trigger: actor ${def.actor}`;
+  }
+  let searched = false;
+  for (const s of def.steps) {
+    if (!RUN_OPS.has(s.op)) return `action: ${s.op}`;
+    if (s.may === true) return "step: may";
+    if (s.op === "draw" || s.op === "discard") { if (s.amount === undefined || !("fixed" in s.amount)) return `amount: ${s.op}`; if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`; }
+    if (s.op === "search") {
+      if (searched) return "step: two searches";
+      searched = true;
+      if (s.amount !== undefined && !("fixed" in s.amount && s.amount.fixed === 1)) return "amount: search";
+      if (s.object === undefined || s.object === "self") return "step: search object";
+      if (s.to !== "hand" && s.to !== "battlefield") return `zone: search to ${s.to}`;
+    }
+    if (s.op === "put" || s.op === "return") {
+      if (!searched) return `step: ${s.op} with no search`;
+      if (s.to !== "hand" && s.to !== "battlefield") return `zone: ${s.op} to ${s.to}`;
+      if (s.state !== undefined && !(s.state.tapped === true && Object.keys(s.state).length === 1)) return "step: state";
+    }
+  }
+  // A search is followed by exactly one put or return.
+  const at = def.steps.findIndex((s) => s.op === "search");
+  if (at >= 0 && def.steps.filter((s) => s.op === "put" || s.op === "return").length !== 1) return "step: search without one put";
+  return undefined;
+}
+
+/** What a clause step needs of the game. `legacy.ts` supplies it, built once per run. Every method that moves a card emits the event itself. */
+export interface ExecEnv<S> {
+  /** Draw one card (CR 121.2); emits `draw` when a card was drawn. */
+  draw(): void;
+  /** Discard one card of the hand by the cleanup's choice (CR 701.9a); emits `discard`. Nothing when the hand has no card to give. */
+  discard(): void;
+  /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
+  search(step: ClauseStep): S | undefined;
+  /** Put the found card where the step says, tapped or not. */
+  put(card: S, step: ClauseStep): void;
+  /** A step's own event (shuffle, scry, surveil). */
+  emit(kind: number): void;
+  /** Test trace: a step is about to run. */
+  step(def: ClauseDef, step: ClauseStep): void;
+}
+
+/** Run the clause. `src` is nothing the steps read yet (a step on "this card" is T3's). */
+export function runClause<S>(def: ClauseDef, env: ExecEnv<S>): void {
+  let found: S | undefined;
+  for (const s of def.steps) {
+    env.step(def, s);
+    switch (s.op) {
+      case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;
+      case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.discard(); break;
+      case "search": found = env.search(s); break;
+      case "put": case "return": if (found !== undefined) { env.put(found, s); found = undefined; } break;
+      case "shuffle": env.emit(EV_SHUFFLE); break;
+      case "scry": env.emit(EV_SCRY); break;
+      case "surveil": env.emit(EV_SURVEIL); break;
+      default: break; // reveal: no event (CEILING in clauses.ts)
+    }
+  }
+}

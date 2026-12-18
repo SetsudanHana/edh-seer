@@ -36,8 +36,14 @@ import { canPayNow, unitsMax } from "./pay.js";
 import { makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import { resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
-import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
+import { SBA_BOARD, SBA_LIBRARY, SBA_LIFE, FX_CAST_MANA, FX_CLAUSE, FX_DRAW_END, FX_DRAW_ENTERS, FX_DRAW_UPKEEP, FX_LANDFALL, FX_NONE, OBJ_ABILITY, OBJ_SPELL, newStack, priority, putOnStack, queueTrigger, resetStack, resolveTop, type StackHooks, type StackSink } from "./stack.js";
 import { defMakesMana, joinUnhandled } from "./unhandled.js";
+import { compileClauses, type ClauseDef } from "./clauses.js";
+import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
+import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
+import { type ActionEventKind, EV_CAST, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_UPKEEP } from "./events.js";
+import { objectSatisfies, type ObjectFacts } from "./object.js";
+import type { SubjectFilter } from "@edh-seer/tagger";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
 export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
@@ -87,6 +93,8 @@ function contentOf(board: readonly PaySource[]): string {
 }
 interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifColourless?: boolean }
 /** No cast trigger resolves outside a main phase: the phase sets the resolution (`castMana`) as it opens and this is put back as it ends. */
+const NO_POOL = (_n: number): void => {};
+const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
 interface EngineRec { slot: DeckSlot; turn: number; d: DrawFx }
@@ -314,6 +322,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerMana?: boolean;
   /** TEST HOOK (E5a, counting only): every stack event (`stack.ts`): an object put on the stack, one that resolves, a trigger that triggers and waits, a state-based action check. Changes nothing in the game; `null` (the product) costs one compare per event. */
   stackTrace?: StackSink;
+  /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause T2 can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
+  clauses?: boolean;
+  /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size at that moment. */
+  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end"; event: number; card: string; clause?: string; hand: number }) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
@@ -591,6 +603,60 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const anyTutor = slots.some((c) => slotFx.get(c)!.tutor !== undefined);
   const anyFixer = slots.some((c) => slotFx.get(c)!.fixer);
   const anyDraw = slots.some((c) => slotFx.get(c)!.draw !== undefined);
+  // E5b T2: THE COMPILED CLAUSES, only under `clauses` (nothing is read, built or allocated otherwise). Per card of the library: the clauses T2 runs (`unrunnable` says why a clause is not), split into the spell's and the permanent's triggers; `maskedDraw` is
+  // the card's draw as today's extractors read it MINUS what a clause now runs (so the old path never draws twice); `coverSearch` the cards whose search a clause runs (today's tutor and fetch for them are skipped); `searchPools` the library cards each search step may find.
+  const clausesOn = opts.clauses === true;
+  const spellDefs = new Map<DeckSlot, ClauseDef[]>();
+  const trigDefs = new Map<DeckSlot, ClauseDef[]>();
+  const maskedDraw = new Map<DeckSlot, DrawFx | undefined>();
+  const coverSearch = new Set<DeckSlot>();
+  const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
+  const slotFacts = new Map<DeckSlot, ObjectFacts>();
+  if (clausesOn) {
+    deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
+    deck.forEach((dc, i) => {
+      const slot = slots[i]!;
+      if (dc.tags === null) return;
+      const runnable: ClauseDef[] = [];
+      for (const d of compileClauses(dc)) {
+        if (unrunnable(d) !== undefined) continue;
+        // A search's pool is the deck's cards its filter admits (`objectSatisfies`); one that puts onto the battlefield may find lands only (the land policy is the one choice the engine has for it).
+        const st = d.steps.find((x) => x.op === "search");
+        if (st !== undefined) {
+          const pool = new Set<DeckSlot>();
+          deck.forEach((_o, j) => { if (j !== i && objectSatisfies(st.object as SubjectFilter, slotFacts.get(slots[j]!)!)) pool.add(slots[j]!); });
+          if (st.to === "battlefield" && [...pool].some((x) => !x.isLand)) continue;
+          searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
+        }
+        runnable.push(d);
+      }
+      if (runnable.length === 0) return;
+      spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
+      trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+      let cOnce = false, cUp = false, cEnd = false;
+      for (const d of runnable) {
+        if (d.steps.some((x) => x.op === "search")) coverSearch.add(slot);
+        if (!d.steps.some((x) => x.op === "draw")) continue;
+        if (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters")) cOnce = true;
+        else if (d.kind === "triggered" && d.listen.includes("upkeep")) cUp = true;
+        else if (d.kind === "triggered" && d.listen.includes("end-step")) cEnd = true;
+      }
+      const base = slotFx.get(slot)?.draw;
+      if (base !== undefined && (cOnce || cUp || cEnd)) {
+        const once = cOnce ? 0 : base.once, upkeep = cUp ? 0 : base.upkeep, endStep = cEnd ? 0 : base.endStep;
+        maskedDraw.set(slot, once > 0 || upkeep > 0 || endStep > 0 || base.act !== undefined ? { ...base, once, upkeep, endStep, enters: cOnce ? false : base.enters, engine: upkeep > 0 || endStep > 0 || base.act !== undefined } : undefined);
+      }
+    });
+  }
+  /** THE DISPATCHER: one per run, only under `clauses` (a match queues the clause's trigger, CR 603.2; it goes on the stack at the next priority, CR 603.3). */
+  const clauseTraceOn = clausesOn && opts.clauseTrace !== undefined;
+  let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
+  const disp: Dispatcher<DeckSlot> | null = !clausesOn ? null : createDispatcher<DeckSlot>({
+    facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
+    fire: (sub, kind, card) => fireHook(sub, kind, card),
+  });
+  /** What a cast reads of its card's draw: today's, less what a clause runs. Flag off: today's. */
+  const drawOfCast = (c: DeckSlot, d: DrawFx | undefined): DrawFx | undefined => (clausesOn && maskedDraw.has(c) ? maskedDraw.get(c) : d);
   /** E4f: the marks. A commander may be an accelerant (it is cast from the hand it starts in then, `extras`); none is ever held. */
   const anyAccel = marks.library.some((m) => m.accel !== null) || marks.commanders.some((m) => m.accel !== null);
   const anyHeld = marks.library.some((m) => m.held !== undefined);
@@ -702,7 +768,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const drawBound = deckDefs.drawBound(forceTurn);
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
-  const prefixK = opts.forceName !== undefined && !slots.some((s) => tutorAt(s) !== undefined)
+  const prefixK = opts.forceName !== undefined && !clausesOn && !slots.some((s) => tutorAt(s) !== undefined)
     ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + drawBound + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
@@ -870,7 +936,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
     let drawCarry: number;
     let hmPredicted: DeckSlot[] | null = null;
-    const drawCards = (n: number): void => {
+    const drawCardsPlain = (n: number): void => {
       drawCarry += n;
       const whole = Math.floor(drawCarry + 1e-9);
       drawCarry -= whole;
@@ -879,6 +945,28 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CR 704.5b: a draw that finds no card is counted and a check is asked for (the draw stops silently, as it always did).
       if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
     };
+    /** E5b T2: ONE EVENT EMITTED, to the dispatcher (and the test trace). Only a run with `clauses` calls it. */
+    const emit = (kind: number, card: DeckSlot | null): void => {
+      if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "emit", event: kind, card: card?.name ?? "", hand: game.hand.length });
+      disp!.emit(kind, card);
+    };
+    /** `drawCardsPlain`, one `draw` event per card drawn (CR 121.2: cards are drawn one at a time), emitted as each is taken so a trigger it sets off is queued at that moment (CR 603.2). */
+    const drawCardsEv = (n: number): void => {
+      drawCarry += n;
+      const whole = Math.floor(drawCarry + 1e-9);
+      drawCarry -= whole;
+      let k = 0;
+      for (; k < whole && game.library.length > 0; k++) { const c = game.library.shift()!; take(c); emit(EV_DRAW, c); }
+      if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
+    };
+    if (disp !== null) fireHook = (sub, kind, card): void => {
+      if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
+      queueTrigger(stk, FX_CLAUSE, sub);
+    };
+    /** The cards the end steps of the permanents out will draw (a peek for `cardsAvailable` and `heldManaUp`, which count a turn's end-step draw at that turn): per game, `clauses` only. */
+    let endDrawN = 0;
+    // CHOSEN ONCE PER RUN: with the flag off the hot path is `drawCardsPlain` itself, as it was.
+    const drawCards = disp === null ? drawCardsPlain : drawCardsEv;
     let lands: OnBoardLand[] = [];
     // The lands as a conditional land reads them (`boardFor`), kept while no land has entered: `lands` only grows, and an entry is never changed.
     let landsReadAt = -1;
@@ -935,6 +1023,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
+      // E5b T2: the permanent's triggered clauses subscribe as it enters, and the enters event is about it (CR 603.6a: the newcomer is checked for its own enters trigger too).
+      if (disp !== null && p.card !== null) {
+        const tl = trigDefs.get(p.card);
+        if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step")) for (const x of d.steps) if (x.op === "draw") endDrawN += (x.amount as { fixed: number }).fixed; }
+        emit(EV_ENTERS, p.card);
+      }
       if (p.land !== undefined) {
         lands.push(p.land);
         // EVERY LANDFALL PERMANENT ALREADY ON THE BATTLEFIELD TRIGGERS for this land (CR 603.2): it waits for the next priority (CR 603.3), after the land play or the spell or ability that put it there.
@@ -1040,6 +1134,43 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The cast triggers' resolution, set by the turn's main phase (it adds to that turn's `temps`), and the landfall triggers resolved so far this game. */
     let castMana: (d: CastTrigDef) => void = NO_CAST_MANA;
     let lfResolved = 0;
+    // E5b T2: what a clause that resolves OUTSIDE the main phase's own code (an upkeep trigger, a draw-step trigger) cannot reach: the main phase sets these as it opens and they are put back as it ends. `addPool`: mana a land a clause put onto the battlefield untapped adds to the phase's.
+    let addPool: (n: number) => void = NO_POOL;
+    let productionNow: () => number = ZERO;
+    // THE PLAIN STEP'S HAND (`clauses` only): its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
+    // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured: no card of the 277 decks has a discard clause that is not a draw spell's (those resolve in rule 3b, where the hand is whole).
+    let plainProtect: Set<DeckSlot> | null = null;
+    let plainGone: Set<DeckSlot> | null = null;
+    /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run, only under `clauses`. */
+    const execEnv: ExecEnv<DeckSlot> | null = disp === null ? null : {
+      draw: (): void => { drawCards(1); },
+      discard: (): void => {
+        const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+        if (pool.length === 0) return;
+        // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
+        const out = pool[choices.discardIndex(pool)]!;
+        if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
+        game.graveyard.push(out);
+        if (out.isLand) landsDiscarded++;
+        emit(EV_DISCARD, out);
+      },
+      search: (step) => {
+        const sp = searchPools.get(step)!;
+        // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.
+        return step.to === "hand" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
+      },
+      put: (card, step) => {
+        game.library.splice(game.library.indexOf(card), 1);
+        if (step.to === "hand") { take(card); return; }
+        const bf = landRules.make(card, step.state?.tapped === true && opts.landsUntapped !== true, true);
+        enter(bf);
+        if (!bf.tapped) addPool(1);
+      },
+      emit: (kind): void => { emit(kind, null); },
+      step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
+    };
+    /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
+    const runSpell = (c: DeckSlot): void => { const l = spellDefs.get(c); if (l !== undefined) for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!); };
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per run.
      *  EVERY PRIORITY OF THE TURN IS WRITTEN WITH ITS GUARD AT THE CALL SITE (`(stk.pendN | stk.sbaDirty) !== 0`, the test `priority` makes itself): nothing waits at almost every priority, so the call is skipped. (Written when the game's closures were made anew each game; they are made once per run since #2036, and whether the guard still pays was not measured again.) */
     const stackHooks: StackHooks = {
@@ -1051,6 +1182,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A LANDFALL TRIGGER (CR 603.2, 603.6a) for one land that entered. Its mana is no pool mana today: the ledger prices it from the lands that entered since the permanent did (`enteredSince`), so this counts the resolution and `boardCheck` holds the ledger to it.
         else if (fx === FX_LANDFALL) lfResolved++;
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
+        else if (fx === FX_CLAUSE) {
+          const sub = src as Sub<DeckSlot>;
+          runClause(sub.def, execEnv!);
+          if (clauseTraceOn) opts.clauseTrace!({ trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
+        }
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
       },
       sba(bits: number): void {
@@ -1073,6 +1209,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     hooks.handlers[Step.Upkeep] = (): void => {
       const turn = game.turn;
       for (const e of engines) if (e.turn < turn && e.d.upkeep > 0) queueTrigger(stk, FX_DRAW_UPKEEP, e);
+      if (disp !== null) emit(EV_UPKEEP, null);
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
     };
     // DRAW STEP (CR 504.1): one card per turn, INCLUDING turn 1. On the play there is no turn-1 draw; modelling the draw is the flattering direction by one card and is stated rather than hidden.
@@ -1091,13 +1228,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // The E2 trace's `offPhase` is read at the end of the trial (`flushE2`): a card the LAST end step draws was never seen by the old loop, so the flag is put back (risk (e)).
       const off = e2.offPhase;
       for (const e of engines) if (e.turn <= turn && e.d.endStep) queueTrigger(stk, FX_DRAW_END, e);
+      if (disp !== null) emit(EV_END_STEP, null);
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       if (turn === turns) e2.offPhase = off;
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
     hooks.handlers[Step.Cleanup] = (): void => {
-      const real = game.hand.filter((c) => !isExtra(c));
-      while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; }
+      let real = game.hand.filter((c) => !isExtra(c));
+      while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; if (disp !== null) emit(EV_DISCARD, out); }
+      // CR 514.3a: a trigger the discard set off (and any state-based action) puts the active player in priority, and when the stack is empty another cleanup step follows. Only a run with `clauses` has a trigger to wait here.
+      while (disp !== null && (stk.pendN | stk.sbaDirty) !== 0) {
+        priority(stk, stackHooks);
+        real = game.hand.filter((c) => !isExtra(c));
+        while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
+      }
       // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
       if (hmPredicted) {
         const now = game.hand.filter((c) => !isExtra(c));
@@ -1126,10 +1270,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let mainPhase: () => void;
     {
       let turn: number;
+      const landSink = disp === null ? null : (kind: ActionEventKind, card: DeckSlot): void => { emit(kind, card); };
       const dropLand = (): boolean => {
         const idx = policy.chooseLand();
         if (idx < 0) return false;
-        const played = playLand(game, idx, landRules, null);
+        const played = playLand(game, idx, landRules, landSink);
         if (played === null) return false;
         landsPlayed++;
         // A LAND PLAY IS A SPECIAL ACTION (CR 116.2a): it does not use the stack, and the player receives priority after it (CR 116.3).
@@ -1245,6 +1390,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // not a defect: the order is uniformly random across trials, so it averages rather than biases,
       // and preferring the rock would be a THIRD policy arm, not a fix.
       let pool: number;
+      const poolAdder = disp === null ? NO_POOL : (n: number): void => { pool += n; };
       // THE PLAYS OF THIS TURN (`doNothing`): every spell cast and every activation the sim reads, counted where it is made.
       let plays = 0;
       // THE TURN'S LEDGER (`castPlainSpells`; owner ruling 2026-12-05). Under the options every payment of the turn -- accelerants, fixers, draw and tutor casts, investments, engine activations, plain spells -- is one
@@ -1346,6 +1492,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let casts = 0;
       let fired: CastTrigDef[] = [];
       const onCast = (c: DeckSlot): void => {
+        if (disp !== null) emit(EV_CAST, c);
         if (!castOn) return;
         if (castTrigs.length > 0) {
           for (const e of castTrigs) if (e.nTurn !== turn) { e.nTurn = turn; e.n = 0; }
@@ -1881,7 +2028,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         resolveTop(stk, cast);
         const castFx = fxOf(cast);
-        const castDraw = castFx.draw;
+        const castDraw = clausesOn ? drawOfCast(cast, castFx.draw) : castFx.draw;
         const a = castFx.accel!;
         const castDef = deckDefs.of.get(cast)!;
         const cm = castDef.manaAbilities[0]!;
@@ -1925,7 +2072,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (castDraw.enters) { queueTrigger(stk, FX_DRAW_ENTERS, castDraw); priority(stk, stackHooks); } else drawCards(castDraw.once);
           if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
         }
-        if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork") {
+        // E5b T2: THE CARD'S OWN SPELL CLAUSES run as it resolves, after it has entered; what they and its enters trigger set off waits for the priority below.
+        if (disp !== null) runSpell(cast);
+        if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork" && !(clausesOn && coverSearch.has(cast))) {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
           // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
           // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (basic only, a land type, a shared type) -- and the player CHOOSES them,
@@ -1968,7 +2117,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, and collide with none; `cmd` marks them, and at a tie in mana value and rituals the commander is cast before a hand card (owner 2026-12-05: "then the commander, then canonical order").
       // A cast commander is a permanent with no draw, tutor or fixer effect: `extras` carry none of those fields, so its text beyond the permanent is not played (tracked in #1985).
       let cmdSlots: DeckSlot[];
-      const slotAt = (i: number): DeckSlot => (i < game.hand.length ? game.hand[i]! : cmdSlots[i - game.hand.length]!);
+      // THE PLAIN STEP'S HAND LENGTH, taken as the step opens: a commander is the index `handN + k`, and a clause's draw in the middle of the step grows `game.hand` (a discard is deferred, `plainGone`), so the commander test reads this and never the live length. Without `clauses` the hand does not change inside the step and the two are the same number.
+      let handN = 0;
+      const slotAt = (i: number): DeckSlot => (i < handN ? game.hand[i]! : cmdSlots[i - handN]!);
       let ritualsIn: { i: number; adds: number[] }[] = [];
       let addsOf: Map<number, number[]>;
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
@@ -2538,6 +2689,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const lfAtOpen = lfResolved;
         const firstDrop = dropLand();
         pool = production();
+        if (disp !== null) { addPool = poolAdder; productionNow = production; }
         plays = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
@@ -2666,13 +2818,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           resolveTop(stk, cast);
           const castPerm = permAt(cast);
           if (castPerm) { const bf = permanent(cast, turn, false); bf.perm = castPerm; enter(bf); } else game.graveyard.push(cast);
-          const castDraw = fxOf(cast).draw;
+          const castDraw = clausesOn ? drawOfCast(cast, fxOf(cast).draw) : fxOf(cast).draw;
+          if (disp !== null) runSpell(cast);
           if (castDraw !== undefined) {
             // The enters draw of a permanent triggers as it enters (CR 603.6a) and resolves at the priority after, before the tutor below (today's order); a spell's draw is a part of its resolution.
             if (castDraw.enters) { queueTrigger(stk, FX_DRAW_ENTERS, castDraw); priority(stk, stackHooks); } else drawCards(castDraw.once);
             if (castDraw.engine) engines.push({ slot: cast, turn, d: castDraw });
           }
-          const tutorPool = tutorAt(cast);
+          const tutorPool = clausesOn && coverSearch.has(cast) ? undefined : tutorAt(cast);
           if (tutorPool) {
             const found = choices.tutored(tutorPool, production);
             if (found) { game.library.splice(game.library.indexOf(found), 1); take(found); }
@@ -2708,6 +2861,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         cmdSlots = liveCommanders().filter((e) => !game.hand.includes(e) && e.cost !== null);
         ritualsIn = [];
         // ONE PASS OVER THE HAND, ONE LOOKUP A CARD: the rituals (`burstRituals`; `ritualsIn` the ones that add more than they cost) and the plain spells. An accelerant or a draw spell is asked for nothing but its ritual, so in a deck with no ritual it is not looked up.
+        handN = game.hand.length;
         for (let i = 0; i < game.hand.length; i++) {
           const c = game.hand[i]!;
           if (c.cost === null) continue;
@@ -2721,7 +2875,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (adds.length > c.manaValue) ritualsIn.push({ i, adds });
           } else if (!special && !c.isLand && !isExtra(c) && fx.plain) plain.push(i);
         }
-        for (let k = 0; k < cmdSlots.length; k++) plain.push(game.hand.length + k);
+        for (let k = 0; k < cmdSlots.length; k++) plain.push(handN + k);
+        if (disp !== null) { plainProtect = new Set(); for (const i of plain) if (i < handN) plainProtect.add(game.hand[i]!); for (const r of ritualsIn) plainProtect.add(game.hand[r.i]!); plainGone = new Set(); }
         addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
         helpsAt = [];
         helpsBf = -1; helpsSteps = -1;
@@ -2740,13 +2895,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const i of freeFirst) {
           const c = slotAt(i);
           cast.add(i);
-          if (i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
+          if (i >= handN) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
           // A SPELL THAT COSTS NOTHING is cast (CR 601.2i) and resolves like any other (CR 405.5).
           putOnStack(stk, OBJ_SPELL, FX_NONE, c);
           onCast(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           resolveTop(stk, c);
           { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
+          if (disp !== null) runSpell(c);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           proxied.add(c);
         }
@@ -2759,11 +2915,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         overKinds = []; overOwn = []; overAdds = [];
         scaleAsk = undefined;
         // THE TIE-BREAK OF THE CHOICE (E1b): under "perGame" a uniformly random rank for every candidate index (hand cards and commanders) from the policy stream; under "run", none (hand order).
-        const rankOf = choices.plainRank(rest.length, ritualsIn.length, game.hand.length + cmdSlots.length);
+        const rankOf = choices.plainRank(rest.length, ritualsIn.length, handN + cmdSlots.length);
         const scaleMix = scaleOn && scaleLive > 0 && scaleMixNow();
         if (opts.scalingHelp !== undefined && scaleOn && scaleLive > 0) for (const i of plain) { const q = permAt(slotAt(i)); if (q != null && scaleRaise(q)) opts.scalingHelp({ trial: t, turn, card: slotAt(i).name, sources: scaleLiveNow().filter((x) => raises(x.def.rule, perms, q, factsFor, x.def.name)).map((x) => x.def.name), joint: jointOn, mix: scaleMix }); }
         const pick = rest.length === 0 ? { rituals: [] as number[], spells: [] as number[], total: 0 } : choices.choosePlainSpells(
-          rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= game.hand.length })),
+          rest.map((i) => ({ i, mv: slotAt(i).cost!.total, helps: scaleMix || helpsOf(i) || trigHelps(i), cmd: i >= handN })),
           ritualsIn.map((r) => ({ i: r.i, gain: r.adds.length - game.hand[r.i]!.cost!.total })),
           mostMana(),
           payableSet,
@@ -2799,7 +2955,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               continue;
             }
             cast.add(x.i);
-            if (x.i >= game.hand.length) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
+            if (x.i >= handN) { cmdCast.add(c); leaveCommand(c); cmdNow?.push(c.name); }
             if (g.length === 1) paid(c);
             putOnStack(stk, OBJ_SPELL, FX_NONE, c);
             onCast(c);
@@ -2807,6 +2963,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             resolveTop(stk, c);
             // A CARD THE PROXIES ALREADY COUNTED IS ON THE BOARD ONCE (`boardCount` counts entries).
             { const q = permAt(c); if (q && !proxied.has(c)) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } }
+            if (disp !== null) runSpell(c);
             if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
             proxied.add(c);
             }
@@ -2823,10 +2980,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         plays += cast.size + castRituals.size;
         // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
-        const fromHand = [...cast].filter((i) => i < game.hand.length).length;
+        const fromHand = [...cast].filter((i) => i < handN).length;
         // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard; a permanent entered above.
         // CEILING: the graveyard move is made in one batch after the step's last cast, where the rules make it the final part of each spell's own resolution (CR 608.2n); no cast of the step reads the graveyard, so the batch moves no result.
-        if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < game.hand.length; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => !cast.has(i) && !castRituals.has(i)); plainCount += fromHand; }
+        if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
+        // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
+        if (plainGone !== null) { if (plainGone.size > 0) game.hand = game.hand.filter((c) => !plainGone!.has(c)); plainGone = null; plainProtect = null; }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (heldMode && turn <= turns) {
@@ -2860,6 +3019,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           for (const e of engines) carry += e.d.endStep;
+          if (disp !== null) carry += endDrawN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
           // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
@@ -2950,6 +3110,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           for (const e of engines) carry += e.d.endStep;
+          if (disp !== null) carry += endDrawN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           const v = avail + pending;
           const row = availRows[turn - 1]!;
@@ -3066,7 +3227,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; } if (ncOn && game.turn === turns) tallyNever(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
     for (t = 0; t < trials; t++) {
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
@@ -3123,6 +3284,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       cmdCast = new Set<DeckSlot>();
       scratch = [];
       engines = [];
+      if (disp !== null) { disp.reset(); endDrawN = 0; }
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null;
       lands = [];

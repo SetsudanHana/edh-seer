@@ -28,6 +28,8 @@ export const FX_DRAW_END = 3;
 export const FX_LANDFALL = 5;
 /** A cast trigger's mana (CR 601.2i: it triggers as the spell is cast, and resolves above it, CR 603.3). */
 export const FX_CAST_MANA = 6;
+/** A TRIGGERED CLAUSE (`LegacyOptions.clauses`, E5b T2): `src` is the dispatcher's subscription (`dispatch.ts`), the clause's steps run when it resolves. */
+export const FX_CLAUSE = 7;
 
 /** What asks for a state-based action check (CR 704.3): a permanent that a check could act on has entered; a player tried to draw from an empty library (CR 704.5b). */
 export const SBA_BOARD = 1;
