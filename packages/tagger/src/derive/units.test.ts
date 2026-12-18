@@ -454,7 +454,7 @@ describe("the card-form schema is pinned", () => {
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
     expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "state", "to", "unread", "verb", "when"]);
+    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     expect([...triggerKeys].sort()).toEqual(["actor", "events", "self"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.

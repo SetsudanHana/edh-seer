@@ -812,7 +812,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 621: #1993 -- CF1 precision round 6: named tokens, escapes with, opponent trigger actor, cost wording, cleave brackets, pay, move counter, other damage source, big numbers
 // 622: #1993 -- CF1b: a Pay N life cost settles against its lose-life step; the grammar's unit for a model-kept row whose abilities agree; Step.from/to for a put from or into the hand (units only)
 // 623: #1993 -- E5b-F1: may runs
-export const DERIVE_VERSION = 623;
+// 624: #1993 -- E5b-F2: a search for "up to two" cards stores its count (amount, upTo); units only
+export const DERIVE_VERSION = 624;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

@@ -150,7 +150,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 19,
    "oracleId": "0897adea-2759-40e8-a05a-c722473e1cf3",
@@ -266,7 +266,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -529,7 +529,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "3a38d2d1-c4ff-4088-b1df-5feb9602ee2e",
@@ -699,7 +699,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "82004860-e589-4e38-8d61-8c0210e4ea39",
@@ -835,7 +835,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "14589b6b-1814-46f9-a364-83cc15dacac2",
@@ -952,7 +952,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "273b339c-964b-4a18-8eb5-ceb8abcdfd9e",
@@ -1052,7 +1052,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -1199,7 +1199,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "7eff84f1-f772-497a-b350-bbc93d0230f7",
@@ -1357,7 +1357,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "isOneShot": true,
    "manaLines": [
     {
@@ -1571,7 +1571,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "09027657-bc9a-4702-88c1-e5b3534ad188",
@@ -1754,7 +1754,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -1958,7 +1958,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -2153,7 +2153,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 14,
    "oracleId": "7ffae8f8-3006-4969-a339-6d30678f87ea",
@@ -2347,7 +2347,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "d683d985-9888-4d21-8b5f-69e69ce4a03b",
@@ -2471,7 +2471,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -2637,7 +2637,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "manaLines": [
     {
      "amount": {
@@ -2834,7 +2834,7 @@
     ]
    },
    "clauseSource": "grammar",
-   "deriveVersion": 623,
+   "deriveVersion": 624,
    "model": "derived",
    "normalizeVersion": 12,
    "oracleId": "b1544f21-7e98-461b-aed5-e748b0168c52",
