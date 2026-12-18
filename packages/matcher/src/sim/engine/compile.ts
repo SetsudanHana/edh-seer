@@ -175,7 +175,7 @@ function tutorFilter(dc: DeckCard): SubjectFilter | null {
 }
 
 /** What the spell effects are compiled against: `stripDraws` (the option that reads no draw, tutor or land-to-hand spell) and whether a slot is an accelerant (an accelerant that searches is a land tutor, priced as mana, not a tutor). */
-export interface SpellContext<S> { stripDraws: boolean; isAccelerant(slot: S): boolean; /** The gate weigher a gated draw is read at (`drawOf`); absent reads none. */ gates?: GateWeigher }
+export interface SpellContext<S> { /** E5b T4: the clause engine runs the card's draws, searches and puts (`LegacyOptions.clauses`), so none of the three extractors below is read (`drawOf`, `landToHandOf`, `tutorFilter`): the def carries no draw, tutor or land-to-hand effect. Absent: the extractors read as before. */ clauses?: boolean; stripDraws: boolean; isAccelerant(slot: S): boolean; /** The gate weigher a gated draw is read at (`drawOf`); absent reads none. */ gates?: GateWeigher }
 
 /** A source whose mana is restricted to a mana value (`needsMinMV`) is worth its face only in a deck holding nothing below it, else one (as `goldfish.ts`'s own `spendable`). */
 function spendable(o: ManaOutput, cheapestNonland: number): ManaOutput {
@@ -200,6 +200,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
   /** What each drawing card of the library draws, in slot order, for `drawBound`: the printed totals, so the bound sums the very numbers it always has. */
   const bounds: { once: number; upkeep: number; act: number }[] = [];
   const hierarchy = buildHierarchy(lib.map((l) => l.typeLine));
+  /** Reads no draw, tutor or land-to-hand effect: the falsifier's option, or the clause engine's (E5b T4). The fetch's own search pool (`names`) stays: it is the mana path's colours and the fetchland's activation. */
+  const noExtract = spell.stripDraws || spell.clauses === true;
   deck.forEach((dc, i) => {
     const isLand = countsAsLand(dc.card);
     const fetches = fetchesLand(dc);
@@ -226,14 +228,14 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       const out: ResolveEffect<S>[] = [];
       const units = ritualUnits(dc), perOppCard = opponentHandRitual(dc);
       if (units.length > 0 || perOppCard > 0) out.push({ kind: "add-mana", units: units.length > 0 ? units : undefined, perOppCard: perOppCard > 0 ? perOppCard : undefined });
-      const toHand = fetches && !spell.stripDraws ? landToHandOf(dc) : 0;
+      const toHand = fetches && !noExtract ? landToHandOf(dc) : 0;
       if (toHand > 0) out.push({ kind: "search-hand", names: names!, count: toHand });
-      const want = spell.stripDraws || spell.isAccelerant(slots[i]!) ? null : tutorFilter(dc);
+      const want = noExtract || spell.isAccelerant(slots[i]!) ? null : tutorFilter(dc);
       if (want) out.push({ kind: "tutor", finds: new Set(slots.filter((_s, j) => j !== i && deck[j]!.tags !== null && subjectMatches(characteristicsSubject(deck[j]!.tags!, deck[j]!.card.name), want, hierarchy))) });
       if (out.length > 0) onResolve = out;
     }
     // THE DRAWS (E4d). A land draws nothing, and `stripDraws` reads none. `drawOf`'s `once` is a cast or a self-enters draw, `upkeep` the draw of an upkeep or end-step trigger, `endStep` the end-step part of it, `activated` a repeatable activation.
-    const dr = isLand || spell.stripDraws ? null : drawOf(dc, spell.gates);
+    const dr = isLand || noExtract ? null : drawOf(dc, spell.gates);
     let triggers: TriggerDef[] = NONE_TRIGGERS, activated: ActivatedDef[] = fetchActivated;
     const lf = isLand ? 0 : landfallOf(dc, gateDeck, true);
     if (lf > 0) triggers = [landfallTrigger(lf, ability.colors)];

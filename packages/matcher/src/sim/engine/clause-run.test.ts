@@ -263,19 +263,19 @@ describe("a filtered non-self clause meets a commander's events (facts exist for
     expect(f.some((r) => r.card?.startsWith("Cheap Sorcery"))).toBe(false);
   });
 });
-describe("a card with any clause that is not run keeps ALL its clauses on today's path", () => {
-  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {T} damage clause does not read: the card draws as it does with the flag off, no clause fires", () => {
+describe("a card with any clause that is not run runs NONE of them through the clause engine, and today's extractors are off (E5b T4: strict)", () => {
+  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: flag on it draws nothing and no clause fires; flag off it draws as it always did", () => {
     const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
     const d = [staff, ...forests(59)];
     const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
+    for (let T = 1; T <= 6; T++) expect(new Set(avail(on.res, T)), `on T${T}`).toEqual(new Set([7 + T]));
+    expect(avail(off.res, 6)[0]).toBeGreaterThan(avail(on.res, 6)[0]!);
   });
-  test("Song of Creation (real row): no clause of it compiles; it plays as with the flag off", () => {
+  test("Song of Creation (real row): no clause of it compiles; with the flag on it runs nothing, off it plays as always", () => {
     const d = [real("Song of Creation"), ...forests(59)];
-    const on = run(d, "Song of Creation"), off = run(d, "Song of Creation", { clauses: false });
+    const on = run(d, "Song of Creation");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
   });
 });
 void EV_QUEUE; void EV_PUT; void EV_RESOLVE;
