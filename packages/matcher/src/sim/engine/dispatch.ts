@@ -28,7 +28,9 @@ const SUPERTYPES = new Set(["legendary", "basic", "snow", "world", "ongoing"]);
 /** The facts of a card, as an object test reads them (`ObjectFacts`): types, subtypes and supertypes from the front type line. `isSelf` is set per ask. */
 export function factsOfCard(dc: DeckCard): ObjectFacts {
   const line = frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords).toLowerCase();
-  const [left, right] = line.split(/\s+[—-]\s+/);
+  // Scryfall type lines separate subtypes with an em dash; a plain split keeps this linear (CodeQL polynomial-redos).
+  const dash = line.indexOf("—");
+  const left = dash < 0 ? line : line.slice(0, dash), right = dash < 0 ? undefined : line.slice(dash + 1);
   const words = (left ?? "").split(/\s+/).filter((w) => w !== "");
   const num = (p: string | null | undefined): number | undefined => (typeof p === "string" && p.trim() !== "" && Number.isFinite(Number(p)) ? Number(p) : undefined);
   const f: ObjectFacts = {
