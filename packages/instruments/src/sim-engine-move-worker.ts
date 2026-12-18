@@ -79,7 +79,7 @@ function arm(deck: PortDeck, a: 0 | 1, trials: number, pay: "pool" | "ledger", m
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
     ...(mode.trace ? { e2Trace: (g: E2Game) => { flags[g.trial] = g; }, ...(pay === "pool" ? { commitCounter: true } : {}), ...(mode.sample ? { e2Sample: offer } : {}) } : {}),
     ...(mode.memoCheck ? { memoCheck: true } : {}),
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); },
   });
   // THE FULL RESULT, as the entry returns it (`simResultJson`): hashed, so the trace's effect on ANY field is seen.
   const hash = createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex");
@@ -136,7 +136,7 @@ function tapsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kin
       ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
       e2Trace: (g: E2Game) => { flags[g.trial] = g; },
       ...(committed ? {} : { commitChecks: true, commitTrace: (g: { trial: number; flagged: boolean }) => { flagged[g.trial] = g.flagged; } }),
-      observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+      observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); },
     });
     return { r: r as unknown as Shape, hands, flags, flagged, ms: performance.now() - t0, cells: cellsOf(r as never) };
   };
@@ -162,7 +162,7 @@ function timingsRun(deck: PortDeck, a: 0 | 1, trials: number, fork: boolean, for
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp: ARMS[a].holdUp, ...(fork ? { streams: forkPerGame ? "perGame" as const : "run" as const, pay: "ledger" as const } : { streams: "perGame" as const, pay: "pool" as const, taps: "committed" as const }),
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
     e2Trace: (g: E2Game) => { flags[g.trial] = g; },
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); },
   });
   const hashes: string[] = [], timing: number[] = [];
   for (let g = 0; g < trials; g++) {
@@ -202,7 +202,7 @@ function heldArm(deck: PortDeck, trials: number, holdUp: 0 | 2 | "held") {
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }),
     holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; if (holdUp === "held") { (kinds[g.trial] ??= [])[g.turn - 1] = reserveKind(g.hold.costs); for (const n of g.heldInstants) seen.add(n); } },
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); },
   });
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const digest = (): string => { const h = createHash("sha256"); for (let g = 0; g < trials; g++) h.update(JSON.stringify(rec(g))).update("\n"); return h.digest("hex"); };
@@ -285,7 +285,7 @@ function castArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boole
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", castTriggerMana: flag, castTriggerTrace: (e) => { if ((firstFire[e.trial] ?? 0) === 0) firstFire[e.trial] = e.turn; } }),
     holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
   });
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
@@ -338,7 +338,7 @@ function scaleArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: bool
     trials, turns: PORT_TURNS, seed: seedOfText(c.text), alsoPrice: c.commanders, holdUp, streams: "perGame", pay: "pool", taps: "committed",
     ...noOpponentsOptions({ answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", castTriggerMana: true, scalingLiteral: flag, ...(flag ? { scalingTrace: (e: { trial: number; turn: number; kind: "pay" | "board" }) => { const a = e.kind === "pay" ? firstPay : firstBoard; if ((a[e.trial] ?? 0) === 0) a[e.trial] = e.turn; } } : {}) }),
     holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
-    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); if ((firstSource[g.trial] ?? 0) === 0 && (cmdSource || g.hand.some((n) => sources.has(n.name)))) firstSource[g.trial] = g.turn; },
   });
   const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
