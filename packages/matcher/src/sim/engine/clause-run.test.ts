@@ -228,17 +228,21 @@ describe("clauses: false runs no dispatcher code", () => {
 });
 const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });
 describe("the plain step's commander test reads the hand length as the step opened (handN)", () => {
-  // Net-zero loots (the real Faithless Looting row at {0}) are cast FIRST in the plain step (a spell that costs nothing is cast whatever else happens): each draws two, and the hand grows while the step still holds the commander's index (handN + k).
-  const loots = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => { const fl = real("Faithless Looting"); fl.card = { ...fl.card, name: `Net Zero Loot ${i}`, manaCost: "{0}", manaValue: 0 } as never; return fl; });
-  const d = [...loots(12), ...forests(48)];
+  // Free vanilla spells are cast FIRST in the plain step (a spell that costs nothing is cast whatever else happens); a {0} "Whenever you cast a spell, draw a card." permanent (cast before the plain step: it is a draw card) answers each by drawing, so the hand grows while the step still holds the commander's index (handN + k).
+  // (This was a row of net-zero Faithless Lootings until E5b T4: a loot is a draw card under the flag now, cast ahead of the plain step, so it no longer fills the step.)
+  const castDrawer = synth("Cast Drawer", "Artifact", "{0}", 0, "Whenever you cast a spell, draw a card.", { kind: "triggered", trigger: { events: ["cast"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("cast") });
+  const loots = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => ({ card: { name: `Net Zero Loot ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 0, manaCost: "{0}" } as never, tags: null }));
+  const d = [castDrawer, ...loots(12), ...forests(47)];
   const seen = new Map<number, Map<number, number>>(); // trial -> turn -> loots cast
   const names = new Set<string>();
   const beast = new Map<number, number>(); // trial -> times the commander was cast
-  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true,
+  let drawerFires = 0;
+  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true, forceName: "Cast Drawer", forceTurn: 1,
     observe: (v: { commandersCast: string[] }) => { void v; },
-    clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
+    clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string }) => { if (e.kind === "fire" && e.clause === "Cast Drawer#1") drawerFires++; if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
   const res = simulateLegacy(d, o);
   test("the commander is cast from the command zone, and only hand cards are counted as plain spells (plainCast)", () => {
+    expect(drawerFires, "the drawer drew inside the plain step, so the hand grew while the commander's index was held").toBeGreaterThan(100);
     expect(names.has("Big Beast"), "the commander was cast").toBe(true);
     expect(names.has("Forest"), "no land was cast as the commander's index").toBe(false);
     // It leaves the command zone when cast (`leaveCommand`): once a game, never again.
@@ -263,19 +267,19 @@ describe("a filtered non-self clause meets a commander's events (facts exist for
     expect(f.some((r) => r.card?.startsWith("Cheap Sorcery"))).toBe(false);
   });
 });
-describe("a card with any clause that is not run keeps ALL its clauses on today's path", () => {
-  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {T} damage clause does not read: the card draws as it does with the flag off, no clause fires", () => {
+describe("a card with any clause that is not run runs NONE of them through the clause engine, and today's extractors are off (E5b T4: strict)", () => {
+  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: flag on it draws nothing and no clause fires; flag off it draws as it always did", () => {
     const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
     const d = [staff, ...forests(59)];
     const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
+    for (let T = 1; T <= 6; T++) expect(new Set(avail(on.res, T)), `on T${T}`).toEqual(new Set([7 + T]));
+    expect(avail(off.res, 6)[0]).toBeGreaterThan(avail(on.res, 6)[0]!);
   });
-  test("Song of Creation (real row): no clause of it compiles; it plays as with the flag off", () => {
+  test("Song of Creation (real row): no clause of it compiles; with the flag on it runs nothing, off it plays as always", () => {
     const d = [real("Song of Creation"), ...forests(59)];
-    const on = run(d, "Song of Creation"), off = run(d, "Song of Creation", { clauses: false });
+    const on = run(d, "Song of Creation");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    expect(on.res.cardsAvailableGames).toEqual(off.res.cardsAvailableGames);
   });
 });
 void EV_QUEUE; void EV_PUT; void EV_RESOLVE;
