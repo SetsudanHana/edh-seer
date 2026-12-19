@@ -183,7 +183,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
-    // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses. The engine casts a card, never "as an Adventure", so that half is never run (`clause-plan.ts` reads the skip as no refusal of the creature).
+    // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
+    // CEILING: the engine casts a card, never "as an Adventure" (or an Omen), so that half is never run. Measured 2026-12-19 over the 277 decks: 39 cards / 62 slots carry a skipped half (56 Adventure slots, 6 Omen slots on 4 cards); 3 cards / 5 slots ran that half before E5b-F4 and are now lost (Beanstalk Giant 3, Young Blue Dragon 1, Foulmire Knight 1); corpus: 159 adventure-layout cards, 13 of them Omen.
     if (dc.card.layout === "adventure" && (u.face ?? 0) !== 0) { skip(ADVENTURE_FACE); continue; }
     if (seg.kind !== "ability") { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }

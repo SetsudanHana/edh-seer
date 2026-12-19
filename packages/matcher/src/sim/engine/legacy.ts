@@ -1346,6 +1346,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (l === undefined) return;
       for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!, c);
       // The extra land is played once the spell's own clauses have run (a land it draws can be the one), by the same chooser as the opening drop (CR 305.1: a land may be played in a main phase when the stack is empty, which the resolved spell has left).
+      // CEILING: in the plain step the extra land is played when the step ends, not as the spell resolves, so a later spell of the same step cannot tap it. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 extra land plays are asked in the plain step (all 805 are in the main phase's draw and accelerant casts: Explore 641, Urban Evolution 164).
       if (extraLandAsked) { extraLandAsked = false; if (plainGone !== null) plainLater.push(dropExtra); else dropExtra(); }
     };
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per run.
@@ -1485,7 +1486,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // the policy is asked only when the hand holds a land card (it draws from the policy stream whatever the hand), and with none nothing happens (CR 609.3).
       const putLandOnBoard = (tapped: boolean): void => {
         // In the plain step the hand is addressed by index, so the card is CHOSEN now (CR 609.3: the hand as it stands as the spell resolves, minus what the step discarded) and claimed (`plainGone`, so a later discard cannot take it), but it leaves the hand and enters when the step ends (`plainLater`).
-        // CEILING: if the policy's pick is a card the step already discarded, the put does nothing rather than guess another land.
+        // CEILING: if the policy's pick is a card the step already discarded, the put does nothing rather than guess another land. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 0 hand puts resolve in the plain step (all 656 are in the main phase's draw and accelerant casts: Growth Spiral 475, Eureka Moment 143, Lessons from Life 38), so this branch is unreached.
         const gone = plainGone;
         if (!game.hand.some((c) => c.isLand && (gone === null || !gone.has(c)))) return;
         const idx = policy.chooseLand();
