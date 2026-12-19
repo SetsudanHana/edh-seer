@@ -85,11 +85,32 @@ describe("in a simulated game", () => {
     const r = turn1("Lessons from Life", Array.from({ length: 39 }, forest));
     for (let i = 0; i < r.enters.length; i++) { expect(r.plays[i]).toBe(1); expect(r.enters[i]).toBe(2); expect(r.tapped[i], "the put land is the one tapped land").toBe(1); }
   });
-  test("with no land card in the hand nothing is put: the spell's only land is none, and no land enters but the draws' play", () => {
-    // A deck of 39 one-card spells that cost more than turn 1 can pay: the hand holds no land.
-    const spell = (): DeckCard => ({ card: { id: "s", name: "Boulder", oracleText: "", typeLine: "Artifact", keywords: [], layout: "normal", manaValue: 9, manaCost: "{9}", colors: [], power: null, toughness: null } as never, tags: null });
-    const r = turn1("Growth Spiral", Array.from({ length: 39 }, spell));
-    expect(r.enters.length).toBe(0);
-    expect(r.plays.length).toBe(0);
+  test("with no land card in the hand at resolution nothing is put (CR 609.3), though the library holds lands; with a spare one it is", () => {
+    // A put-only spell (the draw of Growth Spiral removed, so no card reaches the hand first). The opening drop uses one land, so a hand with exactly one leaves none at resolution.
+    const land = (n: string, t: string): DeckCard => ({ card: { id: n, name: n, oracleText: `({T}: Add {${t}}.)`, typeLine: `Basic Land — ${n}`, keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: [t] } as never, tags: JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.json", import.meta.url), "utf8")).Forest.tags });
+    const boulder = (): DeckCard => ({ card: { id: "b", name: "Boulder", oracleText: "", typeLine: "Artifact", keywords: [], layout: "normal", manaValue: 9, manaCost: "{9}", colors: [], power: null, toughness: null } as never, tags: null });
+    const put = free("Growth Spiral");
+    put.card = { ...put.card, name: "Put Only", oracleText: "You may put a land card from your hand onto the battlefield." } as never;
+    put.tags = { ...put.tags!, units: [{ ...put.tags!.units![0]!, steps: [put.tags!.units![0]!.steps[1]!] }] } as never;
+    expect(planCard(put, false).run.length).toBe(1);
+    const deck = [put, ...Array.from({ length: 6 }, () => land("Forest", "G")), ...Array.from({ length: 6 }, () => land("Island", "U")), ...Array.from({ length: 27 }, boulder)];
+    const plays: number[] = [], enters: number[] = [], inHand: number[] = [];
+    simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 11, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string; hand: number }) => {
+        if (e.turn !== 1) return;
+        if (e.kind === "emit" && e.event === EV_LAND_PLAY) plays[e.trial] = (plays[e.trial] ?? 0) + 1;
+        if (e.kind === "emit" && e.event === EV_ENTERS && (e.card === "Forest" || e.card === "Island")) enters[e.trial] = (enters[e.trial] ?? 0) + 1;
+      },
+      observe: (g: { trial: number; turn: number; hand: readonly { name: string }[] }) => { if (g.turn === 1) inHand[g.trial] = g.hand.filter((x) => x.name === "Forest" || x.name === "Island").length; } } as LegacyOptions);
+    let none = 0, took = 0;
+    for (let t = 0; t < 80; t++) {
+      const p = plays[t] ?? 0, e = enters[t] ?? 0;
+      // enters beyond the plays are the put's; the land still in the hand at the end of the turn says whether one was spare (a put leaves the hand one fewer).
+      if (e > p) took++;
+      else if (p === 1 && inHand[t] === 0) none++;
+      expect(e - p, `trial ${t}: at most one land put`).toBeLessThanOrEqual(1);
+    }
+    expect(none, "trials that dropped their only land: nothing to put").toBeGreaterThan(0);
+    expect(took, "trials with a spare land: the put took it").toBeGreaterThan(0);
   });
 });

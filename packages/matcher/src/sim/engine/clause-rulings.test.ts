@@ -19,11 +19,16 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
     ["Expedite", [["draw"]]], ["Poison the Blade", [["draw"]]], ["Crash Through", [["draw"]]], ["Warlord's Fury", [["draw"]]],
     ["Ancestral Anger", [["draw"]]], ["Renegade Tactics", [["draw"]]], ["Overmaster", [["draw"]]], ["Slip Through Space", [["draw"]]],
     ["Ground Seal", [["draw"]]], ["Shielding Plax", [["draw"]]], ["Unquestioned Authority", [["draw"]]], ["Angelic Gift", [["draw"]]],
-    ["Beanstalk Giant // Fertile Footsteps", [["search", "put", "shuffle"]]], ["Ulvenwald Hydra", [["search", "put", "shuffle"]]],
+    ["Ulvenwald Hydra", [["search", "put", "shuffle"]]],
   ])("%s runs its other unit", (n, ops) => {
     const p = planCard(real(n as string), false);
     expect(p.refusal, n as string).toBeUndefined();
     expect(opsOf(n as string)).toEqual(ops);
+  });
+  test("Beanstalk Giant // Fertile Footsteps: the creature's inert P/T unit does not refuse it, and the Adventure's search is not run when the creature is cast (CR 716.4, E5b-F4)", () => {
+    const p = planCard(real("Beanstalk Giant // Fertile Footsteps"), false);
+    expect(p.refusal).toBeUndefined();
+    expect(p.run).toEqual([]);
   });
   test("the inert sibling is skipped, not run, and keeps its reason for the report", () => {
     const p = planCard(real("Expedite"), false);

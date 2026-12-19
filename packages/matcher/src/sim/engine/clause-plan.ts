@@ -16,7 +16,7 @@
 import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
-import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
+import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { e4aClause } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
@@ -97,7 +97,8 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     if (u !== undefined && u.kind === "triggered" && !(u.trigger?.actor === "you" && u.trigger.self === true) && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
-    if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
+    if (s.reason === ADVENTURE_FACE) inert.add(s.clause);
+    else if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
   // A RULES SEGMENT WITH NO UNIT, and a CARD-LEVEL `derive:` reason (clause 0: `unknownTriggers`, `unclaimed`), are what `rowsOf` reports as rows of their own; the card is not whole while either stands (`compileClausesDetailed` does not see them).
   for (const g of segs) {

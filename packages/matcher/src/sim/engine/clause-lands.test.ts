@@ -1,6 +1,7 @@
 /** AN ADDITIONAL LAND PLAY RUNS ON THE CLAUSE PATH (E5b-F4 T7, #1993). Real rows from Mongo at DERIVE 627 (`__fixtures__/clause-lands-cards.json`), oracle text as stored:
  *    Explore "You may play an additional land this turn. / Draw a card."
  *    Urban Evolution "Draw three cards. You may play an additional land this turn."
+ *    Beanstalk Wurm // Plant Beans, Beorn, Reluctant Host // Till and Tend (an Adventure whose clause is the extra land), Sagu Wildling // Roost Seek
  *  A player can normally play one land a turn, and a continuous effect may raise that number (CR 305.2); the count of lands that may be played is compared with the count played (CR 305.2a). The effect lasts as long as the spell says, "this turn" (CR 611.2a), and ends at the cleanup (CR 514.2). */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
@@ -78,5 +79,51 @@ describe("in a simulated game", () => {
   test("with no such card a turn is one land (CR 305.2)", () => {
     const { plays } = lands(undefined, 3);
     for (const p of plays) expect([p[1], p[2], p[3]]).toEqual([1, 1, 1]);
+  });
+});
+
+/** CR 716.4: an adventurer card has only its normal characteristics except on the stack as an Adventure. The engine casts a card, never "as an Adventure", so casting the creature runs none of the Adventure half's clauses. */
+describe("an Adventure half is not run when the creature is cast (CR 716.4)", () => {
+  test.each(["Beanstalk Wurm // Plant Beans", "Beorn, Reluctant Host // Till and Tend"])("%s: no clause is run, the card is not refused, the Adventure's clause says why", (n) => {
+    const p = planCard(real(n), false);
+    expect(p.run).toEqual([]);
+    expect(p.refusal).toBeUndefined();
+    expect(p.reasons.get(2)).toBe("face: adventure");
+  });
+  test("Sagu Wildling // Roost Seek: the creature's own trigger runs, the Adventure's search does not", () => {
+    const p = planCard(real("Sagu Wildling // Roost Seek"), false);
+    expect(p.run.map((d) => d.id)).toEqual(["Sagu Wildling // Roost Seek#2"]);
+    expect(p.refusal).toBeUndefined();
+    expect(p.reasons.get(3)).toBe("face: adventure");
+  });
+  test("in a game casting the Wurm plays no extra land: turn 1 has one land play", () => {
+    const forest = JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.json", import.meta.url), "utf8")).Forest.tags;
+    const f = (): DeckCard => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: forest });
+    const wurm = real("Beanstalk Wurm // Plant Beans"); wurm.card = { ...wurm.card, manaCost: "{0}", manaValue: 0 } as never;
+    const deck = [wurm, ...Array.from({ length: 39 }, f)];
+    const plays: number[] = [];
+    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: wurm.card.name, forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      clauseTrace: (e: { kind: string; event: number; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_LAND_PLAY && e.turn === 1) plays[e.trial] = (plays[e.trial] ?? 0) + 1; } } as LegacyOptions);
+    expect(plays.filter((x) => x !== undefined).length).toBeGreaterThan(0);
+    for (const p of plays.filter((x) => x !== undefined)) expect(p).toBe(1);
+  });
+});
+
+/** The plain step addresses the hand by index, so the land an extra land play or a hand put moves out of the hand waits for the step's end. A spell with no draw is a plain spell: a land-play-only one has nothing else to do. */
+describe("an extra land play from a plain-step spell (a land-play-only spell)", () => {
+  test("is played when the step ends, and the game does not crash", () => {
+    const forest = JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.json", import.meta.url), "utf8")).Forest.tags;
+    const f = (): DeckCard => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: forest });
+    const spell = real("Explore");
+    spell.card = { ...spell.card, name: "Land Play Only", oracleText: "You may play an additional land this turn.", manaCost: "{G}", manaValue: 1 } as never;
+    spell.tags = { ...spell.tags!, units: spell.tags!.units!.filter((u) => u.clause === 1) } as never;
+    expect(planCard(spell, false).run.length).toBe(1);
+    const deck = [spell, ...Array.from({ length: 39 }, f)];
+    const plays: number[] = [];
+    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Land Play Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      clauseTrace: (e: { kind: string; event: number; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_LAND_PLAY && e.turn === 1) plays[e.trial] = (plays[e.trial] ?? 0) + 1; } } as LegacyOptions);
+    const ps = plays.filter((x) => x !== undefined);
+    expect(ps.length).toBeGreaterThan(0);
+    for (const p of ps) expect(p).toBe(2);
   });
 });

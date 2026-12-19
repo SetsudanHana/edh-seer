@@ -25,7 +25,7 @@ import { filterGaps } from "./object.js";
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
 // CEILING: a `reveal` step (the "reveal it" a tutor prints, carried by CF1b round 2) compiles and, when run, EMITS nothing and leaves every zone as it is. The engine has no reveal event: the 8 consumers of a `reveal` event (schema.ts, AC11 batch 2) are NOT fired by a simulated tutor, as they are not by the real one today. Measured 2026-12-17 over the 277 decks: 199 units on 198 distinct cards carry a reveal step, 13 of them read complete, 12 compiled clauses (12 distinct cards) hold one.
-// CEILING: a `land-play` step ("You may play an additional land this turn", E5b-F4) raises the turn's land plays by its amount (CR 305.2) and the effect ends with the turn (CR 611.2a, 514.2): the engine resets the allowance at the start of our next turn, not at the cleanup, which no land play lies between. A spell's only: a trigger that grants it is not run (`unrunnable`). Measured 2026-12-19: 2 cards of the 277 decks run it (Explore 18 slots, Urban Evolution 5); outside them Beanstalk Wurm and Beorn run their adventure's clause, and 4 more cards read a land-play step but stay refused for another unit (Escape to the Wilds, Kiora the Crashing Wave, Kellan, Enter the Unknown).
+// CEILING: a `land-play` step ("You may play an additional land this turn", E5b-F4) raises the turn's land plays by its amount (CR 305.2) and the effect ends with the turn (CR 611.2a, 514.2): the engine resets the allowance at the start of our next turn, not at the cleanup, which no land play lies between. A spell's only: a trigger that grants it is not run (`unrunnable`). Measured 2026-12-19: 2 cards of the 277 decks run it (Explore 18 slots, Urban Evolution 5); 4 more cards read a land-play step but stay refused for another unit (Escape to the Wilds, Kiora the Crashing Wave, Kellan, Enter the Unknown); the Adventure halves (Beanstalk Wurm, Beorn) are never run (CR 716.4, `ADVENTURE_FACE`).
 export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal", "land-play"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
@@ -79,6 +79,8 @@ export interface Skipped { card: string; clause: number; /** The first reason, i
 export interface Compiled { defs: ClauseDef[]; skipped: Skipped[] }
 
 const reasonOf = (r: string): string => r;
+/** The skip reason of an Adventure half (CR 716.4). */
+export const ADVENTURE_FACE = "face: adventure";
 
 /** The abilities a step made, in index order. */
 const abilitiesOf = (dc: DeckCard, s: Step): Ability[] => (s.abilities ?? []).map((i) => dc.tags!.abilities[i]).filter((a): a is Ability => a !== undefined);
@@ -181,6 +183,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
+    // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses. The engine casts a card, never "as an Adventure", so that half is never run (`clause-plan.ts` reads the skip as no refusal of the creature).
+    if (dc.card.layout === "adventure" && (u.face ?? 0) !== 0) { skip(ADVENTURE_FACE); continue; }
     if (seg.kind !== "ability") { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
     if (u.modes !== undefined) { skip("kind: modal"); continue; }
