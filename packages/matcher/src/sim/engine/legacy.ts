@@ -1451,8 +1451,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     {
       let turn: number;
       const landSink = disp === null ? null : (kind: ActionEventKind, card: DeckSlot): void => { emit(kind, card); };
-      /** A land that has just entered, played or put (E5b-F4: the same settling for both): the player receives priority, and a fetchland is activated at once. */
-      const settleLand = (played: Bf): void => {
+      const dropLand = (): boolean => {
+        const idx = policy.chooseLand();
+        if (idx < 0) return false;
+        const played = playLand(game, idx, landRules, landSink);
+        if (played === null) return false;
+        landsPlayed++;
         // A LAND PLAY IS A SPECIAL ACTION (CR 116.2a): it does not use the stack, and the player receives priority after it (CR 116.3).
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         const act = policy.chooseActivation(played.card!);
@@ -1472,15 +1476,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         }
-      };
-      const dropLand = (): boolean => {
-        const idx = policy.chooseLand();
-        if (idx < 0) return false;
-        const played = playLand(game, idx, landRules, landSink);
-        if (played === null) return false;
-        landsPlayed++;
-        settleLand(played);
         return true;
+      };
+      /** E5b-F4, `clauses` only: a land a clause PUT onto the battlefield is settled as `dropLand` settles a played one under `clauses` (the player receives priority, a fetchland is activated at once, its sacrifice a cost paid first).
+       *  It is `dropLand`'s own tail written a second time, so the flag-off land drop stays the one function it is on main (no extra call, the same code for the optimiser); a change to either is made to both. */
+      const settlePut = (played: Bf): void => {
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        const act = policy.chooseActivation(played.card!);
+        if (act !== null) {
+          landRules.sacrifice!(played);
+          putOnStack(stk, OBJ_ABILITY, FX_NONE, played);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+          resolveTop(stk, played);
+          activateFetch(game, played, act, landRules, policy, true);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        }
       };
       // E5b-F4 T5 (CR 305.4): A LAND CARD PUT ONTO THE BATTLEFIELD FROM THE HAND is no land play: the turn's land plays and the `land-play` event are untouched, the land enters as any land does (its replacement, landfall) and is settled like a played one (a fetchland is activated). The card is the land-drop policy's own pick;
       // the policy is asked only when the hand holds a land card (it draws from the policy stream whatever the hand), and with none nothing happens (CR 609.3).
@@ -1496,7 +1506,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const before = production();
           const put = landRules.make(card, tapped, false);
           landRules.enter(put);
-          settleLand(put);
+          settlePut(put);
           pool += production() - before;
         };
         if (gone === null) { game.hand.splice(idx, 1); enter(); return; }
@@ -3200,8 +3210,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CEILING: the graveyard move is made in one batch after the step's last cast, where the rules make it the final part of each spell's own resolution (CR 608.2n); no cast of the step reads the graveyard, so the batch moves no result.
         if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
         // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
-        if (plainGone !== null) { if (plainGone.size > 0) game.hand = game.hand.filter((c) => !plainGone!.has(c)); plainGone = null; plainProtect = null; }
-        if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f();
+        // E5b-F4: what a spell of the step put off (`plainLater`) is made now, the step's casts and discards out of the hand. Only a clause fills it, and `plainGone` is set only under `clauses`, so the frozen path does not test it.
+        if (plainGone !== null) { if (plainGone.size > 0) game.hand = game.hand.filter((c) => !plainGone!.has(c)); plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (heldMode && turn <= turns) {
