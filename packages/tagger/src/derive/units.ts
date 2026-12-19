@@ -470,7 +470,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       }
       // CF1b: the zones a put prints, written only where the sentence says them in your own words ("put a land card from your hand onto the battlefield", "put that card into your hand").
       // "Put THIS CARD from your hand onto the battlefield" is an ability that works from the hand (CR 113.6): it stays `zone: hand` until the form carries where an ability functions (CF3).
-      // CEILING: only a put, only the hand as source or destination. A put INTO the library says where (on top, on the bottom, Nth from the top, any order) and the form has no position, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
+      // CEILING: only a put, only the hand as source or destination (and the library, where a position is stated). A put INTO the library carries `Step.position` (top, bottom, either) where the words say on top / on the bottom (E5b-F5); an Nth-from-the-top, another player's library and a put with no stated count stay unread, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
       if (out.op === "put") {
         if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) {
           out.from = "hand";

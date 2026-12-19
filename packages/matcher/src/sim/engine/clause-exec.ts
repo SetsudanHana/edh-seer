@@ -159,7 +159,7 @@ export interface ExecEnv<S> {
   extraLand(n: number): void;
   /** Put one land card from the hand onto the battlefield, tapped or not (`step.state`), chosen by the land-drop policy's own pick; nothing when the hand holds no land card (CR 609.3). CR 305.4: this is not a land play, so the turn's land plays are untouched. */
   putFromHand(step: ClauseStep): void;
-  /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, the first chosen going deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
+  /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
   putOnLibrary(n: number, top: boolean): void;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;

@@ -66,6 +66,19 @@ describe("the clauses are read and run", () => {
   });
 });
 
+describe("the not-run report", () => {
+  /** The rows of a deck of one card and Forests, with the flag as given. */
+  const report = (name: string, clauses: boolean): { clause: number; reason: string }[] => {
+    const d = [real(name), ...Array.from({ length: 59 }, () => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: null }) as DeckCard)];
+    const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...(clauses ? { clauses: true } : {}) } as LegacyOptions);
+    return r.unhandled!.filter((u) => u.card === name && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
+  };
+  test.each(["Mystical Tutor", "Worldly Tutor", "Enlightened Tutor"])("%s: flag off the engine puts the found card in the hand, so a put on top is NOT handled; flag on it is run", (n) => {
+    expect(report(n, false).length, `${n} flag off`).toBe(1);
+    expect(report(n, true), `${n} flag on`).toEqual([]);
+  });
+});
+
 describe("in a simulated game", () => {
   const forest = (): DeckCard => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: null });
   const target = (name: string, typeLine: string): DeckCard => ({ card: { id: name, name, oracleText: "", typeLine, keywords: [], layout: "normal", manaValue: 9, manaCost: "{9}", colors: [], power: null, toughness: null } as never, tags: null });

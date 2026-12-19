@@ -100,7 +100,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
 
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
-  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text) ?? s.op}`;
+  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text, true) ?? s.op}`;
   // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
@@ -183,9 +183,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const u = tags.units.find((x) => x.clause === seg.id);
     if (u === undefined) continue;
     const text = seg.text;
-    const verbs = stepsOf(u).map((s) => stepVerb(s, text)).filter((v): v is string => v !== null);
+    const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
-      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text)].filter((r, i, a) => a.indexOf(r) === i);
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
@@ -196,7 +196,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.modes !== undefined) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
-    const eng = engineReasons(u, text)[0];
+    const eng = engineReasons(u, text, true)[0];
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0) { skip("unit: no step"); continue; }
     const outside = verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));

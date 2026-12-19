@@ -64,9 +64,9 @@
   },
   "calibration/bant-1-1": {
    "total": 153,
-   "handled": 35,
+   "handled": 34,
    "unhandled": {
-    "benefit": 58,
+    "benefit": 59,
     "drawback": 0,
     "unknown": 60
    },
@@ -534,9 +534,9 @@
   },
   "calibration/otterly-awesome-spellslinger": {
    "total": 151,
-   "handled": 45,
+   "handled": 44,
    "unhandled": {
-    "benefit": 25,
+    "benefit": 26,
     "drawback": 5,
     "unknown": 76
    },
@@ -634,9 +634,9 @@
   },
   "calibration/venser": {
    "total": 148,
-   "handled": 45,
+   "handled": 44,
    "unhandled": {
-    "benefit": 42,
+    "benefit": 43,
     "drawback": 3,
     "unknown": 58
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9498,
+  "handled": 9495,
   "unhandled": {
-   "benefit": 10690,
+   "benefit": 10693,
    "drawback": 340,
    "unknown": 18583
   },

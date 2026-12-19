@@ -46,14 +46,14 @@ export function sentenceCount(text: string): number {
 
 /** The action verb of a step, in the census's names: the op, or the stored verb of an `other`; damage is `deal-damage` (`:self` to the controller); a put / return to a zone other than the hand or the battlefield is `put:<zone>`;
  *  a shuffle "into" a library is `put:library`; a cost change is `cost-modify` for a reduction of ours and `cost-modify:tax` otherwise. Null: a verb that is no action (`none`). */
-export function stepVerb(s: Step, text: string): string | null {
+export function stepVerb(s: Step, text: string, clauses = false): string | null {
   const raw = s.op === "other" ? (s.verb ?? "other") : s.op === "damage" ? "deal-damage" : s.op;
   if (NO_ACTION.has(raw)) return null;
   const v = VERB_ALIAS[raw] ?? raw;
   if (v === "other" && /\bno maximum hand size\b/i.test(text)) return "other:no-max-hand-size";
   if (v === "deal-damage" && SELF_DAMAGE_TEXT.test(text)) return "deal-damage:self";
-  // E5b-F5: a put into the library with a position stated (cards from the hand, the top cards put back, a tutor's found card on top) is a plain `put` (the executor places it, CR 401.4); any other put into a library stays `put:library`.
-  if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield" && !(v === "put" && s.to === "library" && s.position !== undefined)) return `${v}:${s.to}`;
+  // E5b-F5: a put into the library with a position stated (cards from the hand, the top cards put back, a tutor's found card on top) is a plain `put` ONLY to the clause path (`clauses`: the executor places it, CR 401.4). The flag-off engine runs none of them (its tutor puts the card in the hand), so its report keeps `put:library` and calls the clause not handled.
+  if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield" && !(clauses && v === "put" && s.to === "library" && s.position !== undefined)) return `${v}:${s.to}`;
   if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
   if (v === "cost-modify") return /\bcosts? (?:\{[^{}]+\})+ less\b/i.test(text) && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
   return v;
@@ -63,14 +63,14 @@ export function stepVerb(s: Step, text: string): string | null {
 export const stepsOf = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [])];
 
 /** The unit's action verbs, in step order, distinct kept as stated (a repeat is one verb for every use below). */
-export function unitVerbs(u: Unit, text: string): string[] {
+export function unitVerbs(u: Unit, text: string, clauses = false): string[] {
   const out: string[] = [];
-  for (const s of stepsOf(u)) { const v = stepVerb(s, text); if (v !== null) out.push(v); }
+  for (const s of stepsOf(u)) { const v = stepVerb(s, text, clauses); if (v !== null) out.push(v); }
   return out;
 }
 
 /** THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
-export function engineReasons(u: Unit, text: string): string[] {
+export function engineReasons(u: Unit, text: string, clauses = false): string[] {
   const out: string[] = [];
   if (u.modes !== undefined) out.push("kind: modal");
   if (u.kind === "triggered") {
@@ -78,7 +78,7 @@ export function engineReasons(u: Unit, text: string): string[] {
     if (ev.length === 0) out.push("trigger: none derived");
     else { const outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e)))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
   }
-  const outside = [...new Set(unitVerbs(u, text).filter((v) => !E5B_COVERAGE.has(v)))];
+  const outside = [...new Set(unitVerbs(u, text, clauses).filter((v) => !E5B_COVERAGE.has(v)))];
   const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
@@ -147,7 +147,8 @@ export function classOfUnit(u: Unit, text: string, abilityType: string | undefin
   const aimedAway = OPPONENT_OBJECT.test(effect);
   const otherPerforms = whoPerforms(text, abilityType, undefined, false).other;
   // A reveal is neither a benefit nor a drawback: it takes no part in the class of the clause it sits in.
-  const cls = unitVerbs(u, text).filter((v) => v !== "reveal").map((v): Verdict => {
+  // E5b-F5: the class is what the clause IS (a put with a stated place is a benefit like any put), not whether the flag-off engine runs it, so a positioned put reads as `put` here (`clauses`); its handled-ness is `engineReasons`' call.
+  const cls = unitVerbs(u, text, true).filter((v) => v !== "reveal").map((v): Verdict => {
     if (v === "deal-damage:self") return "drawback";
     if (v === "deal-damage") return "unknown";
     if (DRAWBACK_VERBS.has(v)) return aimedAway || (otherPerforms && !OWN_ACT[v]?.test(text)) ? "benefit" : "drawback";
