@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 625,
+ "deriveVersion": 626,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
@@ -454,9 +454,9 @@
   },
   "calibration/mishra-controlling-one": {
    "total": 164,
-   "handled": 52,
+   "handled": 53,
    "unhandled": {
-    "benefit": 40,
+    "benefit": 39,
     "drawback": 1,
     "unknown": 71
    },
@@ -914,9 +914,9 @@
   },
   "precon/BuiltFromScratch_C14": {
    "total": 111,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 0,
     "unknown": 52
    },
@@ -924,9 +924,9 @@
   },
   "precon/BuiltFromScratch_CM2": {
    "total": 111,
-   "handled": 22,
+   "handled": 23,
    "unhandled": {
-    "benefit": 37,
+    "benefit": 36,
     "drawback": 0,
     "unknown": 52
    },
@@ -1644,9 +1644,9 @@
   },
   "precon/InventSuperiority_C16": {
    "total": 124,
-   "handled": 30,
+   "handled": 31,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 3,
     "unknown": 52
    },
@@ -1674,9 +1674,9 @@
   },
   "precon/KeenEngineering_FDC": {
    "total": 103,
-   "handled": 19,
+   "handled": 20,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 37,
     "drawback": 0,
     "unknown": 46
    },
@@ -1774,9 +1774,9 @@
   },
   "precon/LoreholdLegacies_C21": {
    "total": 132,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 36,
+    "benefit": 35,
     "drawback": 0,
     "unknown": 65
    },
@@ -1874,9 +1874,9 @@
   },
   "precon/MishraSBurnishedBanner_BRC": {
    "total": 147,
-   "handled": 47,
+   "handled": 48,
    "unhandled": {
-    "benefit": 52,
+    "benefit": 51,
     "drawback": 0,
     "unknown": 48
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9488,
+  "handled": 9495,
   "unhandled": {
-   "benefit": 10671,
+   "benefit": 10664,
    "drawback": 340,
    "unknown": 18612
   },

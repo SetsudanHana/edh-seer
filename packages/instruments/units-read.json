@@ -1,18 +1,18 @@
 {
  "format": 1,
- "deriveVersion": 625,
+ "deriveVersion": 626,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2067,
+   "cardsComplete": 2083,
    "units": 53203,
-   "complete": 6456
+   "complete": 6483
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 2000,
+   "cardsComplete": 2016,
    "units": 40016,
-   "complete": 5696
+   "complete": 5723
   },
   "model": {
    "cards": 7046,
@@ -24,15 +24,15 @@
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3044,
+   "cardsComplete": 3058,
    "units": 41321,
-   "complete": 10017
+   "complete": 10031
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2855,
+   "cardsComplete": 2869,
    "units": 31002,
-   "complete": 8533
+   "complete": 8547
   },
   "model": {
    "cards": 5041,
@@ -56,9 +56,9 @@
   },
   "calibration/all-my-sacrifices": {
    "cards": 97,
-   "cardsComplete": 24,
+   "cardsComplete": 25,
    "units": 180,
-   "complete": 67
+   "complete": 68
   },
   "calibration/amarant-one-punch-is-all-i-need": {
    "cards": 81,
@@ -104,9 +104,9 @@
   },
   "calibration/braids-mono-black-enchantress": {
    "cards": 75,
-   "cardsComplete": 8,
+   "cardsComplete": 9,
    "units": 147,
-   "complete": 23
+   "complete": 24
   },
   "calibration/burakos-crashing-the-party": {
    "cards": 85,
@@ -224,9 +224,9 @@
   },
   "calibration/golbez-artifacts": {
    "cards": 98,
-   "cardsComplete": 18,
+   "cardsComplete": 19,
    "units": 189,
-   "complete": 56
+   "complete": 57
   },
   "calibration/hidetsugu-and-kairi-like-to-multiply": {
    "cards": 91,
@@ -314,9 +314,9 @@
   },
   "calibration/mishra-controlling-one": {
    "cards": 94,
-   "cardsComplete": 11,
+   "cardsComplete": 14,
    "units": 177,
-   "complete": 47
+   "complete": 50
   },
   "calibration/mono-blue-blink": {
    "cards": 75,
@@ -590,15 +590,15 @@
   },
   "precon/BuiltFromScratch_C14": {
    "cards": 72,
-   "cardsComplete": 19,
+   "cardsComplete": 20,
    "units": 119,
-   "complete": 44
+   "complete": 45
   },
   "precon/BuiltFromScratch_CM2": {
    "cards": 72,
-   "cardsComplete": 19,
+   "cardsComplete": 20,
    "units": 119,
-   "complete": 44
+   "complete": 45
   },
   "precon/CabarettiCacophony_NCC": {
    "cards": 87,
@@ -710,9 +710,9 @@
   },
   "precon/DesertBloom_OTC": {
    "cards": 86,
-   "cardsComplete": 6,
+   "cardsComplete": 7,
    "units": 163,
-   "complete": 34
+   "complete": 35
   },
   "precon/DevourForPower_CM2": {
    "cards": 76,
@@ -1028,9 +1028,9 @@
   },
   "precon/InventSuperiority_C16": {
    "cards": 86,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 134,
-   "complete": 40
+   "complete": 41
   },
   "precon/JeskaiStriker_TDC": {
    "cards": 89,
@@ -1046,9 +1046,9 @@
   },
   "precon/KeenEngineering_FDC": {
    "cards": 67,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 116,
-   "complete": 32
+   "complete": 33
   },
   "precon/KlingonFuryCollectorSEdition_TRC": {
    "cards": 86,
@@ -1106,9 +1106,9 @@
   },
   "precon/LoreholdLegacies_C21": {
    "cards": 82,
-   "cardsComplete": 16,
+   "cardsComplete": 17,
    "units": 138,
-   "complete": 46
+   "complete": 47
   },
   "precon/LoreholdSpirit_SOC": {
    "cards": 85,
@@ -1166,9 +1166,9 @@
   },
   "precon/MishraSBurnishedBanner_BRC": {
    "cards": 90,
-   "cardsComplete": 21,
+   "cardsComplete": 23,
    "units": 152,
-   "complete": 60
+   "complete": 62
   },
   "precon/MostWanted_OTC": {
    "cards": 95,
@@ -1712,7 +1712,7 @@
    "cond: if": 6116,
    "cond: marker": 770,
    "cond: roll": 186,
-   "cond: trigger": 8334,
+   "cond: trigger": 8267,
    "cost: energy": 103,
    "cost: exert": 41,
    "cost: unsettled": 208,
@@ -1770,7 +1770,7 @@
    "cond: if": 3301,
    "cond: marker": 742,
    "cond: roll": 88,
-   "cond: trigger": 5453,
+   "cond: trigger": 5407,
    "cost: energy": 85,
    "cost: exert": 19,
    "cost: unsettled": 100,
