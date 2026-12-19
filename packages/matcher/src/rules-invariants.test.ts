@@ -155,6 +155,7 @@ const TESTED: Record<string, string> = {
   "608.2n": "sim/engine/board.test.ts — 608.2n: a resolved instant or sorcery goes to the graveyard, so the zone check finds every card of the deck in exactly one zone at every step",
   "116.2a": "sim/engine/land.test.ts — playing a land is a special action: the land goes from the hand to the battlefield, counts against the turn's land plays, and a `land-play` event follows",
   "305.2": "sim/engine/land.test.ts — one land play a turn: a second land is refused while `landsAllowed` is 1, and allowed when the turn allows two; a land a search puts onto the battlefield is no play",
+  "305.4": "sim/engine/clause-hand-put.test.ts — a land card put onto the battlefield from the hand (Growth Spiral, Eureka Moment, Lessons from Life) is no land play: turn 1 has one `land-play` event and two lands enter; with no land card in the hand nothing happens",
   "514.2": "sim/engine/clause-lands.test.ts — an additional land play (Explore, Urban Evolution) lasts the turn it is made: turn 1 plays two lands and turns 2 and 3 one each, the allowance is reset at the start of our next turn",
   "611.2a": "sim/engine/clause-lands.test.ts — an effect lasts as long as the spell that makes it says (\"this turn\"): the land-play step carries `duration: end-of-turn` and is read whole",
   "614.12": "sim/engine/land.test.ts — a land that enters tapped does so as it enters: a tapland enters tapped, a checkland tapped on an empty board and untapped under its condition",

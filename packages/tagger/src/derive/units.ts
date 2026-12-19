@@ -7,7 +7,7 @@
  *
  *  EVERY UNIT CARRIES ITS RESIDUE CHECK (`read`, `residue.ts`): `complete` is true only when the printed clause says nothing the unit does not carry as structure, and `unread` names each thing it does not, in a fixed vocabulary. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Amount, Op, Payment, Step, Unit, UnitKind, Who } from "../schema.js";
+import type { Ability, Amount, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
@@ -136,6 +136,17 @@ export function additionalLands(object: string | undefined, sentence: string): n
   if (m === null || !/\bthis turn\b/i.test(sentence)) return undefined;
   const k = m[1]!.toLowerCase();
   return LAND_COUNT[k] ?? Number(k);
+}
+
+/** E5b-F4: the land a put takes from your hand, as `Step.object`, or undefined. The put's ability states it on its `enters` emit: `{control: you, token: null, fromZone: hand, owner: you, type: land}` (and `entersTapped` where printed). Anything beyond those keys (a subtype, a mana value, a colour, "basic") is another class this does not carry, so the object stays unset and the unit stays unread. CEILING: a plain "land card" only. Measured 2026-12-19 over the 31,295 derived cards: 18 units on 18 cards become complete (3 spells: Growth Spiral, Eureka Moment, Lessons from Life; 15 activated, triggered or modal units: Broken Bond, Gretchen Titchwillow, Walking Atlas ...), 24 more lose `filter: no object` and stay unread for another reason. */
+const HAND_LAND_IGNORED: ReadonlySet<string> = new Set(["control", "token", "fromZone", "owner", "entersTapped"]);
+export function handLandOf(made: readonly Ability[]): SubjectFilter | undefined {
+  const subjects = made.flatMap((a) => (a.emits ?? []).filter((e) => e.verb === "enters" && e.subject !== undefined).map((e) => e.subject as unknown as Record<string, unknown>));
+  if (subjects.length !== 1) return undefined;
+  const s = subjects[0]!;
+  if (s.fromZone !== "hand" || s.owner !== "you" || s.control !== "you" || (s.token !== null && s.token !== undefined)) return undefined;
+  const rest = Object.entries(s).filter(([k, v]) => !HAND_LAND_IGNORED.has(k) && v !== undefined && v !== null && v !== false);
+  return rest.length === 1 && rest[0]![0] === "type" && rest[0]![1] === "land" ? { control: "you", token: null, type: "land" } : undefined;
 }
 
 /** The sentence of `text` that prints the `nth` action of `verb` (the whole text when the verb has no word or no sentence holds it). */
@@ -433,7 +444,12 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       // "Put THIS CARD from your hand onto the battlefield" is an ability that works from the hand (CR 113.6): it stays `zone: hand` until the form carries where an ability functions (CF3).
       // CEILING: only a put, only the hand as source or destination. A put INTO the library says where (on top, on the bottom, Nth from the top, any order) and the form has no position, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
       if (out.op === "put") {
-        if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) out.from = "hand";
+        if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) {
+          out.from = "hand";
+          // E5b-F4: the class of the card taken out of the hand, read off the `enters` emit the put made ("a land card from your hand": a land card, owner you, from the hand). Only a plain land is carried: any other qualifier stays unread.
+          const f = handLandOf(made);
+          if (f !== undefined) out.object = f;
+        }
         if (action.toZone === "hand" && /\b(?:into|to|in) your hand\b/i.test(sentence)) out.to = "hand";
       }
       if (out.op !== "other" && out.op !== "add-mana") {

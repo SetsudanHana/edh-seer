@@ -90,7 +90,9 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
     const phrase = phraseOf(sf, text).toLowerCase().replace(/[’]/g, "'").trim();
     const isSelf = sf.step.object === "self";
     const { subjects, targets } = subjectsOf(sf.made);
-    const sources = [...subjects, ...targets];
+    // E5b-F4: a step that carries its own object filter (a land card put from the hand) accounts for the words that name it.
+    const own = typeof sf.step.object === "object" && sf.step.object !== null && !("index" in sf.step.object) && sf.step.object.ref === undefined ? [sf.step.object as unknown as Record<string, unknown>] : [];
+    const sources = [...subjects, ...targets, ...own];
     // a counter's kind: "+1/+1" by default; any other kind must be stated by an attributed ability (`subject.counter`)
     if (op === "add-counter" || op === "remove-counter") {
       const kind = (sf.action?.object ?? "").toLowerCase();

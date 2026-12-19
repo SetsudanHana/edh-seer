@@ -121,7 +121,12 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     out.counter = [...kinds][0]!;
   }
   if (s.object === "self") out.object = "self";
-  else if (OBJECT_OPS.has(s.op) && s.object === undefined) {
+  else if (s.op === "put" && s.from === "hand" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
+    // E5b-F4: the class a put takes out of your hand is the step's own filter (a land card), not an ability's subject.
+    const gaps = filterGaps(s.object);
+    if (gaps.length > 0) return gaps[0]!;
+    out.object = s.object;
+  } else if (OBJECT_OPS.has(s.op) && s.object === undefined) {
     const subjects = abilitiesOf(dc, s).map((a) => a.effect?.subject).filter((x): x is SubjectFilter => x !== undefined);
     if (subjects.length > 1 && new Set(subjects.map((x) => JSON.stringify(x))).size > 1) return "step: object differs between abilities";
     const f = subjects[0];

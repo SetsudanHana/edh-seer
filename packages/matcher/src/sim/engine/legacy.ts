@@ -97,6 +97,7 @@ interface SourceMeta { key: string; triggered?: boolean; bonusFor?: number; ifCo
 /** No cast trigger resolves outside a main phase: the phase sets the resolution (`castMana`) as it opens and this is put back as it ends. */
 const NO_POOL = (_n: number): void => {};
 const NO_FN = (): void => {};
+const NO_FN1 = (_a: boolean): void => {};
 const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
@@ -1267,6 +1268,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** E5b-F4 T7 (CR 305.2): a spell's clause raised this turn's land plays and the land is not yet played; the spell's own clauses have all run when `runSpell` plays it (`dropExtra`, set by the main phase as it opens). */
     let extraLandAsked = false;
     let dropExtra: () => void = NO_FN;
+    /** E5b-F4 T5: a spell's clause puts a land card from the hand onto the battlefield (CR 305.4); set by the main phase as it opens, with `dropExtra`. */
+    let putLand: (tapped: boolean) => void = NO_FN1;
     let productionNow: () => number = ZERO;
     // THE PLAIN STEP'S HAND (`clauses` only): its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
     // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
@@ -1279,6 +1282,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       draw: (): void => { drawCards(1); },
       // E5b-F4 T7 (CR 305.2, 305.2a): one more land may be played this turn; `turn.ts` resets the allowance at the start of our next turn (the effect ends with this one, CR 611.2a, 514.2).
       extraLand: (n: number): void => { game.landsAllowed += n; extraLandAsked = true; },
+      putFromHand: (step): void => { putLand(step.state?.tapped === true && opts.landsUntapped !== true); },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
@@ -1444,12 +1448,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     {
       let turn: number;
       const landSink = disp === null ? null : (kind: ActionEventKind, card: DeckSlot): void => { emit(kind, card); };
-      const dropLand = (): boolean => {
-        const idx = policy.chooseLand();
-        if (idx < 0) return false;
-        const played = playLand(game, idx, landRules, landSink);
-        if (played === null) return false;
-        landsPlayed++;
+      /** A land that has just entered, played or put (E5b-F4: the same settling for both): the player receives priority, and a fetchland is activated at once. */
+      const settleLand = (played: Bf): void => {
         // A LAND PLAY IS A SPECIAL ACTION (CR 116.2a): it does not use the stack, and the player receives priority after it (CR 116.3).
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         const act = policy.chooseActivation(played.card!);
@@ -1469,7 +1469,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           }
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         }
+      };
+      const dropLand = (): boolean => {
+        const idx = policy.chooseLand();
+        if (idx < 0) return false;
+        const played = playLand(game, idx, landRules, landSink);
+        if (played === null) return false;
+        landsPlayed++;
+        settleLand(played);
         return true;
+      };
+      // E5b-F4 T5 (CR 305.4): A LAND CARD PUT ONTO THE BATTLEFIELD FROM THE HAND is no land play: the turn's land plays and the `land-play` event are untouched, the land enters as any land does (its replacement, landfall) and is settled like a played one (a fetchland is activated). The card is the land-drop policy's own pick;
+      // the policy is asked only when the hand holds a land card (it draws from the policy stream whatever the hand), and with none nothing happens (CR 609.3).
+      const putLandOnBoard = (tapped: boolean): void => {
+        if (!game.hand.some((c) => c.isLand)) return;
+        const idx = policy.chooseLand();
+        if (idx < 0) return;
+        const before = production();
+        const put = landRules.make(game.hand.splice(idx, 1)[0]!, tapped, false);
+        landRules.enter(put);
+        settleLand(put);
+        pool += production() - before;
       };
       // A land contributes unless it entered TAPPED this very turn. A rock pays the turn it lands
       // (CR 302.6); a dork waits one.
@@ -2871,7 +2891,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const lfAtOpen = lfResolved;
         const firstDrop = dropLand();
         pool = production();
-        if (disp !== null) { addPool = poolAdder; productionNow = production; dropExtra = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } }; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
+        if (disp !== null) { addPool = poolAdder; productionNow = production; dropExtra = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } }; putLand = putLandOnBoard; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
         plays = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
@@ -3409,7 +3429,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; extraLandAsked = false; boardChanged = NO_FN; } if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; putLand = NO_FN1; extraLandAsked = false; boardChanged = NO_FN; } if (ncOn && game.turn === turns) tallyNever(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
     for (t = 0; t < trials; t++) {
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
