@@ -192,6 +192,21 @@ export function searchesSeveralCards(sentence: string): boolean {
   const pieces = target.split(", ").flatMap((x) => x.split(" and/or ")).flatMap((x) => x.split(" and "));
   return pieces.filter((x) => x.split(" ").some((w) => w === "card" || w === "cards")).length > 1;
 }
+/** How many unclaimed puts a SPLIT PUT accounts for: a search for exactly two cards ("up to two basic land cards") whose text prints "the other", and the unit's puts into the hand (the step "the other" is). 0 for any other unit. */
+export function splitPutCount(facts: readonly { step: Step }[], text: string): number {
+  if (!/\bthe other\b/i.test(text)) return 0;
+  const two = facts.some((f) => f.step.op === "search" && f.step.amount !== undefined && "fixed" in f.step.amount && f.step.amount.fixed === 2);
+  return two ? facts.filter((f) => f.step.op === "put" && f.step.to === "hand").length : 0;
+}
+/** The number of cards a search names after "up to" ("search your library for up to two basic land cards"), when it is a worded or digit number; undefined for "up to X" and for any other count. Words are split with no regex (CodeQL-prone shape). */
+export function upToSearchCount(sentence: string): number | undefined {
+  const lower = sentence.toLowerCase();
+  const at = lower.indexOf(" for up to ", Math.max(0, lower.indexOf("search")));
+  if (at < 0) return undefined;
+  const word = lower.slice(at + 11).split(" ")[0] ?? "";
+  const n = /^\d{1,2}$/.test(word) ? Number(word) : NUMBER_WORDS[word];
+  return n !== undefined && n >= 1 ? n : undefined;
+}
 /** An enters-with sentence whose subject is not the card itself: "that creature enters with X additional +1/+1 counters" (Communal Brewing), "each other Vehicle and creature enters with ...". "it" is the card only after a clause that names the card
  *  ("If this creature was kicked, it enters with ..."). Subjects it cannot place are not self either. */
 export function entersWithNotSelf(text: string, cardName: string): boolean {
@@ -422,6 +437,11 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         }
         // CF1b: "Search your library for a Forest card and a Plains card" is a search for TWO cards; the record's amount of 1 is the search, not the cards found.
         if (out.op === "search" && searchesSeveralCards(sentence)) amt = "unread";
+        // E5b-F2: "search your library for up to two basic land cards" is a search for up to TWO cards (CR 701.23a; the player may find fewer, 701.23b): the worded number after "up to" is the count and the step says `upTo`. "up to X" stays counted.
+        else if (out.op === "search" && amt === "unread") {
+          const n = upToSearchCount(sentence);
+          if (n !== undefined) { amt = { fixed: n }; out.upTo = true; }
+        }
         if (amt === "unread") { (out.unread ??= []).push("counted amount"); counts.stepsAmountUnread++; }
         else if (amt) {
           out.amount = amt;
@@ -572,7 +592,15 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       kinds, parts, steps: facts, abilities: d.abilities, fromGrammar: input.fromGrammar === true, flags: d.unread,
       keywords: d.clause === 0 ? orphanKeywords : keywordsOf.get(d.clause) ?? [],
       derive: {
-        unclaimed: d.clause === 0 ? cardUnclaimed : clauses.some((c) => (unclaimedVerbs.get(c) ?? []).some((v) => !(v === "tap" && facts.some((f) => f.step.state?.tapped === true)))),
+        unclaimed: d.clause === 0 ? cardUnclaimed : clauses.some((c) => {
+          // E5b-F2: "search ... for up to two basic land cards, put one onto the battlefield tapped and the other into your hand": the unit holds the put "the other" names (its step `to: hand`), so that one unclaimed put is the step's own, not a missed action.
+          let splitPuts = splitPutCount(facts, clauseTexts?.[c] ?? "");
+          return (unclaimedVerbs.get(c) ?? []).some((v) => {
+            if (v === "tap" && facts.some((f) => f.step.state?.tapped === true)) return false;
+            if (v === "put" && splitPuts > 0) { splitPuts--; return false; }
+            return true;
+          });
+        }),
         refused: d.abilities.some((a) => a.claimsNothing === "refused-trigger"),
         unknownTriggers: d.clause === 0 && cardUnknownTriggers,
       },

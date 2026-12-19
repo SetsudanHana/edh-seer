@@ -63,6 +63,9 @@ function phraseOf(sf: StepFact, text: string): string {
 
 const PRONOUN = /^(?:it|them|itself|that [a-z]+|those [a-z]+|its [a-z]+|their [a-z]+|the (?:other|rest|chosen|exiled|sacrificed|destroyed|returned)\b.*)$/i;
 
+/** "put ONE onto the battlefield tapped and the other into your hand": after a search for several cards, "one" ("one of them", and the model record's "one onto the battlefield tapped") is a back-reference to the cards found, like "them" (E5b-F2). */
+const SPLIT_ONE = /^one(?: of them| of those cards)?(?: onto the battlefield(?: tapped)?| into your hand)?$/i;
+
 export interface ObjectVerdict { noObject: boolean; targetUnread: boolean; selfUnplaced: boolean; counterKind: boolean; /** A created token whose attachment, quoted ability or keywords the record does not carry. */ tokenDef: boolean; /** Keywords printed with a value the record does not carry. */ keywordValues: string[] }
 
 export function objectVerdict(steps: readonly StepFact[], text: string, cardNames: readonly string[], selfTrigger: boolean): ObjectVerdict {
@@ -71,6 +74,8 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
   const names = cardNames.filter((n) => n !== "").map((n) => n.toLowerCase());
   for (const sf of steps) if (sf.made.some((a) => (a.targets ?? []).some((t) => (t as { unread?: boolean }).unread === true))) v.targetUnread = true;
   let antecedent = false;
+  /** An earlier search named several cards ("up to two basic land cards"): the found cards are what a later "one" names. */
+  let foundSeveral = false;
   for (const sf of steps) {
     const op = sf.step.op;
     if (op === "create" && !sf.own) {
@@ -79,6 +84,7 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
       if (made.targets.length > 0 && !/\btarget\b/i.test(sf.action?.object ?? "")) v.targetUnread = true;
       if (!tokenChecked) { tokenChecked = true; tokenVerdict(text, made.subjects, v); }
     }
+    if (op === "search" && !sf.own && sf.step.amount !== undefined && "fixed" in sf.step.amount && sf.step.amount.fixed >= 2) foundSeveral = true;
     // an earlier step of any op (a search's found card, a created token, a drawn card) is what a later "it" names
     if (!OBJECT_OPS.has(op) || sf.own) { if (!sf.own) antecedent = true; continue; }
     const phrase = phraseOf(sf, text).toLowerCase().replace(/[’]/g, "'").trim();
@@ -95,10 +101,11 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
     // the grammar reads a printed "it" as the card's own name ("sacrifice it" -> "this land"): in a unit that watches the card, with nothing earlier for "it" to name, the printed word is what counts
     const printedIt = new RegExp(`\\b(?:${op === "add-counter" || op === "remove-counter" ? "counter" : op}|sacrifices?|exiles?|returns?|puts?|shuffles?|taps?|untaps?|destroys?) it\\b`, "i").test(text);
     let ok = false;
+    const pronoun = PRONOUN.test(phrase) || (foundSeveral && SPLIT_ONE.test(phrase));
     if (!isSelf && selfTrigger && !antecedent && printedIt) { v.selfUnplaced = true; v.noObject = false; antecedent = true; continue; }
     if (isSelf) ok = true;
     else if (phrase === "") ok = false;
-    else if (PRONOUN.test(phrase)) {
+    else if (pronoun) {
       if (antecedent) ok = true;
       else if (selfTrigger) v.selfUnplaced = true;
       else ok = false;
@@ -128,8 +135,8 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
         ok = covered && controlOk && countOk(phrase, op, sf, targets.length);
       }
     }
-    if (!ok && !(PRONOUN.test(phrase) && selfTrigger && v.selfUnplaced)) { if (/\btarget\b/.test(phrase) && sources.length > 0) v.targetUnread = true; else v.noObject = true; }
-    if (!PRONOUN.test(phrase) || ok) antecedent = true;
+    if (!ok && !(pronoun && selfTrigger && v.selfUnplaced)) { if (/\btarget\b/.test(phrase) && sources.length > 0) v.targetUnread = true; else v.noObject = true; }
+    if (!pronoun || ok) antecedent = true;
   }
   return v;
 }

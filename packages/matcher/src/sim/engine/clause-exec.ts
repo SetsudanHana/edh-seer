@@ -8,6 +8,8 @@
  *  a `reveal` is no action that costs anything, so it rides along); a run holding anything else (a discard, a sacrifice, a life payment) is not run at all: `step: may`, until CF2's if-did says what the choice is for. A NO (`ExecEnv.may`) skips the run's steps and the steps after it still run.
  *  CEILING: the run's yes is unconditional (a benefit is always taken); no state is read, so a may-search that would thin a library the deck needs, or a may-draw at one card left, still says yes.
  *  CEILING: a `shuffle` step emits its event and leaves the library as it is (the library is already in random order and a search takes its card out in place; nothing reads the order). Measured: 41 activated and 13 spell search clauses over the 277 decks end in one (2026-12-17).
+ *  A SEARCH FOR UP TO N LANDS (E5b-F2; CR 701.23a, 701.23b) finds up to N, chosen by the land policy (`ExecEnv.searchN`), and the one put after it moves them all (CR 608.2c). Searches for several cards that are not lands are not run.
+ *  A SPLIT PUT (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"; E5b-F2, CR 608.2c) is a search for two with two puts, one to each place: the land policy's card for the hand goes by the put that says hand, its other card by the put that says battlefield, whichever is written first (the same split `policy.chooseFetched(names, 1)` makes for the old fetch-spell branch). A search that finds one card puts it onto the battlefield.
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
@@ -29,6 +31,12 @@ export function landOnly(f: SubjectFilter): boolean {
 export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill"]);
 /** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
 const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
+
+/** A SPLIT PUT (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"): a search for two cards followed by two puts, one onto the battlefield and one into the hand. */
+function isSplitPut(search: ClauseStep, puts: readonly ClauseStep[]): boolean {
+  return search.amount !== undefined && "fixed" in search.amount && search.amount.fixed === 2 && puts.length === 2 && puts.every((p) => p.op === "put")
+    && puts.some((p) => p.to === "battlefield") && puts.some((p) => p.to === "hand");
+}
 
 /** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause only: an activated one stays on today's path. */
 export function unrunnable(def: ClauseDef): string | undefined {
@@ -66,7 +74,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (s.op === "search") {
       if (searched) return "step: two searches";
       searched = true;
-      if (s.amount !== undefined && !("fixed" in s.amount && s.amount.fixed === 1)) return "amount: search";
+      // CR 701.23a: a search for up to N cards finds up to N (701.23b: fewer is legal). CEILING: more than one card only for LANDS (the land policy, `chooseFetched`, is the one choice the engine has for several cards); a tutor for several nonland cards is not run.
+      if (s.amount !== undefined && !("fixed" in s.amount && (s.amount.fixed === 1 || (s.amount.fixed > 1 && s.object !== undefined && s.object !== "self" && landOnly(s.object))))) return "amount: search";
       if (s.object === undefined || s.object === "self") return "step: search object";
       if (s.to !== "hand" && s.to !== "battlefield") return `zone: search to ${s.to}`;
       // CEILING: a search that puts onto the battlefield runs only for lands (the land policy is the one choice the engine has for it); any other filter is not run. Measured 2026-12-18 over the 277 decks: 0 cards hold a compiled clause this refuses.
@@ -80,7 +89,10 @@ export function unrunnable(def: ClauseDef): string | undefined {
   }
   // A search is followed by exactly one put or return.
   const at = def.steps.findIndex((s) => s.op === "search");
-  if (at >= 0 && def.steps.filter((s) => s.op === "put" || s.op === "return").length !== 1) return "step: search without one put";
+  if (at >= 0) {
+    const puts = def.steps.filter((s) => s.op === "put" || s.op === "return");
+    if (puts.length !== 1 && !isSplitPut(def.steps[at]!, puts)) return "step: search without one put";
+  }
   return undefined;
 }
 
@@ -100,6 +112,8 @@ export interface ExecEnv<S> {
   discard(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
   search(step: ClauseStep): S | undefined;
+  /** Choose up to `n` cards a search for several lands finds (CR 701.23a, 701.23b), in the order the policy chose them (`chooseFetched(names, n - 1)`: the cards it would send to the hand first, the battlefield card last). Moves nothing. Absent = a search for one card only. */
+  searchN?(step: ClauseStep, n: number): S[];
   /** Put the found card where the step says, tapped or not. */
   put(card: S, step: ClauseStep): void;
   /** A step's own event (shuffle, scry, surveil). */
@@ -112,7 +126,9 @@ export interface ExecEnv<S> {
 
 /** Run the clause. `src` is the card the clause belongs to: the permanent whose trigger it is, or the spell being resolved. */
 export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): void {
-  let found: S | undefined;
+  let found: S[] = [];
+  /** The index of the search whose two puts are a split put, or -1. */
+  let splitAt = -1;
   let skipping = false;
   for (let i = 0; i < def.steps.length; i++) {
     const s = def.steps[i]!;
@@ -127,8 +143,26 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     switch (s.op) {
       case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;
       case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.discard(); break;
-      case "search": found = env.search(s); break;
-      case "put": case "return": if (found !== undefined) { env.put(found, s); found = undefined; } break;
+      case "search": {
+        splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
+        const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;
+        if (n > 1 && env.searchN !== undefined) found = env.searchN(s, n);
+        else { const c = env.search(s); found = c === undefined ? [] : [c]; }
+        break;
+      }
+      case "put": case "return": {
+        if (splitAt >= 0) {
+          // A SPLIT PUT (CR 608.2c, in the order written): "one onto the battlefield and the other into your hand". The land policy chose them as a split fetch does (`searchN`: the card for the hand first, the battlefield card last), so each put takes the card its destination asks for.
+          // With one card found it goes to the battlefield, as the old fetch spell's split does.
+          const c = s.to === "hand" ? (found.length >= 2 ? found[0] : undefined) : found[found.length - 1];
+          if (c !== undefined) env.put(c, s);
+          break;
+        }
+        // The cards a search found go where the put after it says (CR 608.2c): one put moves them all.
+        for (const c of found) env.put(c, s);
+        found = [];
+        break;
+      }
       case "sacrifice": env.sacrifice(s, s.amount !== undefined && "all" in s.amount ? Infinity : s.amount === undefined ? 1 : (s.amount as { fixed: number }).fixed, src); break;
       case "add-counter": env.addCounter(s, (s.amount as { fixed: number }).fixed, src); break;
       case "gain-life": env.life((s.amount as { fixed: number }).fixed, src); break;

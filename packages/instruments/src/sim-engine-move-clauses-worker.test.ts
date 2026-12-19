@@ -9,7 +9,10 @@ import { clausesArm, run, setDecks, type Reply } from "./sim-engine-move-worker.
 import { CLAUSE_CELLS } from "./sim-engine-move-clauses-core.js";
 
 const cards = JSON.parse(readFileSync(new URL("../../matcher/src/fixtures/goldfish-cards.json", import.meta.url), "utf8")) as DeckCard[];
-const deck = portDeck(sFix(cards));
+/** S-FIX with its last vanilla sorcery swapped for Sakura-Tribe Elder: the old extractors run a self-sacrifice fetch ("Sacrifice this creature: search ..."), the clause path does not run an activated clause yet (CF3), so the flag moves games.
+ *  (The fixture's other changed card was Kodama's Reach; E5b-F2 made the clause path run it as the old branch does, so S-FIX alone no longer moves a game.) */
+const base = sFix(cards);
+const deck = portDeck({ ...base, library: [...base.library.slice(0, -1), cards.find((c) => c.card.name === "Sakura-Tribe Elder")!] });
 setDecks([deck]);
 const clauses = (aa: boolean): Extract<Reply, { kind: "clauses" }> => run({ deck: 0, arm: 0, kind: "clauses", trials: 20, aa }) as Extract<Reply, { kind: "clauses" }>;
 
