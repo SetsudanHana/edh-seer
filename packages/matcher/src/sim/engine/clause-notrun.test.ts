@@ -110,11 +110,13 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     expect(off.unhandled).toEqual([{ clause: 1, reason: NO_HANDLER }, { clause: 3, reason: on.unhandled[0]!.reason }]);
   });
 
-  test("two draw clauses, one of them not read: Coveted Jewel (real). Flag on: the unread one is a row with its reading reason, the ETB draw is a row for a SIBLING (`whole-card: ...`), the mana line is the mana path's; flag off, the join shows only the unread one", () => {
+  test("two draw clauses, one of them an opponent's trigger: Coveted Jewel (real). Flag on (R3, owner 2026-12-18): the ETB draw is handled, the attack trigger is a needs-opponents row (it never fires in a goldfish) and refuses nothing, the mana line is the mana path's; flag off, the join shows only the unread one", () => {
     const j = free(real("Coveted Jewel"));
     const reading = (j.tags as any).units.find((u: any) => u.clause === 3).read.unread[0];
     const on = report(j, true);
-    expect(on.unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}${reading}` }, { clause: 3, reason: reading }]);
+    expect(on.unhandled).toEqual([]);
+    expect(on.needsOpponents.map((r) => r.clause)).toEqual([3]);
+    expect(planCard(j, false).run.map((d) => d.id)).toEqual(["Coveted Jewel#1"]);
     expect(report(j, false).unhandled).toEqual([{ clause: 3, reason: reading }]);
   });
 

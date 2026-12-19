@@ -7,8 +7,9 @@
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
  *
- *  A CLAUSE THAT DOES NOT REFUSE THE CARD (owner ruling 2026-12-18, E5b-F3 R1). R1: a sibling unit that is only a CONTINUOUS MODIFICATION (every step a grant of an ability, a +N/+N or a "can't"; `inertUnit`) has no goldfish effect, so it is skipped and the card runs its other units
- *  ("Target creature gains haste until end of turn. Draw a card."). A granted MANA ability is excluded: it would change the mana the sim measures. R2 (a spell that needs an opponent's target) is NOT a ruling: those cards stay refused (CR 601.2c, 115.1).
+ *  TWO CLAUSES THAT DO NOT REFUSE THE CARD (owner rulings 2026-12-18, E5b-F3 R1, R3). R1: a sibling unit that is only a CONTINUOUS MODIFICATION (every step a grant of an ability, a +N/+N or a "can't"; `inertUnit`) has no goldfish effect, so it is skipped and the card runs its other units
+ *  ("Target creature gains haste until end of turn. Draw a card."). A granted MANA ability is excluded: it would change the mana the sim measures. R3: a trigger whose header waits for an opponent's permanent or action ("Whenever one or more creatures an opponent controls attack you") never fires in a goldfish: it
+ *  is a `needsOpponents` clause (`plan.opponents`), no refusal. R2 (a spell that needs an opponent's target) is NOT a ruling: those cards stay refused (CR 601.2c, 115.1).
  *
  *  A COMMANDER (#1985, CR 903.6: it starts in the command zone and is cast from there, or from the hand when it is an accelerant) is a PERMANENT card: its triggered clauses subscribe as it enters and go as it leaves. A spell clause of a commander never applies (a permanent has none): a commander
  *  that holds a compiled `spell` clause is refused whole (reason `kind: spell (a commander is a permanent)`), so nothing is half run. */
@@ -39,6 +40,9 @@ export function inertUnit(u: Unit, text: string): boolean {
   if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
   return !MANA_TEXT.test(text);
 }
+/** R3: a trigger header that waits for an opponent: its subject is an opponent ("Whenever an opponent ...") or a permanent an opponent controls ("Whenever one or more creatures an opponent controls attack you"). The header is the clause up to its first comma; "deals damage to an opponent" is not one (that actor is you). */
+const OPPONENT_HEADER = /^(?:when|whenever)\s+(?:an opponent\b|[^,]*?\ban opponent controls\b)/i;
+export const opponentHeader = (text: string): boolean => OPPONENT_HEADER.test(text.replace(/^[^—]{1,30}—\s*/, "").trim());
 
 export interface ClausePlan {
   /** The compiled clauses the engine runs for this card: all of them or none (a commander's: its triggered clauses). */
@@ -51,6 +55,8 @@ export interface ClausePlan {
   opponents: ReadonlySet<number>;
   /** The refusal that made the card not whole, or undefined when it is whole or has nothing to run. */
   refusal: string | undefined;
+  /** R3: the card-level `derive: unknownTriggers` row is the opponent-header clause's own (every unknown trigger the card lists is one of them), so it is no refusal and the report does not list it. */
+  unknownTriggersExplained?: true;
 }
 
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -72,14 +78,16 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   const isLand = /\bLand\b/.test(dc.card.typeLine ?? "");
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
   const e4a = landTemplate === undefined || landTemplate === "unclassified" ? undefined : segs.filter((g) => e4aClause(isLand, g.abilityType, g.text)).map((g) => g.id);
-  /** R1: the clauses that are inert modifications (never refuse the card). */
+  /** R1: the clauses that are inert modifications (never refuse the card). R3: the opponent-header clauses the reading does not own (`opponentHeaderOnly`: unread, so the card-level unknownTriggers row may be theirs). */
   const inert = new Set<number>();
+  const opponentHeaderOnly = new Set<number>();
   for (const s of det.skipped) {
     if (s.class === "mana") { manaSkip.set(s.clause, s.reason); continue; }
     if (e4a !== undefined && e4a.includes(s.clause)) continue;
     const r = reading(s.clause);
     const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
+    if (u !== undefined && u.kind === "triggered" && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
     if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
@@ -89,7 +97,9 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     if (e4a !== undefined && e4a.includes(g.id)) continue;
     own.set(g.id, NO_UNIT);
   }
-  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (!own.has(-1)) own.set(-1, r); }
+  // R3: every unknown trigger the card lists is an opponent-header clause's own (the grammar refuses its narrowing), so the card-level row says nothing more than that clause.
+  const explained = opponentHeaderOnly.size > 0 && (tags.unknownTriggers?.length ?? 0) <= opponentHeaderOnly.size;
+  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (r === "derive: unknownTriggers" && explained) continue; if (!own.has(-1)) own.set(-1, r); }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);
@@ -97,12 +107,13 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
   // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
-  // R1: an inert modification is skipped, it does not refuse the card (it keeps its reason in `reasons` for the report).
-  const refusing = [...own].filter(([c]) => !inert.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
+  // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
+  const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined }; }
+  const flags = explained ? { unknownTriggersExplained: true as const } : {};
+  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
   for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
-  return { run: [], ran: new Set(), reasons, opponents, refusal: first };
+  return { run: [], ran: new Set(), reasons, opponents, refusal: first, ...flags };
 }

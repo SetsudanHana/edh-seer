@@ -1,11 +1,12 @@
 /** THE OWNER'S RULINGS OF 2026-12-18 ON THE CLAUSE PATH (E5b-F3, #1993). Real rows from Mongo at DERIVE 626 (`__fixtures__/clause-rulings-cards.json`), oracle text as stored.
  *  R1: a sibling unit that is only a continuous modification (a grant of an ability, a +N/+N, a "can't") has no goldfish effect, so it does not refuse the card; a granted MANA ability still does.
  *  R2: a spell that needs an opponent's target (a counterspell, a destroy) stays refused (CR 601.2c, 115.1): the owner said no.
- */
+ *  R3: a trigger header whose actor is an opponent never fires in a goldfish: the unit needs opponents, and the card's other units run. */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { planCard } from "./clause-plan.js";
+import { OPPONENT_ACTOR, opponentHeader, planCard } from "./clause-plan.js";
+import { rowsOf } from "./unhandled.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-rulings-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
@@ -58,5 +59,38 @@ describe("R2: a spell that needs an opponent's target stays refused (owner 2026-
     expect(planCard(real("Dismiss"), false).refusal).toBe("op: counter-spell");
     expect(planCard(real("Exclude"), false).refusal).toBe("op: counter-spell");
     expect(planCard(real("Deathsprout"), false).reasons.get(1)).toBe("action: destroy");
+  });
+});
+
+describe("R3: an opponent-actor trigger header needs opponents, it does not refuse the card", () => {
+  test("Coveted Jewel runs its enters draw, and the attack trigger waits for an opponent", () => {
+    const p = planCard(real("Coveted Jewel"), false);
+    expect(p.refusal).toBeUndefined();
+    expect(opsOf("Coveted Jewel")).toEqual([["draw"]]);
+    expect([...p.ran]).toEqual([1]);
+    expect([...p.opponents]).toEqual([3]);
+  });
+  test("the report lists the attack trigger as needs-opponents and no card-level unknownTriggers row; the other clauses are handled", () => {
+    const dc = real("Coveted Jewel");
+    const r = rowsOf(dc, new Set(["add-mana"]), undefined, planCard(dc, false));
+    expect(r.needsOpponents.map((x) => x.clause)).toEqual([3]);
+    expect(r.unhandled).toEqual([]);
+  });
+  test("which headers wait for an opponent: its subject is an opponent or a permanent an opponent controls; a trigger on YOUR action to an opponent is not one", () => {
+    expect(opponentHeader("Whenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards.")).toBe(true);
+    expect(opponentHeader("Whenever an opponent draws their second card each turn, you may return this card from your graveyard to your hand.")).toBe(true);
+    expect(opponentHeader("Whenever a land an opponent controls enters, if that player controls more lands than you, you may put a land card from your hand onto the battlefield.")).toBe(true);
+    expect(opponentHeader("Whenever a creature deals combat damage to an opponent, draw a card.")).toBe(false);
+    expect(opponentHeader("Whenever you cast a spell, each opponent loses 1 life.")).toBe(false);
+    expect(opponentHeader("When this creature enters, target opponent draws a card.")).toBe(false);
+  });
+  test("an opponent's trigger beside a clause the engine cannot run still refuses the card", () => {
+    const dc = real("Coveted Jewel");
+    const tags = structuredClone(dc.tags) as any;
+    tags.units.find((u: any) => u.clause === 1).read = { complete: false, unread: ["op: pay"] };
+    expect(planCard({ ...dc, tags } as DeckCard, false).run).toEqual([]);
+  });
+  test("the OPPONENT_ACTOR reason still names the clause for the report", () => {
+    expect(OPPONENT_ACTOR).toBe("trigger: actor each-opponent");
   });
 });
