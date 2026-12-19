@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 626,
+ "deriveVersion": 628,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
@@ -76,9 +76,9 @@
    "total": 149,
    "handled": 40,
    "unhandled": {
-    "benefit": 31,
+    "benefit": 33,
     "drawback": 1,
-    "unknown": 77
+    "unknown": 75
    },
    "needsOpponents": 0
   },
@@ -136,9 +136,9 @@
    "total": 156,
    "handled": 45,
    "unhandled": {
-    "benefit": 22,
+    "benefit": 23,
     "drawback": 0,
-    "unknown": 89
+    "unknown": 88
    },
    "needsOpponents": 0
   },
@@ -506,9 +506,9 @@
    "total": 148,
    "handled": 42,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 40,
     "drawback": 2,
-    "unknown": 65
+    "unknown": 64
    },
    "needsOpponents": 0
   },
@@ -556,9 +556,9 @@
    "total": 146,
    "handled": 37,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 46,
     "drawback": 1,
-    "unknown": 63
+    "unknown": 62
    },
    "needsOpponents": 0
   },
@@ -766,9 +766,9 @@
    "total": 147,
    "handled": 46,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 40,
     "drawback": 1,
-    "unknown": 61
+    "unknown": 60
    },
    "needsOpponents": 0
   },
@@ -836,9 +836,9 @@
    "total": 156,
    "handled": 35,
    "unhandled": {
-    "benefit": 60,
+    "benefit": 61,
     "drawback": 1,
-    "unknown": 60
+    "unknown": 59
    },
    "needsOpponents": 0
   },
@@ -856,9 +856,9 @@
    "total": 179,
    "handled": 45,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 48,
     "drawback": 2,
-    "unknown": 85
+    "unknown": 84
    },
    "needsOpponents": 0
   },
@@ -1116,9 +1116,9 @@
    "total": 148,
    "handled": 38,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 40,
     "drawback": 3,
-    "unknown": 69
+    "unknown": 67
    },
    "needsOpponents": 0
   },
@@ -1206,9 +1206,9 @@
    "total": 131,
    "handled": 22,
    "unhandled": {
-    "benefit": 33,
+    "benefit": 34,
     "drawback": 1,
-    "unknown": 75
+    "unknown": 74
    },
    "needsOpponents": 0
   },
@@ -1366,9 +1366,9 @@
    "total": 131,
    "handled": 32,
    "unhandled": {
-    "benefit": 27,
+    "benefit": 29,
     "drawback": 1,
-    "unknown": 71
+    "unknown": 69
    },
    "needsOpponents": 0
   },
@@ -1376,9 +1376,9 @@
    "total": 146,
    "handled": 26,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 46,
     "drawback": 0,
-    "unknown": 75
+    "unknown": 74
    },
    "needsOpponents": 0
   },
@@ -1396,9 +1396,9 @@
    "total": 134,
    "handled": 42,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 31,
     "drawback": 0,
-    "unknown": 63
+    "unknown": 61
    },
    "needsOpponents": 0
   },
@@ -1606,9 +1606,9 @@
    "total": 150,
    "handled": 37,
    "unhandled": {
-    "benefit": 61,
+    "benefit": 62,
     "drawback": 2,
-    "unknown": 50
+    "unknown": 49
    },
    "needsOpponents": 0
   },
@@ -1936,9 +1936,9 @@
    "total": 143,
    "handled": 45,
    "unhandled": {
-    "benefit": 51,
+    "benefit": 52,
     "drawback": 1,
-    "unknown": 46
+    "unknown": 45
    },
    "needsOpponents": 0
   },
@@ -1996,9 +1996,9 @@
    "total": 145,
    "handled": 61,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 30,
     "drawback": 0,
-    "unknown": 55
+    "unknown": 54
    },
    "needsOpponents": 0
   },
@@ -2116,9 +2116,9 @@
    "total": 131,
    "handled": 36,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 46,
     "drawback": 2,
-    "unknown": 48
+    "unknown": 47
    },
    "needsOpponents": 0
   },
@@ -2186,9 +2186,9 @@
    "total": 108,
    "handled": 27,
    "unhandled": {
-    "benefit": 34,
+    "benefit": 36,
     "drawback": 0,
-    "unknown": 47
+    "unknown": 45
    },
    "needsOpponents": 0
   },
@@ -2256,9 +2256,9 @@
    "total": 138,
    "handled": 35,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 45,
     "drawback": 2,
-    "unknown": 57
+    "unknown": 56
    },
    "needsOpponents": 0
   },
@@ -2556,9 +2556,9 @@
    "total": 172,
    "handled": 57,
    "unhandled": {
-    "benefit": 48,
+    "benefit": 49,
     "drawback": 1,
-    "unknown": 66
+    "unknown": 65
    },
    "needsOpponents": 0
   },
@@ -2566,9 +2566,9 @@
    "total": 172,
    "handled": 57,
    "unhandled": {
-    "benefit": 48,
+    "benefit": 49,
     "drawback": 1,
-    "unknown": 66
+    "unknown": 65
    },
    "needsOpponents": 0
   },
@@ -2586,9 +2586,9 @@
    "total": 128,
    "handled": 29,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 45,
     "drawback": 1,
-    "unknown": 54
+    "unknown": 53
    },
    "needsOpponents": 0
   },
@@ -2596,9 +2596,9 @@
    "total": 128,
    "handled": 29,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 45,
     "drawback": 1,
-    "unknown": 54
+    "unknown": 53
    },
    "needsOpponents": 0
   },
@@ -2756,9 +2756,9 @@
    "total": 149,
    "handled": 30,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 49,
     "drawback": 7,
-    "unknown": 65
+    "unknown": 63
    },
    "needsOpponents": 0
   },
@@ -2777,9 +2777,9 @@
   "total": 39111,
   "handled": 9495,
   "unhandled": {
-   "benefit": 10664,
+   "benefit": 10693,
    "drawback": 340,
-   "unknown": 18612
+   "unknown": 18583
   },
   "needsOpponents": 0
  }

@@ -7,7 +7,7 @@
  *
  *  EVERY UNIT CARRIES ITS RESIDUE CHECK (`read`, `residue.ts`): `complete` is true only when the printed clause says nothing the unit does not carry as structure, and `unread` names each thing it does not, in a fixed vocabulary. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Amount, Op, Payment, Step, Unit, UnitKind, Who } from "../schema.js";
+import type { Ability, Amount, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
@@ -128,6 +128,27 @@ const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: 
 /** Words that make an amount a count of something printed in the sentence, not the number a record states. */
 const AMOUNT_COUNT_WORDS = /\bfor each\b|\bequal to\b|\btwice\b|\bthat many\b|\bnumber of\b|\bup to\b|\bhalf\b/i;
 const VERB_WORD_EXTRA: Readonly<Record<string, RegExp>> = { "add-counter": /\bcounters?\b/i, damage: /\bdeals?\b|\bdamage\b/i, "deal-damage": /\bdeals?\b|\bdamage\b/i, "remove-counter": /\bremove\b/i, tap: /\btaps?\b/i };
+/** E5b-F4: how many more lands "play an additional land this turn" lets you play, or undefined for any other play. CEILING: a count is the words "a", "an", "one", "two", "three" or a digit; "an additional land on each of your turns" (a static, no "this turn") is no one-shot step. */
+const ADDITIONAL_LANDS = /^(a|an|one|two|three|\d+) additional lands?$/i;
+const LAND_COUNT: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+export function additionalLands(object: string | undefined, sentence: string): number | undefined {
+  const m = ADDITIONAL_LANDS.exec((object ?? "").trim());
+  if (m === null || !/\bthis turn\b/i.test(sentence)) return undefined;
+  const k = m[1]!.toLowerCase();
+  return LAND_COUNT[k] ?? Number(k);
+}
+
+/** E5b-F4: the land a put takes from your hand, as `Step.object`, or undefined. The put's ability states it on its `enters` emit: `{control: you, token: null, fromZone: hand, owner: you, type: land}` (and `entersTapped` where printed). Anything beyond those keys (a subtype, a mana value, a colour, "basic") is another class this does not carry, so the object stays unset and the unit stays unread. CEILING: a plain "land card" only. Measured 2026-12-19 over the 31,295 derived cards: 18 units on 18 cards become complete (3 spells: Growth Spiral, Eureka Moment, Lessons from Life; 15 activated, triggered or modal units: Broken Bond, Gretchen Titchwillow, Walking Atlas ...), 24 more lose `filter: no object` and stay unread for another reason. */
+const HAND_LAND_IGNORED: ReadonlySet<string> = new Set(["control", "token", "fromZone", "owner", "entersTapped"]);
+export function handLandOf(made: readonly Ability[]): SubjectFilter | undefined {
+  const subjects = made.flatMap((a) => (a.emits ?? []).filter((e) => e.verb === "enters" && e.subject !== undefined).map((e) => e.subject as unknown as Record<string, unknown>));
+  if (subjects.length !== 1) return undefined;
+  const s = subjects[0]!;
+  if (s.fromZone !== "hand" || s.owner !== "you" || s.control !== "you" || (s.token !== null && s.token !== undefined)) return undefined;
+  const rest = Object.entries(s).filter(([k, v]) => !HAND_LAND_IGNORED.has(k) && v !== undefined && v !== null && v !== false);
+  return rest.length === 1 && rest[0]![0] === "type" && rest[0]![1] === "land" ? { control: "you", token: null, type: "land" } : undefined;
+}
+
 /** The sentence of `text` that prints the `nth` action of `verb` (the whole text when the verb has no word or no sentence holds it). */
 export function sentenceOf(text: string, verb: string, nth: number): string {
   const v = VERB_ALIAS[verb] ?? verb;
@@ -423,7 +444,12 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       // "Put THIS CARD from your hand onto the battlefield" is an ability that works from the hand (CR 113.6): it stays `zone: hand` until the form carries where an ability functions (CF3).
       // CEILING: only a put, only the hand as source or destination. A put INTO the library says where (on top, on the bottom, Nth from the top, any order) and the form has no position, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
       if (out.op === "put") {
-        if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) out.from = "hand";
+        if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) {
+          out.from = "hand";
+          // E5b-F4: the class of the card taken out of the hand, read off the `enters` emit the put made ("a land card from your hand": a land card, owner you, from the hand). Only a plain land is carried: any other qualifier stays unread.
+          const f = handLandOf(made);
+          if (f !== undefined) out.object = f;
+        }
         if (action.toZone === "hand" && /\b(?:into|to|in) your hand\b/i.test(sentence)) out.to = "hand";
       }
       if (out.op !== "other" && out.op !== "add-mana") {
@@ -447,6 +473,11 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           out.amount = amt;
           if ("fixed" in amt) counts.stepsAmountFixed++; else if ("x" in amt) counts.stepsAmountX++; else counts.stepsAmountOpponents++;
         }
+      }
+      // E5b-F4: "You may play an additional land this turn" is one more land play for the turn (CR 305.2), an effect that ends at the cleanup (CR 611.2a, 514.2). The stored verb is `play`, which is also a cast ("you may play that card"), so the step is a land play only where the action's object IS the additional land and the sentence states the turn.
+      if (out.op === "other" && out.verb === "play") {
+        const n = additionalLands(action.object, sentence);
+        if (n !== undefined) { delete out.verb; out.op = "land-play"; out.amount = { fixed: n }; out.duration = "end-of-turn"; }
       }
     }
     if (indices) out.abilities = indices;

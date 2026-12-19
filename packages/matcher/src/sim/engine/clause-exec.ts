@@ -10,6 +10,9 @@
  *  CEILING: a `shuffle` step emits its event and leaves the library as it is (the library is already in random order and a search takes its card out in place; nothing reads the order). Measured: 41 activated and 13 spell search clauses over the 277 decks end in one (2026-12-17).
  *  A SEARCH FOR UP TO N LANDS (E5b-F2; CR 701.23a, 701.23b) finds up to N, chosen by the land policy (`ExecEnv.searchN`), and the one put after it moves them all (CR 608.2c). Searches for several cards that are not lands are not run.
  *  A SPLIT PUT (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"; E5b-F2, CR 608.2c) is a search for two with two puts, one to each place: the land policy's card for the hand goes by the put that says hand, its other card by the put that says battlefield, whichever is written first (the same split `policy.chooseFetched(names, 1)` makes for the old fetch-spell branch). A search that finds one card puts it onto the battlefield.
+ *  AN ADDITIONAL LAND PLAY (E5b-F4 T7; CR 305.2, 305.2a, 611.2a) raises the turn's land plays by its amount (`ExecEnv.extraLand`), a benefit run like any other `may`. The allowance ends with the turn (the engine's turn start resets it, CR 514.2), and the land is played by the land-drop policy.
+ *  A LAND CARD PUT FROM THE HAND (E5b-F4 T5; CR 305.4: putting a land onto the battlefield is not playing it) moves one land card out of the hand (`ExecEnv.putFromHand`), the land-drop policy's own pick; the turn's land plays are untouched.
+ *  CEILING: a land from the hand runs in a SPELL only, and only a land by its words, one card (no amount, no "up to"); the activated and triggered ones (Llanowar Scout, Walking Atlas, Arboreal Grazer ...) wait for CF3. Measured 2026-12-19 over the 277 decks: 3 cards run it (Growth Spiral 14 slots, Eureka Moment 5, Lessons from Life 1).
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
 import { EMITTED_KINDS, EVENT_OF_VERB, EV_SCRY, EV_SHUFFLE, EV_SURVEIL } from "./events.js";
@@ -28,7 +31,7 @@ export function landOnly(f: SubjectFilter): boolean {
 }
 
 /** The ops the executor runs. */
-export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill"]);
+export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill", "land-play"]);
 /** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
 const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
 
@@ -52,6 +55,11 @@ export function unrunnable(def: ClauseDef): string | undefined {
   for (const s of def.steps) {
     if (!RUN_OPS.has(s.op)) return HELD_BACK[s.op] ?? `action: ${s.op}`;
     if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op)) return "step: may";
+    if (s.op === "land-play") {
+      // CR 305.2: an extra land play. A spell's only: the drop it allows is made at the priority after the spell resolves, which a trigger resolving mid-priority has no place for.
+      if (def.kind !== "spell") return "step: land-play in a trigger";
+      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1 || s.object !== undefined || s.from !== undefined) return "amount: land-play";
+    }
     if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
       if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 0) return `amount: ${s.op}`;
       if (s.object !== undefined || s.from !== undefined) return `step: ${s.op} object`;
@@ -80,6 +88,16 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.to !== "hand" && s.to !== "battlefield") return `zone: search to ${s.to}`;
       // CEILING: a search that puts onto the battlefield runs only for lands (the land policy is the one choice the engine has for it); any other filter is not run. Measured 2026-12-18 over the 277 decks: 0 cards hold a compiled clause this refuses.
       if (s.to === "battlefield" && !landOnly(s.object)) return "search: battlefield, not land-only";
+    }
+    if (s.op === "put" && s.from === "hand") {
+      // CR 305.4: a land card put onto the battlefield from your hand is no land play. A spell's only (the land enters at the priority after the spell resolves, as an extra land play's does), of a land class by its words, onto the battlefield.
+      if (def.kind !== "spell") return "step: put from hand in a trigger";
+      if (searched) return "step: put from hand after a search";
+      if (s.object === undefined || s.object === "self" || !landOnly(s.object)) return "step: put from hand, not a land";
+      if (s.to !== "battlefield") return `zone: put to ${s.to}`;
+      if (s.target === true || s.amount !== undefined) return "amount: put from hand";
+      if (s.state !== undefined && !(s.state.tapped === true && Object.keys(s.state).length === 1)) return "step: state";
+      continue;
     }
     if (s.op === "put" || s.op === "return") {
       if (!searched) return `step: ${s.op} with no search`;
@@ -116,6 +134,10 @@ export interface ExecEnv<S> {
   searchN?(step: ClauseStep, n: number): S[];
   /** Put the found card where the step says, tapped or not. */
   put(card: S, step: ClauseStep): void;
+  /** Raise this turn's land plays by `n` (CR 305.2: a continuous effect may increase the number; 305.2a: it is compared with the lands already played). The land itself is played by the land-drop policy, as the opening drop is, once the spell has resolved. */
+  extraLand(n: number): void;
+  /** Put one land card from the hand onto the battlefield, tapped or not (`step.state`), chosen by the land-drop policy's own pick; nothing when the hand holds no land card (CR 609.3). CR 305.4: this is not a land play, so the turn's land plays are untouched. */
+  putFromHand(step: ClauseStep): void;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
   /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
@@ -151,6 +173,8 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
         break;
       }
       case "put": case "return": {
+        // A land card from the hand (CR 305.4): the hand is the source, no search found it.
+        if (s.from === "hand") { env.putFromHand(s); break; }
         if (splitAt >= 0) {
           // A SPLIT PUT (CR 608.2c, in the order written): "one onto the battlefield and the other into your hand". The land policy chose them as a split fetch does (`searchN`: the card for the hand first, the battlefield card last), so each put takes the card its destination asks for.
           // With one card found it goes to the battlefield, as the old fetch spell's split does.
@@ -168,6 +192,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "gain-life": env.life((s.amount as { fixed: number }).fixed, src); break;
       case "lose-life": env.life(-(s.amount as { fixed: number }).fixed, src); break;
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
+      case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
       case "shuffle": env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;
       case "surveil": env.emit(EV_SURVEIL); break;

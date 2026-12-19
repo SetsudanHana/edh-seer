@@ -422,7 +422,7 @@ describe("ops", () => {
   });
   test("the Op list is the spec's closed list of action verbs, plus other", () => {
     expect([...OPS]).toEqual(["draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "other"]);
+      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other"]);
   });
 });
 
@@ -1012,11 +1012,11 @@ describe("CF1b group 3: Step.from / Step.to written from the printed words", () 
     expect(unit("Demonic Tutor").read).toEqual({ complete: true, unread: [] });
     expect(unit("Grim Tutor").steps.find((s) => s.op === "put")!.to).toBe("hand");
   });
-  test("a put from the hand carries from: hand (Growth Spiral); only its object is still unread", () => {
+  test("a put from the hand carries from: hand and its land object (Growth Spiral; E5b-F4: the object was the one thing still unread)", () => {
     const put = unit("Growth Spiral").steps.find((s) => s.op === "put")!;
-    expect(put).toMatchObject({ from: "hand", may: true });
+    expect(put).toMatchObject({ from: "hand", may: true, object: { type: "land" } });
     expect(put.to).toBeUndefined();
-    expect(unit("Growth Spiral").read.unread).toEqual(["filter: no object"]);
+    expect(unit("Growth Spiral").read.unread).toEqual([]);
   });
   test("a put into the library is NOT carried: its position (top, bottom, any order) is a printed fact the form lacks (Brainstorm, Mystical Tutor)", () => {
     const b = unit("Brainstorm");

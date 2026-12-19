@@ -2135,10 +2135,11 @@ export type Who = "you" | "each-opponent" | "target-opponent" | "each-player" | 
 export type Zone = "battlefield" | "stack" | "hand" | "graveyard" | "library" | "exile" | "command";
 /** The CLOSED ACTION VERBS of the card form's `Step.op` (spec 2.9), plus `other` for a stored verb with none: a continuous effect (grant-ability, modify-pt, cant, animate), a tax, an unread `other`.
  *  `Step.verb` then keeps the stored verb, so the residue check can name it. `pay` has no stored verb yet (a cost is read apart from the steps from the next CF1 task on).
- *  `reveal` (CR 701.20) has no stored verb either: `canonicalize` drops it from every record (`DROPPED_VERBS`), so the unit builder writes the step from the grammar's reading of the printed clause (CF1b round 2, #1993). */
+ *  `reveal` (CR 701.20) has no stored verb either: `canonicalize` drops it from every record (`DROPPED_VERBS`), so the unit builder writes the step from the grammar's reading of the printed clause (CF1b round 2, #1993).
+ *  `land-play` (E5b-F4, CR 305.2) is the stored verb `play` over "an additional land ... this turn": one more land play for the turn, so `amount` is how many and `duration` is `end-of-turn`. Any other `play` (a cast or a play of an exiled card) stays `other`. */
 export const OPS = [
   "draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "other",
+  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other",
 ] as const;
 export type Op = (typeof OPS)[number];
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */

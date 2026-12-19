@@ -1,0 +1,765 @@
+{
+ "Explore": {
+  "card": {
+   "name": "Explore",
+   "typeLine": "Sorcery",
+   "oracleText": "You may play an additional land this turn.\nDraw a card.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222363",
+   "oracleId": "b8f566ea-8283-4afa-9ac8-737e26419283",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "land-play",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "duration": "end-of-turn",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 627,
+   "normalizeVersion": 12,
+   "segmentHash": "9c1523fd477c8c820757814baa5b98164e058d9e5aafd5f79fc95e75651a3958",
+   "clauseSource": "grammar"
+  }
+ },
+ "Urban Evolution": {
+  "card": {
+   "name": "Urban Evolution",
+   "typeLine": "Sorcery",
+   "oracleText": "Draw three cards. You may play an additional land this turn.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{G}{U}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a5af6eb344af1942c6a",
+   "oracleId": "c715e525-fc3a-4cab-94a0-04e0a22a5013",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "cmc": 5,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "land-play",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "duration": "end-of-turn",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 627,
+   "normalizeVersion": 14,
+   "segmentHash": "76ade87d768512b6da5a925f22559ee01c066abd3984b0f3d6e000108589f923",
+   "clauseSource": "grammar"
+  }
+ },
+ "Beanstalk Wurm // Plant Beans": {
+  "card": {
+   "name": "Beanstalk Wurm // Plant Beans",
+   "typeLine": "Creature \u2014 Plant Wurm // Sorcery \u2014 Adventure",
+   "oracleText": "Reach\n//\nYou may play an additional land this turn. (Then exile this card. You may cast the creature later from exile.)",
+   "keywords": [
+    "Reach"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "5",
+   "toughness": "4",
+   "layout": "adventure",
+   "manaCost": "{4}{G} // {1}{G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193a1dc",
+   "oracleId": "a2192c80-c48f-44e2-807c-2f9ee1aa1152",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature",
+     "sorcery"
+    ],
+    "subtypes": [
+     "plant",
+     "wurm",
+     "adventure"
+    ],
+    "faces": [
+     {
+      "types": [
+       "creature"
+      ],
+      "subtypes": [
+       "plant",
+       "wurm"
+      ]
+     },
+     {
+      "types": [
+       "sorcery"
+      ],
+      "subtypes": [
+       "adventure"
+      ]
+     }
+    ],
+    "layout": "adventure",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 5,
+    "power": "5",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "reach"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "face": 1,
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "face": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "land-play",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "duration": "end-of-turn",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 628,
+   "normalizeVersion": 14,
+   "segmentHash": "95c0e121b9229a2936079a7c7f4d620d2a7774f48c24fe7653bf3b3de1117c1b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Beorn, Reluctant Host // Till and Tend": {
+  "card": {
+   "name": "Beorn, Reluctant Host // Till and Tend",
+   "typeLine": "Legendary Creature \u2014 Human Bear Shapeshifter // Sorcery \u2014 Adventure",
+   "oracleText": "Trample\n//\nYou may play an additional land this turn. (Then exile this card. You may cast the creature later from exile.)",
+   "keywords": [
+    "Trample"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "5",
+   "toughness": "5",
+   "layout": "adventure",
+   "manaCost": "{4}{G} // {1}{G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b6bc",
+   "oracleId": "288da486-393c-4995-ad02-c5093a71970d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature",
+     "sorcery"
+    ],
+    "subtypes": [
+     "human",
+     "bear",
+     "shapeshifter",
+     "adventure"
+    ],
+    "faces": [
+     {
+      "types": [
+       "legendary",
+       "creature"
+      ],
+      "subtypes": [
+       "human",
+       "bear",
+       "shapeshifter"
+      ]
+     },
+     {
+      "types": [
+       "sorcery"
+      ],
+      "subtypes": [
+       "adventure"
+      ]
+     }
+    ],
+    "layout": "adventure",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 5,
+    "power": "5",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "trample"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "land-play",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land"
+       }
+      }
+     ],
+     "face": 1,
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "face": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "land-play",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "duration": "end-of-turn",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 628,
+   "normalizeVersion": 14,
+   "segmentHash": "c94f8ecaf0cc292f20817d58c44ad04a19bbed6529a8ecb7b8157061da19cada",
+   "clauseSource": "grammar"
+  }
+ },
+ "Sagu Wildling // Roost Seek": {
+  "card": {
+   "name": "Sagu Wildling // Roost Seek",
+   "typeLine": "Creature \u2014 Dragon // Sorcery \u2014 Omen",
+   "oracleText": "Flying\nWhen this creature enters, you gain 3 life.\n//\nSearch your library for a basic land card, reveal it, put it into your hand, then shuffle. (Also shuffle this card.)",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "layout": "adventure",
+   "manaCost": "{4}{G} // {G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a52f6eb344af193aa20",
+   "oracleId": "7cee6d43-5dec-4989-85ec-c635ec783ec7",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature",
+     "sorcery"
+    ],
+    "subtypes": [
+     "dragon",
+     "omen"
+    ],
+    "faces": [
+     {
+      "types": [
+       "creature"
+      ],
+      "subtypes": [
+       "dragon"
+      ]
+     },
+     {
+      "types": [
+       "sorcery"
+      ],
+      "subtypes": [
+       "omen"
+      ]
+     }
+    ],
+    "layout": "adventure",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 5,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "basic": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "basic": true,
+        "type": "land",
+        "fromZone": "library"
+       }
+      }
+     ],
+     "face": 1,
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 3,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "face": 1,
+     "clause": 3,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "face": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "reveal"
+      },
+      {
+       "op": "put",
+       "to": "hand"
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 628,
+   "normalizeVersion": 14,
+   "segmentHash": "3538c2234d4b857066cb32f186aa490b1af2f0e84d5fdd4c373f801b1287a3fd",
+   "clauseSource": "grammar"
+  }
+ }
+}

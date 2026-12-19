@@ -21,7 +21,7 @@ import type { Step, Unit } from "@edh-seer/tagger/schema";
 export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "create", "discard", "sacrifice", "scry", "surveil"];
 /** ASSUMED additions, NOT in the spec's list, named so the owner can strike them: `shuffle` ends every search (the card form's `Step.op` has it; a physical shuffle is allowed from E1b), but ONLY a shuffle of a
  *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside); `reveal` (CF1b round 2) is the "reveal it" a tutor prints, a bare step that emits nothing the engine acts on (see `CLAUSE_OPS`). */
-export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify", "reveal"];
+export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify", "reveal", "land-play"];
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
@@ -30,7 +30,7 @@ export const STEP_OP = /^(?:destroy|exile|deal-damage(?::self)?|remove-counter|t
 export const isStepOp = (v: string): boolean => STEP_OP.test(v);
 
 export type Verdict = "benefit" | "drawback" | "unknown";
-export const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify"]);
+export const BENEFIT_VERBS: ReadonlySet<string> = new Set(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "create", "scry", "surveil", "shuffle", "cost-modify", "land-play"]);
 const DRAWBACK_VERBS: ReadonlySet<string> = new Set(["discard", "sacrifice", "lose-life"]);
 /** Damage a clause deals to its own controller ("This land deals 1 damage to you", Talisman, Battlefield Forge) is a drawback. */
 const SELF_DAMAGE_TEXT = /\bdeals? (?:\d+|x) damage to you\b/i;
