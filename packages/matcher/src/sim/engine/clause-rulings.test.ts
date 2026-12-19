@@ -49,7 +49,7 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
     expect(p.refusal, n as string).toBeDefined();
   });
   test("a \"can't\" that stops the sim's own draws, casts or searches, and a granted casting keyword, are not inert (Maralen of the Mornsong, Party Thrasher, Flashback: stored text, Expedite's unit shape)", () => {
-    const u = real("Expedite").tags!.units.find((x: any) => x.clause === 1);
+    const u = real("Expedite").tags!.units!.find((x) => x.clause === 1)!;
     expect(inertUnit(u, "Target creature gains haste until end of turn.")).toBe(true);
     for (const t of ["Players can't draw cards.", "Noncreature spells you cast from exile have convoke.", "Target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.", "Each land with an everything counter on it is every land type in addition to its other types."]) expect(inertUnit(u, t), t).toBe(false);
   });
