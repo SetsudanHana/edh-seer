@@ -12,6 +12,9 @@
  *  A SPLIT PUT (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"; E5b-F2, CR 608.2c) is a search for two with two puts, one to each place: the land policy's card for the hand goes by the put that says hand, its other card by the put that says battlefield, whichever is written first (the same split `policy.chooseFetched(names, 1)` makes for the old fetch-spell branch). A search that finds one card puts it onto the battlefield.
  *  AN ADDITIONAL LAND PLAY (E5b-F4 T7; CR 305.2, 305.2a, 611.2a) raises the turn's land plays by its amount (`ExecEnv.extraLand`), a benefit run like any other `may`. The allowance ends with the turn (the engine's turn start resets it, CR 514.2), and the land is played by the land-drop policy.
  *  A LAND CARD PUT FROM THE HAND (E5b-F4 T5; CR 305.4: putting a land onto the battlefield is not playing it) moves one land card out of the hand (`ExecEnv.putFromHand`), the land-drop policy's own pick; the turn's land plays are untouched.
+ *  CARDS PUT FROM THE HAND ONTO THE LIBRARY (E5b-F5 T4b; CR 401.4: the owner arranges cards put in one position at once) take their count (`amount`) from the hand, each chosen as the cleanup discard chooses (`ExecEnv.putOnLibrary`), and go on top or on the bottom as `position` says; "top or bottom" (Dream Cache) is the bottom, as the cards the hand can best spare are not wanted again. A spell or a trigger runs it; no class, no target, no search before it.
+ *  A SEARCH THAT PUTS ITS CARD ON TOP (E5b-F5 T4a; CR 701.24b, CR 701.24g: the found card is not shuffled, then goes to the top): Mystical, Worldly, Vampiric Tutor. The card is the tutor's own choice (`ExecEnv.search`, as a tutor for the hand) and sits on top of the library, so the next draw takes it.
+ *  CEILING: a put of the top N cards of the library back on top ("look at the top three cards, then put them back in any order": Ponder, Omen) compiles and, when run, changes nothing: the engine does not look at the cards and the library is already in random order, as for `scry`. The "you may shuffle" after it is a benefit run and takes its yes (the shuffle emits its event; the library is random either way). Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 450 put-backs run (Ponder, 14 slots); Omen and the other looks are in no deck. The tutors to the top that run: Mystical Tutor 77, Worldly Tutor 32 (2 and 1 slots).
  *  CEILING: a land from the hand runs in a SPELL only, and only a land by its words, one card (no amount, no "up to"); the activated and triggered ones (Llanowar Scout, Walking Atlas, Arboreal Grazer ...) wait for CF3. Measured 2026-12-19 over the 277 decks: 3 cards run it (Growth Spiral 14 slots, Eureka Moment 5, Lessons from Life 1).
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
@@ -85,9 +88,25 @@ export function unrunnable(def: ClauseDef): string | undefined {
       // CR 701.23a: a search for up to N cards finds up to N (701.23b: fewer is legal). CEILING: more than one card only for LANDS (the land policy, `chooseFetched`, is the one choice the engine has for several cards); a tutor for several nonland cards is not run.
       if (s.amount !== undefined && !("fixed" in s.amount && (s.amount.fixed === 1 || (s.amount.fixed > 1 && s.object !== undefined && s.object !== "self" && landOnly(s.object))))) return "amount: search";
       if (s.object === undefined || s.object === "self") return "step: search object";
-      if (s.to !== "hand" && s.to !== "battlefield") return `zone: search to ${s.to}`;
+      if (s.to !== "hand" && s.to !== "battlefield" && s.to !== "library") return `zone: search to ${s.to}`;
       // CEILING: a search that puts onto the battlefield runs only for lands (the land policy is the one choice the engine has for it); any other filter is not run. Measured 2026-12-18 over the 277 decks: 0 cards hold a compiled clause this refuses.
       if (s.to === "battlefield" && !landOnly(s.object)) return "search: battlefield, not land-only";
+    }
+    if (s.op === "put" && s.from === "library" && s.to === "library") {
+      // CR 701.20e, 401.4: the top N cards of your library, looked at and put back in any order: the library as it was (CEILING in the header). No search before it, a count, the top, no class.
+      if (searched) return "step: put from library after a search";
+      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1) return "amount: put to library";
+      if (s.position !== "top") return "zone: library position";
+      if (s.object !== undefined || s.target === true || s.state !== undefined) return "step: put to library object";
+      continue;
+    }
+    if (s.op === "put" && s.from === "hand" && s.to === "library") {
+      // CR 401.4: N cards from your hand onto your library, the owner choosing their order. A count of cards ("two cards"), a place the words state (top, bottom, either), no search before it, no class and no target.
+      if (searched) return "step: put from hand after a search";
+      if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1) return "amount: put to library";
+      if (s.position === undefined) return "zone: library position";
+      if (s.object !== undefined || s.target === true || s.state !== undefined) return "step: put to library object";
+      continue;
     }
     if (s.op === "put" && s.from === "hand") {
       // CR 305.4: a land card put onto the battlefield from your hand is no land play. A spell's only (the land enters at the priority after the spell resolves, as an extra land play's does), of a land class by its words, onto the battlefield.
@@ -101,6 +120,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
     }
     if (s.op === "put" || s.op === "return") {
       if (!searched) return `step: ${s.op} with no search`;
+      // CR 701.24b, CR 701.24g: the card a search found goes on top of the library after the shuffle.
+      if (s.op === "put" && s.to === "library" && s.position === "top") { if (s.state !== undefined) return "step: state"; continue; }
       if (s.to !== "hand" && s.to !== "battlefield") return `zone: ${s.op} to ${s.to}`;
       if (s.state !== undefined && !(s.state.tapped === true && Object.keys(s.state).length === 1)) return "step: state";
     }
@@ -138,6 +159,8 @@ export interface ExecEnv<S> {
   extraLand(n: number): void;
   /** Put one land card from the hand onto the battlefield, tapped or not (`step.state`), chosen by the land-drop policy's own pick; nothing when the hand holds no land card (CR 609.3). CR 305.4: this is not a land play, so the turn's land plays are untouched. */
   putFromHand(step: ClauseStep): void;
+  /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
+  putOnLibrary(n: number, top: boolean): void;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
   /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
@@ -174,7 +197,9 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       }
       case "put": case "return": {
         // A land card from the hand (CR 305.4): the hand is the source, no search found it.
-        if (s.from === "hand") { env.putFromHand(s); break; }
+        // The top cards put back where they were (CR 701.20e): the library as it was.
+        if (s.from === "library") break;
+        if (s.from === "hand") { if (s.to === "library") env.putOnLibrary((s.amount as { fixed: number }).fixed, s.position === "top"); else env.putFromHand(s); break; }
         if (splitAt >= 0) {
           // A SPLIT PUT (CR 608.2c, in the order written): "one onto the battlefield and the other into your hand". The land policy chose them as a split fetch does (`searchN`: the card for the hand first, the battlefield card last), so each put takes the card its destination asks for.
           // With one card found it goes to the battlefield, as the old fetch spell's split does.

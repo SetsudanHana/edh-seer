@@ -149,6 +149,34 @@ export function handLandOf(made: readonly Ability[]): SubjectFilter | undefined 
   return rest.length === 1 && rest[0]![0] === "type" && rest[0]![1] === "land" ? { control: "you", token: null, type: "land" } : undefined;
 }
 
+/** E5b-F5: where in your own library a put says the cards go: `top`, `bottom`, both ("both on top of your library or both on the bottom of your library": the player's choice), or undefined (an Nth-from-the-top, another player's library). */
+const ON_TOP = /\bon top of your library\b|\bon top(?! of)\b/i;
+const ON_BOTTOM = /\bon the bottom of your library\b/i;
+export function libraryPosition(sentence: string): "top" | "bottom" | "either" | undefined {
+  const top = ON_TOP.test(sentence), bottom = ON_BOTTOM.test(sentence);
+  if (top && bottom) return /\bboth on top of your library or both on the bottom of your library\b/i.test(sentence) ? "either" : undefined;
+  return top ? "top" : bottom ? "bottom" : undefined;
+}
+/** E5b-F5 T4a: how many cards "look at the top three cards of your library, then put them back in any order" leaves in place, or undefined (another count, another verb after the look: "put one into your hand"). CEILING: a count is the words "two", "three", "four", "five" or a digit; "the top X cards" stays unread. */
+const TOP_CARDS = /^the top (two|three|four|five|\d+) cards of your library$/i;
+const COUNT_WORD: Readonly<Record<string, number>> = { two: 2, three: 3, four: 4, five: 5 };
+export function topCardsBack(object: string | undefined, sentence: string): number | undefined {
+  const m = TOP_CARDS.exec((object ?? "").trim());
+  if (m === null || !/\bthen put them back in any order\b/i.test(sentence)) return undefined;
+  const k = m[1]!.toLowerCase();
+  return COUNT_WORD[k] ?? Number(k);
+}
+/** E5b-F5 T4a: the card a tutor found ("put that card on top", "put it on top of your library"). */
+const FOUND_CARD = /^(?:(?:that|the) card|it)(?: on top(?: of your library)?)?$/i;
+/** E5b-F5: how many cards "two cards from your hand" names (the stored amount is missing on some records, so the words are read). CEILING: a count is the words "a", "an", "one", "two", "three" or a digit; "X cards" and "any number of cards" stay unread. */
+const HAND_CARDS = /^(a|an|one|two|three|\d+) cards? from your hand$/i;
+export function handCardCount(object: string | undefined): number | undefined {
+  const m = HAND_CARDS.exec((object ?? "").trim());
+  if (m === null) return undefined;
+  const k = m[1]!.toLowerCase();
+  return LAND_COUNT[k] ?? Number(k);
+}
+
 /** The sentence of `text` that prints the `nth` action of `verb` (the whole text when the verb has no word or no sentence holds it). */
 export function sentenceOf(text: string, verb: string, nth: number): string {
   const v = VERB_ALIAS[verb] ?? verb;
@@ -442,7 +470,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       }
       // CF1b: the zones a put prints, written only where the sentence says them in your own words ("put a land card from your hand onto the battlefield", "put that card into your hand").
       // "Put THIS CARD from your hand onto the battlefield" is an ability that works from the hand (CR 113.6): it stays `zone: hand` until the form carries where an ability functions (CF3).
-      // CEILING: only a put, only the hand as source or destination. A put INTO the library says where (on top, on the bottom, Nth from the top, any order) and the form has no position, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
+      // CEILING: only a put, only the hand as source or destination (and the library, where a position is stated). A put INTO the library carries `Step.position` (top, bottom, either) where the words say on top / on the bottom (E5b-F5); an Nth-from-the-top, another player's library and a put with no stated count stay unread, a library source after a search is the search's own result, and the graveyard / exile / stack stay `zone: <zone>` in the residue: their steps carry no zone.
       if (out.op === "put") {
         if (action.fromZone === "hand" && /\bfrom your hand\b/i.test(sentence) && !/\bthis card\b/i.test(sentence)) {
           out.from = "hand";
@@ -451,6 +479,18 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           if (f !== undefined) out.object = f;
         }
         if (action.toZone === "hand" && /\b(?:into|to|in) your hand\b/i.test(sentence)) out.to = "hand";
+        // E5b-F5 T4a: the top cards of your library put back where they were (CR 701.20e: Ponder), and the card a tutor found put on top after the shuffle (CR 701.24b, CR 701.24g).
+        if (action.fromZone === "library" && action.toZone === "library") {
+          const n = topCardsBack(action.object, sentence);
+          if (n !== undefined) { out.from = "library"; out.to = "library"; out.position = "top"; out.amount = { fixed: n }; }
+          else if (FOUND_CARD.test((action.object ?? "").trim()) && libraryPosition(sentence) === "top") { out.to = "library"; out.position = "top"; }
+        }
+        // E5b-F5: cards put from your hand onto your own library, where the words say where (on top, on the bottom, or the player's choice of the two) and how many.
+        if (out.from === "hand" && action.toZone === "library") {
+          const pos = libraryPosition(sentence);
+          const n = handCardCount(action.object);
+          if (pos !== undefined && n !== undefined) { out.to = "library"; out.position = pos; out.amount = { fixed: n }; }
+        }
       }
       if (out.op !== "other" && out.op !== "add-mana") {
         let amt = amountOf(action.amount, made);

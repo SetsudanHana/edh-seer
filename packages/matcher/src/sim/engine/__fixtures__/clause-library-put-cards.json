@@ -1,0 +1,532 @@
+{
+ "Brainstorm": {
+  "card": {
+   "id": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+   "name": "Brainstorm",
+   "oracleText": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 1,
+   "manaCost": "{U}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "36cd2364-d113-47d1-b2c4-b088d9eb88dd",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "top-set",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "fromZone": "hand"
+      }
+     },
+     "amount": "2",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "from": "hand",
+       "to": "library",
+       "position": "top",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 629,
+   "normalizeVersion": 12,
+   "segmentHash": "7a145d8e9e33aeb654a66532e2212c0320c5b47037fd0e1225408ed6d4b273f1",
+   "clauseSource": "grammar"
+  }
+ },
+ "Brainsurge": {
+  "card": {
+   "id": "46c727cb-1f47-4775-8af4-0230ef53966b",
+   "name": "Brainsurge",
+   "oracleText": "Draw four cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "46c727cb-1f47-4775-8af4-0230ef53966b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "4",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 4,
+      "ceiling": 4
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "top-set",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "fromZone": "hand"
+      }
+     },
+     "amount": "2",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 4
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "from": "hand",
+       "to": "library",
+       "position": "top",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 629,
+   "normalizeVersion": 12,
+   "segmentHash": "571aa42b8a83c577708dd2ddffe7cabcde58f183c8122303cc86ef911f86218e",
+   "clauseSource": "grammar"
+  }
+ },
+ "Riverwise Augur": {
+  "card": {
+   "id": "eac79f15-3b63-457a-b6a8-f9237439c93c",
+   "name": "Riverwise Augur",
+   "oracleText": "When this creature enters, draw three cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Creature — Merfolk Wizard",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{3}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": "2",
+   "toughness": "2"
+  },
+  "tags": {
+   "oracleId": "eac79f15-3b63-457a-b6a8-f9237439c93c",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "merfolk",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "top-set",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "fromZone": "hand"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "2",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "from": "hand",
+       "to": "library",
+       "position": "top",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 629,
+   "normalizeVersion": 14,
+   "segmentHash": "e746657c02d7080043c2fd3c1c4f8d3eca911d750af924fbe0582cb1860f6ec4",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dream Cache": {
+  "card": {
+   "id": "81338d64-8fc3-41ac-afc8-e2a79df1159b",
+   "name": "Dream Cache",
+   "oracleText": "Draw three cards, then put two cards from your hand both on top of your library or both on the bottom of your library.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "81338d64-8fc3-41ac-afc8-e2a79df1159b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "3",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 3,
+      "ceiling": 3
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "top-set",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "fromZone": "hand"
+      }
+     },
+     "amount": "2",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 3
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "from": "hand",
+       "to": "library",
+       "position": "either",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 629,
+   "normalizeVersion": 14,
+   "segmentHash": "bb21f4740be6c46c945da8fce7a61a560cfc269c65e551972319510d3cec1c9e",
+   "clauseSource": "model"
+  }
+ }
+}

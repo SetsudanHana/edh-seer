@@ -48,6 +48,8 @@ export interface ClauseStep {
   may?: true;
   /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
   duration?: "end-of-turn";
+  /** Where in the library a put into it goes (CR 401.4): only a `put` into the library carries one (`top`, `bottom`, or `either`, the player's choice). */
+  position?: "top" | "bottom" | "either";
   /** How many objects the step reaches (lifted from the object filter's `scope`): `target` one chosen, `each` / `all` every object that satisfies the filter. */
   scope?: "target" | "each" | "all";
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
@@ -98,7 +100,7 @@ function amountOf(a: Amount | undefined): ClauseAmount | string | undefined {
 
 /** One step as a ClauseStep, or the reason it is not carried. */
 function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | string {
-  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text) ?? s.op}`;
+  if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text, true) ?? s.op}`;
   // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
   if (s.op === "add-mana") return "step: mana unread";
   for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
@@ -113,6 +115,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.upTo === true) out.upTo = true;
   if (s.may === true) out.may = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
+  if (s.op === "put" && s.to === "library" && s.position !== undefined) out.position = s.position;
   if (s.op === "put") out.to = s.to ?? "battlefield";
   else if (s.op === "return") out.to = s.to ?? "hand";
   else if (s.to !== undefined) out.to = s.to;
@@ -123,6 +126,8 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     out.counter = [...kinds][0]!;
   }
   if (s.object === "self") out.object = "self";
+  // E5b-F5: the cards put from the hand onto the library are any cards of the hand, chosen by the policy, and the top cards of the library put back are the library's own: no class (the ability's subject says only where they come from).
+  else if (s.op === "put" && s.to === "library" && (s.from === "hand" || s.from === "library")) { if (s.object !== undefined) return "step: put to library object"; }
   else if (s.op === "put" && s.from === "hand" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
     // E5b-F4: the class a put takes out of your hand is the step's own filter (a land card), not an ability's subject.
     const gaps = filterGaps(s.object);
@@ -178,9 +183,9 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const u = tags.units.find((x) => x.clause === seg.id);
     if (u === undefined) continue;
     const text = seg.text;
-    const verbs = stepsOf(u).map((s) => stepVerb(s, text)).filter((v): v is string => v !== null);
+    const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
-      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text)].filter((r, i, a) => a.indexOf(r) === i);
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
@@ -191,7 +196,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.modes !== undefined) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
-    const eng = engineReasons(u, text)[0];
+    const eng = engineReasons(u, text, true)[0];
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0) { skip("unit: no step"); continue; }
     const outside = verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));

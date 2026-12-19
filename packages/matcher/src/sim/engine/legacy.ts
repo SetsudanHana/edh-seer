@@ -332,7 +332,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause the executor can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil; E5b T3 adds sacrifice, add-counter, gain-life, lose-life and mill, and permanents that LEAVE the battlefield) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
   clauses?: boolean;
   /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size, our life and the library and graveyard sizes at that moment. */
-  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
+  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard" | "to-library"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
   /** E5b T5 TEST HOOK (counting only; needs `clauses`): called ONCE per run, before the first game, with the cards the flip changes (`clause-changed.ts`): decided from the plans, the marks and the slot records the engine itself runs on, plus a second compile with the flag off. Unset: nothing is computed. */
   clauseChanged?: (cards: ChangedCard[]) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
@@ -1285,6 +1285,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // E5b-F4 T7 (CR 305.2, 305.2a): one more land may be played this turn; `turn.ts` resets the allowance at the start of our next turn (the effect ends with this one, CR 611.2a, 514.2).
       extraLand: (n: number): void => { game.landsAllowed += n; extraLandAsked = true; },
       putFromHand: (step): void => { const tapped = step.state?.tapped === true && opts.landsUntapped !== true; putLand(tapped); },
+      // E5b-F5 (CR 401.4): N cards of the hand go onto the library, each chosen as the cleanup's discard chooses (the card the hand can best spare, over the cards no cast of the plain step needs); the first chosen goes deepest, so the last chosen is the next card drawn.
+      // CEILING: in the plain step the cards are chosen and claimed as the spell resolves but reach the library when the step ends (`plainLater`), so a draw by a later spell of the same step cannot take one back. With fewer spare cards than asked the step puts the spare ones only. A put that says "either" (Dream Cache) goes to the bottom: the cards the hand can best spare are not wanted again. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 707 library puts run (Brainstorm 527, Brainsurge 107, Riverwise Augur 41, Dream Cache 32; 1,414 cards), all in the main phase's draw casts: 0 in the plain step, so `plainLater` is unreached here; 0 found fewer cards than asked.
+      putOnLibrary: (n: number, top: boolean): void => {
+        for (let k = 0; k < n; k++) {
+          const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+          if (pool.length === 0) return;
+          const out = pool[choices.discardIndex(pool)]!;
+          if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "to-library", event: (top ? 1 : 0) + (plainGone !== null ? 2 : 0), card: out.name, hand: game.hand.length });
+          const move = (): void => { if (top) game.library.unshift(out); else game.library.push(out); };
+          if (plainGone !== null) { plainGone.add(out); plainLater.push(move); } else { game.hand.splice(game.hand.indexOf(out), 1); move(); }
+        }
+      },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
@@ -1299,13 +1311,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       search: (step) => {
         const sp = searchPools.get(step)!;
         // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.
-        return step.to === "hand" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
+        return step.to === "hand" || step.to === "library" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
       searchN: (step, n) => fetchedCards(policy, searchPools.get(step)!.names, n),
       put: (card, step) => {
         game.library.splice(game.library.indexOf(card), 1);
         if (step.to === "hand") { take(card); return; }
+        // E5b-F5 T4a (CR 701.24b, CR 701.24g): the found card goes back on top, after the shuffle (which leaves the library as it is, `shuffle` CEILING), so the next draw takes it.
+        if (step.to === "library") { game.library.unshift(card); return; }
         const bf = landRules.make(card, step.state?.tapped === true && opts.landsUntapped !== true, true);
         enter(bf);
         if (!bf.tapped) addPool(1);
