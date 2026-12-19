@@ -48,6 +48,8 @@ export interface ClauseStep {
   may?: true;
   /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
   duration?: "end-of-turn";
+  /** Where in the library a put into it goes (CR 401.4): only a `put` from the hand to the library carries one (`top`, `bottom`, or `either`, the player's choice). */
+  position?: "top" | "bottom" | "either";
   /** How many objects the step reaches (lifted from the object filter's `scope`): `target` one chosen, `each` / `all` every object that satisfies the filter. */
   scope?: "target" | "each" | "all";
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
@@ -113,6 +115,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.upTo === true) out.upTo = true;
   if (s.may === true) out.may = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
+  if (s.op === "put" && s.from === "hand" && s.to === "library" && s.position !== undefined) out.position = s.position;
   if (s.op === "put") out.to = s.to ?? "battlefield";
   else if (s.op === "return") out.to = s.to ?? "hand";
   else if (s.to !== undefined) out.to = s.to;
@@ -123,6 +126,8 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     out.counter = [...kinds][0]!;
   }
   if (s.object === "self") out.object = "self";
+  // E5b-F5: the cards put from the hand onto the library are any cards of the hand, chosen by the policy: no class (the ability's subject says only where they come from).
+  else if (s.op === "put" && s.from === "hand" && s.to === "library") { if (s.object !== undefined) return "step: put to library object"; }
   else if (s.op === "put" && s.from === "hand" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
     // E5b-F4: the class a put takes out of your hand is the step's own filter (a land card), not an ability's subject.
     const gaps = filterGaps(s.object);

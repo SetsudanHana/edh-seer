@@ -170,6 +170,7 @@ const TESTED: Record<string, string> = {
   "602.5": "threshold.test.ts — 'activate only if' gates the whole ability, the one later sentence that is not a rider",
   "611.3a": "threshold.test.ts / derive.test.ts — a static's 'as long as' count is a threshold on the ability",
   "305.4": "hand-put-1993.test.ts — \"put a land card from your hand onto the battlefield\" is a put whose object is a land card, read whole (it is no land play; the engine side is matcher clause-hand-put.test.ts)",
+  "401.4": "hand-top-1993.test.ts — \"put two cards from your hand on top of your library in any order\" is a put into the library with a position (top, bottom, or the player's choice of the two) and a count, read whole (the engine side is matcher clause-library-put.test.ts)",
   "305.2": "land-play-1993.test.ts — \"play an additional land this turn\" is a land-play step (one more land play for the turn), read whole; a play of an exiled card and a static \"on each of your turns\" are not",
   "611.2a": "animate-result.test.ts — an animate lasts unless its clause states a duration that ends it (Effect.becomesLasts); land-play-1993.test.ts — the additional land play carries `duration: end-of-turn`",
   "611.2e": "matcher/src/enters-owner-1737.test.ts — a nontoken permanent a resolving spell puts onto the battlefield with 'They are Food artifacts' enters as that, not as the card type it was (Supper for Spiders, #1750)",

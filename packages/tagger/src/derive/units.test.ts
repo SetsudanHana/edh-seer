@@ -439,11 +439,11 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
   const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, steps: true, read: true };
-  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, state: true, duration: true, may: true, when: true, abilities: true };
+  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
     expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
+    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
   test("the keys CF1 task 2 writes, over every fixture card: no default, nothing outside the declared set", () => {
@@ -454,7 +454,7 @@ describe("the card-form schema is pinned", () => {
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
     expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "state", "to", "unread", "upTo", "verb", "when"]);
+    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     expect([...triggerKeys].sort()).toEqual(["actor", "events", "self"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
@@ -1018,11 +1018,10 @@ describe("CF1b group 3: Step.from / Step.to written from the printed words", () 
     expect(put.to).toBeUndefined();
     expect(unit("Growth Spiral").read.unread).toEqual([]);
   });
-  test("a put into the library is NOT carried: its position (top, bottom, any order) is a printed fact the form lacks (Brainstorm, Mystical Tutor)", () => {
+  test("a put into the library is carried only from the hand, with its position and count (Brainstorm, E5b-F5); a tutor's put on top is not yet (Mystical Tutor)", () => {
     const b = unit("Brainstorm");
-    expect(b.steps.find((s) => s.op === "put")).toMatchObject({ from: "hand" });
-    expect(b.steps.find((s) => s.op === "put")!.to).toBeUndefined();
-    expect(b.read.unread).toContain("zone: library");
+    expect(b.steps.find((s) => s.op === "put")).toMatchObject({ from: "hand", to: "library", position: "top", amount: { fixed: 2 } });
+    expect(b.read.unread).toEqual([]);
     expect(unit("Mystical Tutor").steps.find((s) => s.op === "put")!.to).toBeUndefined();
     expect(unit("Mystical Tutor").read.unread).toContain("zone: library");
   });

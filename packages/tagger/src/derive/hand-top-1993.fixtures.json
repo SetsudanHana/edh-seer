@@ -1,0 +1,324 @@
+{
+ "Brainstorm": {
+  "source": {
+   "name": "Brainstorm",
+   "oracleText": "Draw three cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "three cards",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "two cards from your hand",
+      "fromZone": "hand",
+      "toZone": "library",
+      "amount": "2",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "7a145d8e9e33aeb654a66532e2212c0320c5b47037fd0e1225408ed6d4b273f1"
+ },
+ "Brainsurge": {
+  "source": {
+   "name": "Brainsurge",
+   "oracleText": "Draw four cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "4",
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "two cards from your hand",
+      "fromZone": "hand",
+      "toZone": "library",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "571aa42b8a83c577708dd2ddffe7cabcde58f183c8122303cc86ef911f86218e"
+ },
+ "Riverwise Augur": {
+  "source": {
+   "name": "Riverwise Augur",
+   "oracleText": "When this creature enters, draw three cards, then put two cards from your hand on top of your library in any order.",
+   "typeLine": "Creature — Merfolk Wizard",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 4,
+   "manaCost": "{3}{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "triggered",
+    "trigger": {
+     "event": "enters",
+     "subject": "this creature",
+     "control": "you"
+    },
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "3",
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "two cards from your hand",
+      "fromZone": "hand",
+      "toZone": "library",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "e746657c02d7080043c2fd3c1c4f8d3eca911d750af924fbe0582cb1860f6ec4"
+ },
+ "Dream Cache": {
+  "source": {
+   "name": "Dream Cache",
+   "oracleText": "Draw three cards, then put two cards from your hand both on top of your library or both on the bottom of your library.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 3,
+   "manaCost": "{2}{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "card",
+      "amount": "3",
+      "optional": false,
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "put",
+      "object": "two cards from your hand",
+      "fromZone": "hand",
+      "toZone": "library",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "bb21f4740be6c46c945da8fce7a61a560cfc269c65e551972319510d3cec1c9e"
+ },
+ "Ponder": {
+  "source": {
+   "name": "Ponder",
+   "oracleText": "Look at the top three cards of your library, then put them back in any order. You may shuffle.\nDraw a card.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "put",
+      "object": "the top three cards of your library",
+      "fromZone": "library",
+      "toZone": "library",
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "your library",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": true
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "draw",
+      "object": "a card",
+      "fromZone": null,
+      "toZone": null,
+      "amount": "1",
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "b7b902ffa59dae1031cde37c73d4d7a132a31984c4949de555bbfeb000049673"
+ },
+ "Mystical Tutor": {
+  "source": {
+   "name": "Mystical Tutor",
+   "oracleText": "Search your library for an instant or sorcery card, reveal it, then shuffle and put that card on top.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "colors": [
+    "U"
+   ],
+   "colorIdentity": [
+    "U"
+   ],
+   "manaValue": 1,
+   "manaCost": "{U}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "search",
+      "object": "an instant or sorcery card",
+      "fromZone": "library",
+      "toZone": null
+     },
+     {
+      "verb": "shuffle",
+      "object": "your library",
+      "fromZone": null,
+      "toZone": null
+     },
+     {
+      "verb": "put",
+      "object": "that card",
+      "fromZone": "library",
+      "toZone": "library"
+     }
+    ]
+   }
+  ],
+  "segmentHash": "598eed337562955bed7bb6ebbd230d2b74425e8128b9a94c41594d277a11bb85"
+ },
+ "Worldly Tutor": {
+  "source": {
+   "name": "Worldly Tutor",
+   "oracleText": "Search your library for a creature card, reveal it, then shuffle and put the card on top.",
+   "typeLine": "Instant",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "colorIdentity": [
+    "G"
+   ],
+   "manaValue": 1,
+   "manaCost": "{G}",
+   "layout": "normal"
+  },
+  "canonical": [
+   {
+    "id": 1,
+    "abilityType": "spell",
+    "actions": [
+     {
+      "verb": "search",
+      "object": "your library for a creature card",
+      "fromZone": "library",
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "shuffle",
+      "object": "your library",
+      "fromZone": null,
+      "toZone": null,
+      "amount": null,
+      "optional": false
+     },
+     {
+      "verb": "put",
+      "object": "the card",
+      "fromZone": "library",
+      "toZone": "library",
+      "amount": null,
+      "optional": false
+     }
+    ]
+   }
+  ],
+  "segmentHash": "e2a435b4cf2d4ebe554c888e82bc47c6a54ffd0d566d689d1b2d2801ce775e59"
+ }
+}

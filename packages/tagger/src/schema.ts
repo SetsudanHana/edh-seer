@@ -2162,6 +2162,8 @@ export interface Step {
   target?: true; upTo?: true;
   amount?: Amount;
   from?: Zone; to?: Zone; state?: { tapped?: true };
+  /** Where in the library a put into it goes (E5b-F5, CR 401.4): `top`, `bottom`, or `either` (the player's choice, "both on top of your library or both on the bottom"). Written only with `to: "library"` and only where the printed words say it; an "Nth from the top" has none and stays unread. */
+  position?: "top" | "bottom" | "either";
   duration?: "end-of-turn" | "your-next-turn" | "end-of-combat" | "while-source";
   /** `who` decides at resolution (the "you may" of the clause). */
   may?: true;

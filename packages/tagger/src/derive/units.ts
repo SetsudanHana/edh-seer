@@ -149,6 +149,23 @@ export function handLandOf(made: readonly Ability[]): SubjectFilter | undefined 
   return rest.length === 1 && rest[0]![0] === "type" && rest[0]![1] === "land" ? { control: "you", token: null, type: "land" } : undefined;
 }
 
+/** E5b-F5: where in your own library a put says the cards go: `top`, `bottom`, both ("both on top of your library or both on the bottom of your library": the player's choice), or undefined (an Nth-from-the-top, another player's library). */
+const ON_TOP = /\bon top of your library\b/i;
+const ON_BOTTOM = /\bon the bottom of your library\b/i;
+export function libraryPosition(sentence: string): "top" | "bottom" | "either" | undefined {
+  const top = ON_TOP.test(sentence), bottom = ON_BOTTOM.test(sentence);
+  if (top && bottom) return /\bboth on top of your library or both on the bottom of your library\b/i.test(sentence) ? "either" : undefined;
+  return top ? "top" : bottom ? "bottom" : undefined;
+}
+/** E5b-F5: how many cards "two cards from your hand" names (the stored amount is missing on some records, so the words are read). CEILING: a count is the words "a", "an", "one", "two", "three" or a digit; "X cards" and "any number of cards" stay unread. */
+const HAND_CARDS = /^(a|an|one|two|three|\d+) cards? from your hand$/i;
+export function handCardCount(object: string | undefined): number | undefined {
+  const m = HAND_CARDS.exec((object ?? "").trim());
+  if (m === null) return undefined;
+  const k = m[1]!.toLowerCase();
+  return LAND_COUNT[k] ?? Number(k);
+}
+
 /** The sentence of `text` that prints the `nth` action of `verb` (the whole text when the verb has no word or no sentence holds it). */
 export function sentenceOf(text: string, verb: string, nth: number): string {
   const v = VERB_ALIAS[verb] ?? verb;
@@ -451,6 +468,12 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           if (f !== undefined) out.object = f;
         }
         if (action.toZone === "hand" && /\b(?:into|to|in) your hand\b/i.test(sentence)) out.to = "hand";
+        // E5b-F5: cards put from your hand onto your own library, where the words say where (on top, on the bottom, or the player's choice of the two) and how many.
+        if (out.from === "hand" && action.toZone === "library") {
+          const pos = libraryPosition(sentence);
+          const n = handCardCount(action.object);
+          if (pos !== undefined && n !== undefined) { out.to = "library"; out.position = pos; out.amount = { fixed: n }; }
+        }
       }
       if (out.op !== "other" && out.op !== "add-mana") {
         let amt = amountOf(action.amount, made);

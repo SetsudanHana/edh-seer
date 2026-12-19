@@ -52,7 +52,8 @@ export function stepVerb(s: Step, text: string): string | null {
   const v = VERB_ALIAS[raw] ?? raw;
   if (v === "other" && /\bno maximum hand size\b/i.test(text)) return "other:no-max-hand-size";
   if (v === "deal-damage" && SELF_DAMAGE_TEXT.test(text)) return "deal-damage:self";
-  if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield") return `${v}:${s.to}`;
+  // E5b-F5: cards put from the hand onto the library with a position stated are a plain `put` (the executor places them, CR 401.4); any other put into a library stays `put:library`.
+  if ((v === "put" || v === "return") && s.to !== undefined && s.to !== "hand" && s.to !== "battlefield" && !(v === "put" && s.from === "hand" && s.to === "library" && s.position !== undefined)) return `${v}:${s.to}`;
   if (v === "shuffle" && INTO_LIBRARY.test(text)) return "put:library";
   if (v === "cost-modify") return /\bcosts? (?:\{[^{}]+\})+ less\b/i.test(text) && !/\bopponents?\b/i.test(text) ? v : "cost-modify:tax";
   return v;

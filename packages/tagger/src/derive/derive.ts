@@ -817,7 +817,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 626: #1993 -- E5b-F3: is put into a graveyard from the battlefield is the self-dies event (CR 700.4); units only
 // 627: #1993 -- E5b-F4: 'play an additional land this turn' is a land-play step (op land-play, amount, duration end-of-turn; CR 305.2, 611.2a); units only
 // 628: #1993 -- E5b-F4: a land card put from your hand is a put with object {type land}, from hand (CR 305.4); units only
-export const DERIVE_VERSION = 628;
+// 629: #1993 -- E5b-F5: cards put from your hand onto your library say where (Step.position top, bottom, either) and how many (CR 401.4); units only
+export const DERIVE_VERSION = 629;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
