@@ -422,7 +422,7 @@ describe("ops", () => {
   });
   test("the Op list is the spec's closed list of action verbs, plus other", () => {
     expect([...OPS]).toEqual(["draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "other"]);
+      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other"]);
   });
 });
 

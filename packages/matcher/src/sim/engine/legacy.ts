@@ -1264,6 +1264,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let lfGoneTurn = -1, lfGoneN = 0;
     // E5b T2: what a clause that resolves OUTSIDE the main phase's own code (an upkeep trigger, a draw-step trigger) cannot reach: the main phase sets these as it opens and they are put back as it ends. `addPool`: mana a land a clause put onto the battlefield untapped adds to the phase's.
     let addPool: (n: number) => void = NO_POOL;
+    /** E5b-F4 T7 (CR 305.2): a spell's clause raised this turn's land plays and the land is not yet played; the spell's own clauses have all run when `runSpell` plays it (`dropExtra`, set by the main phase as it opens). */
+    let extraLandAsked = false;
+    let dropExtra: () => void = NO_FN;
     let productionNow: () => number = ZERO;
     // THE PLAIN STEP'S HAND (`clauses` only): its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
     // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
@@ -1274,6 +1277,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run, only under `clauses`. */
     const execEnv: ExecEnv<DeckSlot> | null = disp === null ? null : {
       draw: (): void => { drawCards(1); },
+      // E5b-F4 T7 (CR 305.2, 305.2a): one more land may be played this turn; `turn.ts` resets the allowance at the start of our next turn (the effect ends with this one, CR 611.2a, 514.2).
+      extraLand: (n: number): void => { game.landsAllowed += n; extraLandAsked = true; },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
@@ -1330,7 +1335,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
     };
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
-    const runSpell = (c: DeckSlot): void => { const l = spellDefs.get(c); if (l !== undefined) for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!, c); };
+    const runSpell = (c: DeckSlot): void => {
+      const l = spellDefs.get(c);
+      if (l === undefined) return;
+      for (let i = 0; i < l.length; i++) runClause(l[i]!, execEnv!, c);
+      // The extra land is played once the spell's own clauses have run (a land it draws can be the one), by the same chooser as the opening drop (CR 305.1: a land may be played in a main phase when the stack is empty, which the resolved spell has left).
+      if (extraLandAsked) { extraLandAsked = false; dropExtra(); }
+    };
     /** WHAT RESOLVES OFF THE STACK AND WHAT IS CHECKED BEFORE IT (`stack.ts`), built once per run.
      *  EVERY PRIORITY OF THE TURN IS WRITTEN WITH ITS GUARD AT THE CALL SITE (`(stk.pendN | stk.sbaDirty) !== 0`, the test `priority` makes itself): nothing waits at almost every priority, so the call is skipped. (Written when the game's closures were made anew each game; they are made once per run since #2036, and whether the guard still pays was not measured again.) */
     const stackHooks: StackHooks = {
@@ -2860,7 +2871,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const lfAtOpen = lfResolved;
         const firstDrop = dropLand();
         pool = production();
-        if (disp !== null) { addPool = poolAdder; productionNow = production; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
+        if (disp !== null) { addPool = poolAdder; productionNow = production; dropExtra = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } }; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
         plays = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
@@ -3398,7 +3409,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; boardChanged = NO_FN; } if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; if (disp !== null) { addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; extraLandAsked = false; boardChanged = NO_FN; } if (ncOn && game.turn === turns) tallyNever(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
     for (t = 0; t < trials; t++) {
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }

@@ -336,7 +336,9 @@ export function residueOf(f: ResidueFacts): string[] {
   if (ENTRY_STATE.test(text)) out.push("later: entry-state");
   if (ov.tokenDef) out.push("later: token-definition");
   if (DELAYED_HEADER.test(text) || f.parts.some((p) => DELAYED.test(p.abilityType === "triggered" ? p.text.replace(/^(?:when|whenever|at)\b[^,]*,\s*/i, "") : p.text))) out.push("later: delayed");
-  if (DURATION.test(text) || DURATION_EXTRA.test(text)) out.push("later: duration");
+  // E5b-F4: the "this turn" of "play an additional land this turn" is the land-play step's own `duration` (end-of-turn, CR 611.2a), so it is carried; any other duration word stays.
+  const durationText = steps.some((s) => s.op === "land-play" && s.duration === "end-of-turn") ? text.replace(/\badditional lands? this turn\b/gi, " ") : text;
+  if (DURATION.test(durationText) || DURATION_EXTRA.test(durationText)) out.push("later: duration");
   // a counted amount is carried only when a step actually holds the count: an ability that scales is not a step that does
   const carriesCount = steps.some((s) => s.amount !== undefined && "count" in s.amount);
   if (steps.some((s) => s.unread?.includes("counted amount")) || ((COUNTED.test(text) || COUNTED_EXTRA.test(text)) && !carriesCount) || DISTRIBUTE.test(text) || (UP_TO.test(text) && !steps.some((s) => s.upTo === true)) || BIG_NUMBER.test(text) || f.steps.some((sf) => !sf.own && AMOUNT_OPS.has(sf.step.op) && sf.step.amount === undefined)) out.push("later: counted amount");

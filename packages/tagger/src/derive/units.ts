@@ -128,6 +128,16 @@ const noCounts = (): UnitCounts => ({ units: 0, keywordUnits: 0, cardLevelUnit: 
 /** Words that make an amount a count of something printed in the sentence, not the number a record states. */
 const AMOUNT_COUNT_WORDS = /\bfor each\b|\bequal to\b|\btwice\b|\bthat many\b|\bnumber of\b|\bup to\b|\bhalf\b/i;
 const VERB_WORD_EXTRA: Readonly<Record<string, RegExp>> = { "add-counter": /\bcounters?\b/i, damage: /\bdeals?\b|\bdamage\b/i, "deal-damage": /\bdeals?\b|\bdamage\b/i, "remove-counter": /\bremove\b/i, tap: /\btaps?\b/i };
+/** E5b-F4: how many more lands "play an additional land this turn" lets you play, or undefined for any other play. CEILING: a count is the words "a", "an", "one", "two", "three" or a digit; "an additional land on each of your turns" (a static, no "this turn") is no one-shot step. */
+const ADDITIONAL_LANDS = /^(a|an|one|two|three|\d+) additional lands?$/i;
+const LAND_COUNT: Readonly<Record<string, number>> = { a: 1, an: 1, one: 1, two: 2, three: 3 };
+export function additionalLands(object: string | undefined, sentence: string): number | undefined {
+  const m = ADDITIONAL_LANDS.exec((object ?? "").trim());
+  if (m === null || !/\bthis turn\b/i.test(sentence)) return undefined;
+  const k = m[1]!.toLowerCase();
+  return LAND_COUNT[k] ?? Number(k);
+}
+
 /** The sentence of `text` that prints the `nth` action of `verb` (the whole text when the verb has no word or no sentence holds it). */
 export function sentenceOf(text: string, verb: string, nth: number): string {
   const v = VERB_ALIAS[verb] ?? verb;
@@ -447,6 +457,11 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           out.amount = amt;
           if ("fixed" in amt) counts.stepsAmountFixed++; else if ("x" in amt) counts.stepsAmountX++; else counts.stepsAmountOpponents++;
         }
+      }
+      // E5b-F4: "You may play an additional land this turn" is one more land play for the turn (CR 305.2), an effect that ends at the cleanup (CR 611.2a, 514.2). The stored verb is `play`, which is also a cast ("you may play that card"), so the step is a land play only where the action's object IS the additional land and the sentence states the turn.
+      if (out.op === "other" && out.verb === "play") {
+        const n = additionalLands(action.object, sentence);
+        if (n !== undefined) { delete out.verb; out.op = "land-play"; out.amount = { fixed: n }; out.duration = "end-of-turn"; }
       }
     }
     if (indices) out.abilities = indices;

@@ -25,7 +25,8 @@ import { filterGaps } from "./object.js";
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
 // CEILING: a `reveal` step (the "reveal it" a tutor prints, carried by CF1b round 2) compiles and, when run, EMITS nothing and leaves every zone as it is. The engine has no reveal event: the 8 consumers of a `reveal` event (schema.ts, AC11 batch 2) are NOT fired by a simulated tutor, as they are not by the real one today. Measured 2026-12-17 over the 277 decks: 199 units on 198 distinct cards carry a reveal step, 13 of them read complete, 12 compiled clauses (12 distinct cards) hold one.
-export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal"]);
+// CEILING: a `land-play` step ("You may play an additional land this turn", E5b-F4) raises the turn's land plays by its amount (CR 305.2) and the effect ends with the turn (CR 611.2a, 514.2): the engine resets the allowance at the start of our next turn, not at the cleanup, which no land play lies between. A spell's only: a trigger that grants it is not run (`unrunnable`). Measured 2026-12-19: 2 cards of the 277 decks run it (Explore 18 slots, Urban Evolution 5); outside them Beanstalk Wurm and Beorn run their adventure's clause, and 4 more cards read a land-play step but stay refused for another unit (Escape to the Wilds, Kiora the Crashing Wave, Kellan, Enter the Unknown).
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal", "land-play"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
 const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -45,6 +46,8 @@ export interface ClauseStep {
   target?: true;
   upTo?: true;
   may?: true;
+  /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
+  duration?: "end-of-turn";
   /** How many objects the step reaches (lifted from the object filter's `scope`): `target` one chosen, `each` / `all` every object that satisfies the filter. */
   scope?: "target" | "each" | "all";
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
@@ -96,7 +99,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (!CLAUSE_OPS.has(s.op)) return `action: ${stepVerb(s, text) ?? s.op}`;
   // CEILING: an add-mana step in a unit that is no mana ability has no colours or amount in the card form (Rapturous Moment's "Add {U}{U}{R}{R}{R}"), so such a unit is refused rather than run as a free spell. Measured 2 clauses over the 31,295 derived cards (2026-12-17).
   if (s.op === "add-mana") return "step: mana unread";
-  for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined) return `step: ${f}`;
+  for (const f of ["who", "chooser", "when", "duration"] as const) if (s[f] !== undefined && !(f === "duration" && s.op === "land-play" && s.duration === "end-of-turn")) return `step: ${f}`;
   if (s.unread !== undefined && s.unread.length > 0) return `step: unread ${s.unread[0]}`;
   const out: ClauseStep = { op: s.op };
   const amt = amountOf(s.amount);
@@ -107,6 +110,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.may === true) out.may = true;
+  if (s.op === "land-play") out.duration = "end-of-turn";
   if (s.op === "put") out.to = s.to ?? "battlefield";
   else if (s.op === "return") out.to = s.to ?? "hand";
   else if (s.to !== undefined) out.to = s.to;
