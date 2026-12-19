@@ -33,17 +33,22 @@ const INERT_VERBS: ReadonlySet<string> = new Set(["grant-ability", "modify-pt", 
 const INERT_UNREAD: ReadonlySet<string> = new Set(["op: grant-ability", "op: modify-pt", "op: cant", "later: duration", "later: counted amount", "self: unplaced", "bundle: duplicate step", "cond: if", "kind: granted"]);
 /** R1: a unit whose text adds mana ("Enchanted land has \"{T}: Add one mana of any color.\"") grants a MANA ability: it would change what the sim measures, so it is never inert. Wide on purpose: a refusal is the safe side. */
 const MANA_TEXT = /\badd\b[^.]{0,60}\bmana\b|\badd \{|\{T\}\s*:\s*add\b/i;
+/** R1: a grant of a basic land type carries that type's intrinsic mana ability (CR 305.6: "all basic land types", "is a Forest in addition to its other land types", "the basic land type of your choice"), so it is a granted mana ability too. Wide on purpose. */
+const LAND_TYPE_TEXT = /\bland types?\b|\b(?:is|are|becomes?|become) (?:an? |the )?(?:Plains|Islands?|Swamps?|Mountains?|Forests?)\b/i;
+/** R1: a grant that has a goldfish effect of its own: no maximum hand size (the sim discards to seven at the cleanup, CR 514.1), a change of costs, a casting keyword (miracle, flashback, cascade, convoke), a "can't" on drawing, casting, playing, searching or untapping. */
+const EFFECT_TEXT = /\bmaximum hand size\b|\bcosts?\b|\bmiracle\b|\bflashback\b|\bcascade\b|\bconvoke\b|\bdelve\b|\bemerge\b|\bimprovise\b|\baffinity\b|\bencore\b|\bcan(?:'|’)t (?:draw|cast|play|search|untap|activate)\b/i;
 // CEILING: a unit made only of grants of an ability, +N/+N and "can't" is read as having NO goldfish effect and is skipped (owner ruling 2026-12-18, R1): the sim has no combat, no opponent and no targeting, so a granted keyword or a stat change moves nothing it measures. A grant that changes what the card IS or does outside that (an animate, a damage, a cost change, a granted mana ability) is not inert. Measured 2026-12-19 over the 277 decks: 16 cards / 32 slots leave the lost set, 8 more cards newly run a clause (Might of the Meek, Nighthaze, Carrion Grub, Splinterfright, Aminatou, Baxter, The Flesh Is Weak, Voice of the Blessed).
 /** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
 export function inertUnit(u: Unit, text: string): boolean {
   if (u.steps.length === 0 || u.modes !== undefined) return false;
   if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
   if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
-  return !MANA_TEXT.test(text);
+  return !MANA_TEXT.test(text) && !LAND_TYPE_TEXT.test(text) && !EFFECT_TEXT.test(text);
 }
 /** R3: a trigger header that waits for an opponent: its subject is an opponent ("Whenever an opponent ...") or a permanent an opponent controls ("Whenever one or more creatures an opponent controls attack you"). The header is the clause up to its first comma; "deals damage to an opponent" is not one (that actor is you). */
 const OPPONENT_HEADER = /^(?:when|whenever)\s+(?:an opponent\b|[^,]*?\ban opponent controls\b)/i;
-export const opponentHeader = (text: string): boolean => OPPONENT_HEADER.test(text.replace(/^[^—]{1,30}—\s*/, "").trim());
+/** "one or more" is no alternative; any other " or " before the opponent phrase is ("enters or becomes the target of a spell or ability an opponent controls": the first event is the card's own and does fire). */
+export const opponentHeader = (text: string): boolean => { const h = text.replace(/^[^—]{1,30}—\s*/, "").trim(); return OPPONENT_HEADER.test(h) && !/\bor\b/i.test(/^[^,]*?(?=\ban opponent\b)/i.exec(h.replace(/\bone or more\b/gi, "oneormore"))?.[0] ?? ""); };
 
 export interface ClausePlan {
   /** The compiled clauses the engine runs for this card: all of them or none (a commander's: its triggered clauses). */
@@ -90,7 +95,7 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     const r = reading(s.clause);
     const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
-    if (u !== undefined && u.kind === "triggered" && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
+    if (u !== undefined && u.kind === "triggered" && !(u.trigger?.actor === "you" && u.trigger.self === true) && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
     if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }

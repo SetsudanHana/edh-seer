@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { OPPONENT_ACTOR, opponentHeader, planCard } from "./clause-plan.js";
+import { OPPONENT_ACTOR, inertUnit, opponentHeader, planCard } from "./clause-plan.js";
 import { rowsOf } from "./unhandled.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
@@ -16,9 +16,9 @@ const opsOf = (n: string): string[][] => planCard(real(n), false).run.map((d) =>
 
 describe("R1: an inert continuous sibling does not refuse the card", () => {
   test.each([
-    ["Expedite", [["draw"]]], ["Poison the Blade", [["draw"]]], ["Energybending", [["draw"]]], ["Crash Through", [["draw"]]], ["Warlord's Fury", [["draw"]]],
+    ["Expedite", [["draw"]]], ["Poison the Blade", [["draw"]]], ["Crash Through", [["draw"]]], ["Warlord's Fury", [["draw"]]],
     ["Ancestral Anger", [["draw"]]], ["Renegade Tactics", [["draw"]]], ["Overmaster", [["draw"]]], ["Slip Through Space", [["draw"]]],
-    ["Ground Seal", [["draw"]]], ["Shielding Plax", [["draw"]]], ["Unquestioned Authority", [["draw"]]], ["Angelic Gift", [["draw"]]], ["Nerd Rage", [["draw"]]],
+    ["Ground Seal", [["draw"]]], ["Shielding Plax", [["draw"]]], ["Unquestioned Authority", [["draw"]]], ["Angelic Gift", [["draw"]]],
     ["Beanstalk Giant // Fertile Footsteps", [["search", "put", "shuffle"]]], ["Ulvenwald Hydra", [["search", "put", "shuffle"]]],
   ])("%s runs its other unit", (n, ops) => {
     const p = planCard(real(n as string), false);
@@ -33,6 +33,11 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
   test.each([
     ["Abundant Growth", "a granted mana ability (the unit that grants it holds the mana in its text)"],
     ["Karametra's Favor", "a granted mana ability"],
+    ["Energybending", "a grant of all basic land types carries their mana abilities (CR 305.6)"],
+    ["Nylea's Presence", "the same, \"every basic land type in addition\""],
+    ["Shimmering Mirage", "the same, \"the basic land type of your choice\""],
+    ["Nerd Rage", "a grant of no maximum hand size changes the cleanup discard (CR 514.1)"],
+    ["Aminatou, Veil Piercer", "a granted miracle with a reduced cost is a cost change"],
     ["Rile", "a sibling that deals damage is no continuous modification"],
     ["Annihilate", "a sibling that destroys"],
     ["Kenrith's Transformation", "a sibling that animates"],
@@ -42,6 +47,11 @@ describe("R1: an inert continuous sibling does not refuse the card", () => {
     const p = planCard(real(n as string), false);
     expect(p.run, n as string).toEqual([]);
     expect(p.refusal, n as string).toBeDefined();
+  });
+  test("a \"can't\" that stops the sim's own draws, casts or searches, and a granted casting keyword, are not inert (Maralen of the Mornsong, Party Thrasher, Flashback: stored text, Expedite's unit shape)", () => {
+    const u = real("Expedite").tags!.units.find((x: any) => x.clause === 1);
+    expect(inertUnit(u, "Target creature gains haste until end of turn.")).toBe(true);
+    for (const t of ["Players can't draw cards.", "Noncreature spells you cast from exile have convoke.", "Target instant or sorcery card in your graveyard gains flashback until end of turn. The flashback cost is equal to its mana cost.", "Each land with an everything counter on it is every land type in addition to its other types."]) expect(inertUnit(u, t), t).toBe(false);
   });
   test("Sword of the Animist keeps a second refusal: its attack trigger is unread", () => {
     const p = planCard(real("Sword of the Animist"), false);
@@ -65,6 +75,16 @@ describe("R2: a spell that needs an opponent's target stays refused (owner 2026-
 });
 
 describe("R3: an opponent-actor trigger header needs opponents, it does not refuse the card", () => {
+  test("a trigger whose first event is the card's own and fires is no opponent clause: Shield Mare's \"enters or becomes the target of a spell or ability an opponent controls\" (real stored row: self enters, actor you)", () => {
+    const p = planCard(real("Shield Mare"), false);
+    expect([...p.opponents]).toEqual([]);
+    expect(opponentHeader("When this creature enters or becomes the target of a spell or ability an opponent controls, you gain 3 life.")).toBe(false);
+  });
+  test("what the combat headers do: Tectonic Giant (attacks or becomes the target of a spell an opponent controls) and Death Tyrant (an attacking creature you control or a blocking creature an opponent controls dies) are not opponent clauses", () => {
+    expect(opponentHeader("Whenever this creature attacks or becomes the target of a spell an opponent controls, choose one —")).toBe(false);
+    expect(opponentHeader("Negative Energy Cone — Whenever an attacking creature you control or a blocking creature an opponent controls dies, create a 2/2 black Zombie creature token.")).toBe(false);
+    expect(opponentHeader("Whenever one or more creatures an opponent controls attack you and aren't blocked, that player draws three cards.")).toBe(true);
+  });
   test("Coveted Jewel runs its enters draw, and the attack trigger waits for an opponent", () => {
     const p = planCard(real("Coveted Jewel"), false);
     expect(p.refusal).toBeUndefined();
