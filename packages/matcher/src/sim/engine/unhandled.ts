@@ -125,6 +125,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
       // BY CLAUSE ID (E5b T4, `clauses`). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
       // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
       if (plan.ran.has(seg.id)) continue;
+      // O1 (interim until CF3): the old self-sacrifice fetch branch runs this clause, as it does flag off.
+      if (plan.legacyFetch === true && plan.reasons.get(seg.id) === "kind: activated") continue;
       // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
       if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
       if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }

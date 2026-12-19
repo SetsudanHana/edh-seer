@@ -617,6 +617,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const spellDefs = new Map<DeckSlot, ClauseDef[]>();
   const trigDefs = new Map<DeckSlot, ClauseDef[]>();
   const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
+  /** O1: the slots whose old self-sacrifice fetch branch still runs under `clauses` (`ClausePlan.legacyFetch`). */
+  const legacyFetch = new Set<DeckSlot>();
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   if (clausesOn) {
     deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
@@ -629,7 +631,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch is off under the flag, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
       // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
       const mk = marksOf.get(slot);
-      if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
+      // O1 (interim until CF3): the elder's fetch is the OLD branch, so it keeps its mark and is cast ahead of the plain spells (`ClausePlan.legacyFetch`).
+      if (pl?.legacyFetch === true && !commander) legacyFetch.add(slot);
+      else if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
       if (runnable.length === 0) return;
       for (const d of runnable) {
         // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
@@ -2241,7 +2245,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         // E5b T2: THE CARD'S OWN SPELL CLAUSES run as it resolves, after it has entered; what they and its enters trigger set off waits for the priority below.
         if (disp !== null) runSpell(cast);
-        if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork" && !clausesOn) {
+        if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork" && (!clausesOn || legacyFetch.has(cast))) {
           // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
           // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
           // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (basic only, a land type, a shared type) -- and the player CHOOSES them,

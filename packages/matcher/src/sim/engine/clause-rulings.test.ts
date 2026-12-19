@@ -7,6 +7,8 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { OPPONENT_ACTOR, opponentHeader, planCard } from "./clause-plan.js";
 import { rowsOf } from "./unhandled.js";
+import { answerNames } from "../held-answers.js";
+import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-rulings-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
@@ -92,5 +94,29 @@ describe("R3: an opponent-actor trigger header needs opponents, it does not refu
   });
   test("the OPPONENT_ACTOR reason still names the clause for the report", () => {
     expect(OPPONENT_ACTOR).toBe("trigger: actor each-opponent");
+  });
+});
+
+describe("O1 (interim, until CF3): Sakura-Tribe Elder keeps the old self-sacrifice fetch on the flag-on path", () => {
+  test("the plan runs no clause for it, and says the old fetch stays", () => {
+    const p = planCard(real("Sakura-Tribe Elder"), false);
+    expect(p.run).toEqual([]);
+    expect(p.refusal).toBe("kind: activated");
+    expect(p.legacyFetch).toBe(true);
+  });
+  test("as narrow as the old branch's own match: an activated draw is no land fetch, a card with a runnable clause is not kept, a land is the land path's", () => {
+    for (const n of ["Spectral Sailor", "Azure Mage"]) expect(planCard(real(n), false).legacyFetch, n).toBeUndefined();
+    expect(planCard(real("Expedite"), false).legacyFetch).toBeUndefined();
+    expect(planCard(real("Coveted Jewel"), false).legacyFetch).toBeUndefined();
+  });
+  const forests = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => ({ card: { name: "Forest", typeLine: "Basic Land \u2014 Forest", oracleText: "({T}: Add {G}.)", keywords: [], colors: [], colorIdentity: ["G"], manaValue: 0, manaCost: "", layout: "normal", ...(i < 0 ? {} : {}) }, tags: null }) as unknown as DeckCard);
+  test("flag on, a game with it is the flag-off game: the elder is cast, fetches a land, and is the same card the flag-off arm changes nothing about", () => {
+    const deck = [real("Sakura-Tribe Elder"), ...forests(59)];
+    const o = (clauses: boolean): LegacyOptions => ({ ...answerNames(deck), trials: 30, turns: 5, seed: 7, holdUp: 0, ...(clauses ? { clauses: true, clauseChanged: (cs: unknown[]) => { changed.push(...(cs as { name: string }[]).map((c) => c.name)); } } : {}) } as LegacyOptions);
+    const changed: string[] = [];
+    const off = simulateLegacy(deck, o(false)), on = simulateLegacy(deck, o(true));
+    expect(changed).not.toContain("Sakura-Tribe Elder");
+    const strip = (r: unknown): string => JSON.stringify(r, (k, v) => (k === "unhandled" || k === "needsOpponents" ? undefined : v));
+    expect(strip(on)).toBe(strip(off));
   });
 });

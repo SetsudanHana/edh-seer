@@ -19,6 +19,7 @@ import type { DeckCard } from "../../types.js";
 import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { e4aClause } from "./unit-gaps.js";
+import { isFetchSource } from "../../mana-lines.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
@@ -57,6 +58,8 @@ export interface ClausePlan {
   refusal: string | undefined;
   /** R3: the card-level `derive: unknownTriggers` row is the opponent-header clause's own (every unknown trigger the card lists is one of them), so it is no refusal and the report does not list it. */
   unknownTriggersExplained?: true;
+  /** O1 (owner ruling 2026-12-18, interim until CF3): the card is a land-fetch accelerant whose only refusal is `kind: activated` (Sakura-Tribe Elder: "Sacrifice this creature: Search your library for a basic land card ..."), and the engine keeps the old fetch branch for it, mark and cast, as flag off does. */
+  legacyFetch?: true;
 }
 
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -110,7 +113,9 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
   const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  const flags = explained ? { unknownTriggersExplained: true as const } : {};
+  // CEILING: INTERIM, until CF3 (activated abilities): Sakura-Tribe Elder keeps the OLD self-sacrifice fetch under the flag (owner ruling 2026-12-18, O1), as narrow as the old branch's own match: a nonland `isFetchSource` card whose only refusal is `kind: activated`. The fetch runs at the cast, as flag off does, outside the clause engine's events. Removal: CF3 makes the activated clause run. Measured 2026-12-19 over the 277 decks: 1 card (Sakura-Tribe Elder, 23 slots); the other 8 activated-refused cards are draw activations.
+  const legacy = refusing.length > 0 && refusing.every(([, r]) => r === "kind: activated") && !isLand && isFetchSource(dc);
+  const flags = { ...(explained ? { unknownTriggersExplained: true as const } : {}), ...(legacy ? { legacyFetch: true as const } : {}) };
   if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);

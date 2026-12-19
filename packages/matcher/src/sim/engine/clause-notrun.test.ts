@@ -22,7 +22,8 @@ import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-notrun-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const runFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
-const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
+const rulingsFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-rulings-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
+const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n] ?? rulingsFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
 const gold = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`goldfish fixture has no ${n}`); return structuredClone(c); };
 const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => real("Forest"));
 const free = (dc: DeckCard): DeckCard => { dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
@@ -128,9 +129,14 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     expect(report(b, true).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
   });
 
-  test("a compiled clause the executor cannot run keeps the unrunnable reason: Sakura-Tribe Elder's activated search is `kind: activated`, a row on, handled off", () => {
+  test("a compiled clause the executor cannot run keeps the unrunnable reason: an activated draw (Spectral Sailor's {3}{U}: Draw a card) is `kind: activated`, a row on, handled off", () => {
+    const e = real("Spectral Sailor");
+    expect(report(e, true).unhandled).toEqual([{ clause: 3, reason: "kind: activated" }]);
+    expect(report(e, false).unhandled).toEqual([]);
+  });
+  test("O1 (interim until CF3): Sakura-Tribe Elder's activated search is run by the old fetch branch, so it is no row on or off", () => {
     const e = real("Sakura-Tribe Elder");
-    expect(report(e, true).unhandled).toEqual([{ clause: 1, reason: "kind: activated" }]);
+    expect(report(e, true).unhandled).toEqual([]);
     expect(report(e, false).unhandled).toEqual([]);
   });
 
