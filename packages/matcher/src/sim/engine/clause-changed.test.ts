@@ -18,8 +18,11 @@ const changedOf = (n: string, o: Partial<LegacyOptions> = {}): { rows: ChangedCa
 const find = (rows: ChangedCard[], n: string): ChangedCard | undefined => rows.find((r) => r.name === n);
 
 describe("the changed set", () => {
-  test("Sakura-Tribe Elder and Search for Tomorrow are changed: flag-off extractors act, the plan does not run them whole", () => {
-    for (const n of ["Sakura-Tribe Elder", "Search for Tomorrow"]) { const c = find(changedOf(n).rows, n); expect(c, n).toBeDefined(); expect(c!.reasons, n).toContain("lost"); }
+  test("Search for Tomorrow is changed: a flag-off extractor acts, the plan does not run it whole", () => {
+    const c = find(changedOf("Search for Tomorrow").rows, "Search for Tomorrow"); expect(c).toBeDefined(); expect(c!.reasons).toContain("lost");
+  });
+  test("Sakura-Tribe Elder is NOT changed (O1, interim until CF3): the engine keeps its old self-sacrifice fetch, so flag on does what flag off does", () => {
+    expect(find(changedOf("Sakura-Tribe Elder").rows, "Sakura-Tribe Elder")).toBeUndefined();
   });
   test("Farseek runs whole and keeps its mark: not changed", () => { expect(find(changedOf("Farseek").rows, "Farseek")).toBeUndefined(); });
   test("Faithless Looting is not lost, class- or mark-changed (a net-zero loot is a plain spell flag on as flag off); its draw-and-discard clause is GAINED, the brief's rule", () => {

@@ -49,7 +49,7 @@ const MANA_RESTRICTION = /\bspend (?:this|that|the) mana only\b|\bspend only\b|\
 const COUNTED_EXTRA = /\b(?:a|one) (?:third|half|quarter) of\b|\bhalf (?:of )?(?:their|your|his|its|the)\b|\bthe number of\b|\bequal to\b|\btwice\b|\bx (?:plus|minus|times)\b|\b(?:its|their|those|all) counters\b/i;
 /** A trigger header is READ (complete) only when it is one of these plain shapes, which `Unit.trigger` {events, self, actor} holds exactly: the card's own plain event, "you cast a spell", "a player / an opponent casts a spell", "at the beginning of your
  *  upkeep". Every other header (a qualifier, a type word, "enchanted creature", "combat damage", a number, a zone, "first", "the end step") says more than the unit carries, so it is unread: an ALLOW-list, since a deny-list of qualifier words kept missing the next one. */
-const SELF_EVENT_RE = /^(?:enters(?: the battlefield)?|attacks|dies|leaves the battlefield|blocks|becomes tapped|becomes untapped|is turned face up)$/;
+const SELF_EVENT_RE = /^(?:enters(?: the battlefield)?|attacks|dies|is put into a graveyard from the battlefield|leaves the battlefield|blocks|becomes tapped|becomes untapped|is turned face up)$/;
 const HEADER_OTHER = [
   /^(?:when|whenever) you (?:cast (?:a spell|this spell)|draw a card|gain life|attack|discard a card)$/i,
   /^(?:when|whenever) (?:a player|an opponent) (?:casts a spell|draws a card)$/i,

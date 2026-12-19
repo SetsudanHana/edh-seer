@@ -63,6 +63,7 @@ const TESTED: Record<string, string> = {
   "405.2": "sim/engine/stack.test.ts — each object is put on top of all those already there",
   "405.5": "sim/engine/stack.test.ts — the top (last-added) object resolves, and resolving any other is a defect",
   "601.2i": "sim/engine/stack.test.ts — a cast trigger goes on the stack above its spell, resolves first and leaves the spell on the stack; sim/engine/stack-casts.test.ts — every spell the sim casts (accelerant, ritual, land-fetch spell, free spell, plain creature and sorcery) is put on the stack as it is cast and resolves (Sol Ring, Llanowar Elves, Kodama's Reach, Dark Ritual, Prophetic Prism)",
+  "601.2c": "sim/engine/clause-rulings.test.ts — R2: a spell that needs a target chosen on casting (Slice in Twain, Dismiss, Exclude, Deathsprout) runs nothing in a goldfish that has no opponent's object to target, and stays refused",
   "603.1": "partners-core.test.ts — a claimsNothing ability is still a triggered ability: a copier is offered the copies|triggered key (#1253)",
   "113.6": "implied.test.ts — a creature only under a condition enters, attacks and connects as no creature; its cast stays a creature spell (#797)",
   "118.6": "castability.test.ts — a card with no mana cost is refused; a {0} card and a multi-face card are not (#978)",

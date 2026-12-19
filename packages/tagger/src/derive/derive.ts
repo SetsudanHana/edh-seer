@@ -814,7 +814,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 623: #1993 -- E5b-F1: may runs
 // 624: #1993 -- E5b-F2: a search for "up to two" cards stores its count (amount, upTo); units only
 // 625: #1993 -- E5b-F2: a split put after a search for two cards ("put one ... and the other into your hand") is read; units only
-export const DERIVE_VERSION = 625;
+// 626: #1993 -- E5b-F3: is put into a graveyard from the battlefield is the self-dies event (CR 700.4); units only
+export const DERIVE_VERSION = 626;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

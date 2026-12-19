@@ -48,7 +48,8 @@ export function changedCards<S>(items: readonly ChangedIn<S>[], offUnhandled: re
     const name = it.dc.card.name;
     const reasons: ChangeReason[] = [];
     const ran = it.plan?.run.length ?? 0;
-    if (ran === 0 && extractorsAct(it.offDef, it.offFx, it.isLand)) reasons.push("lost");
+    // O1: a card whose old fetch branch the engine keeps (`ClausePlan.legacyFetch`) does what flag off does, so it is not lost.
+    if (ran === 0 && it.plan?.legacyFetch !== true && extractorsAct(it.offDef, it.offFx, it.isLand)) reasons.push("lost");
     if ((it.offFx.draw !== undefined) !== (it.onFx.draw !== undefined) || (it.offFx.tutor !== undefined) !== (it.onFx.tutor !== undefined) || it.offFx.plain !== it.onFx.plain) reasons.push("class");
     if ((it.offFx.accel?.kind ?? null) !== (it.onFx.accel?.kind ?? null)) reasons.push("mark");
     const gained = it.plan === undefined ? [] : [...it.plan.ran].filter((c) => offOpen.has(`${name}\u0000${c}`)).sort((a, b) => a - b);

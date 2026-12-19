@@ -7,6 +7,10 @@
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
  *
+ *  TWO CLAUSES THAT DO NOT REFUSE THE CARD (owner rulings 2026-12-18, E5b-F3 R1, R3). R1: a sibling unit that is only a CONTINUOUS MODIFICATION (every step a grant of an ability, a +N/+N or a "can't"; `inertUnit`) has no goldfish effect, so it is skipped and the card runs its other units
+ *  ("Target creature gains haste until end of turn. Draw a card."). A granted MANA ability is excluded: it would change the mana the sim measures. R3: a trigger whose header waits for an opponent's permanent or action ("Whenever one or more creatures an opponent controls attack you") never fires in a goldfish: it
+ *  is a `needsOpponents` clause (`plan.opponents`), no refusal. R2 (a spell that needs an opponent's target) is NOT a ruling: those cards stay refused (CR 601.2c, 115.1).
+ *
  *  A COMMANDER (#1985, CR 903.6: it starts in the command zone and is cast from there, or from the hand when it is an accelerant) is a PERMANENT card: its triggered clauses subscribe as it enters and go as it leaves. A spell clause of a commander never applies (a permanent has none): a commander
  *  that holds a compiled `spell` clause is refused whole (reason `kind: spell (a commander is a permanent)`), so nothing is half run. */
 import { segment } from "@edh-seer/tagger/segment";
@@ -15,12 +19,36 @@ import type { DeckCard } from "../../types.js";
 import { compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { e4aClause } from "./unit-gaps.js";
+import { isFetchSource } from "../../mana-lines.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
 /** A rules segment with no unit of its own (`unhandled.ts` NO_UNIT): the card form does not say what it does, so it may be the limit or the drawback of a clause that is read. */
 export const NO_UNIT = "unit: no unit";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
+
+/** R1: the ops of a continuous modification that moves nothing a goldfish measures: what a unit made only of these does is give a creature an ability, a stat change or a restriction. */
+const INERT_VERBS: ReadonlySet<string> = new Set(["grant-ability", "modify-pt", "cant"]);
+/** R1: the reading gaps such a unit may carry, all of them about the modification itself (its duration, its count, its condition, its unplaced "this"). Any other reason (an unclaimed action, an unread trigger, another seat) keeps the unit a refusal. */
+const INERT_UNREAD: ReadonlySet<string> = new Set(["op: grant-ability", "op: modify-pt", "op: cant", "later: duration", "later: counted amount", "self: unplaced", "bundle: duplicate step", "cond: if", "kind: granted"]);
+/** R1: a unit whose text adds mana ("Enchanted land has \"{T}: Add one mana of any color.\"") grants a MANA ability: it would change what the sim measures, so it is never inert. Wide on purpose: a refusal is the safe side. */
+const MANA_TEXT = /\badd\b[^.]{0,60}\bmana\b|\badd \{|\{T\}\s*:\s*add\b/i;
+/** R1: a grant of a basic land type carries that type's intrinsic mana ability (CR 305.6: "all basic land types", "is a Forest in addition to its other land types", "the basic land type of your choice"), so it is a granted mana ability too. Wide on purpose. */
+const LAND_TYPE_TEXT = /\bland types?\b|\b(?:is|are|becomes?|become) (?:an? |the )?(?:Plains|Islands?|Swamps?|Mountains?|Forests?)\b/i;
+/** R1: a grant that has a goldfish effect of its own: no maximum hand size (the sim discards to seven at the cleanup, CR 514.1), a change of costs, a casting keyword (miracle, flashback, cascade, convoke), a "can't" on drawing, casting, playing, searching or untapping. */
+const EFFECT_TEXT = /\bmaximum hand size\b|\bcosts?\b|\bmiracle\b|\bflashback\b|\bcascade\b|\bconvoke\b|\bdelve\b|\bemerge\b|\bimprovise\b|\baffinity\b|\bencore\b|\bcan(?:'|’)t (?:draw|cast|play|search|untap|activate)\b/i;
+// CEILING: a unit made only of grants of an ability, +N/+N and "can't" is read as having NO goldfish effect and is skipped (owner ruling 2026-12-18, R1): the sim has no combat, no opponent and no targeting, so a granted keyword or a stat change moves nothing it measures. A grant that changes what the card IS or does outside that (an animate, a damage, a cost change, a granted mana ability) is not inert. Measured 2026-12-19 over the 277 decks, after the review fix that refuses land-type, hand-size, cost and casting-keyword grants: 14 cards / 29 slots leave the lost set, 7 more cards newly run a clause (Might of the Meek, Nighthaze, Carrion Grub, Splinterfright, Baxter, The Flesh Is Weak, Voice of the Blessed).
+/** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
+export function inertUnit(u: Unit, text: string): boolean {
+  if (u.steps.length === 0 || u.modes !== undefined) return false;
+  if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
+  if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
+  return !MANA_TEXT.test(text) && !LAND_TYPE_TEXT.test(text) && !EFFECT_TEXT.test(text);
+}
+/** R3: a trigger header that waits for an opponent: its subject is an opponent ("Whenever an opponent ...") or a permanent an opponent controls ("Whenever one or more creatures an opponent controls attack you"). The header is the clause up to its first comma; "deals damage to an opponent" is not one (that actor is you). */
+const OPPONENT_HEADER = /^(?:when|whenever)\s+(?:an opponent\b|[^,]*?\ban opponent controls\b)/i;
+/** "one or more" is no alternative; any other " or " before the opponent phrase is ("enters or becomes the target of a spell or ability an opponent controls": the first event is the card's own and does fire). */
+export const opponentHeader = (text: string): boolean => { const h = text.replace(/^[^—]{1,30}—\s*/, "").trim(); return OPPONENT_HEADER.test(h) && !/\bor\b/i.test(/^[^,]*?(?=\ban opponent\b)/i.exec(h.replace(/\bone or more\b/gi, "oneormore"))?.[0] ?? ""); };
 
 export interface ClausePlan {
   /** The compiled clauses the engine runs for this card: all of them or none (a commander's: its triggered clauses). */
@@ -33,6 +61,10 @@ export interface ClausePlan {
   opponents: ReadonlySet<number>;
   /** The refusal that made the card not whole, or undefined when it is whole or has nothing to run. */
   refusal: string | undefined;
+  /** R3: the card-level `derive: unknownTriggers` row is the opponent-header clause's own (every unknown trigger the card lists is one of them), so it is no refusal and the report does not list it. */
+  unknownTriggersExplained?: true;
+  /** O1 (owner ruling 2026-12-18, interim until CF3): the card is a land-fetch accelerant whose only refusal is `kind: activated` (Sakura-Tribe Elder: "Sacrifice this creature: Search your library for a basic land card ..."), and the engine keeps the old fetch branch for it, mark and cast, as flag off does. */
+  legacyFetch?: true;
 }
 
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -52,21 +84,30 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   /** The compile skip reason of a mana line: no refusal (the mana path owns it), but the report's reason when the mana path does not run it either. */
   const manaSkip = new Map<number, string>();
   const isLand = /\bLand\b/.test(dc.card.typeLine ?? "");
-  const e4a = landTemplate === undefined || landTemplate === "unclassified" ? undefined : segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => e4aClause(isLand, g.abilityType, g.text)).map((g) => g.id);
+  const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
+  const e4a = landTemplate === undefined || landTemplate === "unclassified" ? undefined : segs.filter((g) => e4aClause(isLand, g.abilityType, g.text)).map((g) => g.id);
+  /** R1: the clauses that are inert modifications (never refuse the card). R3: the opponent-header clauses the reading does not own (`opponentHeaderOnly`: unread, so the card-level unknownTriggers row may be theirs). */
+  const inert = new Set<number>();
+  const opponentHeaderOnly = new Set<number>();
   for (const s of det.skipped) {
     if (s.class === "mana") { manaSkip.set(s.clause, s.reason); continue; }
     if (e4a !== undefined && e4a.includes(s.clause)) continue;
     const r = reading(s.clause);
+    const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
+    if (u !== undefined && u.kind === "triggered" && !(u.trigger?.actor === "you" && u.trigger.self === true) && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
+    if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
   // A RULES SEGMENT WITH NO UNIT, and a CARD-LEVEL `derive:` reason (clause 0: `unknownTriggers`, `unclaimed`), are what `rowsOf` reports as rows of their own; the card is not whole while either stands (`compileClausesDetailed` does not see them).
-  for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
+  for (const g of segs) {
     if (!RULES_SEGMENTS.has(g.kind) || g.kind === "mode" || units.some((x) => x.clause === g.id)) continue;
     if (e4a !== undefined && e4a.includes(g.id)) continue;
     own.set(g.id, NO_UNIT);
   }
-  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (!own.has(-1)) own.set(-1, r); }
+  // R3: every unknown trigger the card lists is an opponent-header clause's own (the grammar refuses its narrowing), so the card-level row says nothing more than that clause.
+  const explained = opponentHeaderOnly.size > 0 && (tags.unknownTriggers?.length ?? 0) <= opponentHeaderOnly.size;
+  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (r === "derive: unknownTriggers" && explained) continue; if (!own.has(-1)) own.set(-1, r); }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);
@@ -74,11 +115,15 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
   // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
-  const refusing = [...own].sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
+  // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
+  const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  if (refusing.length === 0) return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined };
+  // CEILING: INTERIM, until CF3 (activated abilities): Sakura-Tribe Elder keeps the OLD self-sacrifice fetch under the flag (owner ruling 2026-12-18, O1), as narrow as the old branch's own match: a nonland `isFetchSource` card whose only refusal is `kind: activated`. The fetch runs at the cast, as flag off does, outside the clause engine's events. Removal: CF3 makes the activated clause run. Measured 2026-12-19 over the 277 decks: 1 card (Sakura-Tribe Elder, 23 slots); the other 8 activated-refused cards are draw activations.
+  const legacy = refusing.length > 0 && refusing.every(([, r]) => r === "kind: activated") && !isLand && isFetchSource(dc);
+  const flags = { ...(explained ? { unknownTriggersExplained: true as const } : {}), ...(legacy ? { legacyFetch: true as const } : {}) };
+  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
   for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
-  return { run: [], ran: new Set(), reasons, opponents, refusal: first };
+  return { run: [], ran: new Set(), reasons, opponents, refusal: first, ...flags };
 }

@@ -22,7 +22,8 @@ import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-notrun-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const runFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
-const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
+const rulingsFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-rulings-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
+const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n] ?? rulingsFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
 const gold = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`goldfish fixture has no ${n}`); return structuredClone(c); };
 const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => real("Forest"));
 const free = (dc: DeckCard): DeckCard => { dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
@@ -110,11 +111,13 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     expect(off.unhandled).toEqual([{ clause: 1, reason: NO_HANDLER }, { clause: 3, reason: on.unhandled[0]!.reason }]);
   });
 
-  test("two draw clauses, one of them not read: Coveted Jewel (real). Flag on: the unread one is a row with its reading reason, the ETB draw is a row for a SIBLING (`whole-card: ...`), the mana line is the mana path's; flag off, the join shows only the unread one", () => {
+  test("two draw clauses, one of them an opponent's trigger: Coveted Jewel (real). Flag on (R3, owner 2026-12-18): the ETB draw is handled, the attack trigger is a needs-opponents row (it never fires in a goldfish) and refuses nothing, the mana line is the mana path's; flag off, the join shows only the unread one", () => {
     const j = free(real("Coveted Jewel"));
     const reading = (j.tags as any).units.find((u: any) => u.clause === 3).read.unread[0];
     const on = report(j, true);
-    expect(on.unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}${reading}` }, { clause: 3, reason: reading }]);
+    expect(on.unhandled).toEqual([]);
+    expect(on.needsOpponents.map((r) => r.clause)).toEqual([3]);
+    expect(planCard(j, false).run.map((d) => d.id)).toEqual(["Coveted Jewel#1"]);
     expect(report(j, false).unhandled).toEqual([{ clause: 3, reason: reading }]);
   });
 
@@ -126,9 +129,14 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     expect(report(b, true).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
   });
 
-  test("a compiled clause the executor cannot run keeps the unrunnable reason: Sakura-Tribe Elder's activated search is `kind: activated`, a row on, handled off", () => {
+  test("a compiled clause the executor cannot run keeps the unrunnable reason: an activated draw (Spectral Sailor's {3}{U}: Draw a card) is `kind: activated`, a row on, handled off", () => {
+    const e = real("Spectral Sailor");
+    expect(report(e, true).unhandled).toEqual([{ clause: 3, reason: "kind: activated" }]);
+    expect(report(e, false).unhandled).toEqual([]);
+  });
+  test("O1 (interim until CF3): Sakura-Tribe Elder's activated search is run by the old fetch branch, so it is no row on or off", () => {
     const e = real("Sakura-Tribe Elder");
-    expect(report(e, true).unhandled).toEqual([{ clause: 1, reason: "kind: activated" }]);
+    expect(report(e, true).unhandled).toEqual([]);
     expect(report(e, false).unhandled).toEqual([]);
   });
 

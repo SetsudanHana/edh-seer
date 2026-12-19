@@ -125,8 +125,11 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
       // BY CLAUSE ID (E5b T4, `clauses`). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
       // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
       if (plan.ran.has(seg.id)) continue;
-      if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
+      // O1 (interim until CF3): the old self-sacrifice fetch branch runs this clause, as it does flag off.
+      if (plan.legacyFetch === true && plan.reasons.get(seg.id) === "kind: activated") continue;
+      // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
       if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
+      if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
       // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
       const kept = unitVerbs(u, sentence).filter((v) => v !== "reveal");
       if (engine === undefined && stepsOf(u).length > 0 && kept.length > 0 && kept.every((v) => defVerbs.has(v))) {
@@ -145,7 +148,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));
   }
   const cardRow = (reason: string): UnhandledRow => ({ card: name, clause: -1, sentence: "", sentenceCount: 0, reason, class: "unknown" });
-  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") unhandled.push(cardRow(r));
+  for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (r === "derive: unknownTriggers" && plan?.unknownTriggersExplained === true) continue; unhandled.push(cardRow(r)); }
   return { unhandled, needsOpponents };
 }
 
