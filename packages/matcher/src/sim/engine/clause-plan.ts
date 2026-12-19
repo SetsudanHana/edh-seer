@@ -7,6 +7,9 @@
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
  *
+ *  A CLAUSE THAT DOES NOT REFUSE THE CARD (owner ruling 2026-12-18, E5b-F3 R1). R1: a sibling unit that is only a CONTINUOUS MODIFICATION (every step a grant of an ability, a +N/+N or a "can't"; `inertUnit`) has no goldfish effect, so it is skipped and the card runs its other units
+ *  ("Target creature gains haste until end of turn. Draw a card."). A granted MANA ability is excluded: it would change the mana the sim measures. R2 (a spell that needs an opponent's target) is NOT a ruling: those cards stay refused (CR 601.2c, 115.1).
+ *
  *  A COMMANDER (#1985, CR 903.6: it starts in the command zone and is cast from there, or from the hand when it is an accelerant) is a PERMANENT card: its triggered clauses subscribe as it enters and go as it leaves. A spell clause of a commander never applies (a permanent has none): a commander
  *  that holds a compiled `spell` clause is refused whole (reason `kind: spell (a commander is a permanent)`), so nothing is half run. */
 import { segment } from "@edh-seer/tagger/segment";
@@ -21,6 +24,21 @@ export const OPPONENT_ACTOR = "trigger: actor each-opponent";
 /** A rules segment with no unit of its own (`unhandled.ts` NO_UNIT): the card form does not say what it does, so it may be the limit or the drawback of a clause that is read. */
 export const NO_UNIT = "unit: no unit";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
+
+/** R1: the ops of a continuous modification that moves nothing a goldfish measures: what a unit made only of these does is give a creature an ability, a stat change or a restriction. */
+const INERT_VERBS: ReadonlySet<string> = new Set(["grant-ability", "modify-pt", "cant"]);
+/** R1: the reading gaps such a unit may carry, all of them about the modification itself (its duration, its count, its condition, its unplaced "this"). Any other reason (an unclaimed action, an unread trigger, another seat) keeps the unit a refusal. */
+const INERT_UNREAD: ReadonlySet<string> = new Set(["op: grant-ability", "op: modify-pt", "op: cant", "later: duration", "later: counted amount", "self: unplaced", "bundle: duplicate step", "cond: if", "kind: granted"]);
+/** R1: a unit whose text adds mana ("Enchanted land has \"{T}: Add one mana of any color.\"") grants a MANA ability: it would change what the sim measures, so it is never inert. Wide on purpose: a refusal is the safe side. */
+const MANA_TEXT = /\badd\b[^.]{0,60}\bmana\b|\badd \{|\{T\}\s*:\s*add\b/i;
+// CEILING: a unit made only of grants of an ability, +N/+N and "can't" is read as having NO goldfish effect and is skipped (owner ruling 2026-12-18, R1): the sim has no combat, no opponent and no targeting, so a granted keyword or a stat change moves nothing it measures. A grant that changes what the card IS or does outside that (an animate, a damage, a cost change, a granted mana ability) is not inert. Measured 2026-12-19 over the 277 decks: 16 cards / 32 slots leave the lost set, 8 more cards newly run a clause (Might of the Meek, Nighthaze, Carrion Grub, Splinterfright, Aminatou, Baxter, The Flesh Is Weak, Voice of the Blessed).
+/** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
+export function inertUnit(u: Unit, text: string): boolean {
+  if (u.steps.length === 0 || u.modes !== undefined) return false;
+  if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
+  if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
+  return !MANA_TEXT.test(text);
+}
 
 export interface ClausePlan {
   /** The compiled clauses the engine runs for this card: all of them or none (a commander's: its triggered clauses). */
@@ -52,16 +70,21 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   /** The compile skip reason of a mana line: no refusal (the mana path owns it), but the report's reason when the mana path does not run it either. */
   const manaSkip = new Map<number, string>();
   const isLand = /\bLand\b/.test(dc.card.typeLine ?? "");
-  const e4a = landTemplate === undefined || landTemplate === "unclassified" ? undefined : segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").filter((g) => e4aClause(isLand, g.abilityType, g.text)).map((g) => g.id);
+  const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
+  const e4a = landTemplate === undefined || landTemplate === "unclassified" ? undefined : segs.filter((g) => e4aClause(isLand, g.abilityType, g.text)).map((g) => g.id);
+  /** R1: the clauses that are inert modifications (never refuse the card). */
+  const inert = new Set<number>();
   for (const s of det.skipped) {
     if (s.class === "mana") { manaSkip.set(s.clause, s.reason); continue; }
     if (e4a !== undefined && e4a.includes(s.clause)) continue;
     const r = reading(s.clause);
+    const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     own.set(s.clause, r ?? s.reason);
+    if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
   // A RULES SEGMENT WITH NO UNIT, and a CARD-LEVEL `derive:` reason (clause 0: `unknownTriggers`, `unclaimed`), are what `rowsOf` reports as rows of their own; the card is not whole while either stands (`compileClausesDetailed` does not see them).
-  for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
+  for (const g of segs) {
     if (!RULES_SEGMENTS.has(g.kind) || g.kind === "mode" || units.some((x) => x.clause === g.id)) continue;
     if (e4a !== undefined && e4a.includes(g.id)) continue;
     own.set(g.id, NO_UNIT);
@@ -74,9 +97,10 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
   // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
-  const refusing = [...own].sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
+  // R1: an inert modification is skipped, it does not refuse the card (it keeps its reason in `reasons` for the report).
+  const refusing = [...own].filter(([c]) => !inert.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  if (refusing.length === 0) return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined };
+  if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined }; }
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
   for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
