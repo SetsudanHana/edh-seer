@@ -1284,7 +1284,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       draw: (): void => { drawCards(1); },
       // E5b-F4 T7 (CR 305.2, 305.2a): one more land may be played this turn; `turn.ts` resets the allowance at the start of our next turn (the effect ends with this one, CR 611.2a, 514.2).
       extraLand: (n: number): void => { game.landsAllowed += n; extraLandAsked = true; },
-      putFromHand: (step): void => { const tapped = step.state?.tapped === true && opts.landsUntapped !== true; if (plainGone !== null) plainLater.push(() => { putLand(tapped); }); else putLand(tapped); },
+      putFromHand: (step): void => { const tapped = step.state?.tapped === true && opts.landsUntapped !== true; putLand(tapped); },
       discard: (): void => {
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
@@ -1484,14 +1484,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // E5b-F4 T5 (CR 305.4): A LAND CARD PUT ONTO THE BATTLEFIELD FROM THE HAND is no land play: the turn's land plays and the `land-play` event are untouched, the land enters as any land does (its replacement, landfall) and is settled like a played one (a fetchland is activated). The card is the land-drop policy's own pick;
       // the policy is asked only when the hand holds a land card (it draws from the policy stream whatever the hand), and with none nothing happens (CR 609.3).
       const putLandOnBoard = (tapped: boolean): void => {
-        if (!game.hand.some((c) => c.isLand)) return;
+        // In the plain step the hand is addressed by index, so the card is CHOSEN now (CR 609.3: the hand as it stands as the spell resolves, minus what the step discarded) and claimed (`plainGone`, so a later discard cannot take it), but it leaves the hand and enters when the step ends (`plainLater`).
+        // CEILING: if the policy's pick is a card the step already discarded, the put does nothing rather than guess another land.
+        const gone = plainGone;
+        if (!game.hand.some((c) => c.isLand && (gone === null || !gone.has(c)))) return;
         const idx = policy.chooseLand();
         if (idx < 0) return;
-        const before = production();
-        const put = landRules.make(game.hand.splice(idx, 1)[0]!, tapped, false);
-        landRules.enter(put);
-        settleLand(put);
-        pool += production() - before;
+        const card = game.hand[idx]!;
+        const enter = (): void => {
+          const before = production();
+          const put = landRules.make(card, tapped, false);
+          landRules.enter(put);
+          settleLand(put);
+          pool += production() - before;
+        };
+        if (gone === null) { game.hand.splice(idx, 1); enter(); return; }
+        if (gone.has(card)) return;
+        gone.add(card);
+        plainLater.push(() => { enter(); });
       };
       // A land contributes unless it entered TAPPED this very turn. A rock pays the turn it lands
       // (CR 302.6); a dork waits one.

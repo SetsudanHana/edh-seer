@@ -113,4 +113,35 @@ describe("in a simulated game", () => {
     expect(none, "trials that dropped their only land: nothing to put").toBeGreaterThan(0);
     expect(took, "trials with a spare land: the put took it").toBeGreaterThan(0);
   });
+  test("in the plain step the land is chosen as the spell resolves: a LATER loot's discard does not take the land the put has already chosen", () => {
+    const land = (): DeckCard => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.json", import.meta.url), "utf8")).Forest.tags });
+    const boulder = (): DeckCard => ({ card: { id: "b", name: "Boulder", oracleText: "", typeLine: "Artifact", keywords: [], layout: "normal", manaValue: 9, manaCost: "{9}", colors: [], power: null, toughness: null } as never, tags: null });
+    const put = free("Growth Spiral");
+    put.card = { ...put.card, name: "Put Only", oracleText: "You may put a land card from your hand onto the battlefield." } as never;
+    put.tags = { ...put.tags!, units: [{ ...put.tags!.units![0]!, steps: [put.tags!.units![0]!.steps[1]!] }] } as never;
+    const loot = free("Growth Spiral");
+    loot.card = { ...loot.card, name: "Loot Only", oracleText: "Draw a card, then discard a card." } as never;
+    loot.tags = { ...loot.tags!, units: [{ ...loot.tags!.units![0]!, steps: [loot.tags!.units![0]!.steps[0]!, { op: "discard", amount: { fixed: 1 } }] }] } as never;
+    expect(planCard(put, false).run.length).toBe(1);
+    expect(planCard(loot, false).run.length).toBe(1);
+    // A seven-card deck is the whole opening hand: the put spell, the loot, two Forests, three Boulders. The opening drop plays one Forest, so the other is in the hand when the put resolves, whichever of the two spells the plain step casts first.
+    const deck = [put, loot, land(), land(), ...Array.from({ length: 3 }, boulder)];
+    const plays: number[] = [], enters: number[] = [], order: Record<number, string> = {}, discarded = new Set<number>();
+    simulateLegacy(deck, { ...answerNames(deck), trials: 200, turns: 1, seed: 3, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string }) => {
+        if (e.turn !== 1) return;
+        if (e.kind === "step" && (e.card === "put" || e.card === "discard")) order[e.trial] = (order[e.trial] ?? "") + e.card[0];
+        if (e.kind === "discard" && e.card === "Forest") discarded.add(e.trial);
+        if (e.kind === "emit" && e.event === EV_LAND_PLAY) plays[e.trial] = (plays[e.trial] ?? 0) + 1;
+        if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Forest") enters[e.trial] = (enters[e.trial] ?? 0) + 1;
+      } } as LegacyOptions);
+    let putFirst = 0, bad = 0;
+    for (let t = 0; t < 200; t++) {
+      if (!(order[t] ?? "").startsWith("p")) continue;
+      putFirst++;
+      if ((plays[t] ?? 0) !== 1 || (enters[t] ?? 0) !== 2) bad++;
+    }
+    expect(putFirst, "trials where the put resolved before the loot's discard").toBeGreaterThan(20);
+    expect(bad, "the put took the spare Forest although the loot discards later").toBe(0);
+  });
 });
