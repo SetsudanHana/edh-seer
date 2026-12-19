@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 629,
+ "deriveVersion": 630,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
@@ -64,9 +64,9 @@
   },
   "calibration/bant-1-1": {
    "total": 153,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 59,
+    "benefit": 58,
     "drawback": 0,
     "unknown": 60
    },
@@ -534,9 +534,9 @@
   },
   "calibration/otterly-awesome-spellslinger": {
    "total": 151,
-   "handled": 44,
+   "handled": 45,
    "unhandled": {
-    "benefit": 26,
+    "benefit": 25,
     "drawback": 5,
     "unknown": 76
    },
@@ -634,9 +634,9 @@
   },
   "calibration/venser": {
    "total": 148,
-   "handled": 44,
+   "handled": 45,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 42,
     "drawback": 3,
     "unknown": 58
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9495,
+  "handled": 9498,
   "unhandled": {
-   "benefit": 10693,
+   "benefit": 10690,
    "drawback": 340,
    "unknown": 18583
   },

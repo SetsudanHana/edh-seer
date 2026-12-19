@@ -1311,13 +1311,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       search: (step) => {
         const sp = searchPools.get(step)!;
         // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.
-        return step.to === "hand" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
+        return step.to === "hand" || step.to === "library" ? choices.tutored(sp.pool, productionNow) : policy.chooseFetched(sp.names, 0).bf;
       },
       // A SEARCH FOR UP TO N LANDS (CR 701.23a, 701.23b; E5b-F2): the land policy's choice of up to N, the cards it would send to the hand first and the battlefield card last (the same call, with `n - 1` for the hand, a split fetch spell makes). Nothing leaves the library until the put.
       searchN: (step, n) => fetchedCards(policy, searchPools.get(step)!.names, n),
       put: (card, step) => {
         game.library.splice(game.library.indexOf(card), 1);
         if (step.to === "hand") { take(card); return; }
+        // E5b-F5 T4a (CR 701.24b, CR 701.24g): the found card goes back on top, after the shuffle (which leaves the library as it is, `shuffle` CEILING), so the next draw takes it.
+        if (step.to === "library") { game.library.unshift(card); return; }
         const bf = landRules.make(card, step.state?.tapped === true && opts.landsUntapped !== true, true);
         enter(bf);
         if (!bf.tapped) addPool(1);

@@ -1018,12 +1018,12 @@ describe("CF1b group 3: Step.from / Step.to written from the printed words", () 
     expect(put.to).toBeUndefined();
     expect(unit("Growth Spiral").read.unread).toEqual([]);
   });
-  test("a put into the library is carried only from the hand, with its position and count (Brainstorm, E5b-F5); a tutor's put on top is not yet (Mystical Tutor)", () => {
+  test("a put into the library is carried with its position: from the hand with a count (Brainstorm, E5b-F5 T4b), a found card on top after the shuffle (Mystical Tutor, T4a)", () => {
     const b = unit("Brainstorm");
     expect(b.steps.find((s) => s.op === "put")).toMatchObject({ from: "hand", to: "library", position: "top", amount: { fixed: 2 } });
     expect(b.read.unread).toEqual([]);
-    expect(unit("Mystical Tutor").steps.find((s) => s.op === "put")!.to).toBeUndefined();
-    expect(unit("Mystical Tutor").read.unread).toContain("zone: library");
+    expect(unit("Mystical Tutor").steps.find((s) => s.op === "put")).toMatchObject({ to: "library", position: "top" });
+    expect(unit("Mystical Tutor").read.unread).toEqual([]);
   });
   test("an ability that works FROM the hand is not a battlefield ability: 'Put this card from your hand onto the battlefield' carries no `from`, the unit says `zone: hand` (Talon Gates of Madara)", () => {
     const u = unit("Talon Gates of Madara", 4);
