@@ -824,7 +824,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 633: #1993 -- E5b-F6: a sacrifice of a class of our permanents (a land, a permanent) names it on the step (Step.object from the sacrifice emit, CR 701.21a); units only
 // 634: #1993 -- E5b-F6: the 15 CR 207.2c ability words not yet gate-free no longer leave a unit unread (cond: marker); units only
 // 635: #1993 -- E5b-F7: a trigger on this card or another object of a class is one union trigger (Unit.trigger.union, CR 603.2); units only
-export const DERIVE_VERSION = 635;
+// 636: #1993 -- flavor words carry no rule (owner 2026-12-20)
+export const DERIVE_VERSION = 636;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
