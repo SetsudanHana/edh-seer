@@ -37,7 +37,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { clausesMarkdown, evaluateClauses, parsePrereg, type ClausesRow } from "./sim-engine-move-clauses-core.js";
-import { exposureMarkdown, summariseExposure, type ExposureRow } from "./sim-engine-move-exposure-core.js";
+import { EXPOSURE_CAVEATS, exposureMarkdown, summariseExposure, type ExposureRow } from "./sim-engine-move-exposure-core.js";
 import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
@@ -335,7 +335,7 @@ if (values.mode === "clauses-exposure") {
   const sX = summariseExposure(rowsX);
   const mdX = exposureMarkdown(sX, commit, rowsX, trials);
   for (const line of mdX.slice(0, mdX.indexOf("## Per deck-arm"))) console.log(line);
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, trials, rows: rowsX, summary: sX }, null, 1));
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, trials, caveats: EXPOSURE_CAVEATS, rows: rowsX, summary: sX }, null, 1));
   if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; NOT THE GATE (flag-off arm only)${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(0);

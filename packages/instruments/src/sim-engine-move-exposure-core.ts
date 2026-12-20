@@ -56,10 +56,12 @@ export interface ExposureRow {
   /** Games that see, by T10, a touched card with that change reason (a game may count in several). */
   byKind: { lost: number; gained: number; classMark: number };
   touchedCards: string[]; changedCount: number; ranCount: number;
+  /** A commander is among the touched cards (it is seen from turn 1, so every game of the deck-arm is exposed). */
+  commanderTouched: boolean;
 }
 export function exposureRow(deck: string, arm: "greedy" | "held", games: number, t: ExposureTracker, touched: readonly TouchedCard[], changedCount = 0, ranCount = 0): ExposureRow {
   const by = (k: Kind, turn: number): number => { let n = 0; for (let g = 0; g < games; g++) { const f = t.first[k][g]; if (f !== undefined && f <= turn) n++; } return n; };
-  return { deck, arm, games, exposedT4: by("any", 4), exposedT8: by("any", 8), exposedT10: by("any", 10), byKind: { lost: by("lost", 10), gained: by("gained", 10), classMark: by("classMark", 10) }, touchedCards: touched.map((x) => x.name), changedCount, ranCount };
+  return { deck, arm, games, exposedT4: by("any", 4), exposedT8: by("any", 8), exposedT10: by("any", 10), byKind: { lost: by("lost", 10), gained: by("gained", 10), classMark: by("classMark", 10) }, touchedCards: touched.map((x) => x.name), changedCount, ranCount, commanderTouched: touched.some((x) => x.commander) };
 }
 
 /** Nearest-rank percentile of a list (any order). */
@@ -96,10 +98,17 @@ export function summariseExposure(rows: readonly ExposureRow[]): ExposureSummary
   };
 }
 
+/** What the count does not see (written into the md header and the json `caveats`). */
+export const EXPOSURE_CAVEATS: readonly string[] = [
+  "OBSERVE LAG: `observe` fires after the land drop, the accelerants, the draw and the cast-time tutor, but before the plain-spell step and the end step. A card that reaches the hand, or a land fetched to the battlefield, after turn n's observe is first counted at turn n+1.",
+  "So a card that reaches the hand in T10's plain or end step is never counted, and the T4 and T8 columns lag by up to one turn (a card first held at turn n after observe shows at n+1).",
+  "The T7 gate run must check, per deck-arm, that the moved games are a subset of the exposed games (moved <= exposed at T10), and the cap carries a margin for this lag.",
+];
 const pc = (x: number): string => `${(100 * x).toFixed(2)}%`;
 export function exposureMarkdown(s: ExposureSummary, commit: string, rows: readonly ExposureRow[], trials: number): string[] {
   const out = [`# E5b T6: flag-off exposure count for the pre-registration cap (commit ${commit})`, "",
     "**This is the flag-OFF arm only, NOT THE GATE.** The flag-on arm is never run for it. A game `--mode clauses` calls moved holds, by its first differing turn, a run-clause fire or a changed card; both need a TOUCHED card (the flag-on plan runs a clause of it, or it is changed). The share of games that see a touched card by T10 is therefore an upper bound on the share that can move; the cap is that share plus a margin.", "",
+    "## Caveats", "", ...EXPOSURE_CAVEATS.map((c) => `- ${c}`), "",
     `Both arms (greedy, held), ${trials} games per deck-arm, T10, the entry seed. SEEN = the card reached the hand (kept opening hand, draw, tutor), is a land on the battlefield, or is a commander (from turn 1). Kinds are the helper's reasons: lost, gained, class or mark; a game counts in every kind it sees.`, "",
     "## Summary", "",
     `- Deck-arms ${s.deckArms} (${s.games} games); with a touched card ${s.touchedDeckArms}.`,
