@@ -62,3 +62,15 @@ describe("the exposure worker (E5b T6)", () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   }, 120_000);
 });
+
+describe("firstTouched (E5b T6b)", () => {
+  test("flag on, S-FIX: firstTouched is set in a game that draws a touched card, never past a turn the game is unexposed, and the flag-off arm carries none", () => {
+    const now = clausesArm(deck, 60, 0, true);
+    const touched = new Set([...now.changed().map((c) => c.name), ...now.ran().map((r) => r.name)]);
+    expect(touched.size).toBeGreaterThan(0);
+    const set = now.firstTouched.filter((t) => t !== undefined && t > 0);
+    expect(set.length).toBeGreaterThan(0);
+    for (const t of set) { expect(t).toBeGreaterThanOrEqual(1); expect(t).toBeLessThanOrEqual(10); }
+    expect(clausesArm(deck, 20, 0, false).firstTouched.filter((t) => t !== undefined).length).toBe(0);
+  }, 120_000);
+});

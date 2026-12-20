@@ -16,12 +16,18 @@ export function clauseAttribution(e: ClauseEvents, turn: number): ClauseAttr {
   return upTo(e.seen, turn) ? "loose" : "unattributed";
 }
 
+/** THE EXPOSED GATE (E5b T6b): a moved game is UNEXPOSED when it holds no STRICT event (`fired`, `cast`) at or before its first differing turn AND no touched card (a changed card or a card the flag-on plan runs a clause of: `sim-engine-move-exposure-core.ts`) first seen in turns 1..10. `touched` is the first turn (0: never) the NOW run saw one, read as the T6 count reads it, so a moved game is always inside the exposed set the cap was drawn from. */
+export function isUnexposed(e: { fired: number; cast: number; touched: number }, turn: number): boolean {
+  if (upTo(e.fired, turn) || upTo(e.cast, turn)) return false;
+  return !(e.touched >= 1 && e.touched <= 10);
+}
+
 export type Direction = "up" | "down" | "either";
 /** The headline cells, in the order they are reported: the ids `cellsOf` writes (the cells `--mode commit` and `--mode taps` compute) and the mean plain casts by T10 (a per-game mean, as a `Cell` with `sum`). */
 export const CLAUSE_CELLS = ["casts/game T1-T10", "mana>=6@T6", "mean-cards@T8", "doNothing(a)@T4", "doNothing(a)@T8", "doNothing(b)@T4", "doNothing(b)@T8", "held-mana-up@T8", "lands-in-hand>=2@T5"] as const;
-export interface Prereg { cells: Record<string, Direction>; capDeckArm: number; capTotal: number; /** Read and echoed, not evaluated: T5 defines no class. */ classes?: unknown }
+export interface Prereg { cells: Record<string, Direction>; /** The one cap for every deck-arm: used ONLY when `capByDeckArm` is absent. */ capDeckArm?: number; /** E5b T6b: each deck-arm's own cap, keyed `"<deck>|<arm>"`. When present a deck-arm missing from it FAILS the gate (no default, so a typo cannot pass). */ capByDeckArm?: Record<string, number>; capTotal: number; /** Read and echoed, not evaluated: T5 defines no class. */ classes?: unknown }
 export function parsePrereg(text: string): Prereg {
-  const j = JSON.parse(text) as { cells?: Record<string, unknown>; capDeckArm?: unknown; capTotal?: unknown; classes?: unknown };
+  const j = JSON.parse(text) as { cells?: Record<string, unknown>; capDeckArm?: unknown; capByDeckArm?: unknown; capTotal?: unknown; classes?: unknown };
   if (j === null || typeof j !== "object" || j.cells === undefined || typeof j.cells !== "object") throw new Error("prereg: `cells` is missing");
   const cells: Record<string, Direction> = {};
   for (const [id, d] of Object.entries(j.cells)) {
@@ -31,8 +37,20 @@ export function parsePrereg(text: string): Prereg {
   }
   const missing = CLAUSE_CELLS.filter((id) => cells[id] === undefined);
   if (missing.length > 0) throw new Error(`prereg: \`cells\` does not name ${missing.join(", ")}; every headline cell needs a direction ("either" is the explicit opt-out)`);
-  for (const k of ["capDeckArm", "capTotal"] as const) if (typeof j[k] !== "number" || !(j[k] as number >= 0)) throw new Error(`prereg: \`${k}\` must be a number >= 0`);
-  return { cells, capDeckArm: j.capDeckArm as number, capTotal: j.capTotal as number, ...(j.classes !== undefined ? { classes: j.classes } : {}) };
+  let capByDeckArm: Record<string, number> | undefined;
+  if (j.capByDeckArm !== undefined) {
+    if (j.capByDeckArm === null || typeof j.capByDeckArm !== "object" || Array.isArray(j.capByDeckArm)) throw new Error("prereg: `capByDeckArm` must be an object of \"<deck>|<arm>\" -> number");
+    capByDeckArm = {};
+    for (const [key, v] of Object.entries(j.capByDeckArm)) {
+      const arm = key.slice(key.lastIndexOf("|") + 1);
+      if (!key.includes("|") || (arm !== "greedy" && arm !== "held")) throw new Error(`prereg: capByDeckArm key ${JSON.stringify(key)} is not "<deck>|greedy" or "<deck>|held"`);
+      if (typeof v !== "number" || !(v >= 0 && v <= 1)) throw new Error(`prereg: capByDeckArm[${JSON.stringify(key)}] must be a number in [0, 1]`);
+      capByDeckArm[key] = v;
+    }
+  }
+  const need = capByDeckArm === undefined ? (["capDeckArm", "capTotal"] as const) : (["capTotal"] as const);
+  for (const k of need) if (typeof j[k] !== "number" || !(j[k] as number >= 0)) throw new Error(`prereg: \`${k}\` must be a number >= 0`);
+  return { cells, ...(typeof j.capDeckArm === "number" ? { capDeckArm: j.capDeckArm } : {}), ...(capByDeckArm !== undefined ? { capByDeckArm } : {}), capTotal: j.capTotal as number, ...(j.classes !== undefined ? { classes: j.classes } : {}) };
 }
 
 export interface CellStat { id: string; old: number; now: number; delta: number; se: number }
@@ -71,6 +89,7 @@ const addCell = (a: Cell | undefined, b: Cell): Cell => (a === undefined ? { ...
 
 export interface ClausesRow {
   deck: string; arm: "greedy" | "held"; games: number; moved: number; strict: number; loose: number; unattributed: number; firstUnattributed: { trial: number; turn: number; check: string }[];
+  /** E5b T6b: moved games with no STRICT event by the first differing turn and no touched card seen in T1..T10 (`isUnexposed`); the gate is 0. */ unexposed: number; firstUnexposed: { trial: number; turn: number; check: string }[];
   /** Games in which a run clause fired or resolved a step (NEW). */ fired: number;
   /** The size of the deck's changed set (`clause-changed.ts`). */ changedCount: number;
   /** Moved games that are STRICT by a changed-card-only reading: a firing whose clause belongs to a card of the changed set, or a changed card cast (a fire of an unchanged card does not count). */ strictChangedOnly: number;
@@ -82,7 +101,7 @@ export interface ClausesRow {
 }
 export interface ClausesGate { name: string; pass: boolean; detail: string }
 export interface PooledCell extends CellStat { dir: Direction | undefined; verdict: CellVerdict }
-export interface Totals { games: number; moved: number; strict: number; loose: number; unattributed: number; strictChangedOnly: number; unmoved: number; baseStrict: number; baseLoose: number; baseStrictChangedOnly: number }
+export interface Totals { games: number; moved: number; strict: number; loose: number; unattributed: number; unexposed: number; strictChangedOnly: number; unmoved: number; baseStrict: number; baseLoose: number; baseStrictChangedOnly: number }
 export interface ClausesVerdict { pass: boolean; gated: boolean; gates: ClausesGate[]; pooled: PooledCell[]; deckMisses: { deck: string; arm: string; cell: PooledCell }[]; emptyMoved: string[]; totals: Totals; lines: string[] }
 const pc = (x: number): string => `${(100 * x).toFixed(2)}%`;
 const sg = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
@@ -110,14 +129,18 @@ const statsOf = (rows: readonly ClausesRow[], prereg: Prereg | undefined): Poole
 export const baseLine = (t: Totals): string => `base rate (unmoved games the attribution would mark, read at turn 10): strict ${t.baseStrict} / ${t.unmoved} = ${pc(t.unmoved === 0 ? 0 : t.baseStrict / t.unmoved)} (changed-card-only ${t.baseStrictChangedOnly} = ${pc(t.unmoved === 0 ? 0 : t.baseStrictChangedOnly / t.unmoved)}), loose ${t.baseLoose} = ${pc(t.unmoved === 0 ? 0 : t.baseLoose / t.unmoved)}; moved games: strict ${t.strict} / ${t.moved} (changed-card-only ${t.strictChangedOnly}), loose ${t.loose}`;
 export function evaluateClauses(rows: readonly ClausesRow[], prereg: Prereg | undefined): ClausesVerdict {
   const sum = (f: (r: ClausesRow) => number): number => rows.reduce((a, r) => a + f(r), 0);
-  const totals: Totals = { games: sum((r) => r.games), moved: sum((r) => r.moved), strict: sum((r) => r.strict), loose: sum((r) => r.loose), unattributed: sum((r) => r.unattributed), strictChangedOnly: sum((r) => r.strictChangedOnly), unmoved: sum((r) => r.unmoved), baseStrict: sum((r) => r.baseStrict), baseLoose: sum((r) => r.baseLoose), baseStrictChangedOnly: sum((r) => r.baseStrictChangedOnly) };
+  const totals: Totals = { games: sum((r) => r.games), moved: sum((r) => r.moved), strict: sum((r) => r.strict), loose: sum((r) => r.loose), unattributed: sum((r) => r.unattributed), unexposed: sum((r) => r.unexposed), strictChangedOnly: sum((r) => r.strictChangedOnly), unmoved: sum((r) => r.unmoved), baseStrict: sum((r) => r.baseStrict), baseLoose: sum((r) => r.baseLoose), baseStrictChangedOnly: sum((r) => r.baseStrictChangedOnly) };
   const gates: ClausesGate[] = [{ name: "UNATTRIBUTED = 0: every moved game holds a fired clause, a cast changed card (strict) or a changed card in hand, on the battlefield or in the command zone (loose) at or before its first differing turn", pass: totals.unattributed === 0, detail: `${rows.length} deck-arm(s); moved ${totals.moved}; strict ${totals.strict} (changed-card-only ${totals.strictChangedOnly}); loose only ${totals.loose}; UNATTRIBUTED ${totals.unattributed}` }];
+  gates.push({ name: "UNEXPOSED = 0: every moved game has a STRICT event by its first differing turn or a touched card seen in T1..T10 (the exposed set the cap was drawn from)", pass: totals.unexposed === 0, detail: `moved ${totals.moved}; UNEXPOSED ${totals.unexposed}` });
   const pooled = statsOf(rows, prereg);
   const emptyMoved = rows.filter((r) => r.moved > 0 && r.changedCount === 0).map((r) => `${r.deck} [${r.arm}]`);
   const deckMisses: ClausesVerdict["deckMisses"] = [];
   if (prereg !== undefined) {
-    const over = rows.filter((r) => r.moved / r.games > prereg.capDeckArm);
-    gates.push({ name: `deck-arm moved share <= capDeckArm ${pc(prereg.capDeckArm)}`, pass: over.length === 0, detail: `${over.length} over${over.length > 0 ? `: ${over.slice(0, 10).map((r) => `${r.deck} [${r.arm}] ${pc(r.moved / r.games)}`).join("; ")}` : ""}` });
+    const by = prereg.capByDeckArm;
+    const capOf = (r: ClausesRow): number | undefined => (by !== undefined ? by[`${r.deck}|${r.arm}`] : prereg.capDeckArm);
+    const over = rows.filter((r) => { const c = capOf(r); return c === undefined || r.moved / r.games > c; });
+    const show = (r: ClausesRow): string => { const c = capOf(r); return c === undefined ? `${r.deck} [${r.arm}] NO CAP in the pre-registration` : `${r.deck} [${r.arm}] ${pc(r.moved / r.games)} > ${pc(c)}`; };
+    gates.push({ name: by !== undefined ? "deck-arm moved share <= its own cap (a deck-arm missing from capByDeckArm fails)" : `deck-arm moved share <= capDeckArm ${pc(prereg.capDeckArm ?? 0)}`, pass: over.length === 0, detail: `${over.length} over${over.length > 0 ? `: ${over.slice(0, 10).map(show).join("; ")}` : ""}` });
     const share = totals.games === 0 ? 0 : totals.moved / totals.games;
     gates.push({ name: `total moved share <= capTotal ${pc(prereg.capTotal)}`, pass: share <= prereg.capTotal, detail: `${totals.moved} of ${totals.games} = ${pc(share)}` });
     const misses = pooled.filter((c) => c.verdict === "MISS");
@@ -125,13 +148,14 @@ export function evaluateClauses(rows: readonly ClausesRow[], prereg: Prereg | un
     for (const r of rows) for (const c of statsOf([r], prereg)) if (c.verdict === "MISS") deckMisses.push({ deck: r.deck, arm: r.arm, cell: c });
   }
   const lines: string[] = [];
-  if (prereg === undefined) lines.push("NOT THE GATE (no pre-registration): every cell reported, none gated; only UNATTRIBUTED = 0 is checked");
+  if (prereg === undefined) lines.push("NOT THE GATE (no pre-registration): every cell reported, none gated; only UNATTRIBUTED = 0 and UNEXPOSED = 0 are checked");
   for (const g of gates) lines.push(`gate ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`);
   lines.push(baseLine(totals));
   for (const c of pooled) lines.push(`cell ${c.id.padEnd(20)} ${prereg === undefined ? "-     " : (c.dir ?? "-").padEnd(6)} OLD ${c.old.toFixed(4)} NEW ${c.now.toFixed(4)} ${sg(c.delta)} (se ${c.se.toFixed(4)}) ${c.verdict}`);
   if (deckMisses.length > 0) lines.push(`per deck-arm moves against a direction by more than 2 se (reported, not gated): ${deckMisses.length}`);
   if (emptyMoved.length > 0) lines.push(`decks with an EMPTY changed set that moved games (unattributed by construction unless a clause fired): ${emptyMoved.length}: ${emptyMoved.slice(0, 10).join("; ")}`);
   for (const r of rows) for (const u of r.firstUnattributed.slice(0, 3)) lines.push(`  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${u.trial} first turn ${u.turn} (${u.check})`);
+  for (const r of rows) for (const u of r.firstUnexposed.slice(0, 3)) lines.push(`  UNEXPOSED ${r.deck} [${r.arm}] trial ${u.trial} first turn ${u.turn} (${u.check})`);
   return { pass: gates.every((g) => g.pass), gated: prereg !== undefined, gates, pooled, deckMisses, emptyMoved, totals, lines };
 }
 
@@ -143,11 +167,11 @@ export function clausesMarkdown(v: ClausesVerdict, commit: string, rows: readonl
   const out = [`# E5b move: clauses off vs on (commit ${commit})`, "", "OLD = the product call, `clauses` off; NEW = `clauses: true`. Both arms, paired per game (same seed, per-game streams).", ""];
   if (!v.gated) out.push("**NOT THE GATE (no pre-registration).**", "");
   out.push("## Gates", "", ...v.gates.map((g) => `- ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "");
-  out.push("## Attribution", "", `Games ${v.totals.games}; moved ${v.totals.moved}; STRICT ${v.totals.strict} (changed-card-only ${v.totals.strictChangedOnly}); LOOSE ${v.totals.loose}; UNATTRIBUTED ${v.totals.unattributed}.`, "", baseLine(v.totals), "");
+  out.push("## Attribution", "", `Games ${v.totals.games}; moved ${v.totals.moved}; STRICT ${v.totals.strict} (changed-card-only ${v.totals.strictChangedOnly}); LOOSE ${v.totals.loose}; UNATTRIBUTED ${v.totals.unattributed}; UNEXPOSED ${v.totals.unexposed}.`, "", baseLine(v.totals), "");
   out.push("## Pooled headline cells (all deck-arms)", "", "| cell | registered | OLD | NEW | delta (se) | verdict |", "|---|---|---|---|---|---|", ...v.pooled.map((c) => `| ${c.id} | ${c.dir ?? "-"} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.delta)} (${c.se.toFixed(4)}) | ${c.verdict} |`), "");
-  out.push(`## Per deck-arm (${shown.length} of ${rows.length} moved a game or hold a changed card)`, "", `| deck | arm | moved | strict | strict (changed-only) | loose | UNATTRIBUTED | base strict / unmoved | base loose | changed | ${ids.join(" | ")} |`, `|---|---|---|---|---|---|---|---|---|---|${ids.map(() => "---").join("|")}|`,
-    ...shown.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved} / ${r.games} | ${r.strict} | ${r.strictChangedOnly} | ${r.loose} | ${r.unattributed} | ${r.baseStrict} / ${r.unmoved} | ${r.baseLoose} | ${r.changedCount} | ${cellsOf(r)} |`), "");
-  const bad = v.lines.filter((l) => l.includes("UNATTRIBUTED ") || l.startsWith("decks with an EMPTY") || l.startsWith("per deck-arm moves"));
+  out.push(`## Per deck-arm (${shown.length} of ${rows.length} moved a game or hold a changed card)`, "", `| deck | arm | moved | strict | strict (changed-only) | loose | UNATTRIBUTED | UNEXPOSED | base strict / unmoved | base loose | changed | ${ids.join(" | ")} |`, `|---|---|---|---|---|---|---|---|---|---|---|${ids.map(() => "---").join("|")}|`,
+    ...shown.map((r) => `| ${r.deck} | ${r.arm} | ${r.moved} / ${r.games} | ${r.strict} | ${r.strictChangedOnly} | ${r.loose} | ${r.unattributed} | ${r.unexposed} | ${r.baseStrict} / ${r.unmoved} | ${r.baseLoose} | ${r.changedCount} | ${cellsOf(r)} |`), "");
+  const bad = v.lines.filter((l) => l.includes("UNATTRIBUTED ") || l.includes("UNEXPOSED ") || l.startsWith("decks with an EMPTY") || l.startsWith("per deck-arm moves"));
   out.push("## Failures", "", ...(bad.length === 0 && v.pass ? ["none"] : [...v.gates.filter((g) => !g.pass).map((g) => `- ${g.name}: ${g.detail}`), ...bad.map((l) => `- ${l.trim()}`)]), "");
   return out;
 }

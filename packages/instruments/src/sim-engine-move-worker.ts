@@ -5,10 +5,11 @@ import { createHash } from "node:crypto";
 import { readCastTriggers, readScaling, simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { EV_CAST } from "@edh-seer/matcher/sim-events";
 import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
-import { ExposureTracker, exposureRow, kindSetsOf, touchedCards, type ExposureRow } from "./sim-engine-move-exposure-core.js";
-import { clauseAttribution, pairedSumsOf, type Cell as ClauseCell, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
+import { ExposureTracker, exposureRow, kindSetsOf, offClassOf, onClassOf, touchedCards, type EffectEntry, type ExposureRow } from "./sim-engine-move-exposure-core.js";
+import { clauseAttribution, isUnexposed, pairedSumsOf, type Cell as ClauseCell, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
 import { canonicalDeck, legacyCallOf, noOpponentsOptions, pairArmOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
-import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
+import { drawOf, frontTypeLine, landToHandOf, parseCost } from "@edh-seer/matcher/goldfish";
+import { compileClauses } from "@edh-seer/matcher/sim-clauses";
 import { castableManaCost } from "@edh-seer/matcher/split-cost";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
@@ -18,7 +19,7 @@ import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attribute
 
 export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "clauses" | "clauses-time" | "exposure"; trials: number; /** `clauses` kind: the instrument's own A/A: NEW also runs with `clauses` off, so every game must be equal. */ aa?: boolean; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
-  | { kind: "exposure"; deck: number; arm: 0 | 1; row: Omit<ExposureRow, "deck"> }
+  | { kind: "exposure"; deck: number; arm: 0 | 1; row: Omit<ExposureRow, "deck">; /** The static effect classes of the touched cards (arm 0 only; no game outcome). */ effects: Omit<EffectEntry, "deck">[] }
   | { kind: "clauses"; deck: number; rows: Omit<ClausesRow, "deck">[]; changed: ChangedCard[] }
   | { kind: "clauses-time"; deck: number; off: number; on: number }
   | { kind: "cast-trigger"; deck: number; rows: Omit<CastRow, "deck">[] }
@@ -395,20 +396,23 @@ export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", f
   let ran: { name: string; commander: boolean }[] = [];
   let names = new Set<string>();
   let cmdChanged = false;
+  /** E5b T6b: the first turn a TOUCHED card (changed or run) is seen, per game: the T6 count's own tracker (`drawn`, `landNames`, a touched commander from turn 1), built when the plans are read. */
+  let tracker: ExposureTracker | undefined;
   const t0 = performance.now();
   // THE PRODUCT CALL: the arm's options are `simulatePair`'s own (`pairArmOptions`, `legacyCallOf`), only `clauses` differs and the hooks are added.
   const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions(clausesEntry(deck, trials, flag), holdUp));
   const r = simulateLegacy(call.library, {
     ...call.options,
     ...(flag && hooks ? {
-      clauseChanged: (cs: ChangedCard[], rn: { name: string; commander: boolean }[]) => { changed = cs; ran = rn; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); },
+      clauseChanged: (cs: ChangedCard[], rn: { name: string; commander: boolean }[]) => { changed = cs; ran = rn; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); tracker = new ExposureTracker(kindSetsOf(touchedCards(cs, rn))); },
       clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string; clause?: string }) => {
         if (e.kind === "fire" || e.kind === "step") { if ((firstFired[e.trial] ?? 0) === 0) firstFired[e.trial] = e.turn; if (e.clause !== undefined && names.has(e.clause.slice(0, e.clause.lastIndexOf("#"))) && (firstFiredChanged[e.trial] ?? 0) === 0) firstFiredChanged[e.trial] = e.turn; }
         else if (e.kind === "emit" && e.event === EV_CAST && names.has(e.card)) { if ((firstCast[e.trial] ?? 0) === 0) firstCast[e.trial] = e.turn; }
       },
     } : {}),
     ...(hooks ? { holdTrace: (g: { trial: number; turn: number; plain: number }) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; } } : {}),
-    ...(hooks ? { observe: (g: { trial: number; turn: number; hand: readonly { name: string }[]; landNames: readonly string[] }) => {
+    ...(hooks ? { observe: (g: { trial: number; turn: number; hand: readonly { name: string }[]; landNames: readonly string[]; drawn: ReadonlySet<string> }) => {
+      tracker?.observe(g.trial, g.turn, g.drawn, g.landNames);
       (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|"));
       if (flag && (firstSeen[g.trial] ?? 0) === 0 && (cmdChanged || g.hand.some((n) => names.has(n.name)) || g.landNames.some((n) => names.has(n)))) firstSeen[g.trial] = g.turn;
     } } : {}),
@@ -430,7 +434,7 @@ export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", f
     };
     return out;
   };
-  return { rec, casts, values, hist: (): number[] => { const c = (r as unknown as { cardsAvailable: number[][] }).cardsAvailable[7]!; return c.slice(); }, firstFired, firstFiredChanged, firstCast, firstSeen, changed: () => changed, ran: () => ran, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0, digest: mode.digest ? createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") : "" };
+  return { rec, casts, values, hist: (): number[] => { const c = (r as unknown as { cardsAvailable: number[][] }).cardsAvailable[7]!; return c.slice(); }, firstFired, firstFiredChanged, firstCast, firstSeen, firstTouched: (tracker?.first.any ?? []) as (number | undefined)[], changed: () => changed, ran: () => ran, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0, digest: mode.digest ? createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") : "" };
 }
 function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, { kind: "clauses" }> {
   const rows: Omit<ClausesRow, "deck">[] = [];
@@ -438,11 +442,12 @@ function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, 
   for (const holdUp of [0, "held"] as const) {
     const old = clausesArm(deck, trials, holdUp, false), now = clausesArm(deck, trials, holdUp, !aa);
     changed = now.changed();
-    let moved = 0, strict = 0, loose = 0, unattributed = 0, fired = 0, strictChangedOnly = 0, unmoved = 0, baseStrict = 0, baseLoose = 0, baseStrictChangedOnly = 0;
-    const firstUnattributed: { trial: number; turn: number; check: string }[] = [];
+    let moved = 0, strict = 0, loose = 0, unattributed = 0, unexposed = 0, fired = 0, strictChangedOnly = 0, unmoved = 0, baseStrict = 0, baseLoose = 0, baseStrictChangedOnly = 0;
+    const firstUnattributed: { trial: number; turn: number; check: string }[] = [], firstUnexposed: { trial: number; turn: number; check: string }[] = [];
     for (let g = 0; g < trials; g++) {
       if ((now.firstFired[g] ?? 0) > 0) fired++;
       const ev = { fired: now.firstFired[g] ?? 0, cast: now.firstCast[g] ?? 0, seen: now.firstSeen[g] ?? 0 };
+      const touched = now.firstTouched[g] ?? 0;
       const evChanged = { ...ev, fired: now.firstFiredChanged[g] ?? 0 };
       const m = compareRecords(old.rec(g), now.rec(g));
       if (!m) {
@@ -459,13 +464,14 @@ function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, 
       else if (k === "loose") loose++;
       else { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
       if (clauseAttribution(evChanged, m.turn) === "strict") strictChangedOnly++;
+      if (isUnexposed({ fired: ev.fired, cast: ev.cast, touched }, m.turn)) { unexposed++; if (firstUnexposed.length < 20) firstUnexposed.push({ trial: g, turn: m.turn, check: m.check }); }
     }
     const vo = old.values(), vn = now.values();
     const paired: Record<string, PairedSums> = {};
     for (const id of Object.keys(vo)) paired[id] = pairedSumsOf(vo[id]!, vn[id]!);
     // The per-game values must give the cells the histograms give.
     for (const c of old.cells) if (c.k !== undefined && vo[c.id]!.reduce((a, b) => a + b, 0) !== c.k) throw new Error(`clauses: per-game ${c.id} does not add up to its cell`);
-    rows.push({ arm: holdUp === 0 ? "greedy" : "held", games: trials, moved, strict, loose, unattributed, firstUnattributed, fired, strictChangedOnly, unmoved, baseStrict, baseLoose, baseStrictChangedOnly, changedCount: changed.length, paired, cardsHistOld: old.hist(), cardsHistNew: now.hist(), cellsOld: old.cells, cellsNew: now.cells, oldMs: old.ms, newMs: now.ms });
+    rows.push({ arm: holdUp === 0 ? "greedy" : "held", games: trials, moved, strict, loose, unattributed, firstUnattributed, unexposed, firstUnexposed, fired, strictChangedOnly, unmoved, baseStrict, baseLoose, baseStrictChangedOnly, changedCount: changed.length, paired, cardsHistOld: old.hist(), cardsHistNew: now.hist(), cellsOld: old.cells, cellsNew: now.cells, oldMs: old.ms, newMs: now.ms });
   }
   return { kind: "clauses", deck: 0, rows, changed };
 }
@@ -481,6 +487,25 @@ function clausesTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "cl
   return { kind: "clauses-time", deck: 0, off: median(offs), on: median(ons) };
 }
 
+/** E5b T6b, `--effects-md`: the static effect classes (see `effectsTable`) of every touched card of the deck, from the card data and the plans alone. A touched card the changed set does not list is a card the plan runs that the flag-off report handles too: read as unchanged (OFF = ON). */
+function effectEntries(deck: PortDeck, changed: readonly ChangedCard[], ran: readonly { name: string; commander: boolean }[]): Omit<EffectEntry, "deck">[] {
+  const all = [...deck.commanders.map((dc) => ({ dc, commander: true })), ...deck.library.map((dc) => ({ dc, commander: false }))];
+  const copies = new Map<string, number>(), first = new Map<string, { dc: (typeof all)[number]["dc"]; commander: boolean }>();
+  for (const x of all) { copies.set(x.dc.card.name, (copies.get(x.dc.card.name) ?? 0) + 1); if (!first.has(x.dc.card.name)) first.set(x.dc.card.name, x); }
+  const ranNames = new Set(ran.map((r) => r.name));
+  const out: Omit<EffectEntry, "deck">[] = [];
+  for (const t of touchedCards(changed, ran)) {
+    const x = first.get(t.name);
+    if (x === undefined) continue;
+    const ch = changed.find((c) => c.name === t.name);
+    const defs = ranNames.has(t.name) ? compileClauses(x.dc).filter((d) => !t.commander || d.kind === "triggered") : [];
+    const on = onClassOf(defs);
+    const off = ch === undefined ? on : offClassOf({ draws: drawOf(x.dc) !== null, landToHand: landToHandOf(x.dc) > 0, lost: ch.reasons.includes("lost") });
+    out.push({ card: t.name, off, on, copies: copies.get(t.name)! });
+  }
+  return out;
+}
+
 /** `--mode clauses-exposure` (E5b T6): the FLAG-OFF product call of one arm, and per game the first turn a touched card was seen (`sim-engine-move-exposure-core.ts`). The touched set is read from the plans alone: ONE flag-on call of ONE trial (`clausesArm`, the same helper `--mode clauses` reads its changed set from) whose game is discarded; no flag-on game result is read. */
 function exposureRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "exposure" }> {
   const holdUp = a === 0 ? 0 : "held" as const;
@@ -489,8 +514,9 @@ function exposureRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, {
   const tracker = new ExposureTracker(kindSetsOf(touched));
   const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions(clausesEntry(deck, trials, false), holdUp));
   simulateLegacy(call.library, { ...call.options, observe: (g: { trial: number; turn: number; landNames: readonly string[]; drawn: ReadonlySet<string> }) => { tracker.observe(g.trial, g.turn, g.drawn, g.landNames); } } as never);
+  const effects = a === 0 ? effectEntries(deck, plan.changed(), plan.ran()) : [];
   const { deck: _d, ...row } = exposureRow("", holdUp === 0 ? "greedy" : "held", trials, tracker, touched, plan.changed().length, plan.ran().length);
-  return { kind: "exposure", deck: 0, arm: a, row };
+  return { kind: "exposure", deck: 0, arm: a, row, effects };
 }
 
 export function run(item: Item): Reply {
