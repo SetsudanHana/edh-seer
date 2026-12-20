@@ -37,7 +37,7 @@ describe("the options-on fence", () => {
   test("the fork's lists are read, and are not empty", () => {
     expect(optionsOn).toEqual(expect.arrayContaining(["answers", "protection", "cardsAvailable", "doNothing", "heldManaUp", "landsInHand", "neverCastable", "stripDraws", "unreadAsPrinted", "castPlainSpells"]));
     expect(resultOn).toEqual(expect.arrayContaining(["plainCast", "unread", "cardsAvailableBottomed", "doNothingPayable", "doNothingHeld", "doNothingOther", "neverCastableGames"]));
-    expect(viewOn).toEqual(["commandersCast", "landNames", "landSources"]);
+    expect(viewOn).toEqual(["commandersCast", "landNames", "drawn", "landSources"]);
   });
   test("SimulateOptions has none of the options-on keys", () => {
     const keys = membersOf(src, "SimulateOptions");

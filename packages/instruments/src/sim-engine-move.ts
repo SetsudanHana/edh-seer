@@ -12,6 +12,7 @@
  *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T10 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
  *
  *  `--mode clauses` (E5b T5, #1993): OLD = the product call with `clauses` off, NEW = `clauses: true`, both arms (greedy, held), per game, 277 decks plus S-FIX. A game moves when any per-game record differs (the hand at every turn included). Attribution (`sim-engine-move-clauses-core.ts`): STRICT = a run clause fired or resolved a step, or a changed card was cast, at or before the first differing turn; LOOSE = a changed card in hand, on the battlefield or in the command zone; UNATTRIBUTED = neither, and the gate is 0. `--prereg FILE` (T6 writes it: cell directions, capDeckArm, capTotal) gates the caps and the pooled directions; without it the run says NOT THE GATE (no pre-registration). `--json`, `--md`, `--cards-md FILE` (every gained and changed card with its oracle text and deck count), `--no-time`.
+ *  `--mode clauses-exposure` (E5b T6, #1993): the FLAG-OFF product call only, both arms (greedy, held), per game; per deck-arm the share of games that SEE a card the flip touches (a card whose flag-on plan runs a clause, or a changed one: `sim-engine-move-exposure-core.ts`) by T4, T8 and T10, split by change kind. An upper bound on the share of games `--mode clauses` can move, the input of the pre-registered cap. NOT THE GATE: it never runs a flag-on game (the plans are read from one 1-trial call whose game is discarded). `--json`, `--md`.
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
@@ -36,6 +37,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { clausesMarkdown, evaluateClauses, parsePrereg, type ClausesRow } from "./sim-engine-move-clauses-core.js";
+import { EXPOSURE_CAVEATS, exposureMarkdown, summariseExposure, type ExposureRow } from "./sim-engine-move-exposure-core.js";
 import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
@@ -315,6 +317,28 @@ if (values.mode === "scaling") {
   if (values.md) writeFileSync(values.md, `${mdS.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wS)} ms on ${workers} workers; ${vS.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vS.pass ? 0 : 1);
+}
+// `--mode clauses-exposure` (E5b T6, #1993): see the header. Writes `--json` and `--md`; always exits 0 (it gates nothing).
+if (values.mode === "clauses-exposure") {
+  const orderX = decks.map((_d, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  const itemsX: Item[] = orderX.flatMap((deck) => ([0, 1] as const).map((arm): Item => ({ deck, arm, kind: "exposure", trials })));
+  setFlagsFromString("--max-old-space-size=2560");
+  const poolX = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const wX = performance.now();
+  let repX: Reply[];
+  try { await poolX.broadcast(decks); repX = await poolX.map(itemsX); } finally { await poolX.close(); }
+  const rowsX: ExposureRow[] = [];
+  for (let d = 0; d < decks.length; d++) for (const a of [0, 1] as const) {
+    const r = repX.find((x): x is Extract<Reply, { kind: "exposure" }> => x.kind === "exposure" && x.deck === d && x.arm === a)!;
+    rowsX.push({ deck: decks[d]!.id, ...r.row });
+  }
+  const sX = summariseExposure(rowsX);
+  const mdX = exposureMarkdown(sX, commit, rowsX, trials);
+  for (const line of mdX.slice(0, mdX.indexOf("## Per deck-arm"))) console.log(line);
+  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, trials, caveats: EXPOSURE_CAVEATS, rows: rowsX, summary: sX }, null, 1));
+  if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; NOT THE GATE (flag-off arm only)${shrunk ? " (NOT the full run)" : ""}`);
+  process.exit(0);
 }
 // `--mode clauses` (E5b T5, #1993): see the header. Writes `--json`, `--md` and `--cards-md` first, then exits 1 on a gate miss.
 if (values.mode === "clauses") {

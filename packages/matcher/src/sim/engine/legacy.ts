@@ -333,8 +333,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   clauses?: boolean;
   /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size, our life and the library and graveyard sizes at that moment. */
   clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard" | "to-library" | "proliferate"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
-  /** E5b T5 TEST HOOK (counting only; needs `clauses`): called ONCE per run, before the first game, with the cards the flip changes (`clause-changed.ts`): decided from the plans, the marks and the slot records the engine itself runs on, plus a second compile with the flag off. Unset: nothing is computed. */
-  clauseChanged?: (cards: ChangedCard[]) => void;
+  /** E5b T5 TEST HOOK (counting only; needs `clauses`): called ONCE per run, before the first game, with the cards the flip changes (`clause-changed.ts`) and, second, the cards whose plan runs a clause (E5b T6): decided from the plans, the marks and the slot records the engine itself runs on, plus a second compile with the flag off. Unset: nothing is computed. */
+  clauseChanged?: (cards: ChangedCard[], ran: { name: string; commander: boolean }[]) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
@@ -669,7 +669,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       .map((x) => ({ slot: x.slot, dc: x.dc, commander: x.commander, isLand: x.slot.isLand, offDef: offView.defs.of.get(x.slot)!, offFx: offFx.get(x.slot)!, onFx: slotFx.get(x.slot)!, plan: planOf.get(x.slot) }));
     const offMakes = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(offView.defs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(offView.marks.get(sl)!.accel) || castDefs.has(sl));
     const offJoin = joinUnhandled([...deck.map((dc, i) => ({ dc, def: offView.defs.of.get(slots[i]!)!, mana: offMakes(slots[i]!) })), ...(alsoPrice ?? []).map((dc, i) => ({ dc, def: offView.defs.of.get(extras[i]!)!, mana: offMakes(extras[i]!), commander: true }))], false);
-    opts.clauseChanged!(changedCards(items, offJoin.unhandled));
+    // E5b T6: the cards whose flag-on plan runs at least one clause (the second argument), read off the same plans.
+    const ranBy = new Map<string, boolean>();
+    for (const it of items) if ((it.plan?.run.length ?? 0) > 0) ranBy.set(it.dc.card.name, (ranBy.get(it.dc.card.name) ?? false) || it.commander);
+    opts.clauseChanged!(changedCards(items, offJoin.unhandled), [...ranBy].map(([name, commander]) => ({ name, commander })));
   }
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
   const anyRitual = slots.some((c) => slotFx.get(c)!.ritual !== undefined);
@@ -3106,7 +3109,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (opts.scalingTrace !== undefined && scaleOn) traceBoard();
         if (opts.observe && turn <= turns) {
           opts.observe({ trial: t, turn, landDrop: firstDrop, drewLand, hand: game.hand, commanders: extras, commandersCast: cmdNow!, sources: untapped, made, pool, landsOnBoard: lands.length,
-            tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name),
+            tappedNow: lands.filter((l) => l.enteredTurn === turn && l.enteredTapped).length, landNames: lands.map((l) => l.name), drawn,
             landSources: (() => { const meta: SourceMeta[] = []; const again = untappedSources(meta); return again.flatMap((x, i) => /^l\d+$/.test(meta[i]!.key) ? [{ name: lands[Number(meta[i]!.key.slice(1))]!.name, mana: x.mana, colors: x.colors }] : []); })() });
         }
         // PLAIN SPELLS (rebuild unit 4.2, `castPlainSpells`): after the land, the accelerants and the draw, the set of plain spells (and the rituals that raise the total) with the most mana value, every step one the turn's ledger allows (`turnPayable`: one exact, time-ordered matching of every
