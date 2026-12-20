@@ -819,7 +819,11 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 628: #1993 -- E5b-F4: a land card put from your hand is a put with object {type land}, from hand (CR 305.4); units only
 // 629: #1993 -- E5b-F5: cards put from your hand onto your library say where (Step.position top, bottom, either) and how many (CR 401.4); units only
 // 630: #1993 -- E5b-F5: a tutor's found card put on top after the shuffle, and look at the top N then put them back in any order, are puts into the library with a position (CR 701.24b, 701.24g, 401.4); units only
-export const DERIVE_VERSION = 630;
+// 631: #1993 -- E5b-F6: proliferate is a step (op proliferate, CR 701.34a); units only
+// 632: #1993 -- E5b-F6: a discard at random is a discard step with random: true (CR 701.9b); units only
+// 633: #1993 -- E5b-F6: a sacrifice of a class of our permanents (a land, a permanent) names it on the step (Step.object from the sacrifice emit, CR 701.21a); units only
+// 634: #1993 -- E5b-F6: the 15 CR 207.2c ability words not yet gate-free no longer leave a unit unread (cond: marker); units only
+export const DERIVE_VERSION = 634;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

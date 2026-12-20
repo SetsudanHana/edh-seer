@@ -26,7 +26,7 @@ import { filterGaps } from "./object.js";
 // CEILING: a `scry` or `surveil` step compiles and, when run, EMITS its event and leaves the library as it is (owner-approved, spec survey 2 S2-6; surveil gets a real policy before E7c). Measured 2026-12-17 over the 277 decks: 82 compiled clauses hold one (82 distinct cards).
 // CEILING: a `reveal` step (the "reveal it" a tutor prints, carried by CF1b round 2) compiles and, when run, EMITS nothing and leaves every zone as it is. The engine has no reveal event: the 8 consumers of a `reveal` event (schema.ts, AC11 batch 2) are NOT fired by a simulated tutor, as they are not by the real one today. Measured 2026-12-17 over the 277 decks: 199 units on 198 distinct cards carry a reveal step, 13 of them read complete, 12 compiled clauses (12 distinct cards) hold one.
 // CEILING: a `land-play` step ("You may play an additional land this turn", E5b-F4) raises the turn's land plays by its amount (CR 305.2) and the effect ends with the turn (CR 611.2a, 514.2): the engine resets the allowance at the start of our next turn, not at the cleanup, which no land play lies between. A spell's only: a trigger that grants it is not run (`unrunnable`). Measured 2026-12-19: 2 cards of the 277 decks run it (Explore 18 slots, Urban Evolution 5); 4 more cards read a land-play step but stay refused for another unit (Escape to the Wilds, Kiora the Crashing Wave, Kellan, Enter the Unknown); the Adventure halves (Beanstalk Wurm, Beorn) are never run (CR 716.4, `ADVENTURE_FACE`).
-export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal", "land-play"]);
+export const CLAUSE_OPS: ReadonlySet<Op> = new Set<Op>(["draw", "add-mana", "search", "put", "return", "untap", "add-counter", "gain-life", "lose-life", "mill", "discard", "sacrifice", "shuffle", "scry", "surveil", "reveal", "land-play", "proliferate"]);
 /** Ops whose step acts on an OBJECT (a card or a permanent), so its class is read off the step's abilities. The others act on a player (draw, mill, life, discard, mana) or on the library (shuffle). */
 const OBJECT_OPS: ReadonlySet<Op> = new Set<Op>(["search", "put", "return", "untap", "add-counter", "sacrifice"]);
 const SEGMENT_RULES = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
@@ -46,6 +46,8 @@ export interface ClauseStep {
   target?: true;
   upTo?: true;
   may?: true;
+  /** A discard whose card the game picks at random (CR 701.9b). */
+  random?: true;
   /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
   duration?: "end-of-turn";
   /** Where in the library a put into it goes (CR 401.4): only a `put` into the library carries one (`top`, `bottom`, or `either`, the player's choice). */
@@ -114,6 +116,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.may === true) out.may = true;
+  if (s.random === true && s.op === "discard") out.random = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
   if (s.op === "put" && s.to === "library" && s.position !== undefined) out.position = s.position;
   if (s.op === "put") out.to = s.to ?? "battlefield";
@@ -130,6 +133,11 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   else if (s.op === "put" && s.to === "library" && (s.from === "hand" || s.from === "library")) { if (s.object !== undefined) return "step: put to library object"; }
   else if (s.op === "put" && s.from === "hand" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
     // E5b-F4: the class a put takes out of your hand is the step's own filter (a land card), not an ability's subject.
+    const gaps = filterGaps(s.object);
+    if (gaps.length > 0) return gaps[0]!;
+    out.object = s.object;
+  } else if (s.op === "sacrifice" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
+    // E5b-F6 T10 (CR 701.21a): the class of our permanents the step names itself ("sacrifice a land"), off the sacrifice emit.
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
     out.object = s.object;

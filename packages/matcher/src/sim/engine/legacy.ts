@@ -42,7 +42,7 @@ import type { ClauseDef } from "./clauses.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
 import { changedCards, type ChangedCard, type ChangedIn } from "./clause-changed.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
-import { runClause, type ExecEnv } from "./clause-exec.js";
+import { PROLIFERATE_KINDS, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
@@ -332,7 +332,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** E5b T2 (#1993): RUN THE COMPILED CLAUSES (`clauses.ts`) through the event dispatcher (`dispatch.ts`) and the clause executor (`clause-exec.ts`). Default false: with it off nothing here exists (no dispatcher, no emit, no closure) and every byte of the result is what it was. With it on, a card with a clause the executor can run (a spell's or a triggered one: draw, discard, search + put, reveal, shuffle, scry, surveil; E5b T3 adds sacrifice, add-counter, gain-life, lose-life and mill, and permanents that LEAVE the battlefield) has that clause run in place of today's extractors' reading of the same effect; every other clause stays as it is (the not-run list). Commanders are T4's. */
   clauses?: boolean;
   /** TEST HOOK (counting only; needs `clauses`): every event a step emits (`emit`), every trigger it fires (`fire`: `card` the event's subject, `clause` the subscribed clause's id), every step run (`step`) and the end of a triggered clause's resolution (`resolve-end`), with the hand size, our life and the library and graveyard sizes at that moment. */
-  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard" | "to-library"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
+  clauseTrace?: (e: { trial: number; turn: number; kind: "emit" | "fire" | "step" | "resolve-end" | "discard" | "to-library" | "proliferate"; event: number; card: string; clause?: string; hand: number; life: number; lib: number; gy: number }) => void;
   /** E5b T5 TEST HOOK (counting only; needs `clauses`): called ONCE per run, before the first game, with the cards the flip changes (`clause-changed.ts`): decided from the plans, the marks and the slot records the engine itself runs on, plus a second compile with the flag off. Unset: nothing is computed. */
   clauseChanged?: (cards: ChangedCard[]) => void;
   /** L1 ATTRIBUTION HOOK (counting only): called at every firing, with the trial, the turn, the card that fired, the spell cast, its place among the turn's casts (0 first) and the units added. */
@@ -1308,6 +1308,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (out.isLand) landsDiscarded++;
         emit(EV_DISCARD, out);
       },
+      // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
+      // CEILING: the pool is the hand without the cards the plain step may cast (`plainProtect`), so a random discard in the plain step never takes a card that step casts, which the rules would allow; and the cards in the pool are drawn from equally whatever they are. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 126 random discards run (Desperate Ravings 71, Gamble 55), all in the main phase's draw and tutor casts: 0 in the plain step (so the protected pool is unreached here), 0 found an empty hand.
+      discardRandom: (): void => {
+        const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+        if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: "", hand: game.hand.length }); return; }
+        const out = pool[Math.floor(gameRand() * pool.length)]!;
+        if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: out.name, hand: game.hand.length });
+        if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
+        game.graveyard.push(out);
+        if (out.isLand) landsDiscarded++;
+        emit(EV_DISCARD, out);
+      },
       search: (step) => {
         const sp = searchPools.get(step)!;
         // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.
@@ -1344,6 +1356,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const f = step.object as SubjectFilter | "self";
         const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsOnBoard(q.card, src)));
         for (const q of to) { const cs = (q.counters ??= {}); cs[step.counter!] = (cs[step.counter!] ?? 0) + n; emit(EV_COUNTER_ADDED, q.card); }
+      },
+      // E5b-F6 T8 (CR 701.34a): proliferate. The permanents of ours that carry counters, none of them a kind that hurts the holder, each get one more of every kind they have. The set is taken before any counter is added, so an event cannot change what is chosen.
+      proliferate: (): void => {
+        const chosen: Bf[] = [];
+        for (const q of game.battlefield) {
+          const cs = q.counters;
+          if (cs === undefined || q.card === null) continue;
+          let any = false, hurt = false;
+          for (const k in cs) if (cs[k]! > 0) { any = true; if (!PROLIFERATE_KINDS.has(k)) hurt = true; }
+          if (any && !hurt) chosen.push(q);
+          else if (any && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 2, card: q.card.name, clause: Object.keys(cs).join("|"), hand: game.hand.length });
+        }
+        for (const q of chosen) { const cs = q.counters!; for (const k in cs) if (cs[k]! > 0) cs[k]!++; if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 0, card: q.card!.name, clause: Object.keys(cs).join("|"), hand: game.hand.length }); emit(EV_COUNTER_ADDED, q.card); }
+        if (chosen.length === 0 && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 1, card: "", hand: game.hand.length });
       },
       life: (delta, src): void => {
         if (delta === 0) return;

@@ -31,7 +31,7 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Consecrated Sphinx": { source: "grammar", units: [[2,"triggered",undefined,[["draw",0]]]] },
   "Taurean Mauler": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
   "Ishai, Ojutai Dragonspeaker": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
-  "Tekuthal, Inquiry Dominus": { source: "grammar", units: [[2,"replacement",undefined,[["other:proliferate"],["other:trigger-doubling",0]]],[3,"activated",undefined,[["add-counter",2]]]] },
+  "Tekuthal, Inquiry Dominus": { source: "grammar", units: [[2,"replacement",undefined,[["proliferate"],["other:trigger-doubling",0]]],[3,"activated",undefined,[["add-counter",2]]]] },
   "Soul Diviner": { source: "grammar", units: [[1,"activated",undefined,[["draw",1]]]] },
   "The Archimandrite": { source: "model", units: [[1,"triggered",undefined,[["gain-life",0]]],[2,"triggered",undefined,[["other:grant-ability",1],["other:modify-pt",2]]],[3,"activated",undefined,[["draw",3]]]] },
   "Chandra's Regulator": { source: "grammar", units: [[1,"triggered",undefined,[["other:copy",0]]],[2,"activated",undefined,[["draw",2]]],[0,"static",undefined,[]]] },
@@ -422,7 +422,7 @@ describe("ops", () => {
   });
   test("the Op list is the spec's closed list of action verbs, plus other", () => {
     expect([...OPS]).toEqual(["draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other"]);
+      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "proliferate", "other"]);
   });
 });
 
@@ -439,11 +439,11 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
   const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, steps: true, read: true };
-  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, state: true, duration: true, may: true, when: true, abilities: true };
+  const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
     expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
+    expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
   test("the keys CF1 task 2 writes, over every fixture card: no default, nothing outside the declared set", () => {
@@ -454,7 +454,7 @@ describe("the card-form schema is pinned", () => {
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
     expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
-    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "state", "to", "unread", "upTo", "verb", "when"]);
+    expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "random", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     expect([...triggerKeys].sort()).toEqual(["actor", "events", "self"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
@@ -762,7 +762,8 @@ describe("precision fixes: an absent field is never read as its default", () => 
     // an exert cost, "its counters", "at random"
     ["Oasis Ritualist", 2, ["cost: exert"]],
     ["Enduring Bondwarden", 2, ["later: counted amount"]],
-    ["Hanabi Blast", 1, ["later: random"]],
+    // E5b-F6 T9: its "discard a card at random" is a random discard step now (CR 701.9b), so `later: random` is gone; the unit stays unread for the return to hand (`zone: destination`)
+    ["Hanabi Blast", 1, ["zone: destination"]],
     // the fifth sample (seed 620): a die-roll table row, and "This ability costs {1} less"
     ["Scion of Stygia", 3, ["cond: roll"]],
     ["Hylda's Crown of Winter", 1, ["later: cost-change"]],

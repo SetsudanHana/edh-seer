@@ -90,6 +90,8 @@ const DURING = /\bduring\b/i;
 const EXERT = /\bexert\b/i;
 /** A random pick is not the player's choice. */
 const RANDOM = /\bat random\b|\brandom(?:ly)?\b/i;
+/** The words a random discard step (`Step.random`) accounts for. */
+const RANDOM_DISCARD = /\bdiscards? [^.;]*?\bat random\b/gi;
 const ENERGY_COST = /\bpay (?:x |\w+ )?(?:\{E\})+/i;
 /** A mode's weight ("{P} - ", Spree's "+ {1}{R} - ") is a cost the unit does not carry. */
 const MODE_COST = /^\+? ?(?:\{[^{}]+\})+ ?[—–-] /;
@@ -139,8 +141,8 @@ const COST_SPELL = /\b(?:exile|sacrifice|return)\b[^,]*\bspells?\b(?! card)/i;
 const DEALS = /([^.,;:]*?)\bdeals? (?:\d+|x|that much|damage)\b/gi;
 const LIFE_SET = /\blife totals? becomes?\b/i;
 const SPLICE = /\bsplice onto\b/i;
-/** Ability words that carry no rule of their own: the clause text prints the whole condition. Any other marker (Boast, Max speed, Visit, a flavour label) may be a gate the text does not, so it is unread. */
-const MARKER_FREE = /^(?:addendum|adamant|alliance|battalion|chroma|constellation|converge|council's dilemma|coven|delirium|domain|enrage|fateful hour|ferocious|formidable|grandeur|hellbent|heroic|imprint|inspired|join forces|kinship|landfall|lieutenant|magecraft|metalcraft|morbid|parley|radiance|raid|rally|revolt|spell mastery|tempting offer|threshold|undergrowth|will of the council|corrupted|descend \d+|fathomless descent|celebration|eerie|paradox|survival|valiant|void|pack tactics|exhaust|forecast|power-up)$/i;
+/** Ability words that carry no rule of their own (CR 207.2c): the clause text prints the whole condition. E5b-F6 T12 adds the 15 the list names that this set lacked (not bloodrush, channel, eminence, renew: they work from another zone; not Max speed, a keyword; not a flavor word, CR 207.2d).  Any other marker (Boast, Max speed, Visit, a flavour label) may be a gate the text does not, so it is unread. */
+const MARKER_FREE = /^(?:addendum|adamant|alliance|battalion|chroma|constellation|converge|council's dilemma|coven|delirium|domain|enrage|fateful hour|ferocious|formidable|grandeur|hellbent|heroic|imprint|inspired|join forces|kinship|landfall|lieutenant|magecraft|metalcraft|morbid|parley|radiance|raid|rally|revolt|spell mastery|tempting offer|threshold|undergrowth|will of the council|corrupted|descend \d+|fathomless descent|celebration|eerie|paradox|survival|valiant|void|pack tactics|exhaust|forecast|power-up|battlefront|cohort|disappear|federation|flurry|infusion|opus|repartee|rulebreaker|secret council|seek out|strange new worlds|strive|sweep|vivid)$/i;
 const DISTRIBUTE = /\bdistribute\b|\bdivided\b|\bdivide\b/i;
 const OPEN_ATTRACTION = /\bopen an attraction\b/i;
 const FROM_COMBAT = /\bfrom combat\b/i;
@@ -328,7 +330,8 @@ export function residueOf(f: ResidueFacts): string[] {
   if (ACTIVATE_ONLY.test(text) || f.parts.some((p) => LIMIT_MARKER.test(p.marker ?? ""))) later.add("later: timing-limit");
   for (const r of LATER_ORDER) if (later.has(r)) out.push(r);
   if (UNTAP_DENIAL.test(text)) out.push("later: untap-denial");
-  if (RANDOM.test(text)) out.push("later: random");
+  // E5b-F6 T9: a "discard ... at random" the discard step carries (`Step.random`, CR 701.9b) is read; any other random word in the clause (a random order, an opponent chosen at random) stays unread.
+  if (RANDOM.test(steps.some((s) => s.op === "discard" && s.random === true) ? text.replace(RANDOM_DISCARD, " ") : text)) out.push("later: random");
   if (COST_CHANGE.test(text)) out.push("later: cost-change");
   if (DURING.test(text)) out.push("later: timing");
   if (f.parts.some((p) => MODE_COST.test(p.text.trim()))) out.push("later: mode-cost");

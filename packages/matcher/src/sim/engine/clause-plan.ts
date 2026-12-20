@@ -67,6 +67,7 @@ export interface ClausePlan {
   legacyFetch?: true;
 }
 
+const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
@@ -109,6 +110,9 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // R3: every unknown trigger the card lists is an opponent-header clause's own (the grammar refuses its narrowing), so the card-level row says nothing more than that clause.
   const explained = opponentHeaderOnly.size > 0 && (tags.unknownTriggers?.length ?? 0) <= opponentHeaderOnly.size;
   for (const u of units) if (u.clause === 0) for (const r of u.read.unread) if (r === "derive: unknownTriggers" || r === "derive: unclaimed") { if (r === "derive: unknownTriggers" && explained) continue; if (!own.has(-1)) own.set(-1, r); }
+  // E5b-F6: a spell that COPIES ITSELF when cast (storm CR 702.40a, conspire CR 702.78a, gravestorm CR 702.69a) has a keyword segment and no unit, so nothing else refuses it and its body would run once. The copies are not modelled: the card is refused, by the card's own keywords field.
+  // CEILING: refused, not run: the copies a cast makes are not played. Measured 2026-12-20 in Mongo: 10 Storm, 2 Conspire and 1 Gravestorm cards read every unit complete and would have run once.
+  if (!own.has(-1)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);

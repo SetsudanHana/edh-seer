@@ -149,6 +149,23 @@ export function handLandOf(made: readonly Ability[]): SubjectFilter | undefined 
   return rest.length === 1 && rest[0]![0] === "type" && rest[0]![1] === "land" ? { control: "you", token: null, type: "land" } : undefined;
 }
 
+/** E5b-F6 T10 (CR 701.21a): the class of our permanents a sacrifice step names, as `Step.object`, or undefined. A sacrifice effect has no effect subject (`effect.kind` is ""): the class is on its `sacrifice` emit, `{control: you, token: null, type}`. Anything beyond the type (another, a subtype, a colour, a mana value, "attacking"), another player's sacrifice (`control: opp`, `edict`) and the card itself (`self`) are other readings, so the object stays unset and the unit stays unread. CEILING: a plain type word only (a string, or a list of them: "a creature or planeswalker"). Measured 2026-12-20 over the 31,295 derived cards: 224 units over the corpus read gain a sacrifice object (222 lose `filter: no object`, 2 lose `bundle: duplicate step`), 36 of them become complete (listed and checked against oracle text, E5b-F6 T10 commit); every other sacrifice step keeps no object and stays unread. */
+const SACRIFICE_IGNORED: ReadonlySet<string> = new Set(["control", "token"]);
+export function sacrificeClassOf(made: readonly Ability[]): SubjectFilter | undefined {
+  // A step whose ability states a class of its own (`effect.subject`: "sacrifice all artifacts") keeps that reading.
+  if (made.some((a) => a.effect?.subject !== undefined && Object.keys(a.effect.subject).length > 0)) return undefined;
+  const subjects = made.flatMap((a) => (a.emits ?? []).filter((e) => e.verb === "sacrifice" && e.subject !== undefined).map((e) => e.subject as unknown as Record<string, unknown>));
+  if (subjects.length === 0 || new Set(subjects.map((s) => JSON.stringify(s))).size !== 1) return undefined;
+  const s = subjects[0]!;
+  if (s.control !== "you" || (s.token !== null && s.token !== undefined)) return undefined;
+  const rest = Object.entries(s).filter(([k, v]) => !SACRIFICE_IGNORED.has(k) && v !== undefined && v !== null && v !== false);
+  if (rest.length !== 1 || rest[0]![0] !== "type") return undefined;
+  const type = rest[0]![1];
+  if (typeof type === "string") return { control: "you", token: null, type };
+  if (Array.isArray(type) && type.length > 0 && type.every((t) => typeof t === "string")) return { control: "you", token: null, type: type as string[] };
+  return undefined;
+}
+
 /** E5b-F5: where in your own library a put says the cards go: `top`, `bottom`, both ("both on top of your library or both on the bottom of your library": the player's choice), or undefined (an Nth-from-the-top, another player's library). */
 const ON_TOP = /\bon top of your library\b|\bon top(?! of)\b/i;
 const ON_BOTTOM = /\bon the bottom of your library\b/i;
@@ -184,6 +201,11 @@ export function sentenceOf(text: string, verb: string, nth: number): string {
   if (!re || text === "") return text;
   const sentences = text.split(/(?<=[.!?])\s+/).filter((x) => re.test(x));
   return sentences.length === 0 ? text : sentences[Math.min(nth, sentences.length - 1)]!;
+}
+/** E5b-F6 T9 (CR 701.9b): the sentence discards a card at random: one discard verb, and "at random" after it ("discard a card at random", "discard two cards at random"). A sentence with two discards ("discard a card, then discard a card at random") is not claimed: which one is random is not read. */
+const RANDOM_DISCARD = /\bdiscards? [^.;]*?\bat random\b/i;
+export function randomDiscard(sentence: string): boolean {
+  return RANDOM_DISCARD.test(sentence) && (sentence.match(/\bdiscards?\b/gi) ?? []).length === 1;
 }
 /** What a printed "reveal" may name for the unit to carry it as a plain step: the card or cards the clause just searched for or took ("reveal it", "reveal them", "reveal that card", "reveal those cards", "reveal the card(s)"). */
 const REVEAL_BACK_REFERENCES: readonly string[] = ["it", "them", "that card", "those cards", "the card", "the cards"];
@@ -459,6 +481,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       // "that creature" / "it" of a cast trigger / "each ..." is another object's counters (Communal Brewing): not self, though the grammar's reading says so.
       if (action.self === true && !granted && !(["add-counter", "other"].includes(out.op) && entersWithNotSelf(text, input.cardName ?? ""))) { out.object = "self"; counts.selfSteps++; }
       if (action.optional === true) { out.may = true; counts.stepsMay++; }
+      // E5b-F6 T10: "sacrifice a land", "sacrifice a permanent": the class of the permanent, off the sacrifice emit.
+      if (out.op === "sacrifice" && out.object === undefined) { const f = sacrificeClassOf(made); if (f !== undefined) out.object = f; }
       if (action.unless?.cost) {
         const payer = payerOf(action.unless.payer, entry.triggerControl);
         // An unless-pays is the printed word "unless" bound to THIS step's sentence; "you may pay X. If you do, ..." and "sacrifice a creature or pay {3}" are not it.
@@ -492,6 +516,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           if (pos !== undefined && n !== undefined) { out.to = "library"; out.position = pos; out.amount = { fixed: n }; }
         }
       }
+      if (out.op === "discard" && randomDiscard(sentence)) out.random = true;
       if (out.op !== "other" && out.op !== "add-mana") {
         let amt = amountOf(action.amount, made);
         // An amount counted from the sentence ("for each ...", "equal to", "twice X", "that many", "the number of", "up to", "where X is ...") is not the number the record states: a count of opponents where the sentence is "For each opponent, <verb>",

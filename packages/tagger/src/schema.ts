@@ -2136,10 +2136,11 @@ export type Zone = "battlefield" | "stack" | "hand" | "graveyard" | "library" | 
 /** The CLOSED ACTION VERBS of the card form's `Step.op` (spec 2.9), plus `other` for a stored verb with none: a continuous effect (grant-ability, modify-pt, cant, animate), a tax, an unread `other`.
  *  `Step.verb` then keeps the stored verb, so the residue check can name it. `pay` has no stored verb yet (a cost is read apart from the steps from the next CF1 task on).
  *  `reveal` (CR 701.20) has no stored verb either: `canonicalize` drops it from every record (`DROPPED_VERBS`), so the unit builder writes the step from the grammar's reading of the printed clause (CF1b round 2, #1993).
- *  `land-play` (E5b-F4, CR 305.2) is the stored verb `play` over "an additional land ... this turn": one more land play for the turn, so `amount` is how many and `duration` is `end-of-turn`. Any other `play` (a cast or a play of an exiled card) stays `other`. */
+ *  `land-play` (E5b-F4, CR 305.2) is the stored verb `play` over "an additional land ... this turn": one more land play for the turn, so `amount` is how many and `duration` is `end-of-turn`. Any other `play` (a cast or a play of an exiled card) stays `other`.
+ *  `proliferate` (E5b-F6, CR 701.34a) is the stored verb of the same name: choose any number of permanents and/or players that have a counter, give each one more counter of each kind it has. It carries no object and no amount: a proliferate repeated ("twice", "X times", "then proliferate again") stays unread. */
 export const OPS = [
   "draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other",
+  "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "proliferate", "other",
 ] as const;
 export type Op = (typeof OPS)[number];
 /** The amount a step moves, counts or sets (spec 2.9). `count` is read over the seats; from O2 only seats still in the game count an `opponents`. */
@@ -2160,6 +2161,8 @@ export interface Step {
   chooser?: Who;
   object?: SubjectFilter | { ref: "trigger" } | { ref: "step"; index: number } | "self";
   target?: true; upTo?: true;
+  /** A discard whose card is picked at random (E5b-F6, CR 701.9b: "discard a card at random"): the game's RNG chooses, never the discarder. Written only on a `discard` step whose sentence says "at random". */
+  random?: true;
   amount?: Amount;
   from?: Zone; to?: Zone; state?: { tapped?: true };
   /** Where in the library a put into it goes (E5b-F5, CR 401.4): `top`, `bottom`, or `either` (the player's choice, "both on top of your library or both on the bottom"). Written only with `to: "library"` and only where the printed words say it; an "Nth from the top" has none and stays unread. */
