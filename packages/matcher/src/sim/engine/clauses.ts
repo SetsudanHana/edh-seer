@@ -66,7 +66,7 @@ export interface ClauseDef {
   kind: "spell" | "triggered" | "activated";
   /** The events the clause listens for (a triggered clause); empty otherwise. */
   listen: string[];
-  /** The trigger watches the card itself. */
+  /** The trigger watches the card itself. With a `filter` as well it is a UNION: the card's own event OR that of another object satisfying the filter (CR 603.2), one firing per event (CR 603.2c). */
   self: boolean;
   actor: Who | undefined;
   /** The trigger's subject filter, when it says more than "the card itself". */
@@ -163,10 +163,22 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
 }
 
 /** The trigger of a triggered unit: its filter and the first reason it cannot be carried. */
-function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; reason?: string } {
+function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: true; reason?: string } {
   const abs = dc.tags!.abilities.filter((a) => a.clause === u.clause && a.kind === "triggered" && (u.face === undefined ? a.face === undefined || a.face === 0 : a.face === u.face));
   const triggers = abs.map((a) => a.trigger).filter((t): t is NonNullable<Ability["trigger"]> => t !== undefined);
   if (triggers.length === 0) return {};
+  // E5b-F7 T11 (CR 603.2, 603.2c): "this creature or another enchantment you control" is ONE trigger on the card itself or on an object of the class: the unit says so (`trigger.union`) and its abilities hold the two subjects, the card's own (`self`) and the class's, which is the filter.
+  if (u.trigger?.union === true) {
+    const subjects = [...new Map(triggers.map((t) => [JSON.stringify(t.subject), t.subject])).values()];
+    const cls = subjects.filter((x) => x.self !== true);
+    if (subjects.length !== 2 || cls.length !== 1) return { reason: "trigger: subjects differ" };
+    const filter = cls[0]!;
+    for (const t of triggers) for (const k of Object.keys(t)) if (!TRIGGER_FIELDS_OK.has(k) && (t as unknown as Record<string, unknown>)[k] !== undefined) return { reason: `trigger: ${k}` };
+    const gaps = filterGaps(filter);
+    if (gaps.length > 0) return { reason: gaps[0]! };
+    const { ref: _ref, ...rest } = filter;
+    return { filter: rest as SubjectFilter, union: true };
+  }
   if (new Set(triggers.map((t) => JSON.stringify(t.subject))).size > 1) return { reason: "trigger: subjects differ" };
   for (const t of triggers) for (const k of Object.keys(t)) if (!TRIGGER_FIELDS_OK.has(k) && (t as unknown as Record<string, unknown>)[k] !== undefined) return { reason: `trigger: ${k}` };
   const subject = triggers[0]!.subject;
@@ -229,7 +241,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (searchDef !== undefined && put !== undefined && searchDef.to === undefined) searchDef.to = put.to;
     const def: ClauseDef = {
       id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: u.kind, listen: u.kind === "triggered" ? [...(u.trigger?.events ?? [])] : [],
-      self: u.trigger?.self === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),
+      self: u.trigger?.self === true || tr.union === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),
     };
     if (u.face !== undefined) def.face = u.face;
     if (tr.filter !== undefined) def.filter = tr.filter;

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 634,
+ "deriveVersion": 635,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
@@ -694,9 +694,9 @@
   },
   "calibration/yuna-hope-of-spira": {
    "total": 164,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 44,
+    "benefit": 43,
     "drawback": 0,
     "unknown": 91
    },
@@ -734,9 +734,9 @@
   },
   "precon/AdaptiveEnchantment_C18": {
    "total": 138,
-   "handled": 31,
+   "handled": 32,
    "unhandled": {
-    "benefit": 39,
+    "benefit": 38,
     "drawback": 0,
     "unknown": 68
    },
@@ -1284,9 +1284,9 @@
   },
   "precon/EnduringEnchantments_CMM": {
    "total": 152,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 60,
+    "benefit": 59,
     "drawback": 0,
     "unknown": 58
    },
@@ -2664,9 +2664,9 @@
   },
   "precon/VirtueAndValor_WOC": {
    "total": 120,
-   "handled": 17,
+   "handled": 18,
    "unhandled": {
-    "benefit": 50,
+    "benefit": 49,
     "drawback": 1,
     "unknown": 52
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9495,
+  "handled": 9499,
   "unhandled": {
-   "benefit": 10693,
+   "benefit": 10689,
    "drawback": 340,
    "unknown": 18583
   },

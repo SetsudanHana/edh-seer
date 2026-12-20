@@ -1,38 +1,38 @@
 {
  "format": 1,
- "deriveVersion": 634,
+ "deriveVersion": 635,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2162,
+   "cardsComplete": 2184,
    "units": 53203,
-   "complete": 6615
+   "complete": 6652
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 2090,
+   "cardsComplete": 2112,
    "units": 40016,
-   "complete": 5840
+   "complete": 5876
   },
   "model": {
    "cards": 7046,
    "cardsComplete": 72,
    "units": 13187,
-   "complete": 775
+   "complete": 776
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3187,
+   "cardsComplete": 3201,
    "units": 41321,
-   "complete": 10206
+   "complete": 10225
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2980,
+   "cardsComplete": 2994,
    "units": 31002,
-   "complete": 8698
+   "complete": 8717
   },
   "model": {
    "cards": 5041,
@@ -58,7 +58,7 @@
    "cards": 97,
    "cardsComplete": 25,
    "units": 180,
-   "complete": 68
+   "complete": 69
   },
   "calibration/amarant-one-punch-is-all-i-need": {
    "cards": 81,
@@ -386,9 +386,9 @@
   },
   "calibration/smooth-criminal": {
    "cards": 79,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 145,
-   "complete": 36
+   "complete": 37
   },
   "calibration/taking-crew-to-the-town": {
    "cards": 98,
@@ -458,9 +458,9 @@
   },
   "calibration/yuna-hope-of-spira": {
    "cards": 83,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 166,
-   "complete": 23
+   "complete": 24
   },
   "calibration/zenos-in-control": {
    "cards": 79,
@@ -482,9 +482,9 @@
   },
   "precon/AdaptiveEnchantment_C18": {
    "cards": 80,
-   "cardsComplete": 4,
+   "cardsComplete": 5,
    "units": 144,
-   "complete": 27
+   "complete": 28
   },
   "precon/AhoyMateys_LCC": {
    "cards": 88,
@@ -616,7 +616,7 @@
    "cards": 78,
    "cardsComplete": 10,
    "units": 118,
-   "complete": 31
+   "complete": 32
   },
   "precon/CallingAllAngels_FDC": {
    "cards": 69,
@@ -812,9 +812,9 @@
   },
   "precon/EnduringEnchantments_CMM": {
    "cards": 84,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 154,
-   "complete": 34
+   "complete": 36
   },
   "precon/EnhancedEvolution_C20": {
    "cards": 85,
@@ -836,9 +836,9 @@
   },
   "precon/EternalMight_DRC": {
    "cards": 89,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 156,
-   "complete": 38
+   "complete": 39
   },
   "precon/EvasiveManeuvers_C13": {
    "cards": 83,
@@ -908,9 +908,9 @@
   },
   "precon/FelineFerocity_C17": {
    "cards": 89,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 170,
-   "complete": 40
+   "complete": 41
   },
   "precon/FirstFlight_SCD": {
    "cards": 72,
@@ -962,9 +962,9 @@
   },
   "precon/GraveDanger_SCD": {
    "cards": 71,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 106,
-   "complete": 25
+   "complete": 26
   },
   "precon/GraveyardOverdriveCollectorSEdition_M3C": {
    "cards": 91,
@@ -982,7 +982,7 @@
    "cards": 79,
    "cardsComplete": 21,
    "units": 129,
-   "complete": 49
+   "complete": 50
   },
   "precon/GuidedByNature_C14": {
    "cards": 76,
@@ -1346,9 +1346,9 @@
   },
   "precon/RainingCatsAndDogs_SLD": {
    "cards": 81,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 133,
-   "complete": 24
+   "complete": 25
   },
   "precon/ReapTheTides_CMR": {
    "cards": 72,
@@ -1388,9 +1388,9 @@
   },
   "precon/RidersOfRohan_LTC": {
    "cards": 84,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 157,
-   "complete": 30
+   "complete": 31
   },
   "precon/RiveteersRampage_NCC": {
    "cards": 88,
@@ -1460,9 +1460,9 @@
   },
   "precon/SpiritSquadron_VOC": {
    "cards": 79,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 126,
-   "complete": 31
+   "complete": 32
   },
   "precon/SquirreledAway_BLC": {
    "cards": 85,
@@ -1604,9 +1604,9 @@
   },
   "precon/UndeadUnleashed_MIC": {
    "cards": 75,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 125,
-   "complete": 26
+   "complete": 27
   },
   "precon/UpgradesUnleashed_NEC": {
    "cards": 75,
@@ -1624,7 +1624,7 @@
    "cards": 77,
    "cardsComplete": 9,
    "units": 123,
-   "complete": 28
+   "complete": 29
   },
   "precon/VampiricBloodlust_C17": {
    "cards": 88,
@@ -1640,9 +1640,9 @@
   },
   "precon/VirtueAndValor_WOC": {
    "cards": 73,
-   "cardsComplete": 3,
+   "cardsComplete": 4,
    "units": 123,
-   "complete": 16
+   "complete": 17
   },
   "precon/WadeIntoBattle_C15": {
    "cards": 77,
@@ -1700,9 +1700,9 @@
   },
   "precon/WretchedRanks_FDC": {
    "cards": 68,
-   "cardsComplete": 12,
+   "cardsComplete": 14,
    "units": 109,
-   "complete": 29
+   "complete": 31
   }
  },
  "reasons": {
@@ -1712,7 +1712,7 @@
    "cond: if": 6116,
    "cond: marker": 612,
    "cond: roll": 186,
-   "cond: trigger": 8267,
+   "cond: trigger": 8150,
    "cost: energy": 103,
    "cost: exert": 41,
    "cost: unsettled": 208,
@@ -1770,7 +1770,7 @@
    "cond: if": 3301,
    "cond: marker": 667,
    "cond: roll": 88,
-   "cond: trigger": 5407,
+   "cond: trigger": 5311,
    "cost: energy": 85,
    "cost: exert": 19,
    "cost: unsettled": 100,

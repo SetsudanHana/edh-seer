@@ -1,0 +1,365 @@
+{
+ "Eidolon of Blossoms": {
+  "card": {
+   "id": "77ccbea1-70af-4194-adad-39a904221c75",
+   "name": "Eidolon of Blossoms",
+   "oracleText": "Constellation — Whenever this creature or another enchantment you control enters, draw a card.",
+   "typeLine": "Enchantment Creature — Spirit",
+   "keywords": [
+    "Constellation"
+   ],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{2}{G}{G}",
+   "colors": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "2"
+  },
+  "tags": {
+   "oracleId": "77ccbea1-70af-4194-adad-39a904221c75",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment",
+     "creature"
+    ],
+    "subtypes": [
+     "spirit"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "constellation"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "union": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0,
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 635,
+   "normalizeVersion": 13,
+   "segmentHash": "80a770da5c243d91e756d24cef2febca9ad4a7110b352a1721cd18959aa76968",
+   "clauseSource": "grammar"
+  }
+ },
+ "Forest": {
+  "card": {
+   "id": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+   "name": "Forest",
+   "oracleText": "({T}: Add {G}.)",
+   "typeLine": "Basic Land — Forest",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 0,
+   "manaCost": "",
+   "colors": [],
+   "power": null,
+   "toughness": null,
+   "producedMana": [
+    "G"
+   ]
+  },
+  "tags": {
+   "oracleId": "b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "basic",
+     "land"
+    ],
+    "subtypes": [
+     "forest"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "G"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [],
+   "deriveVersion": 635,
+   "normalizeVersion": 12,
+   "segmentHash": "f202b0a816d4a3f1e9a86e2fd047d3a71f731dfb055e12e8c2bf5b82189d734d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Oran-Rief Survivalist": {
+  "card": {
+   "id": "36b4c44a-7682-4876-ae2a-35112cb55ec0",
+   "name": "Oran-Rief Survivalist",
+   "oracleText": "Whenever this creature or another Ally you control enters, you may put a +1/+1 counter on this creature.",
+   "typeLine": "Creature — Human Warrior Ally",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{1}{G}",
+   "colors": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "1"
+  },
+  "tags": {
+   "oracleId": "36b4c44a-7682-4876-ae2a-35112cb55ec0",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "warrior",
+     "ally"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "ally"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "union": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0,
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 635,
+   "normalizeVersion": 14,
+   "segmentHash": "e1c3cc502736bea734474128e97eb50963dec57c18e4ac56a877765a9b3afeeb",
+   "clauseSource": "grammar"
+  }
+ }
+}
