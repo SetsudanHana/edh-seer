@@ -84,6 +84,7 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
     unsubscribe(card): void {
       for (const l of subs) for (let i = l.length - 1; i >= 0; i--) if (l[i]!.card === card) l.splice(i, 1);
     },
-    reset(): void { for (const l of subs) l.length = 0; },
+    // SPEED (E5b T7): a list that is already empty is left alone (writing `length` is not free, and almost every kind has no subscriber in almost every game).
+    reset(): void { for (let k = 0; k < subs.length; k++) { const l = subs[k]!; if (l.length !== 0) l.length = 0; } },
   };
 }
