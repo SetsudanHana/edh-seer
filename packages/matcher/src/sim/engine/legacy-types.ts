@@ -9,6 +9,8 @@ export interface LegacyTurnView extends TurnView {
   commandersCast: string[];
   /** The names of the lands on the battlefield, in the order they were played (a land that entered tapped this turn is among them). */
   landNames: readonly string[];
+  /** E5b T6 (counting only): the names of every card that has reached the hand this game (the kept opening hand, each draw and tutor), as the engine's own `drawn` set stands at this observe: the LIVE set, read at the call and not kept. A commander in the command zone is not in it. */
+  drawn: ReadonlySet<string>;
   /** The lands among `sources`, each by name: the mana it taps for this turn and its colour mask (`colorMask`). A land that entered tapped, or makes none, is not here. */
   landSources: readonly { name: string; mana: number; colors: number }[];
 }

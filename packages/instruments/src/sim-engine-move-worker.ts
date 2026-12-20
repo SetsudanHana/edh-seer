@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import { readCastTriggers, readScaling, simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { EV_CAST } from "@edh-seer/matcher/sim-events";
 import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
+import { ExposureTracker, exposureRow, kindSetsOf, touchedCards, type ExposureRow } from "./sim-engine-move-exposure-core.js";
 import { clauseAttribution, pairedSumsOf, type Cell as ClauseCell, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
 import { canonicalDeck, legacyCallOf, noOpponentsOptions, pairArmOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
@@ -15,8 +16,9 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "clauses" | "clauses-time"; trials: number; /** `clauses` kind: the instrument's own A/A: NEW also runs with `clauses` off, so every game must be equal. */ aa?: boolean; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "clauses" | "clauses-time" | "exposure"; trials: number; /** `clauses` kind: the instrument's own A/A: NEW also runs with `clauses` off, so every game must be equal. */ aa?: boolean; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "exposure"; deck: number; arm: 0 | 1; row: Omit<ExposureRow, "deck"> }
   | { kind: "clauses"; deck: number; rows: Omit<ClausesRow, "deck">[]; changed: ChangedCard[] }
   | { kind: "clauses-time"; deck: number; off: number; on: number }
   | { kind: "cast-trigger"; deck: number; rows: Omit<CastRow, "deck">[] }
@@ -390,6 +392,7 @@ export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", f
   const hooks = mode.hooks !== false;
   const hands: number[][] = [], plains: number[][] = [], firstFired: number[] = [], firstFiredChanged: number[] = [], firstCast: number[] = [], firstSeen: number[] = [];
   let changed: ChangedCard[] = [];
+  let ran: { name: string; commander: boolean }[] = [];
   let names = new Set<string>();
   let cmdChanged = false;
   const t0 = performance.now();
@@ -398,7 +401,7 @@ export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", f
   const r = simulateLegacy(call.library, {
     ...call.options,
     ...(flag && hooks ? {
-      clauseChanged: (cs: ChangedCard[]) => { changed = cs; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); },
+      clauseChanged: (cs: ChangedCard[], rn: { name: string; commander: boolean }[]) => { changed = cs; ran = rn; names = new Set(cs.map((x) => x.name)); cmdChanged = cs.some((x) => x.commander); },
       clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string; clause?: string }) => {
         if (e.kind === "fire" || e.kind === "step") { if ((firstFired[e.trial] ?? 0) === 0) firstFired[e.trial] = e.turn; if (e.clause !== undefined && names.has(e.clause.slice(0, e.clause.lastIndexOf("#"))) && (firstFiredChanged[e.trial] ?? 0) === 0) firstFiredChanged[e.trial] = e.turn; }
         else if (e.kind === "emit" && e.event === EV_CAST && names.has(e.card)) { if ((firstCast[e.trial] ?? 0) === 0) firstCast[e.trial] = e.turn; }
@@ -427,7 +430,7 @@ export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", f
     };
     return out;
   };
-  return { rec, casts, values, hist: (): number[] => { const c = (r as unknown as { cardsAvailable: number[][] }).cardsAvailable[7]!; return c.slice(); }, firstFired, firstFiredChanged, firstCast, firstSeen, changed: () => changed, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0, digest: mode.digest ? createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") : "" };
+  return { rec, casts, values, hist: (): number[] => { const c = (r as unknown as { cardsAvailable: number[][] }).cardsAvailable[7]!; return c.slice(); }, firstFired, firstFiredChanged, firstCast, firstSeen, changed: () => changed, ran: () => ran, cells: [castCell(), ...cellsOf(r as never)], ms: performance.now() - t0, digest: mode.digest ? createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex") : "" };
 }
 function clausesRun(deck: PortDeck, trials: number, aa = false): Extract<Reply, { kind: "clauses" }> {
   const rows: Omit<ClausesRow, "deck">[] = [];
@@ -478,8 +481,21 @@ function clausesTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "cl
   return { kind: "clauses-time", deck: 0, off: median(offs), on: median(ons) };
 }
 
+/** `--mode clauses-exposure` (E5b T6): the FLAG-OFF product call of one arm, and per game the first turn a touched card was seen (`sim-engine-move-exposure-core.ts`). The touched set is read from the plans alone: ONE flag-on call of ONE trial (`clausesArm`, the same helper `--mode clauses` reads its changed set from) whose game is discarded; no flag-on game result is read. */
+function exposureRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kind: "exposure" }> {
+  const holdUp = a === 0 ? 0 : "held" as const;
+  const plan = clausesArm(deck, 1, holdUp, true);
+  const touched = touchedCards(plan.changed(), plan.ran());
+  const tracker = new ExposureTracker(kindSetsOf(touched));
+  const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions(clausesEntry(deck, trials, false), holdUp));
+  simulateLegacy(call.library, { ...call.options, observe: (g: { trial: number; turn: number; landNames: readonly string[]; drawn: ReadonlySet<string> }) => { tracker.observe(g.trial, g.turn, g.drawn, g.landNames); } } as never);
+  const { deck: _d, ...row } = exposureRow("", holdUp === 0 ? "greedy" : "held", trials, tracker, touched, plan.changed().length, plan.ran().length);
+  return { kind: "exposure", deck: 0, arm: a, row };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "exposure") return { ...exposureRun(deck, item.arm, item.trials), deck: item.deck };
   if (item.kind === "clauses") return { ...clausesRun(deck, item.trials, item.aa === true), deck: item.deck };
   if (item.kind === "clauses-time") return { ...clausesTime(deck, item.trials), deck: item.deck };
   if (item.kind === "scaling") return { ...scaleRun(deck, item.trials), deck: item.deck };

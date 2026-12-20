@@ -43,3 +43,22 @@ describe("the clauses worker", () => {
     expect(sha(simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: false, scalingLiteral: false }).greedy)).not.toBe(sha(pair.greedy));
   }, 120_000);
 });
+
+describe("the exposure worker (E5b T6)", () => {
+  test("the touched set is the helper's changed set plus the cards the plan runs; it equals clausesArm's changed() on a real deck, and the flag-off call never runs a clause", () => {
+    const plan = clausesArm(deck, 1, 0, true);
+    const ex = run({ deck: 0, arm: 0, kind: "exposure", trials: 40 }) as Extract<Reply, { kind: "exposure" }>;
+    const changed = plan.changed().map((c) => c.name);
+    expect(changed.length).toBeGreaterThan(0);
+    for (const n of changed) expect(ex.row.touchedCards).toContain(n);
+    for (const r of plan.ran()) expect(ex.row.touchedCards).toContain(r.name);
+    expect(ex.row.touchedCards).toEqual([...new Set([...changed, ...plan.ran().map((r) => r.name)])].sort());
+    expect(ex.row.changedCount).toBe(changed.length);
+    expect(ex.row.games).toBe(40);
+    expect(ex.row.exposedT4).toBeLessThanOrEqual(ex.row.exposedT8); expect(ex.row.exposedT8).toBeLessThanOrEqual(ex.row.exposedT10); expect(ex.row.exposedT10).toBeGreaterThan(0);
+  }, 120_000);
+  test("A/A: two runs give the same row", () => {
+    const a = run({ deck: 0, arm: 1, kind: "exposure", trials: 40 }), b = run({ deck: 0, arm: 1, kind: "exposure", trials: 40 });
+    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
+  }, 120_000);
+});

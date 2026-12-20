@@ -1,0 +1,65 @@
+import { describe, expect, test } from "vitest";
+import { ExposureTracker, exposureRow, kindSetsOf, percentile, summariseExposure, touchedCards, exposureMarkdown, type ExposureRow } from "./sim-engine-move-exposure-core.js";
+
+const ch = (name: string, reasons: ("lost" | "class" | "mark" | "gained")[], commander = false) => ({ name, reasons, commander });
+const noLands: string[] = [];
+
+describe("exposure of a touched card (E5b T6)", () => {
+  test("a card drawn on T3 is exposed at T4, T8 and T10 and not before", () => {
+    const t = new ExposureTracker(kindSetsOf(touchedCards([ch("Elder", ["lost"])], [])));
+    for (let turn = 1; turn <= 10; turn++) t.observe(0, turn, new Set(turn >= 3 ? ["Island", "Elder"] : ["Island"]), noLands);
+    expect(t.first.any[0]).toBe(3);
+    const row = exposureRow("d", "greedy", 1, t, []);
+    expect([row.exposedT4, row.exposedT8, row.exposedT10]).toEqual([1, 1, 1]);
+    const early = new ExposureTracker(kindSetsOf(touchedCards([ch("Elder", ["lost"])], [])));
+    for (let turn = 1; turn <= 10; turn++) early.observe(0, turn, new Set(turn >= 5 ? ["Elder"] : []), noLands);
+    const r2 = exposureRow("d", "greedy", 1, early, []);
+    expect([r2.exposedT4, r2.exposedT8, r2.exposedT10]).toEqual([0, 1, 1]);
+    const late = new ExposureTracker(kindSetsOf(touchedCards([ch("Elder", ["lost"])], [])));
+    for (let turn = 1; turn <= 10; turn++) late.observe(0, turn, new Set(turn >= 9 ? ["Elder"] : []), noLands);
+    const r3 = exposureRow("d", "greedy", 1, late, []);
+    expect([r3.exposedT4, r3.exposedT8, r3.exposedT10]).toEqual([0, 0, 1]);
+  });
+  test("a land of the battlefield counts as seen", () => {
+    const t = new ExposureTracker(kindSetsOf(touchedCards([ch("Temple", ["gained"])], [])));
+    t.observe(0, 2, new Set<string>(), ["Temple"]);
+    expect(t.first.any[0]).toBe(2); expect(t.first.gained[0]).toBe(2); expect(t.first.lost[0]).toBeUndefined();
+  });
+  test("the commander counts from turn 1, in every game", () => {
+    const t = new ExposureTracker(kindSetsOf(touchedCards([], [{ name: "Cmd", commander: true }])));
+    for (const g of [0, 1, 2]) t.observe(g, 1, new Set<string>(), noLands);
+    expect([0, 1, 2].map((g) => t.first.any[g])).toEqual([1, 1, 1]);
+  });
+  test("a deck with no touched card has 0 exposure", () => {
+    const t = new ExposureTracker(kindSetsOf(touchedCards([], [])));
+    for (let turn = 1; turn <= 10; turn++) t.observe(0, turn, new Set(["Anything"]), ["Forest"]);
+    const row = exposureRow("d", "held", 5, t, []);
+    expect([row.exposedT4, row.exposedT8, row.exposedT10, row.byKind.lost, row.byKind.gained, row.byKind.classMark]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(row.touchedCards).toEqual([]);
+  });
+  test("touched = changed or run; kinds are split as the helper reports them, class and mark together", () => {
+    const touched = touchedCards([ch("A", ["lost"]), ch("B", ["class", "mark"]), ch("C", ["gained", "lost"])], [{ name: "C", commander: false }, { name: "R", commander: false }]);
+    expect(touched.map((x) => x.name)).toEqual(["A", "B", "C", "R"]);
+    const s = kindSetsOf(touched);
+    expect([...s.lost.names].sort()).toEqual(["A", "C"]); expect([...s.gained.names]).toEqual(["C"]); expect([...s.classMark.names]).toEqual(["B"]);
+    expect([...s.any.names].sort()).toEqual(["A", "B", "C", "R"]);
+  });
+  test("a kind counts only games that see a card of that kind", () => {
+    const t = new ExposureTracker(kindSetsOf(touchedCards([ch("A", ["lost"]), ch("G", ["gained"])], [])));
+    t.observe(0, 2, new Set(["A"]), noLands); t.observe(1, 6, new Set(["G"]), noLands); t.observe(2, 3, new Set(["Z"]), noLands);
+    const row = exposureRow("d", "greedy", 3, t, []);
+    expect(row.exposedT10).toBe(2); expect(row.exposedT4).toBe(1); expect(row.byKind).toEqual({ lost: 1, gained: 1, classMark: 0 });
+  });
+});
+
+describe("summary", () => {
+  const row = (deck: string, arm: "greedy" | "held", games: number, t10: number, touched: string[] = ["x"]): ExposureRow => ({ deck, arm, games, exposedT4: 0, exposedT8: t10, exposedT10: t10, byKind: { lost: t10, gained: 0, classMark: 0 }, touchedCards: touched, changedCount: touched.length, ranCount: 0 });
+  test("percentile is nearest rank", () => { expect(percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 0.9)).toBe(9); expect(percentile([5], 0.9)).toBe(5); });
+  test("median, p90, max, pooled, and the zero-touched decks", () => {
+    const rows = [row("a", "greedy", 100, 10), row("a", "held", 100, 20), row("b", "greedy", 100, 0, []), row("b", "held", 100, 0, []), row("c", "greedy", 100, 50)];
+    const s = summariseExposure(rows);
+    expect(s.deckArms).toBe(5); expect(s.max).toBeCloseTo(0.5); expect(s.median).toBeCloseTo(0.1); expect(s.p90).toBeCloseTo(0.5);
+    expect(s.pooledT10).toBeCloseTo(80 / 500); expect(s.zeroTouchedDecks).toEqual(["b"]);
+    expect(exposureMarkdown(s, "abc1234", rows, 2000).join("\n")).toMatch(/flag-OFF arm only.*NOT THE GATE/s);
+  });
+});
