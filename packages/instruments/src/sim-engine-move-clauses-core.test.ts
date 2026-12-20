@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { pairedStats } from "./sim-engine-move-core.js";
-import { cellVerdict, clauseAttribution, evaluateClauses, medianOfHist, pairedFromSums, pairedSumsOf, parsePrereg, CLAUSE_CELLS, clausesMarkdown, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
+import { cellVerdict, clauseAttribution, evaluateClauses, medianOfHist, pairedFromSums, pairedSumsOf, parsePrereg, CLAUSE_CELLS, clausesMarkdown, isUnexposed, type ClausesRow, type PairedSums } from "./sim-engine-move-clauses-core.js";
 
 const ev = (o: Partial<{ fired: number; cast: number; seen: number }> = {}) => ({ fired: 0, cast: 0, seen: 0, ...o });
 
@@ -65,7 +65,7 @@ describe("paired statistics", () => {
 const isMean = (id: string): boolean => id.startsWith("casts") || id.startsWith("mean");
 const cells = (k: number) => CLAUSE_CELLS.map((id) => (isMean(id) ? { id, n: 100, sum: k, sumSq: k * 2 } : { id, n: 100, k }));
 const noMove = (): Record<string, PairedSums> => Object.fromEntries(CLAUSE_CELLS.map((id) => [id, { n: 100, sumD: 0, sumD2: 0 }]));
-const row = (o: Partial<ClausesRow> = {}): ClausesRow => ({ deck: "calibration/x", arm: "greedy", games: 100, moved: 4, strict: 3, loose: 1, unattributed: 0, firstUnattributed: [], fired: 3, strictChangedOnly: 2, unmoved: 96, baseStrict: 10, baseLoose: 5, baseStrictChangedOnly: 4, changedCount: 2, cellsOld: cells(50), cellsNew: cells(50), paired: noMove(), cardsHistOld: [0, 0, 100], cardsHistNew: [0, 0, 100], oldMs: 1, newMs: 1, ...o });
+const row = (o: Partial<ClausesRow> = {}): ClausesRow => ({ deck: "calibration/x", arm: "greedy", games: 100, moved: 4, strict: 3, loose: 1, unattributed: 0, firstUnattributed: [], unexposed: 0, firstUnexposed: [], fired: 3, strictChangedOnly: 2, unmoved: 96, baseStrict: 10, baseLoose: 5, baseStrictChangedOnly: 4, changedCount: 2, cellsOld: cells(50), cellsNew: cells(50), paired: noMove(), cardsHistOld: [0, 0, 100], cardsHistNew: [0, 0, 100], oldMs: 1, newMs: 1, ...o });
 const pre = parsePrereg(JSON.stringify({ cells: allCells("either", { "mana>=6@T6": "up" }), capDeckArm: 0.1, capTotal: 0.05 }));
 
 describe("evaluateClauses", () => {
@@ -124,5 +124,63 @@ describe("evaluateClauses", () => {
     const md = clausesMarkdown(evaluateClauses([row({ unattributed: 1 })], pre), "abc", [row({ unattributed: 1 })]).join("\n");
     expect(md).toContain("| calibration/x | greedy |");
     expect(md).toContain("strict"); expect(md).toContain("UNATTRIBUTED"); expect(md).toContain("base rate");
+  });
+});
+
+describe("per deck-arm caps (E5b T6b)", () => {
+  const cb = (m: Record<string, number>, extra: object = {}): string => JSON.stringify({ cells: allCells("either"), capTotal: 1, capByDeckArm: m, ...extra });
+  test("parsePrereg: capByDeckArm replaces the scalar, which is then not required; absent, the scalar still works", () => {
+    const p = parsePrereg(cb({ "d|greedy": 0.25, "d|held": 1 }));
+    expect(p.capByDeckArm).toEqual({ "d|greedy": 0.25, "d|held": 1 });
+    expect(parsePrereg(JSON.stringify({ cells: allCells("either"), capDeckArm: 0.3, capTotal: 1 })).capDeckArm).toBe(0.3);
+    expect(() => parsePrereg(JSON.stringify({ cells: allCells("either"), capTotal: 1 }))).toThrow(/capDeckArm/);
+  });
+  test("parsePrereg: a value outside [0, 1] or not a number, and a key that is not <deck>|<arm>, throws", () => {
+    expect(() => parsePrereg(cb({ "d|greedy": 1.01 }))).toThrow(/capByDeckArm/);
+    expect(() => parsePrereg(cb({ "d|greedy": -0.1 }))).toThrow(/capByDeckArm/);
+    expect(() => parsePrereg(cb({ "d|greedy": "0.1" as unknown as number }))).toThrow(/capByDeckArm/);
+    expect(() => parsePrereg(cb({ "d|sideways": 0.1 }))).toThrow(/capByDeckArm/);
+  });
+  test("evaluateClauses: a row over its own cap fails, under passes, and a deck-arm missing from the map fails", () => {
+    const p = parsePrereg(cb({ "calibration/x|greedy": 0.05, "calibration/x|held": 0.5 }));
+    const gate = (v: ReturnType<typeof evaluateClauses>) => v.gates.find((g) => g.name.startsWith("deck-arm moved share"))!;
+    expect(gate(evaluateClauses([row({ moved: 4 })], p)).pass).toBe(true);
+    const over = gate(evaluateClauses([row({ moved: 6, strict: 6, loose: 0 })], p));
+    expect(over.pass).toBe(false); expect(over.detail).toContain("calibration/x [greedy]");
+    expect(gate(evaluateClauses([row({ arm: "held", moved: 40, strict: 40, loose: 0 })], p)).pass).toBe(true);
+    const missing = gate(evaluateClauses([row({ deck: "typo", moved: 0, strict: 0, loose: 0 })], p));
+    expect(missing.pass).toBe(false); expect(missing.detail).toContain("typo [greedy]");
+  });
+});
+
+describe("the exposed gate (E5b T6b)", () => {
+  const ev = (o: Partial<{ fired: number; cast: number; touched: number }> = {}) => ({ fired: 0, cast: 0, touched: 0, ...o });
+  test("a moved game with only a touched card held by the turn after its first differing turn is exposed (the observe lag), and by 1..10 when only a column differs", () => {
+    expect(isUnexposed(ev({ touched: 4 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ touched: 2 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ touched: 9 }), 0)).toBe(false);
+    expect(isUnexposed(ev({ touched: 11 }), 0)).toBe(true);
+  });
+  test("a touched card first seen after the divergence cannot have caused it", () => {
+    expect(isUnexposed({ fired: 0, cast: 0, touched: 8 }, 3)).toBe(true);
+    expect(isUnexposed({ fired: 0, cast: 0, touched: 5 }, 3)).toBe(true);
+  });
+  test("a moved game with nothing is UNEXPOSED, and a touched card first seen after turn 10 does not count", () => {
+    expect(isUnexposed(ev(), 3)).toBe(true);
+    expect(isUnexposed(ev({ touched: 11 }), 3)).toBe(true);
+  });
+  test("a STRICT event at or before the first differing turn exposes it without a touched card; one after does not", () => {
+    expect(isUnexposed(ev({ fired: 2 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ cast: 3 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ fired: 5 }), 3)).toBe(true);
+    expect(isUnexposed(ev({ fired: 5 }), 0)).toBe(false);
+  });
+  test("the gate counts UNEXPOSED and the lines list the first ones", () => {
+    const v = evaluateClauses([row({ unexposed: 1, firstUnexposed: [{ trial: 4, turn: 2, check: "hand" }] })], undefined);
+    expect(v.pass).toBe(false);
+    expect(v.gates.find((g) => g.name.startsWith("UNEXPOSED"))!.pass).toBe(false);
+    expect(v.totals.unexposed).toBe(1);
+    expect(v.lines.join("\n")).toContain("UNEXPOSED calibration/x [greedy] trial 4 first turn 2");
+    expect(evaluateClauses([row()], undefined).totals.unexposed).toBe(0);
   });
 });

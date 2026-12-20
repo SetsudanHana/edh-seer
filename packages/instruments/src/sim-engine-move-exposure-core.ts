@@ -121,3 +121,62 @@ export function exposureMarkdown(s: ExposureSummary, commit: string, rows: reado
     ...rows.map((r) => `| ${r.deck} | ${r.arm} | ${r.touchedCards.length} | ${pc(r.exposedT4 / r.games)} | ${pc(r.exposedT8 / r.games)} | ${pc(r.exposedT10 / r.games)} | ${pc(r.byKind.lost / r.games)} | ${pc(r.byKind.gained / r.games)} | ${pc(r.byKind.classMark / r.games)} |`), ""];
   return out;
 }
+
+/** THE PRE-REGISTRATION DRAFT (`--prereg-out FILE --margin X`; E5b T6b): per deck-arm cap = its T10 exposure share + X points, capped at 1; `capTotal` = the pooled share + X points; `cells` empty (the controller fills the directions by hand); `exposure` is provenance, which `parsePrereg` ignores. */
+/** Rounded UP at 6 decimals (a cap is never below the true share); 1e-6 is taken off before the ceiling so float noise (0.07 + 0.01) does not tip a value up a step. */
+const ceil6 = (x: number): number => Math.ceil(x * 1e6 - 1e-6) / 1e6;
+export interface PreregDraft { cells: Record<string, never>; capTotal: number; capByDeckArm: Record<string, number>; exposure: { commit: string; margin: number; trials: number; decks: number; source: "clauses-exposure" } }
+export function preregDraft(rows: readonly ExposureRow[], marginPoints: number, commit: string, trials: number): PreregDraft {
+  const capByDeckArm: Record<string, number> = {};
+  let games = 0, exposed = 0;
+  for (const r of rows) { capByDeckArm[`${r.deck}|${r.arm}`] = Math.min(1, ceil6((r.games === 0 ? 0 : r.exposedT10 / r.games) + marginPoints / 100)); games += r.games; exposed += r.exposedT10; }
+  return { cells: {}, capTotal: Math.min(1, ceil6((games === 0 ? 0 : exposed / games) + marginPoints / 100)), capByDeckArm, exposure: { commit, margin: marginPoints, trials, decks: new Set(rows.map((r) => r.deck)).size, source: "clauses-exposure" } };
+}
+
+/** THE STATIC EFFECT TABLE (`--effects-md FILE`; E5b T6b). Per touched card, what the flag-OFF extractors did and what the flag-ON plan runs, read from plans and card data alone: NO game outcome is read, no flag-on game is counted.
+ *  OFF (coarse): `drawOf` -> draw; `landToHandOf` > 0 -> land-to-hand/ramp search; any other extractor acting (the changed set's "lost" reason: a tutor, a land-fetch branch, a search-hand) -> tutor; else none. The mana path is not an extractor and is unchanged by the flip, so OFF never reads "mana".
+ *  ON (coarse): the card's compiled clauses (`compileClauses`; a card the plan runs is run whole, a commander's triggered ones only), classified by their steps in a fixed priority. */
+export const EFFECT_CLASSES = ["draw", "land-to-hand/ramp search", "tutor", "mana", "discard", "life", "mill", "other", "none"] as const;
+export type EffectClass = (typeof EFFECT_CLASSES)[number];
+export function offClassOf(x: { draws: boolean; landToHand: boolean; lost: boolean }): EffectClass {
+  if (x.draws) return "draw";
+  if (x.landToHand) return "land-to-hand/ramp search";
+  return x.lost ? "tutor" : "none";
+}
+export function onClassOf(defs: readonly { kind: string; steps: readonly { op: string; to?: string; object?: unknown }[] }[]): EffectClass {
+  const ops = new Set<EffectClass>();
+  for (const d of defs) for (const s of d.steps) {
+    if (s.op === "search") ops.add(s.to === "battlefield" || /land/i.test(JSON.stringify(s.object ?? "")) ? "land-to-hand/ramp search" : "tutor");
+    else if (s.op === "draw") ops.add("draw");
+    else if (s.op === "add-mana") ops.add("mana");
+    else if (s.op === "discard") ops.add("discard");
+    else if (s.op === "gain-life" || s.op === "lose-life") ops.add("life");
+    else if (s.op === "mill") ops.add("mill");
+    else ops.add("other");
+  }
+  // Priority: what the extractors moved first (tutor, draw, land search), then the rest.
+  for (const c of ["tutor", "draw", "land-to-hand/ramp search", "discard", "life", "mill", "mana", "other"] as const) if (ops.has(c)) return c;
+  return "none";
+}
+export interface EffectEntry { deck: string; card: string; off: EffectClass; on: EffectClass; copies: number }
+export interface EffectRow { off: EffectClass; on: EffectClass; cards: number; slots: number; decks: number; top: { name: string; decks: number }[] }
+export function effectsTable(entries: readonly EffectEntry[], topN = 5): EffectRow[] {
+  const by = new Map<string, { off: EffectClass; on: EffectClass; slots: number; decks: Set<string>; perCard: Map<string, Set<string>> }>();
+  for (const e of entries) {
+    const k = `${e.off}\u0000${e.on}`;
+    let g = by.get(k);
+    if (g === undefined) { g = { off: e.off, on: e.on, slots: 0, decks: new Set(), perCard: new Map() }; by.set(k, g); }
+    g.slots += e.copies; g.decks.add(e.deck);
+    const ds = g.perCard.get(e.card) ?? new Set<string>(); ds.add(e.deck); g.perCard.set(e.card, ds);
+  }
+  const idx = (c: EffectClass): number => EFFECT_CLASSES.indexOf(c);
+  return [...by.values()].map((g) => ({ off: g.off, on: g.on, cards: g.perCard.size, slots: g.slots, decks: g.decks.size, top: [...g.perCard].map(([name, d]) => ({ name, decks: d.size })).sort((a, b) => b.decks - a.decks || (a.name < b.name ? -1 : 1)).slice(0, topN) }))
+    .sort((a, b) => b.slots - a.slots || idx(a.off) - idx(b.off) || idx(a.on) - idx(b.on));
+}
+export function effectsMarkdown(rows: readonly EffectRow[], commit: string): string[] {
+  return [`# E5b T6b: static effect-class transitions of the clause flip (commit ${commit})`, "",
+    "**Static plan information only: no game outcome is read and no flag-on game is counted.** The directions of the pre-registration come from here.", "",
+    "Per touched card (a changed card, or one whose flag-on plan runs a clause), over the decks (S-FIX left out): OFF = what the flag-off extractors did, ON = what the flag-on clauses do. COARSE: OFF reads `drawOf` and `landToHandOf`, and any other acting extractor (the changed set's `lost` reason) is called `tutor` (it may be a land-fetch branch or a search-hand); a card the changed set does not list but whose plan runs is read as unchanged (OFF = ON). ON reads the card's compiled clauses by step, one class per card in the order tutor, draw, land-to-hand/ramp search, discard, life, mill, mana, other; the mana path owns mana in both arms, so `mana` on the ON side is the clause's own add-mana step, not a change. `slots` = copies in the deck lists, `decks` = decks holding the card.", "",
+    "| off | on | cards | slots | decks | top cards (decks) |", "|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${r.off} | ${r.on} | ${r.cards} | ${r.slots} | ${r.decks} | ${r.top.map((t) => `${t.name} (${t.decks})`).join("; ")} |`), ""];
+}

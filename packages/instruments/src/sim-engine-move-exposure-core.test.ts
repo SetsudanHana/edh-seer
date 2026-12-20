@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { EXPOSURE_CAVEATS, ExposureTracker, exposureRow, kindSetsOf, percentile, summariseExposure, touchedCards, exposureMarkdown, type ExposureRow } from "./sim-engine-move-exposure-core.js";
+import { EXPOSURE_CAVEATS, ExposureTracker, exposureRow, kindSetsOf, percentile, summariseExposure, touchedCards, exposureMarkdown, preregDraft, offClassOf, onClassOf, effectsTable, effectsMarkdown, type ExposureRow } from "./sim-engine-move-exposure-core.js";
 
 const ch = (name: string, reasons: ("lost" | "class" | "mark" | "gained")[], commander = false) => ({ name, reasons, commander });
 const noLands: string[] = [];
@@ -67,5 +67,54 @@ describe("summary", () => {
     expect(EXPOSURE_CAVEATS.length).toBeGreaterThan(0);
     for (const c of EXPOSURE_CAVEATS) expect(md).toContain(c);
     expect(md).toMatch(/OBSERVE LAG/); expect(md).toMatch(/moved games are a subset of the exposed games/);
+  });
+});
+
+describe("the prereg generator (E5b T6b)", () => {
+  const r = (deck: string, arm: "greedy" | "held", games: number, x: number): ExposureRow => ({ deck, arm, games, exposedT4: 0, exposedT8: 0, exposedT10: x, byKind: { lost: 0, gained: 0, classMark: 0 }, touchedCards: [], changedCount: 0, ranCount: 0, commanderTouched: false });
+  test("each cap is its T10 share plus the margin in points, rounded, and capped at 1; capTotal is the pooled share plus the margin", () => {
+    const d = preregDraft([r("a", "greedy", 1000, 100), r("a", "held", 1000, 995), r("b", "greedy", 1000, 0), r("b", "held", 1000, 1000)], 1, "abc", 1000);
+    expect(d.capByDeckArm).toEqual({ "a|greedy": 0.11, "a|held": 1, "b|greedy": 0.01, "b|held": 1 });
+    expect(d.capTotal).toBeCloseTo((2095 / 4000) + 0.01, 9);
+    expect(d.cells).toEqual({});
+    expect(d.exposure).toEqual({ commit: "abc", margin: 1, trials: 1000, decks: 2, source: "clauses-exposure" });
+  });
+  test("a float-noisy sum does not tip up (0.07 + 0.01 is 0.08), and a cap is rounded UP at 6 decimals, never below the true share", () => {
+    expect(preregDraft([r("a", "greedy", 100, 7)], 1, "c", 100).capByDeckArm["a|greedy"]).toBe(0.08);
+    const c = preregDraft([r("a", "greedy", 3, 1)], 0, "c", 3).capByDeckArm["a|greedy"]!;
+    expect(c).toBe(0.333334); expect(c).toBeGreaterThanOrEqual(1 / 3);
+    expect(preregDraft([r("a", "greedy", 3, 2)], 0, "c", 3).capTotal).toBe(0.666667);
+  });
+});
+
+describe("the effect table (E5b T6b, static)", () => {
+  const step = (op: string, extra: object = {}) => ({ op, ...extra });
+  test("onClassOf reads the compiled clauses' steps; a card the plan does not run is none", () => {
+    expect(onClassOf([{ kind: "spell", steps: [step("draw"), step("discard")] }])).toBe("draw");
+    expect(onClassOf([{ kind: "spell", steps: [step("search", { to: "hand", object: { types: ["creature"] } })] }])).toBe("tutor");
+    expect(onClassOf([{ kind: "spell", steps: [step("search", { to: "battlefield", object: { types: ["land"] } })] }])).toBe("land-to-hand/ramp search");
+    expect(onClassOf([{ kind: "triggered", steps: [step("add-mana")] }])).toBe("mana");
+    expect(onClassOf([{ kind: "triggered", steps: [step("gain-life")] }])).toBe("life");
+    expect(onClassOf([{ kind: "triggered", steps: [step("add-counter")] }])).toBe("other");
+    expect(onClassOf([])).toBe("none");
+  });
+  test("offClassOf: the draw extractor, the land-to-hand extractor, another extractor (lost), else none", () => {
+    expect(offClassOf({ draws: true, landToHand: false, lost: true })).toBe("draw");
+    expect(offClassOf({ draws: false, landToHand: true, lost: true })).toBe("land-to-hand/ramp search");
+    expect(offClassOf({ draws: false, landToHand: false, lost: true })).toBe("tutor");
+    expect(offClassOf({ draws: false, landToHand: false, lost: false })).toBe("none");
+  });
+  test("the table groups by transition with distinct cards, deck slots and the top cards, and the md says it is static", () => {
+    const e = [
+      { deck: "d1", card: "Relic", off: "draw" as const, on: "none" as const, copies: 1 },
+      { deck: "d2", card: "Relic", off: "draw" as const, on: "none" as const, copies: 1 },
+      { deck: "d1", card: "Cultivate", off: "none" as const, on: "land-to-hand/ramp search" as const, copies: 1 },
+    ];
+    const t = effectsTable(e);
+    const dn = t.find((x) => x.off === "draw" && x.on === "none")!;
+    expect([dn.cards, dn.slots, dn.decks, dn.top]).toEqual([1, 2, 2, [{ name: "Relic", decks: 2 }]]);
+    expect(t.length).toBe(2);
+    const md = effectsMarkdown(t, "abc").join("\n");
+    expect(md).toContain("draw | none"); expect(md).toContain("no game outcome");
   });
 });
