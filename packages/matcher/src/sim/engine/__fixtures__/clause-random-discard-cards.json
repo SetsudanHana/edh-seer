@@ -1,0 +1,302 @@
+{
+ "Gamble": {
+  "card": {
+   "id": "a54f0869-94c8-42af-9080-166efb9486a4",
+   "name": "Gamble",
+   "oracleText": "Search your library for a card, put that card into your hand, discard a card at random, then shuffle.",
+   "typeLine": "Sorcery",
+   "keywords": [],
+   "layout": "normal",
+   "manaValue": 1,
+   "manaCost": "{R}",
+   "colors": [
+    "R"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "a54f0869-94c8-42af-9080-166efb9486a4",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "fromZone": "library"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "hand",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "to": "hand"
+      },
+      {
+       "op": "discard",
+       "random": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 632,
+   "normalizeVersion": 13,
+   "segmentHash": "f90c60ffa5003ec3c39be69971530499a6a2231edbdae44a4d8fe662d0a084a3",
+   "clauseSource": "grammar"
+  }
+ },
+ "Desperate Ravings": {
+  "card": {
+   "id": "8b96c334-82c7-4511-805e-f04c27514d7c",
+   "name": "Desperate Ravings",
+   "oracleText": "Draw two cards, then discard a card at random.\nFlashback {2}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)",
+   "typeLine": "Instant",
+   "keywords": [
+    "Flashback"
+   ],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{1}{R}",
+   "colors": [
+    "R"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "8b96c334-82c7-4511-805e-f04c27514d7c",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "instant"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R",
+     "U"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flashback"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "discard",
+       "random": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: flashback"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 632,
+   "normalizeVersion": 14,
+   "segmentHash": "1bcec3002b154d02b2e8ff55d1f86337af52d1db6af2d5b4b6e8004c316ece88",
+   "clauseSource": "grammar"
+  }
+ }
+}

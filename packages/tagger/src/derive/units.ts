@@ -185,6 +185,11 @@ export function sentenceOf(text: string, verb: string, nth: number): string {
   const sentences = text.split(/(?<=[.!?])\s+/).filter((x) => re.test(x));
   return sentences.length === 0 ? text : sentences[Math.min(nth, sentences.length - 1)]!;
 }
+/** E5b-F6 T9 (CR 701.9b): the sentence discards a card at random: one discard verb, and "at random" after it ("discard a card at random", "discard two cards at random"). A sentence with two discards ("discard a card, then discard a card at random") is not claimed: which one is random is not read. */
+const RANDOM_DISCARD = /\bdiscards? [^.;]*?\bat random\b/i;
+export function randomDiscard(sentence: string): boolean {
+  return RANDOM_DISCARD.test(sentence) && (sentence.match(/\bdiscards?\b/gi) ?? []).length === 1;
+}
 /** What a printed "reveal" may name for the unit to carry it as a plain step: the card or cards the clause just searched for or took ("reveal it", "reveal them", "reveal that card", "reveal those cards", "reveal the card(s)"). */
 const REVEAL_BACK_REFERENCES: readonly string[] = ["it", "them", "that card", "those cards", "the card", "the cards"];
 /** Whether the nth printed "reveal" of a clause text reveals a back-reference and is unconditional ("you MAY reveal ..." is an optional step the form would have to carry as `may`). String scans only. */
@@ -492,6 +497,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
           if (pos !== undefined && n !== undefined) { out.to = "library"; out.position = pos; out.amount = { fixed: n }; }
         }
       }
+      if (out.op === "discard" && randomDiscard(sentence)) out.random = true;
       if (out.op !== "other" && out.op !== "add-mana") {
         let amt = amountOf(action.amount, made);
         // An amount counted from the sentence ("for each ...", "equal to", "twice X", "that many", "the number of", "up to", "where X is ...") is not the number the record states: a count of opponents where the sentence is "For each opponent, <verb>",

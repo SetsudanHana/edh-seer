@@ -820,7 +820,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 629: #1993 -- E5b-F5: cards put from your hand onto your library say where (Step.position top, bottom, either) and how many (CR 401.4); units only
 // 630: #1993 -- E5b-F5: a tutor's found card put on top after the shuffle, and look at the top N then put them back in any order, are puts into the library with a position (CR 701.24b, 701.24g, 401.4); units only
 // 631: #1993 -- E5b-F6: proliferate is a step (op proliferate, CR 701.34a); units only
-export const DERIVE_VERSION = 631;
+// 632: #1993 -- E5b-F6: a discard at random is a discard step with random: true (CR 701.9b); units only
+export const DERIVE_VERSION = 632;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

@@ -1308,6 +1308,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (out.isLand) landsDiscarded++;
         emit(EV_DISCARD, out);
       },
+      // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
+      // CEILING: the pool is the hand without the cards the plain step may cast (`plainProtect`), so a random discard in the plain step never takes a card that step casts, which the rules would allow; and the cards in the pool are drawn from equally whatever they are. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 126 random discards run (Desperate Ravings 71, Gamble 55), all in the main phase's draw and tutor casts: 0 in the plain step (so the protected pool is unreached here), 0 found an empty hand.
+      discardRandom: (): void => {
+        const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
+        if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: "", hand: game.hand.length }); return; }
+        const out = pool[Math.floor(gameRand() * pool.length)]!;
+        if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: out.name, hand: game.hand.length });
+        if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
+        game.graveyard.push(out);
+        if (out.isLand) landsDiscarded++;
+        emit(EV_DISCARD, out);
+      },
       search: (step) => {
         const sp = searchPools.get(step)!;
         // The tutor's choice for the hand, the land policy's for the battlefield: the code a tutor and a fetch spell already use.

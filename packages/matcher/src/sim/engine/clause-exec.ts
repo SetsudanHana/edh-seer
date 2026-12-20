@@ -15,6 +15,7 @@
  *  CARDS PUT FROM THE HAND ONTO THE LIBRARY (E5b-F5 T4b; CR 401.4: the owner arranges cards put in one position at once) take their count (`amount`) from the hand, each chosen as the cleanup discard chooses (`ExecEnv.putOnLibrary`), and go on top or on the bottom as `position` says; "top or bottom" (Dream Cache) is the bottom, as the cards the hand can best spare are not wanted again. A spell or a trigger runs it; no class, no target, no search before it.
  *  A SEARCH THAT PUTS ITS CARD ON TOP (E5b-F5 T4a; CR 701.24b, CR 701.24g: the found card is not shuffled, then goes to the top): Mystical, Worldly, Vampiric Tutor. The card is the tutor's own choice (`ExecEnv.search`, as a tutor for the hand) and sits on top of the library, so the next draw takes it.
  *  CEILING: a put of the top N cards of the library back on top ("look at the top three cards, then put them back in any order": Ponder, Omen) compiles and, when run, changes nothing: the engine does not look at the cards and the library is already in random order, as for `scry`. The "you may shuffle" after it is a benefit run and takes its yes (the shuffle emits its event; the library is random either way). Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 450 put-backs run (Ponder, 14 slots); Omen and the other looks are in no deck. The tutors to the top that run: Mystical Tutor 77, Worldly Tutor 32 (2 and 1 slots).
+ *  A DISCARD AT RANDOM (E5b-F6 T9; CR 701.9a, 701.9b: Gamble, Desperate Ravings) is picked by the game, not by the discarder: `ExecEnv.discardRandom` draws one card of the hand by the GAME stream (`gameRand`: shuffles, mulligans, the forced card's slot, all of them drawn before the first turn, so a draw in the middle of a game moves no other consumer and the two arms of a pair keep one opening hand and library).
  *  PROLIFERATE (E5b-F6 T8; CR 701.34a: choose any number of permanents and/or players that have a counter, then give each one an additional counter of each kind it already has) gives one more counter of each kind to every permanent of ours whose counters are all benefits (`PROLIFERATE_KINDS`), and emits `counter-added` once per permanent (`ExecEnv.proliferate`). A permanent with a counter that hurts it (-1/-1, stun, time ...) is not chosen: the choice is a permanent, and it gets every kind it has.
  *  CEILING: a proliferate gives counters to OUR permanents only: an opponent's permanents and the players (poison, energy, experience, rad counters) are not modelled, and the sim tracks counters only on the permanents a clause put them on (`Permanent.counters`: no loyalty counter, no counter a permanent enters with). A proliferate that finds none changes nothing. A kind outside `PROLIFERATE_KINDS` is never chosen. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 2,091 proliferates run (Atraxa, Praetors' Voice 1,644; Tezzeret's Gambit 292; Radstorm 89; Contentious Plan 66) and none found a counter on our permanents (the five add-counter cards of the decks are rarely on the board with one when it runs), so no counter was given and no event emitted; Blightbelly Rat is in the census and ran none.
  *  CEILING: a land from the hand runs in a SPELL only, and only a land by its words, one card (no amount, no "up to"); the activated and triggered ones (Llanowar Scout, Walking Atlas, Arboreal Grazer ...) wait for CF3. Measured 2026-12-19 over the 277 decks: 3 cards run it (Growth Spiral 14 slots, Eureka Moment 5, Lessons from Life 1).
@@ -160,6 +161,8 @@ export interface ExecEnv<S> {
   draw(): void;
   /** Discard one card of the hand by the cleanup's choice (CR 701.9a); emits `discard`. Nothing when the hand has no card to give. */
   discard(): void;
+  /** DISCARD AT RANDOM (CR 701.9b): the game's RNG picks the card, not the discarder: one of the cards of the hand the plain step does not need, drawn from the game stream; emits `discard`. Nothing when the hand has no card to give. */
+  discardRandom(): void;
   /** Choose the card a search finds, or undefined (CR 701.23b: it may find nothing). Moves nothing. */
   search(step: ClauseStep): S | undefined;
   /** Choose up to `n` cards a search for several lands finds (CR 701.23a, 701.23b), in the order the policy chose them (`chooseFetched(names, n - 1)`: the cards it would send to the hand first, the battlefield card last). Moves nothing. Absent = a search for one card only. */
@@ -198,7 +201,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;
-      case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.discard(); break;
+      case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;

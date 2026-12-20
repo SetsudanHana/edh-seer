@@ -1,38 +1,38 @@
 {
  "format": 1,
- "deriveVersion": 631,
+ "deriveVersion": 632,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2146,
+   "cardsComplete": 2152,
    "units": 53203,
-   "complete": 6571
+   "complete": 6579
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 2074,
+   "cardsComplete": 2080,
    "units": 40016,
-   "complete": 5800
+   "complete": 5807
   },
   "model": {
    "cards": 7046,
    "cardsComplete": 72,
    "units": 13187,
-   "complete": 771
+   "complete": 772
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3181,
+   "cardsComplete": 3183,
    "units": 41321,
-   "complete": 10192
+   "complete": 10196
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2974,
+   "cardsComplete": 2976,
    "units": 31002,
-   "complete": 8687
+   "complete": 8691
   },
   "model": {
    "cards": 5041,
@@ -362,9 +362,9 @@
   },
   "calibration/otterly-awesome-spellslinger": {
    "cards": 92,
-   "cardsComplete": 16,
+   "cardsComplete": 17,
    "units": 157,
-   "complete": 42
+   "complete": 43
   },
   "calibration/rakdos-landfall": {
    "cards": 83,
@@ -1010,9 +1010,9 @@
   },
   "precon/HeadsIWinTailsYouLose_SLD": {
    "cards": 87,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 168,
-   "complete": 41
+   "complete": 42
   },
   "precon/HeavenlyInferno_CMA": {
    "cards": 79,
@@ -1192,7 +1192,7 @@
    "cards": 82,
    "cardsComplete": 10,
    "units": 138,
-   "complete": 40
+   "complete": 41
   },
   "precon/NatureOfTheBeast_C13": {
    "cards": 86,
@@ -1432,7 +1432,7 @@
    "cards": 75,
    "cardsComplete": 8,
    "units": 117,
-   "complete": 26
+   "complete": 27
   },
   "precon/SilverquillInfluence_SOC": {
    "cards": 86,
@@ -1739,7 +1739,7 @@
    "later: entry-state": 310,
    "later: mana-restriction": 195,
    "later: mode-cost": 69,
-   "later: random": 478,
+   "later: random": 413,
    "later: timing": 921,
    "later: timing-limit": 1296,
    "later: token-definition": 1003,
@@ -1797,7 +1797,7 @@
    "later: entry-state": 225,
    "later: mana-restriction": 145,
    "later: mode-cost": 58,
-   "later: random": 291,
+   "later: random": 281,
    "later: timing": 303,
    "later: timing-limit": 719,
    "later: token-definition": 872,

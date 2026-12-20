@@ -42,6 +42,7 @@ const TESTED: Record<string, string> = {
   "514.3a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a trigger a cleanup discard sets off gets priority and the cleanup repeats (the one-turn caveat in that fixture)",
   "701.24": "sim/engine/clause-run.test.ts — Wood Elves: the search's shuffle step emits its event (a no-op on the library, CEILING in clause-exec.ts)",
   "701.9a": "sim/engine/clause-run.test.ts — SYN-DRAWBACK: a discard moves the card from the hand to the graveyard and emits `discard`",
+  "701.9b": "sim/engine/clause-random-discard.test.ts — a discard the effect makes random (Gamble, Desperate Ravings) is picked by the game stream, not by the discarder: a constant game stream picks the same slot of the hand in every trial whatever the policy stream says, and the cards picked are spread over the hand instead of following the cleanup chooser's rank order",
   "603.10a": "sim/engine/clause-zones.test.ts — a leaves-the-battlefield clause looks back in time: a sacrificed Thalakos Seer's own clause fires after it has left the board, and draws (E5b T3)",
   "903.9a": "sim/engine/clause-zones.test.ts — a sacrificed commander goes to the graveyard and its owner puts it back into the command zone as a state-based action; it is cast again (E5b T3)",
   "602.2b": "sim/engine/clause-zones.test.ts — a fetchland's sacrifice is a cost paid as the ability is activated: a sacrifice listener's trigger resolves before the fetched land enters (E5b T3)",

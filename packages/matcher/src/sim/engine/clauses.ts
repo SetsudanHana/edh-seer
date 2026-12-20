@@ -46,6 +46,8 @@ export interface ClauseStep {
   target?: true;
   upTo?: true;
   may?: true;
+  /** A discard whose card the game picks at random (CR 701.9b). */
+  random?: true;
   /** How long the step's effect lasts: only a `land-play` carries one (its extra land play ends with the turn, CR 611.2a). */
   duration?: "end-of-turn";
   /** Where in the library a put into it goes (CR 401.4): only a `put` into the library carries one (`top`, `bottom`, or `either`, the player's choice). */
@@ -114,6 +116,7 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
   if (s.target === true) out.target = true;
   if (s.upTo === true) out.upTo = true;
   if (s.may === true) out.may = true;
+  if (s.random === true && s.op === "discard") out.random = true;
   if (s.op === "land-play") out.duration = "end-of-turn";
   if (s.op === "put" && s.to === "library" && s.position !== undefined) out.position = s.position;
   if (s.op === "put") out.to = s.to ?? "battlefield";

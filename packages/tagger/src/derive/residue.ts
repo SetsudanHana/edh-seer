@@ -90,6 +90,8 @@ const DURING = /\bduring\b/i;
 const EXERT = /\bexert\b/i;
 /** A random pick is not the player's choice. */
 const RANDOM = /\bat random\b|\brandom(?:ly)?\b/i;
+/** The words a random discard step (`Step.random`) accounts for. */
+const RANDOM_DISCARD = /\bdiscards? [^.;]*?\bat random\b/gi;
 const ENERGY_COST = /\bpay (?:x |\w+ )?(?:\{E\})+/i;
 /** A mode's weight ("{P} - ", Spree's "+ {1}{R} - ") is a cost the unit does not carry. */
 const MODE_COST = /^\+? ?(?:\{[^{}]+\})+ ?[—–-] /;
@@ -328,7 +330,8 @@ export function residueOf(f: ResidueFacts): string[] {
   if (ACTIVATE_ONLY.test(text) || f.parts.some((p) => LIMIT_MARKER.test(p.marker ?? ""))) later.add("later: timing-limit");
   for (const r of LATER_ORDER) if (later.has(r)) out.push(r);
   if (UNTAP_DENIAL.test(text)) out.push("later: untap-denial");
-  if (RANDOM.test(text)) out.push("later: random");
+  // E5b-F6 T9: a "discard ... at random" the discard step carries (`Step.random`, CR 701.9b) is read; any other random word in the clause (a random order, an opponent chosen at random) stays unread.
+  if (RANDOM.test(steps.some((s) => s.op === "discard" && s.random === true) ? text.replace(RANDOM_DISCARD, " ") : text)) out.push("later: random");
   if (COST_CHANGE.test(text)) out.push("later: cost-change");
   if (DURING.test(text)) out.push("later: timing");
   if (f.parts.some((p) => MODE_COST.test(p.text.trim()))) out.push("later: mode-cost");
