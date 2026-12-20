@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 633,
+ "deriveVersion": 634,
  "corpus": {
   "all": {
    "cards": 33133,
@@ -1710,7 +1710,7 @@
    "bundle: duplicate step": 1562,
    "bundle: unattributed ability": 862,
    "cond: if": 6116,
-   "cond: marker": 770,
+   "cond: marker": 612,
    "cond: roll": 186,
    "cond: trigger": 8267,
    "cost: energy": 103,
@@ -1768,7 +1768,7 @@
    "bundle: duplicate step": 1085,
    "bundle: unattributed ability": 901,
    "cond: if": 3301,
-   "cond: marker": 742,
+   "cond: marker": 667,
    "cond: roll": 88,
    "cond: trigger": 5407,
    "cost: energy": 85,

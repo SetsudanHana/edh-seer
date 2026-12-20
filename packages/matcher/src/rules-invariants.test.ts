@@ -82,7 +82,7 @@ const TESTED: Record<string, string> = {
   "704.5j": "edges.test.ts — copy: a token copy of a legend fires its entry trigger AND its death trigger",
   "707.2": "edges.test.ts — copy: a NONLEGENDARY consumer gets the entry and never the legend rule",
   "700.4": "zones.test.ts — dies stays dies (CR 700.4)",
-  "207.2c": "similar.test.ts — ability words are not keywords (CR 207.2c)",
+  "207.2c": "similar.test.ts — ability words are not keywords (CR 207.2c); tagger derive/ability-word-1993.test.ts — a listed ability word is no reason to leave a unit unread, a flavor word or Max speed still is",
   "700.11": "deck-fit.test.ts — a permanent card put into your graveyard from anywhere is a descent, so a creature dying meets the descend condition (#1166)",
   "701.10e": "edges.test.ts — a doubler of other creatures' counters feeds a self counter doubler; a self doubler does not (#1438)",
   "701.11": "edges.test.ts — a tripler of other creatures' counters is read like a doubler (Triple, by analogy with 701.10e; #1438)",
