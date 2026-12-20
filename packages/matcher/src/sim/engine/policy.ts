@@ -61,13 +61,16 @@ export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<strin
 
 export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): LandPolicy<S> {
   const { game, defs } = env;
+  // SPEED (E5b T7): `chooseLand`'s three helpers are made once per policy, not once per call (the choice runs every turn of every game). They read the lands through `env.lands` as the call did (the caller sets it per game and never inside a call).
+  const blank = (c: S): boolean =>
+    env.manaOf(c).output.needsLands !== undefined && env.lands.length + 1 < env.manaOf(c).output.needsLands!;
+  const live = (c: S): boolean => c.isLand && !blank(c);
+  const isLandCard = (c: S): boolean => c.isLand;
+  const anyOf = (ok: (c: S) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : env.tiePick(at); };
   return {
     chooseLand(): number {
       const board = env.landsBoard();
       const lands = env.lands;
-      const blank = (c: S): boolean =>
-        env.manaOf(c).output.needsLands !== undefined && lands.length + 1 < env.manaOf(c).output.needsLands!;
-      const live = (c: S): boolean => c.isLand && !blank(c);
       // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and whose own gate is met, the one that covers the most colours the hand wants and the board cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
       const untappedIdx: number[] = [];
       for (let i = 0; i < game.hand.length; i++) {
@@ -79,14 +82,13 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       for (const c of game.hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
-      const anyOf = (ok: (c: S) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : env.tiePick(at); };
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
       return [
         untappedOrder.length > 0
           ? untappedOrder[pickLand(untappedOrder.map((i) => ({ colors: env.nowColors(env.manaOf(game.hand[i]!)) })), boardColors, demandPips)]!
           : -1,
         anyOf(live),
-        anyOf((c) => c.isLand),
+        anyOf(isLandCard),
       ].find((i) => i >= 0) ?? -1;
     },
 
