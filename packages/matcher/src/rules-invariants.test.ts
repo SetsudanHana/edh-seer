@@ -110,7 +110,7 @@ const TESTED: Record<string, string> = {
   "702.90b": "deck-math.test.ts — infect damage to a player is poison, not life: the whole-table combat speed leaves infect out (#1056)",
   "702.164c": "wincon.test.ts — toxic gives N poison counters in addition to the damage: N read off the text (#1056 poison)",
   "122.1": "wincon.test.ts — a counter stays on the player, so poison adds up across turns (#1056 poison)",
-  "701.34a": "wincon.test.ts — proliferate adds one to each player who already has poison (#1056 poison)",
+  "701.34a": "wincon.test.ts — proliferate adds one to each player who already has poison (#1056 poison); sim/engine/clause-proliferate.test.ts — proliferate (Tezzeret's Gambit, Contentious Plan, Kiora's Dambreaker) gives one additional counter of each kind to every permanent of ours that has counters and none that hurt it: a +1/+1 counter grows by one, a -1/-1 or stun counter is passed over, a permanent with none changes nothing; opponents and players are not modelled",
   "704.5c": "wincon.test.ts — ten poison counters and a player loses: the poison route's threshold (#1056)",
   "103.5c": "goldfish.test.ts — the first mulligan in multiplayer is free: every simulated game takes a fresh seven before going to six",
   "103.8c": "wincon.test.ts — no first-turn draw skip in multiplayer, so an opponent's library on our turn t is 92 - t (#1056 mill)",

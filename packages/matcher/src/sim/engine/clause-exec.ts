@@ -15,6 +15,8 @@
  *  CARDS PUT FROM THE HAND ONTO THE LIBRARY (E5b-F5 T4b; CR 401.4: the owner arranges cards put in one position at once) take their count (`amount`) from the hand, each chosen as the cleanup discard chooses (`ExecEnv.putOnLibrary`), and go on top or on the bottom as `position` says; "top or bottom" (Dream Cache) is the bottom, as the cards the hand can best spare are not wanted again. A spell or a trigger runs it; no class, no target, no search before it.
  *  A SEARCH THAT PUTS ITS CARD ON TOP (E5b-F5 T4a; CR 701.24b, CR 701.24g: the found card is not shuffled, then goes to the top): Mystical, Worldly, Vampiric Tutor. The card is the tutor's own choice (`ExecEnv.search`, as a tutor for the hand) and sits on top of the library, so the next draw takes it.
  *  CEILING: a put of the top N cards of the library back on top ("look at the top three cards, then put them back in any order": Ponder, Omen) compiles and, when run, changes nothing: the engine does not look at the cards and the library is already in random order, as for `scry`. The "you may shuffle" after it is a benefit run and takes its yes (the shuffle emits its event; the library is random either way). Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 450 put-backs run (Ponder, 14 slots); Omen and the other looks are in no deck. The tutors to the top that run: Mystical Tutor 77, Worldly Tutor 32 (2 and 1 slots).
+ *  PROLIFERATE (E5b-F6 T8; CR 701.34a: choose any number of permanents and/or players that have a counter, then give each one an additional counter of each kind it already has) gives one more counter of each kind to every permanent of ours whose counters are all benefits (`PROLIFERATE_KINDS`), and emits `counter-added` once per permanent (`ExecEnv.proliferate`). A permanent with a counter that hurts it (-1/-1, stun, time ...) is not chosen: the choice is a permanent, and it gets every kind it has.
+ *  CEILING: a proliferate gives counters to OUR permanents only: an opponent's permanents and the players (poison, energy, experience, rad counters) are not modelled, and the sim tracks counters only on the permanents a clause put them on (`Permanent.counters`: no loyalty counter, no counter a permanent enters with). A proliferate that finds none changes nothing. A kind outside `PROLIFERATE_KINDS` is never chosen. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 2,091 proliferates run (Atraxa, Praetors' Voice 1,644; Tezzeret's Gambit 292; Radstorm 89; Contentious Plan 66) and none found a counter on our permanents (the five add-counter cards of the decks are rarely on the board with one when it runs), so no counter was given and no event emitted; Blightbelly Rat is in the census and ran none.
  *  CEILING: a land from the hand runs in a SPELL only, and only a land by its words, one card (no amount, no "up to"); the activated and triggered ones (Llanowar Scout, Walking Atlas, Arboreal Grazer ...) wait for CF3. Measured 2026-12-19 over the 277 decks: 3 cards run it (Growth Spiral 14 slots, Eureka Moment 5, Lessons from Life 1).
  *  CEILING: a `return` step runs only as the put of a search it follows (the found card goes to the hand or the battlefield); a return from the graveyard or the battlefield chooses among cards by a rule the engine has no policy for, so such a clause is not run. */
 import { BENEFIT_VERBS } from "./unit-gaps.js";
@@ -33,8 +35,11 @@ export function landOnly(f: SubjectFilter): boolean {
   return subs.length > 0 && subs.every((t) => BASIC_LAND_TYPES.has(t));
 }
 
+/** The counter kinds a proliferate is glad to double on our own permanent: a counter that helps its holder. Any other kind (-1/-1, stun, time, poison ...) is not on the list, and a permanent holding one is not chosen (CR 701.34a: the choice is a permanent, and it gets one more of EVERY kind it has). */
+export const PROLIFERATE_KINDS: ReadonlySet<string> = new Set(["+1/+1", "loyalty", "charge", "quest", "shield"]);
+
 /** The ops the executor runs. */
-export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill", "land-play"]);
+export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search", "put", "return", "reveal", "shuffle", "scry", "surveil", "sacrifice", "add-counter", "gain-life", "lose-life", "mill", "land-play", "proliferate"]);
 /** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
 const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
 
@@ -73,6 +78,10 @@ export function unrunnable(def: ClauseDef): string | undefined {
       if (s.object === undefined) return "step: sacrifice object";
       if (s.object !== "self" && s.object.control === "opp") return "step: sacrifice object";
       if (s.amount !== undefined && !("fixed" in s.amount) && !("all" in s.amount)) return "amount: sacrifice";
+    }
+    if (s.op === "proliferate") {
+      // CR 701.34a: a bare proliferate. No class, no target, no count (a repeated one is unread by derive).
+      if (s.object !== undefined || s.target === true || s.amount !== undefined || s.from !== undefined) return "step: proliferate object";
     }
     if (s.op === "add-counter") {
       if (s.target === true || s.scope === "target") return "step: target";
@@ -139,6 +148,8 @@ export function unrunnable(def: ClauseDef): string | undefined {
 export interface ExecEnv<S> {
   /** SACRIFICE (CR 701.21a) `n` permanents of ours that the step's object admits (`src` itself for "this"), each chosen by the policy and moved before the next is chosen; nothing when none matches (CR 609.3). Emits sacrifice, leaves, dies. */
   sacrifice(step: ClauseStep, n: number, src: S | null): void;
+  /** PROLIFERATE (CR 701.34a): one more counter of each kind on every permanent of ours that has counters and no kind that hurts it; emits `counter-added` once per permanent. */
+  proliferate(): void;
   /** Put `n` counters of the step's kind on the source or on every permanent of the step's class (CR 122.1); emits `counter-added` once per permanent. */
   addCounter(step: ClauseStep, n: number, src: S | null): void;
   /** Our life moves by `delta` (CR 119.3); emits gain-life or lose-life, about the source. */
@@ -217,6 +228,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
       case "gain-life": env.life((s.amount as { fixed: number }).fixed, src); break;
       case "lose-life": env.life(-(s.amount as { fixed: number }).fixed, src); break;
       case "mill": env.mill((s.amount as { fixed: number }).fixed); break;
+      case "proliferate": env.proliferate(); break;
       case "land-play": env.extraLand((s.amount as { fixed: number }).fixed); break;
       case "shuffle": env.emit(EV_SHUFFLE); break;
       case "scry": env.emit(EV_SCRY); break;

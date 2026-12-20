@@ -119,7 +119,7 @@ const TESTED: Record<string, string> = {
   "106.12b": "derive/mana-lines.test.ts — a replacement on a basic land tapped for mana ('produces mana of a color of your choice', Pulse of Llanowar) is a basics static fixer and no mana line (#1210)",
   "702.95": "grammar/filter.test.ts — a soulbond pair is a status the filter can demand ('a creature paired with it') (#896)",
   "810": "grammar/filter.test.ts — a Two-Headed Giant team's permanents ('creatures your team controls') are yours (#896)",
-  "701.34a": "grammar/clause-record.test.ts — a proliferate's object is any permanent or player, not only yours (task 7, #896)",
+  "701.34a": "grammar/clause-record.test.ts — a proliferate's object is any permanent or player, not only yours (task 7, #896); proliferate-1993.test.ts — \"Draw two cards, then proliferate\" (Tezzeret's Gambit), \"Proliferate.\" (Contentious Plan) and \"When this creature enters, proliferate.\" are a proliferate step, read whole; a proliferate repeated (twice, X times, then again) stays unread (the engine side is matcher clause-proliferate.test.ts)",
   "701.41a": "grammar/clause-record.test.ts — support's object is other target creatures (task 7, #896)",
   "706.2": "grammar/clause-record.test.ts — a die-roll modifier (Xenosquirrels) is a static clause keyed on the roll, not a triggered ability (#1210)",
   "702.170c": "grammar/clause-record.test.ts — 'it becomes plotted' reads as no action, never an animation (Make Your Own Luck, #1210)",

@@ -1,0 +1,372 @@
+{
+ "Tezzeret's Gambit": {
+  "card": {
+   "id": "b33d2b77-f068-4fdc-a1a8-0353a35e3973",
+   "name": "Tezzeret's Gambit",
+   "oracleText": "({U/P} can be paid with either {U} or 2 life.)\nDraw two cards, then proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "typeLine": "Sorcery",
+   "keywords": [
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaValue": 4,
+   "manaCost": "{3}{U/P}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "b33d2b77-f068-4fdc-a1a8-0353a35e3973",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "proliferate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "proliferate",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "proliferate",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 631,
+   "normalizeVersion": 13,
+   "segmentHash": "bd8de79a38ee9b7d5ba84d19133eb4b2242393e8a55af2cd4e341227e53d63ae",
+   "clauseSource": "grammar"
+  }
+ },
+ "Contentious Plan": {
+  "card": {
+   "id": "2fc6de19-9d04-422b-90bc-eee2f9f8c84c",
+   "name": "Contentious Plan",
+   "oracleText": "Proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)\nDraw a card.",
+   "typeLine": "Sorcery",
+   "keywords": [
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaValue": 2,
+   "manaCost": "{1}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": null,
+   "toughness": null
+  },
+  "tags": {
+   "oracleId": "2fc6de19-9d04-422b-90bc-eee2f9f8c84c",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "proliferate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "proliferate",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "proliferate",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 631,
+   "normalizeVersion": 13,
+   "segmentHash": "1d222e723f15dd1947cef4edc7052c83604f81ce9303448b2652d0d5b421c285",
+   "clauseSource": "grammar"
+  }
+ },
+ "Kiora's Dambreaker": {
+  "card": {
+   "id": "795b903b-5260-4c06-b26f-a89cecdfa1f8",
+   "name": "Kiora's Dambreaker",
+   "oracleText": "When this creature enters, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "typeLine": "Creature — Leviathan",
+   "keywords": [
+    "Proliferate"
+   ],
+   "layout": "normal",
+   "manaValue": 6,
+   "manaCost": "{5}{U}",
+   "colors": [
+    "U"
+   ],
+   "power": "5",
+   "toughness": "6"
+  },
+  "tags": {
+   "oracleId": "795b903b-5260-4c06-b26f-a89cecdfa1f8",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "leviathan"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 6,
+    "power": "5",
+    "toughness": "6",
+    "token": false,
+    "keywords": [
+     "proliferate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true
+      }
+     },
+     "emits": [
+      {
+       "verb": "proliferate",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "proliferate",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 631,
+   "normalizeVersion": 14,
+   "segmentHash": "be76b203d7fc9d0a4941420877e9cd21028aecf7054b9137c41bc74cc0b2a77b",
+   "clauseSource": "grammar"
+  }
+ }
+}

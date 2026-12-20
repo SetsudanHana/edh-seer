@@ -68,7 +68,7 @@
   "packages/matcher/src/rules.ts": 13,
   "packages/matcher/src/same-job.ts": 5,
   "packages/matcher/src/sentence.ts": 2,
-  "packages/matcher/src/sim/engine/clause-exec.ts": 7,
+  "packages/matcher/src/sim/engine/clause-exec.ts": 8,
   "packages/matcher/src/sim/engine/clause-plan.ts": 2,
   "packages/matcher/src/sim/engine/clauses.ts": 8,
   "packages/matcher/src/sim/engine/compile.ts": 2,

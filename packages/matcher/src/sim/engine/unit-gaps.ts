@@ -23,6 +23,8 @@ export const E5B_COVERAGE_SPEC: readonly string[] = ["draw", "add-mana", "search
  *  library (a shuffle "into" a library is a put:library, outside the list); and `cost-modify` is the static cost-mod of `StaticDef` (spec 2.4's table, Jet Medallion), but ONLY a reduction (a tax on others, Thalia, is outside); `reveal` (CF1b round 2) is the "reveal it" a tutor prints, a bare step that emits nothing the engine acts on (see `CLAUSE_OPS`). */
 export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify", "reveal", "land-play"];
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
+/** E5b-F6: the verbs only the clause path runs (`proliferate`, CR 701.34a). The flag-off engine never runs them, so its not-run report keeps calling such a unit unhandled (`engineReasons` takes `clauses`). */
+export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAGE, "proliferate"]);
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
 /** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
@@ -78,7 +80,8 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
     if (ev.length === 0) out.push("trigger: none derived");
     else { const outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e)))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
   }
-  const outside = [...new Set(unitVerbs(u, text, clauses).filter((v) => !E5B_COVERAGE.has(v)))];
+  const covered = clauses ? E5B_COVERAGE_CLAUSES : E5B_COVERAGE;
+  const outside = [...new Set(unitVerbs(u, text, clauses).filter((v) => !covered.has(v)))];
   const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);

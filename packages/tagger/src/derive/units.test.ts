@@ -31,7 +31,7 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Consecrated Sphinx": { source: "grammar", units: [[2,"triggered",undefined,[["draw",0]]]] },
   "Taurean Mauler": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
   "Ishai, Ojutai Dragonspeaker": { source: "grammar", units: [[2,"triggered",undefined,[["add-counter",0]]]] },
-  "Tekuthal, Inquiry Dominus": { source: "grammar", units: [[2,"replacement",undefined,[["other:proliferate"],["other:trigger-doubling",0]]],[3,"activated",undefined,[["add-counter",2]]]] },
+  "Tekuthal, Inquiry Dominus": { source: "grammar", units: [[2,"replacement",undefined,[["proliferate"],["other:trigger-doubling",0]]],[3,"activated",undefined,[["add-counter",2]]]] },
   "Soul Diviner": { source: "grammar", units: [[1,"activated",undefined,[["draw",1]]]] },
   "The Archimandrite": { source: "model", units: [[1,"triggered",undefined,[["gain-life",0]]],[2,"triggered",undefined,[["other:grant-ability",1],["other:modify-pt",2]]],[3,"activated",undefined,[["draw",3]]]] },
   "Chandra's Regulator": { source: "grammar", units: [[1,"triggered",undefined,[["other:copy",0]]],[2,"activated",undefined,[["draw",2]]],[0,"static",undefined,[]]] },
@@ -422,7 +422,7 @@ describe("ops", () => {
   });
   test("the Op list is the spec's closed list of action verbs, plus other", () => {
     expect([...OPS]).toEqual(["draw", "discard", "sacrifice", "destroy", "exile", "create", "search", "put", "return", "add-mana", "gain-life", "lose-life", "damage",
-      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "other"]);
+      "add-counter", "remove-counter", "tap", "untap", "mill", "scry", "surveil", "shuffle", "pay", "reveal", "land-play", "proliferate", "other"]);
   });
 });
 
