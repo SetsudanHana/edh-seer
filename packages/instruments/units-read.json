@@ -1,44 +1,44 @@
 {
  "format": 1,
- "deriveVersion": 632,
+ "deriveVersion": 633,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2152,
+   "cardsComplete": 2162,
    "units": 53203,
-   "complete": 6579
+   "complete": 6615
   },
   "grammar": {
    "cards": 26087,
-   "cardsComplete": 2080,
+   "cardsComplete": 2090,
    "units": 40016,
-   "complete": 5807
+   "complete": 5840
   },
   "model": {
    "cards": 7046,
    "cardsComplete": 72,
    "units": 13187,
-   "complete": 772
+   "complete": 775
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3183,
+   "cardsComplete": 3187,
    "units": 41321,
-   "complete": 10196
+   "complete": 10206
   },
   "grammar": {
    "cards": 18442,
-   "cardsComplete": 2976,
+   "cardsComplete": 2980,
    "units": 31002,
-   "complete": 8691
+   "complete": 8698
   },
   "model": {
    "cards": 5041,
    "cardsComplete": 207,
    "units": 10319,
-   "complete": 1505
+   "complete": 1508
   }
  },
  "perDeck": {
@@ -272,9 +272,9 @@
   },
   "calibration/lynde-cursing-mistress": {
    "cards": 92,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 135,
-   "complete": 33
+   "complete": 34
   },
   "calibration/magar-spellslinger": {
    "cards": 93,
@@ -478,7 +478,7 @@
    "cards": 85,
    "cardsComplete": 15,
    "units": 132,
-   "complete": 40
+   "complete": 41
   },
   "precon/AdaptiveEnchantment_C18": {
    "cards": 80,
@@ -556,7 +556,7 @@
    "cards": 96,
    "cardsComplete": 9,
    "units": 186,
-   "complete": 44
+   "complete": 45
   },
   "precon/BlightCurse_ECC": {
    "cards": 85,
@@ -700,7 +700,7 @@
    "cards": 88,
    "cardsComplete": 21,
    "units": 157,
-   "complete": 54
+   "complete": 55
   },
   "precon/DeepClueSea_MKC": {
    "cards": 89,
@@ -970,13 +970,13 @@
    "cards": 91,
    "cardsComplete": 12,
    "units": 160,
-   "complete": 40
+   "complete": 41
   },
   "precon/GraveyardOverdrive_M3C": {
    "cards": 91,
    "cardsComplete": 12,
    "units": 160,
-   "complete": 40
+   "complete": 41
   },
   "precon/GrowingThreat_MOC": {
    "cards": 79,
@@ -1064,9 +1064,9 @@
   },
   "precon/LandSWrath_ZNC": {
    "cards": 82,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 127,
-   "complete": 31
+   "complete": 32
   },
   "precon/LandingPartyCollectorSEdition_TRC": {
    "cards": 95,
@@ -1298,9 +1298,9 @@
   },
   "precon/PoliticalPuppets_CMD": {
    "cards": 74,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 93,
-   "complete": 23
+   "complete": 24
   },
   "precon/PowerHungry_C13": {
    "cards": 83,
@@ -1684,7 +1684,7 @@
    "cards": 86,
    "cardsComplete": 17,
    "units": 154,
-   "complete": 42
+   "complete": 43
   },
   "precon/WitherbloomWitchcraft_C21": {
    "cards": 80,
@@ -1694,9 +1694,9 @@
   },
   "precon/WorldShaper_EOC": {
    "cards": 87,
-   "cardsComplete": 11,
+   "cardsComplete": 12,
    "units": 155,
-   "complete": 32
+   "complete": 33
   },
   "precon/WretchedRanks_FDC": {
    "cards": 68,
@@ -1707,7 +1707,7 @@
  },
  "reasons": {
   "corpus": {
-   "bundle: duplicate step": 1564,
+   "bundle: duplicate step": 1562,
    "bundle: unattributed ability": 862,
    "cond: if": 6116,
    "cond: marker": 770,
@@ -1720,7 +1720,7 @@
    "derive: refused-trigger": 22,
    "derive: unclaimed": 4485,
    "derive: unknownTriggers": 3022,
-   "filter: *": 10250,
+   "filter: *": 10034,
    "keyword: *": 3759,
    "kind: after-level": 100,
    "kind: chapter": 632,
@@ -1778,7 +1778,7 @@
    "derive: refused-trigger": 8,
    "derive: unclaimed": 5547,
    "derive: unknownTriggers": 1762,
-   "filter: *": 7115,
+   "filter: *": 7030,
    "keyword: *": 2304,
    "kind: after-level": 34,
    "kind: chapter": 406,

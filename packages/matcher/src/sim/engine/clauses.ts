@@ -136,6 +136,11 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
     const gaps = filterGaps(s.object);
     if (gaps.length > 0) return gaps[0]!;
     out.object = s.object;
+  } else if (s.op === "sacrifice" && typeof s.object === "object" && s.object !== null && !("index" in s.object) && s.object.ref === undefined) {
+    // E5b-F6 T10 (CR 701.21a): the class of our permanents the step names itself ("sacrifice a land"), off the sacrifice emit.
+    const gaps = filterGaps(s.object);
+    if (gaps.length > 0) return gaps[0]!;
+    out.object = s.object;
   } else if (OBJECT_OPS.has(s.op) && s.object === undefined) {
     const subjects = abilitiesOf(dc, s).map((a) => a.effect?.subject).filter((x): x is SubjectFilter => x !== undefined);
     if (subjects.length > 1 && new Set(subjects.map((x) => JSON.stringify(x))).size > 1) return "step: object differs between abilities";
