@@ -4,7 +4,8 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, sFix } from "./sim-engine-port-core.js";
 import { createHash } from "node:crypto";
-import { simulatePair } from "@edh-seer/matcher/sim-entry";
+import { legacyCallOf, pairArmOptions, simulatePair } from "@edh-seer/matcher/sim-entry";
+import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { clausesArm, run, setDecks, type Reply } from "./sim-engine-move-worker.js";
 import { CLAUSE_CELLS } from "./sim-engine-move-clauses-core.js";
 
@@ -64,13 +65,21 @@ describe("the exposure worker (E5b T6)", () => {
 });
 
 describe("firstTouched (E5b T6b)", () => {
-  test("flag on, S-FIX: firstTouched is set in a game that draws a touched card, never past a turn the game is unexposed, and the flag-off arm carries none", () => {
-    const now = clausesArm(deck, 60, 0, true);
-    const touched = new Set([...now.changed().map((c) => c.name), ...now.ran().map((r) => r.name)]);
+  test("flag on, S-FIX: per game firstTouched is the first turn a touched name is in the observed drawn or landNames (1 for a touched commander), and the flag-off arm carries none", () => {
+    const plan = clausesArm(deck, 1, 0, true);
+    const touched = new Set([...plan.changed().map((c) => c.name), ...plan.ran().map((r) => r.name)]);
+    const cmdTouched = [...plan.changed(), ...plan.ran()].some((c) => c.commander);
     expect(touched.size).toBeGreaterThan(0);
-    const set = now.firstTouched.filter((t) => t !== undefined && t > 0);
-    expect(set.length).toBeGreaterThan(0);
-    for (const t of set) { expect(t).toBeGreaterThanOrEqual(1); expect(t).toBeLessThanOrEqual(10); }
+    const trials = 30;
+    // The expectation from an observe of the test's own, on the same flag-on call.
+    const expected: number[] = [];
+    const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ trials, turns: 10, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame", clauses: true } as never, 0));
+    simulateLegacy(call.library, { ...call.options, observe: (g: { trial: number; turn: number; landNames: readonly string[]; drawn: ReadonlySet<string> }) => {
+      if ((expected[g.trial] ?? 0) === 0 && (cmdTouched || [...g.drawn].some((n) => touched.has(n)) || g.landNames.some((n) => touched.has(n)))) expected[g.trial] = g.turn;
+    } } as never);
+    const now = clausesArm(deck, trials, 0, true);
+    for (let g = 0; g < trials; g++) expect(now.firstTouched[g] ?? 0, `game ${g}`).toBe(expected[g] ?? 0);
+    expect(expected.filter((t) => t > 0).length).toBeGreaterThan(0);
     expect(clausesArm(deck, 20, 0, false).firstTouched.filter((t) => t !== undefined).length).toBe(0);
   }, 120_000);
 });

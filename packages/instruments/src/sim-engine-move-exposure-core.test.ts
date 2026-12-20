@@ -73,14 +73,17 @@ describe("summary", () => {
 describe("the prereg generator (E5b T6b)", () => {
   const r = (deck: string, arm: "greedy" | "held", games: number, x: number): ExposureRow => ({ deck, arm, games, exposedT4: 0, exposedT8: 0, exposedT10: x, byKind: { lost: 0, gained: 0, classMark: 0 }, touchedCards: [], changedCount: 0, ranCount: 0, commanderTouched: false });
   test("each cap is its T10 share plus the margin in points, rounded, and capped at 1; capTotal is the pooled share plus the margin", () => {
-    const d = preregDraft([r("a", "greedy", 1000, 100), r("a", "held", 1000, 995), r("b", "greedy", 1000, 0), r("b", "held", 1000, 1000)], 1, "abc");
+    const d = preregDraft([r("a", "greedy", 1000, 100), r("a", "held", 1000, 995), r("b", "greedy", 1000, 0), r("b", "held", 1000, 1000)], 1, "abc", 1000);
     expect(d.capByDeckArm).toEqual({ "a|greedy": 0.11, "a|held": 1, "b|greedy": 0.01, "b|held": 1 });
     expect(d.capTotal).toBeCloseTo((2095 / 4000) + 0.01, 9);
     expect(d.cells).toEqual({});
-    expect(d.exposure).toEqual({ commit: "abc", margin: 1, source: "clauses-exposure" });
+    expect(d.exposure).toEqual({ commit: "abc", margin: 1, trials: 1000, decks: 2, source: "clauses-exposure" });
   });
-  test("a float-noisy sum is rounded away (0.07 + 0.01 is 0.08)", () => {
-    expect(preregDraft([r("a", "greedy", 100, 7)], 1, "c").capByDeckArm["a|greedy"]).toBe(0.08);
+  test("a float-noisy sum does not tip up (0.07 + 0.01 is 0.08), and a cap is rounded UP at 6 decimals, never below the true share", () => {
+    expect(preregDraft([r("a", "greedy", 100, 7)], 1, "c", 100).capByDeckArm["a|greedy"]).toBe(0.08);
+    const c = preregDraft([r("a", "greedy", 3, 1)], 0, "c", 3).capByDeckArm["a|greedy"]!;
+    expect(c).toBe(0.333334); expect(c).toBeGreaterThanOrEqual(1 / 3);
+    expect(preregDraft([r("a", "greedy", 3, 2)], 0, "c", 3).capTotal).toBe(0.666667);
   });
 });
 

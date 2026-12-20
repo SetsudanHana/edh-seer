@@ -155,7 +155,16 @@ describe("per deck-arm caps (E5b T6b)", () => {
 
 describe("the exposed gate (E5b T6b)", () => {
   const ev = (o: Partial<{ fired: number; cast: number; touched: number }> = {}) => ({ fired: 0, cast: 0, touched: 0, ...o });
-  test("a moved game with only a touched card held in 1..10 is exposed", () => { expect(isUnexposed(ev({ touched: 6 }), 3)).toBe(false); });
+  test("a moved game with only a touched card held by the turn after its first differing turn is exposed (the observe lag), and by 1..10 when only a column differs", () => {
+    expect(isUnexposed(ev({ touched: 4 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ touched: 2 }), 3)).toBe(false);
+    expect(isUnexposed(ev({ touched: 9 }), 0)).toBe(false);
+    expect(isUnexposed(ev({ touched: 11 }), 0)).toBe(true);
+  });
+  test("a touched card first seen after the divergence cannot have caused it", () => {
+    expect(isUnexposed({ fired: 0, cast: 0, touched: 8 }, 3)).toBe(true);
+    expect(isUnexposed({ fired: 0, cast: 0, touched: 5 }, 3)).toBe(true);
+  });
   test("a moved game with nothing is UNEXPOSED, and a touched card first seen after turn 10 does not count", () => {
     expect(isUnexposed(ev(), 3)).toBe(true);
     expect(isUnexposed(ev({ touched: 11 }), 3)).toBe(true);

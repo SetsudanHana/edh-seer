@@ -123,13 +123,14 @@ export function exposureMarkdown(s: ExposureSummary, commit: string, rows: reado
 }
 
 /** THE PRE-REGISTRATION DRAFT (`--prereg-out FILE --margin X`; E5b T6b): per deck-arm cap = its T10 exposure share + X points, capped at 1; `capTotal` = the pooled share + X points; `cells` empty (the controller fills the directions by hand); `exposure` is provenance, which `parsePrereg` ignores. */
-const round6 = (x: number): number => Math.round(x * 1e6) / 1e6;
-export interface PreregDraft { cells: Record<string, never>; capTotal: number; capByDeckArm: Record<string, number>; exposure: { commit: string; margin: number; source: "clauses-exposure" } }
-export function preregDraft(rows: readonly ExposureRow[], marginPoints: number, commit: string): PreregDraft {
+/** Rounded UP at 6 decimals (a cap is never below the true share); 1e-6 is taken off before the ceiling so float noise (0.07 + 0.01) does not tip a value up a step. */
+const ceil6 = (x: number): number => Math.ceil(x * 1e6 - 1e-6) / 1e6;
+export interface PreregDraft { cells: Record<string, never>; capTotal: number; capByDeckArm: Record<string, number>; exposure: { commit: string; margin: number; trials: number; decks: number; source: "clauses-exposure" } }
+export function preregDraft(rows: readonly ExposureRow[], marginPoints: number, commit: string, trials: number): PreregDraft {
   const capByDeckArm: Record<string, number> = {};
   let games = 0, exposed = 0;
-  for (const r of rows) { capByDeckArm[`${r.deck}|${r.arm}`] = Math.min(1, round6((r.games === 0 ? 0 : r.exposedT10 / r.games) + marginPoints / 100)); games += r.games; exposed += r.exposedT10; }
-  return { cells: {}, capTotal: Math.min(1, round6((games === 0 ? 0 : exposed / games) + marginPoints / 100)), capByDeckArm, exposure: { commit, margin: marginPoints, source: "clauses-exposure" } };
+  for (const r of rows) { capByDeckArm[`${r.deck}|${r.arm}`] = Math.min(1, ceil6((r.games === 0 ? 0 : r.exposedT10 / r.games) + marginPoints / 100)); games += r.games; exposed += r.exposedT10; }
+  return { cells: {}, capTotal: Math.min(1, ceil6((games === 0 ? 0 : exposed / games) + marginPoints / 100)), capByDeckArm, exposure: { commit, margin: marginPoints, trials, decks: new Set(rows.map((r) => r.deck)).size, source: "clauses-exposure" } };
 }
 
 /** THE STATIC EFFECT TABLE (`--effects-md FILE`; E5b T6b). Per touched card, what the flag-OFF extractors did and what the flag-ON plan runs, read from plans and card data alone: NO game outcome is read, no flag-on game is counted.

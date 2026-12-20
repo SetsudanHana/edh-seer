@@ -16,10 +16,11 @@ export function clauseAttribution(e: ClauseEvents, turn: number): ClauseAttr {
   return upTo(e.seen, turn) ? "loose" : "unattributed";
 }
 
-/** THE EXPOSED GATE (E5b T6b): a moved game is UNEXPOSED when it holds no STRICT event (`fired`, `cast`) at or before its first differing turn AND no touched card (a changed card or a card the flag-on plan runs a clause of: `sim-engine-move-exposure-core.ts`) first seen in turns 1..10. `touched` is the first turn (0: never) the NOW run saw one, read as the T6 count reads it, so a moved game is always inside the exposed set the cap was drawn from. */
+/** THE EXPOSED GATE (E5b T6b): a moved game is UNEXPOSED when it holds no STRICT event (`fired`, `cast`) at or before its first differing turn AND no touched card (a changed card or a card the flag-on plan runs a clause of: `sim-engine-move-exposure-core.ts`) first seen by the turn after the divergence (`turn + 1`: `observe` lags a turn, and a card first seen after the divergence cannot have caused it; after it the flag-on `drawn` is no longer the flag-off game's). Turn 0 (only a per-game column differs): the window is 1..10. `touched` is the first turn (0: never) the NOW run saw one, read as the T6 count reads it. */
 export function isUnexposed(e: { fired: number; cast: number; touched: number }, turn: number): boolean {
   if (upTo(e.fired, turn) || upTo(e.cast, turn)) return false;
-  return !(e.touched >= 1 && e.touched <= 10);
+  const last = turn === 0 ? 10 : Math.min(10, turn + 1);
+  return !(e.touched >= 1 && e.touched <= last);
 }
 
 export type Direction = "up" | "down" | "either";
@@ -131,7 +132,7 @@ export function evaluateClauses(rows: readonly ClausesRow[], prereg: Prereg | un
   const sum = (f: (r: ClausesRow) => number): number => rows.reduce((a, r) => a + f(r), 0);
   const totals: Totals = { games: sum((r) => r.games), moved: sum((r) => r.moved), strict: sum((r) => r.strict), loose: sum((r) => r.loose), unattributed: sum((r) => r.unattributed), unexposed: sum((r) => r.unexposed), strictChangedOnly: sum((r) => r.strictChangedOnly), unmoved: sum((r) => r.unmoved), baseStrict: sum((r) => r.baseStrict), baseLoose: sum((r) => r.baseLoose), baseStrictChangedOnly: sum((r) => r.baseStrictChangedOnly) };
   const gates: ClausesGate[] = [{ name: "UNATTRIBUTED = 0: every moved game holds a fired clause, a cast changed card (strict) or a changed card in hand, on the battlefield or in the command zone (loose) at or before its first differing turn", pass: totals.unattributed === 0, detail: `${rows.length} deck-arm(s); moved ${totals.moved}; strict ${totals.strict} (changed-card-only ${totals.strictChangedOnly}); loose only ${totals.loose}; UNATTRIBUTED ${totals.unattributed}` }];
-  gates.push({ name: "UNEXPOSED = 0: every moved game has a STRICT event by its first differing turn or a touched card seen in T1..T10 (the exposed set the cap was drawn from)", pass: totals.unexposed === 0, detail: `moved ${totals.moved}; UNEXPOSED ${totals.unexposed}` });
+  gates.push({ name: "UNEXPOSED = 0: every moved game has a STRICT event by its first differing turn or a touched card seen by the turn after it (the exposed set the cap was drawn from)", pass: totals.unexposed === 0, detail: `moved ${totals.moved}; UNEXPOSED ${totals.unexposed}` });
   const pooled = statsOf(rows, prereg);
   const emptyMoved = rows.filter((r) => r.moved > 0 && r.changedCount === 0).map((r) => `${r.deck} [${r.arm}]`);
   const deckMisses: ClausesVerdict["deckMisses"] = [];

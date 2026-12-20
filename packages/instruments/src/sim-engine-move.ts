@@ -44,6 +44,8 @@ import type { Item, Reply } from "./sim-engine-move-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, prereg: { type: "string" }, "prereg-out": { type: "string" }, margin: { type: "string" }, "effects-md": { type: "string" }, "cards-md": { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
+// E5b T6b: `--prereg-out` needs a margin, checked before anything loads or runs.
+if (values["prereg-out"] !== undefined && (values.margin === undefined || !(Number(values.margin) > 0))) throw new Error("--prereg-out needs --margin X (percentage points, > 0)");
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
 
@@ -320,6 +322,10 @@ if (values.mode === "scaling") {
 }
 // `--mode clauses-exposure` (E5b T6, #1993): see the header. Writes `--json` and `--md`; always exits 0 (it gates nothing).
 if (values.mode === "clauses-exposure") {
+  // E5b T6b: a pre-registration draft is written only from the full run, and the margin is checked BEFORE it.
+  if (values["prereg-out"] !== undefined) {
+    if (shrunk) throw new Error(`--prereg-out refuses a shrunk run (--only, --skip, or trials other than ${PORT_TRIALS}): a cap drawn from part of the decks or fewer games is not the pre-registration`);
+  }
   const orderX = decks.map((_d, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
   const itemsX: Item[] = orderX.flatMap((deck) => ([0, 1] as const).map((arm): Item => ({ deck, arm, kind: "exposure", trials })));
   setFlagsFromString("--max-old-space-size=2560");
@@ -341,8 +347,7 @@ if (values.mode === "clauses-exposure") {
   if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
   // E5b T6b: the pre-registration draft (cap per deck-arm = its T10 share + the margin) and the static effect table. Nothing is written unless asked.
   if (values["prereg-out"] !== undefined) {
-    if (values.margin === undefined || !(Number(values.margin) >= 0)) throw new Error("--prereg-out needs --margin X (percentage points, >= 0)");
-    const d = preregDraft(rowsX, Number(values.margin), commit);
+    const d = preregDraft(rowsX, Number(values.margin), commit, trials);
     writeFileSync(values["prereg-out"], `${JSON.stringify(d, null, 1)}\n`);
     console.log(`prereg draft: ${Object.keys(d.capByDeckArm).length} deck-arm caps, capTotal ${(100 * d.capTotal).toFixed(2)}% (margin ${values.margin} points)`);
   }
