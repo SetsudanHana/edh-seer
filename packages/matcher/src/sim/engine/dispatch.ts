@@ -72,10 +72,11 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
         const sub = list[i]!;
         const d = sub.def;
         // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`).
-        if (d.self) { if (card === null || card !== sub.card) continue; }
+        // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
+        if (d.self) { if (card === null || (card !== sub.card && (d.filter === undefined || !objectSatisfies(d.filter, env.facts(card, false))))) continue; }
         else if (d.filter !== undefined) { if (card === null || !objectSatisfies(d.filter, env.facts(card, card === sub.card))) continue; }
         // The implied class of `dies` (a creature) where the clause names no type of its own.
-        if (kind === EV_DIES && !d.self && card !== null && !namesType(d.filter) && !env.facts(card, card === sub.card).types.includes("creature")) continue;
+        if (kind === EV_DIES && !(d.self && card === sub.card) && card !== null && !namesType(d.filter) && !env.facts(card, card === sub.card).types.includes("creature")) continue;
         dispatchCounters.fired++;
         env.fire(sub, kind, card);
       }

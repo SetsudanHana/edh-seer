@@ -13,6 +13,7 @@
  *  AN ADDITIONAL LAND PLAY (E5b-F4 T7; CR 305.2, 305.2a, 611.2a) raises the turn's land plays by its amount (`ExecEnv.extraLand`), a benefit run like any other `may`. The allowance ends with the turn (the engine's turn start resets it, CR 514.2), and the land is played by the land-drop policy.
  *  A LAND CARD PUT FROM THE HAND (E5b-F4 T5; CR 305.4: putting a land onto the battlefield is not playing it) moves one land card out of the hand (`ExecEnv.putFromHand`), the land-drop policy's own pick; the turn's land plays are untouched.
  *  CARDS PUT FROM THE HAND ONTO THE LIBRARY (E5b-F5 T4b; CR 401.4: the owner arranges cards put in one position at once) take their count (`amount`) from the hand, each chosen as the cleanup discard chooses (`ExecEnv.putOnLibrary`), and go on top or on the bottom as `position` says; "top or bottom" (Dream Cache) is the bottom, as the cards the hand can best spare are not wanted again. A spell or a trigger runs it; no class, no target, no search before it.
+ *  A "CHOOSE ONE" (E5b-F7 T13; CR 700.2; CR 700.2a; CR 700.2b) runs the ONE mode `chooseMode` takes, fixed when the clause is compiled: its steps are the def's `steps`, so this module runs it like any clause. A mode the engine cannot run whole is never chosen; a card with no such mode is refused (`kind: modal (no mode can be run ...)`).
  *  A SEARCH THAT PUTS ITS CARD ON TOP (E5b-F5 T4a; CR 701.24b, CR 701.24g: the found card is not shuffled, then goes to the top): Mystical, Worldly, Vampiric Tutor. The card is the tutor's own choice (`ExecEnv.search`, as a tutor for the hand) and sits on top of the library, so the next draw takes it.
  *  CEILING: a put of the top N cards of the library back on top ("look at the top three cards, then put them back in any order": Ponder, Omen) compiles and, when run, changes nothing: the engine does not look at the cards and the library is already in random order, as for `scry`. The "you may shuffle" after it is a benefit run and takes its yes (the shuffle emits its event; the library is random either way). Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 450 put-backs run (Ponder, 14 slots); Omen and the other looks are in no deck. The tutors to the top that run: Mystical Tutor 77, Worldly Tutor 32 (2 and 1 slots).
  *  A DISCARD AT RANDOM (E5b-F6 T9; CR 701.9a, 701.9b: Gamble, Desperate Ravings) is picked by the game, not by the discarder: `ExecEnv.discardRandom` draws one card of the hand by the GAME stream (`gameRand`: shuffles, mulligans, the forced card's slot, all of them drawn before the first turn, so a draw in the middle of a game moves no other consumer and the two arms of a pair keep one opening hand and library).
@@ -44,6 +45,19 @@ export const RUN_OPS: ReadonlySet<string> = new Set(["draw", "discard", "search"
 /** Why an op outside `RUN_OPS` is not run: each of E5b's three held-back actions has its own reason. */
 const HELD_BACK: Readonly<Record<string, string>> = { "add-mana": "action: add-mana (E2 pool)", untap: "action: untap", create: "action: create (E7a)" };
 
+/** THE MODE A "CHOOSE ONE" TAKES (E5b-F7 T13; CR 700.2; CR 700.2a; CR 700.2b: the mode is chosen as the spell is cast or the trigger is put on the stack, and a mode that cannot be chosen is not). The choice is the policy's, deterministic and read from no game state, so it is made once per card.
+ *  A mode is a CANDIDATE when the engine can run every step of it whole (`unrunnable`) and each step is a benefit (`MODE_OPS`): a mode that makes a token (E7), returns a target to the hand, discards or sacrifices is never chosen. Among the candidates the PREFERENCE is the action the flag-off engine already acts on: a draw (`drawOf`), then a
+ *  search (`tutorFilter`, `landToHandOf`), then any other benefit; the first in printed order breaks a tie. -1: no mode can be run.
+ *  CEILING: the mode is one per card, fixed from the card's words and never from the game (no life total, hand or board is read, so \"gain 4 life\" is not weighed against \"put a counter\"); a mode that costs us something (a discard, a sacrifice, a life payment, a mill) is never chosen even when it is the only one that runs. Measured 2026-12-20: 16 modal units on 16 cards of the 31,295 compile (all \"choose one\"); over the 277 decks (554 runs x 100 games, flag on) 2 cards run one: Aether Channeler 142 times (the draw, every time), Knight of Autumn 34 times (two +1/+1 counters on itself, every time). */
+export const MODE_OPS: ReadonlySet<string> = new Set([...BENEFIT_VERBS, "reveal", "proliferate"]);
+const MODE_PREFERENCE: readonly string[] = ["draw", "search"];
+export function chooseMode(modes: readonly (readonly ClauseStep[])[], candidate: readonly boolean[]): number {
+  const rank = (steps: readonly ClauseStep[]): number => Math.min(MODE_PREFERENCE.length, ...steps.map((x) => { const i = MODE_PREFERENCE.indexOf(x.op); return i < 0 ? MODE_PREFERENCE.length : i; }));
+  let best = -1;
+  modes.forEach((m, i) => { if (candidate[i] === true && (best < 0 || rank(m) < rank(modes[best]!))) best = i; });
+  return best;
+}
+
 /** A SPLIT PUT (Cultivate, Kodama's Reach: "put one onto the battlefield tapped and the other into your hand"): a search for two cards followed by two puts, one onto the battlefield and one into the hand. */
 function isSplitPut(search: ClauseStep, puts: readonly ClauseStep[]): boolean {
   return search.amount !== undefined && "fixed" in search.amount && search.amount.fixed === 2 && puts.length === 2 && puts.every((p) => p.op === "put")
@@ -53,7 +67,8 @@ function isSplitPut(search: ClauseStep, puts: readonly ClauseStep[]): boolean {
 /** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause only: an activated one stays on today's path. */
 export function unrunnable(def: ClauseDef): string | undefined {
   if (def.kind === "activated") return "kind: activated";
-  if (def.modes !== undefined) return "kind: modal";
+  // A modal def runs the steps of its CHOSEN mode (`modes.chosen`, CR 700.2b); one with no choice made has nothing to run.
+  if (def.modes !== undefined && def.modes.chosen === undefined) return "kind: modal";
   if (def.kind === "triggered") {
     if (def.listen.length === 0) return "trigger: no event";
     for (const v of def.listen) { const k = EVENT_OF_VERB[v]; if (k === undefined || !EMITTED_KINDS.has(k)) return `trigger: ${v} (not emitted yet)`; }

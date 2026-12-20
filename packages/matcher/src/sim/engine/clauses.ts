@@ -2,7 +2,7 @@
  *  NOTHING RUNS THESE YET. T1 compiles them and the `clause-shadow` instrument compares them with the extractors `compileDefs` uses today (`drawOf`, `landToHandOf`, `tutorFilter`); the engine's behaviour does not move.
  *
  *  A UNIT BECOMES A CLAUSEDEF ONLY WHEN ALL OF THESE HOLD, and `skipped` says the FIRST that failed (this order):
- *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`: `engineReasons` refuses `Unit.modes`, so `ClauseDef.modes` is typed and never filled yet);
+ *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`; E5b-F7 T13 carries a plain "choose one" whole, as the one mode the policy chooses (`ClauseDef.modes`), and every other shape keeps the reason);
  *    2. the unit is a spell, a triggered or an activated ability (`kind: static` / `kind: replacement` otherwise);
  *    3. it is no MANA unit: an activated mana ability, or a unit whose every action is add-mana (a ritual, a landfall trigger), stays on the mana-line path (class `mana`, not a gap);
  *    4. `read.complete` (derive's own reading gap: the first `read.unread`);
@@ -19,7 +19,8 @@ import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
-import { E5B_TRIGGER_VERBS, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { MODE_OPS, chooseMode, unrunnable } from "./clause-exec.js";
 import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
@@ -66,7 +67,7 @@ export interface ClauseDef {
   kind: "spell" | "triggered" | "activated";
   /** The events the clause listens for (a triggered clause); empty otherwise. */
   listen: string[];
-  /** The trigger watches the card itself. */
+  /** The trigger watches the card itself. With a `filter` as well it is a UNION: the card's own event OR that of another object satisfying the filter (CR 603.2), one firing per event (CR 603.2c). */
   self: boolean;
   actor: Who | undefined;
   /** The trigger's subject filter, when it says more than "the card itself". */
@@ -76,8 +77,8 @@ export interface ClauseDef {
   cost?: Payment & { mana?: string };
   /** Some step is optional ("you may"). */
   may: boolean;
-  /** CF1's `modes`: typed, never filled in T1 (`engineReasons` refuses a modal unit first). */
-  modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][] };
+  /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
+  modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
 }
 export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
 export interface Compiled { defs: ClauseDef[]; skipped: Skipped[] }
@@ -163,10 +164,22 @@ function stepOf(dc: DeckCard, u: Unit, s: Step, text: string): ClauseStep | stri
 }
 
 /** The trigger of a triggered unit: its filter and the first reason it cannot be carried. */
-function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; reason?: string } {
+function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: true; reason?: string } {
   const abs = dc.tags!.abilities.filter((a) => a.clause === u.clause && a.kind === "triggered" && (u.face === undefined ? a.face === undefined || a.face === 0 : a.face === u.face));
   const triggers = abs.map((a) => a.trigger).filter((t): t is NonNullable<Ability["trigger"]> => t !== undefined);
   if (triggers.length === 0) return {};
+  // E5b-F7 T11 (CR 603.2, 603.2c): "this creature or another enchantment you control" is ONE trigger on the card itself or on an object of the class: the unit says so (`trigger.union`) and its abilities hold the two subjects, the card's own (`self`) and the class's, which is the filter.
+  if (u.trigger?.union === true) {
+    const subjects = [...new Map(triggers.map((t) => [JSON.stringify(t.subject), t.subject])).values()];
+    const cls = subjects.filter((x) => x.self !== true);
+    if (subjects.length !== 2 || cls.length !== 1) return { reason: "trigger: subjects differ" };
+    const filter = cls[0]!;
+    for (const t of triggers) for (const k of Object.keys(t)) if (!TRIGGER_FIELDS_OK.has(k) && (t as unknown as Record<string, unknown>)[k] !== undefined) return { reason: `trigger: ${k}` };
+    const gaps = filterGaps(filter);
+    if (gaps.length > 0) return { reason: gaps[0]! };
+    const { ref: _ref, ...rest } = filter;
+    return { filter: rest as SubjectFilter, union: true };
+  }
   if (new Set(triggers.map((t) => JSON.stringify(t.subject))).size > 1) return { reason: "trigger: subjects differ" };
   for (const t of triggers) for (const k of Object.keys(t)) if (!TRIGGER_FIELDS_OK.has(k) && (t as unknown as Record<string, unknown>)[k] !== undefined) return { reason: `trigger: ${k}` };
   const subject = triggers[0]!.subject;
@@ -199,42 +212,71 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
     // CEILING: the engine casts a card, never "as an Adventure" (or an Omen), so that half is never run. Measured 2026-12-19 over the 277 decks: 39 cards / 62 slots carry a skipped half (56 Adventure slots, 6 Omen slots on 4 cards); 3 cards / 5 slots ran that half before E5b-F4 and are now lost (Beanstalk Giant 3, Young Blue Dragon 1, Foulmire Knight 1); corpus: 159 adventure-layout cards, 13 of them Omen.
     if (dc.card.layout === "adventure" && (u.face ?? 0) !== 0) { skip(ADVENTURE_FACE); continue; }
-    if (seg.kind !== "ability") { skip(`kind: ${seg.kind}`); continue; }
+    // E5b-F7 T13 (CR 700.2): a plain "choose one" (a trigger's header, or a modal spell's) is carried; every other modal shape stays `kind: modal`.
+    // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
+    const oneOf = u.modes !== undefined && chooseOne(u.modes);
+    if (seg.kind !== "ability" && !(seg.kind === "modal" && oneOf)) { skip(`kind: ${seg.kind}`); continue; }
     if (u.kind === "static" || u.kind === "replacement") { skip(`kind: ${u.kind}`); continue; }
-    if (u.modes !== undefined) { skip("kind: modal"); continue; }
+    if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
     const eng = engineReasons(u, text, true)[0];
     if (eng !== undefined) { skip(eng); continue; }
-    if (u.steps.length === 0) { skip("unit: no step"); continue; }
-    const outside = verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
+    if (u.steps.length === 0 && u.modes === undefined) { skip("unit: no step"); continue; }
+    // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
+    const outside = u.modes !== undefined ? undefined : verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
     if (outside !== undefined) { skip(outside === "create" ? "action: create (E7a)" : `action: ${outside} (not in T1)`); continue; }
     if (u.kind === "triggered" && u.trigger !== undefined && u.trigger.events.some((e) => !E5B_TRIGGER_VERBS.has(e))) { skip(`trigger: ${u.trigger.events.join(", ")}`); continue; }
     if (u.kind === "triggered" && u.trigger?.actor !== undefined && u.trigger.actor !== "you") { skip(`trigger: actor ${u.trigger.actor}`); continue; }
     if (u.functionsIn !== undefined && u.functionsIn.some((z) => z !== "stack" && z !== "battlefield")) { skip(`zone: functions ${u.functionsIn.join(", ")}`); continue; }
     const tr = u.kind === "triggered" ? triggerOf(dc, u) : {};
     if (tr.reason !== undefined) { skip(tr.reason); continue; }
-    const steps: ClauseStep[] = [];
-    let bad: string | undefined;
-    for (const s of u.steps) { const r = stepOf(dc, u, s, text); if (typeof r === "string") { bad = r; break; } steps.push(r); }
-    if (bad !== undefined) { skip(bad); continue; }
-    // A search's destination is the ability's `toZone`; the put that follows it takes the default. They must agree, else the unit says two things.
-    const search = u.steps.find((s) => s.op === "search");
-    const toZones = search === undefined ? [] : abilitiesOf(dc, search).map((a) => a.toZone).filter((z) => z !== undefined);
-    const put = steps.find((s) => s.op === "put" || s.op === "return");
-    if (toZones.length > 0 && put !== undefined && put.to !== toZones[0]) { skip(`zone: search to ${toZones[0]}, put to ${put.to}`); continue; }
-    if (search !== undefined && put === undefined) { skip("zone: search with no put"); continue; }
-    // A SEARCH CARRIES WHERE ITS FOUND CARD GOES (CF1b: the put's `Step.to` is written from the printed words): a tutor to the hand says `to: hand` on the search itself, the fetch of a land `to: battlefield`.
-    const searchDef = steps.find((s) => s.op === "search");
-    if (searchDef !== undefined && put !== undefined && searchDef.to === undefined) searchDef.to = put.to;
+    /** One list of steps as ClauseSteps, or the first reason it does not compile: each step is carried whole, and a search agrees with the put that follows it. */
+    const compileSteps = (list: readonly Step[]): ClauseStep[] | string => {
+      const out: ClauseStep[] = [];
+      for (const s of list) { const r = stepOf(dc, u, s, text); if (typeof r === "string") return r; out.push(r); }
+      // A search's destination is the ability's `toZone`; the put that follows it takes the default. They must agree, else the unit says two things.
+      const search = list.find((s) => s.op === "search");
+      const toZones = search === undefined ? [] : abilitiesOf(dc, search).map((a) => a.toZone).filter((z) => z !== undefined);
+      const put = out.find((s) => s.op === "put" || s.op === "return");
+      if (toZones.length > 0 && put !== undefined && put.to !== toZones[0]) return `zone: search to ${toZones[0]}, put to ${put.to}`;
+      if (search !== undefined && put === undefined) return "zone: search with no put";
+      // A SEARCH CARRIES WHERE ITS FOUND CARD GOES (CF1b: the put's `Step.to` is written from the printed words): a tutor to the hand says `to: hand` on the search itself, the fetch of a land `to: battlefield`.
+      const searchDef = out.find((s) => s.op === "search");
+      if (searchDef !== undefined && put !== undefined && searchDef.to === undefined) searchDef.to = put.to;
+      return out;
+    };
     const def: ClauseDef = {
       id: `${name}#${seg.id}`, card: name, clause: seg.id, kind: u.kind, listen: u.kind === "triggered" ? [...(u.trigger?.events ?? [])] : [],
-      self: u.trigger?.self === true, actor: u.trigger?.actor, steps, may: steps.some((s) => s.may === true),
+      self: u.trigger?.self === true || tr.union === true, actor: u.trigger?.actor, steps: [], may: false,
     };
     if (u.face !== undefined) def.face = u.face;
     if (tr.filter !== undefined) def.filter = tr.filter;
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
+    if (u.modes === undefined) {
+      const r = compileSteps(u.steps);
+      if (typeof r === "string") { skip(r); continue; }
+      def.steps = r; def.may = r.some((x) => x.may === true);
+    } else {
+      // E5b-F7 T13 (CR 700.2; CR 700.2a; CR 700.2b): the modes that compile, and of those the ones the engine can run whole; the policy takes one (`chooseMode`). A mode that does not compile or run is never chosen.
+      const modes: ClauseStep[][] = [], candidate: boolean[] = [];
+      let why: string | undefined;
+      for (const m of u.modes.modes) {
+        const mv = m.map((x) => stepVerb(x, text, true)).filter((v): v is string => v !== null);
+        const out = mv.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
+        const r: ClauseStep[] | string = out !== undefined ? (out === "create" ? "action: create (E7a)" : `action: ${out} (not in T1)`) : m.length === 0 ? "unit: no step" : compileSteps(m);
+        if (typeof r === "string") { why ??= r; continue; }
+        const probe = unrunnable({ ...def, steps: r });
+        const drawback = r.find((x) => !MODE_OPS.has(x.op));
+        if (probe !== undefined) why ??= probe; else if (drawback !== undefined) why ??= `mode: ${drawback.op} costs us`;
+        modes.push(r); candidate.push(probe === undefined && drawback === undefined);
+      }
+      const chosen = chooseMode(modes, candidate);
+      if (chosen < 0) { skip(`kind: modal (no mode can be run: ${why ?? "no mode"})`); continue; }
+      def.steps = modes[chosen]!; def.may = def.steps.some((x) => x.may === true);
+      def.modes = { choose: 1, modes, chosen };
+    }
     defs.push(def);
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the

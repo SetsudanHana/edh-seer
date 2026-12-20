@@ -624,7 +624,11 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const self = trig.every((a) => a.trigger!.subject.self === true);
     const controls = controlsOf(d);
     const actor = controls.size === 1 ? CONTROL_WHO[[...controls][0]!] : undefined;
-    return { events, ...(self ? { self: true as const } : {}), ...(actor ? { actor } : {}) };
+    // E5b-F7 T11 (CR 603.2, 603.2c): "Whenever this creature or another enchantment you control enters" is stored as one ability per subject, the card itself and the class. Exactly those two subjects, over the same events, make ONE trigger that hears either.
+    const subjects = [...new Set(trig.map((a) => JSON.stringify(a.trigger!.subject)))];
+    const verbsKey = (a: Ability): string => [...a.trigger!.verbs].sort().join();
+    const union = !self && subjects.length === 2 && subjects.filter((x) => (JSON.parse(x) as { self?: true }).self === true).length === 1 && trig.every((a) => a.trigger!.subject.other !== true && verbsKey(a) === verbsKey(trig[0]!));
+    return { events, ...(self ? { self: true as const } : {}), ...(union ? { union: true as const } : {}), ...(actor ? { actor } : {}) };
   };
   // ---- what the card says that no one clause owns: keyword clauses with a parameter (the keyword table is CF3's), and derive's own refusal channels.
   const rulesIds = new Set(Object.keys(clauseKinds).map(Number).filter((id) => RULES_KINDS.has(clauseKinds[id]!)));
@@ -701,7 +705,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
         unknownTriggers: d.clause === 0 && cardUnknownTriggers,
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
-      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
+      cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerUnion: trigger?.union === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
       afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && /^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     });
     if (unread.length === 0) counts.readComplete++;

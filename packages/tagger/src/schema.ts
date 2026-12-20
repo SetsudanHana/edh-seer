@@ -2202,7 +2202,7 @@ export interface Unit {
   headerAbilities?: number[];
   /** The event that starts a triggered unit, from the records: `events` are the trigger verbs ("cast", "enters", ...) over the unit's triggered abilities, `self` is true when each of them watches the card itself, `actor` is who the event names where the record says
    *  (`you`, `each-opponent` for an opponent's event, `each-player` for anyone's). Written only on a triggered unit. CEILING: a unit whose abilities differ in subject, or whose record names no actor, writes no `self` / `actor`; a mixed-kind unit is read as its first ability's kind (`kindOf`). */
-  trigger?: { events: string[]; self?: true; actor?: Who };
+  trigger?: { events: string[]; self?: true; /** E5b-F7 T11 (CR 603.2): the trigger hears the card itself OR another object of the class its non-self ability names ("this creature or another enchantment you control"); `self` stays absent (not every ability watches the card). */ union?: true; actor?: Who };
   steps: Step[];
   read: UnitRead;
 }

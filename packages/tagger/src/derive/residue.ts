@@ -55,7 +55,10 @@ const HEADER_OTHER = [
   /^(?:when|whenever) (?:a player|an opponent) (?:casts a spell|draws a card)$/i,
   /^at the beginning of (?:your (?:upkeep|end step|draw step)|combat on your turn)$/i,
 ];
-export function triggerQualified(text: string, names: readonly string[] = []): boolean {
+/** E5b-F7 T11 (CR 603.2, 603.6a): the tail of a UNION header, "this creature or another enchantment you control enters": the card's own event or another object's, one trigger (CR 603.2c). At most one qualifier (`nontoken`, `legendary`), then ONE card type or ONE subtype (a capitalised word), "you control" and an enters or a dies.
+ *  CEILING: only that shape is read. A longer class ("your team controls", "with power 2 or less", "creature or artifact"), a class of any player's objects (no "you control"), another event (leaves, is turned face up, enters from a graveyard) and a union of two different events stay `cond: trigger`. Measured 2026-12-20 over the corpus: 247 cards print "this or another" in a trigger header; 117 units lose `cond: trigger` (37 of them become complete, 19 of those in the 277 decks). */
+const UNION_TAIL = /^ or another (?:(?:nontoken|legendary) )?(?:(?:creature|artifact|enchantment|land|planeswalker|permanent|battle)|[A-Z][a-z]+) you control (?:enters(?: the battlefield)?|dies)$/;
+export function triggerQualified(text: string, names: readonly string[] = [], union = false): boolean {
   const body = text.replace(/^[^—]{1,30}—\s*/, "");
   const m = /^(?:when|whenever|at)\b[^,]*/i.exec(body);
   if (m === null) return false;
@@ -73,6 +76,8 @@ export function triggerQualified(text: string, names: readonly string[] = []): b
       // tail: " enters", " enters or attacks"
       const events = tail.trim().split(" or ");
       if (events.every((e) => SELF_EVENT_RE.test(e.trim()))) return false;
+      // The union the unit carries (`Unit.trigger.union`): read only when the unit says so, so a header the grammar read as the card alone stays unread.
+      if (union && UNION_TAIL.test(header.slice(header.length - tail.length))) return false;
     }
   }
   return true;
@@ -184,6 +189,8 @@ export interface ResidueFacts {
   unitCost?: unknown;
   /** The unit's trigger watches the card itself. */
   selfTrigger?: boolean;
+  /** The unit's trigger is a union of the card itself and a class of other objects (`Unit.trigger.union`). */
+  triggerUnion?: boolean;
   /** How many events the unit's trigger names (`Unit.trigger.events`); a triggered clause with none read nothing of its header. */
   triggerEvents?: number;
   /** The trigger's control is a value `CONTROL_WHO` does not map (or two), so `Unit.trigger.actor` was dropped. */
@@ -251,7 +258,7 @@ export function residueOf(f: ResidueFacts): string[] {
   // 2b. a printed condition (after the links: "if you do" is the lexicon's), and a trigger header's qualifier
   if (condIf(text) || ESCAPES_WITH.test(text)) out.push("cond: if");
   if (f.parts.some((p) => ROLL_ROW.test(p.text.trim()))) out.push("cond: roll");
-  if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
+  if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
   // an ability word that is not known to be gate-free (Boast, Max speed, Visit, a flavour label) may hold a condition the text does not print
   if (f.kinds.length === 0 && f.parts.some((p) => p.marker !== undefined && p.marker !== "" && !/^choose\b/i.test(p.marker) && !MARKER_FREE.test(p.marker.trim()))) out.push("cond: marker");
 
