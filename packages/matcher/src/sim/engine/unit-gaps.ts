@@ -87,6 +87,8 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
   // E5b-F7 T13 (CR 700.2; CR 700.2b): a plain "choose one" is run on the clause path (one mode is chosen), so it is no gap of its own there; "choose two", "choose one or more" and the rest stay `kind: modal`.
   if (u.modes !== undefined && !(clauses && chooseOne(u.modes))) out.push("kind: modal");
   if (u.kind === "triggered") {
+    // E5b-F7 T11: a union trigger (this card OR another object of a class, CR 603.2) is heard only by the clause path; the flag-off engine's draws fire on the card's own enters, never on another object's, so its report keeps the clause unhandled.
+    if (!clauses && u.trigger?.union === true) out.push("trigger: union (clause path only)");
     const ev = u.trigger?.events ?? [];
     if (ev.length === 0) out.push("trigger: none derived");
     else { const outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e)))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }

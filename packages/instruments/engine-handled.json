@@ -694,9 +694,9 @@
   },
   "calibration/yuna-hope-of-spira": {
    "total": 164,
-   "handled": 30,
+   "handled": 29,
    "unhandled": {
-    "benefit": 43,
+    "benefit": 44,
     "drawback": 0,
     "unknown": 91
    },
@@ -734,9 +734,9 @@
   },
   "precon/AdaptiveEnchantment_C18": {
    "total": 138,
-   "handled": 32,
+   "handled": 31,
    "unhandled": {
-    "benefit": 38,
+    "benefit": 39,
     "drawback": 0,
     "unknown": 68
    },
@@ -1284,9 +1284,9 @@
   },
   "precon/EnduringEnchantments_CMM": {
    "total": 152,
-   "handled": 35,
+   "handled": 34,
    "unhandled": {
-    "benefit": 59,
+    "benefit": 60,
     "drawback": 0,
     "unknown": 58
    },
@@ -2664,9 +2664,9 @@
   },
   "precon/VirtueAndValor_WOC": {
    "total": 120,
-   "handled": 18,
+   "handled": 17,
    "unhandled": {
-    "benefit": 49,
+    "benefit": 50,
     "drawback": 1,
     "unknown": 52
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9499,
+  "handled": 9495,
   "unhandled": {
-   "benefit": 10689,
+   "benefit": 10693,
    "drawback": 340,
    "unknown": 18583
   },

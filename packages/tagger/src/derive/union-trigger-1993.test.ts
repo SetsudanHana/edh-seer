@@ -27,6 +27,14 @@ describe("a trigger on this card or another object of a class", () => {
   test.each([["Thrasher Brute", "your team controls"], ["Saradoc, Master of Buckland", "with power 2 or less"], ["Shadow the Hedgehog", "with flash or haste"], ["Blood Artist", "no \"you control\": any player's creatures"]])("%s: a class with %s says more than the unit carries, so the header stays unread", (name) => {
     expect(trigger(name).read.unread, name).toContain("cond: trigger");
   });
+  test("a header that is no union (two classes, no card itself) writes no union flag, though its two subjects differ and its events agree", () => {
+    // The grammar reads the printed words, so the row is Eidolon of Blossoms' stored record with its oracle text reworded: two class subjects over one event, none of them the card.
+    const f = F["Eidolon of Blossoms"]!;
+    const source = { ...f.source, oracleText: "Whenever an enchantment enters under your control or a creature enters under your control, draw a card." };
+    const u = deriveAsCorpus({ doc: { oracleId: "x", name: "Eidolon of Blossoms", canonical: f.canonical, segmentHash: f.segmentHash } as never, source, isToken: false }).tags.units!.find((x) => x.kind === "triggered")!;
+    expect(u.trigger?.union).toBeUndefined();
+    expect(u.read.unread).toContain("cond: trigger");
+  });
   test("Jerren: a trigger on two different events with two different classes is no union", () => {
     expect(trigger("Jerren, Corrupted Bishop // Ormendahl, the Corrupter").trigger?.union).toBeUndefined();
     expect(trigger("Jerren, Corrupted Bishop // Ormendahl, the Corrupter").read.unread).toContain("cond: trigger");

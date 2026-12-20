@@ -138,3 +138,15 @@ describe("in a simulated game", () => {
     expect(drawn).toBeGreaterThan(80);
   });
 });
+
+describe("the not-run report", () => {
+  test("flag off Eidolon's union clause is NOT handled (the old engine draws only on its own entering, never when another enchantment enters); flag on it is run", () => {
+    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+      const d = [real("Eidolon of Blossoms"), ...forests(59)];
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...(clauses ? { clauses: true } : {}) } as LegacyOptions);
+      return r.unhandled!.filter((u) => u.card === "Eidolon of Blossoms" && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
+    };
+    expect(rows(false).map((r) => r.reason)).toEqual(["trigger: union (clause path only)"]);
+    expect(rows(true)).toEqual([]);
+  });
+});
