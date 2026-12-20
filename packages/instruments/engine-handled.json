@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 635,
+ "deriveVersion": 636,
  "decks": {
   "calibration/abzan-defenders": {
    "total": 130,
@@ -64,9 +64,9 @@
   },
   "calibration/bant-1-1": {
    "total": 153,
-   "handled": 34,
+   "handled": 35,
    "unhandled": {
-    "benefit": 59,
+    "benefit": 58,
     "drawback": 0,
     "unknown": 60
    },
@@ -584,9 +584,9 @@
   },
   "calibration/taking-crew-to-the-town": {
    "total": 229,
-   "handled": 53,
+   "handled": 54,
    "unhandled": {
-    "benefit": 47,
+    "benefit": 46,
     "drawback": 2,
     "unknown": 127
    },
@@ -684,9 +684,9 @@
   },
   "calibration/yuna-grand-summoner": {
    "total": 189,
-   "handled": 36,
+   "handled": 37,
    "unhandled": {
-    "benefit": 63,
+    "benefit": 62,
     "drawback": 0,
     "unknown": 90
    },
@@ -1004,9 +1004,9 @@
   },
   "precon/CounterBlitzCollectorSEditionFinalFantasyX_FIC": {
    "total": 157,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 55,
+    "benefit": 54,
     "drawback": 0,
     "unknown": 62
    },
@@ -1014,9 +1014,9 @@
   },
   "precon/CounterBlitzFinalFantasyX_FIC": {
    "total": 157,
-   "handled": 40,
+   "handled": 41,
    "unhandled": {
-    "benefit": 55,
+    "benefit": 54,
     "drawback": 0,
     "unknown": 62
    },
@@ -2484,9 +2484,9 @@
   },
   "precon/TheRuinousPowersCollectorSEdition_40K": {
    "total": 120,
-   "handled": 26,
+   "handled": 27,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 0,
     "unknown": 65
    },
@@ -2494,9 +2494,9 @@
   },
   "precon/TheRuinousPowers_40K": {
    "total": 120,
-   "handled": 26,
+   "handled": 27,
    "unhandled": {
-    "benefit": 29,
+    "benefit": 28,
     "drawback": 0,
     "unknown": 65
    },
@@ -2584,9 +2584,9 @@
   },
   "precon/TyranidSwarmCollectorSEdition_40K": {
    "total": 128,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 44,
     "drawback": 1,
     "unknown": 53
    },
@@ -2594,9 +2594,9 @@
   },
   "precon/TyranidSwarm_40K": {
    "total": 128,
-   "handled": 29,
+   "handled": 30,
    "unhandled": {
-    "benefit": 45,
+    "benefit": 44,
     "drawback": 1,
     "unknown": 53
    },
@@ -2775,9 +2775,9 @@
  },
  "overall": {
   "total": 39111,
-  "handled": 9495,
+  "handled": 9504,
   "unhandled": {
-   "benefit": 10693,
+   "benefit": 10684,
    "drawback": 340,
    "unknown": 18583
   },

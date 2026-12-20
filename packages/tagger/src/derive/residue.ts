@@ -19,6 +19,7 @@
  *  Coverage reasons (`action:`, `unit:` of the engine, `trigger:`) are the ENGINE's, not derive's, and stay out of `read`.
  *  CEILING: `cond: trigger` is an allow-list of plain header shapes (anything else is unread), not a reading of the header; the other reasons are word tests (`if`, `during`, `until`, `at random`, ...), not parses; `zone` and `filter` are conservative, not exhaustive: `zone` reads only the zones of put / return / exile steps (draw, search, shuffle, mill, scry, counters, life and the like have theirs implied), and `filter` reads the
  *  subject of the abilities a step made; an object the records state in free text and in no subject field is not seen. */
+import crKeywords from "./cr-keywords.json" with { type: "json" };
 import { mentionsSelf } from "./self-reference.js";
 import { objectVerdict } from "./residue-object.js";
 import type { Action } from "../canonicalize.js";
@@ -146,8 +147,34 @@ const COST_SPELL = /\b(?:exile|sacrifice|return)\b[^,]*\bspells?\b(?! card)/i;
 const DEALS = /([^.,;:]*?)\bdeals? (?:\d+|x|that much|damage)\b/gi;
 const LIFE_SET = /\blife totals? becomes?\b/i;
 const SPLICE = /\bsplice onto\b/i;
-/** Ability words that carry no rule of their own (CR 207.2c): the clause text prints the whole condition. E5b-F6 T12 adds the 15 the list names that this set lacked (not bloodrush, channel, eminence, renew: they work from another zone; not Max speed, a keyword; not a flavor word, CR 207.2d).  Any other marker (Boast, Max speed, Visit, a flavour label) may be a gate the text does not, so it is unread. */
+/** Ability words that carry no rule of their own (CR 207.2c): the clause text prints the whole condition. E5b-F6 T12 adds the 15 the list names that this set lacked (not bloodrush, channel, eminence, renew: they work from another zone; not Max speed, a keyword; a flavor word, CR 207.2d, is free too: see `markerIsFree`).  A rules term as a marker (Boast, Max speed, Visit) may be a gate the text does not print, so it is unread. */
 const MARKER_FREE = /^(?:addendum|adamant|alliance|battalion|chroma|constellation|converge|council's dilemma|coven|delirium|domain|enrage|fateful hour|ferocious|formidable|grandeur|hellbent|heroic|imprint|inspired|join forces|kinship|landfall|lieutenant|magecraft|metalcraft|morbid|parley|radiance|raid|rally|revolt|spell mastery|tempting offer|threshold|undergrowth|will of the council|corrupted|descend \d+|fathomless descent|celebration|eerie|paradox|survival|valiant|void|pack tactics|exhaust|forecast|power-up|battlefront|cohort|disappear|federation|flurry|infusion|opus|repartee|rulebreaker|secret council|seek out|strange new worlds|strive|sweep|vivid)$/i;
+/** Ability words that work from another zone (CR 207.2c): read by the zone, so the marker stays a gate. */
+const ZONE_WORDS = new Set(["bloodrush", "channel", "eminence", "renew"]);
+/** The Comprehensive Rules' own keyword titles (CR 702 keyword abilities, CR 701 keyword actions), lower-case, from `cr-keywords.json` (checked in: CI has no rules file; the test compares it with the rules text when present). Visit (CR 702.159) and Max speed (CR 702.178) are among them. */
+/** CR 702 titles in the rules of 2026-11-06 that `cr-keywords.json` (rules 2026-09-25) lacks. Regenerating the JSON also adds trigger-vocabulary rows (701.72 Assimilate) a separate change owns, so the one 702 title is carried here until it is regenerated. */
+const KEYWORDS_NEWER_THAN_JSON = ["Beam me up"];
+export const RULES_TERMS = {
+  abilities: new Set([...crKeywords.abilities, ...KEYWORDS_NEWER_THAN_JSON].map((k) => k.toLowerCase().replace(/\u2019/g, "'"))),
+  actions: new Set(crKeywords.actions.map((k) => k.toLowerCase().replace(/\u2019/g, "'"))),
+};
+const FLAVOR_SHAPE = /^[A-Za-z' ]+$/;
+/** A rules term printed with its parameter ("Reinforce X", "Suspend X", "Splice onto Arcane"): the term is the marker's head. A flavor word that merely starts with one ("Protection Fighting Style", "Create Undead") is not. */
+const PARAMETERISED = / (?:x|\d+|onto \w+)$/i;
+/** A modal header that names who chooses ("An opponent chooses one"): the choice is a rule the segmenter keeps as a marker. */
+const CHOOSER = /\bchooses?\b/i;
+const ROMAN = /^[ivxlcdm]+$/i;
+/** A clause marker that gates nothing: an ability word (CR 207.2c) or a flavor word (CR 207.2d: "no special rules meaning ... not listed in the Comprehensive Rules"). A rules term (a CR 702 keyword such as Max speed, Boast, Visit, or "To solve" of CR 702.169; a CR 701 action), a zone-function ability word, a chapter numeral or a level label is not free. */
+export function markerIsFree(marker: string): boolean {
+  const m = marker.trim().replace(/\u2019/g, "'");
+  if (MARKER_FREE.test(m)) return true;
+  const k = m.toLowerCase();
+  if (!FLAVOR_SHAPE.test(m) && !PARAMETERISED.test(m)) return false;
+  const head = k.replace(PARAMETERISED, "");
+  if (head !== k && (RULES_TERMS.abilities.has(head) || RULES_TERMS.actions.has(head))) return false;
+  if (CHOOSER.test(m) || k === "to solve" || ROMAN.test(m) || ZONE_WORDS.has(k) || RULES_TERMS.abilities.has(k) || RULES_TERMS.actions.has(k)) return false;
+  return true;
+}
 const DISTRIBUTE = /\bdistribute\b|\bdivided\b|\bdivide\b/i;
 const OPEN_ATTRACTION = /\bopen an attraction\b/i;
 const FROM_COMBAT = /\bfrom combat\b/i;
@@ -260,7 +287,7 @@ export function residueOf(f: ResidueFacts): string[] {
   if (f.parts.some((p) => ROLL_ROW.test(p.text.trim()))) out.push("cond: roll");
   if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
   // an ability word that is not known to be gate-free (Boast, Max speed, Visit, a flavour label) may hold a condition the text does not print
-  if (f.kinds.length === 0 && f.parts.some((p) => p.marker !== undefined && p.marker !== "" && !/^choose\b/i.test(p.marker) && !MARKER_FREE.test(p.marker.trim()))) out.push("cond: marker");
+  if (f.kinds.length === 0 && f.parts.some((p) => p.marker !== undefined && p.marker !== "" && !/^choose\b/i.test(p.marker) && !markerIsFree(p.marker))) out.push("cond: marker");
 
   // 3. order: a model-sourced unit of two or more steps
   if (!f.fromGrammar && steps.length >= 2) {
