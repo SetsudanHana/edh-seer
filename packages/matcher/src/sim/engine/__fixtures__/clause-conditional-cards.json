@@ -1,0 +1,302 @@
+{
+ "Abzan Beastmaster": {
+  "card": {
+   "name": "Abzan Beastmaster",
+   "typeLine": "Creature — Dog Shaman",
+   "oracleText": "At the beginning of your upkeep, draw a card if you control the creature with the greatest toughness or tied for the greatest toughness.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a50f6eb344af19386fc",
+   "oracleId": "aab463bb-e790-403b-a88d-06ef81c7302b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "dog",
+     "shaman"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "you control the creature with the greatest toughness or tied for the greatest toughness"
+     },
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 636,
+   "normalizeVersion": 14,
+   "segmentHash": "763ddc91231f1079a7926b9b3a72f5c26102bc6cbbb1cc8e8fec711721f6e2e7",
+   "clauseSource": "grammar"
+  }
+ },
+ "Primal Empathy": {
+  "card": {
+   "name": "Primal Empathy",
+   "typeLine": "Enchantment",
+   "oracleText": "At the beginning of your upkeep, draw a card if you control a creature with the greatest power among creatures on the battlefield. Otherwise, put a +1/+1 counter on a creature you control.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}{G}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af19373c4",
+   "oracleId": "24645d9e-5e6d-411d-be41-c2bd1659937f",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "you control a creature with the greatest power among creatures on the battlefield"
+     },
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "gate": {
+      "kind": "unknown",
+      "text": "it is not the case that you control a creature with the greatest power among creatures on the battlefield",
+      "otherwise": true
+     },
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: otherwise",
+       "cond: if"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 636,
+   "normalizeVersion": 14,
+   "segmentHash": "867895fdb2dfac6a2a7ab60e6a536a5691a65bde147bbe14ae7b70cf949c36b6",
+   "clauseSource": "grammar"
+  }
+ }
+}

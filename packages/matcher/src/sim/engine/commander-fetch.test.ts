@@ -12,27 +12,20 @@ const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as D
 const filler = (name: string): DeckCard => ({ card: { name, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
 const deck = (): DeckCard[] => [...Array.from({ length: 36 }, () => real("Forest")), ...Array.from({ length: 60 }, (_, i) => filler(`Five ${i}`))];
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
-const opts = (d: DeckCard[], flagOff = true): LegacyOptions => ({ ...answerNames(d), trials: 200, turns: 8, seed: 7, holdUp: 1, alsoPrice: [real("Wood Elves")], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", ...(flagOff ? { clauses: false } : {}) } as LegacyOptions);
-/** sha256 of the result's JSON on main 0e017dbc for this input. */
-const MAIN_DIGEST = "239524e0c25e543f5c6fa0a1780671b3bff48efc146658bd8856dbce49b700b6";
+const opts = (d: DeckCard[]): LegacyOptions => ({ ...answerNames(d), trials: 200, turns: 8, seed: 7, holdUp: 1, alsoPrice: [real("Wood Elves")], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions);
+/** sha256 of the result's JSON on the DEFAULT (clause) path for this input, banked at E5b T8-3 (#1993; regenerate with PRINT_DIGEST=1). It was main 0e017dbc's flag-off digest, 239524e0c25e543f5c6fa0a1780671b3bff48efc146658bd8856dbce49b700b6, until the flag-off engine went: the clause path moves the result legitimately (the commander's ETB search is a clause). The regression it guards (the cast threw `TypeError` on `searchNames`) is a throw, and this run completes. */
+const MAIN_DIGEST = "7b6082854b2289c2ca0315d304743de538b925fea7c6e30c4b74d9cc95dc7de8";
 
-test("a land-fetch commander in alsoPrice runs, and its result is main's", () => {
+test("a land-fetch commander in alsoPrice runs, and its result is the banked digest", () => {
   const d = deck();
   const out = json(simulateLegacy(d, opts(d)));
   if (process.env.PRINT_DIGEST) console.log("DIGEST", createHash("sha256").update(out).digest("hex"));
   expect(createHash("sha256").update(out).digest("hex")).toBe(MAIN_DIGEST);
 });
 
-test("the exact zone check holds with a land-fetch commander: the land it takes leaves the library for the battlefield", () => {
+test("the same zone check holds on the product path (the commander's ETB search runs as a clause)", () => {
   const d = deck();
   zoneCheck.on = true; zoneCheck.checked = 0;
   try { simulateLegacy(d, opts(d)); } finally { zoneCheck.on = false; }
-  expect(zoneCheck.checked).toBeGreaterThan(200 * 8 * 12);
-});
-
-test("the same zone check holds on the product path (the flag absent: the commander's ETB search runs as a clause)", () => {
-  const d = deck();
-  zoneCheck.on = true; zoneCheck.checked = 0;
-  try { simulateLegacy(d, opts(d, false)); } finally { zoneCheck.on = false; }
   expect(zoneCheck.checked).toBeGreaterThan(200 * 8 * 12);
 });

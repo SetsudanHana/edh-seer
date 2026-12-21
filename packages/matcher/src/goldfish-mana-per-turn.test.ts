@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
 import { pAtLeast, seen } from "@edh-seer/engine";
 import type { DeckCard } from "./types.js";
-import { fetchTags, withTap } from "./mana-test-support.js";
+import { withTap } from "./mana-test-support.js";
 import type { SimulateResult } from "./goldfish.js";
 import { simulateLegacy } from "./sim/engine/legacy.js";
 import { canonicalDeck, noOpponentsOptions } from "./sim/entry.js";
 import { answerNames } from "./sim/held-answers.js";
 import { manaPerTurn, shareAtLeast, type ManaTurn } from "./sim/mana-per-turn.js";
+import { fetchSpellRow } from "./sim/engine/__fixtures__/clause-rows.js";
 import { DECK, exactCurve, exactFetchCurve } from "./goldfish-mana-dp.js";
 
 /** MANA PER TURN FALSIFIERS (rebuild unit 4.5b; spec D1 3.2 F1, F2, F3). Each test is ONE `simulate` call under the no-opponents preset (`noOpponentsOptions`, plain spells ON) on the canonical deck, T1-T8, 20,000 trials, mulligan OFF, seed S1,
@@ -27,7 +28,7 @@ const fourDrops = (n: number): DeckCard[] => many(n, (i) => card(`Spell ${i}`, "
 /** The entry's own call, one per test. */
 function run(deck: DeckCard[], holdUp: number): { result: SimulateResult; rows: ManaTurn[] } {
   const held = answerNames(deck);
-  const result = simulateLegacy(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection, clauses: false }) });
+  const result = simulateLegacy(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection }) });
   return { result, rows: manaPerTurn(result.manaAt) };
 }
 /** The largest |sim - exact| over the cells, for the failure message and the report. */
@@ -65,11 +66,10 @@ test("F1: the all-tapped deck is the same curve shifted one turn, within 1 pp, T
 
 // F3 (exact DP): the three N16 decks, the programme of `goldfish-dp.test.ts` (greedy: the DP's rule spends everything it can on the accelerants), with the four-drops now CAST. A four-drop makes no mana, so `manaAt` is the N16 curve.
 describe("SYN-R, greedy, against the N16 exact DP", () => {
-  const FETCH = "Search your library for a basic land card, put it onto the battlefield, then shuffle.";
   const cases: { name: string; deck: () => DeckCard[]; exact: () => number[][] }[] = [
     { name: "rocks", deck: () => [...forests(36), ...many(10, (i) => withTap(card(`Signet ${i}`, "Artifact", 2, "{T}: Add {C}."), ["C"])), ...fourDrops(DECK - 46)], exact: () => exactCurve(36, 10, 0, TURNS) },
     { name: "dorks", deck: () => [...forests(36), ...many(10, (i) => withTap(card(`Bird ${i}`, "Creature — Bird", 2, "{T}: Add {C}."), ["C"])), ...fourDrops(DECK - 46)], exact: () => exactCurve(36, 10, 1, TURNS) },
-    { name: "land fetches", deck: () => [...forests(30), ...many(12, (i) => ({ ...card(`Lore ${i}`, "Sorcery", 2, FETCH), tags: fetchTags({ kind: "spell", tapped: false, reach: ["G"] }) })), ...fourDrops(DECK - 42)], exact: () => exactFetchCurve(30, 12, TURNS) },
+    { name: "land fetches", deck: () => [...forests(30), ...many(12, (i) => (fetchSpellRow(`Lore ${i}`, "{1}{G}", 2, false))), ...fourDrops(DECK - 42)], exact: () => exactFetchCurve(30, 12, TURNS) },
   ];
   test.each(cases)("F3: $name, P(>= m at T) within 1 pp, m and T = 1..8", ({ name, deck, exact }) => {
     const e = exact();

@@ -8,6 +8,7 @@ import { noOpponentsOptions } from "./sim/entry.js";
 import { parseGate } from "@edh-seer/tagger/gate";
 import { manaTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
+import { divinationRow } from "./sim/engine/__fixtures__/clause-rows.js";
 import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.4 (#1971; spec D1 3.4 and 3.7 F3): the do-nothing turns, in three disjoint series. F1 and F2 are exact dynamic programmes (spec D1 1.2, 1.3); every `simulate` call is ONE call per test, 20,000 trials at most, T1-T8. */
@@ -34,7 +35,7 @@ const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
+  const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
   return simulateLegacy(deck, { ...preset, doNothing: "histogram", ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
@@ -263,12 +264,9 @@ describe("a ritual is not payable by itself (owner 2026-12-05: a ritual is used 
 });
 
 describe("a ritual that pays for something the plain step does not buy (spec D1 3.4, review of c88a1a8f)", () => {
-  const you = { control: "you", token: null };
   const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
-  const draw3 = (i: number): DeckCard => ({
-    card: { name: `Draw3 ${i}`, typeLine: "Sorcery", oracleText: "", manaCost: "{3}", keywords: [], colors: [], manaValue: 3 } as never,
-    tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 3, power: null, toughness: null, token: false, keywords: [] } } as never,
-  });
+  /** The real Divination row ("Draw two cards.", `__fixtures__/clause-run-cards.json`) at {3}: a draw spell whose unit draws the two. */
+  const draw3 = (i: number): DeckCard => divinationRow(`Draw3 ${i}`, "{3}", 3);
   const views = (deck: DeckCard[], commanders?: DeckCard[], seed = 7) => {
     const seen: { trial: number; turn: number; made: number; hand: string[]; cast: string[] }[] = [];
     const r = sim(deck, { trials: 600, turns: 4, seed, mulligan: false, doNothing: "perGame", ...(commanders ? { commanders } : {}), observe: (v) => seen.push({ trial: v.trial, turn: v.turn, made: v.made, hand: v.hand.map((c) => c.name), cast: v.commandersCast }) });
@@ -360,11 +358,8 @@ describe("a COMMANDER whose permanent turns a gated source on is payable under t
 
 describe("a ritual's mana for an investment, and chains of rituals (review of 73b2ccf5)", () => {
   const ritual = (i: number): DeckCard => withLines(card(`Dark Ritual ${i}`, "Instant", 1, "{G}"), [ritualLine(["G"], 3)]);
-  const you = { control: "you", token: null };
-  const drawN = (i: number): DeckCard => ({
-    card: { name: `Draw5 ${i}`, typeLine: "Sorcery", oracleText: "", manaCost: "{5}", keywords: [], colors: [], manaValue: 5 } as never,
-    tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: 5, power: null, toughness: null, token: false, keywords: [] } } as never,
-  });
+  /** The real Divination row ("Draw two cards.", `__fixtures__/clause-run-cards.json`) at {5}: a draw spell whose unit draws the two. */
+  const drawN = (i: number): DeckCard => divinationRow(`Draw5 ${i}`, "{5}", 5);
   test("Incubation Druid's Adapt ({3}{G}{G}) is one mana short on a board of three Forests and the Druid; a net-gain ritual of the right colour would pay it, the investment step pays from the board alone: (c), named", () => {
     const hit = (goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Incubation Druid");
     expect(hit).toBeDefined();
@@ -421,7 +416,7 @@ describe("byte identity: the option only counts", () => {
   const strip = (r: LegacyResult): LegacyResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
-    const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
+    const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
     const call = (extra: Partial<LegacyOptions>) => simulateLegacy(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], ...(holdUp ? { holdUp } : {}), ...preset, ...extra });
     const off = call({});
     expect("doNothing" in off).toBe(false);

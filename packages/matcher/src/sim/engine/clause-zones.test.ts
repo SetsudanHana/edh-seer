@@ -12,7 +12,7 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { boardMemoCheck } from "./legacy-support.js";
-import { dispatchCounters, createDispatcher } from "./dispatch.js";
+import { createDispatcher } from "./dispatch.js";
 import { compileClausesDetailed, type ClauseDef, type ClauseStep } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
 import { EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
@@ -51,7 +51,7 @@ const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions>
   const was = zoneCheck.on;
   zoneCheck.on = true;
   try {
-    const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", clauses: true, ...o,
+    const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", ...o,
       clauseTrace: (e: { kind: string; event: number; card: string; hand: number; trial: number; turn: number; clause?: string; life?: number; lib?: number; gy?: number }) => {
         const bf = zoneCheck.board;
         rows.push({ ev: e.kind, kind: e.event, card: e.card, clause: e.clause, hand: e.hand, life: e.life ?? NaN, lib: e.lib ?? NaN, gy: e.gy ?? NaN, trial: e.trial, turn: e.turn,
@@ -441,13 +441,7 @@ describe("the rest of E5b's list stays unrunnable, each with its own reason", ()
   });
 });
 
-describe("clauses: false runs none of this", () => {
-  test("a game of the T3 cards with the flag off makes no dispatcher and emits no event", () => {
-    const d = [diesDrawer(), free("Cathedral Sanctifier", "Life Gainer"), ...Array.from({ length: 10 }, (_, i) => sacSpell(`Sac Creature ${i}`, 1, "creature")), gold("Polluted Delta"), ...forests(40)];
-    const before = { ...dispatchCounters };
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: false } as LegacyOptions);
-    expect(dispatchCounters).toEqual(before);
-  });
+describe("the event vocabulary", () => {
   test("the cast event is still the cast (a sanity read of the vocabulary)", () => {
     expect([EV_CAST, EV_UPKEEP].every((k) => k > 0)).toBe(true);
   });

@@ -65,7 +65,7 @@ describe("in a simulated game", () => {
     const was = zoneCheck.on;
     zoneCheck.on = true;
     try {
-      simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame",
         clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string }) => {
           if (e.turn !== 1) return;
           if (e.kind === "emit") {
@@ -95,7 +95,7 @@ describe("in a simulated game", () => {
     expect(planCard(put, false).run.length).toBe(1);
     const deck = [put, ...Array.from({ length: 6 }, () => land("Forest", "G")), ...Array.from({ length: 6 }, () => land("Island", "U")), ...Array.from({ length: 27 }, boulder)];
     const plays: number[] = [], enters: number[] = [], inHand: number[] = [];
-    simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 11, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 11, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string; hand: number }) => {
         if (e.turn !== 1) return;
         if (e.kind === "emit" && e.event === EV_LAND_PLAY) plays[e.trial] = (plays[e.trial] ?? 0) + 1;
@@ -127,7 +127,7 @@ describe("in a simulated game", () => {
     // A seven-card deck is the whole opening hand: the put spell, the loot, two Forests, three Boulders. The opening drop plays one Forest, so the other is in the hand when the put resolves, whichever of the two spells the plain step casts first.
     const deck = [put, loot, land(), land(), ...Array.from({ length: 3 }, boulder)];
     const plays: number[] = [], enters: number[] = [], order: Record<number, string> = {}, discarded = new Set<number>();
-    simulateLegacy(deck, { ...answerNames(deck), trials: 200, turns: 1, seed: 3, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 200, turns: 1, seed: 3, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; clause?: string }) => {
         if (e.turn !== 1) return;
         if (e.kind === "step" && (e.card === "put" || e.card === "discard")) order[e.trial] = (order[e.trial] ?? "") + e.card[0];

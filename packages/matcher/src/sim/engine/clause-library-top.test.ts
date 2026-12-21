@@ -67,15 +67,14 @@ describe("the clauses are read and run", () => {
 });
 
 describe("the not-run report", () => {
-  /** The rows of a deck of one card and Forests, with the flag as given. */
-  const report = (name: string, clauses: boolean): { clause: number; reason: string }[] => {
+  /** The rows of a deck of one card and Forests. */
+  const report = (name: string): { clause: number; reason: string }[] => {
     const d = [real(name), ...Array.from({ length: 59 }, () => ({ card: { id: "f", name: "Forest", oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: null }) as DeckCard)];
-    const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+    const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
     return r.unhandled!.filter((u) => u.card === name && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
   };
-  test.each(["Mystical Tutor", "Worldly Tutor", "Enlightened Tutor"])("%s: flag off the engine puts the found card in the hand, so a put on top is NOT handled; flag on it is run", (n) => {
-    expect(report(n, false).length, `${n} flag off`).toBe(1);
-    expect(report(n, true), `${n} flag on`).toEqual([]);
+  test.each(["Mystical Tutor", "Worldly Tutor", "Enlightened Tutor"])("%s: the put of the found card on top is run: no not-run row", (n) => {
+    expect(report(n), n).toEqual([]);
   });
 });
 
@@ -84,11 +83,11 @@ describe("in a simulated game", () => {
   const target = (name: string, typeLine: string): DeckCard => ({ card: { id: name, name, oracleText: "", typeLine, keywords: [], layout: "normal", manaValue: 9, manaCost: "{9}", colors: [], power: null, toughness: null } as never, tags: null });
   const free = (n: string): DeckCard => { const dc = real(n); dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
   type Row = { shuffles: number; hand: number; first2?: string; opening: string[]; drew1: string[] };
-  function run(name: string, lib: DeckCard[], clauses: boolean, trials = 60): Row[] {
+  function run(name: string, lib: DeckCard[], trials = 60): Row[] {
     const deck = [free(name), ...lib];
     const rows: Row[] = [];
     const row = (t: number): Row => (rows[t] ??= { shuffles: 0, hand: -1, opening: [], drew1: [] });
-    simulateLegacy(deck, { ...answerNames(deck), trials, turns: 2, seed: 6, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame", clauses,
+    simulateLegacy(deck, { ...answerNames(deck), trials, turns: 2, seed: 6, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => {
         const r = row(e.trial);
         if (e.kind === "emit" && e.event === EV_SHUFFLE && e.turn === 1) r.shuffles++;
@@ -101,7 +100,7 @@ describe("in a simulated game", () => {
   }
   test("Mystical Tutor: with one instant in the library and none in the hand yet, the instant is the next card drawn", () => {
     const lib = [...Array.from({ length: 30 }, forest), target("Bolt", "Instant")];
-    const rows = run("Mystical Tutor", lib, true, 80);
+    const rows = run("Mystical Tutor", lib, 80);
     let ran = 0;
     for (const r of rows) {
       if (r === undefined || r.opening.includes("Bolt") || r.drew1.includes("Bolt")) continue;
@@ -112,7 +111,7 @@ describe("in a simulated game", () => {
   });
   test("Worldly Tutor: a creature, not the instant", () => {
     const lib = [...Array.from({ length: 30 }, forest), target("Bolt", "Instant"), target("Bear", "Creature — Bear")];
-    const rows = run("Worldly Tutor", lib, true, 80);
+    const rows = run("Worldly Tutor", lib, 80);
     let ran = 0;
     for (const r of rows) {
       if (r === undefined || r.opening.includes("Bear") || r.drew1.includes("Bear")) continue;
@@ -123,18 +122,19 @@ describe("in a simulated game", () => {
   });
   test("a tutor whose class has no card in the library leaves the library as it is (CR 701.23b)", () => {
     const lib = Array.from({ length: 31 }, forest);
-    const rows = run("Mystical Tutor", lib, true, 40);
+    const rows = run("Mystical Tutor", lib, 40);
     for (const r of rows) if (r !== undefined) expect(r.first2).toBe("Forest");
   });
-  test("Ponder: flag on matches the old extractor's net draw of one (the same hand at turn 2) and emits the shuffle it chose", () => {
+  test("Ponder: the clause path draws net one (the same hand at turn 2) and emits the shuffle it chose", () => {
     const lib = Array.from({ length: 39 }, forest);
-    const on = run("Ponder", lib, true), off = run("Ponder", lib, false);
+    const on = run("Ponder", lib);
     let compared = 0;
     for (let t = 0; t < on.length; t++) {
-      const a = on[t], b = off[t];
-      if (a === undefined || b === undefined || a.hand < 0 || b.hand < 0) continue;
+      const a = on[t];
+      if (a === undefined || a.hand < 0) continue;
       compared++;
-      expect(a.hand, `trial ${t}: hand size on / off`).toBe(b.hand);
+      // was `on == off` per trial; the flag-off arm measured the same 7 (the hand at turn 2, after the cleanup cut)
+      expect(a.hand, `trial ${t}: hand size`).toBe(7);
       expect(a.shuffles, `trial ${t}: the may-shuffle runs once`).toBe(1);
     }
     expect(compared).toBeGreaterThan(20);

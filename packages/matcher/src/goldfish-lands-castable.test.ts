@@ -5,6 +5,7 @@ import { answerNames } from "./sim/held-answers.js";
 import { noOpponentsOptions } from "./sim/entry.js";
 import { FREE_TAP, fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { parseGate } from "@edh-seer/tagger/gate";
+import { fetchSpellRow, renameRow, searchRow } from "./sim/engine/__fixtures__/clause-rows.js";
 import { colourMaskOf } from "./goldfish.js";
 import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
@@ -26,7 +27,7 @@ const LINE = 0.01;
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
+  const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection });
   return simulateLegacy(deck, { ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
@@ -78,8 +79,8 @@ describe("the counters", () => {
   const run = (o: Partial<LegacyOptions> = {}): LegacyResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
 
   test("with the options absent the result has none of the fields; with them the rest of the result is byte for byte the same", () => {
-    const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), clauses: false });
-    const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), clauses: false, landsInHand: "perGame", neverCastable: "perGame" });
+    const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set() });
+    const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), landsInHand: "perGame", neverCastable: "perGame" });
     for (const k of ["landsInHand", "landsInHandGames", "neverCastable", "neverCastableGames"] as const) expect(off[k]).toBeUndefined();
     const strip = (r: LegacyResult) => { const { landsInHand: _a, landsInHandGames: _b, neverCastable: _c, neverCastableGames: _d, ...rest } = r; return JSON.stringify(rest, (_k, v) => (v instanceof Map ? [...v] : v)); };
     expect(strip(on)).toBe(strip(off));
@@ -162,17 +163,8 @@ describe("C(T) counts a plain spell only a ritual pays for, and the ritual (owne
   }, 60_000);
 });
 
-/** CULTIVATE, with the oracle text the corpus holds (read from Mongo 2026-12-06): "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}, and the tags as the corpus stores it (one search of two, one `enters`). */
-const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate", searched = 2, entered = 1): DeckCard => {
-  const base = fetchTags({ kind: "spell", tapped: true, reach: ["W", "U", "B", "R", "G"] });
-  const land = { control: "you", token: null, type: "land", basic: true };
-  const abilities = [
-    { kind: "on-cast", effect: { kind: "search", subject: land }, amount: String(searched), emits: [{ verb: "search", subject: { ...land, fromZone: "library" } }], librarySearch: "yours", toZone: "battlefield", clause: 1, repeats: "once", count: { floor: searched, ceiling: searched } },
-    { kind: "on-cast", effect: { kind: "" }, amount: String(entered), emits: [{ verb: "enters", subject: { ...land, entersTapped: true, fromZone: "library", owner: "you" } }], clause: 1, repeats: "once", count: { floor: entered, ceiling: entered } },
-    { kind: "on-cast", effect: { kind: "" }, emits: [{ verb: "shuffle", subject: { control: "you", token: null } }], clause: 1, repeats: "once" },
-  ];
-  return { card: { name, typeLine: "Sorcery", oracleText: searched === 2 ? "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." : "Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.", manaCost: cost, keywords: [], colors: [], manaValue: mv } as never, tags: { ...base, abilities, characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never };
-};
+/** CULTIVATE, the real row (`__fixtures__/clause-search-cards.json`: "Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle." {2}{G}) under another name and cost; `searched` 1 is the real Rampant Growth row ("Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."), the battlefield-only fetch. The units carry the search, so the clause engine runs them. */
+const cultivate = (cost = "{2}{G}", mv = 3, name = "Cultivate", searched = 2): DeckCard => renameRow(searchRow(searched === 2 ? "Cultivate" : "Rampant Growth"), name, cost, mv);
 const big16 = (i: number): DeckCard => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}");
 
 describe("OWNER RULING 2026-12-06: under plain casting a land a land-to-hand spell fetches is a real card of the hand", () => {
@@ -348,7 +340,7 @@ describe("OWNER RULING 2026-12-06: a fetch chooses its land by need now, then by
     expect(new Set(got)).toEqual(new Set([B]));
   }, 60_000);
   test("a battlefield-only fetch (Rampant Growth) puts the real land on the board: no source is two colours (the deck-wide wildcard was)", () => {
-    const deck = [cultivate("{0}", 0, "Rampant 0", 1, 1), ...pool(), blue6, black4, ...many(8, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
+    const deck = [cultivate("{0}", 0, "Rampant 0", 1), ...pool(), blue6, black4, ...many(8, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];
     let seen = 0;
     sim(deck, { trials: 2000, turns: 2, seed: 3, mulligan: false, forceName: "Rampant 0", forceTurn: 1, observe: (v) => {
       if (v.turn !== 2) return;
@@ -405,10 +397,12 @@ describe("OWNER RULING 2026-12-06, extended to a land that is itself the fetch (
 describe("a fetched card's OWN entry counts: a Triome found by an untapped fetch enters tapped", () => {
   const triome = (): DeckCard => withTap({ card: { name: "Ketria Triome", typeLine: "Land — Forest Island Mountain", oracleText: "({T}: Add {G}, {U}, or {R}.)\nThis land enters tapped.\nCycling {3} ({3}, Discard this card: Draw a card.)", keywords: [], colors: [], manaValue: 0, producedMana: ["G", "U", "R"] } as never, tags: null }, ["G", "U", "R"]);
   const delta = (): DeckCard => ({ card: { name: "Polluted Delta", typeLine: "Land", oracleText: "{T}, Pay 1 life, Sacrifice this land: Search your library for an Island or Swamp card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: 0 } as never, tags: fetchTags({ kind: "permanent", tapped: false, reach: ["U", "B"] }, { cost: { ...FREE_TAP, sacrificeSelf: true } }) });
+  /** The real Rampant Growth row put untapped (`fetchSpellRow`), its search reading "a Forest card" (subtype Forest, not basic) as Nature's Lore and Three Visits do: the search subject of the ability and of its `enters` emit are the only fields changed. The text is the given one. */
   const untappedSpell = (name: string, text: string): DeckCard => {
-    const c = cultivate("{0}", 0, name, 1, 1);
-    const ft = fetchTags({ kind: "spell", tapped: false, reach: ["G"] });
-    return { card: { ...c.card, oracleText: text } as never, tags: { ...c.tags, landFetch: ft.landFetch, manaLines: ft.manaLines } as never };
+    const c = fetchSpellRow(name, "{0}", 0, false);
+    const forestOf = (subj: any): void => { delete subj.basic; subj.subtype = ["forest"]; };
+    for (const a of (c.tags as any).abilities) { if (a.effect?.subject) forestOf(a.effect.subject); for (const e of a.emits ?? []) if (e.verb !== "shuffle") forestOf(e.subject); }
+    return { card: { ...c.card, oracleText: text } as never, tags: c.tags };
   };
   const one = (i: number): DeckCard => card(`One ${i}`, "Sorcery", 1, "{1}");
   /** T1 games with the fetch and nothing else to play: the Triome is the only land the fetch can find. */
@@ -441,7 +435,7 @@ describe("needPips reads what payableAtOpen reads: an accelerant commander alrea
   test("a {B}{B} dork commander already cast (from a rock, the lands make no black), a blue-heavy deck, a later fetch with no other need: an Island", () => {
     const cmd = withTap(card("Black Dork", "Legendary Creature — Elf", 2, "{B}{B}"), ["R"]);
     const rock = withTap(card("Black Rock", "Artifact", 0, "{0}"), ["B"], 2);
-    const fetchSpell = cultivate("{0}", 0, "Rampant 0", 1, 1);
+    const fetchSpell = cultivate("{0}", 0, "Rampant 0", 1);
     const forest = (i: number): DeckCard => card(`Forest ${i}`, "Basic Land — Forest", 0);
     const pool = [...many(3, (i) => land(`Island ${i}`, "Island", "U")), ...many(3, (i) => land(`Swamp ${i}`, "Swamp", "B"))];
     const deck = [fetchSpell, rock, ...many(6, forest), ...pool, card("Blue 6", "Sorcery", 6, "{U}".repeat(6)), card("Blue 6b", "Sorcery", 6, "{U}".repeat(6)), ...many(10, (i) => card(`Pad ${i}`, "Sorcery", 16, "{16}"))];

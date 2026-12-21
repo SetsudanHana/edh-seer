@@ -5,9 +5,10 @@ import type { DeckCard } from "./types.js";
 import { answerNames } from "./sim/held-answers.js";
 import { cellsOver, exactPlain } from "./goldfish-plain-dp.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
-import { fetchTags, ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
+import { endStepDrawer, fetchSpellRow } from "./sim/engine/__fixtures__/clause-rows.js";
+import { ritualLine, tapFor, withLines, withTap } from "./mana-test-support.js";
 import { bottomingIndex, boardMemoCheck } from "./sim/engine/legacy-support.js";
-import { activationCost, drawOf, investCost, parseCost, colorMask, simulate } from "./goldfish.js";
+import { activationCost, investCost, parseCost, colorMask, simulate } from "./goldfish.js";
 import { simulateLegacy, type LegacyOptions } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.2 (#1959): plain-spell casting, X = 1 and discard to seven, all opt-in. The falsifiers are spec D1 sections 1.2, 1.3, 2 (P5, P7, P11, P14, P17, P18)
@@ -27,7 +28,7 @@ const REMOVAL: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "" },
 const answer = (i: number): DeckCard => card(`Answer 2 ${i}`, "Instant", 2, "{2}", { tags: REMOVAL }, "Exile target creature.");
 
 /** The fork (`sim/engine/legacy.ts`): plain spells cast, {X} at 1 and the hand cut to seven are its own. It needs the deck's answer names: read here, where the build modules may be imported. The frozen path is `simulate`, called directly. */
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), clauses: false, ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), ...o } as LegacyOptions);
 
 // ---- (a) the exact DP ------------------------------------------------------------------------------------------------------------------------------------
 
@@ -278,12 +279,16 @@ describe("discard comes after the end-step draw (CR 513, then 514.1)", () => {
   });
   const you = { control: "you", token: null };
   const engine = tagged("End Engine 0", [{ kind: "triggered", trigger: { verbs: ["end-step"], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }]);
+  /** The same engine on the clause path: clause-run.test.ts's `endDrawer` ("At the beginning of your end step, draw a card."), only its unit can draw. */
+  const clauseEngine = endStepDrawer("End Engine 0");
   test("an end-step draw engine with a full hand ends the turn at seven: the hand a turn later, after its one draw, is eight", () => {
-    const deck = [engine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
+    const deck = [clauseEngine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
     const sizes: number[] = [];
-    sim(deck, { trials: 1, turns: 5, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
+    const r = sim(deck, { cardsAvailable: "perGame", trials: 1, turns: 5, seed: 6, mulligan: false, forceName: "End Engine 0", forceTurn: 1, observe: (v) => { sizes.push(v.hand.length); } });
     // turn 1: eight cards, the engine cast; then from turn 2 on, cleanup leaves seven and the draw step makes eight
     expect(sizes.slice(1)).toEqual([8, 8, 8, 8]);
+    // and the engine did draw (the hand alone cannot say: seven plus the draw step is eight without it): cards had by turn T = 7 + T + T, as in clause-run.test.ts's SYN-ENDSTEP
+    for (let T = 1; T <= 5; T++) expect(r.cardsAvailableGames![T - 1]).toEqual([7 + T + T]);
   });
   test("without the option the end-step draw lands as it always did", () => {
     const deck = [engine, ...many(60, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];
@@ -313,7 +318,8 @@ describe("the ledger under the options (owner ruling 2026-12-05)", () => {
     expect([...last.values()].every((h) => h.includes("Rock G"))).toBe(true);
   });
   test("an untapped fetched land pays for what comes after the fetch, never for the fetch: {G} fetch then {G} is cast; a fetch that costs two of one land is not", () => {
-    const fetch = (cost: string, mv: number): DeckCard => ({ ...card("Fetch", "Sorcery", mv, cost, { tags: fetchTags({ reach: ["G"], tapped: false } as never) }), card: { name: "Fetch", typeLine: "Sorcery", oracleText: "Search your library for a basic land card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: mv, manaCost: cost } as never });
+    // The real Rampant Growth row with the cost changed and the land put UNTAPPED (`fetchSpellRow`).
+    const fetch = (cost: string, mv: number): DeckCard => fetchSpellRow("Fetch", cost, mv, false);
     // A FETCH FINDS A REAL LAND (owner 2026-12-06), so the library must hold one: ten Forests and ten {G} spells, the fetch forced into the opening hand; the one drop pays the fetch, the fetched Forest pays one spell.
     const ok = sim([fetch("{G}", 1), ...Array.from({ length: 10 }, () => spell("Plain G", 1, "{G}")), ...Array.from({ length: 10 }, (_, i) => land(`Forest ${i}`, "Forest", "G"))], { trials: 10, turns: 1, seed: 2, mulligan: false, forceName: "Fetch", forceTurn: 1 });
     // SEED 2 (E1b, per-game streams): seed 1 now draws a game whose seven holds the fetch and no Forest, so no land drop and nothing cast (0 of 10 casting once is the game, not the engine); a seed whose ten games all have a land.
@@ -397,16 +403,6 @@ describe("the ledger against the review's repros, in the simulation", () => {
     expect(investCost(druid.card.oracleText, 5)).toEqual({ total: 5, pips: [g, g] });
     expect(investCost(pyramid.card.oracleText, 2)).toEqual({ total: 2, pips: [] });
     expect(investCost(druid.card.oracleText, 4)).toBeUndefined();
-  });
-  test("a draw engine's activation carries its printed cost", () => {
-    const you = { control: "you", token: null };
-    const engine: DeckCard = {
-      card: { name: "Sailor", typeLine: "Creature — Human", oracleText: "", manaCost: "{U}", keywords: [], colors: [], manaValue: 1 } as never,
-      tags: { abilities: [{ kind: "activated", cost: "{3}{U}", effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "repeatable" }], characteristics: { types: ["creature"], subtypes: [], colors: [], identity: [], cmc: 1, power: null, toughness: null, token: false, keywords: [] } } as never,
-    };
-    const d = drawOf(engine);
-    expect(d?.activated?.mana).toBe(4);
-    expect(d?.activated?.cost).toEqual({ total: 4, pips: [colorMask(["U"])] });
   });
 });
 
@@ -559,33 +555,6 @@ describe("a creature the ledger cannot pay is never cast (round 7, from the comb
     expect(answerNames(deck).protection.has("Shield Giant")).toBe(true);
     const r = sim(deck, { trials: 5, turns: 4, seed: 1, mulligan: false });
     expect(r.plainCast).toEqual([[5], [5], [5], [5]]);
-  });
-});
-
-describe("an activation is paid in colour, end to end (round 3 finding 5, pinned in the simulation)", () => {
-  test("a {3}{U} draw engine on Mountains is never activated; the same engine at {3}{R} is", () => {
-    const you = { control: "you", token: null };
-    const engine = (colour: string): DeckCard => ({
-      card: { name: "Sailor", typeLine: "Creature — Human", oracleText: "", manaCost: "{1}", keywords: [], colors: [], manaValue: 1 } as never,
-      tags: { abilities: [{ kind: "activated", cost: `{3}{${colour}}`, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "repeatable" }], characteristics: { types: ["creature"], subtypes: [], colors: [], identity: [], cmc: 1, power: null, toughness: null, token: false, keywords: [] } } as never,
-    });
-    // Only the games where the engine is out and four lands are down by turn 4 count (the same games under either engine: the shuffle does not depend on the engine).
-    const handSize = (colour: string): { mean: number; n: number } => {
-      const deck = [...Array.from({ length: 14 }, (_, i) => land(`Mountain ${i}`, "Mountain", "R")), engine(colour), ...many(30, (i) => card(`Big${i}`, "Sorcery", 30, "{30}"))];
-      const ready = new Set<number>();
-      const at8 = new Map<number, number>();
-      // The fork cuts the hand to seven at cleanup, so the cards the game has HAD (`cardsAvailable`, which a discard does not lower) stand for the hand a turn-8 game ends with.
-      const r = sim(deck, { trials: 600, turns: 8, seed: 4, mulligan: false, cardsAvailable: "perGame", observe: (v) => {
-        if (v.turn === 4 && v.landsOnBoard === 4 && !v.hand.some((c) => c.name === "Sailor")) ready.add(v.trial);
-      } });
-      r.cardsAvailableGames![7]!.forEach((n, trial) => at8.set(trial, n));
-      const xs = [...ready].filter((t) => at8.has(t)).map((t) => at8.get(t)!);
-      return { mean: xs.reduce((a, b) => a + b, 0) / xs.length, n: xs.length };
-    };
-    const r = handSize("R"), u = handSize("U");
-    expect(r.n).toBeGreaterThan(5);
-    // the control draws extra cards (four Mountains pay {3}{R}); the mean hand a turn-8 game ends with is about a card larger; the blue engine, which they cannot pay, draws none
-    expect(r.mean).toBeGreaterThan(u.mean + 0.5);
   });
 });
 

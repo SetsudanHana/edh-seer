@@ -6,6 +6,7 @@ import type { DeckCard } from "../../types.js";
 import type { PaySource } from "../pay-ledger.js";
 import { answerNames } from "../held-answers.js";
 import { keptUnits, manaRetention, simulateLegacy, upkeepManaPersists, type E2Game, type LegacyOptions } from "./legacy.js";
+import { endStepDrawer, upkeepDrawerRow } from "./__fixtures__/clause-rows.js";
 
 /** E2 task 2 (#2001; CR 106.4, 500.5; spec 2.7 A3a, 6.4 SYN-FLOAT): mana a trigger adds at the beginning of upkeep or the end step empties at that step's end, and no floating mana reaches the hold-up; plus the E2 attribution trace. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null): DeckCard => ({
@@ -14,7 +15,7 @@ const card = (name: string, typeLine: string, manaValue: number, manaCost?: stri
 });
 const lands = (n: number, name = "Forest"): DeckCard[] => Array.from({ length: n }, (_, i) => card(`${name} ${i}`, `Basic Land — ${name}`, 0));
 const many = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), clauses: false, ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { taps: "hindsight", ...answerNames(deck), ...o } as LegacyOptions);
 const real = (name: string): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === name)!);
 const PER_GAME = { cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as const;
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
@@ -398,8 +399,8 @@ describe("a keeper on the held-mana-up board (`standing`, the end-of-turn peek)"
 
 /** E3 (spec 4 row E3, risks (e) and (g)): the step loop runs every turn's end step and cleanup, and the upkeep draws before the draw step, yet the counters read what the old loop read. */
 describe("E3 step loop keeps the old read moments", () => {
-  const you = { control: "you", token: null };
-  const engine = (name: string, verb: "upkeep" | "end-step"): DeckCard => card(name, "Enchantment", 0, "{0}", { abilities: [{ kind: "triggered", trigger: { verbs: [verb], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never);
+  /** The unit-bearing drawers of clause-run.test.ts (`upkeepDrawer`, `endDrawer`): "At the beginning of your upkeep|end step, draw a card.", {0}. */
+  const engine = (name: string, verb: "upkeep" | "end-step"): DeckCard => (verb === "upkeep" ? upkeepDrawerRow(name) : endStepDrawer(name));
 
   test("(g) observe.drewLand is the card the draw step draws, under the upkeep draws (owner 2026-12-10; it was the top before the upkeep draws until this unit)", () => {
     const deck = [...lands(5), engine("Arena", "upkeep"), ...many(5, (i) => card(`Blank 16 ${i}`, "Sorcery", 16, "{16}"))];

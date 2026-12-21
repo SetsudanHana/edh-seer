@@ -27,7 +27,7 @@ function synth(name: string, typeLine: string, manaCost: string, mv: number, tex
 const drawAb = { kind: "triggered", effect: { kind: "" }, emits: [{ verb: "draw", subject: subj }] };
 const trig = (verb: string): Record<string, unknown> => ({ trigger: { verbs: [verb], subject: subj } });
 /** {0} "At the beginning of your upkeep, draw a card." (Staff of Nin's unit without the {6} and the second clause). */
-const upkeepDrawer = (): DeckCard => synth("Upkeep Drawer", "Artifact", "{0}", 0, "At the beginning of your upkeep, draw a card.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("upkeep") });
+const upkeepDrawer = (name = "Upkeep Drawer"): DeckCard => synth(name, "Artifact", "{0}", 0, "At the beginning of your upkeep, draw a card.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("upkeep") });
 const endDrawer = (): DeckCard => synth("End Drawer", "Artifact", "{0}", 0, "At the beginning of your end step, draw a card.", { kind: "triggered", trigger: { events: ["end-step"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("end-step") });
 /** Elvish Visionary's unit and ability, a {0} body under another name. */
 const etbDrawer = (name: string): DeckCard => { const dc = real("Elvish Visionary"); dc.card = { ...dc.card, name, manaCost: "{0}", manaValue: 0 } as never; for (const a of (dc.tags as any).abilities) if (a.effect?.kind === "draw-card") a.effect.kind = ""; return dc; };
@@ -47,7 +47,7 @@ const filler = (name: string, mv: number): DeckCard => ({ card: { name, typeLine
 interface Row { src: "stack" | "clause"; ev: string; name?: string; hand?: number; trial?: number; kind?: number; fx?: number; card?: string; clause?: string }
 const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions> = {}): { rows: Row[]; res: ReturnType<typeof simulateLegacy> } => {
   const rows: Row[] = [];
-  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", clauses: true, ...o,
+  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", ...o,
     stackTrace: (ev: number, kind: number, f: number, src: unknown) => { if (ev === EV_SBA) return; const s = src as { name?: string; card?: { name: string }; def?: { card: string } } | null; rows.push({ src: "stack", ev: ["put", "resolve", "queue"][ev] ?? String(ev), kind, fx: f, name: s?.name ?? s?.card?.name ?? s?.def?.card }); },
     clauseTrace: (e: { kind: string; event: number; card: string; hand: number; trial: number; clause?: string }) => { rows.push({ src: "clause", ev: e.kind, kind: e.event, card: e.card, hand: e.hand, trial: e.trial, clause: e.clause }); },
   } as LegacyOptions);
@@ -63,12 +63,69 @@ describe("SYN-UPKEEP: a {0} upkeep draw, forced T1: cards available(T) = 7 + T +
     expect(fires(rows, "Upkeep Drawer#1").length).toBe(40 * 5);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + (T - 1)]));
   });
+  // CR 503.1a (grepped in rules/MagicCompRules.txt: "Any abilities that triggered ... at the beginning of the upkeep are put onto the stack before the active player gets priority"): the upkeep trigger is queued, goes on the stack and resolves before anything else is drawn; the draw happens in the trigger's resolution, never before it is on the stack. Ported from the deleted stack-triggers.test.ts (E5b T8-3).
+  test("the trigger is queued, put on the stack and resolved before the upkeep's draw: no card is drawn between the queue and the put", () => {
+    const { rows } = run([upkeepDrawer(), ...forests(59)], "Upkeep Drawer", { trials: 20, turns: 4 });
+    const draws = (a: number, b: number): number => rows.slice(a + 1, b).filter((r) => r.src === "clause" && r.ev === "emit" && r.kind === EV_DRAW).length;
+    let seen = 0;
+    rows.forEach((r, i) => {
+      if (!(r.src === "stack" && r.ev === "queue" && r.kind === OBJ_TRIGGER && r.fx === FX_CLAUSE)) return;
+      const put = rows.findIndex((x, j) => j > i && x.src === "stack"), res = rows.findIndex((x, j) => j > put && x.src === "stack");
+      expect([rows[put]!.ev, rows[put]!.kind, rows[put]!.fx], "the next stack event is the trigger going on the stack").toEqual(["put", OBJ_TRIGGER, FX_CLAUSE]);
+      expect([rows[res]!.ev, rows[res]!.kind, rows[res]!.fx], "then it resolves").toEqual(["resolve", OBJ_TRIGGER, FX_CLAUSE]);
+      expect(draws(i, put), "nothing is drawn before the trigger is on the stack").toBe(0);
+      // the resolve row is logged as the resolution begins: the trigger's draw follows it, and the draw step's own draw after that (more cards by the next stack event)
+      const after = rows.findIndex((x, j) => j > res && x.src === "stack");
+      expect(draws(put, res), "nothing is drawn between the put and the resolution").toBe(0);
+      expect(draws(res, after < 0 ? rows.length : after), "the trigger's draw follows its resolution").toBeGreaterThanOrEqual(1);
+      seen++;
+    });
+    expect(seen, "upkeep triggers happened").toBeGreaterThan(30);
+  });
+});
+describe("SYN-SIMULTANEOUS: triggers that fire together are all queued, then put on the stack last-first, and resolve first-queued first (CR 603.3b)", () => {
+  // CR 603.3b (checked against rules/MagicCompRules.txt: "If multiple abilities have triggered since the last time a player received priority, the abilities are placed on the stack ..."): one player controls all of them, so the APNAP order is theirs to choose; the engine's rule is queue order. Ported from stack-triggers.test.ts (E5b T8-3, #1993), which pinned it on the flag-off draw engines.
+  const names = ["Upkeep Drawer A", "Upkeep Drawer B", "Upkeep Drawer C", "Upkeep Drawer D"];
+  const { rows } = run([...names.map((n) => upkeepDrawer(n)), ...forests(56)], undefined, { trials: 300, turns: 6 });
+  const st = rows.filter((r) => r.src === "stack");
+  const groups: Row[][] = [];
+  st.forEach((e, i) => { if (e.ev === "queue" && (i === 0 || st[i - 1]!.ev !== "queue")) { const g: Row[] = []; for (let j = i; st[j]?.ev === "queue"; j++) g.push(st[j]!); groups.push(g); } });
+  test("all are queued before any goes on the stack, put on last-first, and resolve first-queued first", () => {
+    const several = groups.filter((g) => g.length >= 2 && g.every((e) => e.kind === OBJ_TRIGGER && e.fx === FX_CLAUSE));
+    expect(several.length, "an upkeep with two drawers triggering").toBeGreaterThan(5);
+    for (const g of several) {
+      const start = st.indexOf(g[0]!);
+      const puts = st.slice(start + g.length, start + 2 * g.length);
+      expect(puts.map((e) => e.ev), "put after all are queued").toEqual(g.map(() => "put"));
+      expect(puts.map((e) => e.name)).toEqual(g.map((e) => e.name).reverse());
+      const resolves = st.slice(start + 2 * g.length, start + 3 * g.length);
+      expect(resolves.map((e) => [e.ev, e.name])).toEqual(g.map((e) => ["resolve", e.name]));
+    }
+  });
 });
 describe("SYN-ETB: a {0} enters draw, forced T1: 7 + T + 1", () => {
   test("every game, every turn", () => {
     const { res, rows } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer");
     expect(fires(rows, "Enter Drawer#1").length).toBe(40);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + 1]));
+  });
+  // CR 603.6a (grepped: "Enters-the-battlefield abilities trigger when a permanent enters the battlefield") with CR 603.3 (a trigger waits for priority): the permanent resolves first, then its draw triggers and waits, then goes on the stack and resolves, with nothing between. A draw inside the spell's own resolution would fail this. Ported from the deleted stack-triggers.test.ts (E5b T8-3).
+  test("the permanent resolves, then its draw triggers (queue), goes on the stack (put) and resolves, with no stack event between and no draw before the trigger resolves", () => {
+    const { rows } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer", { trials: 40, turns: 3 });
+    const st = rows.map((r, i) => ({ r, i })).filter((x) => x.r.src === "stack");
+    let seen = 0;
+    st.forEach((x, k) => {
+      if (!(x.r.ev === "queue" && x.r.kind === OBJ_TRIGGER && x.r.fx === FX_CLAUSE)) return;
+      seen++;
+      const prev = st[k - 1]!.r, put = st[k + 1]!.r, res = st[k + 2]!.r;
+      expect([prev.ev, prev.kind, prev.name], "the spell resolved just before").toEqual(["resolve", OBJ_SPELL, "Enter Drawer"]);
+      expect([put.ev, put.kind, put.fx]).toEqual(["put", OBJ_TRIGGER, FX_CLAUSE]);
+      expect([res.ev, res.kind, res.fx]).toEqual(["resolve", OBJ_TRIGGER, FX_CLAUSE]);
+      const drawn = (a: number, b: number): number => rows.slice(a + 1, b).filter((q) => q.src === "clause" && q.ev === "emit" && q.kind === EV_DRAW).length;
+      expect(drawn(st[k - 1]!.i, x.i), "no draw in the spell's own resolution").toBe(0);
+      expect(drawn(x.i, st[k + 1]!.i), "no draw while the trigger waits").toBe(0);
+    });
+    expect(seen).toBe(40);
   });
 });
 describe("SYN-ENDSTEP: a {0} end-step draw, forced T1: 7 + T + T, drawn before the cleanup discard", () => {
@@ -160,12 +217,13 @@ describe("a trigger a step fires mid-resolution is not put on the stack before t
   });
 });
 describe("a clause with an op T2 does not run is not run at all (never half a clause)", () => {
-  test("Phyrexian Arena (draw, then lose 1 life): no clause is subscribed or fired; it draws as it does today", () => {
+  test("Phyrexian Arena (draw, then lose 1 life): no clause is subscribed or fired, and it draws nothing: cards available are 7 + T", () => {
     const d = [real("Phyrexian Arena"), ...forests(59)];
     const { rows } = run(d, "Phyrexian Arena");
     expect(rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    const on = run(d, "Phyrexian Arena").res.cardsAvailableGames, off = run(d, "Phyrexian Arena", { clauses: false }).res.cardsAvailableGames;
-    expect(on).toEqual(off);
+    // was `on == off` (the flag-off extractor drew its upkeep card); the clause engine, which runs none of a card with a clause it cannot run, draws none: the plain 7 + T of a deck that moves no card
+    const { res } = run(d, "Phyrexian Arena");
+    for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T]));
   });
 });
 describe("real cards run: a spell's clause (Divination, Faithless Looting) and a search (Farseek)", () => {
@@ -214,21 +272,13 @@ describe("real cards run: a spell's clause (Divination, Faithless Looting) and a
     for (let T = 1; T <= 3; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + 1]));
   });
 });
-describe("clauses: false runs no dispatcher code", () => {
-  test("a whole game with the flag off makes no dispatcher and emits no event; with it on, it does", () => {
-    const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
-    const before = { ...dispatchCounters };
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: false } as LegacyOptions);
-    expect(dispatchCounters).toEqual(before);
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: true } as LegacyOptions);
-    expect(dispatchCounters.created).toBe(before.created + 1);
-    expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
-  });
-  test("the flag absent is the flag on (E5b T7, #1993): a dispatcher is made", () => {
+describe("the clause engine is the default", () => {
+  test("a whole game makes a dispatcher and emits events (E5b T7, #1993)", () => {
     const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
     const before = { ...dispatchCounters };
     simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0 } as LegacyOptions);
     expect(dispatchCounters.created).toBe(before.created + 1);
+    expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
   });
 });
 const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });
@@ -239,7 +289,7 @@ describe("the plain step's commander test reads the hand length as the step open
   const seen = new Map<number, Map<number, number>>(); // trial -> turn -> loots cast
   const names = new Set<string>();
   const beast = new Map<number, number>(); // trial -> times the commander was cast
-  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true,
+  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")],
     observe: (v: { commandersCast: string[] }) => { void v; },
     clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
   const res = simulateLegacy(d, o);
@@ -269,15 +319,14 @@ describe("a filtered non-self clause meets a commander's events (facts exist for
   });
 });
 describe("a card with any clause that is not run runs NONE of them through the clause engine, and today's extractors are off (E5b T4: strict)", () => {
-  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: flag on it draws nothing and no clause fires; flag off it draws as it always did", () => {
+  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: it draws nothing and no clause fires", () => {
     const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
     const d = [staff, ...forests(59)];
-    const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
+    const on = run(d, "Staff of Nin");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(on.res, T)), `on T${T}`).toEqual(new Set([7 + T]));
-    expect(avail(off.res, 6)[0]).toBeGreaterThan(avail(on.res, 6)[0]!);
   });
-  test("Song of Creation (real row): no clause of it compiles; with the flag on it runs nothing, off it plays as always", () => {
+  test("Song of Creation (real row): no clause of it compiles; it runs nothing", () => {
     const d = [real("Song of Creation"), ...forests(59)];
     const on = run(d, "Song of Creation");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);

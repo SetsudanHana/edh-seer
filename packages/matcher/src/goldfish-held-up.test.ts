@@ -8,6 +8,7 @@ import { manaTags, ritualLine, withLines } from "./mana-test-support.js";
 import goldfishCards from "./fixtures/goldfish-cards.json" with { type: "json" };
 import { simulate } from "./goldfish.js";
 import { heldUpCheck } from "./sim/engine/legacy-support.js";
+import { endStepDrawer } from "./sim/engine/__fixtures__/clause-rows.js";
 import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./sim/engine/legacy.js";
 
 /** REBUILD UNIT 4.5 (#1975; spec D1 3.5): interaction held with mana up at the end of your own turn. F1 is a closed form and F2 an exact dynamic programme (spec D1 1.2, 1.3); every `simulate` call of F1 and F2 is ONE call per test, 20,000 trials, T1-T8. */
@@ -36,7 +37,7 @@ const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
+  return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
 // D1 3.5 F1 (SYN-A), H1: KEPT UNCHANGED, re-run against "held". Nothing but an Answer 2 is payable (a Blank 16 never is) and answers are never cast, so no non-held payment is made and both arms still agree with the closed form.
@@ -223,7 +224,7 @@ describe("byte identity: the option only counts", () => {
   const strip = (r: LegacyResult): LegacyResult => { const { heldManaUp: _a, heldManaUpGames: _b, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the preset, holdUp 0", holdUp: 0 }, { name: "the preset, holdUp 2", holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
-    const { heldManaUp: _h, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
+    const { heldManaUp: _h, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
     const call = (extra: Partial<LegacyOptions>) => simulateLegacy(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], holdUp, ...preset, ...extra });
     const off = call({});
     expect("heldManaUp" in off).toBe(false);
@@ -250,8 +251,8 @@ describe("byte identity: the option only counts", () => {
 // ---- the hand the turn ends with: the end-step draw, then the cleanup discard ------------------------------------------------------------------------------------
 
 describe("the hand counted is the hand the next cleanup makes (CR 513, 514.1)", () => {
-  const you = { control: "you", token: null };
-  const endEngine = (i: number): DeckCard => card(`End Engine ${i}`, "Enchantment", 0, "{0}", { tags: { abilities: [{ kind: "triggered", trigger: { verbs: ["end-step"], subject: you }, effect: { kind: "draw-card", subject: you }, amount: "1", repeats: "per-cycle" }], characteristics: { types: ["enchantment"], subtypes: [], colors: [], identity: [], cmc: 0, power: null, toughness: null, token: false, keywords: [] } } as never });
+  /** The unit-bearing end-step drawer of clause-run.test.ts (`endDrawer`: "At the beginning of your end step, draw a card."), a {0} enchantment-less artifact under the old names. */
+  const endEngine = (i: number): DeckCard => endStepDrawer(`End Engine ${i}`);
   /** Few lands and many cards that are never cast, so the hand outgrows seven; end-step engines, so cards arrive in the end step. The hook compares, in the game itself, the counted hand with the one the next cleanup leaves, and throws on any difference. */
   const DECK = [...forests(16), ...many(3, endEngine), ...many(10, answer), ...many(71, blank16)];
   const run = (): { cleanups: number; peeked: number; discarded: number } => {

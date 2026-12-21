@@ -80,14 +80,13 @@ describe("the real row is read and the one runnable mode is chosen", () => {
 });
 
 describe("the not-run report", () => {
-  test("flag off a modal clause is NOT handled (the old engine has no modal choice); flag on the chosen mode is run", () => {
-    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+  test("the chosen mode of a modal clause is run: no not-run row", () => {
+    const rows = (): { clause: number; reason: string }[] => {
       const d = [real(AC), ...forests(59)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === AC && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
-    expect(rows(false).map((r) => r.reason)).toContain("kind: modal");
-    expect(rows(true)).toEqual([]);
+    expect(rows()).toEqual([]);
   });
 });
 
@@ -96,7 +95,7 @@ describe("in a simulated game", () => {
   interface Row { trial: number; turn: number; ev: string; kind: number; card: string; clause?: string; hand: number }
   const rows: Row[] = [];
   const d0 = deck();
-  simulateLegacy(d0, { ...answerNames(d0), trials: 60, turns: 4, seed: 9, holdUp: 0, mulligan: false, forceName: "Free Channeler", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+  simulateLegacy(d0, { ...answerNames(d0), trials: 60, turns: 4, seed: 9, holdUp: 0, mulligan: false, forceName: "Free Channeler", forceTurn: 1, cardsAvailable: "perGame",
     clauseTrace: (e: { trial: number; turn: number; kind: string; event: number; card: string; clause?: string; hand: number }) => { rows.push({ trial: e.trial, turn: e.turn, ev: e.kind, kind: e.event, card: e.card, clause: e.clause, hand: e.hand }); } } as unknown as LegacyOptions);
   test("each time it enters it runs ONE step, a draw: no token is made and nothing returns to the hand", () => {
     const steps = rows.filter((r) => r.ev === "step" && r.clause === "Free Channeler#1");

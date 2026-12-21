@@ -13,26 +13,27 @@ const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
+// REBANKED at E5b T8-3 (#1993) on the default (clause) path, all 15 digests moved with the flag-off engine going; regenerate with PRINT_DIGEST=1.
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "d2d482808b742c46bb9397e797d707a8bf2f8d531170fec8883e296d792cac8b",
-  "Sol Ring": "1f3eb595d28b39163103ef0d03c0e2b3cee4ceac00d3ef92ea45a1c77ee2e104",
-  "Mox Jasper": "5b1d8fe627f0b42d4518c85700266e1a4a7af29fd6d28fa729f6687a614d7606",
-  "Muerra, Trash Tactician": "822f9f141dc20629dd2a84577d36c326df1bbe24bad3946e697202fb144f9376",
-  "Lotus Cobra": "7ce1d877c6473f02868be55ca5597ba06b40746ccc83524d7b6afd4b06d78da4",
-  "Omnath, Locus of the Void": "d4cd51e048b1038e55b3d419feab9e1936d4d847058d20a9d5b896e48129f8fa",
-  "Forsaken Monument": "fed8559086b918b38d4d1bb20067c6df13ca9e039706df25af05b91cf32d773c",
-  "Leyline of Abundance": "0c73d1da644e92d6806f19bc05506ccb643ee08acc5ac9c60b4c931de73c2fa7",
-  "Crypt Ghast": "e04ef1ec8076e41d28533554ab6f89d72d6ff25ca26e0e1d7bf1a770e53419a7",
-  "Chromatic Lantern": "2a289a6f2fda558bf50f135346f3759c9b2ae2b077db87efbf3937aaa12a36d2",
-  "Wood Elves": "c822a06e615ea41df3a7f5d1db582211dba49a53292574155995007dfedd87f3",
-  "Thran Dynamo": "41cc860c6c5fe6a57854f970de60071a728c71b8e9f0f93a6906efa04d00a258",
-  "Chandra, Torch of Defiance": "0a0d33cf918aba69e776b4e23d297cd4e0159b1d757ff6b0d8a2c387a9507a8f",
-  "Nissa, Who Shakes the World": "9e54cd2b669b9fc88b02c50c55b31c85a9aabdb847c22c5f8374def299c80c82",
-  "Hulking Raptor": "b1eedbed0583a589889991011c76f49ec7fc11de77340ea4a98e51ebae909d1e",
+  "Llanowar Elves": "a3f9c818a250f69e0b00951de245bbaa822717ea54553da781f5f1ea8d61ee30",
+  "Sol Ring": "06604057507da53c8e5d2b7590cd64359d1bdd5ab13d110aeba43072ff4d76c3",
+  "Mox Jasper": "f376016628685b2fac9c99f32a806817ebfb674f62b4e0b8ba81d4e8fe9cb9ac",
+  "Muerra, Trash Tactician": "22a5c26fed2ad5e1a038417142da5403ff38bf4ce0bff4845868febf5d28f128",
+  "Lotus Cobra": "6b15403ec776cad207750b302a54fd47757e85636041b141566592dc6a6ed904",
+  "Omnath, Locus of the Void": "783b6a7fef1065e724bb1030599f5a00acb6409fb1135a14d08de11e6a31bcf5",
+  "Forsaken Monument": "d04901ada9dca058e2c348555aa12679d4718f19cd8eaabe623f74cbd8583221",
+  "Leyline of Abundance": "7e467803540fbdf9219708297bd55c8cc0416615ebbbd9b2da26d9f9a7bee7c5",
+  "Crypt Ghast": "52f5225381366722ae0d4b93fa85cda68382e980cedb7fcc878334851ccbf35f",
+  "Chromatic Lantern": "5e15810024d54984ade9ac9627af85cc1fea859b9e1d04a6a46fcd633dc4d137",
+  "Wood Elves": "9008756e8bb6fd66c92aa7527b580be710c090eff75dac60554803b37a9a998e",
+  "Thran Dynamo": "cb2df2c617ad7258e06c2e4786673ee7f14ea95aa58fd179497c08e7c5e00c38",
+  "Chandra, Torch of Defiance": "b9d213841f704d73387218fb4d6d932903711b8500a2ccd6cb30deaf289bb7da",
+  "Nissa, Who Shakes the World": "9f3645081f4c45600bf2ad2ea3f957827b7c81d492a211e1d53a039e4b4aa155",
+  "Hulking Raptor": "5340ab02250ebf20fdd0585b1fee5c8612c7c6d9fe800d6c00a9f9e6e280826d",
 };
-const run = (cmd: string, flagOff = true): string => {
+const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
-  const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", ...(flagOff ? { clauses: false } : {}) } as LegacyOptions;
+  const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions;
   return createHash("sha256").update(json(simulateLegacy(structuredClone(d), { taps: "hindsight", ...o }))).digest("hex");
 };
 test.each(COMMANDERS)("a deck with %s as the commander is byte for byte the pinned one", (cmd) => {
@@ -40,14 +41,9 @@ test.each(COMMANDERS)("a deck with %s as the commander is byte for byte the pinn
   if (process.env.PRINT_DIGEST) console.log(`GOLD ${JSON.stringify(cmd)}: ${JSON.stringify(got)},`);
   expect(got).toBe(GOLDEN[cmd]);
 });
-test("the exact zone check holds with a mana commander", () => {
-  zoneCheck.on = true; zoneCheck.checked = 0;
-  try { run("Omnath, Locus of the Void"); } finally { zoneCheck.on = false; }
-  expect(zoneCheck.checked).toBeGreaterThan(150 * 8 * 12);
-});
 test("the exact zone check holds with a mana commander on the product path (the flag absent)", () => {
   zoneCheck.on = true; zoneCheck.checked = 0;
-  try { run("Omnath, Locus of the Void", false); } finally { zoneCheck.on = false; }
+  try { run("Omnath, Locus of the Void"); } finally { zoneCheck.on = false; }
   expect(zoneCheck.checked).toBeGreaterThan(150 * 8 * 12);
 });
 

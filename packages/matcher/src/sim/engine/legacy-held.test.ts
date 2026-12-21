@@ -7,6 +7,7 @@ import type { PaySource } from "../pay-ledger.js";
 import { commitStep } from "./commit.js";
 import { canPayNow } from "./pay.js";
 import { simulateLegacy, type HoldTurn, type LegacyOptions } from "./legacy.js";
+import { divinationRow } from "./__fixtures__/clause-rows.js";
 
 /** H1 task 2: `holdUp: "held"` (spec 2.7 "The hold-up arm", 6.4 SYN-HOLD). The reserve R is the set of the cheapest held instants in hand that the hold board can pay; a non-held payment is allowed iff untapped whole sources can still pay one of them. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null): DeckCard => ({
@@ -19,11 +20,11 @@ const islands = (n: number): DeckCard[] => many(n, (i) => card(`Island ${i}`, "B
 const instant = (name: string, cost: string, mv: number, n: number): DeckCard[] => many(n, () => card(name, "Instant", mv, cost, manaTags([])));
 const vanilla = (n: number, cost = "{3}", mv = 3): DeckCard[] => many(n, (i) => card(`Vanilla ${i}`, "Creature — Bear", mv, cost));
 const sol = (): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === "Sol Ring")!);
-const you = { control: "you", token: null };
-const drawer = (name: string, cost: string, mv: number): DeckCard => ({ ...card(name, "Sorcery", mv, cost), tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never });
+/** The real Divination row ("Draw two cards.", `__fixtures__/clause-run-cards.json`) at the given cost: a draw spell whose unit draws the two mid-phase. */
+const drawer = (name: string, cost: string, mv: number): DeckCard => divinationRow(name, cost, mv);
 const freeDraw = (i: number): DeckCard => drawer(`Free Draw ${i}`, "{0}", 0);
 const costedDraw = (i: number): DeckCard => drawer(`Costed Draw ${i}`, "{2}", 2);
-const base = (names: string[], extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set(names), protection: new Set<string>(), trials: 400, turns: 8, seed: 11, mulligan: false, clauses: false, ...extra } as LegacyOptions);
+const base = (names: string[], extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set(names), protection: new Set<string>(), trials: 400, turns: 8, seed: 11, mulligan: false, ...extra } as LegacyOptions);
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 
 /** The phase's committed taps, replayed under the hold the phase ended with (the way the ledger asks them): the hold sources left untapped. */

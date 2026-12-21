@@ -93,7 +93,7 @@ describe("in a simulated game", () => {
     const was = zoneCheck.on;
     zoneCheck.on = true;
     try {
-      simulateLegacy(deck, { ...answerNames(deck), trials: 30, turns: 3, seed: 7, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+      simulateLegacy(deck, { ...answerNames(deck), trials: 30, turns: 3, seed: 7, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame",
         clauseTrace: (e: { kind: string; card: string; trial: number; clause?: string; hand: number }) => { if (e.kind === "step" && e.clause?.startsWith(name)) at.push({ trial: e.trial, step: e.card, lands: zoneCheck.board.filter((p) => p.land !== undefined).length, hand: e.hand }); } } as unknown as LegacyOptions);
     } finally { zoneCheck.on = was; }
     const trials = [...new Set(at.map((r) => r.trial))];

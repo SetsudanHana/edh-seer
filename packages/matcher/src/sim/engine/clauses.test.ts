@@ -5,6 +5,7 @@ import type { DeckCard } from "../../types.js";
 import { compileClauses, compileClausesDetailed } from "./clauses.js";
 import { drawOf } from "../../goldfish.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
+import { planCard } from "./clause-plan.js";
 import { rowsOf } from "./unhandled.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clauses-golden.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, unknown> }>;
@@ -40,7 +41,7 @@ describe("compiled clauses: golden cards", () => {
   test("Rhystic Study: an opponent's trigger is not compiled, and is in needsOpponents", () => {
     expect(compileClauses(dc("Rhystic Study"))).toEqual([]);
     expect(reasons("Rhystic Study")).toEqual(["1: trigger: actor each-opponent"]);
-    expect(rowsOf(dc("Rhystic Study"), new Set(["draw"])).needsOpponents.map((r) => r.clause)).toEqual([1]);
+    expect(rowsOf(dc("Rhystic Study"), new Set(), undefined, planCard(dc("Rhystic Study"), false)).needsOpponents.map((r) => r.clause)).toEqual([1]);
   });
   test("Tireless Tracker: neither clause compiles (the trigger header says more than the unit holds: `cond: trigger`); the Clue is `create`, E7a's", () => {
     expect(compileClauses(dc("Tireless Tracker"))).toEqual([]);
