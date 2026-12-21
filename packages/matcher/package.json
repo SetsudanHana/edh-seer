@@ -89,6 +89,8 @@
     "./sim-clause-census": "./src/sim/clause-census.ts",
     "./sim-unhandled": "./src/sim/engine/unhandled.ts",
     "./sim-clauses": "./src/sim/engine/clauses.ts",
+    "./sim-clause-plan": "./src/sim/engine/clause-plan.ts",
+    "./land-conditions": "./src/land-conditions.ts",
     "./sim-events": "./src/sim/engine/events.ts",
     "./sim-policy": "./src/sim/engine/policy.ts",
     "./sim-hold-identity": "./src/sim/hold-identity.ts",
