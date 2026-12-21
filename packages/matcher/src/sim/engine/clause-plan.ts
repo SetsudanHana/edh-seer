@@ -18,13 +18,16 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { e4aClause, limitReasons } from "./unit-gaps.js";
+import { e4aClause } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
+import { countsAsLand } from "../../typeline.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
 /** A rules segment with no unit of its own (`unhandled.ts` NO_UNIT): the card form does not say what it does, so it may be the limit or the drawback of a clause that is read. */
 export const NO_UNIT = "unit: no unit";
+/** With the activations on, a fetchland's read-complete activation: the land path cracks the land (`compile.ts` `FetchActivation`), so it registers no clause activation beside that. */
+export const FETCHLAND_KEPT = "kind: activated (a fetchland)";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
 
 /** R1: the ops of a continuous modification that moves nothing a goldfish measures: what a unit made only of these does is give a creature an ability, a stat change or a restriction. */
@@ -41,8 +44,7 @@ const EFFECT_TEXT = /\bmaximum hand size\b|\bcosts?\b|\bmiracle\b|\bflashback\b|
 /** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
 export function inertUnit(u: Unit, text: string): boolean {
   if (u.steps.length === 0 || u.modes !== undefined) return false;
-  // CF3a: the engine runs nothing new. A unit that carries a limit the engine does not honour stays a refusal even when its other gaps are inert (Mindful Biomancer's "Activate only once each turn" pump would otherwise be skipped and the card's ETB newly run). The activations unit lifts this.
-  if (limitReasons(u).length > 0) return false;
+  // A limit on a modification that is never made limits nothing, so it does not count against the unit (Mindful Biomancer's once-a-turn pump: the card's enters trigger runs).
   if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
   if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
   return !MANA_TEXT.test(text) && !LAND_TYPE_TEXT.test(text) && !EFFECT_TEXT.test(text);
@@ -74,12 +76,13 @@ const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal",
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
- *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none. */
-export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string): ClausePlan {
+ *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none.
+ *  `activations` (the "activations run" unit, #1993): an activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`); off, every one is refused `kind: activated`. What the pilot then uses is its own choice, not the plan's. */
+export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, activations = false): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
   const units = tags.units as readonly Unit[];
-  const det = compileClausesDetailed(dc);
+  const det = compileClausesDetailed(dc, activations);
   const reading = (clause: number): string | undefined => { const u = units.find((x) => x.clause === clause); return u === undefined || u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread"); };
   /** Per clause: the reason it cannot run on its own (the reading reason first, as the report orders it). A mana line has none: the mana path owns it. */
   const own = new Map<number, string>();
@@ -92,6 +95,8 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   /** R1: the clauses that are inert modifications (never refuse the card). R3: the opponent-header clauses the reading does not own (`opponentHeaderOnly`: unread, so the card-level unknownTriggers row may be theirs). */
   const inert = new Set<number>();
   const opponentHeaderOnly = new Set<number>();
+  // The lands `compile.ts` makes a `FetchActivation` for (`CardDef.activated`): the same two questions.
+  const fetchland = activations && countsAsLand(dc.card) && isFetchSource(dc);
   for (const s of det.skipped) {
     if (s.class === "mana") { manaSkip.set(s.clause, s.reason); continue; }
     if (e4a !== undefined && e4a.includes(s.clause)) continue;
@@ -99,7 +104,7 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     if (u !== undefined && u.kind === "triggered" && !(u.trigger?.actor === "you" && u.trigger.self === true) && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
-    own.set(s.clause, r ?? s.reason);
+    own.set(s.clause, r ?? (fetchland && u?.kind === "activated" ? FETCHLAND_KEPT : s.reason));
     if (s.reason === ADVENTURE_FACE) inert.add(s.clause);
     else if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
@@ -117,7 +122,7 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   if (!own.has(-1)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
-    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);
+    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };

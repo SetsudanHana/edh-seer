@@ -64,9 +64,16 @@ function isSplitPut(search: ClauseStep, puts: readonly ClauseStep[]): boolean {
     && puts.some((p) => p.to === "battlefield") && puts.some((p) => p.to === "hand");
 }
 
-/** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause only: an activated one stays on today's path. */
+/** The most lands the steps of a clause put onto the battlefield: a search that puts there is land-only (`unrunnable`), its one put moves every card it finds, and a split put moves one. (A put from the hand is a spell's only.) */
+export function landsPutBy(steps: readonly ClauseStep[]): number {
+  const search = steps.find((s) => s.op === "search"), puts = steps.filter((s) => s.op === "put" || s.op === "return");
+  if (search === undefined || !puts.some((p) => p.to === "battlefield")) return 0;
+  return isSplitPut(search, puts) ? 1 : search.amount !== undefined && "fixed" in search.amount ? search.amount.fixed : 1;
+}
+
+/** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause, and an activated one only when it was compiled with the activations on (`ClauseDef.activation`: its cost and limits are ones the engine keeps). */
 export function unrunnable(def: ClauseDef): string | undefined {
-  if (def.kind === "activated") return "kind: activated";
+  if (def.kind === "activated" && def.activation === undefined) return "kind: activated";
   // A modal def runs the steps of its CHOSEN mode (`modes.chosen`, CR 700.2b); one with no choice made has nothing to run.
   if (def.modes !== undefined && def.modes.chosen === undefined) return "kind: modal";
   if (def.kind === "triggered") {
@@ -81,7 +88,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
     if (s.may === true && s.op !== "reveal" && !BENEFIT_VERBS.has(s.op)) return "step: may";
     if (s.op === "land-play") {
       // CR 305.2: an extra land play. A spell's only: the drop it allows is made at the priority after the spell resolves, which a trigger resolving mid-priority has no place for.
-      if (def.kind !== "spell") return "step: land-play in a trigger";
+      if (def.kind !== "spell") return `step: land-play in ${def.kind === "activated" ? "an activation" : "a trigger"}`;
       if (s.amount === undefined || !("fixed" in s.amount) || s.amount.fixed < 1 || s.object !== undefined || s.from !== undefined) return "amount: land-play";
     }
     if (s.op === "gain-life" || s.op === "lose-life" || s.op === "mill") {
@@ -135,7 +142,7 @@ export function unrunnable(def: ClauseDef): string | undefined {
     }
     if (s.op === "put" && s.from === "hand") {
       // CR 305.4: a land card put onto the battlefield from your hand is no land play. A spell's only (the land enters at the priority after the spell resolves, as an extra land play's does), of a land class by its words, onto the battlefield.
-      if (def.kind !== "spell") return "step: put from hand in a trigger";
+      if (def.kind !== "spell") return `step: put from hand in ${def.kind === "activated" ? "an activation" : "a trigger"}`;
       if (searched) return "step: put from hand after a search";
       if (s.object === undefined || s.object === "self" || !landOnly(s.object)) return "step: put from hand, not a land";
       if (s.to !== "battlefield") return `zone: put to ${s.to}`;

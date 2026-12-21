@@ -46,14 +46,14 @@ describe("a unit with a limit the engine does not honour is refused by the claus
     const { faces: _f, ...bare } = tags;
     expect(compileClausesDetailed(dc("Faerie Mastermind"))).toEqual(compileClausesDetailed(dc("Faerie Mastermind", bare as CardTags)));
   });
-  test("Mindful Biomancer: the pump's only gaps are R1-inert plus its limit, and the limit keeps it a refusal: the card's ETB does not newly run (CF3a: the engine runs nothing new)", () => {
+  test("Mindful Biomancer: the pump is R1-inert, its limit included (a pump nobody activates needs no count), so it does not refuse the card and the ETB runs", () => {
     const tags = tagsOf("Mindful Biomancer");
     const pump = tags.units!.find((u) => u.limits?.perTurn === 1)!;
     expect(pump.read.unread.every((r) => !r.startsWith("limits:"))).toBe(true);
     const plan = planCard(dc("Mindful Biomancer"), false);
-    expect(plan.run).toEqual([]);
-    // control: without the limit the pump is inert and the ETB runs (the R1 rule, as on a card with no rider)
-    const bare: CardTags = { ...tags, units: tags.units!.map((u) => { if (u !== pump) return u; const { limits: _l, ...rest } = u; return rest; }) };
-    expect(planCard(dc("Mindful Biomancer", bare), false).run.length).toBeGreaterThan(0);
+    expect(plan.refusal).toBeUndefined();
+    expect(plan.run.map((d) => [d.kind, d.steps.map((s) => s.op)])).toEqual([["triggered", ["gain-life"]]]);
+    // The pump itself is not run, and the report keeps its reason.
+    expect(plan.reasons.get(pump.clause)).toBe("op: modify-pt");
   });
 });

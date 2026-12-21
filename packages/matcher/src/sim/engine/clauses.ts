@@ -20,7 +20,8 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
-import { MODE_OPS, chooseMode, unrunnable } from "./clause-exec.js";
+import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
+import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
@@ -58,6 +59,22 @@ export interface ClauseStep {
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
   counter?: string;
 }
+/** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only with the activations on, for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
+export interface ActivationFacts {
+  /** The mana it costs ("{3}{U}"), absent when it costs none. */
+  mana?: string;
+  /** {T} (CR 107.5: a permanent already tapped cannot pay it; CR 302.6: nor can a creature we have not controlled since our turn began). */
+  tap: boolean;
+  /** It sacrifices the permanent itself. */
+  sacrificeSelf: boolean;
+  /** The most lands its own steps put onto the battlefield. The pilot's fact: a mana source is given up (`sacrificeSelf`) only for at least as many lands (owner ruling 2026-12-21: never sacrifice a mana source to draw). The plan refuses nothing for it. */
+  landsPut: number;
+  /** At most this many uses a turn. */
+  perTurn?: number;
+  timing?: "sorcery" | "your-turn";
+  /** "Activate only if you control ...", as a board count. */
+  gate?: BoardGate;
+}
 export interface ClauseDef {
   /** `<card>#<clause>` */
   id: string;
@@ -75,6 +92,8 @@ export interface ClauseDef {
   functionsIn?: Zone[];
   steps: ClauseStep[];
   cost?: Payment & { mana?: string };
+  /** Present only on an activated clause compiled with the activations on (see `ActivationFacts`); without it an activated clause is not run (`unrunnable`: `kind: activated`). */
+  activation?: ActivationFacts;
   /** Some step is optional ("you may"). */
   may: boolean;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
@@ -192,8 +211,19 @@ function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: tru
   return Object.keys(rest).length > 0 ? { filter: subject } : {};
 }
 
-/** Compile one card's units: the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
-export function compileClausesDetailed(dc: DeckCard): Compiled {
+/** The facts of an activated unit `activationReasons` refused nothing of. `landsPut` waits for the steps. */
+function activationOf(u: Unit): ActivationFacts {
+  const out: ActivationFacts = { tap: u.cost?.tap === true, sacrificeSelf: (u.cost?.sacrifice?.length ?? 0) > 0, landsPut: 0 };
+  if (u.cost?.mana !== undefined) out.mana = u.cost.mana;
+  if (u.limits?.perTurn !== undefined) out.perTurn = u.limits.perTurn;
+  if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
+  const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
+  if (gate !== null) out.gate = gate;
+  return out;
+}
+
+/** Compile one card's units (`activations`: an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
+export function compileClausesDetailed(dc: DeckCard, activations = false): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return { defs, skipped };
@@ -206,7 +236,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
-      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true)].filter((r, i, a) => a.indexOf(r) === i);
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true, activations)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
@@ -220,7 +250,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
-    const eng = engineReasons(u, text, true)[0];
+    const eng = engineReasons(u, text, true, activations)[0];
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0 && u.modes === undefined) { skip("unit: no step"); continue; }
     // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
@@ -254,6 +284,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (tr.filter !== undefined) def.filter = tr.filter;
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
+    // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
+    if (activations && u.kind === "activated") def.activation = activationOf(u);
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
@@ -277,6 +309,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       def.steps = modes[chosen]!; def.may = def.steps.some((x) => x.may === true);
       def.modes = { choose: 1, modes, chosen };
     }
+    if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     defs.push(def);
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the
