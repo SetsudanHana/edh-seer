@@ -63,6 +63,25 @@ describe("SYN-UPKEEP: a {0} upkeep draw, forced T1: cards available(T) = 7 + T +
     expect(fires(rows, "Upkeep Drawer#1").length).toBe(40 * 5);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + (T - 1)]));
   });
+  // CR 503.1a (grepped in rules/MagicCompRules.txt: "Any abilities that triggered ... at the beginning of the upkeep are put onto the stack before the active player gets priority"): the upkeep trigger is queued, goes on the stack and resolves before anything else is drawn; the draw happens in the trigger's resolution, never before it is on the stack. Ported from the deleted stack-triggers.test.ts (E5b T8-3).
+  test("the trigger is queued, put on the stack and resolved before the upkeep's draw: no card is drawn between the queue and the put", () => {
+    const { rows } = run([upkeepDrawer(), ...forests(59)], "Upkeep Drawer", { trials: 20, turns: 4 });
+    const draws = (a: number, b: number): number => rows.slice(a + 1, b).filter((r) => r.src === "clause" && r.ev === "emit" && r.kind === EV_DRAW).length;
+    let seen = 0;
+    rows.forEach((r, i) => {
+      if (!(r.src === "stack" && r.ev === "queue" && r.kind === OBJ_TRIGGER && r.fx === FX_CLAUSE)) return;
+      const put = rows.findIndex((x, j) => j > i && x.src === "stack"), res = rows.findIndex((x, j) => j > put && x.src === "stack");
+      expect([rows[put]!.ev, rows[put]!.kind, rows[put]!.fx], "the next stack event is the trigger going on the stack").toEqual(["put", OBJ_TRIGGER, FX_CLAUSE]);
+      expect([rows[res]!.ev, rows[res]!.kind, rows[res]!.fx], "then it resolves").toEqual(["resolve", OBJ_TRIGGER, FX_CLAUSE]);
+      expect(draws(i, put), "nothing is drawn before the trigger is on the stack").toBe(0);
+      // the resolve row is logged as the resolution begins: the trigger's draw follows it, and the draw step's own draw after that (more cards by the next stack event)
+      const after = rows.findIndex((x, j) => j > res && x.src === "stack");
+      expect(draws(put, res), "nothing is drawn between the put and the resolution").toBe(0);
+      expect(draws(res, after < 0 ? rows.length : after), "the trigger's draw follows its resolution").toBeGreaterThanOrEqual(1);
+      seen++;
+    });
+    expect(seen, "upkeep triggers happened").toBeGreaterThan(30);
+  });
 });
 describe("SYN-SIMULTANEOUS: triggers that fire together are all queued, then put on the stack last-first, and resolve first-queued first (CR 603.3b)", () => {
   // CR 603.3b (checked against rules/MagicCompRules.txt: "If multiple abilities have triggered since the last time a player received priority, the abilities are placed on the stack ..."): one player controls all of them, so the APNAP order is theirs to choose; the engine's rule is queue order. Ported from stack-triggers.test.ts (E5b T8-3, #1993), which pinned it on the flag-off draw engines.
@@ -89,6 +108,24 @@ describe("SYN-ETB: a {0} enters draw, forced T1: 7 + T + 1", () => {
     const { res, rows } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer");
     expect(fires(rows, "Enter Drawer#1").length).toBe(40);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + 1]));
+  });
+  // CR 603.6a (grepped: "Enters-the-battlefield abilities trigger when a permanent enters the battlefield") with CR 603.3 (a trigger waits for priority): the permanent resolves first, then its draw triggers and waits, then goes on the stack and resolves, with nothing between. A draw inside the spell's own resolution would fail this. Ported from the deleted stack-triggers.test.ts (E5b T8-3).
+  test("the permanent resolves, then its draw triggers (queue), goes on the stack (put) and resolves, with no stack event between and no draw before the trigger resolves", () => {
+    const { rows } = run([etbDrawer("Enter Drawer"), ...forests(59)], "Enter Drawer", { trials: 40, turns: 3 });
+    const st = rows.map((r, i) => ({ r, i })).filter((x) => x.r.src === "stack");
+    let seen = 0;
+    st.forEach((x, k) => {
+      if (!(x.r.ev === "queue" && x.r.kind === OBJ_TRIGGER && x.r.fx === FX_CLAUSE)) return;
+      seen++;
+      const prev = st[k - 1]!.r, put = st[k + 1]!.r, res = st[k + 2]!.r;
+      expect([prev.ev, prev.kind, prev.name], "the spell resolved just before").toEqual(["resolve", OBJ_SPELL, "Enter Drawer"]);
+      expect([put.ev, put.kind, put.fx]).toEqual(["put", OBJ_TRIGGER, FX_CLAUSE]);
+      expect([res.ev, res.kind, res.fx]).toEqual(["resolve", OBJ_TRIGGER, FX_CLAUSE]);
+      const drawn = (a: number, b: number): number => rows.slice(a + 1, b).filter((q) => q.src === "clause" && q.ev === "emit" && q.kind === EV_DRAW).length;
+      expect(drawn(st[k - 1]!.i, x.i), "no draw in the spell's own resolution").toBe(0);
+      expect(drawn(x.i, st[k + 1]!.i), "no draw while the trigger waits").toBe(0);
+    });
+    expect(seen).toBe(40);
   });
 });
 describe("SYN-ENDSTEP: a {0} end-step draw, forced T1: 7 + T + T, drawn before the cleanup discard", () => {

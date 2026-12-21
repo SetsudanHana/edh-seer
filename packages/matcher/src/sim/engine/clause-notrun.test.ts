@@ -23,7 +23,8 @@ import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-notrun-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const runFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const rulingsFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-rulings-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
-const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n] ?? rulingsFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
+const condFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-conditional-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
+const real = (n: string): DeckCard => { const f = fx[n] ?? runFx[n] ?? rulingsFx[n] ?? condFx[n]; if (!f) throw new Error(`no fixture ${n}`); return structuredClone({ card: f.card, tags: f.tags }) as unknown as DeckCard; };
 const gold = (n: string): DeckCard => { const c = (goldfishCards as unknown as DeckCard[]).find((x) => x.card.name === n); if (!c) throw new Error(`goldfish fixture has no ${n}`); return structuredClone(c); };
 const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => real("Forest"));
 const free = (dc: DeckCard): DeckCard => { dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
@@ -240,6 +241,22 @@ describe("COMMANDERS' CLAUSES (#1985)", () => {
       if (next >= 0) again++;
     }
     expect(again, "games where it was sacrificed and cast again").toBeGreaterThan(5);
+  });
+});
+
+describe("a CONDITIONAL draw is refused, not run unconditionally (E5b T8-3)", () => {
+  // Real rows from Mongo cardTagsDerived at DERIVE 636 (`__fixtures__/clause-conditional-cards.json`), queried 2026-12-21. Abzan Beastmaster "At the beginning of your upkeep, draw a card if you control the creature with the greatest toughness or tied for the greatest toughness." is stored as ONE triggered unit with a `draw` step and `read: { complete: false, unread: ["cond: if"] }`; Primal Empathy "... draw a card if you control a creature with the greatest power among creatures on the battlefield. Otherwise, put a +1/+1 counter ..." as unread ["link: otherwise", "cond: if"].
+  test.each([["Abzan Beastmaster", "cond: if"], ["Primal Empathy", "link: otherwise"]])("%s: the plan runs nothing and says %s; a game forced to cast it draws nothing", (name, reason) => {
+    const dc = free(real(name));
+    const u = (dc.tags as any).units[0];
+    expect(u.steps.some((st: any) => st.op === "draw"), "the unit holds the draw step").toBe(true);
+    expect(u.read.complete, "its condition is unread").toBe(false);
+    const p = planCard(dc, false);
+    expect(p.run, "the conditional clause is not run").toEqual([]);
+    expect(p.reasons.get(1)).toBe(reason);
+    const { res, rows } = run([dc, ...forests(59)], name);
+    expect(rows.filter((r) => r.ev === "fire"), "no clause fires").toEqual([]);
+    for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T]));
   });
 });
 
