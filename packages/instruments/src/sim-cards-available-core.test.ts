@@ -138,13 +138,13 @@ describe("F1 on the entry", () => {
 
 describe("F2 on the entry", () => {
   test("a draw spell swapped for a vanilla lowers the mean cards available: negative delta, no failure, same seed", () => {
-    const cells = f2Cells(deck, ARMS[0], 600);
+    const cells = f2Cells(deck, ARMS[0], 600, false);
     expect(cells).toHaveLength(3);
     for (const c of cells) { expect(c.delta).toBeLessThan(0); expect(c.violations).toEqual([]); }
     expect(summariseF2(cells).failures).toEqual([]);
   });
   test("a deck with nothing to swap has no cells", () => {
-    expect(f2Cells({ ...deck, library: deck.library.filter((c) => !c.card.name.startsWith("Divination")) }, ARMS[0], 50)).toEqual([]);
+    expect(f2Cells({ ...deck, library: deck.library.filter((c) => !c.card.name.startsWith("Divination")) }, ARMS[0], 50, false)).toEqual([]);
   });
 });
 

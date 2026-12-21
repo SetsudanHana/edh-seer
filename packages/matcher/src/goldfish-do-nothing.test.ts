@@ -34,7 +34,7 @@ const SYN_VA = [...forests(37), ...many(10, answer), ...many(52, vanilla)];
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+  const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
   return simulateLegacy(deck, { ...preset, doNothing: "histogram", ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
@@ -421,7 +421,7 @@ describe("byte identity: the option only counts", () => {
   const strip = (r: LegacyResult): LegacyResult => { const { doNothing: _a, doNothingGames: _b, doNothingPayable: _c, doNothingHeld: _e, doNothingOther: _d, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the no-opponents preset", preset: true }, { name: "the preset's own options plus holdUp 2", preset: true, holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
-    const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+    const { doNothing: _d, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
     const call = (extra: Partial<LegacyOptions>) => simulateLegacy(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], ...(holdUp ? { holdUp } : {}), ...preset, ...extra });
     const off = call({});
     expect("doNothing" in off).toBe(false);

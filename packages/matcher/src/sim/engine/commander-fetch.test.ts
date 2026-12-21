@@ -12,7 +12,7 @@ const real = (n: string): DeckCard => { const c = (goldfishCards as unknown as D
 const filler = (name: string): DeckCard => ({ card: { name, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
 const deck = (): DeckCard[] => [...Array.from({ length: 36 }, () => real("Forest")), ...Array.from({ length: 60 }, (_, i) => filler(`Five ${i}`))];
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
-const opts = (d: DeckCard[]): LegacyOptions => ({ ...answerNames(d), trials: 200, turns: 8, seed: 7, holdUp: 1, alsoPrice: [real("Wood Elves")], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions);
+const opts = (d: DeckCard[]): LegacyOptions => ({ ...answerNames(d), trials: 200, turns: 8, seed: 7, holdUp: 1, alsoPrice: [real("Wood Elves")], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", clauses: false } as LegacyOptions);
 /** sha256 of the result's JSON on main 0e017dbc for this input. */
 const MAIN_DIGEST = "239524e0c25e543f5c6fa0a1780671b3bff48efc146658bd8856dbce49b700b6";
 

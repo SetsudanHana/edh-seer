@@ -23,7 +23,7 @@ interface Ev { ev: number; kind: number; fx: number; name: string }
 const trace = (extra: Partial<LegacyOptions> = {}): Ev[] => {
   const d = deck();
   const events: Ev[] = [];
-  simulateLegacy(d, { ...answerNames(d), trials: 300, turns: 12, seed: 13, holdUp: 0, castTriggerMana: true, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
+  simulateLegacy(d, { ...answerNames(d), trials: 300, turns: 12, seed: 13, holdUp: 0, clauses: false, castTriggerMana: true, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
     if (ev === EV_SBA) return;
     const s = src as { name?: string; card?: { name: string } } | null;
     events.push({ ev, kind, fx, name: s?.name ?? s?.card?.name ?? "?" });
@@ -88,7 +88,7 @@ describe("the result is main's", () => {
   test("landfall and cast-trigger mana with a fetchland, held and greedy", () => {
     const d = deck();
     const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
-    const out = json(simulateLegacy(d, { ...answerNames(d), trials: 400, turns: 12, seed: 4, holdUp: 1, castTriggerMana: true, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame" } as LegacyOptions));
+    const out = json(simulateLegacy(d, { ...answerNames(d), trials: 400, turns: 12, seed: 4, holdUp: 1, castTriggerMana: true, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", clauses: false } as LegacyOptions));
     const h = createHash("sha256").update(out).digest("hex");
     if (process.env.PRINT_DIGEST) console.log("DIGEST landfall", h);
     expect(h).toBe("0f35f95c71610335925b79044fcbc8ab33d2502ba8ec6ef81299694a447c9821");

@@ -27,7 +27,7 @@ const REMOVAL: CardTags = { abilities: [{ kind: "on-cast", effect: { kind: "" },
 const answer = (i: number): DeckCard => card(`Answer 2 ${i}`, "Instant", 2, "{2}", { tags: REMOVAL }, "Exile target creature.");
 
 /** The fork (`sim/engine/legacy.ts`): plain spells cast, {X} at 1 and the hand cut to seven are its own. It needs the deck's answer names: read here, where the build modules may be imported. The frozen path is `simulate`, called directly. */
-const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), ...o } as LegacyOptions);
+const sim = (deck: DeckCard[], o: Partial<LegacyOptions>) => simulateLegacy(deck, { ...answerNames(deck), clauses: false, ...o } as LegacyOptions);
 
 // ---- (a) the exact DP ------------------------------------------------------------------------------------------------------------------------------------
 

@@ -37,7 +37,7 @@ describe("the clauses worker", () => {
   }, 120_000);
   test("OLD is the product call: its per-arm digest equals simulatePair's (cast-trigger mana and scaling read literally, S-FIX holds Birgi and Gaea's Cradle), and differs from the same call with both off", () => {
     const sha = (j: unknown): string => createHash("sha256").update(JSON.stringify(j)).digest("hex");
-    const o = { trials: 100, turns: 10, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const };
+    const o = { trials: 100, turns: 10, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const, clauses: false };
     const pair = simulatePair(deck.commanders, deck.library, o);
     expect(clausesArm(deck, 100, 0, false, { digest: true }).digest).toBe(sha(pair.greedy));
     expect(clausesArm(deck, 100, "held", false, { digest: true }).digest).toBe(sha(pair.holdUp));

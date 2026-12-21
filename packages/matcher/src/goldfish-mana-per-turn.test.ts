@@ -27,7 +27,7 @@ const fourDrops = (n: number): DeckCard[] => many(n, (i) => card(`Spell ${i}`, "
 /** The entry's own call, one per test. */
 function run(deck: DeckCard[], holdUp: number): { result: SimulateResult; rows: ManaTurn[] } {
   const held = answerNames(deck);
-  const result = simulateLegacy(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection }) });
+  const result = simulateLegacy(canonicalDeck([], deck).library, { trials: TRIALS, turns: TURNS, seed: S1, mulligan: false, holdUp, ...noOpponentsOptions({ answers: held.answers, protection: held.protection, clauses: false }) });
   return { result, rows: manaPerTurn(result.manaAt) };
 }
 /** The largest |sim - exact| over the cells, for the failure message and the report. */

@@ -76,7 +76,7 @@ export interface SimEntryOptions {
   unreadAsPrinted?: boolean;
   /** E5c (#1993; E5c-2): `LegacyOptions.reportUnhandled`; with it the result carries `unhandled` and `needsOpponents`, from each card's `CardTags.units`. Absent: neither field, and every byte is what it was. */
   reportUnhandled?: boolean;
-  /** E5b T4 (#1993): `LegacyOptions.clauses`, the clause engine runs a card's draws, searches and puts, and the not-run list goes by clause id. Default false (T7 flips it): absent, every byte is what it was. */
+  /** E5b T4 (#1993): `LegacyOptions.clauses`, the clause engine runs a card's draws, searches and puts, and the not-run list goes by clause id. Default ON since E5b T7; an explicit `false` is the flag-off engine (T8 deletes it). */
   clauses?: boolean;
   /** L1 (#1993): `LegacyOptions.castTriggerMana`, cast-trigger mana is mana (Birgi). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
   castTriggerMana?: boolean;
@@ -108,7 +108,7 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     ...(o.stripDraws ? { stripDraws: true } : {}),
     ...(o.unreadAsPrinted ? { unreadAsPrinted: true } : {}),
     ...(o.reportUnhandled ? { reportUnhandled: true } : {}),
-    ...(o.clauses ? { clauses: true } : {}),
+    ...(o.clauses === false ? { clauses: false } : {}),
     ...(o.castTriggerMana ? { castTriggerMana: true } : {}),
     ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
     ...(o.scalingLiteral ? { scalingLiteral: true } : {}),

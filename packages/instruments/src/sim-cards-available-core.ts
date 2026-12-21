@@ -21,11 +21,12 @@ export const F2_TRIALS = 2000;
 export const FAMILY_ALPHA = 0.05;
 
 /** The entry's own call: `simulateCanonical` with the entry's options (`noOpponentsOptions`), the answers and protection read from the whole deck as `sim-byte-identity.ts` reads them. `perGame` for the paired test. */
-export function entryRun(deck: DeckInputs, library: readonly DeckCard[], arm: Arm, o: { trials: number; turns: number; stripDraws?: boolean; held?: HeldKinds }): SimEntryResult {
+export function entryRun(deck: DeckInputs, library: readonly DeckCard[], arm: Arm, o: { trials: number; turns: number; stripDraws?: boolean; held?: HeldKinds; clauses?: boolean }): SimEntryResult {
   const held = o.held ?? answerNames([...deck.commanders, ...library]);
   return simulateCanonical(deck.commanders, library, {
     trials: o.trials, turns: o.turns, holdUp: arm.holdUp, answers: held.answers, protection: held.protection,
-    cardsAvailable: "perGame", ...(o.stripDraws ? { stripDraws: true } : {}),
+    cardsAvailable: "perGame", // stripDraws strips the flag-off extractors only (legacy.ts CEILING), so the F1 falsifier runs the flag-off engine explicitly (E5b T7).
+    ...(o.stripDraws ? { stripDraws: true, clauses: false } : o.clauses === false ? { clauses: false } : {}),
   });
 }
 /** The options the entry passes, for a reader of the instrument's output. */
@@ -105,20 +106,21 @@ export function pairedStats(original: readonly number[], swapped: readonly numbe
 export interface F2Cell extends Paired { deck: string; arm: string; index: number; name: string; meanOriginal: number; violations: string[] }
 
 /** Every cell of one deck and arm: the original is run once, each mover swapped in turn. */
-export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS): F2Cell[] {
+/** `clauses: false` runs both arms on the flag-off engine (E5b T7: the default is the clause engine; a deck of old-shape tags only draws there). */
+export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS, clauses?: boolean): F2Cell[] {
   const c = canonicalDeck(deck.commanders, deck.library);
   const movers = moverIndexes(c.library, c.commanders);
   if (movers.length === 0) return [];
   const gateDeck = [...c.library, ...c.commanders];
   const heldOriginal = answerNames([...c.commanders, ...c.library]);
-  const orig = entryRun(deck, c.library, arm, { trials, turns: F2_TURN, held: heldOriginal });
+  const orig = entryRun(deck, c.library, arm, { trials, turns: F2_TURN, held: heldOriginal, clauses });
   const base = orig.result.cardsAvailableGames![F2_TURN - 1]!;
   const meanOriginal = base.reduce((a, b) => a + b, 0) / base.length;
   return movers.map((index) => {
     const swapped = c.library.map((dc, i) => (i === index ? vanillaOf(dc, gateDeck) : dc));
     const heldSwapped = answerNames([...c.commanders, ...swapped]);
     const violations = swapViolations(c.library[index]!, swapped[index]!, gateDeck, [...swapped, ...c.commanders], heldOriginal, heldSwapped);
-    const run = entryRun(deck, swapped, arm, { trials, turns: F2_TURN, held: heldSwapped });
+    const run = entryRun(deck, swapped, arm, { trials, turns: F2_TURN, held: heldSwapped, clauses });
     // The same seed is the pairing: the canonical text carries names only, and a vanilla keeps its name.
     if (run.seed !== orig.seed) throw new Error(`${deck.id}: the swapped deck changed the seed`);
     return { deck: deck.id, arm: arm.name, index, name: c.library[index]!.card.name, meanOriginal, violations, ...pairedStats(base, run.result.cardsAvailableGames![F2_TURN - 1]!) };

@@ -25,7 +25,7 @@ const blank = (i: number) => plain(`Blank 16 ${i}`, "Sorcery", "{16}", 16);
 /** Lands, cheap creatures, draw spells, an upkeep engine, a tutor, an end-step engine, and blanks that are never cast (so discard has something to cut). */
 const DECK = [...many(36, forest), ...many(20, creature), ...many(4, drawTwo), ...many(3, arena), ...many(2, tutor), ...many(2, endEngine), ...many(20, blank)];
 const commander = plain("Atlas", "Legendary Creature — Cat", "{3}", 3);
-const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection }; };
+const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection, clauses: false }; };
 /** The path the counter runs on: the fork (the no-opponents preset, folded in). Until D (#1993) the frozen `simulate` carried the counter too, as a second arm ("every option off", the only one with `combatTo`); D removed the counter from it, so that arm is gone and the claims below are the fork's. */
 const fork = (deck: DeckCard[], o: Partial<LegacyOptions>): LegacyResult => simulateLegacy(deck, { ...PRESET(deck), ...o } as LegacyOptions);
 const OPTION_SETS: { name: string; run: (deck: DeckCard[], o: Partial<LegacyOptions>) => LegacyResult; combat: boolean }[] = [

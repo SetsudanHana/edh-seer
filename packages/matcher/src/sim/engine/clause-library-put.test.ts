@@ -58,7 +58,7 @@ describe("the not-run report", () => {
   test.each(["Brainstorm", "Riverwise Augur", "Dream Cache"])("%s: flag off the engine does not put cards on the library, so the put is NOT handled; flag on it is run", (n) => {
     const rows = (clauses: boolean): { clause: number; reason: string }[] => {
       const d = [real(n), ...Array.from({ length: 59 }, (_, i) => ({ card: { id: `w${i}`, name: `Wood ${i}`, oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: null }) as DeckCard)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...(clauses ? { clauses: true } : {}) } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === n && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
     expect(rows(false).length, `${n} flag off`).toBe(1);
