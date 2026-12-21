@@ -53,7 +53,7 @@ export interface LandPolicy<S> {
   chooseActivation(card: S): FetchActivation | null;
 }
 
-/** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so the clause path and the old fetch-spell branch (`policy.chooseFetched(names, toHandOf)`, `toHandOf` = 1 for Kodama's Reach) choose through the same code. A pool of one finds that one card. */
+/** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so a split fetch and a search for up to N lands choose through the same code. A pool of one finds that one card. */
 export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number): S[] {
   const r = policy.chooseFetched(names, n - 1);
   return r.bf === undefined ? r.hand : [...r.hand, r.bf];

@@ -1,4 +1,4 @@
-/** THE CLAUSE PLAN OF A CARD (spec 2.4 "Unread, unhandled, needs opponents", 2.9; E5b T4, #1993): which of a card's clauses the clause engine runs in a call under `LegacyOptions.clauses`, and why each other clause is not. ONE function, read by both the engine (`legacy.ts`
+/** THE CLAUSE PLAN OF A CARD (spec 2.4 "Unread, unhandled, needs opponents", 2.9; E5b T4, #1993): which of a card's clauses the clause engine runs, and why each other clause is not. ONE function, read by both the engine (`legacy.ts`
  *  subscribes and resolves exactly `run`) and the report (`unhandled.ts`'s flag-on join), so the list of what is not run and the game cannot disagree. Pure and browser-safe: it reads the card's own `CardTags.units` (the DeckCard), never Mongo.
  *
  *  A CARD IS RUN WHOLE OR NOT AT ALL (T2): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),

@@ -103,6 +103,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
     if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
     // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
+    // CEILING: a `reveal` step is no verb the engine must run: it is a bare event with no consumer fired (the CEILING at `CLAUSE_OPS`), so the kept join skips it. Measured 2026-12-17 over the 277 decks: 13 complete units carry one.
     const kept = unitVerbs(u, sentence).filter((v) => v !== "reveal");
     if (engine === undefined && stepsOf(u).length > 0 && kept.length > 0 && kept.every((v) => defVerbs.has(v))) {
       if (u.kind === "triggered" && u.trigger?.actor === "each-opponent") needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger.events)].join(", ")}`, cls));

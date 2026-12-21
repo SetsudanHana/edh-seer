@@ -11,7 +11,7 @@ export interface LandRules<C, P extends Permanent<C>> {
   enter(p: P): void;
   /** How many lands the controller has on the battlefield now. */
   landsOnBoard(): number;
-  /** E5b T3, under `clauses` only: the caller's own SACRIFICE of `p` (it leaves its views, the sacrifice and leave events are emitted, its subscriptions go). The caller pays the cost itself with it, as the ability is activated, and passes `costPaid` to `activateFetch`. */
+  /** E5b T3: the caller's own SACRIFICE of `p` (it leaves its views, the sacrifice and leave events are emitted, its subscriptions go). The caller pays the cost itself with it, as the ability is activated, and passes `costPaid` to `activateFetch`. */
   sacrifice?(p: P): void;
 }
 
