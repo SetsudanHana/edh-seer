@@ -305,6 +305,25 @@ const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
 export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The held instants in hand when the phase opened (after the turn's draw), before any cast. */ openHeld: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
+/** AN ACTIVATED CLAUSE THE PILOT MAY USE, made once per card of the deck (the "activations run" unit, #1993). */
+interface ActSpec {
+  def: ClauseDef;
+  /** The mana it costs, or null for none. */
+  cost: Cost | null;
+  /** Its permanent is a creature: {T} waits for the turn after it entered (CR 302.6, 602.5a). CEILING: haste (CR 702.10) is not read, so a hasty creature waits too, an under-claim of one turn. */
+  creature: boolean;
+  /** When it is first looked at: 1 ramp before the spells, 2 a free draw before the spells. */
+  window: 1 | 2;
+  /** The cards its steps draw. */
+  draws: number;
+  /** The library cards its search may find, or null when it has none. */
+  finds: ReadonlySet<DeckSlot> | null;
+}
+/** One activated clause of one permanent on the battlefield. */
+interface Act { bf: Bf; spec: ActSpec }
+/** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
+const ACT_BOUND = 1000;
+
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them. */
   holdUp?: number | "held";
@@ -344,7 +363,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
   /** THE ACTIVATIONS (#1993, the "activations run" unit; owner rulings 2026-12-21). Default false: every activated clause is refused, as it was. True: `planCard` puts the ones the engine can pay, limit and run in a card's plan (and, a card being run whole, its other clauses with them).
-   *  CEILING: UNFINISHED, not for any measured run: nothing plays an activation of the plan yet, and Sakura-Tribe Elder, whose clause is in the plan, no longer takes its old fetch branch, so it finds no land. Removal: the unit's next tasks (T3 and T4) play them. */
+   *  The pilot uses them in WINDOW 1, before the spells (`ActSpec.window`): ramp that gives up no mana source, then draws that cost no mana. Asked of `pay: "pool"` under committed taps only: an ability's {T} is a step of the committed payments (`tapStep`), which no other arm sees.
+   *  CEILING: UNFINISHED, not for any measured run: only window 1 is played, and no counter or report reads an activation yet (T4, T5). */
   activations?: boolean;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
@@ -399,6 +419,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const scaleFlag = opts.scalingLiteral === true;
   // Hindsight taps too: which source a payment of the turn tapped (`scaleTapsNow`) and the step-by-step order search (`scaleOrdered`) replay the turn as committed taps do, and a hindsight check may re-choose every tap.
   if (scaleFlag && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: scalingLiteral is asked of the pool arm under committed taps only (no ledger arm, no hindsight taps, no e2 trace, no commit counters)");
+  const actFlag = opts.activations === true;
+  if (actFlag && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: activations is asked of the pool arm under committed taps only (no ledger arm, no hindsight taps, no e2 trace, no commit counters)");
   /** L1: the cast-trigger lines of each slot that has any (beside the slot, not a field of it: the slot's field count only falls, `deckslot-fields.test.ts`). Empty when the flag is off. */
   const castDefs = new Map<DeckSlot, CastTrigDef[]>();
   if (heldMode && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error('simulateLegacy: holdUp "held" is asked of committed taps under pay "pool" only (no ledger arm, no hindsight, no e2 trace, no commit counter)');
@@ -622,6 +644,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
   /** O1: the slots whose old self-sacrifice fetch branch still runs (`ClausePlan.legacyFetch`). */
   const legacyFetch = new Set<DeckSlot>();
+  /** The activated clauses the pilot may use, by card; empty with the option off. */
+  const actDefs = new Map<DeckSlot, ActSpec[]>();
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
@@ -630,7 +654,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const plannedHere = new Set<DeckCard>();
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
-    const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, opts.activations === true);
+    const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, actFlag);
     const runnable = pl === undefined ? [] : pl.run;
     // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch runs only for a plan's `legacyFetch` card, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
     // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
@@ -650,9 +674,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     }
     spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
     trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+    if (actFlag) {
+      const cd = deckDefs.of.get(slot)!;
+      // A MANA SOURCE: a land, a card with a mana ability, a tap bonus, a landfall or cast trigger that adds mana, a colour fixer.
+      const source = countsAsLand(dc.card) || dc.tags!.units!.some((u) => u.mana === true) || cd.triggeredMana.length > 0 || cd.triggers.length > 0 || cd.statics.length > 0 || castDefs.has(slot);
+      const list: ActSpec[] = [];
+      for (const d of runnable) {
+        const a = d.activation;
+        if (a === undefined) continue;
+        const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
+        const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
+        const window = source ? undefined : a.landsPut > 0 ? 1 : draws > 0 && cost === null ? 2 : undefined;
+        if (window === undefined) continue;
+        list.push({ def: d, cost, creature: permAt(slot)?.types.has("creature") === true, window, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
+      }
+      if (list.length > 0) actDefs.set(slot, list);
+    }
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true));
+  /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
+  const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
    *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
   const slotFx = slotFxOf(deckDefs.of, marksOf);
@@ -1026,6 +1068,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let statics: Static[] = [];
     // L1: the cast-trigger lines on the battlefield, in the order they entered.
     let castTrigs: CastTrig[] = [];
+    /** The activations of the permanents out: the short list the windows look through, in the order the permanents entered. `enter` adds to it and `leave` takes from it. */
+    let acts: Act[] = [];
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
@@ -1081,6 +1125,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (sbaOn && p.card !== null && (deckDefs.of.get(p.card)!.sba & SBA_TOUGHNESS) !== 0) stk.sbaDirty |= SBA_BOARD;
       const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
       if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
+      if (actOn && p.card !== null) { const l = actDefs.get(p.card); if (l !== undefined) for (const spec of l) acts.push({ bf: p, spec }); }
     };
     // E5b T3: A PERMANENT LEAVES THE BATTLEFIELD (CR 700.4, 701.21).
     /** The mana the board makes on the NEXT turn, without `skip`: the lands, rocks and dorks as `production` prices them, summoning sickness applied (CR 302.6: a dork that entered this turn works next turn). The §2.6 proxy's first key (P(next)).
@@ -1161,6 +1206,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const at = game.battlefield.indexOf(p);
       if (at < 0) return;
       game.battlefield.splice(at, 1);
+      if (acts.length !== 0) acts = acts.filter((a) => a.bf !== p);
       const c = p.card;
       if (c !== null) game.graveyard.push(c);
       resync(p);
@@ -2341,6 +2387,44 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // THE SPELL HAS RESOLVED (CR 608.2n): the player receives priority (CR 117.3b).
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       } };
+      /** MAY THE PILOT USE THIS ACTIVATION NOW? First what it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6), then of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), then the mana, through `canAfford`, so the colours and the hold-up are the ones every payment meets.
+       *  The permanent of a window 1 ability makes no mana, so it is on no board and its {T} is `Permanent.tapped` alone. */
+      const canUse = (a: Act): boolean => {
+        const s = a.spec, p = a.bf;
+        if (s.def.activation!.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
+        if (s.draws > game.library.length) return false;
+        if (s.finds !== null && !game.library.some((c) => s.finds!.has(c))) return false;
+        return s.cost === null || canAfford(s.cost.total, s.cost);
+      };
+      /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
+      const activate = (a: Act): void => {
+        const s = a.spec, d = s.def.activation!, p = a.bf;
+        if (d.tap) p.tapped = true;
+        if (s.cost !== null) { pool -= s.cost.total; paidCost(s.cost.total, s.cost); }
+        if (d.sacrificeSelf) leave(p, true);
+        putOnStack(stk, OBJ_ABILITY, FX_NONE, p);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        resolveTop(stk, p);
+        runClause(s.def, execEnv, p.card);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      };
+      let actN = 0;
+      /** USE EVERY ACTIVATION OF A WINDOW that can be used, one at a time, the first on the list first; true when any was.
+       *  IT ENDS. Each use spends at least one of three things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; or a unit of mana. All three are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite
+       *  (a sacrificed commander is cast again only for mana). `ACT_BOUND` says so in code: past it the turn throws, it never spins. */
+      const useActs = (window: 1 | 2): boolean => {
+        let any = false;
+        for (;;) {
+          let a: Act | undefined;
+          for (const x of acts) if (x.spec.window === window && canUse(x)) { a = x; break; }
+          if (a === undefined) return any;
+          if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${a.bf.card!.name})`);
+          activate(a);
+          any = true;
+        }
+      };
+      /** WINDOW 1 (owner rulings 2026-12-21): with the accelerants cast, the ramp, then the free draws; after any use the accelerants get another look (a drawn rock, a land still to play). It ends as `useActs` does: every pass but the last used an activation, and `ACT_BOUND` counts the turn's, not the pass's. */
+      const windowOne = (): void => { while (useActs(1) || useActs(2)) castAccelerants(); };
       let plain: number[] = [];
       // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, and collide with none; `cmd` marks them, and at a tie in mana value and rituals the commander is cast before a hand card (owner 2026-12-05: "then the commander, then canonical order").
       // A cast commander is a permanent: its draw, tutor and fixer fields are none (`extras` carry none), and its triggered clauses run like a library card's (E5b T4, #1985).
@@ -2954,6 +3038,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pool = production();
         addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale;
         plays = 0;
+        actN = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
         stampR = null;
@@ -3001,6 +3086,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         if (opts.tapAtOpen === true) { const b = ledgerBoard(); if (b.length > 0) ledgerSteps.push(tapStep(b, b[0]!.key)); }
         castAccelerants();
+        if (acts.length !== 0) windowOne();
         // THE INVESTMENT STEP (#1279, owner 2026-10-20): a self-put counter gate (`ManaOutput.estimated.invest`) is paid LIKE AN ACCELERANT CAST -- the first turn the pool covers it (less the hold-up), at most ONE
         // activation per source per turn, in board order (rocks, then dorks). It is stated policy that accelerant cards come first and investments after, once: the pool an investment leaves is not offered to
         // the accelerants again (at most one investing source per deck in the corpus). The activation's refund comes back to the pool. The counters land as the activation resolves, and the source has either tapped
@@ -3064,6 +3150,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           runSpell(cast);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           castAccelerants();
+          if (acts.length !== 0) windowOne();
         }
 
         const cmdNow: string[] | undefined = opts.observe ? [] : undefined;
@@ -3512,6 +3599,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       landfalls = [];
       statics = [];
       castTrigs = [];
+      acts = [];
       castMana = NO_CAST_MANA;
       lfResolved = 0;
       lfGoneTurn = -1;
