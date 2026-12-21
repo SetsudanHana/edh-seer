@@ -27,7 +27,7 @@ const run = (extra: Partial<LegacyOptions> = {}): { events: { ev: number; kind: 
 };
 
 test("every spell cast and every activation is put on the stack and resolves, last in first out (CR 601.2i, 602.2, 405.5)", () => {
-  // The triggers (an enters draw) have their own test (stack-triggers.test.ts); here the spells and abilities.
+  // The triggers (an enters draw) have their own tests (clause-run.test.ts); here the spells and abilities.
   const events = run().events.filter((e) => e.kind !== OBJ_TRIGGER && e.ev !== EV_QUEUE && e.ev !== EV_SBA);
   const puts = events.filter((e) => e.ev === EV_PUT);
   expect(puts.length, "a game with casts has stack events").toBeGreaterThan(300);

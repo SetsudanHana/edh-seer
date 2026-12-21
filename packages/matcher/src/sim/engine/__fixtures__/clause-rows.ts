@@ -44,3 +44,14 @@ export const fetchSpellRow = (name: string, manaCost: string, mv: number, tapped
 };
 /** A free tutor to the hand: the real Gamble row ("Search your library for a card, put that card into your hand, discard a card at random, then shuffle.", {R}) under another name, at {0}. The found card is counted as available; the random discard does not lower the count. */
 export const tutorRow = (name: string): DeckCard => renameRow(randomDiscardRow("Gamble"), name, "{0}", 0);
+/** A hand tutor with no discard, shaped like the real Gamble row: its unit and abilities with the random-discard step and ability cut, "discard a card at random, " cut from the text, and the search filtered to `type` when given ("Search your library for an artifact card ..."). */
+export const handTutorRow = (name: string, manaCost = "{0}", mv = 0, type?: string): DeckCard => {
+  const dc = randomDiscardRow("Gamble");
+  const t = dc.tags as any;
+  t.units[0].steps = t.units[0].steps.filter((st: any) => st.op !== "discard");
+  t.abilities = t.abilities.filter((a: any) => !(a.emits ?? []).some((e: any) => e.verb === "discard"));
+  t.units[0].steps = t.units[0].steps.map((st: any) => (st.op === "shuffle" ? { ...st, abilities: [t.abilities.length - 1] } : st));
+  if (type !== undefined) { t.abilities[0].effect.subject.type = type; t.abilities[0].emits[0].subject.type = type; }
+  const text = (dc.card.oracleText as string).replace("discard a card at random, ", "");
+  return renameRow(dc, name, manaCost, mv, { oracleText: type === undefined ? text : text.replace("for a card", `for an ${type} card`) });
+};

@@ -27,7 +27,7 @@ function synth(name: string, typeLine: string, manaCost: string, mv: number, tex
 const drawAb = { kind: "triggered", effect: { kind: "" }, emits: [{ verb: "draw", subject: subj }] };
 const trig = (verb: string): Record<string, unknown> => ({ trigger: { verbs: [verb], subject: subj } });
 /** {0} "At the beginning of your upkeep, draw a card." (Staff of Nin's unit without the {6} and the second clause). */
-const upkeepDrawer = (): DeckCard => synth("Upkeep Drawer", "Artifact", "{0}", 0, "At the beginning of your upkeep, draw a card.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("upkeep") });
+const upkeepDrawer = (name = "Upkeep Drawer"): DeckCard => synth(name, "Artifact", "{0}", 0, "At the beginning of your upkeep, draw a card.", { kind: "triggered", trigger: { events: ["upkeep"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("upkeep") });
 const endDrawer = (): DeckCard => synth("End Drawer", "Artifact", "{0}", 0, "At the beginning of your end step, draw a card.", { kind: "triggered", trigger: { events: ["end-step"], actor: "you" }, steps: [{ op: "draw", amount: { fixed: 1 }, abilities: [0] }] }, { ...drawAb, ...trig("end-step") });
 /** Elvish Visionary's unit and ability, a {0} body under another name. */
 const etbDrawer = (name: string): DeckCard => { const dc = real("Elvish Visionary"); dc.card = { ...dc.card, name, manaCost: "{0}", manaValue: 0 } as never; for (const a of (dc.tags as any).abilities) if (a.effect?.kind === "draw-card") a.effect.kind = ""; return dc; };
@@ -62,6 +62,26 @@ describe("SYN-UPKEEP: a {0} upkeep draw, forced T1: cards available(T) = 7 + T +
     // One fire per upkeep from T2: the clause drew, not today's extractor (its `draw-card` ability is stripped).
     expect(fires(rows, "Upkeep Drawer#1").length).toBe(40 * 5);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + (T - 1)]));
+  });
+});
+describe("SYN-SIMULTANEOUS: triggers that fire together are all queued, then put on the stack last-first, and resolve first-queued first (CR 603.3b)", () => {
+  // CR 603.3b (checked against rules/MagicCompRules.txt: "If multiple abilities have triggered since the last time a player received priority, the abilities are placed on the stack ..."): one player controls all of them, so the APNAP order is theirs to choose; the engine's rule is queue order. Ported from stack-triggers.test.ts (E5b T8-3, #1993), which pinned it on the flag-off draw engines.
+  const names = ["Upkeep Drawer A", "Upkeep Drawer B", "Upkeep Drawer C", "Upkeep Drawer D"];
+  const { rows } = run([...names.map((n) => upkeepDrawer(n)), ...forests(56)], undefined, { trials: 300, turns: 6 });
+  const st = rows.filter((r) => r.src === "stack");
+  const groups: Row[][] = [];
+  st.forEach((e, i) => { if (e.ev === "queue" && (i === 0 || st[i - 1]!.ev !== "queue")) { const g: Row[] = []; for (let j = i; st[j]?.ev === "queue"; j++) g.push(st[j]!); groups.push(g); } });
+  test("all are queued before any goes on the stack, put on last-first, and resolve first-queued first", () => {
+    const several = groups.filter((g) => g.length >= 2 && g.every((e) => e.kind === OBJ_TRIGGER && e.fx === FX_CLAUSE));
+    expect(several.length, "an upkeep with two drawers triggering").toBeGreaterThan(5);
+    for (const g of several) {
+      const start = st.indexOf(g[0]!);
+      const puts = st.slice(start + g.length, start + 2 * g.length);
+      expect(puts.map((e) => e.ev), "put after all are queued").toEqual(g.map(() => "put"));
+      expect(puts.map((e) => e.name)).toEqual(g.map((e) => e.name).reverse());
+      const resolves = st.slice(start + 2 * g.length, start + 3 * g.length);
+      expect(resolves.map((e) => [e.ev, e.name])).toEqual(g.map((e) => ["resolve", e.name]));
+    }
   });
 });
 describe("SYN-ETB: a {0} enters draw, forced T1: 7 + T + 1", () => {

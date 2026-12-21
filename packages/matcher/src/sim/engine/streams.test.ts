@@ -1,9 +1,10 @@
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { fetchTags, withTap } from "../../mana-test-support.js";
+import { withTap } from "../../mana-test-support.js";
 import { answerNames } from "../held-answers.js";
 import { heldUpCheck } from "./legacy-support.js";
 import { gameStreams, mix, STREAM, simulateLegacy, type LegacyOptions } from "./legacy.js";
+import { divinationRow, fetchSpellRow, handTutorRow } from "./__fixtures__/clause-rows.js";
 
 /** E1b (#1999; spec section 4 row E1b, section 5 "Random-stream discipline"): per-game streams `rng(mix(seed, game, streamId))`, so the two arms of a pair hold the same opening hand and library in every game. */
 
@@ -12,7 +13,8 @@ const card = (name: string, typeLine: string, manaValue: number, manaCost?: stri
   tags: null,
   ...extra,
 });
-const fetchSpell = (i: number): DeckCard => ({ ...card(`Fetch ${i}`, "Sorcery", 2, "{1}{G}", { tags: fetchTags({ reach: ["G"], tapped: false } as never) }), card: { name: `Fetch ${i}`, typeLine: "Sorcery", oracleText: "Search your library for a basic land card, put it onto the battlefield, then shuffle.", keywords: [], colors: [], manaValue: 2, manaCost: "{1}{G}" } as never });
+/** The real Rampant Growth row put untapped (`fetchSpellRow`): "Search your library for a basic land card, put that card onto the battlefield, then shuffle." */
+const fetchSpell = (i: number): DeckCard => fetchSpellRow(`Fetch ${i}`, "{1}{G}", 2, false);
 /** Unique names throughout, so the opening hand and the library read as a sequence of distinct cards. */
 const FETCH_DECK: DeckCard[] = [
   ...Array.from({ length: 36 }, (_, i) => card(`Forest ${i}`, "Basic Land — Forest", 0)),
@@ -23,7 +25,7 @@ const FETCH_DECK: DeckCard[] = [
 interface Open { hand: string; library: string }
 const opens = (deck: DeckCard[], o: Partial<LegacyOptions>): Open[] => {
   const out: Open[] = [];
-  simulateLegacy(deck, { ...answerNames(deck), trials: 300, turns: 4, seed: 20261207, clauses: false, observeOpen: (g) => { out[g.trial] = { hand: g.hand.join("|"), library: g.library.join("|") }; }, ...o } as LegacyOptions);
+  simulateLegacy(deck, { ...answerNames(deck), trials: 300, turns: 4, seed: 20261207, observeOpen: (g) => { out[g.trial] = { hand: g.hand.join("|"), library: g.library.join("|") }; }, ...o } as LegacyOptions);
   return out;
 };
 
@@ -77,7 +79,7 @@ describe("the streams", () => {
 
 describe("byte identity", () => {
   test("two runs give the same bytes, per-game counters on", () => {
-    const run = (): string => JSON.stringify(simulateLegacy(FETCH_DECK, { ...answerNames(FETCH_DECK), trials: 200, turns: 8, seed: 5, holdUp: 2, clauses: false, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as LegacyOptions), (_k, v) => (v instanceof Map ? [...v] : v));
+    const run = (): string => JSON.stringify(simulateLegacy(FETCH_DECK, { ...answerNames(FETCH_DECK), trials: 200, turns: 8, seed: 5, holdUp: 2, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as LegacyOptions), (_k, v) => (v instanceof Map ? [...v] : v));
     expect(run()).toBe(run());
   });
 });
@@ -87,7 +89,6 @@ describe("byte identity", () => {
 describe("the policy stream owns every tie-break", () => {
   // The lands of the accelerant and plain decks share one name, so the land drop's own tie shows in no trace and each deck isolates one tie-break.
   const sameLands = (n: number): DeckCard[] => Array.from({ length: n }, () => card("Forest", "Basic Land — Forest", 0));
-  const YOU = { control: "you", token: null };
   /** A card carrying the derived abilities the engine reads (a draw, a search). */
   const tagged = (name: string, typeLine: string, manaCost: string, manaValue: number, abilities: unknown[]): DeckCard => ({
     card: { name, typeLine, oracleText: "", manaCost, keywords: [], colors: [], manaValue } as never,
@@ -103,11 +104,11 @@ describe("the policy stream owns every tie-break", () => {
     // a fetch's pool of equal lands (`chooseFetched`): only the basics ("Pond i") are in its pool, the dropped lands ("Grove i", which enter tapped, so a Pond in hand is dropped first and no drop ties) are not, and the trace below keeps the basics only
     // the bottoming order's ties (`discardIndex`, policy.ts): nothing is ever cast, so the hand grows past seven and the cleanup cuts one of many nonlands at the same mana value
     // `tutored()`: free artifact tutors, a library of equal-mana-value artifacts nothing casts (`minTies` on the cheapest nonland); the lands are untagged, so no tutor can find them
-    tutor: [...sameLands(30), ...Array.from({ length: 6 }, (_, i) => tagged(`Tutor ${i}`, "Sorcery", "{0}", 0, [{ kind: "on-cast", effect: { kind: "search", subject: { ...YOU, type: "artifact" } }, amount: "1", repeats: "once" }])), ...Array.from({ length: 24 }, (_, i) => tagged(`Gem ${i}`, "Artifact", "{9}", 9, []))],
+    tutor: [...sameLands(30), ...Array.from({ length: 6 }, (_, i) => handTutorRow(`Tutor ${i}`, "{0}", 0, "artifact")), ...Array.from({ length: 24 }, (_, i) => tagged(`Gem ${i}`, "Artifact", "{9}", 9, []))],
     // `tutored()`'s last fallback, `tiePick(there)`: one tutor of any card, whose only findable cards are the six tagged lands, while the untagged Forests keep a land in hand (so the land branch is not the one taken); the Moors enter tapped, so a Forest in hand is dropped first and the drop's own ties stay out of the trace
-    tutorFallback: [...sameLands(25), ...Array.from({ length: 6 }, (_, i) => (() => { const m = withTap(tagged(`Moor ${i}`, "Land", "", 0, []), ["G"]); return { ...m, card: { ...m.card, oracleText: `Moor ${i} enters tapped.` } }; })()), tagged("Any Tutor", "Sorcery", "{0}", 0, [{ kind: "on-cast", effect: { kind: "search", subject: { ...YOU } }, amount: "1", repeats: "once" }]), ...Array.from({ length: 40 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
+    tutorFallback: [...sameLands(25), ...Array.from({ length: 6 }, (_, i) => (() => { const m = withTap(tagged(`Moor ${i}`, "Land", "", 0, []), ["G"]); return { ...m, card: { ...m.card, oracleText: `Moor ${i} enters tapped.` } }; })()), handTutorRow("Any Tutor"), ...Array.from({ length: 40 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
     // the draw/tutor loop's cheapest-first tie: equal cantrips, the lands untagged and one name
-    draw: [...sameLands(30), ...Array.from({ length: 14 }, (_, i) => tagged(`Cantrip ${i}`, "Sorcery", "{1}", 1, [{ kind: "on-cast", effect: { kind: "draw-card", subject: YOU }, amount: "1", repeats: "once" }])), ...Array.from({ length: 10 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
+    draw: [...sameLands(30), ...Array.from({ length: 14 }, (_, i) => divinationRow(`Cantrip ${i}`, "{1}", 1)), ...Array.from({ length: 10 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
     // the fixer loop's cheapest-first tie: equal static fixers that make no mana
     fixer: [...sameLands(30), ...Array.from({ length: 14 }, (_, i) => ({ card: { name: `Fixer ${i}`, typeLine: "Enchantment", oracleText: "", keywords: [], colors: [], manaValue: 2, manaCost: "{2}" } as never, tags: { staticFixer: { covers: "basics", colours: ["W", "U", "B", "R", "G"] } } as never })), ...Array.from({ length: 10 }, (_, i) => card(`Big ${i}`, "Sorcery", 9, "{9}"))],
     // the land drop's fallback when every live land enters tapped (`anyOf(live)`): the untapped list is empty
@@ -120,7 +121,7 @@ describe("the policy stream owns every tie-break", () => {
     const opens: string[] = [], trace: string[] = [];
     let policyCalls = 0, gameCalls = 0;
     simulateLegacy(deck, {
-      ...answerNames(deck), trials: 120, turns: 6, seed: 4242, mulligan: false, clauses: false,
+      ...answerNames(deck), trials: 120, turns: 6, seed: 4242, mulligan: false,
       streamsFor: (seed, g) => {
         const st = gameStreams(seed, g), p = policy(g);
         return { game: () => { gameCalls++; return st.game(); }, policy: () => { policyCalls++; return p(); }, opponent: st.opponent };

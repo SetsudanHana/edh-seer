@@ -10,14 +10,15 @@ import { simulatePair } from "../entry.js";
 import { segment } from "@edh-seer/tagger/segment";
 import { sentenceCount } from "./unit-gaps.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import type { CardDef } from "./compile.js";
-import { defVerbsOf, NO_HANDLER, NO_CARD_FORM, pureEntersTapped, rowsOf } from "./unhandled.js";
+import { planCard } from "./clause-plan.js";
+import { searchRow } from "./__fixtures__/clause-rows.js";
+import { NO_CARD_FORM, pureEntersTapped, rowsOf } from "./unhandled.js";
 
 const pool = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = pool.find((x) => x.card.name === n) ?? (wasteNot as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (activated2 as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (lands2 as unknown as DeckCard[]).find((x) => x.card.name === n) ?? (joinCards as unknown as DeckCard[]).find((x) => x.card.name.startsWith(n)); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const filler = (i: number): DeckCard => ({ card: { name: `Five ${i}`, typeLine: "Sorcery", oracleText: "", keywords: [], colors: [], manaValue: 5, manaCost: "{4}{G}" } as never, tags: null });
 const deckWith = (...cards: DeckCard[]): DeckCard[] => [...Array.from({ length: 36 }, () => real("Forest")), ...cards, ...Array.from({ length: 60 - cards.length }, (_, i) => filler(i))];
-const base: LegacyOptions = { answers: new Set<string>(), protection: new Set<string>(), trials: 30, turns: 6, seed: 7, clauses: false } as LegacyOptions;
+const base: LegacyOptions = { answers: new Set<string>(), protection: new Set<string>(), trials: 30, turns: 6, seed: 7 } as LegacyOptions;
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const strip = <T extends object>(r: T, ...keys: string[]): string => json(Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k))));
 const FIELDS = ["unhandled", "needsOpponents"];
@@ -29,11 +30,11 @@ describe("E5c: unhandled and needsOpponents", () => {
     expect((wasteNot as unknown as DeckCard[])[0]!.card.oracleText).toBe("Whenever an opponent discards a creature card, create a 2/2 black Zombie creature token.\nWhenever an opponent discards a land card, add {B}{B}.\nWhenever an opponent discards a noncreature, nonland card, draw a card.");
   });
 
-  test("SYN-UNHANDLED: a read clause on a verb with no def is listed with its class, and every other output is the same deck with that card vanilla (Mana Cylix: a mana ability the engine does not tap)", () => {
+  test("SYN-UNHANDLED: a read clause the clause engine does not run is listed with its class, and every other output is the same deck with that card vanilla (Mana Cylix: a mana ability the engine does not tap)", () => {
     const cylix = real("Mana Cylix");
     expect(cylix.tags!.units!.every((u) => u.read.complete)).toBe(true);
     const read = simulateLegacy(deckWith(cylix), { ...base, reportUnhandled: true });
-    expect(read.unhandled).toEqual([{ card: "Mana Cylix", clause: 1, sentence: "Add one mana of any color.", sentenceCount: 1, reason: NO_HANDLER, class: "benefit" }]);
+    expect(read.unhandled).toEqual([{ card: "Mana Cylix", clause: 1, sentence: "Add one mana of any color.", sentenceCount: 1, reason: "mana: mana line", class: "benefit" }]);
     expect(read.needsOpponents).toEqual([]);
     const vanilla = simulateLegacy(deckWith({ ...cylix, tags: null }), { ...base });
     expect(vanilla.unread?.cards).toContain("Mana Cylix");
@@ -49,10 +50,10 @@ describe("E5c: unhandled and needsOpponents", () => {
     expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: u.read.unread[0], class: "benefit" }]);
   });
 
-  test("the join: Sol Ring's add-mana clause is handled (no row); a read.complete clause on a verb with no def is 'engine: no handler (E5b)'", () => {
+  test("the join: Sol Ring's add-mana clause is handled (no row); a read.complete mana clause no path runs is the plan's `mana: mana line`", () => {
     const sol = real("Sol Ring"), cylix = real("Mana Cylix");
     const r = simulateLegacy(deckWith(sol, cylix), { ...base, reportUnhandled: true });
-    expect(r.unhandled!.map((u) => [u.card, u.reason])).toEqual([["Mana Cylix", NO_HANDLER]]);
+    expect(r.unhandled!.map((u) => [u.card, u.reason])).toEqual([["Mana Cylix", "mana: mana line"]]);
   });
 
   test("one row per printed ability, not per sentence: the row holds the whole clause text and its sentence count (from segment(), not from Mongo)", () => {
@@ -66,10 +67,9 @@ describe("E5c: unhandled and needsOpponents", () => {
   });
 
   test("CF1b round 2: a tutor's printed reveal is no verb the engine must run: the clause is handled by search, put and shuffle alone", () => {
-    // Sylvan Scrying's unit as derive writes it (units.test.ts): search, reveal, put, shuffle, complete.
-    const tutor = { card: { name: "Sylvan Scrying", typeLine: "Sorcery", oracleText: "Search your library for a land card, reveal it, put it into your hand, then shuffle.", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" }, tags: { units: [{ clause: 1, kind: "spell", steps: [{ op: "search", amount: { fixed: 1 } }, { op: "reveal" }, { op: "put", to: "hand" }, { op: "shuffle" }], read: { complete: true, unread: [] } }] } } as unknown as DeckCard;
-    expect(rowsOf(tutor, new Set(["search", "put", "shuffle"])).unhandled).toEqual([]);
-    expect(rowsOf(tutor, new Set(["search", "put"])).unhandled.map((r) => r.reason)).toEqual([NO_HANDLER]);
+    // Cultivate's real row (`__fixtures__/clause-search-cards.json`): search, reveal, put, put, shuffle, complete; the clause engine runs it whole, so the reveal asks nothing of it.
+    const tutor = searchRow("Cultivate");
+    expect(rowsOf(tutor, new Set(), undefined, planCard(tutor, false)).unhandled).toEqual([]);
   });
 
   test("needsOpponents: a read.complete clause whose trigger waits for an opponent (unit.trigger.actor each-opponent) and that has no other gap is listed there, not as unhandled (Rhystic Study, with the verb given)", () => {
@@ -77,19 +77,16 @@ describe("E5c: unhandled and needsOpponents", () => {
     const u = rs.tags!.units!.find((x) => x.clause === 1)!;
     expect(u.trigger?.actor).toBe("each-opponent");
     expect(u.read.complete).toBe(true);
-    const r = rowsOf(rs, new Set(["draw"]));
+    const r = rowsOf(rs, new Set(), undefined, planCard(rs, false));
     expect(r.unhandled).toEqual([]);
     expect(r.needsOpponents.map((x) => x.sentence)).toEqual([rs.card.oracleText]);
     expect(r.needsOpponents[0]!.reason).toBe("needs opponents: cast");
-    // no def for the verb: the gap is the engine's, not the seat's
-    expect(rowsOf(rs, new Set()).needsOpponents).toEqual([]);
-    expect(rowsOf(rs, new Set()).unhandled.map((x) => x.reason)).toEqual([NO_HANDLER]);
   });
 
   test("a card with tags but no units at all is named, never silently handled", () => {
     const dc = real("Sol Ring");
     const bare = { ...dc, tags: { ...dc.tags!, units: undefined } } as DeckCard;
-    expect(rowsOf(bare, new Set(["add-mana"])).unhandled.map((x) => [x.clause, x.reason])).toEqual([[1, NO_CARD_FORM]]);
+    expect(rowsOf(bare, new Set(["add-mana"]), undefined, planCard(bare, false)).unhandled.map((x) => [x.clause, x.reason])).toEqual([[1, NO_CARD_FORM]]);
   });
 
   test("no reportUnhandled: neither field is on the result", () => {
@@ -143,18 +140,19 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     expect(rowFor(one(birgi, { castTriggerMana: true }).unhandled!, "Birgi", "Whenever you cast a spell, add {R}")?.reason).toBe("later: duration");
   });
 
-  test("a mana clause no engine path runs is no handler: Mana Cylix (a mana ability the engine does not tap); Sol Ring and a Forest stay handled", () => {
+  test("a mana clause no engine path runs is the plan's `mana: mana line`: Mana Cylix (a mana ability the engine does not tap); Sol Ring and a Forest stay handled", () => {
     const cylix = real("Mana Cylix");
     expect(cylix.card.oracleText).toBe("{1}, {T}: Add one mana of any color.");
-    expect(one(cylix).unhandled!.map((u) => [u.card, u.reason])).toEqual([["Mana Cylix", NO_HANDLER]]);
+    expect(one(cylix).unhandled!.map((u) => [u.card, u.reason])).toEqual([["Mana Cylix", "mana: mana line"]]);
     expect(one(real("Sol Ring")).unhandled).toEqual([]);
     expect(one(real("Wayfarer's Bauble")).unhandled!.every((u) => !/add \{/i.test(u.sentence))).toBe(true);
     expect(one(real("Forest")).unhandled).toEqual([]);
   });
 
-  test("Waste Not: its triggers are not read.complete (cond: trigger), so it is unhandled with that reason and NOT needsOpponents", () => {
+  test("Waste Not: its triggers are not read.complete (cond: trigger), so it is unhandled with that reason (its two other clauses are needs-opponents rows)", () => {
     const r = one(real("Waste Not"));
-    expect(r.needsOpponents).toEqual([]);
+    // The clause plan (R3, owner 2026-12-18) asks the opponent's trigger header FIRST: the two draw/token clauses are needs-opponents rows whatever else they leave unread; the add-mana clause, whose trigger is not read, stays an unhandled row. Before (flag off): needsOpponents was [].
+    expect(r.needsOpponents!.map((x) => [x.clause, x.reason])).toEqual([[1, "needs opponents: discard"], [3, "needs opponents: discard"]]);
     expect(rowFor(r.unhandled!, "Waste Not", "add {B}{B}")?.reason).toBe("cond: trigger");
   });
 
@@ -162,12 +160,6 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     const moss = real("Moss Diamond");
     expect(moss.card.oracleText).toContain("This artifact enters tapped.");
     expect(rowFor(one(moss).unhandled!, "Moss Diamond", "enters tapped")?.reason).toBe("unit: no step");
-  });
-
-  test("a nonland fetch (def.searchNames) runs search, put and shuffle (legacy: policy.chooseFetched(def.searchNames)); a def with none does not", () => {
-    const def = (searchNames: ReadonlySet<string> | undefined): CardDef => ({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], onResolve: [], searchNames }) as unknown as CardDef;
-    expect([...defVerbsOf(def(new Set(["Forest"])), false)].sort()).toEqual(["put", "search", "shuffle"]);
-    expect([...defVerbsOf(def(undefined), false)]).toEqual([]);
   });
 
   test("derive flags are unhandled (spec 2.4 item 2): unknownTriggers is a card-level row from the clause-0 unit (Coalition Relic); unclaimed on a non-land clause is that clause's reading reason (Vivid Crag)", () => {
@@ -211,7 +203,7 @@ describe("E5c-2: the join reads what the engine really runs", () => {
   test("a land-fetch accelerant mark runs only its fetch, no mana: Invasion of Zendikar's \"{T}: Add one mana of any color.\" is no handler", () => {
     const inv = real("Invasion of Zendikar");
     expect(inv.card.oracleText).toContain("{T}: Add one mana of any color.");
-    expect(rowFor(one(inv).unhandled!, "Invasion of Zendikar", "Add one mana of any color")?.reason).toBe(NO_HANDLER);
+    expect(rowFor(one(inv).unhandled!, "Invasion of Zendikar", "Add one mana of any color")?.reason).toBe("mana: mana line");
   });
 
   test("E4a is exempt only for a clause that is NOTHING BUT the tapped condition: Vivid Crag ('with two charge counters') and Thriving Bluff ('choose a color') are listed", () => {
@@ -234,7 +226,7 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     expect(one(shrine, { landsUntapped: true }).unhandled!.some((u) => u.clause === id)).toBe(true);
   });
 
-  test("an ACTIVATED unit is handled only if the engine pays its whole cost: a sacrifice-this draw is no activation the engine runs, though the same card's enters draw is (Spare Supplies clause 3, Futurist Forge clause 2)", () => {
+  test("an ACTIVATED unit is handled only if the engine pays its whole cost: a sacrifice-this draw is no activation the engine runs, and the same card's enters draw is refused with it (Spare Supplies clause 3, Futurist Forge clause 2)", () => {
     for (const [name, clause, enters] of [["Spare Supplies", 3, 2], ["Futurist Forge", 2, 1]] as const) {
       const dc = real(name);
       const u = dc.tags!.units!.find((x) => x.clause === clause)!;
@@ -242,7 +234,8 @@ describe("E5c-2: the join reads what the engine really runs", () => {
       expect(u.cost?.sacrifice?.length).toBe(1);
       const rows = one(dc).unhandled!.filter((x) => x.card === name);
       expect(rows.find((x) => x.clause === clause)?.reason, name).toBe("action: pay sacrifice");
-      expect(rows.some((x) => x.clause === enters), `${name}: the enters draw the engine runs stays handled`).toBe(false);
+      // the enters draw is NOT run on the clause path: a card runs whole or not at all, so its sibling's refusal is its row (before, flag off: it stayed handled)
+      expect(rows.find((x) => x.clause === enters)?.reason, `${name}: the enters draw is refused with its card`).toMatch(/^whole-card: /);
     }
   });
 });
