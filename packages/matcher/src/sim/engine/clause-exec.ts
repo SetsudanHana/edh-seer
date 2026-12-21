@@ -198,9 +198,11 @@ export interface ExecEnv<S> {
   step(def: ClauseDef, step: ClauseStep): void;
 }
 
+const NONE: readonly never[] = [];
 /** Run the clause. `src` is the card the clause belongs to: the permanent whose trigger it is, or the spell being resolved. */
 export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): void {
-  let found: S[] = [];
+  // SPEED (E5b T7): no array is made for a clause that searches for nothing (`NONE` is shared and never written to).
+  let found: readonly S[] = NONE as readonly S[];
   /** The index of the search whose two puts are a split put, or -1. */
   let splitAt = -1;
   let skipping = false;
@@ -221,7 +223,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;
         if (n > 1 && env.searchN !== undefined) found = env.searchN(s, n);
-        else { const c = env.search(s); found = c === undefined ? [] : [c]; }
+        else { const c = env.search(s); found = c === undefined ? (NONE as readonly S[]) : [c]; }
         break;
       }
       case "put": case "return": {
@@ -238,7 +240,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
         }
         // The cards a search found go where the put after it says (CR 608.2c): one put moves them all.
         for (const c of found) env.put(c, s);
-        found = [];
+        found = NONE as readonly S[];
         break;
       }
       case "sacrifice": env.sacrifice(s, s.amount !== undefined && "all" in s.amount ? Infinity : s.amount === undefined ? 1 : (s.amount as { fixed: number }).fixed, src); break;

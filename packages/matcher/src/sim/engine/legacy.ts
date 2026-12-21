@@ -101,6 +101,17 @@ const NO_FN1 = (_a: boolean): void => {};
 const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
+/** SPEED (E5b T7): THE PLAN OF A CARD, KEPT PER CARD OBJECT. `planCard` reads only the card (its tags, its printed card), `commander` and the land template, and the engine reads a plan without writing to it, so the pair's second arm (and any later run on the same deck objects) takes the plan the first made.
+ *  A card whose `tags` or `card` object was replaced since is planned anew. Weak: the plans go with the deck. The plan's objects key per-slot state (`searchPools`), so one object at two slots of a deck takes the memo at the first only (`plan`, below). */
+const planMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; plans: Map<string, ClausePlan> }>();
+function planKept(dc: DeckCard, commander: boolean, landTemplate: string | undefined): ClausePlan {
+  let m = planMemo.get(dc);
+  if (m === undefined || m.tags !== dc.tags || m.card !== dc.card) { m = { tags: dc.tags, card: dc.card, plans: new Map() }; planMemo.set(dc, m); }
+  const key = `${commander ? 1 : 0}${landTemplate === undefined ? "-" : `+${landTemplate}`}`;
+  let pl = m.plans.get(key);
+  if (pl === undefined) { pl = planCard(dc, commander, landTemplate); m.plans.set(key, pl); }
+  return pl;
+}
 /** The marks a library card with run clauses carries under `clauses` (E5b T4): it draws, or finds a card for the hand, through its clauses, so the policy casts it as it casts a draw or tutor spell; the marks hold nothing to draw or find. */
 const MARK_DRAW: DrawFx = { once: 0, upkeep: 0, endStep: 0, act: undefined, engine: false, enters: false };
 const MARK_TUTOR: ReadonlySet<never> = new Set<never>();
@@ -625,8 +636,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
     // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
     (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
+    // A card object the deck holds at two slots is planned afresh for the second: the plan's step objects key `searchPools`, whose pool is per slot (it leaves the searching slot out), so two slots must not share one plan.
+    const plannedHere = new Set<DeckCard>();
     const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
-      const pl = dc.tags === null ? undefined : planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
+      const again = plannedHere.has(dc); plannedHere.add(dc);
+      const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
       if (offView !== undefined) planOf.set(slot, pl);
       const runnable = pl === undefined ? [] : pl.run;
       // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch is off under the flag, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
@@ -1151,6 +1165,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The board's views after a permanent left: rebuilt whole from the battlefield (`deriveViews`, the reference `zoneCheck` compares with), in place of `enter`'s incremental pushes. A landfall trigger counts the lands that entered AFTER it (`at`, an index into `lands`): a land that left from before it moves it down one. */
     let boardChanged: () => void = NO_FN;
     const resync = (p: Bf): void => {
+      // SPEED (E5b T7): a permanent with no entry in any view (a played fetchland, sacrificed to its own activation: `landRules.make` gives it none) leaves every view as it is, so nothing is rebuilt; the turn's memos are told all the same (`boardChanged`), as they always were.
+      if (p.land === undefined && p.perm === undefined && p.stat === undefined && p.landfall === undefined && p.bonus === undefined && p.rock === undefined && p.dork === undefined && p.ctrig === undefined) { boardChanged(); return; }
       const li = p.land !== undefined ? lands.indexOf(p.land) : -1;
       const v = deriveViews(game.battlefield);
       lands = v.lands; policyEnv.lands = lands; landsReadAt = -1;
@@ -1276,7 +1292,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let productionNow: () => number = ZERO;
     // THE PLAIN STEP'S HAND (`clauses` only): its casts are indices into the hand, so a clause's discard cannot move a card there. `plainProtect` are the cards the step may cast (never discarded), `plainGone` the cards discarded mid-step, taken out of the hand when the step ends.
     // CEILING: a discard inside the plain step never takes a card the step could cast, and takes nothing when every card of the hand is one. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 2 discard clauses run in the plain step, on 2 cards (Faithless Looting, a net-zero loot the old extractors do not read as a draw: 1,142 discards; Bellowing Crier, whose enters trigger resolves in the plain step: 31); 1,173 discards in all, every one in the plain step, none found the hand empty.
-    let plainProtect: Set<DeckSlot> | null = null;
+    // SPEED (E5b T7): `plainProtect` is asked, not built: it answers from the step's own lists (`plain`, `ritualsIn`, the hand's first `handN` cards, none of which moves inside the step), and `plainGone` is one set per run, emptied when a step used it. Neither is made per turn.
+    let plainProtect: { has(c: DeckSlot): boolean } | null = null;
     let plainGone: Set<DeckSlot> | null = null;
     /** E5b-F4: the land plays and hand puts a plain-step spell asks for. The step addresses the hand by index (`slotAt(i)`, `cast.has(i)`), so a land cannot leave the hand while it runs: they wait here and are made the moment the step ends, after its casts and discards have left the hand. */
     const plainLater: (() => void)[] = [];
@@ -2939,6 +2956,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         choiceMemo.set(key, found !== null);
         return found !== null;
       };
+      // SPEED (E5b T7, `clauses` only): the two closures the phase hands out as it opens (`dropExtra`, `boardChanged`) are made once per run, here, not once per turn; they read the turn's state through the block's `let`s, as the per-turn ones did.
+      /** The cards the plain step may cast (never discarded by a clause inside it): the hand cards of `plain` and of `ritualsIn`, read as the step stands. The step's lists are filled before it opens and its hand indices below `handN` do not move while it runs (a draw appends, a discard waits in `plainGone`), so this is the set the step used to build as it opened. */
+      const plainKeeps = { has: (c: DeckSlot): boolean => {
+        for (let k = 0; k < plain.length; k++) { const i = plain[k]!; if (i < handN && game.hand[i] === c) return true; }
+        for (let k = 0; k < ritualsIn.length; k++) if (game.hand[ritualsIn[k]!.i] === c) return true;
+        return false;
+      } };
+      const plainGoneSet = new Set<DeckSlot>();
+      const dropEvery = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } };
+      const boardStale = (): void => { boardOk = false; lvL = -1; helpsBf = -1; };
       mainPhase = (): void => {
         turn = game.turn;
         if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
@@ -2957,7 +2984,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const lfAtOpen = lfResolved;
         const firstDrop = dropLand();
         pool = production();
-        if (disp !== null) { addPool = poolAdder; productionNow = production; dropExtra = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } }; putLand = putLandOnBoard; boardChanged = (): void => { boardOk = false; lvL = -1; helpsBf = -1; }; }
+        if (disp !== null) { addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale; }
         plays = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
@@ -3144,7 +3171,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           } else if (!special && !c.isLand && !isExtra(c) && fx.plain) plain.push(i);
         }
         for (let k = 0; k < cmdSlots.length; k++) plain.push(handN + k);
-        if (disp !== null) { plainProtect = new Set(); for (const i of plain) if (i < handN) plainProtect.add(game.hand[i]!); for (const r of ritualsIn) plainProtect.add(game.hand[r.i]!); plainGone = new Set(); }
+        if (disp !== null) { plainProtect = plainKeeps; if (plainGoneSet.size !== 0) plainGoneSet.clear(); plainGone = plainGoneSet; }
         addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
         helpsAt = [];
         helpsBf = -1; helpsSteps = -1;
@@ -3254,7 +3281,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
         // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
         // E5b-F4: what a spell of the step put off (`plainLater`) is made now, the step's casts and discards out of the hand. Only a clause fills it, and `plainGone` is set only under `clauses`, so the frozen path does not test it.
-        if (plainGone !== null) { if (plainGone.size > 0) game.hand = game.hand.filter((c) => !plainGone!.has(c)); plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
+        if (plainGone !== null) { if (plainGone.size > 0) { game.hand = game.hand.filter((c) => !plainGoneSet.has(c)); plainGoneSet.clear(); } plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (heldMode && turn <= turns) {
