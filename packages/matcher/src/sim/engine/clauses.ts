@@ -222,6 +222,13 @@ function activationOf(u: Unit): ActivationFacts {
   return out;
 }
 
+const RE_CHARS = /[.*+?^${}()|[\]\\]/g;
+/** DOES THE TEXT OFFER THE SUBTYPES AS ALTERNATIVES ("a basic Swamp, Mountain, or Forest card"), joined by commas and "or"? A filter's list is read as "any of these" (`objectSatisfies`), but "a Spider Hero card" names ONE card that has both, and derive stores the same list for it. */
+export function subtypesOffered(subtypes: readonly string[], text: string): boolean {
+  const any = `(?:${subtypes.map((x) => x.replace(RE_CHARS, "\\$&")).join("|")})`;
+  return new RegExp(`\\b${any}(?:(?:, or |, | or )(?:an? )?${any}){${subtypes.length - 1}}\\b`, "i").test(text);
+}
+
 /** Compile one card's units (`activations`: an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
 export function compileClausesDetailed(dc: DeckCard, activations = false): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
@@ -309,6 +316,8 @@ export function compileClausesDetailed(dc: DeckCard, activations = false): Compi
       def.steps = modes[chosen]!; def.may = def.steps.some((x) => x.may === true);
       def.modes = { choose: 1, modes, chosen };
     }
+    // CEILING: asked of an activated search only: a spell's or a trigger's search with such a list still finds a card with either subtype. The list itself is derive's to fix. Measured 2026-12-21 over the 32,606 tagged cards: 1 activated clause that would run is refused by it (Radioactive Spider), and the five Panoramas, the only others that list several, are not.
+    if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     defs.push(def);
   }

@@ -89,6 +89,23 @@ describe("everything else is refused, each with its own reason", () => {
   test("a hybrid or Phyrexian symbol is paid as the mana checker reads it for a spell: SYNTHETIC", () => {
     expect(ids(on(edited("Spectral Sailor", 3, (u) => ({ ...u, cost: { mana: "{1}{W/U}{U/P}{2/U}" } }))))).toEqual([3]);
   });
+  test.each([["Urza's Blueprints", "keyword: echo"], ["Survivor of the Unseen", "keyword: cumulative upkeep"], ["Rejuvenation Chamber", "keyword: fading"]])("%s: an upkeep the engine does not charge would make its ability free for ever: %s; off, the keyword is not the reason", (n, reason) => {
+    const p = on(real(n));
+    expect(p.run).toEqual([]);
+    expect(p.refusal).toBe(reason);
+    expect([...off(real(n)).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
+  });
+  test("SYNTHETIC: vanishing is refused like fading; the keyword alone, on a card with no activation in the plan, says nothing", () => {
+    const keyed = (n: string): DeckCard => { const d = real(n); return { ...d, card: { ...d.card, keywords: ["Vanishing"] } } as DeckCard; };
+    expect(on(keyed("Merfolk Looter")).refusal).toBe("keyword: vanishing");
+    expect([...on(keyed("Greed")).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
+  });
+  test("Radioactive Spider: 'a Spider Hero card' is one card with both subtypes, and the filter reads its list as either; refused. A Panorama's list is joined with commas and 'or', and runs", () => {
+    const p = on(real("Radioactive Spider"));
+    expect(p.run).toEqual([]);
+    expect([...p.reasons.values()]).toContain("filter: subtypes named together");
+    expect(ids(on(real("Naya Panorama")))).toEqual([2]);
+  });
   test("Evolving Wilds: a fetchland's crack is the land path's, so it registers no clause activation; the same lands are the ones that compile a fetch activation", () => {
     const p = on(real("Evolving Wilds"));
     expect(p.run).toEqual([]);

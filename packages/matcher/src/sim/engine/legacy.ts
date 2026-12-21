@@ -31,7 +31,7 @@ import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTr
 import { accAdd, accCount, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, unitsMax } from "./pay.js";
 import { fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -346,6 +346,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE ACTIVATIONS (#1993, the "activations run" unit; owner rulings 2026-12-21). Default false: every activated clause is refused, as it was. True: `planCard` puts the ones the engine can pay, limit and run in a card's plan (and, a card being run whole, its other clauses with them).
    *  CEILING: UNFINISHED, not for any measured run: nothing plays an activation of the plan yet, and Sakura-Tribe Elder, whose clause is in the plan, no longer takes its old fetch branch, so it finds no land. Removal: the unit's next tasks (T3 and T4) play them. */
   activations?: boolean;
+  /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
+  tapAtOpen?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
@@ -1684,7 +1686,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const scaleTapsNow = (): void => {
         while (shadowOk && shadowAt < ledgerSteps.length) {
           const s0 = ledgerSteps[shadowAt++]!;
-          if (s0.pips.length === 0) continue;
+          // A tap step (an ability's {T}) taps its source as a payment does, and the order search starts from these steps; any other step with no pips does nothing.
+          if (s0.pips.length === 0) { if (s0.taps !== undefined && s0.taps.tapped.length > 0) { shadowSteps.push(s0); for (const k of s0.taps.tapped) scaleTapped.add(k); } continue; }
           const st = stampStep(shadowSteps, s0.board, s0.pips, s0.board, []);
           // A step the turn paid replays: if it did not, nothing is known tapped.
           if (st.taps === undefined) { shadowOk = false; scaleTapped.clear(); break; }
@@ -2632,11 +2635,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       interface ScaleStep { st: HeldStep; lo: number; hi: number; pool: string; next: number }
       /** EVERYTHING THE SEARCH KEEPS FOR THE PLAIN STEP, made when a set first comes to it (#2027: a turn with no such set makes none of it). Returns the question the choice asks. */
       const scaleMake = (): ((r: readonly number[], sp: readonly number[]) => Ordered[] | null) => {
-        /** The turn's steps as the search replays them (every one with its taps), or null when a step carries none; the pool they leave is the last stamped step's (`stateOf`, commit.ts). The turn's steps do not change while the choice is made. */
+        /** The turn's steps as the search replays them (every one with its taps), or null when a step carries none; the pool they leave is that of the last stamped step with pips (a tap step names none; `stateOf`, commit.ts). The turn's steps do not change while the choice is made. */
         scaleTapsNow();
         const base: readonly HeldStep[] | null = heldMode ? (ledgerSteps.every((x) => x.pips.length === 0 || x.taps !== undefined) ? ledgerSteps : null) : shadowOk && shadowAt === ledgerSteps.length ? shadowSteps : null;
         let basePool = "";
-        if (base !== null) for (let k = base.length - 1; k >= 0; k--) { const t0 = base[k]!.taps; if (t0 !== undefined) { basePool = t0.pool.join(","); break; } }
+        if (base !== null) for (let k = base.length - 1; k >= 0; k--) { const t0 = base[k]!.taps; if (t0 !== undefined && base[k]!.pips.length > 0) { basePool = t0.pool.join(","); break; } }
         const costs: HoldCosts = typeof PR === "number" ? [] : PR.costs;
         /** What the reserve needs at least: the shortest cost of R (0 for none). */
         let needR = 0;
@@ -2996,6 +2999,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             liGames.seen[turn - 1]!.push(landsSeen); liGames.played[turn - 1]!.push(landsPlayed); liGames.discarded[turn - 1]!.push(landsDiscarded);
           }
         }
+        if (opts.tapAtOpen === true) { const b = ledgerBoard(); if (b.length > 0) ledgerSteps.push(tapStep(b, b[0]!.key)); }
         castAccelerants();
         // THE INVESTMENT STEP (#1279, owner 2026-10-20): a self-put counter gate (`ManaOutput.estimated.invest`) is paid LIKE AN ACCELERANT CAST -- the first turn the pool covers it (less the hold-up), at most ONE
         // activation per source per turn, in board order (rocks, then dorks). It is stated policy that accelerant cards come first and investments after, once: the pool an investment leaves is not offered to

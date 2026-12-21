@@ -72,6 +72,8 @@ export interface ClausePlan {
 }
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
+/** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
+const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
@@ -120,6 +122,9 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // E5b-F6: a spell that COPIES ITSELF when cast (storm CR 702.40a, conspire CR 702.78a, gravestorm CR 702.69a) has a keyword segment and no unit, so nothing else refuses it and its body would run once. The copies are not modelled: the card is refused, by the card's own keywords field.
   // CEILING: refused, not run: the copies a cast makes are not played. Measured 2026-12-20 in Mongo: 10 Storm, 2 Conspire and 1 Gravestorm cards read every unit complete and would have run once.
   if (!own.has(-1)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
+  // A KEYWORD THAT ENDS THE PERMANENT, OR CHARGES FOR IT, AT OUR UPKEEP (with the activations on): it is a keyword segment, so nothing else refuses the card, and the engine plays none of it: the permanent would stay for ever and be used every turn (Urza's Blueprints' echo).
+  // CEILING: refused, not run: the upkeep payment and the counters are not played. Measured 2026-12-21 over the 32,606 tagged cards: 3 cards with an activation that would run carry one (Urza's Blueprints, Survivor of the Unseen, Rejuvenation Chamber), in none of the 277 decks. A card with no activation is judged as before.
+  if (activations && !own.has(-1) && det.defs.some((d) => d.activation !== undefined)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (UPKEEP_KEYWORDS.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
