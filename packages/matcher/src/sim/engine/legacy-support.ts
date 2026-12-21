@@ -60,7 +60,7 @@ export function bottomingIndex(hand: readonly { isLand: boolean; manaValue: numb
 export const isUnreadCard = (dc: DeckCard): boolean => dc.tags === null;
 
 /** THE VANILLA READING OF AN UNREAD CARD, under `castPlainSpells` only. Several readers in this module take a fact straight off the printed text (`classifyLand`'s tapped clause, `manaOutput`'s bounce, `isEveryLandType`, `tapBonusOf`, `fetchMaskOf`, `fetchUntapsOf`, `investCost`,
- *  `ritualLine`'s additional-cost test, `tutorFilter`'s graveyard test, `gate.ts`'s initiative) or off a Scryfall field (`attackOf`'s infect keyword), and a card with no tags is one the engine has not read: whatever its text says, it is a plain spell for its printed cost. So the card the simulation reads
+ *  `ritualLine`'s additional-cost test, the frozen goldfish's tutor graveyard test, `gate.ts`'s initiative) or off a Scryfall field (`attackOf`'s infect keyword), and a card with no tags is one the engine has not read: whatever its text says, it is a plain spell for its printed cost. So the card the simulation reads
  *  has no text -- on the card or on its faces -- and no infect; its name, type line, cost, mana value, power and layout are the printed characteristics a vanilla card has. The sources that are tags (`manaLines`, `landFetch`, `abilities`, `staticFixer`) are null already.
  *  An unread LAND keeps the intrinsic ability its basic land types give it (CR 305.6): `colourSourceColours` reads them off the type line. */
 export function unreadVanilla(dc: DeckCard): DeckCard {

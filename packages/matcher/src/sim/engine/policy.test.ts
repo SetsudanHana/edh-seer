@@ -3,7 +3,7 @@ import policyCards from "../../fixtures/policy-cards.json" with { type: "json" }
 import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { answerNames } from "../held-answers.js";
-import { compileDefs, tutorOf, type CardDef } from "./compile.js";
+import { compileDefs, type CardDef } from "./compile.js";
 import { makeChoicePolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
 
 /** THE POLICY'S PREDICATES AND CHOICES, on real cards (E4f). The fixture is STORED rows, whole, read from the corpus (Mongo `cards` + `cardTagsDerived`, through `buildDeckCards`): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Swords to Plowshares (Instant, an answer: targeted removal),
@@ -28,8 +28,11 @@ function build(commanders: string[] = [], libraryNames: string[] = LIBRARY): {
   const marks = new Map<Slot, CardMarks>();
   slots.forEach((s, i) => marks.set(s, m.library[i]!));
   cmd.forEach((s, i) => marks.set(s, m.commanders[i]!));
-  const defs = compileDefs(deck, slots, false, { gateDeck: [...deck, ...extras], cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: extras, slots: cmd }, { stripDraws: false, isAccelerant: (s) => marks.get(s)!.accel !== null });
-  return { slots, cmd, at: (n) => [...slots, ...cmd].find((s) => s.name === n)!, defs: defs.of, marks, fx: slotFxOf(defs.of, marks) };
+  const defs = compileDefs(deck, slots, false, { gateDeck: [...deck, ...extras], cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: extras, slots: cmd });
+  const fx = slotFxOf(defs.of, marks);
+  // A tutor is no def's now: the engine marks a library card whose run clauses search for the hand (`legacy.ts`'s `MARK_TUTOR`), and the cast order reads the mark. The fixture marks Demonic Tutor the same way.
+  for (const s of slots) if (s.name === "Demonic Tutor") fx.set(s, { ...fx.get(s)!, tutor: new Set<Slot>(), plain: false });
+  return { slots, cmd, at: (n) => [...slots, ...cmd].find((s) => s.name === n)!, defs: defs.of, marks, fx };
 }
 
 describe("the predicates are the policy's, computed once per deck", () => {
@@ -166,12 +169,10 @@ describe("the accelerant is the cheapest first, a held card never", () => {
 
 describe("a tutor finds what the hand needs (owner 2026-10-07), through the policy", () => {
   const d = build(["Atraxa, Praetors' Voice"]);
-  const finds = tutorOf(d.defs.get(d.at("Demonic Tutor"))!)!.finds;
+  // A tutor's pool is the clause engine's now (`searchPools`); the choice is asked of a pool made here: every other card of the deck.
+  const finds: ReadonlySet<Slot> = new Set(d.slots.filter((x) => x.name !== "Demonic Tutor"));
   const LIB = ["Serra Angel", "Forest", "Wurmcoil Engine", "Sol Ring", "Llanowar Elves", "Glistener Elf", "Lightning Bolt", "Island"];
   const found = (hand: string[], production: number, lib = LIB): string | undefined => policy(d, hand, lib).tutored(finds, () => production)?.name;
-  test("Demonic Tutor may find every other card of the deck", () => {
-    expect([...finds].map((s) => s.name).sort()).toEqual(LIBRARY.filter((n) => n !== "Demonic Tutor").concat("Atraxa, Praetors' Voice").filter((n) => n !== "Atraxa, Praetors' Voice").sort());
-  });
   test("a land when the hand holds none", () => {
     expect(found(["Serra Angel"], 9)).toBe("Forest");
   });
@@ -191,7 +192,7 @@ describe("a tutor finds what the hand needs (owner 2026-10-07), through the poli
   });
   test("a creature with no power to attack with is never the target by power: a 0-power wall and a star creature give way to the cheapest card", () => {
     const e = build([], ["Demonic Tutor", "Wall of Roots", "Tarmogoyf", "Sol Ring", "Forest"]);
-    const t = tutorOf(e.defs.get(e.at("Demonic Tutor"))!)!.finds;
+    const t: ReadonlySet<Slot> = new Set(e.slots.filter((x) => x.name !== "Demonic Tutor"));
     expect(policy(e, ["Forest"], ["Wall of Roots", "Tarmogoyf", "Sol Ring"]).tutored(t, () => 9)?.name).toBe("Sol Ring");
   });
   test("nothing it may find is none", () => {
@@ -199,7 +200,7 @@ describe("a tutor finds what the hand needs (owner 2026-10-07), through the poli
   });
   test("with no commander the hand's dearest nonland is what the board must reach", () => {
     const e = build([]);
-    const t = tutorOf(e.defs.get(e.at("Demonic Tutor"))!)!.finds;
+    const t: ReadonlySet<Slot> = new Set(e.slots.filter((x) => x.name !== "Demonic Tutor"));
     const p = (hand: string[], production: number): string | undefined => policy(e, hand, ["Serra Angel", "Sol Ring"]).tutored(t, () => production)?.name;
     expect(p(["Forest", "Wurmcoil Engine"], 2)).toBe("Sol Ring");
     expect(p(["Forest", "Wurmcoil Engine"], 6)).toBe("Serra Angel");

@@ -35,7 +35,7 @@ describe("the options-on fence", () => {
   const resultOn = membersOf(legacy, "OptionsOnResult");
   const viewOn = membersOf(legacy, "LegacyTurnView");
   test("the fork's lists are read, and are not empty", () => {
-    expect(optionsOn).toEqual(expect.arrayContaining(["answers", "protection", "cardsAvailable", "doNothing", "heldManaUp", "landsInHand", "neverCastable", "stripDraws", "unreadAsPrinted", "castPlainSpells"]));
+    expect(optionsOn).toEqual(expect.arrayContaining(["answers", "protection", "cardsAvailable", "doNothing", "heldManaUp", "landsInHand", "neverCastable", "unreadAsPrinted", "castPlainSpells"]));
     expect(resultOn).toEqual(expect.arrayContaining(["plainCast", "unread", "cardsAvailableBottomed", "doNothingPayable", "doNothingHeld", "doNothingOther", "neverCastableGames"]));
     expect(viewOn).toEqual(["commandersCast", "landNames", "drawn", "landSources"]);
   });

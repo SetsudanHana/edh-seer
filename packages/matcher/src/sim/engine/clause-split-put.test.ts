@@ -60,7 +60,7 @@ describe("what is still refused", () => {
   });
 });
 
-/** THE OLD FETCH-SPELL BRANCH IS THE REFERENCE: `policy.chooseFetched(searchNames, toHandOf(def))` with `toHandOf` = 1 gives {bf, hand: [h]}; the old branch puts `bf` onto the battlefield (tapped) and `h` into the hand. The clause path chooses through the same call (`fetchedCards`) and puts by the clause's own puts, so with the same policy it moves the same lands. */
+/** THE OLD FETCH-SPELL BRANCH IS THE REFERENCE: `policy.chooseFetched(searchNames, 1)` (the removed flag-off engine passed the def's land-to-hand count, 1 for a split fetch) gives {bf, hand: [h]}; the old branch puts `bf` onto the battlefield (tapped) and `h` into the hand. The clause path chooses through the same call (`fetchedCards`) and puts by the clause's own puts, so with the same policy it moves the same lands. */
 describe("equals the old extractor", () => {
   /** The old branch's use of the policy's answer, as legacy.ts does it: bf to the battlefield, hand[] to the hand. */
   const oldBranch = (policy: { chooseFetched(n: ReadonlySet<string>, k: number): { bf: string | undefined; hand: string[] } }, names: ReadonlySet<string>): { bf?: string; hand: string[] } => { const r = policy.chooseFetched(names, 1); return { ...(r.bf !== undefined ? { bf: r.bf } : {}), hand: r.hand }; };

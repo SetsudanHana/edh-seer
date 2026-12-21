@@ -1,5 +1,5 @@
 /** THE EVENT VOCABULARY (spec 2.3). An event is an integer kind and the card it is about; a game with nobody listening passes `null` and pays nothing (no object is made per event). The step events (0, 1) are `turn.ts`'s and carry their own sink;
- *  the action events continue the numbering. THE DISPATCHER (`dispatch.ts`, spec 2.4, E5b T2) is the one listener, and it exists only under `LegacyOptions.clauses`.
+ *  the action events continue the numbering. THE DISPATCHER (`dispatch.ts`, spec 2.4, E5b T2) is the one listener.
  *
  *  One kind per E5b trigger verb (`E5B_TRIGGER_VERBS`, unit-gaps.ts), then the three actions no trigger verb names (shuffle, scry, surveil), which a step emits and nothing listens to yet.
  *  WHICH KINDS ARE EMITTED (`EMITTED_KINDS`): T2 land-play, enters, cast, draw, discard, upkeep, end-step; T3 sacrifice, leaves, dies, counter-added, gain-life, lose-life. Declared and not emitted: taps, create-token (E7a). A mill has no kind: no E5b trigger verb listens to one. */

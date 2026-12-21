@@ -8,7 +8,6 @@ import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 /** THE MANA ABILITIES, STATICS AND TRIGGERS OF A CARD ARE COMPILED (E4b tasks 1-4, byte-equal then; re-pinned at the literal timings, E4b task 11). Each case runs the goldfish-cards fixture as the library with one commander (`alsoPrice`, an extra) of a kind the board reads differently: a dork, a rock, a gated rock, a floating dork, a landfall dork, a tap-bonus rock and dork, a static fixer, a land-fetch commander.
  *  The digests were computed on main 042df6d2 (before any E4b change) and held through tasks 1-10 (hindsight taps, today's timings). The literal timings (fixers and tap bonuses from the turn they enter, landfall for the lands after the source; owner ruling "Fix them inside E4b", 2026-12-11) move every case, because the fixture library holds fixer, tap-bonus and landfall cards: they are re-pinned at that commit, still with taps "hindsight", and a case that moves a byte fails. The commanders are real fixture cards; no card text is written here. */
-const NO_SPELLS = { stripDraws: false, isAccelerant: () => false };
 const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
@@ -51,7 +50,7 @@ test("every card and every commander has one compiled mana ability, and a comman
   const slots = fixture.map((d) => ({ name: d.card.name }));
   const cmds = ["Wood Elves", "Mox Jasper", "Llanowar Elves"].map(real);
   const xs = cmds.map((d) => ({ name: d.card.name }));
-  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs }, NO_SPELLS);
+  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
   expect(defs.of.size).toBe(fixture.length + 3);
   for (const d of defs.of.values()) expect(d.manaAbilities.length).toBe(1);
   for (const x of xs) expect(defs.of.get(x)!.searchNames).toBeUndefined();
@@ -69,7 +68,7 @@ test("a static colour fixer compiles to a StaticDef on the deck's card and not o
   const lantern = real("Chromatic Lantern");
   const slots = fixture.map((d) => ({ name: d.card.name }));
   const xs = [{ name: "cmd" }];
-  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [lantern], slots: xs }, NO_SPELLS);
+  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [lantern], slots: xs });
   const st = defs.of.get(slots.find((s) => s.name === "Chromatic Lantern")!)!.statics;
   expect(st.length).toBe(1);
   expect(st[0]!.kind).toBe("fixer");
@@ -82,7 +81,7 @@ test("a tap bonus compiles to a triggered mana ability on tapped-for-mana, for a
   const cmds = [real("Crypt Ghast")];
   const slots = fixture.map((d) => ({ name: d.card.name }));
   const xs = [{ name: "cmd" }];
-  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs }, NO_SPELLS);
+  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
   expect(at("Forsaken Monument").triggeredMana).toEqual([{ trigger: "tapped-for-mana", need: "colorless", colors: at("Forsaken Monument").manaAbilities[0]!.colors }]);
   expect(at("Leyline of Abundance").triggeredMana.map((t) => t.need)).toEqual(["creature"]);
@@ -96,7 +95,7 @@ test("landfall mana compiles to an enters trigger on a land filter that adds man
   const cmds = [real("Omnath, Locus of the Void")];
   const slots = fixture.map((d) => ({ name: d.card.name }));
   const xs = [{ name: "cmd" }];
-  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs }, NO_SPELLS);
+  const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
   const cobra = at("Lotus Cobra");
   expect(cobra.triggers).toEqual([{ kinds: ["enters"], filter: { land: true }, effect: { kind: "add-mana", mana: 1, colors: cobra.manaAbilities[0]!.colors } }]);
@@ -107,7 +106,7 @@ test("landfall mana compiles to an enters trigger on a land filter that adds man
 
 test("a walker's loyalty mana compiles to a ManaAbility limited to loyalty, sorcery timing, once a turn; a phase trigger and a tap source are not", () => {
   const slots = fixture.map((d) => ({ name: d.card.name }));
-  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] }, NO_SPELLS);
+  const defs = compileDefs(fixture, slots, false, { gateDeck: fixture, cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] });
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!.manaAbilities[0]!;
   for (const n of ["Chandra, Torch of Defiance", "Ugin, Eye of the Storms", "Domri, Anarch of Bolas"]) {
     expect(at(n).limits, n).toEqual({ loyalty: true, timing: "sorcery", oncePerTurn: true });

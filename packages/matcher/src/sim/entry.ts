@@ -70,14 +70,10 @@ export interface SimEntryOptions {
   neverCastable?: "histogram" | "perGame";
   /** 4.8a: `LegacyOptions.payableShareBins`, the payable share in 5% bins (counting only). Default off, so every banked byte is what it was; `toSimJsonV1`'s callers pass it. */
   payableShareBins?: boolean;
-  /** Falsifier F1's hook (`LegacyOptions.stripDraws`): off in every product call. */
-  stripDraws?: boolean;
   /** The unread-semantics falsifier's hook (`LegacyOptions.unreadAsPrinted`, unit 4.5d): off in every product call. */
   unreadAsPrinted?: boolean;
   /** E5c (#1993; E5c-2): `LegacyOptions.reportUnhandled`; with it the result carries `unhandled` and `needsOpponents`, from each card's `CardTags.units`. Absent: neither field, and every byte is what it was. */
   reportUnhandled?: boolean;
-  /** E5b T4 (#1993): `LegacyOptions.clauses`, the clause engine runs a card's draws, searches and puts, and the not-run list goes by clause id. Default ON since E5b T7; an explicit `false` is the flag-off engine (T8 deletes it). */
-  clauses?: boolean;
   /** L1 (#1993): `LegacyOptions.castTriggerMana`, cast-trigger mana is mana (Birgi). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
   castTriggerMana?: boolean;
   /** `LegacyOptions.castTriggerTrace` (counting only): the firings, for the move instrument's attribution. */
@@ -91,7 +87,7 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "stripDraws" | "unreadAsPrinted" | "reportUnhandled" | "clauses" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -105,10 +101,8 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     landsInHand: o.landsInHand ?? "histogram",
     neverCastable: o.neverCastable ?? "histogram",
     ...(o.payableShareBins ? { payableShareBins: true } : {}),
-    ...(o.stripDraws ? { stripDraws: true } : {}),
     ...(o.unreadAsPrinted ? { unreadAsPrinted: true } : {}),
     ...(o.reportUnhandled ? { reportUnhandled: true } : {}),
-    ...(o.clauses === false ? { clauses: false } : {}),
     ...(o.castTriggerMana ? { castTriggerMana: true } : {}),
     ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
     ...(o.scalingLiteral ? { scalingLiteral: true } : {}),

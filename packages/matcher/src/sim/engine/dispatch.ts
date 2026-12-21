@@ -2,7 +2,7 @@
  *  the clause's own `{listen, self, actor}` and `objectSatisfies` on the trigger filter. `self: true` matches only an event about the subscribing object itself (SYN-SELF).
  *
  *  A match does NOT run the clause: it calls `fire`, which queues the trigger (CR 603.2); it goes on the stack the next time a player would receive priority (CR 603.3).
- *  It exists only under `LegacyOptions.clauses`; with the flag off none is made (`dispatchCounters.created` stays 0, which a test pins).
+ *  One is made per run (`dispatchCounters.created` counts them, which a test pins).
  *
  *  A permanent's subscriptions are REMOVED when it leaves the battlefield (`unsubscribe`, E5b T3), AFTER the leave's events have been emitted: a leaves-the-battlefield trigger looks back in time (CR 603.10a), so the permanent's own clause (and any other it hears) meets the event it caused.
  *  DIES carries the implied class of the verb (schema `VERB_IMPLIED_CLASS`: an untyped `dies` subject is a creature, and the card form does not store it): a non-self clause whose filter names no type hears only a creature die. The event itself is emitted for any permanent put into a graveyard (CR 700.4).
@@ -14,7 +14,7 @@ import { EV_DIES, EV_KINDS, EVENT_OF_VERB } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 
-/** Module counters, for the test that a game with `clauses` off makes no dispatcher and emits nothing. Only the flag-on path touches them. */
+/** Module counters, for the tests that count the dispatchers made and the events emitted and fired. */
 export const dispatchCounters = { created: 0, emitted: 0, fired: 0 };
 
 export interface Sub<S> { def: ClauseDef; card: S }

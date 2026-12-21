@@ -16,7 +16,7 @@ import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
 import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
 import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
-import { drawFxOf, entersTappedBy, fetchOf, ritualOf, tutorOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
+import { entersTappedBy, fetchOf, ritualOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
 import { bottomingIndex, isUnreadCard } from "./legacy-support.js";
 import type { Game } from "./state.js";
 
@@ -53,7 +53,7 @@ export interface LandPolicy<S> {
   chooseActivation(card: S): FetchActivation | null;
 }
 
-/** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so the clause path and the old fetch-spell branch (`policy.chooseFetched(names, toHandOf)`, `toHandOf` = 1 for Kodama's Reach) choose through the same code. A pool of one finds that one card. */
+/** THE CARDS A SEARCH FOR UP TO `n` LANDS FINDS, in the policy's order (E5b-F2; CR 701.23a): `chooseFetched(names, n - 1)` is the call a split fetch spell makes (the card for the hand first, the battlefield card last), so a split fetch and a search for up to N lands choose through the same code. A pool of one finds that one card. */
 export function fetchedCards<S>(policy: { chooseFetched(names: ReadonlySet<string>, nToHand: number): { bf: S | undefined; hand: S[] } }, names: ReadonlySet<string>, n: number): S[] {
   const r = policy.chooseFetched(names, n - 1);
   return r.bf === undefined ? r.hand : [...r.hand, r.bf];
@@ -139,7 +139,7 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
   return { library, commanders };
 }
 
-/** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor (the library cards its search may find), its draw (E4d),
+/** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor and its draw (the clause engine's marks only; a def carries neither),
  *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
 export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
@@ -148,10 +148,10 @@ export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor:
 export function slotFxOf<S>(defs: ReadonlyMap<S, CardDef<S>>, marks: ReadonlyMap<S, CardMarks>): Map<S, SlotFx<S>> {
   const out = new Map<S, SlotFx<S>>();
   for (const [s, def] of defs) {
-    const fixer = def.statics.length > 0, ritual = ritualOf(def), tutor = tutorOf(def)?.finds, draw = drawFxOf(def);
+    const fixer = def.statics.length > 0, ritual = ritualOf(def);
     const m = marks.get(s) ?? NO_MARKS;
-    const plain = !fixer && ritual === undefined && tutor === undefined && draw === undefined;
-    out.set(s, plain && m.accel === null && m.held === undefined ? PLAIN_FX : { fixer, ritual, tutor, draw, plain, accel: m.accel, held: m.held });
+    const plain = !fixer && ritual === undefined;
+    out.set(s, plain && m.accel === null && m.held === undefined ? PLAIN_FX : { fixer, ritual, tutor: undefined, draw: undefined, plain, accel: m.accel, held: m.held });
   }
   return out;
 }

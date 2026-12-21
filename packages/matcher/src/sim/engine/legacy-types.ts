@@ -36,8 +36,6 @@ export interface OptionsOnOptions {
   /** CARDS NEVER CASTABLE BY THE LAST PRICED TURN (rebuild unit 4.5c, #1979; spec D1 3.8). COUNTING ONLY, like `landsInHand`; the per-turn test is `byCardCastable`'s own (the cell it counts), so a held answer is priced like any card.
    *  The fork always plays plain spells. `"histogram"` fills `SimulateResult.neverCastable`; `"perGame"` fills it and `neverCastableGames` too. */
   neverCastable?: "histogram" | "perGame";
-  /** FALSIFIER F1's HOOK (spec D1 3.1), off in every product call: every slot, the commanders included, has no draw and no tutor, so nothing but the draw step moves a card to the hand. */
-  stripDraws?: boolean;
   /** THE UNREAD-SEMANTICS FALSIFIER'S HOOK (unit 4.5d, `sim-unread.ts`), off in every product call: in the fork an unread card is read as a vanilla card unless this is set, which reads it as it was before the unit -- by its printed text and fields -- instead of as a vanilla card (`unreadVanilla`), so the instrument can pair a run with a run and name what the semantics moved. */
   unreadAsPrinted?: boolean;
   /** 4.8a: PAYABLE SHARE IN 5% BINS. COUNTING ONLY (nothing drawn, nothing changes); absent, the result has no `payableShareBins` and every byte is what it was. Fills `SimulateResult.payableShareBins`. */
@@ -103,5 +101,5 @@ export interface OptionsOnResult {
 }
 
 export type LegacyResult = SimulateResult & OptionsOnResult;
-/** The frozen options less what the fork folded in or deleted (`combatTo`, `pooled`), the per-turn view widened, plus `OptionsOnOptions`. */
-export type LegacyBaseOptions = Omit<SimulateOptions, "combatTo" | "pooled" | "observe"> & { observe?: (view: LegacyTurnView) => void } & OptionsOnOptions;
+/** The frozen options less what the fork folded in or deleted (`combatTo`, `pooled`) and `gates` (the gate weigher of the deleted draw extractor), the per-turn view widened, plus `OptionsOnOptions`. */
+export type LegacyBaseOptions = Omit<SimulateOptions, "combatTo" | "pooled" | "observe" | "gates"> & { observe?: (view: LegacyTurnView) => void } & OptionsOnOptions;
