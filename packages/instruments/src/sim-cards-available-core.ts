@@ -1,10 +1,15 @@
 /** THE CARDS-AVAILABLE FALSIFIERS' PURE HALF (rebuild unit 4.3, #1968; spec D1 3.1 F1 and F2). No Mongo, no Node import except in the instrument itself.
  *
- *  F1 (exact): with every draw and tutor stripped, the cards that have reached the hand by the end of turn T are 7 + T - b in EVERY game, b = 1 when the game took the second mulligan. b is not observable from outside, so a game
+ *  F1 (exact): with every mover swapped for its vanilla (library AND commanders), the cards that have reached the hand by the end of turn T are 7 + T - b in EVERY game, b = 1 when the game took the second mulligan. b is not observable from outside, so a game
  *  is read as ONE offset, taken from its turn-1 value, that must be 0 or 1 and hold on every turn T1-T10; a stripped counter that went wrong in the same way on every turn of a game would hide there, and the unit tests close that
  *  hole with `mulligan: false`, where the value is exactly 7 + T.
  *  F2 (metamorphic): replace a card that draws or tutors by a vanilla of the same cost and type, same index, same seed; the cards available at T8 must not rise. The test is paired, per game, with a one-sided Bonferroni bound over every cell. */
-import { handMovers, landToHandOf, slotReadings } from "@edh-seer/matcher/goldfish";
+import { handMovers, slotReadings } from "@edh-seer/matcher/goldfish";
+import { classifyLand } from "@edh-seer/matcher/land-conditions";
+import { countsAsLand } from "@edh-seer/matcher/typeline";
+import { planCard } from "@edh-seer/matcher/sim-clause-plan";
+import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
+import type { Step, Unit } from "@edh-seer/tagger/schema";
 import { noOpponentsOptions, simulateCanonical, canonicalDeck, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames, type HeldKinds } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
@@ -21,12 +26,11 @@ export const F2_TRIALS = 2000;
 export const FAMILY_ALPHA = 0.05;
 
 /** The entry's own call: `simulateCanonical` with the entry's options (`noOpponentsOptions`), the answers and protection read from the whole deck as `sim-byte-identity.ts` reads them. `perGame` for the paired test. */
-export function entryRun(deck: DeckInputs, library: readonly DeckCard[], arm: Arm, o: { trials: number; turns: number; stripDraws?: boolean; held?: HeldKinds; clauses?: boolean }): SimEntryResult {
+export function entryRun(deck: DeckInputs, library: readonly DeckCard[], arm: Arm, o: { trials: number; turns: number; held?: HeldKinds }): SimEntryResult {
   const held = o.held ?? answerNames([...deck.commanders, ...library]);
   return simulateCanonical(deck.commanders, library, {
     trials: o.trials, turns: o.turns, holdUp: arm.holdUp, answers: held.answers, protection: held.protection,
-    cardsAvailable: "perGame", // stripDraws strips the flag-off extractors only (legacy.ts CEILING), so the F1 falsifier runs the flag-off engine explicitly (E5b T7).
-    ...(o.stripDraws ? { stripDraws: true, clauses: false } : o.clauses === false ? { clauses: false } : {}),
+    cardsAvailable: "perGame",
   });
 }
 /** The options the entry passes, for a reader of the instrument's output. */
@@ -36,9 +40,9 @@ export const presetFor = (deck: DeckInputs): ReturnType<typeof noOpponentsOption
 
 export interface F1Result { games: number; gameTurns: number; mismatches: number; firstMismatch?: string }
 
-/** One deck, one arm: stripped, T1-T10; every game-turn is checked against the game's OWN b (`cardsAvailableBottomed`), never one inferred from its values. `run` is the simulation call, replaceable by a test. */
-export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = F1_TURNS, run: (d: DeckInputs, a: Arm, o: { trials: number; turns: number; stripDraws: true }) => SimEntryResult["result"] = (d, a, o) => entryRun(d, d.library, a, o).result): F1Result {
-  const r = run(deck, arm, { trials, turns, stripDraws: true });
+/** One deck, one arm: every mover swapped (`vanillaDeck`), T1-T10; every game-turn is checked against the game's OWN b (`cardsAvailableBottomed`), never one inferred from its values. `run` is the simulation call, replaceable by a test. */
+export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = F1_TURNS, run: (d: DeckInputs, a: Arm, o: { trials: number; turns: number }) => SimEntryResult["result"] = (d, a, o) => entryRun(d, d.library, a, o).result): F1Result {
+  const r = run(vanillaDeck(deck), arm, { trials, turns });
   const g = r.cardsAvailableGames, b = r.cardsAvailableBottomed;
   if (!g || g.length !== turns || !b || b.length !== trials) throw new Error(`${deck.id}: the entry returned no per-game cards available and bottomed flags`);
   let mismatches = 0;
@@ -53,33 +57,59 @@ export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = 
 
 // ---- F2 ------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** The canonical-library indexes of the cards that draw, tutor or put a fetched land into the hand, by `simulate`'s own slot logic (`handMovers`). */
-export function moverIndexes(library: readonly DeckCard[], commanders: readonly DeckCard[]): number[] {
-  const gateDeck = [...library, ...commanders];
-  return library.flatMap((dc, i) => { const m = handMovers(dc, gateDeck); return m.draw || m.tutor || m.toHand ? [i] : []; });
+/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. */
+const planOf = (dc: DeckCard, commander: boolean): ReturnType<typeof planCard> => planCard(dc, commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined);
+const stepsOf = (d: ClauseDef): ClauseDef["steps"] => [...d.steps, ...(d.modes?.modes.flat() ?? [])];
+/** A clause the engine runs MOVES A CARD TO THE HAND when it has a draw step of more than nothing, or a search whose card (or one of its cards: the split fetch) is put into the hand. The same reading `legacy.ts` takes for `MARK_DRAW` and `MARK_TUTOR`, less its net-of-discard rule: a loot is a mover here too. */
+const movesHand = (d: ClauseDef): boolean => {
+  const steps = stepsOf(d);
+  return steps.some((s) => (s.op === "draw" && s.amount !== undefined && "fixed" in s.amount && s.amount.fixed > 0) || (s.op === "search" && s.to === "hand")) || (steps.some((s) => s.op === "search") && steps.some((s) => (s.op === "put" || s.op === "return") && s.to === "hand"));
+};
+/** The clause ids the plan runs and that move a card to the hand. Empty for a card the plan does not run (a card refused whole draws nothing, so it needs no swap). */
+export function moverClauses(dc: DeckCard, commander = false): ReadonlySet<number> {
+  return dc.tags === null ? new Set() : new Set(planOf(dc, commander).run.filter(movesHand).map((d) => d.clause));
 }
-/** A SWAP THAT REMOVES ONLY WHAT MOVES A CARD TO THE HAND: the `draw-card` abilities (`drawOf`), a non-accelerant's own `on-cast` library `search` (`tutorFilter`), and, on a land-fetch, the part of the search that goes to the hand (`landToHandOf`: the searched count is cut to what the
- *  battlefield takes, so the fetch is Rampant Growth's shape). Cost, type line, text, characteristics and every other ability stay, so the card is still a target of other tutors, still an answer, fixer or ritual if it was, and still the same accelerant. `swapViolations` checks that. */
-export function vanillaOf(dc: DeckCard, gateDeck: readonly DeckCard[]): DeckCard {
-  if (!dc.tags) return dc;
-  const m = handMovers(dc, gateDeck);
-  const toHand = landToHandOf(dc);
-  const abilities = dc.tags.abilities.flatMap((a) => {
-    if (a.effect?.kind === "draw-card") return [];
-    if (a.effect?.kind === "search" && a.kind === "on-cast" && a.effect.subject !== undefined && a.effect.subject.control !== "opp" && !m.accelerant) return [];
-    if (m.toHand && a.effect?.kind === "search" && a.toZone === "battlefield" && toHand > 0) {
-      const left = (a.count?.ceiling ?? a.count?.floor ?? 0) - toHand;
-      return [{ ...a, amount: String(left), count: { floor: left, ceiling: left } }];
-    }
-    return [a];
-  });
-  return { ...dc, tags: { ...dc.tags, abilities } };
+export const isMover = (dc: DeckCard, commander = false): boolean => moverClauses(dc, commander).size > 0;
+/** The canonical-library indexes of the cards whose plan has a mover clause. */
+export function moverIndexes(library: readonly DeckCard[]): number[] {
+  return library.flatMap((dc, i) => (isMover(dc) ? [i] : []));
 }
-/** Every way the swap changed more than the hand movers; empty when it did not. `gateOriginal`/`gateSwapped` are the deck each card is read in. */
-export function swapViolations(original: DeckCard, swapped: DeckCard, gateOriginal: readonly DeckCard[], gateSwapped: readonly DeckCard[], heldOriginal: HeldKinds, heldSwapped: HeldKinds): string[] {
+
+const toHand = (s: Step): boolean => s.to === "hand" || (s.op === "return" && s.to === undefined);
+const isPut = (s: Step): boolean => s.op === "put" || s.op === "return";
+/** One step list of a mover's unit, swapped. A draw step draws nothing (`{fixed: 0}`: compiles, `unrunnable` reads only that the amount is fixed). A search whose put goes to the hand: a SPLIT FETCH (one of its puts to the battlefield) keeps the search at one card and the battlefield put and drops the hand put;
+ *  a PURE TUTOR loses its search, its put and its shuffle and keeps one `draw` of nothing in their place (an empty unit is refused "unit: no step", which would make the card unrunnable).
+ *  CEILING: the dropped shuffle of a pure tutor no longer takes a draw from the game's random stream, so the swapped game's stream runs from there on shifted: the pairing is by seed and the deck, not by the stream, after a tutor's cast. A step between the search and its put (a reveal) stays, and so does any other step of the clause (Gamble's discard). */
+function swapSteps(steps: readonly Step[]): Step[] {
+  const drawn: Step[] = steps.map((s) => (s.op === "draw" && s.amount !== undefined && "fixed" in s.amount && s.amount.fixed > 0 ? { ...s, amount: { fixed: 0 } } : s));
+  const si = drawn.findIndex((s) => s.op === "search");
+  if (si < 0) return drawn;
+  const puts = drawn.slice(si + 1).filter(isPut);
+  if (!puts.some(toHand)) return drawn;
+  if (puts.some((p) => !toHand(p))) return drawn.flatMap((s, i) => (i === si ? [{ ...s, amount: { fixed: 1 } }] : i > si && isPut(s) && toHand(s) ? [] : [s]));
+  return drawn.flatMap((s, i) => (i === si ? [{ op: "draw", amount: { fixed: 0 } } as Step] : i > si && (isPut(s) || s.op === "shuffle") ? [] : [s]));
+}
+/** A SWAP THAT REMOVES ONLY WHAT MOVES A CARD TO THE HAND, in the units the clause engine runs: `tags.units` of the clauses the plan runs and that move a card (`moverClauses`). `tags.abilities` stay as they are (a unit step's `abilities` indices are right only on the full tags), so the card is still a
+ *  target of other tutors, still an answer, fixer or ritual if it was, and still the same accelerant. Cost, type line, text and characteristics stay. `swapViolations` checks that. */
+export function vanillaOf(dc: DeckCard, commander = false): DeckCard {
+  const clauses = moverClauses(dc, commander);
+  if (dc.tags === null || clauses.size === 0) return dc;
+  const units = (dc.tags.units as readonly Unit[]).map((u) => (clauses.has(u.clause) ? { ...u, steps: swapSteps(u.steps), ...(u.modes !== undefined ? { modes: { ...u.modes, modes: u.modes.modes.map(swapSteps) } } : {}) } : u));
+  return { ...dc, tags: { ...dc.tags, units } };
+}
+/** F1's deck: every mover, library and commanders, swapped. */
+export const vanillaDeck = (deck: DeckInputs): DeckInputs => ({ ...deck, commanders: deck.commanders.map((c) => vanillaOf(c, true)), library: deck.library.map((c) => vanillaOf(c)) });
+
+/** Every way the swap changed more than the hand movers; empty when it did not. `gateOriginal`/`gateSwapped` are the deck each card is read in. `commander`: the card is read as a commander. */
+export function swapViolations(original: DeckCard, swapped: DeckCard, gateOriginal: readonly DeckCard[], gateSwapped: readonly DeckCard[], heldOriginal: HeldKinds, heldSwapped: HeldKinds, commander = false): string[] {
   const out: string[] = [];
+  if (isMover(swapped, commander)) out.push("still moves a card to the hand");
+  const po = original.tags === null ? undefined : planOf(original, commander), ps = swapped.tags === null ? undefined : planOf(swapped, commander);
+  if (po?.refusal !== ps?.refusal || JSON.stringify([...(po?.ran ?? [])]) !== JSON.stringify([...(ps?.ran ?? [])])) out.push(`the plan changed (refusal ${po?.refusal}, ran ${[...(po?.ran ?? [])]} -> refusal ${ps?.refusal}, ran ${[...(ps?.ran ?? [])]})`);
+  const movers = moverClauses(original, commander);
+  const keep = (dc: DeckCard): string => JSON.stringify([(dc.tags?.units as readonly Unit[] | undefined)?.filter((u) => !movers.has(u.clause)), dc.tags?.abilities]);
+  if (keep(original) !== keep(swapped)) out.push("a clause that is no mover, or the abilities, changed");
   const before = handMovers(original, gateOriginal), after = handMovers(swapped, gateSwapped);
-  if (after.draw || after.tutor || after.toHand) out.push(`still moves a card to the hand (${JSON.stringify(after)})`);
   if (after.accelerant !== before.accelerant) out.push("accelerant changed");
   if (JSON.stringify(slotReadings(original, gateOriginal)) !== JSON.stringify(slotReadings(swapped, gateSwapped))) out.push("mana, ritual, fixer, landfall, permanent, attack or tutor-target reading changed");
   if (swapped.card !== original.card || swapped.tags === null || JSON.stringify(swapped.tags.characteristics) !== JSON.stringify(original.tags?.characteristics)) out.push("card or characteristics changed");
@@ -106,21 +136,20 @@ export function pairedStats(original: readonly number[], swapped: readonly numbe
 export interface F2Cell extends Paired { deck: string; arm: string; index: number; name: string; meanOriginal: number; violations: string[] }
 
 /** Every cell of one deck and arm: the original is run once, each mover swapped in turn. */
-/** `clauses: false` runs both arms on the flag-off engine (E5b T7: the default is the clause engine; a deck of old-shape tags only draws there). */
-export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS, clauses?: boolean): F2Cell[] {
+export function f2Cells(deck: DeckInputs, arm: Arm, trials = F2_TRIALS): F2Cell[] {
   const c = canonicalDeck(deck.commanders, deck.library);
-  const movers = moverIndexes(c.library, c.commanders);
+  const movers = moverIndexes(c.library);
   if (movers.length === 0) return [];
   const gateDeck = [...c.library, ...c.commanders];
   const heldOriginal = answerNames([...c.commanders, ...c.library]);
-  const orig = entryRun(deck, c.library, arm, { trials, turns: F2_TURN, held: heldOriginal, clauses });
+  const orig = entryRun(deck, c.library, arm, { trials, turns: F2_TURN, held: heldOriginal });
   const base = orig.result.cardsAvailableGames![F2_TURN - 1]!;
   const meanOriginal = base.reduce((a, b) => a + b, 0) / base.length;
   return movers.map((index) => {
-    const swapped = c.library.map((dc, i) => (i === index ? vanillaOf(dc, gateDeck) : dc));
+    const swapped = c.library.map((dc, i) => (i === index ? vanillaOf(dc) : dc));
     const heldSwapped = answerNames([...c.commanders, ...swapped]);
     const violations = swapViolations(c.library[index]!, swapped[index]!, gateDeck, [...swapped, ...c.commanders], heldOriginal, heldSwapped);
-    const run = entryRun(deck, swapped, arm, { trials, turns: F2_TURN, held: heldSwapped, clauses });
+    const run = entryRun(deck, swapped, arm, { trials, turns: F2_TURN, held: heldSwapped });
     // The same seed is the pairing: the canonical text carries names only, and a vanilla keeps its name.
     if (run.seed !== orig.seed) throw new Error(`${deck.id}: the swapped deck changed the seed`);
     return { deck: deck.id, arm: arm.name, index, name: c.library[index]!.card.name, meanOriginal, violations, ...pairedStats(base, run.result.cardsAvailableGames![F2_TURN - 1]!) };
