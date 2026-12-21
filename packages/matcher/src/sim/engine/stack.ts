@@ -18,17 +18,11 @@ export const OBJ_TRIGGER = 2;
 
 /** What a trigger or an ability does, as an integer (no object per trigger). The legacy sim reads these in its hook; `FX_NONE` is a spell, which resolves in the caller's own code. */
 export const FX_NONE = 0;
-/** A permanent's own enters draw (CR 603.6a). */
-export const FX_DRAW_ENTERS = 1;
-/** An engine's draw at the beginning of the upkeep (CR 503.1a, 603.2). */
-export const FX_DRAW_UPKEEP = 2;
-/** An engine's draw at the beginning of the end step (CR 513.1, 603.2). */
-export const FX_DRAW_END = 3;
 /** A landfall permanent's trigger for one land that entered (CR 603.2, 603.6a). */
 export const FX_LANDFALL = 5;
 /** A cast trigger's mana (CR 601.2i: it triggers as the spell is cast, and resolves above it, CR 603.3). */
 export const FX_CAST_MANA = 6;
-/** A TRIGGERED CLAUSE (`LegacyOptions.clauses`, E5b T2): `src` is the dispatcher's subscription (`dispatch.ts`), the clause's steps run when it resolves. */
+/** A TRIGGERED CLAUSE (E5b T2): `src` is the dispatcher's subscription (`dispatch.ts`), the clause's steps run when it resolves. */
 export const FX_CLAUSE = 7;
 
 /** What asks for a state-based action check (CR 704.3): a permanent that a check could act on has entered; a player tried to draw from an empty library (CR 704.5b). */

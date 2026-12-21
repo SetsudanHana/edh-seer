@@ -14,7 +14,7 @@ function compile(commanders: string[] = []): { at: (n: string) => CardDef<Slot>;
   const slots: Slot[] = deck.map((d) => ({ name: d.card.name }));
   const cards = commanders.map(find);
   const cs: Slot[] = cards.map((d) => ({ name: d.card.name }));
-  const defs = compileDefs(deck, slots, false, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards, slots: cs }, { stripDraws: false, isAccelerant: () => false });
+  const defs = compileDefs(deck, slots, false, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards, slots: cs });
   return { at: (n) => defs.of.get(slots.find((s) => s.name === n)!)!, cmd: (n) => defs.of.get(cs.find((s) => s.name === n)!)! };
 }
 

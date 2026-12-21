@@ -71,7 +71,7 @@ describe("a creature that prints toughness 0 or less or a star is exempt from th
   const names = ["Walking Ballista", "Tarmogoyf", "Wall of Roots", "Serra Angel", "Sol Ring", "Forest"];
   const deck = names.map(real);
   const slots = deck.map((d) => ({ name: d.card.name, isLand: countsAsLand(d.card), manaValue: d.card.manaValue ?? 0, cost: null }));
-  const defs = compileDefs(deck, slots, false, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] }, { stripDraws: false, isAccelerant: () => false });
+  const defs = compileDefs(deck, slots, false, { gateDeck: deck, cheapest: 0, vanillaUnread: false, landColours: undefined }, { cards: [], slots: [] });
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!;
   test("the exempt are the printed toughness 0 (Walking Ballista, which enters with counters) and the star (Tarmogoyf)", () => {
     expect(at("Walking Ballista").sbaExempt).toBe(true);

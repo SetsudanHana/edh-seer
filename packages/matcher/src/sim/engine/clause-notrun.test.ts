@@ -16,7 +16,7 @@ import { answerNames } from "../held-answers.js";
 import { canonicalDeck, simulatePair } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard, WHOLE_CARD } from "./clause-plan.js";
-import { joinUnhandled, keptVerbsOf, rowsOf } from "./unhandled.js";
+import { joinUnhandled, keptVerbsOf } from "./unhandled.js";
 import { compileDefs } from "./compile.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 
@@ -87,15 +87,11 @@ describe("STRICT: under the flag a card's draw, search and put happen only throu
     expect([...on]).toEqual([1]);
   });
 
-  test("compileDefs under the flag reads no draw, tutor or land-to-hand extractor: Phyrexian Arena's def carries no trigger, Farseek's none and a tutor's none", () => {
+  test("compileDefs reads no draw, tutor or land-to-hand extractor: Phyrexian Arena's def carries no trigger, Kodama's Reach no search-hand effect", () => {
     const cards = [real("Phyrexian Arena"), real("Farseek"), gold("Kodama's Reach")];
-    const mk = (clauses: boolean): ReturnType<typeof compileDefs<number>> => compileDefs(cards, cards.map((_, i) => i), false, { gateDeck: cards, cheapest: 0, vanillaUnread: true, landColours: undefined }, { cards: [], slots: [] }, { stripDraws: false, clauses, isAccelerant: () => false });
-    const off = mk(false), on = mk(true);
-    expect(off.of.get(0)!.triggers.length, "flag off: the extractor reads Arena's upkeep draw").toBe(1);
+    const on = compileDefs(cards, cards.map((_, i) => i), false, { gateDeck: cards, cheapest: 0, vanillaUnread: true, landColours: undefined }, { cards: [], slots: [] });
     expect(on.of.get(0)!.triggers).toEqual([]);
-    expect(on.of.get(2)!.onResolve.filter((e) => e.kind === "search-hand"), "Kodama's Reach to-hand").toEqual([]);
-    expect(off.of.get(2)!.onResolve.some((e) => e.kind === "search-hand")).toBe(true);
-    expect(on.drawBound(10)).toBe(0);
+    expect(on.of.get(2)!.onResolve).toEqual([]);
   });
 });
 
@@ -147,11 +143,6 @@ describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
     expect(report(real("Temple of Deceit")).unhandled).toEqual([]);
     const def = (verbs: string[]): ReadonlySet<string> => new Set(verbs);
     expect(def([...keptVerbsOf({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], searchNames: new Set(["Forest"]), onResolve: [{ kind: "draw", amount: 1 }], perm: null, creature: null, startsInCommand: false, sba: 0, sbaExempt: false } as never, false)]).size, "a nonland fetch's searchNames and a draw are not kept verbs").toBe(0);
-  });
-
-  test("flag off, rowsOf with no plan is today's join (the old API is untouched)", () => {
-    const j = real("Coveted Jewel");
-    expect(rowsOf(j, new Set(["draw", "add-mana"])).unhandled.map((r) => r.clause).filter((c) => c >= 0)).toEqual([3]);
   });
 
   test("the report is a function of the DeckCards and the compiled defs: the build's path and the Worker's path (the same DeckCards, JSON round-tripped as the shards ship them) give the same flag-on rows, for a real deck and whatever the trial count", () => {
