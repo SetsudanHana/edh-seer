@@ -7,12 +7,13 @@
  *
  *  EVERY UNIT CARRIES ITS RESIDUE CHECK (`read`, `residue.ts`): `complete` is true only when the printed clause says nothing the unit does not carry as structure, and `unread` names each thing it does not, in a fixed vocabulary. */
 import type { Action } from "../canonicalize.js";
-import type { Ability, Amount, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
+import type { Ability, Amount, FaceForm, Op, Payment, Step, SubjectFilter, Unit, UnitKind, Who } from "../schema.js";
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
 import { KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
+import { firstEachTurnOf, readLimits } from "./limits.js";
 import { residueOf, type PartFacts, type StepFact } from "./residue.js";
 
 /** One clause record as `deriveAbilities` read it: its id and its actions AFTER the grammar's reading and every rewrite, in record order. */
@@ -328,7 +329,22 @@ export interface UnitsInput {
 
 interface Draft { clause: number; steps: Step[]; unread: string[]; entries: number; abilities: Ability[]; costAbilities: number[]; /** Abilities that got a step of their own for want of an action (`ownStep`). */ ownSteps: number }
 
-export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCounts } {
+/** One keyword with no argument ("flash", "convoke", "first strike"): no digit, cost, quote or verb. */
+const BARE_KEYWORD = /^[a-z]{3,20}(?: [a-z]{3,20})?$/;
+/** CF3a (CR 702.8a): the faces that PRINT Flash, from the card's keyword lines (segment kind `keyword`, or an `ability` segment that is only a list of bare keywords: "Flash; convoke"), as the face form's keyword record. A keyword line is a list ("Flash", "Flying, flash"); reminder text is already cut from the clause text.
+ *  A flash grant ("You may cast spells as though they had flash") is an `ability` clause, not a keyword line, so it marks nothing. */
+export function faceKeywords(clauseKinds: Readonly<Record<number, ClauseKind>>, clauseTexts: Readonly<Record<number, string>> | undefined, clauseFaces: Readonly<Record<number, number>> | undefined): FaceForm[] {
+  const faces = new Set<number>();
+  for (const id of Object.keys(clauseKinds).map(Number)) {
+    const items = (clauseTexts?.[id] ?? "").split(/[,;\n]/).map((k) => k.trim().toLowerCase());
+    // "Flash; convoke" (Angel of Salvation) segments as an `ability`, not a `keyword`: a list of bare keywords is a keyword line either way
+    if (clauseKinds[id] !== "keyword" && !(clauseKinds[id] === "ability" && items.every((k) => BARE_KEYWORD.test(k)))) continue;
+    if (items.includes("flash")) faces.add(clauseFaces?.[id] ?? 0);
+  }
+  return [...faces].sort((a, b) => a - b).map((face) => ({ face, keywords: [{ name: "flash" as const }] }));
+}
+
+export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCounts; faces: FaceForm[] } {
   const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins, clauseTexts, clauseMarkers, clauseCosts } = input;
   const counts = noCounts();
   counts.abilities = abilities.length;
@@ -675,12 +691,19 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (mana) counts.withMana++;
     const stack = d.clause === 0 ? undefined : stackOf(d);
     if (stack) { counts.stackUnits++; if (stack === "cast") counts.stackBySelfCast++; else counts.stackByOwnCost++; }
-    const trigger = d.clause === 0 ? undefined : triggerOf(d);
-    if (trigger) { counts.triggerUnits++; if (trigger.self) counts.selfTriggers++; }
+    const triggerBase = d.clause === 0 ? undefined : triggerOf(d);
+    if (triggerBase) { counts.triggerUnits++; if (triggerBase.self) counts.selfTriggers++; }
     // The residue check: the clauses the unit stands for (a modal header and its modes), what each read, and what the unit carries.
     const clauses = d.clause === 0 ? [] : [d.clause, ...(m ? m.kids.map((k) => k.clause) : [])];
-    const parts: PartFacts[] = clauses.map((c) => ({
-      text: clauseTexts?.[c] ?? "", ...(input.clauseCosts?.[c] ? { cost: input.clauseCosts[c] } : {}), ...(input.clauseMarkers?.[c] ? { marker: input.clauseMarkers[c] } : {}), ...(entriesOf.get(c)?.[0]?.abilityType ? { abilityType: entriesOf.get(c)![0]!.abilityType! } : {}),
+    // CF3a: the limits the printed riders state (`limits.ts`), and the restriction sentences they consumed cut from the text the residue check reads.
+    const unitKind = kindOf(d);
+    const lim = readLimits(clauses.map((c) => clauseTexts?.[c] ?? ""), unitKind, triggerBase !== undefined);
+    const loyalty = unitKind === "activated" && cost?.loyalty !== undefined;
+    const limits = loyalty || lim.limits ? { ...lim.limits, ...(loyalty ? { loyalty: true as const } : {}) } : undefined;
+    const firstEach = triggerBase !== undefined && clauses.some((c) => firstEachTurnOf(clauseTexts?.[c] ?? ""));
+    const trigger = triggerBase ? { ...triggerBase, ...lim.trigger, ...(firstEach ? { firstEachTurn: true as const } : {}) } : undefined;
+    const parts: PartFacts[] = clauses.map((c, pi) => ({
+      text: lim.texts[pi]!, ...(input.clauseCosts?.[c] ? { cost: input.clauseCosts[c] } : {}), ...(input.clauseMarkers?.[c] ? { marker: input.clauseMarkers[c] } : {}), ...(entriesOf.get(c)?.[0]?.abilityType ? { abilityType: entriesOf.get(c)![0]!.abilityType! } : {}),
       records: (entriesOf.get(c) ?? []).map((e) => ({ verbs: recordVerbs.get(e) ?? [], ...(e.reading ? { reading: readingOf.get(e) ?? e.reading } : {}) })),
     }));
     const parent = clauseParents?.[d.clause];
@@ -689,7 +712,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (seg === "mode" && parent !== undefined) kinds.push(input.modalHeads?.has(parent) ? "kind: modal" : "kind: nonmodal-mode");
     if (!m && kidsOf.has(d.clause) && input.modalHeads?.has(d.clause)) kinds.push("kind: modal");
     const unread = residueOf({
-      kinds, parts, steps: facts, abilities: d.abilities, fromGrammar: input.fromGrammar === true, flags: d.unread,
+      kinds, parts, steps: facts, abilities: d.abilities, fromGrammar: input.fromGrammar === true, flags: d.unread, limitReasons: lim.unread, firstEachTurn: firstEach,
       keywords: d.clause === 0 ? orphanKeywords : keywordsOf.get(d.clause) ?? [],
       derive: {
         unclaimed: d.clause === 0 ? cardUnclaimed : clauses.some((c) => {
@@ -706,21 +729,22 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
       cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerUnion: trigger?.union === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
-      afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && /^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
+      afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && (/^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) || clauseKinds[Number(k)] === "level" || /^level\b/i.test(clauseMarkers?.[Number(k)] ?? "")) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     });
     if (unread.length === 0) counts.readComplete++;
     units.push({
-      clause: d.clause, ...(face ? { face } : {}), kind: kindOf(d), ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}),
+      clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}),
       ...(d.costAbilities.length > 0 ? { costAbilities: [...d.costAbilities].sort((x, y) => x - y) } : {}),
       ...(headerAbilities.length > 0 ? { headerAbilities: [...new Set(headerAbilities)].sort((x, y) => x - y) } : {}),
       ...(mana ? { mana: true as const } : {}),
+      ...(limits ? { limits } : {}),
       ...(modes ? { modes } : {}), steps,
       read: { complete: unread.length === 0, unread },
     });
   }
   counts.units = units.length;
   counts.cardLevelUnit = units.some((u) => u.clause === 0);
-  return { units, counts };
+  return { units, counts, faces: faceKeywords(clauseKinds, clauseTexts, clauseFaces) };
 }
 
 /** The units of a row whose abilities were filtered AFTER `deriveCardTags` (derive-worker's `folded`: the keyword-grant twin fold runs on the winner of the grammar switch, never before it). A step's `abilities` index the list
@@ -743,6 +767,7 @@ export function reindexUnits(units: readonly Unit[], before: readonly Ability[],
     return {
       clause: u.clause, ...(u.face ? { face: u.face } : {}), kind: u.kind, ...(u.functionsIn ? { functionsIn: u.functionsIn } : {}), ...(u.trigger ? { trigger: u.trigger } : {}), ...(u.cost ? { cost: u.cost } : {}),
       ...(cost.length > 0 ? { costAbilities: cost } : {}), ...(header.length > 0 ? { headerAbilities: header } : {}), ...(u.mana ? { mana: u.mana } : {}),
+      ...(u.limits ? { limits: u.limits } : {}),
       ...(u.modes ? { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(step)) } } : {}), steps: u.steps.map(step), read: u.read,
     };
   });

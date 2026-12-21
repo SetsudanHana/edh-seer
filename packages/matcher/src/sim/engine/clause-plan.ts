@@ -18,7 +18,7 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { e4aClause } from "./unit-gaps.js";
+import { e4aClause, limitReasons } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
 
 export const WHOLE_CARD = "whole-card: ";
@@ -41,6 +41,8 @@ const EFFECT_TEXT = /\bmaximum hand size\b|\bcosts?\b|\bmiracle\b|\bflashback\b|
 /** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
 export function inertUnit(u: Unit, text: string): boolean {
   if (u.steps.length === 0 || u.modes !== undefined) return false;
+  // CF3a: the engine runs nothing new. A unit that carries a limit the engine does not honour stays a refusal even when its other gaps are inert (Mindful Biomancer's "Activate only once each turn" pump would otherwise be skipped and the card's ETB newly run). The activations unit lifts this.
+  if (limitReasons(u).length > 0) return false;
   if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
   if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
   return !MANA_TEXT.test(text) && !LAND_TYPE_TEXT.test(text) && !EFFECT_TEXT.test(text);

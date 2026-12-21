@@ -13,6 +13,8 @@ import type { DeckCard, Hierarchy } from "./types.js";
 
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
+  "602.5b": "sim/engine/clause-limits.test.ts (CF3a) — a restriction on an activated ability's use ('Activate only if ...') is `Unit.limits`, which the engine does not honour: the unit is refused (`limits: activation (engine)`)",
+  "603.2h": "sim/engine/clause-limits.test.ts (CF3a) — 'Do this only once each turn' and a trigger's once-a-turn limits are not honoured by the engine: the unit is refused (`limits: once-per-turn (engine)`)",
   "117.1b": "interaction-order.test.ts — an activated ability can be used any time its controller has priority, so it is instant speed for the order of bounce and phasing (Karakas, Vodalian Illusionist; #1891)",
   "116.2b": "interaction-order.test.ts — turning a face-down creature face up is a special action at any time its controller has priority, so a 'when turned face up' bounce is instant speed (Echo Tracer, Exit Specialist; #1891)",
   "117.1a": "interaction-order.test.ts — a non-instant spell is cast at sorcery speed, so a non-flash creature's 'When you cast this spell' is not instant speed (Depth Defiler; #1891)",

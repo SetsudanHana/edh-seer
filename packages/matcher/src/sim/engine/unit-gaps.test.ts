@@ -91,3 +91,20 @@ describe("the census shares these sets (they moved here, one definition)", () =>
     expect(census.E5B_TRIGGER_VERBS).toBe(E5B_TRIGGER_VERBS);
   });
 });
+
+describe("CF3a: a limit the engine does not honour refuses the unit (structural, not by the unread words)", () => {
+  test("a trigger's once-a-turn limits and CR 603.2h's 'Do this only once each turn' are `limits: once-per-turn (engine)`", () => {
+    const t = (trigger: Unit["trigger"], limits?: Unit["limits"]): Unit => unit([{ op: "draw" }], { kind: "triggered", trigger, ...(limits ? { limits } : {}) });
+    expect(engineReasons(t({ events: ["dies"], oncePerTurn: true }), "x")).toEqual(["limits: once-per-turn (engine)"]);
+    expect(engineReasons(t({ events: ["gain-life"], firstEachTurn: true }), "x")).toEqual(["limits: once-per-turn (engine)"]);
+    expect(engineReasons(t({ events: ["cast"] }, { doOnce: true }), "x")).toEqual(["limits: once-per-turn (engine)"]);
+    expect(engineReasons(t({ events: ["dies"] }), "x")).toEqual([]);
+  });
+  test("an activation's timing, per-turn count and condition are `limits: activation (engine)`; a loyalty limit alone is the legacy path's", () => {
+    const a = (limits: Unit["limits"]): Unit => unit([{ op: "draw" }], { kind: "activated", limits });
+    expect(engineReasons(a({ timing: "sorcery" }), "x")).toEqual(["limits: activation (engine)"]);
+    expect(engineReasons(a({ perTurn: 1 }), "x")).toEqual(["limits: activation (engine)"]);
+    expect(engineReasons(a({ if: { kind: "initiative", text: "you have the initiative" } }), "x")).toEqual(["limits: activation (engine)"]);
+    expect(engineReasons(a({ loyalty: true }), "x")).toEqual([]);
+  });
+});

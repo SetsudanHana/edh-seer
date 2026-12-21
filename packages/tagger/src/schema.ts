@@ -2176,6 +2176,16 @@ export interface Step {
   /** Indices into `CardTags.abilities`: ATTRIBUTION ONLY (the "board is a subgraph" view), never read to run a step. Ascending. Absent when no ability came of the step. */
   abilities?: number[];
 }
+/** CF3a: the limits of a unit's ability. `timing` is a CLOSED set: `sorcery` (CR 602.5d, 307.5), `your-turn`, or a step of CR 500.1 of your own turn ("only during your upkeep"); "only as an instant" writes nothing (any time with priority is the default, CR 117.1b, 602.5e).
+ *  `perTurn` N: "only once each turn", "no more than twice each turn" (CR 602.5b). `loyalty`: a loyalty ability (CR 606.3), from the cost. `if`: the "Activate only if ..." condition, as the mana lines' `Gate` (`parseGate`); an unreadable condition is left unread, never written.
+ *  `doOnce`: CR 603.2h's "Do this only once each turn" on a triggered ability's instruction. The trigger's own limits are `Unit.trigger.oncePerTurn` / `firstEachTurn`: three rules, three fields. */
+export interface UnitLimits {
+  timing?: "sorcery" | "your-turn" | "upkeep" | "draw" | "beginning-of-combat" | "declare-attackers" | "declare-blockers" | "combat-damage" | "end-of-combat" | "end-step";
+  perTurn?: number; loyalty?: true; if?: Gate; doOnce?: true;
+}
+/** CF3a (spec 2.9 `FaceForm`, keywords only, only `flash`): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
+ *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest); the engine does not read it yet. */
+export interface FaceForm { face: number; keywords: { name: "flash" }[] }
 export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
 export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
@@ -2202,7 +2212,15 @@ export interface Unit {
   headerAbilities?: number[];
   /** The event that starts a triggered unit, from the records: `events` are the trigger verbs ("cast", "enters", ...) over the unit's triggered abilities, `self` is true when each of them watches the card itself, `actor` is who the event names where the record says
    *  (`you`, `each-opponent` for an opponent's event, `each-player` for anyone's). Written only on a triggered unit. CEILING: a unit whose abilities differ in subject, or whose record names no actor, writes no `self` / `actor`; a mixed-kind unit is read as its first ability's kind (`kindOf`). */
-  trigger?: { events: string[]; self?: true; /** E5b-F7 T11 (CR 603.2): the trigger hears the card itself OR another object of the class its non-self ability names ("this creature or another enchantment you control"); `self` stays absent (not every ability watches the card). */ union?: true; actor?: Who };
+  trigger?: {
+    events: string[]; self?: true; /** E5b-F7 T11 (CR 603.2): the trigger hears the card itself OR another object of the class its non-self ability names ("this creature or another enchantment you control"); `self` stays absent (not every ability watches the card). */ union?: true; actor?: Who;
+    /** CF3a: "This ability triggers only once each turn": the TRIGGER fires at most once a turn, whatever the number of events. Printed riders only. Not honoured by the engine (a unit carrying it is refused). */
+    oncePerTurn?: true;
+    /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. Not honoured by the engine (a unit carrying it is refused). */
+    firstEachTurn?: true;
+  };
+  /** CF3a (CR 602.5, 606.3, 603.2h): when and how often the unit's ability may be used, read once from the printed restriction sentence. Absent = none printed. Not honoured by the engine yet: a unit carrying any is refused (`engineReasons`). See `derive/limits.ts`. */
+  limits?: UnitLimits;
   steps: Step[];
   read: UnitRead;
 }
@@ -2217,6 +2235,8 @@ export interface CardTags {
   /** THE CARD FORM (spec 2.9, CF1; #1993): one `Unit` per printed rules clause, its steps in printed order, written beside `abilities` the way `manaLines` is (read once at derive time, so no consumer parses oracle text
    *  again). `abilities` stay the edge records; no edge reads `units`. Absent on a card with no clause and no ability. */
   units?: Unit[];
+  /** CF3a: the keywords each face prints (only Flash so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. */
+  faces?: FaceForm[];
   /** Every way this card puts mana in front of you, per face (#1169). See `ManaLine`. Absent when it has none. */
   manaLines?: ManaLine[];
   /** Makes other sources produce colours (Chromatic Lantern). Absent on every other card. */

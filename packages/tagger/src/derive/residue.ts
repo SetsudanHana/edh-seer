@@ -13,6 +13,9 @@
  *   8. `who: another player performs`   an action another player performs (`whoPerforms`, the census's words)
  *   9. `self: unplaced | other source`   the effect names the card itself and no step, cost or trigger took self
  *  10. `later: additional-cost | alternative-cost | timing-limit | untap-denial | mode-cost | choice | random | cost-change | timing | entry-state | token-definition | delayed | duration | counted amount | mana-restriction`   CF3 / CF5 fields no unit carries yet
+ *  10b. `limits: condition | activator | per-combat | timing unread`   CF3a: a restriction sentence ("Activate only ...", "This ability triggers only ...", "Do this only once each turn") is read into `Unit.limits` / `Unit.trigger` (`limits.ts`) and cut from the text
+ *       this check reads; what the fields cannot hold is named here, narrower than the `later: timing-limit` it replaces: an "only if" the gate parse does not read, WHO may activate, a per-combat count, a timing outside the closed set. `later: timing-limit`
+ *       stays for what no restriction sentence consumes (an ability word's reminder, "Once each turn, you may ..." in a static).
  *  11. `zone: <zone> | functions`   a zone the records state that no step carries (`Step.from` / `to` are written for a put from or into the hand only, CF1b)
  *  12. `filter: <field> | shared-controller | target unread | no object | counter kind`   a subject qualifier outside the ObjectFilter list (spec 2.9)
  *
@@ -24,6 +27,7 @@ import { mentionsSelf } from "./self-reference.js";
 import { objectVerdict } from "./residue-object.js";
 import type { Action } from "../canonicalize.js";
 import type { Ability, Step } from "../schema.js";
+import { withoutFirstEachTurn } from "./limits.js";
 import { COUNTED, DURATION, LINK_RES, laterNeedsOf, orderCheck, whoPerforms } from "./census-shared.js";
 
 // ---- the words the CARD FORM refuses on top of the census's tables (precision review of CF1, 2026-12-17). Units-side only: the census (`census-shared.ts`) keeps its own words, so E5c's snapshot does not move.
@@ -59,11 +63,12 @@ const HEADER_OTHER = [
 /** E5b-F7 T11 (CR 603.2, 603.6a): the tail of a UNION header, "this creature or another enchantment you control enters": the card's own event or another object's, one trigger (CR 603.2c). At most one qualifier (`nontoken`, `legendary`), then ONE card type or ONE subtype (a capitalised word), "you control" and an enters or a dies.
  *  CEILING: only that shape is read. A longer class ("your team controls", "with power 2 or less", "creature or artifact"), a class of any player's objects (no "you control"), another event (leaves, is turned face up, enters from a graveyard) and a union of two different events stay `cond: trigger`. Measured 2026-12-20 over the corpus: 247 cards print "this or another" in a trigger header; 117 units lose `cond: trigger` (37 of them become complete, 19 of those in the 277 decks). */
 const UNION_TAIL = /^ or another (?:(?:nontoken|legendary) )?(?:(?:creature|artifact|enchantment|land|planeswalker|permanent|battle)|[A-Z][a-z]+) you control (?:enters(?: the battlefield)?|dies)$/;
-export function triggerQualified(text: string, names: readonly string[] = [], union = false): boolean {
+export function triggerQualified(text: string, names: readonly string[] = [], union = false, firstEachTurn = false): boolean {
   const body = text.replace(/^[^—]{1,30}—\s*/, "");
   const m = /^(?:when|whenever|at)\b[^,]*/i.exec(body);
   if (m === null) return false;
-  const header = m[0].trim();
+  // CF3a: "... for the first time each turn" is carried by `Unit.trigger.firstEachTurn`; the rest of the header is judged against the plain shapes.
+  const header = (firstEachTurn ? withoutFirstEachTurn(m[0].trim()) : m[0]).trim();
   if (HEADER_OTHER.some((re) => re.test(header))) return false;
   const lower = header.toLowerCase();
   for (const lead of ["when ", "whenever "]) {
@@ -214,6 +219,10 @@ export interface ResidueFacts {
   isCardLevel: boolean;
   /** The unit's cost (`Ability.payment`), for the printed-amount check. */
   unitCost?: unknown;
+  /** CF3a: the narrower unread reasons of the unit's restriction sentences (`readLimits`), already in their order. The texts in `parts` have those sentences cut. */
+  limitReasons?: readonly string[];
+  /** CF3a: the unit's trigger carries `firstEachTurn` ("... for the first time each turn" ends its header). */
+  firstEachTurn?: boolean;
   /** The unit's trigger watches the card itself. */
   selfTrigger?: boolean;
   /** The unit's trigger is a union of the card itself and a class of other objects (`Unit.trigger.union`). */
@@ -285,7 +294,7 @@ export function residueOf(f: ResidueFacts): string[] {
   // 2b. a printed condition (after the links: "if you do" is the lexicon's), and a trigger header's qualifier
   if (condIf(text) || ESCAPES_WITH.test(text)) out.push("cond: if");
   if (f.parts.some((p) => ROLL_ROW.test(p.text.trim()))) out.push("cond: roll");
-  if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
+  if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true, f.firstEachTurn === true)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
   // an ability word that is not known to be gate-free (Boast, Max speed, Visit, a flavour label) may hold a condition the text does not print
   if (f.kinds.length === 0 && f.parts.some((p) => p.marker !== undefined && p.marker !== "" && !/^choose\b/i.test(p.marker) && !markerIsFree(p.marker))) out.push("cond: marker");
 
@@ -383,6 +392,8 @@ export function residueOf(f: ResidueFacts): string[] {
   // 10b. a spend restriction is a rider no step carries
   const clauseText = text;
   if (MANA_RESTRICTION.test(clauseText)) out.push("later: mana-restriction");
+  // CF3a: what a restriction sentence says that `Unit.limits` / `Unit.trigger` do not hold.
+  for (const r of f.limitReasons ?? []) out.push(r);
 
   if (f.parts.some((p) => p.abilityType === "activated" && FROM_OTHER_ZONE.test(`${p.cost ?? ""}: ${p.text}`.replace(/^: /, "")) && /\bthis card\b/i.test(p.cost ?? "")) || f.parts.some((p) => /^forecast$/i.test(p.marker ?? ""))) out.push("zone: functions");
 
