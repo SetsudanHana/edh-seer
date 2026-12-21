@@ -62,6 +62,27 @@ describe("the plan of a card is kept per card object (`planKept`)", () => {
   });
 });
 
+describe("one card object at two slots of a deck is planned once per slot (`planKept`)", () => {
+  // A search's pool is per slot: every card of the deck its filter admits except the searching card itself. Two slots sharing one plan would share one pool, keyed on the plan's step object.
+  // Vampiric Tutor, "Search your library for a card, then shuffle and put that card on top. You lose 2 life." (row of `__fixtures__/clause-library-top-cards.json`): its filter admits the other copy, so the pools differ by slot.
+  const top = JSON.parse(readFileSync(new URL("./__fixtures__/clause-library-top-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+  const tutor = (): DeckCard => { const dc = structuredClone(top["Vampiric Tutor"]) as unknown as DeckCard; dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
+  const play = (d: DeckCard[]): { trace: string[]; avail: number[][] } => {
+    const trace: string[] = [];
+    const res = simulateLegacy(d, { ...answerNames(d), trials: 60, turns: 3, seed: 7, holdUp: 0, mulligan: false, cardsAvailable: "perGame", clauses: true,
+      clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { trace.push(`${e.trial}:${e.turn}:${e.kind}:${e.event}:${e.card}`); },
+    } as LegacyOptions);
+    return { trace, avail: res.cardsAvailableGames! };
+  };
+  test("the same object twice plays the game two separate copies play", () => {
+    const one = tutor();
+    const shared = play([one, one, ...forests(58)]);
+    const apart = play([tutor(), tutor(), ...forests(58)]);
+    expect(apart.trace.filter((x) => x.endsWith(":step:0:lose-life")).length, "the tutor resolves in the games").toBeGreaterThan(20);
+    expect(shared).toEqual(apart);
+  });
+});
+
 describe("the dispatcher's reset (a new game): nothing is subscribed, whichever lists were in use", () => {
   const facts = (): ObjectFacts => ({ isSelf: false, controller: "you", types: ["creature"], subtypes: [], supertypes: [], token: false, manaValue: 0, colors: [], tapped: false });
   const def = (listen: string[]): ClauseDef => ({ id: "x#1", card: "x", clause: 1, kind: "triggered", listen, self: false, actor: "you", steps: [{ op: "draw", amount: { fixed: 1 } }], may: false });

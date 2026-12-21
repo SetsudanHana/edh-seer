@@ -102,7 +102,7 @@ const ZERO = (): number => 0;
 const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: the cast trigger of ${d.name} resolved outside a main phase`); };
 /** A DRAW ENGINE ON THE BATTLEFIELD: the card, the turn it entered and what it draws (`drawFxOf`). The queue of triggers holds it as what an upkeep or end-step draw is about. */
 /** SPEED (E5b T7): THE PLAN OF A CARD, KEPT PER CARD OBJECT. `planCard` reads only the card (its tags, its printed card), `commander` and the land template, and the engine reads a plan without writing to it, so the pair's second arm (and any later run on the same deck objects) takes the plan the first made.
- *  A card whose `tags` or `card` object was replaced since is planned anew. Weak: the plans go with the deck. */
+ *  A card whose `tags` or `card` object was replaced since is planned anew. Weak: the plans go with the deck. The plan's objects key per-slot state (`searchPools`), so one object at two slots of a deck takes the memo at the first only (`plan`, below). */
 const planMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; plans: Map<string, ClausePlan> }>();
 function planKept(dc: DeckCard, commander: boolean, landTemplate: string | undefined): ClausePlan {
   let m = planMemo.get(dc);
@@ -636,8 +636,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
     // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
     (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
+    // A card object the deck holds at two slots is planned afresh for the second: the plan's step objects key `searchPools`, whose pool is per slot (it leaves the searching slot out), so two slots must not share one plan.
+    const plannedHere = new Set<DeckCard>();
     const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
-      const pl = dc.tags === null ? undefined : planKept(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
+      const again = plannedHere.has(dc); plannedHere.add(dc);
+      const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
       if (offView !== undefined) planOf.set(slot, pl);
       const runnable = pl === undefined ? [] : pl.run;
       // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch is off under the flag, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
