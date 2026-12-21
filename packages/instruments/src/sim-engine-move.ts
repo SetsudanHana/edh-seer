@@ -11,8 +11,6 @@
  *
  *  `--mode cast-trigger` (L1, #1993): OLD = `castTriggerMana` off, NEW = on, both arms (greedy, held) through the product call, per game. Gates: decks with no in-scope card identical; every moved game of an in-scope deck has a cast-trigger firing (the engine's `castTriggerTrace`) at or before its first differing turn; direction (mean plain casts by T10 never falls by more than 2 se, reported); speed (`--no-time` skips it: flag off vs on on a fixed sample plus every in-scope deck). `--json`, `--md`.
  *
- *  `--mode clauses` (E5b T5, #1993): OLD = the product call with `clauses` off, NEW = `clauses: true`, both arms (greedy, held), per game, 277 decks plus S-FIX. A game moves when any per-game record differs (the hand at every turn included). Per deck-arm caps (`capByDeckArm` in the prereg, a missing deck-arm fails) and the exposed gate (UNEXPOSED = 0: a moved game holds a STRICT event or a touched card seen in T1..T10). Attribution (`sim-engine-move-clauses-core.ts`): STRICT = a run clause fired or resolved a step, or a changed card was cast, at or before the first differing turn; LOOSE = a changed card in hand, on the battlefield or in the command zone; UNATTRIBUTED = neither, and the gate is 0. `--prereg FILE` (T6 writes it: cell directions, capDeckArm, capTotal) gates the caps and the pooled directions; without it the run says NOT THE GATE (no pre-registration). `--json`, `--md`, `--cards-md FILE` (every gained and changed card with its oracle text and deck count), `--no-time`.
- *  `--mode clauses-exposure` (E5b T6, #1993): the FLAG-OFF product call only, both arms (greedy, held), per game; per deck-arm the share of games that SEE a card the flip touches (a card whose flag-on plan runs a clause, or a changed one: `sim-engine-move-exposure-core.ts`) by T4, T8 and T10, split by change kind. An upper bound on the share of games `--mode clauses` can move, the input of the pre-registered cap. NOT THE GATE: it never runs a flag-on game (the plans are read from one 1-trial call whose game is discarded). `--json`, `--md`.
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
@@ -36,16 +34,11 @@ import { readCastTriggers, readScaling, upkeepManaPersists } from "@edh-seer/mat
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
-import { clausesMarkdown, evaluateClauses, parsePrereg, type ClausesRow } from "./sim-engine-move-clauses-core.js";
-import { EXPOSURE_CAVEATS, effectsMarkdown, effectsTable, exposureMarkdown, preregDraft, summariseExposure, type EffectEntry, type ExposureRow } from "./sim-engine-move-exposure-core.js";
-import type { ChangedCard } from "@edh-seer/matcher/sim-clause-changed";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, prereg: { type: "string" }, "prereg-out": { type: "string" }, margin: { type: "string" }, "effects-md": { type: "string" }, "cards-md": { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
-// E5b T6b: `--prereg-out` needs a margin, checked before anything loads or runs.
-if (values["prereg-out"] !== undefined && (values.margin === undefined || !(Number(values.margin) > 0))) throw new Error("--prereg-out needs --margin X (percentage points, > 0)");
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
 
@@ -319,100 +312,6 @@ if (values.mode === "scaling") {
   if (values.md) writeFileSync(values.md, `${mdS.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wS)} ms on ${workers} workers; ${vS.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vS.pass ? 0 : 1);
-}
-// `--mode clauses-exposure` (E5b T6, #1993): see the header. Writes `--json` and `--md`; always exits 0 (it gates nothing).
-if (values.mode === "clauses-exposure") {
-  // E5b T6b: a pre-registration draft is written only from the full run, and the margin is checked BEFORE it.
-  if (values["prereg-out"] !== undefined) {
-    if (shrunk) throw new Error(`--prereg-out refuses a shrunk run (--only, --skip, or trials other than ${PORT_TRIALS}): a cap drawn from part of the decks or fewer games is not the pre-registration`);
-  }
-  const orderX = decks.map((_d, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
-  const itemsX: Item[] = orderX.flatMap((deck) => ([0, 1] as const).map((arm): Item => ({ deck, arm, kind: "exposure", trials })));
-  setFlagsFromString("--max-old-space-size=2560");
-  const poolX = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
-  const wX = performance.now();
-  let repX: Reply[];
-  try { await poolX.broadcast(decks); repX = await poolX.map(itemsX); } finally { await poolX.close(); }
-  const rowsX: ExposureRow[] = [];
-  const effectsX: EffectEntry[] = [];
-  for (let d = 0; d < decks.length; d++) for (const a of [0, 1] as const) {
-    const r = repX.find((x): x is Extract<Reply, { kind: "exposure" }> => x.kind === "exposure" && x.deck === d && x.arm === a)!;
-    rowsX.push({ deck: decks[d]!.id, ...r.row });
-    if (a === 0 && decks[d]!.id !== "S-FIX") for (const e of r.effects) effectsX.push({ deck: decks[d]!.id, ...e });
-  }
-  const sX = summariseExposure(rowsX);
-  const mdX = exposureMarkdown(sX, commit, rowsX, trials);
-  for (const line of mdX.slice(0, mdX.indexOf("## Per deck-arm"))) console.log(line);
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, trials, caveats: EXPOSURE_CAVEATS, rows: rowsX, summary: sX }, null, 1));
-  if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
-  // E5b T6b: the pre-registration draft (cap per deck-arm = its T10 share + the margin) and the static effect table. Nothing is written unless asked.
-  if (values["prereg-out"] !== undefined) {
-    const d = preregDraft(rowsX, Number(values.margin), commit, trials);
-    writeFileSync(values["prereg-out"], `${JSON.stringify(d, null, 1)}\n`);
-    console.log(`prereg draft: ${Object.keys(d.capByDeckArm).length} deck-arm caps, capTotal ${(100 * d.capTotal).toFixed(2)}% (margin ${values.margin} points)`);
-  }
-  if (values["effects-md"] !== undefined) writeFileSync(values["effects-md"], `${effectsMarkdown(effectsTable(effectsX), commit).join("\n")}\n`);
-  console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; NOT THE GATE (flag-off arm only)${shrunk ? " (NOT the full run)" : ""}`);
-  process.exit(0);
-}
-// `--mode clauses` (E5b T5, #1993): see the header. Writes `--json`, `--md` and `--cards-md` first, then exits 1 on a gate miss.
-if (values.mode === "clauses") {
-  const prereg = values.prereg === undefined ? undefined : parsePrereg(readFileSync(values.prereg, "utf8"));
-  const orderK = decks.map((_d, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
-  const sortedK = orderK.filter((i) => decks[i]!.id !== "S-FIX").sort((a, b) => (decks[a]!.id < decks[b]!.id ? -1 : 1));
-  const strideK = Math.max(1, Math.ceil(sortedK.length / 8));
-  const sampleK = values["no-time"] ? [] : sortedK.filter((_i, k) => k % strideK === 0);
-  const itemsK: Item[] = [...orderK.map((deck): Item => ({ deck, arm: 0, kind: "clauses", trials })), ...sampleK.map((deck): Item => ({ deck, arm: 0, kind: "clauses-time", trials }))];
-  setFlagsFromString("--max-old-space-size=2560");
-  const poolK = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
-  const wK = performance.now();
-  let repK: Reply[];
-  try { await poolK.broadcast(decks); repK = await poolK.map(itemsK); } finally { await poolK.close(); }
-  const rowsK: ClausesRow[] = [];
-  const changedBy = new Map<number, ChangedCard[]>();
-  for (const d of [...orderK].sort((a, b) => a - b)) {
-    const r = repK.find((x): x is Extract<Reply, { kind: "clauses" }> => x.kind === "clauses" && x.deck === d)!;
-    changedBy.set(d, r.changed);
-    for (const row of r.rows) rowsK.push({ deck: decks[d]!.id, ...row });
-  }
-  const vK = evaluateClauses(rowsK, prereg);
-  const pcK = (x: number): string => `${(100 * x).toFixed(2)}%`;
-  console.log(`${"deck".padEnd(46)} arm    changed  moved    strict (chg-only) loose unattr  fired | base rate, unmoved at T10: strict (chg-only) loose / unmoved`);
-  for (const r of rowsK.filter((x) => x.moved > 0)) console.log(`${r.deck.padEnd(46)} ${r.arm.padEnd(6)} ${String(r.changedCount).padStart(7)} ${pcK(r.moved / r.games).padStart(7)} ${String(r.strict).padStart(8)} (${String(r.strictChangedOnly).padStart(4)}) ${String(r.loose).padStart(5)} ${String(r.unattributed).padStart(6)} ${String(r.fired).padStart(6)} | ${r.baseStrict} (${r.baseStrictChangedOnly}) ${r.baseLoose} / ${r.unmoved}`);
-  for (const line of vK.lines) console.log(line);
-  // THE CHANGED SET: per deck (median, max) and the cards most often changed, with their reasons; the gained list and every changed card with oracle text and the number of decks holding it (S-FIX has no Mongo text and is left out of the card list).
-  const sizes = [...changedBy.values()].map((c) => c.length).sort((a, b) => a - b);
-  const medianK = sizes.length === 0 ? 0 : sizes[Math.floor((sizes.length - 1) / 2)]!, maxK = sizes.length === 0 ? 0 : sizes[sizes.length - 1]!;
-  const cardInfo = new Map<string, { reasons: Set<string>; decks: number; gained: Set<number>; text: string }>();
-  for (const [d, cs] of changedBy) {
-    if (decks[d]!.id === "S-FIX") continue;
-    const dcs = [...decks[d]!.commanders, ...decks[d]!.library];
-    for (const c of cs) {
-      const e = cardInfo.get(c.name) ?? { reasons: new Set<string>(), decks: 0, gained: new Set<number>(), text: dcs.find((x) => x.card.name === c.name)?.card.oracleText ?? "" };
-      for (const r of c.reasons) e.reasons.add(r);
-      for (const g of c.gained) e.gained.add(g);
-      e.decks++;
-      cardInfo.set(c.name, e);
-    }
-  }
-  const byDecks = [...cardInfo].sort((a, b) => b[1].decks - a[1].decks || (a[0] < b[0] ? -1 : 1));
-  console.log(`changed set per deck: median ${medianK}, max ${maxK} (${sizes.length} decks); ${cardInfo.size} distinct changed cards, ${byDecks.filter(([, e]) => e.reasons.has("gained")).length} with a gained clause`);
-  console.log(`most often changed: ${byDecks.slice(0, 10).map(([n, e]) => `${n} (${e.decks} decks; ${[...e.reasons].join("+")})`).join("; ")}`);
-  const speedK: CastSpeedRow[] = repK.filter((r): r is Extract<Reply, { kind: "clauses-time" }> => r.kind === "clauses-time").map((r) => ({ id: decks[r.deck]!.id, off: r.off, on: r.on, inScope: (changedBy.get(r.deck)?.length ?? 0) > 0 })).sort((a, b) => (a.id < b.id ? -1 : 1));
-  const speedLinesK = speedK.length > 0 ? castSpeedLines(speedK, trials) : [];
-  for (const line of speedLinesK) console.log(line);
-  const mdK = clausesMarkdown(vK, commit, rowsK);
-  mdK.push("## Changed set", "", `Per deck: median ${medianK}, max ${maxK} over ${sizes.length} decks; ${cardInfo.size} distinct changed cards.`, "", "Most often changed:", "", ...byDecks.slice(0, 10).map(([n, e]) => `- ${n}: ${e.decks} decks, ${[...e.reasons].join(" + ")}`), "");
-  if (speedLinesK.length > 0) mdK.push("## Speed", "", "```", ...speedLinesK, "```");
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, prereg: prereg ?? null, rows: rowsK, changed: Object.fromEntries([...changedBy].map(([d, cs]) => [decks[d]!.id, cs])), changedSizes: { median: medianK, max: maxK }, speed: speedK, verdict: { pass: vK.pass, gated: vK.gated, gates: vK.gates, pooled: vK.pooled, deckMisses: vK.deckMisses, emptyMoved: vK.emptyMoved, totals: vK.totals } }, null, 1));
-  if (values.md) writeFileSync(values.md, `${mdK.join("\n")}\n`);
-  if (values["cards-md"]) {
-    const sect = (title: string, rowsC: typeof byDecks): string[] => [`## ${title} (${rowsC.length})`, "", ...rowsC.flatMap(([n, e]) => [`### ${n}`, "", `${e.decks} deck(s); ${[...e.reasons].join(" + ")}${e.gained.size > 0 ? `; gained clause id(s) ${[...e.gained].sort((a, b) => a - b).join(", ")}` : ""}`, "", ...e.text.split("\n").map((l) => `> ${l}`), ""])];
-    const gainedL = byDecks.filter(([, e]) => e.reasons.has("gained"));
-    writeFileSync(values["cards-md"], `${[`# E5b: the cards the flip changes (commit ${commit})`, "", "Oracle text as stored in Mongo `cards` (read through the deck load). `Gained` = the flag-on plan runs a clause of the card whole that the flag-off report did not handle; every other changed card loses a flag-off extractor, changes class or loses its mark.", "", ...sect("Gained", gainedL), ...sect("Changed (every reason, gained included)", byDecks)].join("\n")}\n`);
-  }
-  console.log(`wall ${Math.round(performance.now() - wK)} ms on ${workers} workers; ${vK.pass ? "PASS" : "MISS"}${vK.gated ? "" : " (NOT THE GATE: no pre-registration)"}${shrunk ? " (NOT the full run)" : ""}`);
-  process.exit(vK.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

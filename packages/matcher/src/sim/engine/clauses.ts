@@ -1,5 +1,5 @@
 /** CLAUSES COMPILED FROM THE CARD FORM (spec 2.4, 2.9; unit E5b task T1, #1993): one `ClauseDef` per printed clause the engine could run, read off the card's `CardTags.units` (never a matcher view: the steps' `abilities` indices are right only on the FULL tags).
- *  NOTHING RUNS THESE YET. T1 compiles them and the `clause-shadow` instrument compares them with the extractors `compileDefs` uses today (`drawOf`, `landToHandOf`, `tutorFilter`); the engine's behaviour does not move.
+ *  NOTHING RUNS THESE YET. T1 compiles them; the engine's behaviour does not move.
  *
  *  A UNIT BECOMES A CLAUSEDEF ONLY WHEN ALL OF THESE HOLD, and `skipped` says the FIRST that failed (this order):
  *    1. the segment is a plain `ability` (mode, modal, chapter, granted and level stay `kind: <kind>`; a unit that is a modal header says `kind: modal`; E5b-F7 T13 carries a plain "choose one" whole, as the one mode the policy chooses (`ClauseDef.modes`), and every other shape keeps the reason);

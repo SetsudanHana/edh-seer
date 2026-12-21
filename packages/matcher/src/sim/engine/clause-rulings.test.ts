@@ -135,13 +135,13 @@ describe("O1 (interim, until CF3): Sakura-Tribe Elder keeps the old self-sacrifi
     expect(planCard(real("Coveted Jewel"), false).legacyFetch).toBeUndefined();
   });
   const forests = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => ({ card: { name: "Forest", typeLine: "Basic Land \u2014 Forest", oracleText: "({T}: Add {G}.)", keywords: [], colors: [], colorIdentity: ["G"], manaValue: 0, manaCost: "", layout: "normal", ...(i < 0 ? {} : {}) }, tags: null }) as unknown as DeckCard);
-  test("flag on, a game with it is the flag-off game: the elder is cast, fetches a land, and is the same card the flag-off arm changes nothing about", () => {
-    const deck = [real("Sakura-Tribe Elder"), ...forests(59)];
-    const o = (clauses: boolean): LegacyOptions => ({ ...answerNames(deck), trials: 30, turns: 5, seed: 7, holdUp: 0, ...(clauses ? { clauses: true, clauseChanged: (cs: unknown[]) => { changed.push(...(cs as { name: string }[]).map((c) => c.name)); } } : {}) } as LegacyOptions);
-    const changed: string[] = [];
-    const off = simulateLegacy(deck, o(false)), on = simulateLegacy(deck, o(true));
-    expect(changed).not.toContain("Sakura-Tribe Elder");
-    const strip = (r: unknown): string => JSON.stringify(r, (k, v) => (k === "unhandled" || k === "needsOpponents" ? undefined : v));
-    expect(strip(on)).toBe(strip(off));
+  test("the default path: the elder is cast and a land enters from the library (more lands on the battlefield than land drops); the same deck with a Forest in its place never has more", () => {
+    const overDrops = (deck: DeckCard[]): number => {
+      let over = 0;
+      simulateLegacy(deck, { ...answerNames(deck), trials: 30, turns: 5, seed: 7, holdUp: 0, observe: (g: { turn: number; landsOnBoard: number }) => { if (g.landsOnBoard > g.turn) over++; } } as LegacyOptions);
+      return over;
+    };
+    expect(overDrops([real("Sakura-Tribe Elder"), ...forests(59)])).toBeGreaterThan(0);
+    expect(overDrops(forests(60))).toBe(0);
   });
 });
