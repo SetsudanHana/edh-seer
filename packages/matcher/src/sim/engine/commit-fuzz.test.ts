@@ -4,7 +4,8 @@ import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceCommittedPayable } from "./commit-reference.js";
 import { poolPayable } from "../pay-pool.js";
-import { committedHeadroom, committedPayable, releaseCommitted, stampStep } from "./commit.js";
+import { committedHeadroom, committedPayable, committedPayableCounted, releaseCommitted, replayStamped, stampStep, tapStep, type HeldStep } from "./commit.js";
+import { refCommittedPayableCosts } from "./commit-hold-reference.js";
 import { variantsOf } from "../pay-ledger.js";
 import { canPayNow, commitTaps, unitsMax, variantsFor, type PayPip } from "./pay.js";
 
@@ -112,6 +113,67 @@ describe("committed taps are verdict-identical to the f81f08c8 procedure", () =>
     expect(yes).toBeGreaterThan(3000);
     expect(no).toBeGreaterThan(3000);
     expect(poolOnly, "hindsight pays turns committed taps do not (the property is one-way)").toBeGreaterThan(0);
+  }, 120_000);
+});
+
+/** THE TAP STEP (T2 of the "activations run" unit, #1993): the {T} of an ability among the payments of a turn, held to the reference that taps the named source by itself. */
+describe("tap steps are verdict-identical to the explicit taps of the reference", () => {
+  /** A tap of a source of the board (sometimes one that is tapped by then), rarely one the board does not hold. */
+  const tapOf = (r: () => number, board: readonly PaySource[]): HeldStep => tapStep(board, r() < 0.04 ? "nowhere" : board[Math.floor(r() * board.length)]!.key);
+  test("4000 turns of payments and taps, each asked as a growing run of checks, numeric and cost-set hold-ups, phases: the verdict of the reference, a tap last or not", () => {
+    const r = rng(0x1993), g = gen(r);
+    let yes = 0, no = 0, tapDecides = 0, tapLast = 0;
+    for (let t = 0; t < 4000; t++) {
+      releaseCommitted();
+      let board: PaySource[] = Array.from({ length: 2 + Math.floor(r() * 5) }, g.source);
+      const hb = r() < 0.3 ? board : board.filter(() => r() < 0.5);
+      const costs = Array.from({ length: 1 + Math.floor(r() * 2) }, () => Array.from({ length: 1 + Math.floor(r() * 2) }, (): PayPip => (r() < 0.5 ? "any" : g.mask())));
+      const numeric = { board: hb, mana: Math.floor(r() * 3) }, set = { board: hb, costs }, asCosts = r() < 0.4;
+      const done: PoolStep[] = [];
+      const cut = r() < 0.2 ? 2 : Infinity;
+      for (let c = 1 + Math.floor(r() * 5); c > 0; c--) {
+        const phase = done.length >= cut ? { phase: 1 } : {};
+        const step: PoolStep = { ...(r() < 0.4 ? tapOf(r, board) : { board, pips: g.pips() }), ...phase };
+        const steps = [...done, step];
+        const want = asCosts ? refCommittedPayableCosts(steps, set) : referenceCommittedPayable(steps, numeric);
+        expect(committedPayable(steps, asCosts ? set : numeric), `turn ${t}`).toBe(want);
+        expect(committedPayableCounted(steps, asCosts ? set : numeric), `counted, turn ${t}`).toBe(want);
+        if (want) yes++; else no++;
+        if (step.pips.length === 0) tapLast++;
+        if (!want) { const bare = steps.map((x) => (x.pips.length === 0 ? { board: x.board, pips: [] } : x)); if (asCosts ? refCommittedPayableCosts(bare, set) : referenceCommittedPayable(bare, numeric)) tapDecides++; }
+        if (r() < 0.8) done.push(step);
+        if (r() < 0.3) board = [...board, g.source()];
+      }
+    }
+    expect(yes).toBeGreaterThan(1000);
+    expect(no).toBeGreaterThan(1000);
+    expect(tapLast).toBeGreaterThan(1000);
+    expect(tapDecides, "turns only their taps refuse").toBeGreaterThan(500);
+  }, 120_000);
+  test("4000 held turns (each payment stamped as it is made, with nothing kept) answer as the same turn unstamped, replay as they were, and never ask for more than the headroom", () => {
+    const r = rng(0x19931), g = gen(r);
+    let yes = 0, no = 0, taps = 0, tight = 0;
+    for (let t = 0; t < 4000; t++) {
+      releaseCommitted();
+      let board: PaySource[] = Array.from({ length: 2 + Math.floor(r() * 5) }, g.source);
+      const held: HeldStep[] = [], bare: PoolStep[] = [];
+      const tapped = new Set<string>();
+      for (let k = 1 + Math.floor(r() * 4); k > 0; k--) {
+        const free = board.filter((x) => !tapped.has(x.key));
+        if (r() < 0.4 && free.length > 0) { const st = tapOf(r, free); if (st.taps!.tapped[0] === "nowhere") continue; const on = tapStep(board, st.taps!.tapped[0]!); held.push(on); bare.push(on); tapped.add(on.taps!.tapped[0]!); taps++; }
+        else { const pips = g.pips(), st = stampStep(held, board, pips, board, []); if (st.taps === undefined) continue; held.push(st); bare.push({ board, pips }); for (const x of st.taps.tapped) tapped.add(x); }
+        if (r() < 0.3) board = [...board, g.source()];
+      }
+      expect(replayStamped(held), `turn ${t}`).toBe(-1);
+      const pips = [...g.pips(), ...g.pips()], hold = { board: [] as PaySource[], mana: 0 };
+      const want = referenceCommittedPayable([...bare, { board, pips }], hold);
+      expect(committedPayable([...held, { board, pips }], hold), `turn ${t}`).toBe(want);
+      if (want) { yes++; for (const st of [held, bare]) { const room = committedHeadroom(st, board); expect(pips.length, `turn ${t}`).toBeLessThanOrEqual(room); if (room === pips.length) tight++; } } else no++;
+    }
+    expect(yes).toBeGreaterThan(800);
+    expect(no).toBeGreaterThan(800);
+    expect(taps).toBeGreaterThan(2000);
+    expect(tight).toBeGreaterThan(100);
   }, 120_000);
 });
 

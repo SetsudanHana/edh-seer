@@ -1,4 +1,5 @@
-/** TEST SUPPORT ONLY: the committed-taps procedure exactly as it stood at f81f08c8 (`pay.ts` commitTaps with its search, `commit.ts` commitStep and committedPayable), before the verdict-identical speed changes (witness skipping in the removal loop, Hall pre-check over unions of pips only, per-source unit cache, prefix cache, last step by canPayNow). `commit-fuzz.test.ts` holds the optimised `committedPayable` equal to `referenceCommittedPayable` on random boards and step sequences. Not imported by any product code. */
+/** TEST SUPPORT ONLY: the committed-taps procedure exactly as it stood at f81f08c8 (`pay.ts` commitTaps with its search, `commit.ts` commitStep and committedPayable), before the verdict-identical speed changes (witness skipping in the removal loop, Hall pre-check over unions of pips only, per-source unit cache, prefix cache, last step by canPayNow). `commit-fuzz.test.ts` holds the optimised `committedPayable` equal to `referenceCommittedPayable` on random boards and step sequences. Not imported by any product code.
+ *  A TAP STEP (an ability's {T}, `tapStep`, #1993) was added since, read by its own words: the source it names is on the step's board and untapped, or the turn fails; then it is tapped and the pool is as it was. */
 import { variantsOf, type PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 
@@ -234,6 +235,15 @@ function refCommitStep(pips: readonly PayPip[], board: readonly PaySource[], poo
   return dfs(0, off);
 }
 
+/** The tap of a step with no pips, if it makes one: false when the source is not on its board or is tapped already. */
+export function referenceTap(st: PoolStep & { taps?: { tapped: readonly string[] } }, tapped: Set<string>): boolean {
+  for (const k of st.taps?.tapped ?? []) {
+    if (tapped.has(k) || !st.board.some((x) => x.key === k)) return false;
+    tapped.add(k);
+  }
+  return true;
+}
+
 /** Can the turn's `steps` be paid by committed taps in order, with `hold.mana` kept? */
 export function referenceCommittedPayable(steps: readonly PoolStep[], hold: { board: readonly PaySource[]; mana: number }): boolean {
   const tapped = new Set<string>();
@@ -242,7 +252,7 @@ export function referenceCommittedPayable(steps: readonly PoolStep[], hold: { bo
   for (const st of steps) {
     const ph = st.phase ?? 0;
     if (ph !== phase) { pool = []; phase = ph; }
-    if (st.pips.length === 0) continue;
+    if (st.pips.length === 0) { if (!referenceTap(st, tapped)) return false; continue; }
     const board = st.board.filter((x) => !tapped.has(x.key));
     const r = refCommitStep(st.pips, board, pool, hold.board.filter((x) => !tapped.has(x.key)), hold.mana);
     if (r === null) return false;
