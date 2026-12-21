@@ -120,6 +120,11 @@ describe("a land-fetch that puts a land into the hand (Cultivate, Kodama's Reach
     expect(a.map((v, i) => v - b[i]!)).toEqual([1, 1, 1, 1]);
     // Until D the frozen counter also held "and nothing else in the result moves" (the land to the hand only counted). In the fork the land is a real card taken from the library, so the games differ by construction: that claim is gone with the frozen counter.
   });
+  test("stripDraws with the flag absent (the clause engine) is refused, not a silent no-op; with `clauses: false` it runs", () => {
+    const d = [...Array.from({ length: 40 }, (_, i) => plain(`Forest ${i}`, "Basic Land — Forest", "", 0))];
+    expect(() => simulateLegacy(d, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, stripDraws: true } as LegacyOptions)).toThrow(/stripDraws.*clauses: false/);
+    expect(() => simulateLegacy(d, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, stripDraws: true, clauses: false } as LegacyOptions)).not.toThrow();
+  });
   test("stripDraws takes it out (F1's identity), and a library with no land left supplies none", () => {
     expect(run(fetchSpell("Fetch 0", 2, 1), rest, { stripDraws: true }).cardsAvailableGames!.map((r) => r[0])).toEqual([8, 9, 10, 11]);
     const none = [...many(30, blank)];

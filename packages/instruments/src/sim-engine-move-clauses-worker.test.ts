@@ -35,12 +35,16 @@ describe("the clauses worker", () => {
     expect(r.rows.reduce((n, x) => n + x.moved, 0)).toBeGreaterThan(0);
     for (const holdUp of [0, "held"] as const) expect(clausesArm(deck, 100, holdUp, true, { digest: true, hooks: true }).digest).toBe(clausesArm(deck, 100, holdUp, true, { digest: true, hooks: false }).digest);
   }, 120_000);
-  test("OLD is the product call: its per-arm digest equals simulatePair's (cast-trigger mana and scaling read literally, S-FIX holds Birgi and Gaea's Cradle), and differs from the same call with both off", () => {
+  test("OLD is the flag-off call (`clauses: false`): its per-arm digest equals simulatePair's with the flag off (cast-trigger mana and scaling read literally, S-FIX holds Birgi and Gaea's Cradle), and differs from the same call with both off; NEW equals the default simulatePair, what ships", () => {
     const sha = (j: unknown): string => createHash("sha256").update(JSON.stringify(j)).digest("hex");
     const o = { trials: 100, turns: 10, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const, clauses: false };
     const pair = simulatePair(deck.commanders, deck.library, o);
     expect(clausesArm(deck, 100, 0, false, { digest: true }).digest).toBe(sha(pair.greedy));
     expect(clausesArm(deck, 100, "held", false, { digest: true }).digest).toBe(sha(pair.holdUp));
+    const { clauses: _off, ...shipped } = o;
+    const prod = simulatePair(deck.commanders, deck.library, shipped);
+    expect(clausesArm(deck, 100, 0, true, { hooks: false, digest: true }).digest).toBe(sha(prod.greedy));
+    expect(clausesArm(deck, 100, "held", true, { hooks: false, digest: true }).digest).toBe(sha(prod.holdUp));
     expect(sha(simulatePair(deck.commanders, deck.library, { ...o, castTriggerMana: false, scalingLiteral: false }).greedy)).not.toBe(sha(pair.greedy));
   }, 120_000);
 });
