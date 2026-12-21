@@ -27,7 +27,7 @@ const half: GateWeigher = { of: () => ({ weight: 0.4, conditional: true, basis: 
 interface Ev { ev: number; kind: number; fx: number; src: unknown; name: string; amount: number }
 const trace = (d: DeckCard[], extra: Partial<LegacyOptions> = {}): Ev[] => {
   const events: Ev[] = [];
-  const o = { ...answerNames(d), trials: 300, turns: 12, seed: 3, holdUp: 0, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
+  const o = { ...answerNames(d), trials: 300, turns: 12, seed: 3, holdUp: 0, clauses: false, ...extra, stackTrace: (ev: number, kind: number, fx: number, src: unknown) => {
     // A state-based action check (a draw that found the library empty asks for one) is the next test file's subject.
     if (ev === EV_SBA) return;
     const s = src as { name?: string; card?: { name: string }; d?: { upkeep: number; endStep: number } } | null;
@@ -38,7 +38,7 @@ const trace = (d: DeckCard[], extra: Partial<LegacyOptions> = {}): Ev[] => {
   return events;
 };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
-const digest = (d: DeckCard[], extra: Partial<LegacyOptions>): string => createHash("sha256").update(json(simulateLegacy(d, { ...answerNames(d), trials: 400, turns: 12, seed: 9, holdUp: 1, cardsAvailable: "perGame", doNothing: "perGame", ...extra } as LegacyOptions))).digest("hex");
+const digest = (d: DeckCard[], extra: Partial<LegacyOptions>): string => createHash("sha256").update(json(simulateLegacy(d, { ...answerNames(d), trials: 400, turns: 12, seed: 9, holdUp: 1, cardsAvailable: "perGame", doNothing: "perGame", clauses: false, ...extra } as LegacyOptions))).digest("hex");
 
 describe("a permanent's enters draw is a trigger: it waits, and goes on the stack at the next priority (CR 603.6a, 603.3)", () => {
   const events = trace(engineDeck());

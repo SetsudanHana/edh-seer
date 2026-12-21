@@ -23,7 +23,7 @@ const you = { control: "you", token: null };
 const drawer = (name: string, cost: string, mv: number): DeckCard => ({ ...card(name, "Sorcery", mv, cost), tags: { abilities: [{ kind: "on-cast", effect: { kind: "draw-card", subject: you }, amount: "2", repeats: "once" }], characteristics: { types: ["sorcery"], subtypes: [], colors: [], identity: [], cmc: mv, power: null, toughness: null, token: false, keywords: [] } } as never });
 const freeDraw = (i: number): DeckCard => drawer(`Free Draw ${i}`, "{0}", 0);
 const costedDraw = (i: number): DeckCard => drawer(`Costed Draw ${i}`, "{2}", 2);
-const base = (names: string[], extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set(names), protection: new Set<string>(), trials: 400, turns: 8, seed: 11, mulligan: false, ...extra } as LegacyOptions);
+const base = (names: string[], extra: Partial<LegacyOptions> = {}): LegacyOptions => ({ answers: new Set(names), protection: new Set<string>(), trials: 400, turns: 8, seed: 11, mulligan: false, clauses: false, ...extra } as LegacyOptions);
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 
 /** The phase's committed taps, replayed under the hold the phase ended with (the way the ledger asks them): the hold sources left untapped. */

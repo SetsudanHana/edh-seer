@@ -57,7 +57,7 @@ const avail = (res: ReturnType<typeof simulateLegacy>, turn: number): number[] =
 /** The report's rows for a deck of one card under the flag (or not). Sixty cards; every other card a Forest. */
 const report = (card: DeckCard, clauses: boolean, extra: Partial<LegacyOptions> = {}): { unhandled: { clause: number; reason: string }[]; needsOpponents: { clause: number; reason: string }[] } => {
   const d = [card, ...forests(59)];
-  const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...(clauses ? { clauses: true } : {}), ...extra } as LegacyOptions);
+  const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses, ...extra } as LegacyOptions);
   return { unhandled: r.unhandled!.filter((u) => u.card === card.card.name && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason })), needsOpponents: r.needsOpponents!.filter((u) => u.card === card.card.name).map((u) => ({ clause: u.clause, reason: u.reason })) };
 };
 
@@ -83,7 +83,7 @@ describe("STRICT: under the flag a card's draw, search and put happen only throu
     const seek = free(real("Farseek"));
     const broken = structuredClone(seek); (broken.tags as any).units[0].read = { complete: false, unread: ["filter: test"] };
     const lands = (r: ReturnType<typeof simulateLegacy>, o: Partial<LegacyOptions>): Set<number> => { const s = new Set<number>(); const d = [broken, ...Array.from({ length: 30 }, () => gold("Island")), ...forests(29)]; simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Farseek", forceTurn: 1, ...o, observe: (v: { turn: number; landsOnBoard: number }) => { if (v.turn === 1) s.add(v.landsOnBoard); } } as LegacyOptions); void r; return s; };
-    const off = lands(undefined as never, {}), on = lands(undefined as never, { clauses: true });
+    const off = lands(undefined as never, { clauses: false }), on = lands(undefined as never, { clauses: true });
     expect([...off]).toEqual([2]);
     expect([...on]).toEqual([1]);
   });
@@ -169,15 +169,15 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     const a = viaEntry(cards, cmd, 6), b = viaEntry(JSON.parse(JSON.stringify(cards)), JSON.parse(JSON.stringify(cmd)), 3);
     expect(b).toEqual(a);
     expect(JSON.stringify(a)).toContain("whole-card");
-    // The flag off is the entry's default: no `clauses` key, no `whole-card` anywhere.
+    // The flag off is asked for (`clauses: false`; the default is on since E5b T7): no `whole-card` anywhere.
     const c = canonicalDeck(cmd, cards);
-    const off = simulatePair(c.commanders, c.library, { trials: 3, turns: 4, answers: new Set(), protection: new Set(), reportUnhandled: true });
+    const off = simulatePair(c.commanders, c.library, { trials: 3, turns: 4, answers: new Set(), protection: new Set(), reportUnhandled: true, clauses: false });
     expect(JSON.stringify(off.greedy.unhandled)).not.toContain("whole-card");
   });
 
   test("joinUnhandled with the flag takes the commander's plan: a commander's ETB draw is handled on, a row (no def verb) off", () => {
     const d = [cmdEtb(), ...forests(59)];
-    const row = (clauses: boolean): number[] => { const r = simulateLegacy(d.slice(1), { ...answerNames(d), trials: 2, turns: 2, seed: 1, holdUp: 0, reportUnhandled: true, alsoPrice: [d[0]!], ...(clauses ? { clauses: true } : {}) } as LegacyOptions); return r.unhandled!.filter((u) => u.card === "Cmd Etb Drawer").map((u) => u.clause); };
+    const row = (clauses: boolean): number[] => { const r = simulateLegacy(d.slice(1), { ...answerNames(d), trials: 2, turns: 2, seed: 1, holdUp: 0, reportUnhandled: true, alsoPrice: [d[0]!], clauses } as LegacyOptions); return r.unhandled!.filter((u) => u.card === "Cmd Etb Drawer").map((u) => u.clause); };
     expect(row(false)).toEqual([1]);
     expect(row(true)).toEqual([]);
     expect(typeof joinUnhandled).toBe("function");

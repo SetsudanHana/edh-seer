@@ -30,9 +30,9 @@ const GOLDEN: Record<string, string> = {
   "Nissa, Who Shakes the World": "9e54cd2b669b9fc88b02c50c55b31c85a9aabdb847c22c5f8374def299c80c82",
   "Hulking Raptor": "b1eedbed0583a589889991011c76f49ec7fc11de77340ea4a98e51ebae909d1e",
 };
-const run = (cmd: string): string => {
+const run = (cmd: string, flagOff = true): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
-  const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame" } as LegacyOptions;
+  const o = { ...answerNames(d), trials: 150, turns: 9, seed: 11, holdUp: 1, alsoPrice: [real(cmd)], cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", ...(flagOff ? { clauses: false } : {}) } as LegacyOptions;
   return createHash("sha256").update(json(simulateLegacy(structuredClone(d), { taps: "hindsight", ...o }))).digest("hex");
 };
 test.each(COMMANDERS)("a deck with %s as the commander is byte for byte the pinned one", (cmd) => {
@@ -43,6 +43,11 @@ test.each(COMMANDERS)("a deck with %s as the commander is byte for byte the pinn
 test("the exact zone check holds with a mana commander", () => {
   zoneCheck.on = true; zoneCheck.checked = 0;
   try { run("Omnath, Locus of the Void"); } finally { zoneCheck.on = false; }
+  expect(zoneCheck.checked).toBeGreaterThan(150 * 8 * 12);
+});
+test("the exact zone check holds with a mana commander on the product path (the flag absent)", () => {
+  zoneCheck.on = true; zoneCheck.checked = 0;
+  try { run("Omnath, Locus of the Void", false); } finally { zoneCheck.on = false; }
   expect(zoneCheck.checked).toBeGreaterThan(150 * 8 * 12);
 });
 

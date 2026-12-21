@@ -25,7 +25,7 @@ const blank = (i: number) => plain(`Blank 16 ${i}`, "Sorcery", "{16}", 16);
 /** Lands, cheap creatures, draw spells, an upkeep engine, a tutor, an end-step engine, and blanks that are never cast (so discard has something to cut). */
 const DECK = [...many(36, forest), ...many(20, creature), ...many(4, drawTwo), ...many(3, arena), ...many(2, tutor), ...many(2, endEngine), ...many(20, blank)];
 const commander = plain("Atlas", "Legendary Creature — Cat", "{3}", 3);
-const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection }; };
+const PRESET = (deck: DeckCard[]): LegacyOptions => { const h = answerNames(deck); return { answers: h.answers, protection: h.protection, clauses: false }; };
 /** The path the counter runs on: the fork (the no-opponents preset, folded in). Until D (#1993) the frozen `simulate` carried the counter too, as a second arm ("every option off", the only one with `combatTo`); D removed the counter from it, so that arm is gone and the claims below are the fork's. */
 const fork = (deck: DeckCard[], o: Partial<LegacyOptions>): LegacyResult => simulateLegacy(deck, { ...PRESET(deck), ...o } as LegacyOptions);
 const OPTION_SETS: { name: string; run: (deck: DeckCard[], o: Partial<LegacyOptions>) => LegacyResult; combat: boolean }[] = [
@@ -119,6 +119,11 @@ describe("a land-fetch that puts a land into the hand (Cultivate, Kodama's Reach
     const a = withHand.cardsAvailableGames!.map((r) => r[0]!), b = battlefieldOnly.cardsAvailableGames!.map((r) => r[0]!);
     expect(a.map((v, i) => v - b[i]!)).toEqual([1, 1, 1, 1]);
     // Until D the frozen counter also held "and nothing else in the result moves" (the land to the hand only counted). In the fork the land is a real card taken from the library, so the games differ by construction: that claim is gone with the frozen counter.
+  });
+  test("stripDraws with the flag absent (the clause engine) is refused, not a silent no-op; with `clauses: false` it runs", () => {
+    const d = [...Array.from({ length: 40 }, (_, i) => plain(`Forest ${i}`, "Basic Land — Forest", "", 0))];
+    expect(() => simulateLegacy(d, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, stripDraws: true } as LegacyOptions)).toThrow(/stripDraws.*clauses: false/);
+    expect(() => simulateLegacy(d, { answers: new Set(), protection: new Set(), trials: 1, turns: 1, stripDraws: true, clauses: false } as LegacyOptions)).not.toThrow();
   });
   test("stripDraws takes it out (F1's identity), and a library with no land left supplies none", () => {
     expect(run(fetchSpell("Fetch 0", 2, 1), rest, { stripDraws: true }).cardsAvailableGames!.map((r) => r[0])).toEqual([8, 9, 10, 11]);

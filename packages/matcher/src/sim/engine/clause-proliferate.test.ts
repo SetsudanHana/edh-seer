@@ -62,7 +62,7 @@ describe("the not-run report", () => {
   test.each(["Tezzeret's Gambit", "Contentious Plan"])("%s: flag off the engine does not proliferate, so the clause is NOT handled; flag on it is run", (n) => {
     const rows = (clauses: boolean): { clause: number; reason: string }[] => {
       const d = [real(n), ...forests(59)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...(clauses ? { clauses: true } : {}) } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === n && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
     expect(rows(false).length, `${n} flag off`).toBe(1);

@@ -36,7 +36,7 @@ const CONFIRM = "run `npx tsx packages/instruments/src/sim-dp-confirm.ts` (S2 at
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
+  return simulateLegacy(deck, { ...noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false }), ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
 // D1 3.5 F1 (SYN-A), H1: KEPT UNCHANGED, re-run against "held". Nothing but an Answer 2 is payable (a Blank 16 never is) and answers are never cast, so no non-held payment is made and both arms still agree with the closed form.
@@ -223,7 +223,7 @@ describe("byte identity: the option only counts", () => {
   const strip = (r: LegacyResult): LegacyResult => { const { heldManaUp: _a, heldManaUpGames: _b, ...rest } = r; return rest as LegacyResult; };
   test.each([{ name: "the preset, holdUp 0", holdUp: 0 }, { name: "the preset, holdUp 2", holdUp: 2 }])("$name: on against off, every other field identical", ({ holdUp }) => {
     const h = answerNames(DECK);
-    const { heldManaUp: _h, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+    const { heldManaUp: _h, ...preset } = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
     const call = (extra: Partial<LegacyOptions>) => simulateLegacy(DECK, { trials: 400, turns: 10, seed: 99, alsoPrice: [cmd], holdUp, ...preset, ...extra });
     const off = call({});
     expect("heldManaUp" in off).toBe(false);

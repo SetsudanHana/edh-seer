@@ -387,7 +387,7 @@ function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scal
 /** `--mode clauses`: one arm of the product call with `clauses` as given. NEW (flag on) also traces: the first turn a run clause fired or resolved a step, the first turn a CHANGED card was cast (the `emit` of a cast event), and the first turn one was in hand, on the battlefield (a land: `landNames`) or in the command zone. The changed set comes from the engine's own plans (`LegacyOptions.clauseChanged`), once, before the first game. */
 /** The entry options both the move and the timing read, so they measure the same game: the product pair's, with `clauses` as given. */
 function clausesEntry(deck: PortDeck, trials: number, clauses: boolean) {
-  return { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const, ...(clauses ? { clauses: true } : {}) };
+  return { trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame" as const, doNothing: "perGame" as const, heldManaUp: "perGame" as const, landsInHand: "perGame" as const, neverCastable: "perGame" as const, clauses };
 }
 export function clausesArm(deck: PortDeck, trials: number, holdUp: 0 | "held", flag: boolean, mode: { /** Set the trace hooks (default true): the changed set, the clause trace and the observe. */ hooks?: boolean; /** Also return the sha256 of the full result (default false). */ digest?: boolean } = {}) {
   const hooks = mode.hooks !== false;

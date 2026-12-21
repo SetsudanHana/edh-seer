@@ -446,7 +446,6 @@ describe("clauses: false runs none of this", () => {
     const d = [diesDrawer(), free("Cathedral Sanctifier", "Life Gainer"), ...Array.from({ length: 10 }, (_, i) => sacSpell(`Sac Creature ${i}`, 1, "creature")), gold("Polluted Delta"), ...forests(40)];
     const before = { ...dispatchCounters };
     simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: false } as LegacyOptions);
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0 } as LegacyOptions);
     expect(dispatchCounters).toEqual(before);
   });
   test("the cast event is still the cast (a sanity read of the vocabulary)", () => {

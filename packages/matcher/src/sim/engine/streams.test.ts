@@ -23,7 +23,7 @@ const FETCH_DECK: DeckCard[] = [
 interface Open { hand: string; library: string }
 const opens = (deck: DeckCard[], o: Partial<LegacyOptions>): Open[] => {
   const out: Open[] = [];
-  simulateLegacy(deck, { ...answerNames(deck), trials: 300, turns: 4, seed: 20261207, observeOpen: (g) => { out[g.trial] = { hand: g.hand.join("|"), library: g.library.join("|") }; }, ...o } as LegacyOptions);
+  simulateLegacy(deck, { ...answerNames(deck), trials: 300, turns: 4, seed: 20261207, clauses: false, observeOpen: (g) => { out[g.trial] = { hand: g.hand.join("|"), library: g.library.join("|") }; }, ...o } as LegacyOptions);
   return out;
 };
 
@@ -77,7 +77,7 @@ describe("the streams", () => {
 
 describe("byte identity", () => {
   test("two runs give the same bytes, per-game counters on", () => {
-    const run = (): string => JSON.stringify(simulateLegacy(FETCH_DECK, { ...answerNames(FETCH_DECK), trials: 200, turns: 8, seed: 5, holdUp: 2, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as LegacyOptions), (_k, v) => (v instanceof Map ? [...v] : v));
+    const run = (): string => JSON.stringify(simulateLegacy(FETCH_DECK, { ...answerNames(FETCH_DECK), trials: 200, turns: 8, seed: 5, holdUp: 2, clauses: false, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" } as LegacyOptions), (_k, v) => (v instanceof Map ? [...v] : v));
     expect(run()).toBe(run());
   });
 });
@@ -120,7 +120,7 @@ describe("the policy stream owns every tie-break", () => {
     const opens: string[] = [], trace: string[] = [];
     let policyCalls = 0, gameCalls = 0;
     simulateLegacy(deck, {
-      ...answerNames(deck), trials: 120, turns: 6, seed: 4242, mulligan: false,
+      ...answerNames(deck), trials: 120, turns: 6, seed: 4242, mulligan: false, clauses: false,
       streamsFor: (seed, g) => {
         const st = gameStreams(seed, g), p = policy(g);
         return { game: () => { gameCalls++; return st.game(); }, policy: () => { policyCalls++; return p(); }, opponent: st.opponent };

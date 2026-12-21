@@ -219,11 +219,16 @@ describe("clauses: false runs no dispatcher code", () => {
     const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
     const before = { ...dispatchCounters };
     simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: false } as LegacyOptions);
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0 } as LegacyOptions);
     expect(dispatchCounters).toEqual(before);
     simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: true } as LegacyOptions);
     expect(dispatchCounters.created).toBe(before.created + 1);
     expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
+  });
+  test("the flag absent is the flag on (E5b T7, #1993): a dispatcher is made", () => {
+    const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
+    const before = { ...dispatchCounters };
+    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0 } as LegacyOptions);
+    expect(dispatchCounters.created).toBe(before.created + 1);
   });
 });
 const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });

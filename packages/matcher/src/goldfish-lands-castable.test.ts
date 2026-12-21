@@ -26,7 +26,7 @@ const LINE = 0.01;
 const sim = (deck: DeckCard[], o: Partial<LegacyOptions> & { commanders?: DeckCard[] }): LegacyResult => {
   const { commanders, ...rest } = o;
   const h = answerNames([...(commanders ?? []), ...deck]);
-  const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection });
+  const preset = noOpponentsOptions({ answers: h.answers, protection: h.protection, clauses: false });
   return simulateLegacy(deck, { ...preset, ...(commanders ? { alsoPrice: commanders } : {}), ...rest } as LegacyOptions);
 };
 
@@ -78,8 +78,8 @@ describe("the counters", () => {
   const run = (o: Partial<LegacyOptions> = {}): LegacyResult => sim(deck, { trials: 400, turns: 10, seed: 5, commanders: [cmd], ...o });
 
   test("with the options absent the result has none of the fields; with them the rest of the result is byte for byte the same", () => {
-    const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set() });
-    const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), landsInHand: "perGame", neverCastable: "perGame" });
+    const off = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), clauses: false });
+    const on = simulateLegacy(deck, { trials: 300, turns: 8, seed: 5, answers: new Set(), protection: new Set(), clauses: false, landsInHand: "perGame", neverCastable: "perGame" });
     for (const k of ["landsInHand", "landsInHandGames", "neverCastable", "neverCastableGames"] as const) expect(off[k]).toBeUndefined();
     const strip = (r: LegacyResult) => { const { landsInHand: _a, landsInHandGames: _b, neverCastable: _c, neverCastableGames: _d, ...rest } = r; return JSON.stringify(rest, (_k, v) => (v instanceof Map ? [...v] : v)); };
     expect(strip(on)).toBe(strip(off));
