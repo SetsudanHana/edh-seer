@@ -1,4 +1,4 @@
-/** THE SPEED UNIT OF THE CLAUSE PATH (E5b T7, #1993): what was changed to make `clauses: true` cost no more than the flag-off game changes no result. The results themselves are held elsewhere (the port digests flag off, the move table flag on);
+/** THE SPEED UNIT OF THE CLAUSE PATH (E5b T7, #1993): what was changed to make the clause engine cost no more than the flag-off game changes no result. The results themselves are held elsewhere (the port digests flag off, the move table flag on);
  *  this file holds the two pieces that are new logic: the plan kept per card object (`legacy.ts` `planKept`) and the dispatcher's reset.
  *  Real rows from `__fixtures__/clause-run-cards.json` (Staff of Nin, Forest) and the synthetic one-clause cards `clause-run.test.ts` uses: "At the beginning of your upkeep, draw a card." and "At the beginning of your end step, draw a card." */
 import { readFileSync } from "node:fs";
@@ -28,7 +28,7 @@ const endDrawer = (): DeckCard => drawer("Drawer", "end-step", "At the beginning
 
 const run = (d: DeckCard[]): { fires: string[]; avail: number[][] } => {
   const fires: string[] = [];
-  const res = simulateLegacy(d, { ...answerNames(d), trials: 20, turns: 5, seed: 5, holdUp: 0, mulligan: false, forceName: "Drawer", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+  const res = simulateLegacy(d, { ...answerNames(d), trials: 20, turns: 5, seed: 5, holdUp: 0, mulligan: false, forceName: "Drawer", forceTurn: 1, cardsAvailable: "perGame",
     clauseTrace: (e: { kind: string; event: number }) => { if (e.kind === "fire") fires.push(String(e.event)); },
   } as LegacyOptions);
   return { fires, avail: res.cardsAvailableGames! };
@@ -69,7 +69,7 @@ describe("one card object at two slots of a deck is planned once per slot (`plan
   const tutor = (): DeckCard => { const dc = structuredClone(top["Vampiric Tutor"]) as unknown as DeckCard; dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
   const play = (d: DeckCard[]): { trace: string[]; avail: number[][] } => {
     const trace: string[] = [];
-    const res = simulateLegacy(d, { ...answerNames(d), trials: 60, turns: 3, seed: 7, holdUp: 0, mulligan: false, cardsAvailable: "perGame", clauses: true,
+    const res = simulateLegacy(d, { ...answerNames(d), trials: 60, turns: 3, seed: 7, holdUp: 0, mulligan: false, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { trace.push(`${e.trial}:${e.turn}:${e.kind}:${e.event}:${e.card}`); },
     } as LegacyOptions);
     return { trace, avail: res.cardsAvailableGames! };

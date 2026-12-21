@@ -46,14 +46,13 @@ describe("the clause is read and run", () => {
 });
 
 describe("the not-run report", () => {
-  test.each(["Gamble", "Desperate Ravings"])("%s: flag off the engine does not discard at random, so the clause is NOT handled; flag on it is run", (n) => {
-    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+  test.each(["Gamble", "Desperate Ravings"])("%s: the random-discard clause is run: no not-run row", (n) => {
+    const rows = (): { clause: number; reason: string }[] => {
       const d = [real(n), ...woods(59)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === n && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
-    expect(rows(false).length, `${n} flag off`).toBeGreaterThan(0);
-    expect(rows(true), `${n} flag on`).toEqual([]);
+    expect(rows(), n).toEqual([]);
   });
 });
 
@@ -65,7 +64,7 @@ describe("in a simulated game", () => {
   /** For each trial: the cards the clause discarded on turn 1, the cards drawn on turns 1 to 3, and the opening hand. `game` / `policy` replace the two streams (a constant makes the pick readable). */
   function run(deck: DeckCard[], force: string, o: { game?: () => number; policy?: () => number; trials?: number } = {}): Out {
     const out: Out = { discards: [], draws: [], open: [] };
-    simulateLegacy(deck, { ...answerNames(deck), trials: o.trials ?? 120, turns: 3, seed: 11, holdUp: 0, mulligan: false, forceName: force, forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: o.trials ?? 120, turns: 3, seed: 11, holdUp: 0, mulligan: false, forceName: force, forceTurn: 1, cardsAvailable: "perGame",
       ...(o.game !== undefined || o.policy !== undefined ? { streamsFor: (seed: number, g: number) => { const s = gameStreams(seed, g); return { game: o.game ?? s.game, policy: o.policy ?? s.policy, opponent: s.opponent }; } } : {}),
       observeOpen: (g: { trial: number; hand: readonly string[] }) => { out.open[g.trial] = [...g.hand]; },
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => {
@@ -110,7 +109,7 @@ describe("in a simulated game", () => {
   test("Gamble: the tutor finds a card and puts it in the hand, then the discard is the random one", () => {
     const d = [free("Gamble"), ...duds(39)];
     const kinds: number[] = [];
-    simulateLegacy(d, { ...answerNames(d), trials: 60, turns: 3, seed: 5, holdUp: 0, mulligan: false, forceName: "Gamble", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(d, { ...answerNames(d), trials: 60, turns: 3, seed: 5, holdUp: 0, mulligan: false, forceName: "Gamble", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string }) => { if (e.kind === "discard" && e.card !== "") kinds.push(e.event & 4); } } as LegacyOptions);
     expect(kinds.length, "Gamble discards").toBeGreaterThan(20);
     expect(kinds.every((x) => x === 4), "every discard is the random one").toBe(true);

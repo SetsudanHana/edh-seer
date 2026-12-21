@@ -73,7 +73,7 @@ describe("the F2 verdict", () => {
 });
 
 /** The cards the hand holds at each turn, mulligan off: 7 + T plus whatever moved a card to the hand. The clause engine, as the product runs it. */
-const avail = (d: DeckInputs, turns = 8): number[][] => simulateLegacy(d.library, { ...answerNames([...d.commanders, ...d.library]), trials: 60, turns, seed: 7, holdUp: 0, mulligan: false, cardsAvailable: "perGame", clauses: true, commanders: d.commanders } as never).cardsAvailableGames!;
+const avail = (d: DeckInputs, turns = 8): number[][] => simulateLegacy(d.library, { ...answerNames([...d.commanders, ...d.library]), trials: 60, turns, seed: 7, holdUp: 0, mulligan: false, cardsAvailable: "perGame", commanders: d.commanders } as never).cardsAvailableGames!;
 const withLib = (extra: DeckCard[]): DeckInputs => ({ ...deck, library: [...extra, ...deck.library.filter((c) => !c.card.name.startsWith("Divination")), ...many(3 - extra.length > 0 ? 3 - extra.length : 0, (i) => plain(`Blank x${i}`, "Sorcery", "{16}", 16))] });
 
 describe("the swap", () => {

@@ -55,14 +55,13 @@ describe("the clause is read and run", () => {
 });
 
 describe("the not-run report", () => {
-  test.each(["Brainstorm", "Riverwise Augur", "Dream Cache"])("%s: flag off the engine does not put cards on the library, so the put is NOT handled; flag on it is run", (n) => {
-    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+  test.each(["Brainstorm", "Riverwise Augur", "Dream Cache"])("%s: the put on the library is run: no not-run row", (n) => {
+    const rows = (): { clause: number; reason: string }[] => {
       const d = [real(n), ...Array.from({ length: 59 }, (_, i) => ({ card: { id: `w${i}`, name: `Wood ${i}`, oracleText: "({T}: Add {G}.)", typeLine: "Basic Land — Forest", keywords: [], layout: "normal", manaValue: 0, manaCost: "", colors: [], power: null, toughness: null, producedMana: ["G"] } as never, tags: null }) as DeckCard)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === n && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
-    expect(rows(false).length, `${n} flag off`).toBe(1);
-    expect(rows(true), `${n} flag on`).toEqual([]);
+    expect(rows(), n).toEqual([]);
   });
 });
 
@@ -73,11 +72,11 @@ describe("in a simulated game", () => {
   const cheap = (i: number): DeckCard => ({ card: { id: `c${i}`, name: `Cheap ${i}`, oracleText: "", typeLine: "Artifact", keywords: [], layout: "normal", manaValue: 0, manaCost: "{0}", colors: [], power: null, toughness: null } as never, tags: null });
   const free = (n: string): DeckCard => { const dc = real(n); dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
   type Row = { puts: string[]; hand: number; lib: number; firstDraw2?: string; draws1: number };
-  function run(name: string, clauses: boolean, trials = 60): Row[] {
+  function run(name: string, trials = 60): Row[] {
     const deck = [free(name), ...Array.from({ length: 39 }, (_, i) => wood(i))];
     const rows: Row[] = [];
     const row = (t: number): Row => (rows[t] ??= { puts: [], hand: -1, lib: -1, draws1: 0 });
-    simulateLegacy(deck, { ...answerNames(deck), trials, turns: 2, seed: 9, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame", clauses,
+    simulateLegacy(deck, { ...answerNames(deck), trials, turns: 2, seed: 9, holdUp: 0, mulligan: false, forceName: name, forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number; hand: number; lib: number }) => {
         const r = row(e.trial);
         if (e.kind === "to-library" && e.turn === 1) r.puts.push(e.card);
@@ -87,7 +86,7 @@ describe("in a simulated game", () => {
     return rows;
   }
   test("Brainstorm: two cards leave the hand for the top of the library, and the last one put is the next card drawn", () => {
-    const rows = run("Brainstorm", true);
+    const rows = run("Brainstorm");
     let ran = 0;
     for (const r of rows) {
       if (r === undefined || r.puts.length === 0) continue;
@@ -97,18 +96,16 @@ describe("in a simulated game", () => {
     }
     expect(ran, "trials in which Brainstorm was cast").toBeGreaterThan(20);
   });
-  test("flag on matches the old extractor's net draw (Brainstorm is +1: three drawn, two back, `rate.ts`) and holds the same number of cards in the hand; the two it puts back are the next draws", () => {
-    const on = run("Brainstorm", true), off = run("Brainstorm", false);
+  test("Brainstorm nets +1: three drawn, two back; the hand it leaves is seven in every trial that put two", () => {
+    const on = run("Brainstorm");
     let compared = 0;
-    const gaps: number[] = [];
-    for (let t = 0; t < on.length; t++) {
-      const a = on[t], b = off[t];
-      if (a === undefined || b === undefined || a.puts.length !== 2 || a.hand < 0 || b.hand < 0) continue;
+    for (const a of on) {
+      if (a === undefined || a.puts.length !== 2 || a.hand < 0) continue;
       compared++;
-      gaps.push(a.hand - b.hand);
+      // was `on - off === 0` per trial; the flag-off arm measured the same 7 (the hand at turn 2, after the cleanup cut)
+      expect(a.hand).toBe(7);
     }
     expect(compared).toBeGreaterThan(20);
-    expect(gaps.every((g) => g === 0), `hand size on - off per trial: ${gaps.join(",")}`).toBe(true);
   });
   test("in the plain step the cards are chosen as the spell resolves and reach the library when the step ends: a put-only spell (a card the step casts is never put back), the last card put is the next card drawn", () => {
     const put = free("Brainstorm");
@@ -117,7 +114,7 @@ describe("in a simulated game", () => {
     expect(planCard(put, false).run.length).toBe(1);
     const deck = [put, ...Array.from({ length: 8 }, (_, i) => cheap(i)), ...Array.from({ length: 31 }, (_, i) => wood(i))];
     const puts: string[][] = [], plain: boolean[] = [], first2: string[] = [], cheapInHand = new Set<number>();
-    simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 4, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 4, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => {
         if (e.kind === "to-library" && e.turn === 1) { (puts[e.trial] ??= []).push(e.card); plain[e.trial] = (e.event & 2) !== 0; }
         if (e.kind === "emit" && e.event === EV_DRAW && e.turn === 2 && first2[e.trial] === undefined) first2[e.trial] = e.card;

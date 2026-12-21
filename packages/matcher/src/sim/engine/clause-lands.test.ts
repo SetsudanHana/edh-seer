@@ -62,7 +62,7 @@ describe("in a simulated game", () => {
   function lands(name: string | undefined, turns: number): { plays: number[][]; enters: number[][] } {
     const deck = [...(name === undefined ? [forest()] : [free(name)]), ...Array.from({ length: 39 }, forest)];
     const plays: number[][] = [], enters: number[][] = [];
-    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns, seed: 5, holdUp: 0, mulligan: false, ...(name === undefined ? {} : { forceName: name, forceTurn: 1 }), cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns, seed: 5, holdUp: 0, mulligan: false, ...(name === undefined ? {} : { forceName: name, forceTurn: 1 }), cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => {
         if (e.kind !== "emit") return;
         const p = (plays[e.trial] ??= Array(turns + 1).fill(0)), n = (enters[e.trial] ??= Array(turns + 1).fill(0));
@@ -102,7 +102,7 @@ describe("an Adventure half is not run when the creature is cast (CR 716.4)", ()
     const wurm = real("Beanstalk Wurm // Plant Beans"); wurm.card = { ...wurm.card, manaCost: "{0}", manaValue: 0 } as never;
     const deck = [wurm, ...Array.from({ length: 39 }, f)];
     const plays: number[] = [];
-    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: wurm.card.name, forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: wurm.card.name, forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_LAND_PLAY && e.turn === 1) plays[e.trial] = (plays[e.trial] ?? 0) + 1; } } as LegacyOptions);
     expect(plays.filter((x) => x !== undefined).length).toBeGreaterThan(0);
     for (const p of plays.filter((x) => x !== undefined)) expect(p).toBe(1);
@@ -120,7 +120,7 @@ describe("an extra land play from a plain-step spell (a land-play-only spell)", 
     expect(planCard(spell, false).run.length).toBe(1);
     const deck = [spell, ...Array.from({ length: 39 }, f)];
     const plays: number[] = [];
-    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Land Play Only", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Land Play Only", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_LAND_PLAY && e.turn === 1) plays[e.trial] = (plays[e.trial] ?? 0) + 1; } } as LegacyOptions);
     const ps = plays.filter((x) => x !== undefined);
     expect(ps.length).toBeGreaterThan(0);

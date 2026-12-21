@@ -93,7 +93,7 @@ describe("in a simulated game", () => {
   const play = (): Row[] => {
     const rows: Row[] = [];
     const d = deck();
-    simulateLegacy(d, { ...answerNames(d), trials: 80, turns: 6, seed: 7, holdUp: 0, mulligan: false, forceName: "Free Eidolon", forceTurn: 1, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(d, { ...answerNames(d), trials: 80, turns: 6, seed: 7, holdUp: 0, mulligan: false, forceName: "Free Eidolon", forceTurn: 1, cardsAvailable: "perGame",
       clauseTrace: (e: Row & { event: number }) => { rows.push({ trial: e.trial, turn: e.turn, ev: e.kind as never, kind: e.event, card: e.card, clause: e.clause, hand: e.hand }); } } as unknown as LegacyOptions);
     return rows;
   };
@@ -140,13 +140,12 @@ describe("in a simulated game", () => {
 });
 
 describe("the not-run report", () => {
-  test("flag off Eidolon's union clause is NOT handled (the old engine draws only on its own entering, never when another enchantment enters); flag on it is run", () => {
-    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+  test("Eidolon's union clause is run: no not-run row", () => {
+    const rows = (): { clause: number; reason: string }[] => {
       const d = [real("Eidolon of Blossoms"), ...forests(59)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === "Eidolon of Blossoms" && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
-    expect(rows(false).map((r) => r.reason)).toEqual(["trigger: union (clause path only)"]);
-    expect(rows(true)).toEqual([]);
+    expect(rows()).toEqual([]);
   });
 });

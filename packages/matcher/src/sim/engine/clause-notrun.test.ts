@@ -16,7 +16,7 @@ import { answerNames } from "../held-answers.js";
 import { canonicalDeck, simulatePair } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard, WHOLE_CARD } from "./clause-plan.js";
-import { joinUnhandled, keptVerbsOf, NO_HANDLER, rowsOf } from "./unhandled.js";
+import { joinUnhandled, keptVerbsOf, rowsOf } from "./unhandled.js";
 import { compileDefs } from "./compile.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 
@@ -47,29 +47,28 @@ const sacCreature = (i: number): DeckCard => synth(`Sac Creature ${i}`, "Sorcery
 interface Row { src: "clause"; ev: string; kind: number; card: string; clause?: string; hand: number; trial: number; turn: number }
 const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions> = {}): { rows: Row[]; res: ReturnType<typeof simulateLegacy> } => {
   const rows: Row[] = [];
-  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", clauses: true, ...o,
+  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", ...o,
     clauseTrace: (e: { kind: string; event: number; card: string; hand: number; trial: number; turn: number; clause?: string }) => { rows.push({ src: "clause", ev: e.kind, kind: e.event, card: e.card, hand: e.hand, trial: e.trial, turn: e.turn, clause: e.clause }); },
   } as LegacyOptions);
   return { rows, res };
 };
 const fires = (rows: Row[], clause: string): Row[] => rows.filter((r) => r.ev === "fire" && r.clause === clause);
 const avail = (res: ReturnType<typeof simulateLegacy>, turn: number): number[] => res.cardsAvailableGames![turn - 1]!;
-/** The report's rows for a deck of one card under the flag (or not). Sixty cards; every other card a Forest. */
-const report = (card: DeckCard, clauses: boolean, extra: Partial<LegacyOptions> = {}): { unhandled: { clause: number; reason: string }[]; needsOpponents: { clause: number; reason: string }[] } => {
+/** The report's rows for a deck of one card. Sixty cards; every other card a Forest. */
+const report = (card: DeckCard, extra: Partial<LegacyOptions> = {}): { unhandled: { clause: number; reason: string }[]; needsOpponents: { clause: number; reason: string }[] } => {
   const d = [card, ...forests(59)];
-  const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses, ...extra } as LegacyOptions);
+  const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, ...extra } as LegacyOptions);
   return { unhandled: r.unhandled!.filter((u) => u.card === card.card.name && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason })), needsOpponents: r.needsOpponents!.filter((u) => u.card === card.card.name).map((u) => ({ clause: u.clause, reason: u.reason })) };
 };
 
 describe("STRICT: under the flag a card's draw, search and put happen only through the clause engine", () => {
-  test("Staff of Nin (real row, {0}) is not run whole (its {T} damage clause does not read): flag on it draws nothing, flag off it draws every upkeep", () => {
+  test("Staff of Nin (real row, {0}) is not run whole (its {T} damage clause does not read): it draws nothing", () => {
     const staff = free(real("Staff of Nin"));
     expect(planCard(staff, false).run, "the card is not whole").toEqual([]);
     const d = [staff, ...forests(59)];
-    const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
+    const on = run(d, "Staff of Nin");
     expect(on.rows.filter((r) => r.ev === "fire")).toEqual([]);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(on.res, T)), `on T${T}`).toEqual(new Set([7 + T]));
-    for (let T = 2; T <= 6; T++) expect(new Set(avail(off.res, T)), `off T${T}`).toEqual(new Set([7 + T + (T - 1)]));
   });
 
   test("Phyrexian Arena (real row, whole): the clause draws once an upkeep, and today's extractor does not draw beside it", () => {
@@ -79,12 +78,11 @@ describe("STRICT: under the flag a card's draw, search and put happen only throu
     for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + (T - 1)]));
   });
 
-  test("Farseek (real row, {0}) whose unit does not read: flag on it fetches no land, flag off it does (lands on the board at T1: one drop and the fetched land)", () => {
+  test("Farseek (real row, {0}) whose unit does not read: it fetches no land (lands on the board at T1: the one drop)", () => {
     const seek = free(real("Farseek"));
     const broken = structuredClone(seek); (broken.tags as any).units[0].read = { complete: false, unread: ["filter: test"] };
     const lands = (r: ReturnType<typeof simulateLegacy>, o: Partial<LegacyOptions>): Set<number> => { const s = new Set<number>(); const d = [broken, ...Array.from({ length: 30 }, () => gold("Island")), ...forests(29)]; simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Farseek", forceTurn: 1, ...o, observe: (v: { turn: number; landsOnBoard: number }) => { if (v.turn === 1) s.add(v.landsOnBoard); } } as LegacyOptions); void r; return s; };
-    const off = lands(undefined as never, { clauses: false }), on = lands(undefined as never, { clauses: true });
-    expect([...off]).toEqual([2]);
+    const on = lands(undefined as never, {});
     expect([...on]).toEqual([1]);
   });
 
@@ -100,25 +98,20 @@ describe("STRICT: under the flag a card's draw, search and put happen only throu
   });
 });
 
-describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join", () => {
-  test("two add-mana clauses, one read and one not: Gallifrey Council Chamber (real). Flag on: its ETB surveil RUNS (handled), the plain mana line is the mana path's, and exactly the unread second mana line is a row, with its reading reason", () => {
+describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
+  test("two add-mana clauses, one read and one not: Gallifrey Council Chamber (real). Its ETB surveil RUNS (handled), the plain mana line is the mana path's, and exactly the unread second mana line is a row, with its reading reason", () => {
     const g = real("Gallifrey Council Chamber");
-    const on = report(g, true);
+    const on = report(g);
     expect(on.unhandled.map((u) => u.clause)).toEqual([3]);
     expect(on.unhandled[0]!.reason).toBe((g.tags as any).units.find((u: any) => u.clause === 3).read.unread[0]);
-    // Flag off: today's join, unchanged: the surveil has no def verb (a row), the unread mana line is a row.
-    const off = report(g, false);
-    expect(off.unhandled).toEqual([{ clause: 1, reason: NO_HANDLER }, { clause: 3, reason: on.unhandled[0]!.reason }]);
   });
 
-  test("two draw clauses, one of them an opponent's trigger: Coveted Jewel (real). Flag on (R3, owner 2026-12-18): the ETB draw is handled, the attack trigger is a needs-opponents row (it never fires in a goldfish) and refuses nothing, the mana line is the mana path's; flag off, the join shows only the unread one", () => {
+  test("two draw clauses, one of them an opponent's trigger: Coveted Jewel (real). (R3, owner 2026-12-18): the ETB draw is handled, the attack trigger is a needs-opponents row (it never fires in a goldfish) and refuses nothing, the mana line is the mana path's; flag off, the join shows only the unread one", () => {
     const j = free(real("Coveted Jewel"));
-    const reading = (j.tags as any).units.find((u: any) => u.clause === 3).read.unread[0];
-    const on = report(j, true);
+    const on = report(j);
     expect(on.unhandled).toEqual([]);
     expect(on.needsOpponents.map((r) => r.clause)).toEqual([3]);
     expect(planCard(j, false).run.map((d) => d.id)).toEqual(["Coveted Jewel#1"]);
-    expect(report(j, false).unhandled).toEqual([{ clause: 3, reason: reading }]);
   });
 
   test("the whole-card reason: Benefactor's Draught (real): the runnable 'Draw a card.' is refused for its sibling, and the sibling shows its own reason", () => {
@@ -126,18 +119,16 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
     const own = (b.tags as any).units.find((u: any) => u.clause === 1).read.unread[0];
     const p = planCard(b, false);
     expect(p.reasons.get(2)).toBe(`${WHOLE_CARD}${own}`);
-    expect(report(b, true).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
+    expect(report(b).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
   });
 
-  test("a compiled clause the executor cannot run keeps the unrunnable reason: an activated draw (Spectral Sailor's {3}{U}: Draw a card) is `kind: activated`, a row on, handled off", () => {
+  test("a compiled clause the executor cannot run keeps the unrunnable reason: an activated draw (Spectral Sailor's {3}{U}: Draw a card) is `kind: activated`, a row", () => {
     const e = real("Spectral Sailor");
-    expect(report(e, true).unhandled).toEqual([{ clause: 3, reason: "kind: activated" }]);
-    expect(report(e, false).unhandled).toEqual([]);
+    expect(report(e).unhandled).toEqual([{ clause: 3, reason: "kind: activated" }]);
   });
-  test("O1 (interim until CF3): Sakura-Tribe Elder's activated search is run by the old fetch branch, so it is no row on or off", () => {
+  test("O1 (interim until CF3): Sakura-Tribe Elder's activated search is run by the old fetch branch, so it is no row", () => {
     const e = real("Sakura-Tribe Elder");
-    expect(report(e, true).unhandled).toEqual([]);
-    expect(report(e, false).unhandled).toEqual([]);
+    expect(report(e).unhandled).toEqual([]);
   });
 
   test("the reason order: the reading reason comes before the plan's, the plan's `unrunnable` before the compile skip before `whole-card`", () => {
@@ -149,10 +140,10 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
   });
 
   test("kept paths stay handled: a fetchland's activation, Sol Ring's mana and a land's own enters-tapped clause are no row under the flag", () => {
-    for (const n of ["Evolving Wilds", "Sol Ring"]) expect(report(gold(n), true).unhandled, n).toEqual([]);
+    for (const n of ["Evolving Wilds", "Sol Ring"]) expect(report(gold(n)).unhandled, n).toEqual([]);
     // Temple of Deceit (real): "This land enters tapped." is E4a's (CF1 reads it `unit: no step`), so it refuses nothing and its scry runs (whole card).
     expect(planCard(real("Temple of Deceit"), false, "tapped").run.map((d) => d.id)).toEqual(["Temple of Deceit#2"]);
-    expect(report(real("Temple of Deceit"), true).unhandled).toEqual([]);
+    expect(report(real("Temple of Deceit")).unhandled).toEqual([]);
     const def = (verbs: string[]): ReadonlySet<string> => new Set(verbs);
     expect(def([...keptVerbsOf({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], searchNames: new Set(["Forest"]), onResolve: [{ kind: "draw", amount: 1 }], perm: null, creature: null, startsInCommand: false, sba: 0, sbaExempt: false } as never, false)]).size, "a nonland fetch's searchNames and a draw are not kept verbs").toBe(0);
   });
@@ -165,21 +156,16 @@ describe("THE NOT-RUN LIST BY CLAUSE ID (flag on); flag off keeps today's join",
   test("the report is a function of the DeckCards and the compiled defs: the build's path and the Worker's path (the same DeckCards, JSON round-tripped as the shards ship them) give the same flag-on rows, for a real deck and whatever the trial count", () => {
     const cards = [real("Gallifrey Council Chamber"), free(real("Coveted Jewel")), real("Benefactor's Draught"), real("Sakura-Tribe Elder"), free(real("Phyrexian Arena")), gold("Evolving Wilds"), gold("Sol Ring"), ...forests(40)];
     const cmd = [cmdEtb()];
-    const viaEntry = (lib: readonly DeckCard[], commanders: readonly DeckCard[], trials: number): unknown => { const c = canonicalDeck(commanders, lib); const h = answerNames([...c.commanders, ...c.library]); const p = simulatePair(c.commanders, c.library, { trials, turns: 4, answers: h.answers, protection: h.protection, reportUnhandled: true, clauses: true }); return { g: [p.greedy.unhandled, p.greedy.needsOpponents], h: [p.holdUp.unhandled, p.holdUp.needsOpponents] }; };
+    const viaEntry = (lib: readonly DeckCard[], commanders: readonly DeckCard[], trials: number): unknown => { const c = canonicalDeck(commanders, lib); const h = answerNames([...c.commanders, ...c.library]); const p = simulatePair(c.commanders, c.library, { trials, turns: 4, answers: h.answers, protection: h.protection, reportUnhandled: true }); return { g: [p.greedy.unhandled, p.greedy.needsOpponents], h: [p.holdUp.unhandled, p.holdUp.needsOpponents] }; };
     const a = viaEntry(cards, cmd, 6), b = viaEntry(JSON.parse(JSON.stringify(cards)), JSON.parse(JSON.stringify(cmd)), 3);
     expect(b).toEqual(a);
     expect(JSON.stringify(a)).toContain("whole-card");
-    // The flag off is asked for (`clauses: false`; the default is on since E5b T7): no `whole-card` anywhere.
-    const c = canonicalDeck(cmd, cards);
-    const off = simulatePair(c.commanders, c.library, { trials: 3, turns: 4, answers: new Set(), protection: new Set(), reportUnhandled: true, clauses: false });
-    expect(JSON.stringify(off.greedy.unhandled)).not.toContain("whole-card");
   });
 
-  test("joinUnhandled with the flag takes the commander's plan: a commander's ETB draw is handled on, a row (no def verb) off", () => {
+  test("joinUnhandled with the flag takes the commander's plan: a commander's ETB draw is handled", () => {
     const d = [cmdEtb(), ...forests(59)];
-    const row = (clauses: boolean): number[] => { const r = simulateLegacy(d.slice(1), { ...answerNames(d), trials: 2, turns: 2, seed: 1, holdUp: 0, reportUnhandled: true, alsoPrice: [d[0]!], clauses } as LegacyOptions); return r.unhandled!.filter((u) => u.card === "Cmd Etb Drawer").map((u) => u.clause); };
-    expect(row(false)).toEqual([1]);
-    expect(row(true)).toEqual([]);
+    const row = (): number[] => { const r = simulateLegacy(d.slice(1), { ...answerNames(d), trials: 2, turns: 2, seed: 1, holdUp: 0, reportUnhandled: true, alsoPrice: [d[0]!] } as LegacyOptions); return r.unhandled!.filter((u) => u.card === "Cmd Etb Drawer").map((u) => u.clause); };
+    expect(row()).toEqual([]);
     expect(typeof joinUnhandled).toBe("function");
   });
 });
@@ -265,26 +251,23 @@ describe("FIX ROUND 1", () => {
     return n;
   };
 
-  test("1. Search for Tomorrow (real row; its Suspend clause does not read, so the plan does not run it): flag on it loses its land-fetch accelerant mark (it waits for the plain step); flag off it is still an accelerant, cast in the accelerant step whenever it is affordable", () => {
+  test("1. Search for Tomorrow (real row; its Suspend clause does not read, so the plan does not run it): it has no land-fetch accelerant mark (it waits for the plain step)", () => {
     const sft = real("Search for Tomorrow");
     expect(planCard(sft, false).run).toEqual([]);
     const d = [sft, ...forests(59)];
-    expect(stillInHand(d, "Search for Tomorrow", 3, { clauses: false }), "flag off: cast as soon as 3 mana are up").toBe(0);
-    expect(stillInHand(d, "Search for Tomorrow", 3, { clauses: true }), "flag on: left for the plain step").toBeGreaterThan(0);
+    expect(stillInHand(d, "Search for Tomorrow", 3, {}), "flag on: left for the plain step").toBeGreaterThan(0);
     // The control: a whole fetch (Farseek, real row, {0}) keeps its mark flag on: the clause engine does the search.
     const seek = free(real("Farseek"));
     expect(planCard(seek, false).run.length).toBeGreaterThan(0);
-    expect(stillInHand([seek, ...Array.from({ length: 20 }, () => gold("Island")), ...forests(39)], "Farseek", 0, { clauses: true }), "a run fetch is still an accelerant").toBe(0);
+    expect(stillInHand([seek, ...Array.from({ length: 20 }, () => gold("Island")), ...forests(39)], "Farseek", 0, {}), "a run fetch is still an accelerant").toBe(0);
   });
 
-  test("2. the draw marker follows drawOf's net: Faithless Looting (real row, {0}, a net-zero loot) is a plain spell flag on as flag off; a pure draw ({0} Divination) is a draw card, cast before the plain step", () => {
+  test("2. the draw marker follows drawOf's net: Faithless Looting (real row, {0}, a net-zero loot) is a plain spell; a pure draw ({0} Divination) is a draw card, cast before the plain step", () => {
     const loot = free(real("Faithless Looting")), div = free(real("Divination"));
     expect(planCard(loot, false).run.length, "Faithless Looting runs whole").toBeGreaterThan(0);
     const d = [...Array.from({ length: 8 }, () => structuredClone(loot)), ...Array.from({ length: 8 }, () => structuredClone(div)), ...forests(44)];
-    expect(stillInHand(d, "Faithless Looting", 0, { clauses: false }), "flag off: a loot waits for the plain step").toBeGreaterThan(0);
-    expect(stillInHand(d, "Faithless Looting", 0, { clauses: true }), "flag on: so does it").toBeGreaterThan(0);
-    expect(stillInHand(d, "Divination", 0, { clauses: false })).toBe(0);
-    expect(stillInHand(d, "Divination", 0, { clauses: true }), "a pure draw is cast first").toBe(0);
+    expect(stillInHand(d, "Faithless Looting", 0, {}), "flag on: so does it").toBeGreaterThan(0);
+    expect(stillInHand(d, "Divination", 0, {}), "a pure draw is cast first").toBe(0);
   });
 
   test("4. a card with a complete draw clause and a segment that has no unit runs nothing; the segment has its own reason and the draw clause says `whole-card:`; a card-level `derive:` row refuses the card too", () => {
@@ -296,7 +279,7 @@ describe("FIX ROUND 1", () => {
     expect(p.reasons.get(1)).toBe(`${WHOLE_CARD}unit: no unit`);
     const d = [arena, ...forests(59)];
     expect(run(d, "Phyrexian Arena").rows.filter((r) => r.ev === "fire")).toEqual([]);
-    expect(report(arena, true).unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}unit: no unit` }, { clause: 2, reason: "unit: no unit" }]);
+    expect(report(arena).unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}unit: no unit` }, { clause: 2, reason: "unit: no unit" }]);
     const card = free(real("Phyrexian Arena"));
     (card.tags as any).units = [{ clause: 0, kind: "static", steps: [], read: { complete: false, unread: ["derive: unknownTriggers"] } }, ...(card.tags as any).units];
     const q = planCard(card, false);

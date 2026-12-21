@@ -47,7 +47,7 @@ const filler = (name: string, mv: number): DeckCard => ({ card: { name, typeLine
 interface Row { src: "stack" | "clause"; ev: string; name?: string; hand?: number; trial?: number; kind?: number; fx?: number; card?: string; clause?: string }
 const run = (d: DeckCard[], force: string | undefined, o: Partial<LegacyOptions> = {}): { rows: Row[]; res: ReturnType<typeof simulateLegacy> } => {
   const rows: Row[] = [];
-  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", clauses: true, ...o,
+  const res = simulateLegacy(d, { ...answerNames(d), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, ...(force ? { forceName: force, forceTurn: 1 } : {}), cardsAvailable: "perGame", ...o,
     stackTrace: (ev: number, kind: number, f: number, src: unknown) => { if (ev === EV_SBA) return; const s = src as { name?: string; card?: { name: string }; def?: { card: string } } | null; rows.push({ src: "stack", ev: ["put", "resolve", "queue"][ev] ?? String(ev), kind, fx: f, name: s?.name ?? s?.card?.name ?? s?.def?.card }); },
     clauseTrace: (e: { kind: string; event: number; card: string; hand: number; trial: number; clause?: string }) => { rows.push({ src: "clause", ev: e.kind, kind: e.event, card: e.card, hand: e.hand, trial: e.trial, clause: e.clause }); },
   } as LegacyOptions);
@@ -160,12 +160,13 @@ describe("a trigger a step fires mid-resolution is not put on the stack before t
   });
 });
 describe("a clause with an op T2 does not run is not run at all (never half a clause)", () => {
-  test("Phyrexian Arena (draw, then lose 1 life): no clause is subscribed or fired; it draws as it does today", () => {
+  test("Phyrexian Arena (draw, then lose 1 life): no clause is subscribed or fired, and it draws nothing: cards available are 7 + T", () => {
     const d = [real("Phyrexian Arena"), ...forests(59)];
     const { rows } = run(d, "Phyrexian Arena");
     expect(rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
-    const on = run(d, "Phyrexian Arena").res.cardsAvailableGames, off = run(d, "Phyrexian Arena", { clauses: false }).res.cardsAvailableGames;
-    expect(on).toEqual(off);
+    // was `on == off` (the flag-off extractor drew its upkeep card); the clause engine, which runs none of a card with a clause it cannot run, draws none: the plain 7 + T of a deck that moves no card
+    const { res } = run(d, "Phyrexian Arena");
+    for (let T = 1; T <= 6; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T]));
   });
 });
 describe("real cards run: a spell's clause (Divination, Faithless Looting) and a search (Farseek)", () => {
@@ -214,21 +215,13 @@ describe("real cards run: a spell's clause (Divination, Faithless Looting) and a
     for (let T = 1; T <= 3; T++) expect(new Set(avail(res, T)), `T${T}`).toEqual(new Set([7 + T + 1]));
   });
 });
-describe("clauses: false runs no dispatcher code", () => {
-  test("a whole game with the flag off makes no dispatcher and emits no event; with it on, it does", () => {
-    const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
-    const before = { ...dispatchCounters };
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: false } as LegacyOptions);
-    expect(dispatchCounters).toEqual(before);
-    simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0, clauses: true } as LegacyOptions);
-    expect(dispatchCounters.created).toBe(before.created + 1);
-    expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
-  });
-  test("the flag absent is the flag on (E5b T7, #1993): a dispatcher is made", () => {
+describe("the clause engine is the default", () => {
+  test("a whole game makes a dispatcher and emits events (E5b T7, #1993)", () => {
     const d = [upkeepDrawer(), etbDrawer("Enter Drawer"), ...forests(58)];
     const before = { ...dispatchCounters };
     simulateLegacy(d, { ...answerNames(d), trials: 30, turns: 6, seed: 2, holdUp: 0 } as LegacyOptions);
     expect(dispatchCounters.created).toBe(before.created + 1);
+    expect(dispatchCounters.emitted).toBeGreaterThan(before.emitted);
   });
 });
 const commander = (name: string, typeLine = "Legendary Creature — Beast"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: ["G"], manaValue: 2, manaCost: "{1}{G}" } as never, tags: null });
@@ -239,7 +232,7 @@ describe("the plain step's commander test reads the hand length as the step open
   const seen = new Map<number, Map<number, number>>(); // trial -> turn -> loots cast
   const names = new Set<string>();
   const beast = new Map<number, number>(); // trial -> times the commander was cast
-  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")], clauses: true,
+  const o = { ...answerNames(d), trials: 60, turns: 6, seed: 4, holdUp: 0, mulligan: false, cardsAvailable: "perGame", alsoPrice: [commander("Big Beast")],
     observe: (v: { commandersCast: string[] }) => { void v; },
     clauseTrace: (e: { kind: string; event: number; card: string; trial: number; turn: number }) => { if (e.kind === "emit" && e.event === EV_CAST) { names.add(e.card); if (e.card === "Big Beast") beast.set(e.trial, (beast.get(e.trial) ?? 0) + 1); if (e.card.startsWith("Net Zero")) { const m = seen.get(e.trial) ?? seen.set(e.trial, new Map()).get(e.trial)!; m.set(e.turn, (m.get(e.turn) ?? 0) + 1); } } } } as unknown as LegacyOptions;
   const res = simulateLegacy(d, o);
@@ -269,15 +262,14 @@ describe("a filtered non-self clause meets a commander's events (facts exist for
   });
 });
 describe("a card with any clause that is not run runs NONE of them through the clause engine, and today's extractors are off (E5b T4: strict)", () => {
-  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: flag on it draws nothing and no clause fires; flag off it draws as it always did", () => {
+  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: it draws nothing and no clause fires", () => {
     const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
     const d = [staff, ...forests(59)];
-    const on = run(d, "Staff of Nin"), off = run(d, "Staff of Nin", { clauses: false });
+    const on = run(d, "Staff of Nin");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);
     for (let T = 1; T <= 6; T++) expect(new Set(avail(on.res, T)), `on T${T}`).toEqual(new Set([7 + T]));
-    expect(avail(off.res, 6)[0]).toBeGreaterThan(avail(on.res, 6)[0]!);
   });
-  test("Song of Creation (real row): no clause of it compiles; with the flag on it runs nothing, off it plays as always", () => {
+  test("Song of Creation (real row): no clause of it compiles; it runs nothing", () => {
     const d = [real("Song of Creation"), ...forests(59)];
     const on = run(d, "Song of Creation");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);

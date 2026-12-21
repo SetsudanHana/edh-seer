@@ -42,7 +42,7 @@ describe("in a simulated game", () => {
   /** Per trial: the sacrifices emitted (the forced card is cast once a game, so every one is its own). */
   function run(deck: DeckCard[], force: string, turn: number): { sac: number[]; names: string[] } {
     const out = { sac: [] as number[], names: [] as string[] };
-    simulateLegacy(deck, { ...answerNames(deck), trials: 60, turns: turn + 1, seed: 9, holdUp: 0, mulligan: false, forceName: force, forceTurn: turn, cardsAvailable: "perGame", clauses: true,
+    simulateLegacy(deck, { ...answerNames(deck), trials: 60, turns: turn + 1, seed: 9, holdUp: 0, mulligan: false, forceName: force, forceTurn: turn, cardsAvailable: "perGame",
       clauseTrace: (e: { kind: string; event: number; trial: number; card: string }) => {
         if (e.kind !== "emit") return;
         if (e.event === EV_SACRIFICE) out.names.push(e.card);

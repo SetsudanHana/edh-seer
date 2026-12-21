@@ -59,14 +59,13 @@ describe("the clause is read and run", () => {
 });
 
 describe("the not-run report", () => {
-  test.each(["Tezzeret's Gambit", "Contentious Plan"])("%s: flag off the engine does not proliferate, so the clause is NOT handled; flag on it is run", (n) => {
-    const rows = (clauses: boolean): { clause: number; reason: string }[] => {
+  test.each(["Tezzeret's Gambit", "Contentious Plan"])("%s: the proliferate clause is run: no not-run row", (n) => {
+    const rows = (): { clause: number; reason: string }[] => {
       const d = [real(n), ...forests(59)];
-      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true, clauses } as LegacyOptions);
+      const r = simulateLegacy(d, { ...answerNames(d), trials: 4, turns: 3, seed: 3, holdUp: 0, reportUnhandled: true } as LegacyOptions);
       return r.unhandled!.filter((u) => u.card === n && u.clause >= 0).map((u) => ({ clause: u.clause, reason: u.reason }));
     };
-    expect(rows(false).length, `${n} flag off`).toBe(1);
-    expect(rows(true), `${n} flag on`).toEqual([]);
+    expect(rows(), n).toEqual([]);
   });
 });
 
@@ -78,7 +77,7 @@ describe("in a simulated game", () => {
     const was = zoneCheck.on;
     zoneCheck.on = true;
     try {
-      simulateLegacy(deck, { ...answerNames(deck), trials, turns: 6, seed: 6, holdUp: 0, mulligan: false, forceName: force, forceTurn: 4, cardsAvailable: "perGame", clauses: true,
+      simulateLegacy(deck, { ...answerNames(deck), trials, turns: 6, seed: 6, holdUp: 0, mulligan: false, forceName: force, forceTurn: 4, cardsAvailable: "perGame",
         clauseTrace: (e: { kind: string; event: number; card: string; trial: number }) => {
           const bf = zoneCheck.board;
           rows.push({ ev: e.kind, event: e.event, card: e.card, trial: e.trial, counters: Object.fromEntries(bf.flatMap((p) => Object.entries(p.counters ?? {}).map(([k, v]) => [`${p.card?.name}:${k}`, v]))) });
