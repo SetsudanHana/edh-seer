@@ -825,7 +825,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 634: #1993 -- E5b-F6: the 15 CR 207.2c ability words not yet gate-free no longer leave a unit unread (cond: marker); units only
 // 635: #1993 -- E5b-F7: a trigger on this card or another object of a class is one union trigger (Unit.trigger.union, CR 603.2); units only
 // 636: #1993 -- flavor words carry no rule (owner 2026-12-20)
-export const DERIVE_VERSION = 636;
+// 637: #1993 -- CF3a: activation limits (Unit.limits: timing, perTurn, loyalty, if), trigger limits (trigger.oncePerTurn, firstEachTurn; limits.doOnce) and printed Flash (CardTags.faces); narrower limits: reasons replace later: timing-limit; units and faces only
+export const DERIVE_VERSION = 637;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -6260,6 +6261,8 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
     abilities: finalAbilities,
     // THE CARD FORM, written beside the edge records and read by no edge (see `Unit`). Only when the card has a unit.
     ...(built && built.units.length > 0 ? { units: built.units } : {}),
+    // CF3a: the keywords each face prints (Flash only), beside the units.
+    ...(built && built.faces.length > 0 ? { faces: built.faces } : {}),
     // MANA PRODUCTION, read once (#1169). Each key is written only when the card has it.
     ...deriveMana({
       clauses: input.clauses, abilities: spellOnce, chars, name: input.name, foldedClauses: derived.folded,

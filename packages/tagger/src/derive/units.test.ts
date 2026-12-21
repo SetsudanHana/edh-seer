@@ -4,8 +4,9 @@ import { deriveInputOf } from "../derive-input.js";
 import { deriveAsCorpus } from "../derive-worker.js";
 import { grammarClauseRecords } from "../grammar/clause-record.js";
 import type { ClauseRecord } from "../canonicalize.js";
-import { OPS, type Cond, type Step, type Unit } from "../schema.js";
-import { chooseOf, opOf, reindexUnits, type UnitCounts } from "./units.js";
+import { OPS, type Cond, type Step, type Unit, type UnitLimits } from "../schema.js";
+import { chooseOf, faceKeywords, opOf, reindexUnits, type UnitCounts } from "./units.js";
+import { readLimits } from "./limits.js";
 import { costItemsOf, settleCostStrict } from "./action-verbs.js";
 import { whoWords } from "./residue.js";
 import fixtures from "./units.fixtures.json" with { type: "json" };
@@ -78,6 +79,35 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   "Visions": { source: "model", units: [[1,"spell",undefined,[["shuffle",0]]]] },
   "River Song": { source: "model", units: [[1,"static",undefined,[["draw",0]]],[2,"triggered",undefined,[["add-counter",1,2,3],["damage",4,5,6]]]] },
   "Veil of Secrecy": { source: "grammar", units: [[1,"spell",undefined,[["other:grant-ability",0],["other:cant",1]]],[2,"spell",undefined,[["return",2]]]] },
+  // CF3a (#1993): activation limits, trigger limits and Flash
+  "Lazotep Quarry": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["add-mana",2]]],[3,"activated",undefined,[["exile",4],["create",5]]]] },
+  "Steel Hellkite": { source: "grammar", units: [[2,"activated",undefined,[["other:modify-pt",0]]],[3,"activated",undefined,[["destroy",1]]]] },
+  "Vivi Ornitier": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"triggered",undefined,[["add-counter",1],["damage",2]]]] },
+  "Fire-Belly Changeling": { source: "grammar", units: [[2,"activated",undefined,[["other:modify-pt",0]]]] },
+  "Angel of Salvation": { source: "grammar", units: [[1,"static",undefined,[]],[3,"triggered",undefined,[["other:prevent",0]]]] },
+  "Gourmand's Talent": { source: "grammar", units: [[2,"static",undefined,[["other:grant-ability",0],["other:grant-ability",1]]],[3,"activated",undefined,[["gain-life",3]]],[4,"static",undefined,[]],[5,"triggered",undefined,[["create",4]]],[6,"static",undefined,[]],[7,"triggered",undefined,[["add-counter",5]]]] },
+  "Wizard Class": { source: "grammar", units: [[2,"static",undefined,[["other:undefined"]]],[3,"static",undefined,[]],[4,"triggered",undefined,[["draw",0]]],[5,"static",undefined,[]],[6,"triggered",undefined,[["add-counter",1]]],[0,"static",undefined,[]]] },
+  "Rhystic Cave": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]]] },
+  "Gleaming Bastion": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["add-mana",1]]]] },
+  "Gathering Place": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["add-mana",1]]]] },
+  "Bonders' Enclave": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["draw",1]]]] },
+  "Cryptic Caves": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["draw",2]]]] },
+  "Morbid Opportunist": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0]]]] },
+  "Terrasymbiosis": { source: "grammar", units: [[1,"triggered",undefined,[["draw",0]]]] },
+  "Attended Healer": { source: "grammar", units: [[1,"triggered",undefined,[["create",0]]],[2,"activated",undefined,[["other:grant-ability",1]]]] },
+  "Sarkhan Unbroken": { source: "grammar", units: [[1,"activated",undefined,[["draw",0],["add-mana",1]]],[2,"activated",undefined,[["create",2]]],[3,"activated",undefined,[["search",3],["put",4],["shuffle",5]]]] },
+  "Faerie Mastermind": { source: "grammar", units: [[3,"triggered",undefined,[["draw",0]]],[4,"activated",undefined,[["draw",1]]],[0,"static",undefined,[]]] },
+  "High Fae Trickster": { source: "grammar", units: [[3,"static",undefined,[["other:cast"]]]] },
+  "Eternal Dragon": { source: "grammar", units: [[2,"activated",undefined,[["return",0]]],[0,"static",undefined,[]]] },
+  "Stern Marshal": { source: "grammar", units: [[1,"activated",undefined,[["other:modify-pt",0]]]] },
+  "Detention Vortex": { source: "grammar", units: [[2,"static",undefined,[["other:cant",0],["other:cant",1]]],[3,"activated",undefined,[["destroy",2]]]] },
+  "Arcum's Sleigh": { source: "grammar", units: [[1,"activated",undefined,[["other:grant-ability",0]]]] },
+  "Nanoform Sentinel": { source: "grammar", units: [[1,"triggered",undefined,[["untap",0]]]] },
+  "Donal, Herald of Wings": { source: "model", units: [[1,"triggered",undefined,[["other:copy",0]]]] },
+  "Vedalken Orrery": { source: "grammar", units: [[1,"static",undefined,[["other:cast"]]]] },
+  "Mental Modulation": { source: "model", units: [[1,"spell",undefined,[["other:cost-modify",0]]],[2,"spell",undefined,[["tap",1]]],[3,"spell",undefined,[["draw",2]]]] },
+  "Abzan Devotee": { source: "grammar", units: [[1,"activated",undefined,[["add-mana",0]]],[2,"activated",undefined,[["return",1]]]] },
+  "Heart Wolf": { source: "grammar", units: [[2,"activated",undefined,[["other:modify-pt",0],["other:grant-ability",1]]],[3,"triggered",undefined,[["sacrifice",2]]]] },
   "Fleet Captain Christopher Pike": { source: "grammar", units: [[1,"activated",undefined,[["untap",0]]],[2,"activated",undefined,[["tap",1]]]] },
   "Mikaeus, the Lunarch": { source: "model", units: [[1,"static",undefined,[["add-counter",0]]],[2,"activated",undefined,[["add-counter",1]]],[3,"activated",undefined,[["add-counter",3]]]] },
   "Lotus Cobra": { source: "grammar", units: [[1,"triggered",undefined,[["add-mana",0]]]] },
@@ -438,25 +468,32 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
-  const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, steps: true, read: true };
+  const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, steps: true, read: true };
+  const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true };
   const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
-    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
+    expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
+    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
   test("the keys CF1 task 2 writes, over every fixture card: no default, nothing outside the declared set", () => {
-    const unitKeys = new Set<string>(), stepKeys = new Set<string>(), readKeys = new Set<string>(), modesKeys = new Set<string>(), triggerKeys = new Set<string>();
+    const unitKeys = new Set<string>(), stepKeys = new Set<string>(), readKeys = new Set<string>(), modesKeys = new Set<string>(), triggerKeys = new Set<string>(), limitKeys = new Set<string>(), faceKeys = new Set<string>();
+    for (const name of Object.keys(F)) for (const fc of derive(name).tags.faces ?? []) Object.keys(fc).forEach((k) => faceKeys.add(k));
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) {
+      Object.keys(u.limits ?? {}).forEach((k) => limitKeys.add(k));
       Object.keys(u).forEach((k) => unitKeys.add(k)); Object.keys(u.read).forEach((k) => readKeys.add(k));
       for (const s of [...u.steps, ...(u.modes?.modes ?? []).flat()]) Object.keys(s).forEach((k) => stepKeys.add(k));
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
-    expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "mana", "modes", "read", "steps", "trigger"]);
+    expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "random", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
-    expect([...triggerKeys].sort()).toEqual(["actor", "events", "self"]);
+    // CF3a: the trigger's own limits (`oncePerTurn`, `firstEachTurn`) are written by the cards that print them; the unit's `limits` keys are the closed set below.
+    expect([...triggerKeys].sort()).toEqual(["actor", "events", "firstEachTurn", "oncePerTurn", "self"]);
+    expect([...limitKeys].sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
+    expect([...faceKeys].sort()).toEqual(["face", "keywords"]);
     // `read.source` equals the row's `clauseSource`, which ships: not written.
     expect([...readKeys].sort()).toEqual(["complete", "unread"]);
   });
@@ -590,7 +627,7 @@ describe("the residue check: each fixture card's exact read", () => {
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) expect(u.read.complete, `${name} ${u.clause}`).toBe(u.read.unread.length === 0);
   });
   test("the reasons are in the fixed order and the closed vocabulary", () => {
-    const FAMILY = ["kind", "link", "cond", "order", "op", "unit", "bundle", "cost", "keyword", "derive", "who", "self", "later", "zone", "filter"];
+    const FAMILY = ["kind", "link", "cond", "order", "op", "unit", "bundle", "cost", "keyword", "derive", "who", "self", "later", "limits", "zone", "filter"];
     const LINKS = ["may", "if-did", "for-each", "unless", "otherwise", "instead", "or", "record mismatch"];
     for (const name of Object.keys(F)) for (const u of derive(name).tags.units!) {
       const fam = u.read.unread.map((r) => r.split(":")[0]!);
@@ -694,8 +731,7 @@ describe("precision fixes: an absent field is never read as its default", () => 
     ["An-Havva Inn", 1, ["later: counted amount"]],
     ["Dire Fleet Ravager", 2, ["who: another player performs", "later: counted amount"]],
     // printed conditions
-    ["Temple of the False God", 1, ["cond: if", "later: timing-limit"]],
-    ["Plan the Heist", 1, ["cond: if"]],
+        ["Plan the Heist", 1, ["cond: if"]],
     ["Fabled Passage", 1, ["cond: if"]],
     ["Skitterbeam Battalion", 3, ["cond: if"]],
     // durations the census table lacks
@@ -856,7 +892,6 @@ describe("precision fixes: an absent field is never read as its default", () => 
     ["Case of the Gateway Express", 1, ["self: other source"]],
     ["Asmoranomardicadaistinaculdacar", 3, ["self: other source"]],
     ["Smaug (token)", 2, ["later: counted amount"]],
-    ["Manaforge Cinder", 1, ["later: timing-limit"]],
     ["Ant-Man's Army", 1, ["link: or"]],
     ["Incremental Growth", 1, ["filter: no object"]],
     ["Muraganda Raceway", 3, ["cond: marker"]],
@@ -1135,5 +1170,168 @@ describe("CF1b round 3 guards: the negatives that must stay complete", () => {
     expect(u.steps.some((x) => x.op === "return")).toBe(true);
     expect(u.read.complete).toBe(true);
     expect(u.read.unread).not.toContain("zone: destination");
+  });
+});
+
+/** CF3a (#1993): ACTIVATION LIMITS, TRIGGER LIMITS AND FLASH. A restriction sentence is read into `Unit.limits` / `Unit.trigger` and consumed (only that sentence), what the fields cannot hold says a NARROWER reason than `later: timing-limit`, and the card form
+ *  carries the keyword Flash a face PRINTS. Oracle text is quoted in units.fixtures.json (Mongo, 2026-12-21). CR 602.5b (a restriction on use), 602.5d and 307.5 (as a sorcery), 602.5e and 117.1b (as an instant: the default), 606.3 (loyalty),
+ *  603.2h (Do this only once each turn), 500.1 (the turn's steps), 702.8a (Flash). */
+describe("CF3a: activation limits, trigger limits and Flash", () => {
+  const unit = (name: string, clause: number): Unit => derive(name).tags.units!.find((u) => u.clause === clause)!;
+  const noTimingLimit = (u: Unit): void => { expect(u.read.unread).not.toContain("later: timing-limit"); };
+  test("Lazotep Quarry: 'Activate only as a sorcery' is limits.timing sorcery, and its reason is consumed (CR 602.5d, 307.5)", () => {
+    const u = unit("Lazotep Quarry", 3);
+    expect(u.limits).toEqual({ timing: "sorcery" });
+    noTimingLimit(u);
+  });
+  test("Steel Hellkite: 'Activate only once each turn' is perTurn 1 (CR 602.5b)", () => {
+    const u = unit("Steel Hellkite", 3);
+    expect(u.limits).toEqual({ perTurn: 1 });
+    noTimingLimit(u);
+  });
+  test("Vivi Ornitier: 'Activate only during your turn and only once each turn' is two fields of one sentence", () => {
+    const u = unit("Vivi Ornitier", 1);
+    expect(u.limits).toEqual({ timing: "your-turn", perTurn: 1 });
+    expect(u.read.unread).not.toContain("later: timing");
+    noTimingLimit(u);
+  });
+  test("Fire-Belly Changeling: 'no more than twice each turn' is perTurn 2, and the 'twice' is no longer a counted amount", () => {
+    const u = unit("Fire-Belly Changeling", 2);
+    expect(u.limits).toEqual({ perTurn: 2 });
+    noTimingLimit(u);
+    expect(u.read.unread).not.toContain("later: counted amount");
+  });
+  test("Manaforge Cinder: 'Activate no more than three times each turn' is perTurn 3, and the unit is read complete (it was unread for the restriction alone)", () => {
+    const u = unit("Manaforge Cinder", 1);
+    expect(u.limits).toEqual({ perTurn: 3 });
+    expect(u.read).toEqual({ complete: true, unread: [] });
+  });
+  test("Eternal Dragon: 'Activate only during your upkeep' is a step of CR 500.1 of your turn", () => {
+    const u = derive("Eternal Dragon").tags.units!.find((x) => x.limits?.timing !== undefined)!;
+    expect(u.limits).toEqual({ timing: "upkeep" });
+    expect(u.read.unread).not.toContain("later: timing");
+  });
+  test("Rhystic Cave: 'Activate only as an instant' writes NOTHING (any time with priority is the default, CR 117.1b, 602.5e) and its reason is consumed", () => {
+    const u = unit("Rhystic Cave", 1);
+    expect(u.limits).toBeUndefined();
+    noTimingLimit(u);
+  });
+  test("Angel of Salvation prints 'Flash; convoke': an ability segment whose items are all bare keywords is a keyword line, so its face carries Flash", () => {
+    expect(derive("Angel of Salvation").tags.faces).toEqual([{ face: 0, keywords: [{ name: "flash" }] }]);
+  });
+  test("a Class level bar (segment kind level, no text, marker 'Level 2') gates the clauses after it: they carry `kind: after-level`, complete or not", () => {
+    for (const [name, clauses] of [["Gourmand's Talent", [5, 7]], ["Wizard Class", [6]]] as const) {
+      for (const c of clauses) {
+        const u = unit(name, c);
+        expect(u.read.complete, `${name} #${c}`).toBe(false);
+        expect(u.read.unread, `${name} #${c}`).toContain("kind: after-level");
+      }
+    }
+  });
+  test("a condition joining two conditions ('this land entered this turn or if you control a basic land') is NOT read into one gate: the dropped disjunct made the stored gate stricter than the card", () => {
+    for (const name of ["Gleaming Bastion", "Gathering Place"]) {
+      const u = unit(name, 2);
+      expect(u.limits, name).toBeUndefined();
+      expect(u.read.unread, name).toContain("limits: condition");
+    }
+    expect(readLimits(["{T}: Add {W}. Activate only if you control a Plains or a Swamp."], "activated", false).limits).toEqual({ if: expect.objectContaining({ kind: "control", nouns: ["plains", "swamp"] }) });
+  });
+  test("conditions are read with the EXISTING gates (parseGate): five or more lands, a creature with power 4 or greater", () => {
+    for (const [name, clause, gate] of [
+      ["Cryptic Caves", 2, { kind: "control", need: 5, nouns: ["land"], text: "you control five or more lands" }],
+      ["Temple of the False God", 1, { kind: "control", need: 5, nouns: ["land"], text: "you control five or more lands" }],
+      ["Bonders' Enclave", 2, { kind: "control", need: 1, nouns: ["creature"], minPower: 4, text: "you control a creature with power 4 or greater" }],
+    ] as const) {
+      const u = unit(name, clause);
+      expect(u.limits, name).toEqual({ if: gate });
+      expect(u.read.unread, name).not.toContain("cond: if");
+      noTimingLimit(u);
+    }
+    expect(unit("Temple of the False God", 1).read).toEqual({ complete: true, unread: [] });
+    expect(unit("Bonders' Enclave", 2).read).toEqual({ complete: true, unread: [] });
+  });
+  test("a condition the gate parse does not read stays unread: limits: condition (Arcum's Sleigh: 'only if defending player controls a snow land')", () => {
+    const u = unit("Arcum's Sleigh", 1);
+    expect(u.limits?.if).toBeUndefined();
+    expect(u.read.unread).toEqual(expect.arrayContaining(["limits: condition", "limits: timing unread"]));
+    noTimingLimit(u);
+  });
+  test("a timing outside the closed set stays unread: limits: timing unread (Stern Marshal: 'during your turn, before attackers are declared')", () => {
+    const u = unit("Stern Marshal", 1);
+    expect(u.limits?.timing).toBeUndefined();
+    expect(u.read.unread).toContain("limits: timing unread");
+    noTimingLimit(u);
+  });
+  test("WHO may activate stays unread: limits: activator, beside the timing it does state (Detention Vortex: 'Only your opponents may activate this ability and only as a sorcery')", () => {
+    const u = unit("Detention Vortex", 3);
+    expect(u.limits).toEqual({ timing: "sorcery" });
+    expect(u.read.unread).toContain("limits: activator");
+    noTimingLimit(u);
+  });
+  test("a loyalty ability is limits.loyalty from its cost (CR 606.3), not from words", () => {
+    const us = derive("Sarkhan Unbroken").tags.units!.filter((u) => u.kind === "activated");
+    expect(us.length).toBe(3);
+    for (const u of us) expect(u.limits).toEqual({ loyalty: true });
+  });
+  test("the three trigger limits are three fields: 'This ability triggers only once each turn' (trigger.oncePerTurn), 'for the first time each turn' (trigger.firstEachTurn), 'Do this only once each turn' (limits.doOnce, CR 603.2h)", () => {
+    for (const name of ["Morbid Opportunist", "Nanoform Sentinel"]) {
+      const u = unit(name, 1);
+      expect(u.trigger?.oncePerTurn, name).toBe(true);
+      expect(u.trigger?.firstEachTurn, name).toBeUndefined();
+      expect(u.limits, name).toBeUndefined();
+      noTimingLimit(u);
+    }
+    const first = unit("Attended Healer", 1);
+    expect(first.trigger?.firstEachTurn).toBe(true);
+    expect(first.trigger?.oncePerTurn).toBeUndefined();
+    expect(first.limits).toBeUndefined();
+    expect(first.read.unread).not.toContain("cond: trigger");
+    for (const name of ["Terrasymbiosis", "Donal, Herald of Wings"]) {
+      const u = derive(name).tags.units!.find((x) => x.limits?.doOnce === true)!;
+      expect(u.limits, name).toEqual({ doOnce: true });
+      expect(u.trigger?.oncePerTurn, name).toBeUndefined();
+      expect(u.trigger?.firstEachTurn, name).toBeUndefined();
+      noTimingLimit(u);
+    }
+  });
+  test("an activation restriction on a unit that is not activated is left in the text: the old reason stands (Heart Wolf's clause 3 is read as a trigger and prints 'Activate only during combat')", () => {
+    const u = unit("Heart Wolf", 3);
+    expect(u.kind).toBe("triggered");
+    expect(u.limits).toBeUndefined();
+    expect(u.read.unread).toContain("later: timing-limit");
+    expect(readLimits(["Whenever you draw a card, draw a card. Activate only once each turn."], "triggered", true)).toMatchObject({ unread: [], texts: ["Whenever you draw a card, draw a card. Activate only once each turn."] });
+  });
+  test("RISK: only the rider SENTENCE is cut, so a 'during' or an 'if' in another sentence still reads (spells you cast during your turn)", () => {
+    const r = readLimits(["Spells you cast during your turn cost {1} less to cast. Activate only as a sorcery."], "activated", false);
+    expect(r.texts).toEqual(["Spells you cast during your turn cost {1} less to cast."]);
+    expect(r.limits).toEqual({ timing: "sorcery" });
+    // a static with no rider is untouched, byte for byte
+    expect(readLimits(["This spell costs {1} less to cast during your turn."], "spell", false)).toMatchObject({ texts: ["This spell costs {1} less to cast during your turn."], unread: [] });
+    expect(unit("Mental Modulation", 1).read.unread).toContain("later: timing");
+  });
+  test("conflicting or unreadable riders never write a guess: two timings, a bare 'only once', a per-combat count", () => {
+    expect(readLimits(["Draw a card. Activate only as a sorcery and only during your turn."], "activated", false)).toMatchObject({ unread: ["limits: timing unread"] });
+    expect(readLimits(["Draw a card. Activate only as a sorcery and only during your turn."], "activated", false).limits).toBeUndefined();
+    expect(readLimits(["Draw a card. Activate only once."], "activated", false)).toMatchObject({ unread: ["limits: timing unread"] });
+    expect(readLimits(["Draw a card. Activate only once each combat."], "activated", false)).toMatchObject({ unread: ["limits: per-combat"] });
+    expect(readLimits(["Draw a card. This ability triggers only twice each turn."], "triggered", true)).toMatchObject({ unread: ["limits: timing unread"], trigger: {} });
+  });
+  test("FLASH (CR 702.8a): a face that PRINTS Flash carries it, read from the keyword line, never from the source's keywords list", () => {
+    expect(derive("Faerie Mastermind").tags.faces).toEqual([{ face: 0, keywords: [{ name: "flash" }] }]);
+    expect(derive("High Fae Trickster").tags.faces).toEqual([{ face: 0, keywords: [{ name: "flash" }] }]);
+    // the source's `keywords` list does not mark a face by itself: a card that only GRANTS Flash, with the list naming it, prints no Flash line
+    const o = F["Vedalken Orrery"]!;
+    expect(deriveCardTags(deriveInputOf({ ...o.source, keywords: ["Flash"] } as never, "x", "Vedalken Orrery", o.canonical)).faces).toBeUndefined();
+    // a keyword list is read item by item
+    expect(faceKeywords({ 1: "keyword" }, { 1: "Flying, flash" }, undefined)).toEqual([{ face: 0, keywords: [{ name: "flash" }] }]);
+    expect(faceKeywords({ 1: "keyword", 2: "keyword" }, { 1: "Flying", 2: "Flashback {2}{R}" }, undefined)).toEqual([]);
+  });
+  test("a flash GRANT is a static and marks no face (Vedalken Orrery: 'You may cast spells as though they had flash')", () => {
+    expect(derive("Vedalken Orrery").tags.faces).toBeUndefined();
+    // and the granter that also prints Flash is marked for its own line only
+    expect(derive("High Fae Trickster").tags.units!.some((u) => u.limits !== undefined)).toBe(false);
+  });
+  test("Flash is on the face record only: no unit carries a new field for it", () => {
+    expect(JSON.stringify(derive("Faerie Mastermind").tags.units)).not.toMatch(/flash/i);
   });
 });

@@ -49,20 +49,34 @@ const HEADS = [
  *  (intervening-if.ts `SOURCE_ZONE`). The card's name arrives as "~" or as itself. Anchored whole, no unbounded repeats. */
 const TRIGGER_ZONE_RIDER = /^[Tt]his ability triggers only if (?:~|[A-Z][\w',-]{0,30}(?: [\w',-]{1,30}){0,4}) is in the command zone or on the battlefield$/;
 
-/** Whether a sentence (its final period already cut) is an ability restriction and nothing more. */
-export function isRestrictionSentence(sentence: string): boolean {
+/** What a restriction sentence says, parsed once (CF3a, #1993): WHO the sentence binds (`head`: an activation restriction, a trigger's own, CR 603.2h's "Do this only once each turn", or one that widens or narrows the ACTIVATOR) and the limits of its tail,
+ *  each as printed (trimmed, the final period cut). `plain` is the verdict `isRestrictionSentence` always gave: every limit is one `LIMIT` reads and none places the source in a zone. A sentence no head matches is not a restriction. The card form reads each limit
+ *  (`derive/limits.ts`); this stays the one split of LIMIT / HEADS, so there is no second regex family. */
+export type RestrictionHead = "activate" | "triggers" | "do-this" | "activator";
+export interface Restriction { head: RestrictionHead; limits: string[]; plain: boolean }
+const HEAD_KIND: readonly RestrictionHead[] = ["activate", "activate", "triggers", "do-this", "activator", "activator"];
+export function parseRestriction(sentence: string): Restriction | null {
   const s = sentence.trim().replace(/\.$/, "");
-  if (TRIGGER_ZONE_RIDER.test(s)) return true;
   for (const [i, head] of HEADS.entries()) {
     const m = head.exec(s);
     if (!m) continue;
     const tail = s.slice(m[0].length);
     // A "may activate this ability" head is followed by its own "and only ..." limits, the others by the limits directly.
-    const limits = limitsOf(i >= HEADS.length - 2 ? tail.replace(/^and /i, "") : tail);
-    return limits.length > 0 && limits.every((l) => LIMIT.test(l.trim()) && !SOURCE_ZONE.test(l.trim()));
+    const limits = limitsOf(i >= HEADS.length - 2 ? tail.replace(/^and /i, "") : tail).map((l) => l.trim());
+    return { head: HEAD_KIND[i]!, limits, plain: limits.length > 0 && limits.every((l) => LIMIT.test(l) && !SOURCE_ZONE.test(l)) };
   }
-  return false;
+  return null;
 }
+
+/** Whether a sentence (its final period already cut) is an ability restriction and nothing more. */
+export function isRestrictionSentence(sentence: string): boolean {
+  const s = sentence.trim().replace(/\.$/, "");
+  if (TRIGGER_ZONE_RIDER.test(s)) return true;
+  return parseRestriction(s)?.plain === true;
+}
+
+/** The trigger's own zone rider ("This ability triggers only if ~ is in the command zone or on the battlefield"): a restriction that is no limit of the card form. */
+export const isTriggerZoneRider = (sentence: string): boolean => TRIGGER_ZONE_RIDER.test(sentence.trim().replace(/\.$/, ""));
 
 /** A PREFIX THAT LIMITS A PERMISSION TO ONE USE A TURN: "Once during each of your turns, you may cast a creature
  *  spell from your graveyard" (Karador), "Once each turn, you may play ...". The store reads the permission and

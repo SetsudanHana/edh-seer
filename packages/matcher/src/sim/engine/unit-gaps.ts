@@ -11,6 +11,7 @@
  *    3. `action: ...`            a step whose op the card form has and the engine does not run (destroy, exile, deal-damage, remove-counter, tap, pay, put/return to another zone)
  *    4. `unit: ...`              a step with no `Op` (`other`: a continuous effect, a tax), named by its stored verb
  *    5. `action: pay ...`        an ACTIVATED unit (a mana ability, a fetch, a draw, anything) whose cost uses up a resource the engine does not pay (`costResources`)
+ *    6. `limits: ...`            a unit that carries a limit the engine does not honour yet (CF3a): `limits: once-per-turn (engine)` for a trigger's own once-a-turn limits and CR 603.2h's "Do this only once each turn", `limits: activation (engine)` for a timing, a per-turn count or a condition
  *    (then, in `rowsOf`: `engine: no handler (E5b)` for a step on a covered verb the compiled deck has no def for, or a unit with no step.) */
 import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import { whoPerforms } from "@edh-seer/tagger/census-shared";
@@ -101,6 +102,17 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
   const fetch = u.kind === "activated" && u.mana !== true && u.steps.some((x) => x.op === "search");
   const pays = u.mana === true ? costResources(u.cost, false) : fetch ? costResources(u.cost, true) : u.kind === "activated" ? costResources(u.cost, false, true) : [];
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
+  out.push(...limitReasons(u));
+  return out;
+}
+
+/** CF3a (CR 602.5b, 603.2h, 602.5d, 307.5): THE ENGINE HONOURS NO LIMIT YET, so a unit that carries one is refused whatever its read says: a field the engine does not apply must never become invisible once derive's unread reason for it is gone. The reason is STRUCTURAL (it reads the fields, never the unread words).
+ *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") need a per-turn use count the engine does not keep: `limits: once-per-turn (engine)` until an engine unit tracks uses.
+ *  `limits.timing`, `perTurn` and `if` on an activated unit are the activation's own timing and count: `limits: activation (engine)` (the clause path runs no activated unit, `clause-exec.ts` `kind: activated`, and this keeps the unit off the compiled list too). A loyalty limit alone (`limits.loyalty`, from the cost) is the legacy loyalty path's and is not refused here: it is no new field the unit's reading made visible. */
+export function limitReasons(u: Unit): string[] {
+  const out: string[] = [];
+  if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push("limits: once-per-turn (engine)");
+  if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined)) out.push("limits: activation (engine)");
   return out;
 }
 

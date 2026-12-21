@@ -25,7 +25,7 @@ one of these re-buys the corpus and the rest are free.
 | `NORMALIZE_MIN_COMPATIBLE` | **3** | The oldest prompt whose answers are still valid. `needsNormalize` re-queues a card only when its stored version is BELOW this, so a mixed-version corpus is a stated condition rather than an accident. |
 | `VOCAB_VERSION` | **24** | The NORMALIZE_VERSION at which the closed VOCABULARIES (VERBS, TRIGGERS, ZONES) last changed. **Bump this ONLY when one of those lists changes** — never for a prose rule. |
 | `TRIGGER_VOCAB_VERSION` | **24** | The NORMALIZE_VERSION at which **TRIGGERS** last changed, tracked apart from VOCAB_VERSION. |
-| `DERIVE_VERSION` | **636** | Bump when derivation semantics change — a new effect kind, a changed emit, a new guard. Unlike NORMALIZE_VERSION this is FREE to bump: it only re-runs `derive-corpus`, which reads the stored clauses and calls no model. That asymmetry is the whole point of storing clauses separately. |
+| `DERIVE_VERSION` | **637** | Bump when derivation semantics change — a new effect kind, a changed emit, a new guard. Unlike NORMALIZE_VERSION this is FREE to bump: it only re-runs `derive-corpus`, which reads the stored clauses and calls no model. That asymmetry is the whole point of storing clauses separately. |
 
 See [`docs/RUNBOOK.md`](../RUNBOOK.md) for the procedure behind each bump.
 
@@ -416,6 +416,7 @@ Defined in [`CardTags`](../../packages/tagger/src/schema.ts).
 | `characteristics` | `Characteristics` | **required** |  |
 | `abilities` | `Ability[]` | **required** |  |
 | `units` | `Unit[]` | optional | THE CARD FORM (spec 2.9, CF1; #1993): one `Unit` per printed rules clause, its steps in printed order, written beside `abilities` the way `manaLines` is (read once at derive time, so no consumer parses oracle text again). `abilities` stay the edge records; no edge reads `units`. Absent on a card with no clause and no ability. |
+| `faces` | `FaceForm[]` | optional | CF3a: the keywords each face prints (only Flash so far), beside `units`. See `FaceForm`. Absent when no face prints one the table holds. |
 | `manaLines` | `ManaLine[]` | optional | Every way this card puts mana in front of you, per face (#1169). See `ManaLine`. Absent when it has none. |
 | `staticFixer` | `StaticFixer` | optional | Makes other sources produce colours (Chromatic Lantern). Absent on every other card. |
 | `landFetch` | `LandFetch` | optional | Puts lands onto the battlefield from the library (Cultivate, Evolving Wilds). Absent on every other card. |
