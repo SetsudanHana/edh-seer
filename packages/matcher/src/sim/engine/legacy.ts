@@ -1451,7 +1451,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     // PRECOMBAT MAIN (CR 505): the turn's decisions, casts and counters.
     // THE TURN'S SCOPE, MADE ONCE PER RUN (#2036): the block holds every closure the main phase calls and, as `let`s, the turn's state they share; `mainPhase` (at the block's end) is the phase itself: it sets that state anew at the point each piece was declared before, and runs the statements in the order they always ran.
-    // A turn's collections are made new each turn (`ledgerSteps = []`), as they were. A closure made inside a statement or inside another closure (`payableAtOpen`'s, the burst's) is still made per call.
+    // A turn's collections are made new each turn (`ledgerSteps = []`), as they were. A closure made inside a statement or inside another closure is still made per call (`payableAtOpen`'s ritual reach); `untappedSources`', `payableAtOpen`'s and the burst's helpers are the block's own since E5b T8.
     let mainPhase: () => void;
     {
       let turn: number;
@@ -1519,6 +1519,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // (`bonusFor`), for mana a trigger added (landfall) `triggered`, which a tap bonus does not see.
       /** The lands that entered this turn at an index of `at` or more: the ones that entered after a landfall source did. `lands` only grows, in the order the lands entered. */
       const enteredSince = (at: number): number => { let n = 0; for (let li = at; li < lands.length; li++) if (lands[li]!.enteredTurn === turn) n++; return n; };
+      // SPEED (E5b T8): `untappedSources`' three helpers (`usPush`, `usFixes`, `usNow`) are made once per run, here, not once per call (the list is built every turn, and under tsx's `keepNames` every named closure made is also a `defineProperty`); they write to the call's own lists and fixer masks through the block's `let`s, which the call sets anew as it opens.
+      // The call is not re-entered (`scaleNow`, `produced`, `holds` and `enteredSince` build no list), so one set of `let`s serves it.
+      let usOut: { mana: number; colors: number }[] = [], usCreature: boolean[] = [], usLandAt: (OnBoardLand | undefined)[] = [], usMeta: SourceMeta[] | undefined;
+      let usFixLands = 0, usFixAll = 0, usFixBasics = 0;
+      const usPush = (mana: number, colors: number, creature: boolean, land: OnBoardLand | undefined, key: string): void => { usOut.push({ mana, colors }); usCreature.push(creature); usLandAt.push(land); usMeta?.push({ key }); };
+      const usFixes = (f: FixerDef): void => { if (f.covers === "all-mana") usFixAll |= f.mask; else if (f.covers === "basics") usFixBasics |= f.mask; else usFixLands |= f.mask; };
+      const usNow = (r: Mana): { mana: number; colors: number } => ({
+        mana: r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana,
+        colors: r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors,
+      });
       const untappedSources = (meta?: SourceMeta[]): { mana: number; colors: number }[] => {
         const out: { mana: number; colors: number }[] = [];
         // Tracked so a per-source bonus can count what it actually reads: a creature bonus pays for
@@ -1526,27 +1536,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const isCreature: boolean[] = [];
         // ...and the land a source is, for a bonus that reads a land type (Nissa, Who Shakes the World: Forests). CEILING: a fetched land is typed nothing.
         const landAt: (OnBoardLand | undefined)[] = [];
-        const push = (mana: number, colors: number, creature: boolean, land: OnBoardLand | undefined, key: string): void => { out.push({ mana, colors }); isCreature.push(creature); landAt.push(land); meta?.push({ key }); };
+        usOut = out; usCreature = isCreature; usLandAt = landAt; usMeta = meta;
         // A STATIC FIXER (Chromatic Lantern, Prismatic Omen, Urborg, Chromatic Orrery) makes every source it covers tap for its colours from the moment it is on the battlefield, the turn it is cast or enters: its effect comes from a static ability (CR 604.2), is not "locked in" and applies at any given moment to what its text says (CR 611.3a).
         // CEILING: a land with no mana ability of its own (a fetch) gains none.
-        let fixLands = 0, fixAll = 0, fixBasics = 0;
-        const fixes = (f: FixerDef): void => { if (f.covers === "all-mana") fixAll |= f.mask; else if (f.covers === "basics") fixBasics |= f.mask; else fixLands |= f.mask; };
-        for (const t of statics) if (t.turn <= turn) fixes(t.fixer);
-        for (const l of lands) if (l.fixer) fixes(l.fixer);
-        fixLands |= fixAll;
-        fixBasics |= fixLands;
+        usFixLands = 0; usFixAll = 0; usFixBasics = 0;
+        for (const t of statics) if (t.turn <= turn) usFixes(t.fixer);
+        for (const l of lands) if (l.fixer) usFixes(l.fixer);
+        usFixLands |= usFixAll;
+        usFixBasics |= usFixLands;
+        const fixLands = usFixLands, fixAll = usFixAll, fixBasics = usFixBasics;
         for (let li = 0; li < lands.length; li++) {
           const l = lands[li]!;
           if (l.enteredTapped && l.enteredTurn === turn) continue;
           const m = l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
-          if (m > 0) push(m, (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands), false, l, `l${li}`);
+          if (m > 0) usPush(m, (l.colourGate && l.baseColors !== undefined && !holds(l.colourGate, perms) ? l.baseColors : l.colors) | (l.basic ? fixBasics : fixLands), false, l, `l${li}`);
         }
-        const now = (r: Mana): { mana: number; colors: number } => ({
-          mana: r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana,
-          colors: r.colourGate && r.baseColors !== undefined && !holds(r.colourGate, perms) ? r.baseColors : r.colors,
-        });
-        rocks.forEach((r, ri) => { if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const x = now(r); if (x.mana > 0) push(x.mana, x.colors | fixAll, false, undefined, `r${ri}`); } });
-        dorks.forEach((d, di) => { if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const x = now(d); if (x.mana > 0) push(x.mana, x.colors | fixAll, true, undefined, `d${di}`); } });
+        rocks.forEach((r, ri) => { if (r.turn <= turn && (r.until === undefined || turn <= r.until)) { const x = usNow(r); if (x.mana > 0) usPush(x.mana, x.colors | fixAll, false, undefined, `r${ri}`); } });
+        dorks.forEach((d, di) => { if (d.turn < turn && (d.until === undefined || turn <= d.until)) { const x = usNow(d); if (x.mana > 0) usPush(x.mana, x.colors | fixAll, true, undefined, `d${di}`); } });
         // A TAP-REPLACEMENT PAYS PER SOURCE, NOT PER MANA: Forsaken Monument adds one {C} for every
         // permanent TAPPED for {C}, so a source making two mana off one tap is still one trigger.
         // Counted after the sources exist and never against another bonus, which is what keeps two
@@ -2031,86 +2037,90 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pushStep(ledgerBoard(), infoOf(c).pips);
       };
       const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
+      // SPEED (E5b T8): `payableAtOpen`'s three helpers (`boardWith`, `askWith`, `alone`) are made once per run, here, not once per turn (under tsx's `keepNames` every named closure made is also a `defineProperty`); what they shared as the snapshot's locals (its board, the boards `boardWith` made and the answers asked on them) they read through the block's `let`s, which `payableAtOpen` sets anew as it opens.
+      // `payableAtOpen` is not re-entered, so one set serves it; the two collections are emptied when a snapshot used them, not made anew.
+      let paoBoard: PaySource[] = [];
+      const paoWithPerm = new Map<Perm, PaySource[]>();
+      /** The distinct boards `boardWith` made in this snapshot, and the answers asked with one of them as the hold board: the cost, which board pays, the hold board (its place in `paoWithBoards`) and the reserve say it all. */
+      const paoWithBoards: PaySource[][] = [];
+      let paoAloneWith: Map<string, boolean> | undefined;
+      /** The board as it stands with `perm` on it, as the plain step's `boardAfter` builds it: the hold-up of a PLAIN spell is asked of the board AFTER the spell enters, so a permanent a board gate counts can turn a gated source on and pay the reserve. The real `perms` and board memo are left as they were. */
+      const boardWith = (perm: Perm): PaySource[] => {
+        if (!helpsPerm(perm)) return paoBoard;
+        let out = paoWithPerm.get(perm);
+        if (out !== undefined) return out;
+        // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
+        const n = perms.length;
+        perms.push(perm);
+        out = buildBoard();
+        perms.length = n;
+        // The permanent turned no gate: the board is the board as it stands (the same sources), and is asked as that one.
+        if (direct && sameBoard(out, paoBoard)) out = sameAs(out, paoBoard);
+        else {
+          // The same sources as the board another permanent of this snapshot made (#2027: every Elf in hand raises an Elf count by one) is that board: one object, so the answers asked on it are kept once (`paoAloneWith`).
+          let known: PaySource[] | undefined;
+          if (direct) for (const b of paoWithBoards) if (sameBoard(out, b)) { known = b; break; }
+          if (known !== undefined) out = sameAs(out, known); else { out = stableBoard(out); paoWithBoards.push(out); }
+        }
+        paoWithPerm.set(perm, out);
+        return out;
+      };
+      const askWith = (ci: { id: number; pips: readonly (number | "any")[] }, onBoard: readonly PaySource[], holdBoard: readonly PaySource[], hb: readonly PaySource[], reserve: Reserve): boolean => {
+        const w = paoWithBoards.indexOf(holdBoard as PaySource[]);
+        // A hold board `boardWith` did not make is asked outright, as every such question was.
+        if (w < 0) return payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
+        const k = `${ci.id}|${onBoard === paoBoard ? 0 : 1}|${w}|${typeof reserve === "number" ? reserve : `r${reserve.id}`}`;
+        let v = (paoAloneWith ??= new Map()).get(k);
+        if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); paoAloneWith.set(k, v); }
+        return v;
+      };
+      const alone = (c: Cost | null | undefined, reserve: Reserve, enters?: Perm | null, on?: readonly PaySource[]): boolean => {
+        if (!c) return false;
+        // A COST OF NOTHING spends nothing, so the reserve is not touched: payable whatever the board (the plain step casts it the same way, `freeFirst`; the ledger would ask the board for the hold-up even so).
+        if (c.total <= 0 && c.pips.length === 0) return true;
+        const onBoard = on ?? paoBoard;
+        const holdBoard = enters ? boardWith(enters) : onBoard;
+        // THE KEY IS WHAT THE VERDICT READS: the board paid from, the hold board AFTER `holdOf` took the floating mana off it (which sources float depends on the game, `isFloating` reads the dork and rock tables), the reserve and the cost.
+        const hb = heldBoard(holdBoard, false);
+        const ci = infoOf(c);
+        if (direct) {
+          // Within this snapshot the board, the standing board and the hold boards are fixed, so the cost, the reserve and which of the two boards pays say it all; a hold board a permanent changed is asked outright.
+          if (typeof reserve !== "number") {
+            if (holdBoard !== onBoard) return askWith(ci, onBoard, holdBoard, hb, reserve);
+            // The reserve is one for the whole snapshot (`aloneNow` is cleared with it), so it is not in the key; which board pays and the cost are.
+            const hk = `${ci.id}|${onBoard === paoBoard ? 0 : 1}`;
+            let hv = aloneHeld.get(hk);
+            if (hv === undefined) { hv = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); aloneHeld.set(hk, hv); }
+            return hv;
+          }
+          if (holdBoard !== onBoard) return askWith(ci, onBoard, holdBoard, hb, reserve);
+          if (!(reserve >= 0 && reserve < 64 && Number.isInteger(reserve))) return payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve });
+          const k = (ci.id * 64 + reserve) * 2 + (onBoard === paoBoard ? 0 : 1);
+          let v = aloneNow.get(k);
+          if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve }); aloneNow.set(k, v); }
+          return v;
+        }
+        // The same key as a number where it fits (two board numbers, the reserve, the cost's): it does, for every deck measured.
+        const idA = idOfBoard(onBoard), idB = idOfBoard(hb);
+        const key: number | string = typeof reserve !== "number" ? `${idA}|h${idB}|r${reserve.id}|${ci.id}` : idA < 65536 && idB < 65536 && reserve >= 0 && reserve < 64 && Number.isInteger(reserve) && ci.id < 8192 ? ((idA * 65536 + idB) * 64 + reserve) * 8192 + ci.id : `${idA}|h${idB}|${reserve}|${ci.id}`;
+        let ok = dnMemo.get(key);
+        if (ok === undefined || opts.memoCheck) {
+          const was = ok;
+          if (dnMemo.size > 20_000) dnMemo.clear();
+          ok = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
+          if (was !== undefined) stale("do-nothing", String(key), was, ok);
+          dnMemo.set(key, ok);
+        }
+        return ok;
+      };
       // EVERYTHING THE TURN COULD PAY FOR, each read ALONE on the board as it stands (`doNothing`, spec D1 3.4). A card whose cost is null is not payable; a non-held thing is paid from what the hold-up leaves, a held card per `HELD_PAYS_FROM_RESERVE`.
       // The commander counts while it is in the command zone (a mana-making one is a hand card until it is cast), and every activation the sim reads: an engine's, and an investment's.
       const payableAtOpen = (): { any: boolean; held: boolean; heldBits: number; standingHeld: DeckSlot[]; other: string[]; commander: boolean; ritual: boolean; cards: number; activations: number } => {
         const board = ledgerBoard();
-        /** The board as it stands with `perm` on it, as the plain step's `boardAfter` builds it: the hold-up of a PLAIN spell is asked of the board AFTER the spell enters, so a permanent a board gate counts can turn a gated source on and pay the reserve. The real `perms` and board memo are left as they were. */
         aloneNow.clear();
         aloneHeld.clear();
         const HR = reserveNow();
-        const withPerm = new Map<Perm, PaySource[]>();
-        const boardWith = (perm: Perm): PaySource[] => {
-          if (!helpsPerm(perm)) return board;
-          let out = withPerm.get(perm);
-          if (out !== undefined) return out;
-          // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
-          const n = perms.length;
-          perms.push(perm);
-          out = buildBoard();
-          perms.length = n;
-          // The permanent turned no gate: the board is the board as it stands (the same sources), and is asked as that one.
-          if (direct && sameBoard(out, board)) out = sameAs(out, board);
-          else {
-            // The same sources as the board another permanent of this snapshot made (#2027: every Elf in hand raises an Elf count by one) is that board: one object, so the answers asked on it are kept once (`aloneWith`).
-            let known: PaySource[] | undefined;
-            if (direct) for (const b of withBoards) if (sameBoard(out, b)) { known = b; break; }
-            if (known !== undefined) out = sameAs(out, known); else { out = stableBoard(out); withBoards.push(out); }
-          }
-          withPerm.set(perm, out);
-          return out;
-        };
-        /** The distinct boards `boardWith` made in this snapshot, and the answers asked with one of them as the hold board: the cost, which board pays, the hold board (its place in `withBoards`) and the reserve say it all. */
-        const withBoards: PaySource[][] = [];
-        let aloneWith: Map<string, boolean> | undefined;
-        const askWith = (ci: { id: number; pips: readonly (number | "any")[] }, onBoard: readonly PaySource[], holdBoard: readonly PaySource[], hb: readonly PaySource[], reserve: Reserve): boolean => {
-          const w = withBoards.indexOf(holdBoard as PaySource[]);
-          // A hold board `boardWith` did not make is asked outright, as every such question was.
-          if (w < 0) return payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
-          const k = `${ci.id}|${onBoard === board ? 0 : 1}|${w}|${typeof reserve === "number" ? reserve : `r${reserve.id}`}`;
-          let v = (aloneWith ??= new Map()).get(k);
-          if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); aloneWith.set(k, v); }
-          return v;
-        };
-        const alone = (c: Cost | null | undefined, reserve: Reserve, enters?: Perm | null, on?: readonly PaySource[]): boolean => {
-          if (!c) return false;
-          // A COST OF NOTHING spends nothing, so the reserve is not touched: payable whatever the board (the plain step casts it the same way, `freeFirst`; the ledger would ask the board for the hold-up even so).
-          if (c.total <= 0 && c.pips.length === 0) return true;
-          const onBoard = on ?? board;
-          const holdBoard = enters ? boardWith(enters) : onBoard;
-          // THE KEY IS WHAT THE VERDICT READS: the board paid from, the hold board AFTER `holdOf` took the floating mana off it (which sources float depends on the game, `isFloating` reads the dork and rock tables), the reserve and the cost.
-          const hb = heldBoard(holdBoard, false);
-          const ci = infoOf(c);
-          if (direct) {
-            // Within this snapshot the board, the standing board and the hold boards are fixed, so the cost, the reserve and which of the two boards pays say it all; a hold board a permanent changed is asked outright.
-            if (typeof reserve !== "number") {
-              if (holdBoard !== onBoard) return askWith(ci, onBoard, holdBoard, hb, reserve);
-              // The reserve is one for the whole snapshot (`aloneNow` is cleared with it), so it is not in the key; which board pays and the cost are.
-              const hk = `${ci.id}|${onBoard === board ? 0 : 1}`;
-              let hv = aloneHeld.get(hk);
-              if (hv === undefined) { hv = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); aloneHeld.set(hk, hv); }
-              return hv;
-            }
-            if (holdBoard !== onBoard) return askWith(ci, onBoard, holdBoard, hb, reserve);
-            if (!(reserve >= 0 && reserve < 64 && Number.isInteger(reserve))) return payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve });
-            const k = (ci.id * 64 + reserve) * 2 + (onBoard === board ? 0 : 1);
-            let v = aloneNow.get(k);
-            if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve }); aloneNow.set(k, v); }
-            return v;
-          }
-          // The same key as a number where it fits (two board numbers, the reserve, the cost's): it does, for every deck measured.
-          const idA = idOfBoard(onBoard), idB = idOfBoard(hb);
-          const key: number | string = typeof reserve !== "number" ? `${idA}|h${idB}|r${reserve.id}|${ci.id}` : idA < 65536 && idB < 65536 && reserve >= 0 && reserve < 64 && Number.isInteger(reserve) && ci.id < 8192 ? ((idA * 65536 + idB) * 64 + reserve) * 8192 + ci.id : `${idA}|h${idB}|${reserve}|${ci.id}`;
-          let ok = dnMemo.get(key);
-          if (ok === undefined || opts.memoCheck) {
-            const was = ok;
-            if (dnMemo.size > 20_000) dnMemo.clear();
-            ok = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
-            if (was !== undefined) stale("do-nothing", String(key), was, ok);
-            dnMemo.set(key, ok);
-          }
-          return ok;
-        };
+        paoBoard = board; if (paoWithPerm.size !== 0) paoWithPerm.clear(); if (paoWithBoards.length !== 0) paoWithBoards.length = 0; paoAloneWith = undefined;
         const heldReserve: Reserve = HELD_PAYS_FROM_RESERVE ? 0 : HR;
         // THE SAME HELD CARDS ON THE UNTAPPED PERMANENTS ALONE, mana a landfall trigger made left out (it floats and is gone by the end of the turn, CR 106.4): what the end-of-turn count can still see (bits 4 and 8).
         const standing = stableBoard(endBoard(board));
@@ -2883,6 +2893,31 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         choiceMemo.set(key, found !== null);
         return found !== null;
       };
+      // SPEED (E5b T8): the burst's four closures (`burstBorn`, `burstPays`, `burstRelaxed`, `burstFits`) are made once per run, here, not once per turn and once more per commander asked (under tsx's `keepNames` every named closure made is also a `defineProperty`); the turn's burst (its board, steps, rituals, their mana and the subsets) and the cost asked they read through the block's `let`s, which the main phase sets before it asks.
+      let bfBoard: readonly PaySource[] = [], bfSteps: PayStep[] = [], bfRituals: DeckSlot[] = [], bfAdds: number[][] = [], bfSubsets: number[][] = [], bfPips: readonly (number | "any")[] = [];
+      const burstBorn = (i: number): PaySource[] => bfAdds[i]!.map((colors, k) => ({ key: `b${i}.${k}`, mana: 1, colors }));
+      const burstPays = (order: readonly { i: number }[]): boolean => {
+        const steps: PayStep[] = bfSteps.slice();
+        let board: readonly PaySource[] = bfBoard;
+        for (const x of order) {
+          steps.push({ board, pips: infoOf(bfRituals[x.i]!.cost!).pips });
+          board = [...board, ...burstBorn(x.i)];
+        }
+        return payCheck([...steps, { board, pips: bfPips }], { board: [], mana: 0 });
+      };
+      // The relaxation: every step against the board with every ritual's mana already born; looser than any order.
+      const burstRelaxed = (set: readonly { i: number }[]): boolean => {
+        const board = [...bfBoard, ...set.flatMap((x) => burstBorn(x.i))];
+        return payCheck([...bfSteps, ...set.map((x) => ({ board, pips: payPips(bfRituals[x.i]!.cost!.total, bfRituals[x.i]!.cost!.pips) })), { board, pips: bfPips }], { board: [], mana: 0 });
+      };
+      const burstFits = (c: Cost): boolean => {
+        bfPips = infoOf(c).pips;
+        for (const R of bfSubsets) {
+          const items = R.map((i) => ({ i, ritual: true, helps: false }));
+          if (orderedPayable(items, burstPays, burstRelaxed) !== null) return true;
+        }
+        return false;
+      };
       // SPEED (E5b T7): the two closures the phase hands out as it opens (`dropExtra`, `boardChanged`) are made once per run, here, not once per turn; they read the turn's state through the block's `let`s, as the per-turn ones did.
       /** The cards the plain step may cast (never discarded by a clause inside it): the hand cards of `plain` and of `ritualsIn`, read as the step stands. The step's lists are filled before it opens and its hand indices below `handN` do not move while it runs (a draw appends, a discard waits in `plainGone`), so this is the set the step used to build as it opened. */
       const plainKeeps = { has: (c: DeckSlot): boolean => {
@@ -3316,29 +3351,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const burstSubsets: number[][] = [[]];
           burstRituals.forEach((r, i) => { if (burstAdds[i]!.length > r.manaValue) for (const s of burstSubsets.slice()) burstSubsets.push([...s, i]); });
           burstSubsets.sort((x, y) => x.length - y.length);
-          const burstFits = (c: Cost): boolean => {
-            const born = (i: number): PaySource[] => burstAdds[i]!.map((colors, k) => ({ key: `b${i}.${k}`, mana: 1, colors }));
-            const commanderPips = infoOf(c).pips;
-            for (const R of burstSubsets) {
-              const items = R.map((i) => ({ i, ritual: true, helps: false }));
-              const pays = (order: readonly { i: number }[]): boolean => {
-                const steps: PayStep[] = burstSteps.slice();
-                let board: readonly PaySource[] = burstBoard;
-                for (const x of order) {
-                  steps.push({ board, pips: infoOf(burstRituals[x.i]!.cost!).pips });
-                  board = [...board, ...born(x.i)];
-                }
-                return payCheck([...steps, { board, pips: commanderPips }], { board: [], mana: 0 });
-              };
-              // The relaxation: every step against the board with every ritual's mana already born; looser than any order.
-              const relaxed = (set: readonly { i: number }[]): boolean => {
-                const board = [...burstBoard, ...set.flatMap((x) => born(x.i))];
-                return payCheck([...burstSteps, ...set.map((x) => ({ board, pips: payPips(burstRituals[x.i]!.cost!.total, burstRituals[x.i]!.cost!.pips) })), { board, pips: commanderPips }], { board: [], mana: 0 });
-              };
-              if (orderedPayable(items, pays, relaxed) !== null) return true;
-            }
-            return false;
-          };
+          bfBoard = burstBoard; bfSteps = burstSteps; bfRituals = burstRituals; bfAdds = burstAdds; bfSubsets = burstSubsets;
           for (const e of extras) {
             if (startedAt.has(e.name)) continue;
             const fits = burstFits(costOf(e.manaValue, e.cost));
