@@ -4,11 +4,11 @@ import type { PoolStep } from "../pay-pool.js";
 import { referenceCommitTaps, referenceTap, type Committed } from "./commit-reference.js";
 
 type PayPip = number | "any";
-type Costs = readonly (readonly PayPip[])[];
+type Costs = readonly (readonly PayPip[] & { readonly also?: readonly PayPip[] })[];
 type Result = { tapped: string[]; pool: number[] };
 
 const pays = (r: readonly PayPip[], s: readonly PaySource[]): boolean => referenceCommitTaps(r, s, []) !== null;
-const paysAny = (costs: Costs, s: readonly PaySource[]): boolean => costs.some((r) => pays(r, s));
+const paysAny = (costs: Costs, s: readonly PaySource[]): boolean => costs.some((r) => pays(r, s) && (r.also === undefined || pays(r.also, s)));
 
 /** Every subset of `xs`, smallest first, then by position (lexicographic on positions). */
 function* subsets<T>(xs: readonly T[]): Generator<T[]> {

@@ -61,6 +61,32 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     expect(refused).toBeGreaterThan(300);
   }, 120_000);
 
+  test("a cost with an `also` (H2: a saved cost the same sources must pay too, asked apart): the taps, the last step and whole turns agree with the reference on 6000 payments, and it is neither the first cost alone nor the sum", () => {
+    const r = rng(0x41f7), g = gen(r);
+    let yes = 0, no = 0, stricter = 0, looser = 0;
+    for (let n = 0; n < 6000; n++) {
+      releaseCommitted();
+      const { board, hold } = scene(r, g);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask), pips = g.pips(3);
+      const bare = g.costs(), also = g.pips(3);
+      const costs = bare.map((c) => Object.assign(c.slice(), { also }));
+      const want = refHoldAllows(pips, board, pool, hold, costs);
+      expect(commitStep(pips, board, pool, hold, costs), `taps ${n}`).toEqual(refCommitStepCosts(pips, board, pool, hold, costs));
+      expect(lastStepPayable(pips, board, pool, hold, costs), `last ${n}`).toBe(want);
+      if (want) yes++; else no++;
+      if (!want && refHoldAllows(pips, board, pool, hold, bare)) stricter++;
+      if (want && !refHoldAllows(pips, board, pool, hold, bare.map((c) => [...c, ...also]))) looser++;
+      // The turn cache keys on `also`: the same steps and first costs, asked with it and without.
+      const steps: PoolStep[] = [{ board, pips: g.pips(2) }, { board, pips: g.pips(2) }];
+      for (const cs of [bare, costs, bare]) expect(committedPayable(steps, { board: hold, costs: cs }), `turn ${n}`).toBe(refCommittedPayableCosts(steps, { board: hold, costs: cs }));
+      expect(committedPayable(steps.slice(0, 0), { board: hold, costs }), `no step ${n}`).toBe(refCommittedPayableCosts([], { board: hold, costs }));
+    }
+    expect(yes).toBeGreaterThan(1000);
+    expect(no).toBeGreaterThan(1000);
+    expect(stricter).toBeGreaterThan(200);
+    expect(looser).toBeGreaterThan(50);
+  }, 120_000);
+
   test("an empty cost set is the numeric path with 0", () => {
     const r = rng(0x41f2), g = gen(r);
     for (let n = 0; n < 1500; n++) {

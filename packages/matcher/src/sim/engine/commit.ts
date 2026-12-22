@@ -74,15 +74,17 @@ export function commitStep(pips: readonly PayPip[], board: readonly PaySource[],
   return dfs(0, off);
 }
 
-/** A hold given as a set of costs (H1): the hold is kept when the untapped whole hold sources can pay at least one of them. */
-export type HoldCosts = readonly (readonly PayPip[])[];
+/** One cost of a hold. `also` (H2, the saving of `endStepSpend`): a second cost the SAME untapped sources must be able to pay, asked apart and never added to the first, so the two overlap ({1} and {2} need two sources, not three). Absent on every cost but a saving's, and then nothing is asked that was not before. */
+export type HoldCost = readonly PayPip[] & { readonly also?: readonly PayPip[] };
+/** A hold given as a set of costs (H1): the hold is kept when the untapped whole hold sources can pay at least one of them (and what that one names in `also`). */
+export type HoldCosts = readonly HoldCost[];
 /** The hold a turn's checks are asked with: a number of generic units, or a cost set. */
 export type HoldSpec = { board: readonly PaySource[]; mana: number } | { board: readonly PaySource[]; costs: HoldCosts };
 
 /** THE RESERVE SEARCH (cost-set hold). Is there a set S = (hold sources not on `board`) + T, T a set of hold sources on `board`, that pays some r of `costs` with an empty pool and for which `attempt(keys of T)` is non-null? Exact: refused only if no T exists.
  *  THE ORDER, fixed: T by size, smallest first (0, 1, 2, ...); within a size by position in `hold` (the board's own order), lexicographic on positions; of several identical sources (`sameSource`) at one position only the first is tried. The first T whose attempt succeeds is returned.
  *  Why each cut leaves the answer and the first T as they were (`commit-hold-reference.ts` tries every subset in this order):
- *  - sizes stop at the longest cost: a set that pays r has a subset of at most |r| sources that pays it (each pip takes one unit), and adding sources only shrinks the board the payment is made from;
+ *  - sizes stop at the longest cost (with `also`, at both together): a set that pays r has a subset of at most |r| sources that pays it (each pip takes one unit), and adding sources only shrinks the board the payment is made from;
  *  - a T that pays is never extended: its attempt was made at its own size, and a bigger T leaves the payment a smaller board, so it fails whenever that one did;
  *  - a set that cannot pay is dropped as soon as no choice of the sources after it can supply the units and the colours of any r (`reach`), and a leaf is asked of `canPayNow` only if its units and colours could pay some r (`maybe`): both are necessary conditions, so neither drops a set that pays;
  *  - a T that makes more than `spare` units is dropped: the payment is made from the board less T and the pool, so the units of the board that T leaves, with the pool's, must number the pips, and `spare` is what the board and the pool have beyond them (a source's units are at most `unitsMax`);
@@ -92,11 +94,12 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
   for (const x of board) onBoard.add(x.key);
   const keep: PaySource[] = [], off: PaySource[] = [];
   for (const x of hold) (onBoard.has(x.key) ? keep : off).push(x);
-  const pays = (s: readonly PaySource[]): boolean => { for (const r of costs) if (canPayNow(r, s)) return true; return false; };
+  const pays = (s: readonly PaySource[]): boolean => { for (const r of costs) if (canPayNow(r, s) && (r.also === undefined || canPayNow(r.also, s))) return true; return false; };
   if (!pays(hold)) return null;
   let cap = 0;
   let minLen = Infinity;
-  for (const r of costs) { if (r.length > cap) cap = r.length; if (r.length < minLen) minLen = r.length; }
+  // A cost with an `also` is paid twice over, by at most as many sources as both have pips, and needs at least the units of the longer.
+  for (const r of costs) { const n = r.also === undefined ? r.length : r.length + r.also.length, u = r.also !== undefined && r.also.length > r.length ? r.also.length : r.length; if (n > cap) cap = n; if (u < minLen) minLen = u; }
   if (cap > keep.length) cap = keep.length;
   // What a source can make: at most `kU` units, of the colours `kM` (its own and its bonus entries'; a superset, a conditional bonus counted whether or not it applies). `sufM[i]`: every colour the sources from i on can make; `maxU` the most units any one makes.
   const kU = keep.map(unitsMax), kM = keep.map(coloursOf);
@@ -112,6 +115,7 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
       if (r.length > u) continue;
       let fits = true;
       for (const p of r) if (p !== "any" && (all & p) === 0) { fits = false; break; }
+      if (fits && r.also !== undefined) { if (r.also.length > u) fits = false; else for (const p of r.also) if (p !== "any" && (all & p) === 0) { fits = false; break; } }
       if (fits) return true;
     }
     return false;
@@ -167,7 +171,7 @@ const sparePips = (board: readonly PaySource[], pool: readonly number[], pips: r
 /** `commitStep` for a cost-set hold: the plain choice is kept when the hold sources it leaves untapped pay some r; otherwise the reserve search (`reserveSearch`) returns the payment made from the board minus the first T that works. `plain` is non-null here (a payment that cannot be made with nothing reserved cannot be made with something reserved). */
 function commitStepCosts(plain: CommitResult, take: (b: readonly PaySource[]) => CommitResult | null, costs: HoldCosts, pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], hold: readonly PaySource[]): CommitResult | null {
   const left = hold.filter((x) => !plain.tapped.includes(x.key));
-  for (const r of costs) if (canPayNow(r, left)) return plain;
+  for (const r of costs) if (canPayNow(r, left) && (r.also === undefined || canPayNow(r.also, left))) return plain;
   return reserveSearch(costs, board, hold, sparePips(board, pool, pips), (ids) => take(board.filter((x) => !ids.has(x.key))));
 }
 
@@ -312,7 +316,7 @@ let cache: { hb: readonly PaySource[]; hm: number; hc: HoldCosts | null; frames:
 const sameCosts = (a: HoldCosts | null, b: HoldCosts | null): boolean => {
   if (a === b) return true;
   if (a === null || b === null || a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) { const p = a[i]!, q = b[i]!; if (p.length !== q.length) return false; for (let j = 0; j < p.length; j++) if (p[j] !== q[j]) return false; }
+  for (let i = 0; i < a.length; i++) { const p = a[i]!, q = b[i]!; if (p.length !== q.length) return false; for (let j = 0; j < p.length; j++) if (p[j] !== q[j]) return false; const pa = p.also, qa = q.also; if (pa !== qa) { if (pa === undefined || qa === undefined || pa.length !== qa.length) return false; for (let j = 0; j < pa.length; j++) if (pa[j] !== qa[j]) return false; } }
   return true;
 };
 const sameBoard = (a: readonly PaySource[], b: readonly PaySource[]): boolean => { if (a === b) return true; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
@@ -378,7 +382,7 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
   if (keep) cache = { hb: hold.board, hm, hc, frames };
   if (!result) return false;
   // The hold-up after the last step is checked by `lastStepPayable` itself; with no step to pay, the hold-up is asked of the board as it stands.
-  if (hc !== null && !lastDone) { const rest = hold.board.filter((x) => !tapped.has(x.key)); if (!hc.some((r) => canPayNow(r, rest))) return false; }
+  if (hc !== null && !lastDone) { const rest = hold.board.filter((x) => !tapped.has(x.key)); if (!hc.some((r) => canPayNow(r, rest) && (r.also === undefined || canPayNow(r.also, rest)))) return false; }
   if (hm > 0 && !lastDone) { let n = 0; for (const x of hold.board) if (!tapped.has(x.key)) n += unitsOf(x); if (n < hm) return false; }
   return true;
 }

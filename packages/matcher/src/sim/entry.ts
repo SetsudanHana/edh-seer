@@ -58,6 +58,8 @@ export const seedOfText = fnv1a32Utf8;
 export interface SimEntryOptions {
   /** `holdUp`: a number (0 greedy, 2 the pair's OLD arm, kept as the reference the move measures against) or `"held"` (H1: the reserve is the cheapest held instant the untapped board can pay). */
   trials: number; turns: number; holdUp?: number | "held"; answers: ReadonlySet<string>; protection: ReadonlySet<string>;
+  /** H2 (#1993): `LegacyOptions.endStepSpend`, under `holdUp: "held"` only. Default false. */
+  endStepSpend?: boolean;
   /** `"perGame"` also returns `cardsAvailableGames` (spec D1 3.1 F2's paired SE). Default: the histogram only. */
   cardsAvailable?: "histogram" | "perGame";
   /** `"perGame"` also returns the per-game do-nothing codes (spec D1 3.4 F3). Default: the counts only. */
@@ -128,6 +130,7 @@ export function legacyCallOf(commanders: readonly DeckCard[], library: readonly 
   return { seed, text: c.text, library: c.library, options: {
     trials: opts.trials, turns: opts.turns, seed, alsoPrice: c.commanders,
     ...(opts.holdUp !== undefined ? { holdUp: opts.holdUp } : {}),
+    ...(opts.endStepSpend === true ? { endStepSpend: true } : {}),
     ...noOpponentsOptions(opts),
     ...(opts.observe ? { observe: opts.observe } : {}),
   } };
