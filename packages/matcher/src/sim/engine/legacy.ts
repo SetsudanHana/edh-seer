@@ -319,6 +319,8 @@ interface ActSpec {
   /** When it is first looked at: 1 ramp before the spells, 2 a free draw before the spells, 0 only after them. Window 2 looks at all of them. */
   window: 0 | 1 | 2;
   cls: ActClass;
+  /** Its only effects are a proliferate or counters on a class of permanents, which do nothing on a board that has none to choose. */
+  board: boolean;
   /** The order of use, the lowest first: a minor effect after everything else, then the mana it costs, then ramp, a draw, a tutor. */
   rank: number;
   /** The cards its steps draw. */
@@ -709,11 +711,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (source && a.sacrificeSelf && a.landsPut < 1) { declinedDefs.set(slot, (declinedDefs.get(slot) ?? 0) + 1); continue; }
         // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well.
         if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
-        const cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor", ramp = cls === "ramp";
+        let cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor";
+        // KEEP THE PERMANENT (owner ruling 2026-12-22): it is not sacrificed when a minor effect is all it gets (Bottle Gnomes for 3 life). What the card's own trigger gives as it leaves counts too: Nutrient Block's draws a card, so it is a draw.
+        // CEILING: only the card's own trigger is read; one of another permanent that would draw as this one dies does not make the sacrifice worth it.
+        if (cls === "minor" && a.sacrificeSelf) {
+          const own = slotFacts.get(slot)!; own.isSelf = true;
+          const gives = runnable.filter((x) => x.kind === "triggered" && x.listen.some((v) => v === "leaves" || v === "sacrifice" || (v === "dies" && (x.self || own.types.includes("creature")))) && (x.self || x.filter === undefined || objectSatisfies(x.filter, own))).flatMap((x) => x.steps);
+          if (gives.some((x) => x.op === "draw")) cls = "draw"; else if (gives.some((x) => x.op === "search")) cls = "tutor"; else { declinedDefs.set(slot, (declinedDefs.get(slot) ?? 0) + 1); continue; }
+        }
+        const ramp = cls === "ramp";
         // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2.
         const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null ? 2 : 0;
         const rank = (cls === "minor" ? MINOR_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
-        list.push({ def: d, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
+        // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
+        const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
+        list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
       }
       if (list.length > 0) actDefs.set(slot, list);
       if (actCards !== undefined) {
@@ -1289,13 +1301,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
     // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
     const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e));
-    /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined). */
+    /** WOULD IT DO NOTHING? Every step is a proliferate with no permanent it could choose (`execEnv.proliferate`: one with counters, none of a kind that hurts it), or counters on a class of which none is out. */
+    const idle = (a: Act): boolean => a.spec.def.steps.every((x) => !game.battlefield.some((q) => {
+      if (q.card === null) return false;
+      if (x.op !== "proliferate") return objectSatisfies(x.object as SubjectFilter, factsOnBoard(q.card, a.bf.card));
+      let any = false;
+      for (const k in q.counters) if (q.counters[k]! > 0) { if (!PROLIFERATE_KINDS.has(k)) return false; any = true; }
+      return any;
+    }));
+    /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
     const ready = (a: Act): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === turn && a.used >= d.perTurn) return false;
       if (d.gate !== undefined && !holds(d.gate, perms)) return false;
-      if (s.draws > game.library.length) return false;
+      if (s.draws > game.library.length || (s.board && idle(a))) return false;
       return s.finds === null || game.library.some((c) => s.finds!.has(c));
     };
     /** `act`: the entry is an activation of `acts` (whose mana is asked with its own tap, `canUse`); absent on an investment. `name` and `kind` label it where a ritual would pay it. An activation the pilot always declines (Mind Stone's draw) is on no list. */

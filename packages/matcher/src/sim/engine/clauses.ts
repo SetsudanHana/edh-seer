@@ -318,6 +318,9 @@ export function compileClausesDetailed(dc: DeckCard, activations = false): Compi
     }
     // CEILING: asked of an activated search only: a spell's or a trigger's search with such a list still finds a card with either subtype. The list itself is derive's to fix. Measured 2026-12-21 over the 32,606 tagged cards: 1 activated clause that would run is refused by it (Radioactive Spider), and the five Panoramas, the only others that list several, are not.
     if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
+    // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
+    // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
+    if (def.activation !== undefined) { const n = (op: string): number => def.steps.reduce((k, x) => k + (x.op === op && x.amount !== undefined && "fixed" in x.amount ? x.amount.fixed : 0), 0); if (n("discard") > n("draw")) { skip("step: discards more than it draws"); continue; } }
     if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     defs.push(def);
   }
