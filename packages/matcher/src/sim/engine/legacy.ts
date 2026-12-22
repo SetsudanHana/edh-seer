@@ -2264,7 +2264,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
-          if (x.act !== undefined ? canUse(x.act) : alone(x.cost, HR)) { other.push(x.label); nActs++; }
+          if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) { other.push(x.label); nActs++; }
         }
         let commander = false;
         const cmds = liveCommanders();
@@ -2342,7 +2342,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             for (const x of liveActivations()) {
               // An activation of a source on the board pays with its own tap made first, as `canUse` asks it.
               const own = x.act === undefined ? null : actKey(x.act);
-              if (x.act !== undefined ? canUse(x.act) : alone(x.cost, HR)) continue;
+              if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) continue;
               const r = reaches(x.cost, undefined, own);
               if (r) { other.push(`${label(r)} -> ${x.name} (${x.kind})`); nActs++; }
             }
@@ -2482,8 +2482,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** MAY THE PILOT USE THIS ACTIVATION NOW? It is there to be used (`ready`), and the turn can pay its mana, through `canAfford`, so the colours and the hold-up are the ones every payment meets.
        *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
        *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
-      const canUse = (a: Act): boolean => {
-        if (!ready(a)) return false;
+      // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
+      const canUse = (a: Act, isReady = false): boolean => {
+        if (!isReady && !ready(a)) return false;
         const s = a.spec, key = actKey(a);
         if (key === null) return s.cost === null || canAfford(s.cost.total, s.cost);
         const board = ledgerBoard(), hold = holdArg(heldBoard(board, true), reserveNow());

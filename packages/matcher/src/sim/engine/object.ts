@@ -93,32 +93,45 @@ function statHolds(p: NonNullable<SubjectFilter["stats"]>[number], o: ObjectFact
   }
 }
 
+const GAP_FREE = new WeakMap<SubjectFilter, boolean>();
 /** Does `o` satisfy `f`? Every evaluated key must hold (they are ANDed). A filter with an unhandled key does not satisfy anything: the caller refuses the clause at compile time (`filterGaps`), and this never reads such a key as met. */
 export function objectSatisfies(f: SubjectFilter, o: ObjectFacts): boolean {
-  if (filterGaps(f).length > 0) return false;
+  // SPEED (#1993): whether a filter has an unhandled key is read off the filter alone, so it is asked once per filter object and kept (weakly: it goes with the filter). A filter is never written to once it is made (a unit's own, or a copy the compile made of one).
+  let whole = GAP_FREE.get(f);
+  if (whole === undefined) { whole = filterGaps(f).length === 0; GAP_FREE.set(f, whole); }
+  if (!whole) return false;
   if (f.self === true && !o.isSelf) return false;
   if (f.other === true && o.isSelf) return false;
   if (f.control === "you" && o.controller !== "you") return false;
   if (f.control === "opp" && o.controller !== "opp") return false;
-  const types = lc(o.types);
-  const wantTypes = lc(asList(f.type));
-  // `type` is an OR ("instant or sorcery"); `allTypes` is an AND ("artifact creature"). `permanent` is any permanent type.
-  const hasType = (t: string): boolean => (t === "permanent" ? PERMANENT_TYPES.some((p) => types.includes(p)) : types.includes(t));
-  if (wantTypes.length > 0 && !wantTypes.some(hasType)) return false;
-  if (f.allTypes !== undefined && !lc(f.allTypes).every(hasType)) return false;
-  if (f.notType !== undefined && lc(f.notType).some(hasType)) return false;
-  const subs = lc(o.subtypes);
-  const wantSubs = lc(asList(f.subtype));
-  if (wantSubs.length > 0 && !wantSubs.some((t) => subs.includes(t))) return false;
-  if (f.notSubtype !== undefined && lc(f.notSubtype).some((t) => subs.includes(t))) return false;
-  const sup = lc(o.supertypes);
-  for (const [key, flag] of [["legendary", f.legendary], ["basic", f.basic], ["snow", f.snow]] as const) if (flag !== undefined && sup.includes(key) !== flag) return false;
+  // SPEED (#1993): the lists of a question are made only when the filter asks it (most name one or two keys, and this is asked of every permanent out).
+  if (f.type !== undefined || f.allTypes !== undefined || f.notType !== undefined) {
+    const types = lc(o.types);
+    const wantTypes = lc(asList(f.type));
+    // `type` is an OR ("instant or sorcery"); `allTypes` is an AND ("artifact creature"). `permanent` is any permanent type.
+    const hasType = (t: string): boolean => (t === "permanent" ? PERMANENT_TYPES.some((p) => types.includes(p)) : types.includes(t));
+    if (wantTypes.length > 0 && !wantTypes.some(hasType)) return false;
+    if (f.allTypes !== undefined && !lc(f.allTypes).every(hasType)) return false;
+    if (f.notType !== undefined && lc(f.notType).some(hasType)) return false;
+  }
+  if (f.subtype !== undefined || f.notSubtype !== undefined) {
+    const subs = lc(o.subtypes);
+    const wantSubs = lc(asList(f.subtype));
+    if (wantSubs.length > 0 && !wantSubs.some((t) => subs.includes(t))) return false;
+    if (f.notSubtype !== undefined && lc(f.notSubtype).some((t) => subs.includes(t))) return false;
+  }
+  if (f.legendary !== undefined || f.basic !== undefined || f.snow !== undefined) {
+    const sup = lc(o.supertypes);
+    for (const [key, flag] of [["legendary", f.legendary], ["basic", f.basic], ["snow", f.snow]] as const) if (flag !== undefined && sup.includes(key) !== flag) return false;
+  }
   if (typeof f.token === "boolean" && o.token !== f.token) return false;
   if (typeof f.tapped === "boolean" && o.tapped !== f.tapped) return false;
-  const cols = o.colors.map(colourName);
-  // `colors` is an OR ("a red or green creature"), the way `type` is; `notColors` excludes each.
-  if (f.colors !== undefined && f.colors.length > 0 && !f.colors.map(colourName).some((c) => cols.includes(c))) return false;
-  if (f.notColors !== undefined && f.notColors.map(colourName).some((c) => cols.includes(c))) return false;
+  if (f.colors !== undefined || f.notColors !== undefined) {
+    const cols = o.colors.map(colourName);
+    // `colors` is an OR ("a red or green creature"), the way `type` is; `notColors` excludes each.
+    if (f.colors !== undefined && f.colors.length > 0 && !f.colors.map(colourName).some((c) => cols.includes(c))) return false;
+    if (f.notColors !== undefined && f.notColors.map(colourName).some((c) => cols.includes(c))) return false;
+  }
   for (const p of f.stats ?? []) if (!statHolds(p, o)) return false;
   return true;
 }
