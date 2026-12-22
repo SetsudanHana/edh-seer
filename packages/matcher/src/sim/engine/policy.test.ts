@@ -4,7 +4,7 @@ import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { answerNames } from "../held-answers.js";
 import { compileDefs, type CardDef } from "./compile.js";
-import { makeChoicePolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
+import { castAtInstantSpeed, makeChoicePolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
 
 /** THE POLICY'S PREDICATES AND CHOICES, on real cards (E4f). The fixture is STORED rows, whole, read from the corpus (Mongo `cards` + `cardTagsDerived`, through `buildDeckCards`): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Swords to Plowshares (Instant, an answer: targeted removal),
  *  Heroic Intervention (Instant, protection), Glistener Elf (Creature, 1/1, keyword Infect), Serra Angel (Creature, 4/4), Wurmcoil Engine (Artifact Creature, 6/6), Wall of Roots (Creature, 0/5), Tarmogoyf (Creature, power a star, toughness 1 plus a star), Demonic Tutor (Sorcery, "Search your library for a card, put that card into your hand, then shuffle."), Lightning Bolt (Instant, burn: no answer kind),
@@ -84,6 +84,26 @@ describe("the predicates are the policy's, computed once per deck", () => {
     expect(d.fx.get(d.at("Demonic Tutor"))!.tutor).toBeDefined();
     expect(d.fx.get(d.at("Demonic Tutor"))!.plain).toBe(false);
     expect(d.fx.get(d.at("Sol Ring"))!.plain).toBe(true);
+  });
+});
+
+describe("what may be cast at an opponent's end step (`castAtInstantSpeed`)", () => {
+  // The type lines, layouts and printed Flash of the cards named, as the corpus stores them.
+  const row = (typeLine: string, layout: string, flash: number[] = [], keywords: string[] = []): DeckCard => ({ card: { name: "x", typeLine, layout, keywords }, tags: { faces: flash.map((face) => ({ face, keywords: [{ name: "flash" }] })) } }) as unknown as DeckCard;
+  test("an instant and a card that prints Flash may; a sorcery, a creature and a card that only names flash may not", () => {
+    expect(castAtInstantSpeed(real("Swords to Plowshares"))).toBe(true);
+    expect(castAtInstantSpeed(row("Artifact", "normal", [0]))).toBe(true);
+    for (const n of ["Serra Angel", "Demonic Tutor", "Sol Ring"]) expect(castAtInstantSpeed(real(n)), n).toBe(false);
+    // Leyline of Anticipation: "You may cast spells as though they had flash."
+    expect(castAtInstantSpeed(row("Enchantment", "normal"))).toBe(false);
+  });
+  test("every half that can be cast must be one: Refuse // Cooperate, not Discovery // Dispersal; Whirlwing Stormbrood's other half is a sorcery; a transforming card is its front face", () => {
+    expect(castAtInstantSpeed(row("Instant // Instant", "split"))).toBe(true);
+    expect(castAtInstantSpeed(row("Sorcery // Instant", "split"))).toBe(false);
+    expect(castAtInstantSpeed(row("Creature — Faerie Rogue // Instant — Adventure", "adventure", [0]))).toBe(true);
+    expect(castAtInstantSpeed(row("Creature — Badger Druid // Instant — Adventure", "adventure"))).toBe(false);
+    expect(castAtInstantSpeed(row("Creature — Dragon // Sorcery — Omen", "adventure", [0]))).toBe(false);
+    expect(castAtInstantSpeed(row("Legendary Creature — Angel // Legendary Creature — Angel", "transform", [0]))).toBe(true);
   });
 });
 

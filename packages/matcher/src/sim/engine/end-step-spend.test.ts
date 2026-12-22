@@ -1,12 +1,12 @@
-/** THE END-STEP SPEND (H2, #1993; owner rulings 2026-12-22): `LegacyOptions.endStepSpend` under `holdUp: "held"`. While an answer instant is in hand the arm cracks no ramp in its main phase that can wait for the end step before its next turn, and keeps the mana of the ramp that gives up no mana source.
+/** THE END-STEP SPEND (H2, #1993; owner rulings 2026-12-22): `LegacyOptions.endStepSpend` under `holdUp: "held"`. While an answer instant is in hand the arm cracks no ramp in its main phase that can wait for the end step before its next turn, and keeps the mana of the ramp that gives up no mana source; at that end step it uses its abilities and casts its instants and cards with flash.
  *  Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`: Wayfarer's Bauble "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."; Naya Panorama "{1}, {T}, Sacrifice this land: ..."); the basics, the vanilla creatures, the answer and the edited cards are hand-made and say so. The engine's own checks are on in every game: zones, boards, memos. */
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { manaTags } from "../../mana-test-support.js";
+import { manaTags, triggerLine } from "../../mana-test-support.js";
 import { holdIdentityViolations } from "../hold-identity.js";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
-import { EV_CAST, EV_DISCARD, EV_END_STEP } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_END_STEP, EV_LAND_PLAY } from "./events.js";
 import { boardCheck, simulateLegacy, zoneCheck, type HoldTurn, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -14,6 +14,9 @@ const real = (n: string): DeckCard => structuredClone(fx[n]) as DeckCard;
 const pool = (n: string): DeckCard => structuredClone((goldfishCards as unknown as DeckCard[]).find((c) => c.card.name === n)!);
 const runFx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-run-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const basic = (name: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [c], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+const castFx = { ...JSON.parse(readFileSync(new URL("./__fixtures__/end-step-cast-cards.json", import.meta.url), "utf8")), ...JSON.parse(readFileSync(new URL("./__fixtures__/clause-hand-put-cards.json", import.meta.url), "utf8")) } as Record<string, unknown>;
+/** Real rows from Mongo at DERIVE 637: Misleading Signpost ("Flash", "{T}: Add {U}."), Opt ("Scry 1. Draw a card."); Growth Spiral ("Draw a card. You may put a land card from your hand onto the battlefield."). */
+const spell = (n: string): DeckCard => structuredClone(castFx[n]) as DeckCard;
 const times = (n: number, f: () => DeckCard): DeckCard[] => Array.from({ length: n }, f);
 const forests = (n: number): DeckCard[] => times(n, () => basic("Forest", "G"));
 const vanilla = (mv: number): DeckCard => ({ card: { name: `Vanilla ${mv}`, typeLine: "Creature — Bear", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
@@ -23,17 +26,18 @@ const timed = (timing: string): DeckCard => { const b = real("Wayfarer's Bauble"
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 /** One turn of one game: what the main phase did, in order ("cast X", "search X#1"), and what stood as it ended (`holdTrace`). */
-interface Turn { trial: number; turn: number; lands: number; held: boolean; openHeld: boolean; untapped: number; main: string[]; stub: string[] }
+interface Turn { trial: number; turn: number; lands: number; held: boolean; openHeld: boolean; untapped: number; main: string[]; stub: string[]; stubLands: string[] }
 const BAUBLE = "search Wayfarer's Bauble#1", PANORAMA = "search Naya Panorama#2";
 const arm = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { turns: Turn[]; events: Trace[]; res: ReturnType<typeof simulateLegacy> } => {
   const turns: Turn[] = [], events: Trace[] = [];
-  let main: string[] = [], late: string[] = [], at = "";
+  let main: string[] = [], late: string[] = [], lateLands: string[] = [], at = "";
   const note = (e: Trace): void => {
     events.push(e);
     const k = `${e.trial}/${e.turn}`;
-    if (k !== at) { at = k; main = []; late = []; }
+    if (k !== at) { at = k; main = []; late = []; lateLands = []; }
     const x = e.kind === "step" ? `${e.card} ${e.clause}` : e.kind === "emit" && e.event === EV_CAST ? `cast ${e.card}` : undefined;
     if (x !== undefined) late.push(x);
+    if (e.kind === "emit" && e.event === EV_LAND_PLAY) lateLands.push(e.card);
   };
   const res = simulateLegacy(deck, {
     answers: new Set(["Answer"]), protection: new Set<string>(), trials: 60, turns: 7, seed: 5, mulligan: false, memoCheck: true, holdUp: "held", endStepSpend: true, doNothing: "perGame",
@@ -41,9 +45,9 @@ const arm = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { turns: Tur
     // Called as the main phase ends: what was traced so far this turn is the main phase's, what comes after is the stub's.
     holdTrace: (g: HoldTurn) => {
       if (`${g.trial}/${g.turn}` !== at) { at = `${g.trial}/${g.turn}`; late = []; }
-      main = late; late = [];
+      main = late; late = []; lateLands = [];
       const tapped = new Set(g.steps.flatMap((s) => (s as { taps?: { tapped: readonly string[] } }).taps?.tapped ?? []));
-      turns.push({ trial: g.trial, turn: g.turn, lands: g.landsOnBoard, held: g.heldInstants.length > 0, openHeld: g.openHeld > 0, untapped: g.hold.board.filter((x) => !tapped.has(x.key)).reduce((n, x) => n + x.mana, 0), main, stub: late });
+      turns.push({ trial: g.trial, turn: g.turn, lands: g.landsOnBoard, held: g.heldInstants.length > 0, openHeld: g.openHeld > 0, untapped: g.hold.board.filter((x) => !tapped.has(x.key)).reduce((n, x) => n + x.mana, 0), main, stub: late, stubLands: lateLands });
     },
     ...extra,
   } as LegacyOptions);
@@ -73,6 +77,8 @@ const count = (l: readonly string[], x: string): number => l.filter((y) => y ===
 const cracked = (ts: readonly Turn[], t: Turn, crack: string): boolean => ts.some((x) => x.trial === t.trial && x.turn < t.turn && [...x.main, ...x.stub].includes(crack));
 const castBy = (ts: readonly Turn[], t: Turn, name: string, before = false): boolean => ts.some((x) => x.trial === t.trial && (before ? x.turn < t.turn : x.turn <= t.turn) && x.main.includes(`cast ${name}`));
 
+// Thousands of games with every check on: a few tests take four seconds here, and CI is slower.
+vi.setConfig({ testTimeout: 60_000 });
 beforeAll(() => { zoneCheck.on = true; boardCheck.on = true; });
 afterAll(() => { zoneCheck.on = false; boardCheck.on = false; });
 
@@ -352,7 +358,7 @@ describe("the end step before our turn (seat 3's): the unused mana is spent ther
   });
   test("the order there is ramp, draws, tutors, minor effects; nothing happens after the last turn or before the game's first answer; ten turns of a deck of many activations pass every check of the engine", () => {
     const cls: Record<string, number> = { "Wayfarer's Bauble#1": 0, "Burnished Hart#1": 0, "Naya Panorama#2": 0, "Spectral Sailor#3": 1, "Expedition Map#1": 2, "Crystal Ball#1": 3 };
-    const d = [...["Wayfarer's Bauble", "Burnished Hart", "Naya Panorama", "Spectral Sailor", "Expedition Map", "Crystal Ball"].flatMap((n) => times(3, () => (n === "Spectral Sailor" ? costing(real(n), "{2}") : real(n)))), ...times(5, () => answer("{4}", 4)), ...forests(9), ...times(9, () => basic("Island", "U"))];
+    const d = [...["Wayfarer's Bauble", "Burnished Hart", "Naya Panorama", "Spectral Sailor", "Expedition Map", "Crystal Ball"].flatMap((n) => times(3, () => (n === "Spectral Sailor" ? flashed(costing(real(n), "{2}"), false) : real(n)))), ...times(5, () => answer("{4}", 4)), ...forests(9), ...times(9, () => basic("Island", "U"))];
     const s = arm(d, { trials: 400, turns: 10 });
     const pairs = new Set<string>();
     for (const t of s.turns) {
@@ -365,5 +371,207 @@ describe("the end step before our turn (seat 3's): the unused mana is spent ther
     const many = [...times(4, () => answer("{1}{U}", 2)), ...Object.keys(fx).filter((n) => n !== "Forest").flatMap((n) => [real(n), real(n)]), ...times(4, () => pool("Lotus Cobra")), ...forests(18), ...times(18, () => basic("Island", "U"))];
     const m = arm(many, { trials: 80, turns: 10, scalingLiteral: true, castTriggerMana: true, heldManaUp: "histogram" });
     expect(new Set(m.turns.flatMap((t) => t.stub)).size).toBeGreaterThan(12);
+  });
+});
+
+/** Hand-made: a card with this name, type and generic cost that nothing of is read; `flash` prints Flash (`CardTags.faces`). */
+const made = (name: string, typeLine: string, mv: number, flash = false): DeckCard => ({ card: { name, typeLine, oracleText: flash ? "Flash" : "", keywords: flash ? ["Flash"] : [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, ...(typeLine.startsWith("Creature") ? { power: "1", toughness: "1" } : {}), layout: "normal" }, tags: manaTags([], flash ? { faces: [{ face: 0, keywords: [{ name: "flash" }] }] } : {}) }) as unknown as DeckCard;
+const bear = (mv: number): DeckCard => made(`Flash Bear ${mv}`, "Creature — Bear", mv, true);
+/** The card with Flash printed on it, or taken off (hand-made). */
+const flashed = (dc: DeckCard, on = true): DeckCard => { const { faces: _f, ...tags } = dc.tags!; dc.tags = (on ? { ...tags, faces: [{ face: 0, keywords: [{ name: "flash" }] }] } : tags) as never; return dc; };
+const priced = (dc: DeckCard, manaCost: string, manaValue: number): DeckCard => { dc.card = { ...dc.card, manaCost, manaValue } as never; return dc; };
+const islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
+
+describe("instants and cards with flash are cast at that end step", () => {
+  interface Late extends Turn { hand: string[]; made: number; landsPlayed: number; code: number }
+  /** What the phase casts before the hand is noted (ramp and draws): not taken off it again. */
+  const EARLY = new Set(["cast Opt", "cast Growth Spiral", "cast Misleading Signpost", "cast Flash Elf", "cast Wayfarer's Bauble", "cast Sol Ring"]);
+  /** `arm`, with the hand each turn takes to its end step (what the phase held after its draws, less what it cast after them and discarded), the mana the turn could make, the lands played so far and the do-nothing code. */
+  const run = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Late[] => {
+    const seen = new Map<string, { hand: string[]; made: number }>();
+    const s = arm(deck, { landsInHand: "perGame", ...extra, observe: ((g: { trial: number; turn: number; hand: readonly { name: string }[]; made: number }) => { seen.set(`${g.trial}/${g.turn}`, { hand: g.hand.map((c) => c.name), made: g.made }); }) as never });
+    const gone = new Map<string, string[]>();
+    for (const e of s.events) if (e.kind === "emit" && e.event === EV_DISCARD) { const k = `${e.trial}/${e.turn}`; gone.set(k, [...(gone.get(k) ?? []), e.card]); }
+    return s.turns.map((t) => {
+      const k = `${t.trial}/${t.turn}`, o = seen.get(k)!, hand = o.hand.slice();
+      for (const n of [...t.main.filter((x) => x.startsWith("cast ") && !EARLY.has(x)).map((x) => x.slice(5)), ...(gone.get(k) ?? [])]) hand.splice(hand.indexOf(n), 1);
+      return { ...t, hand, made: o.made, landsPlayed: s.res.landsInHandGames!.played[t.turn - 1]![t.trial]!, code: s.res.doNothingGames![t.turn - 1]![t.trial]! };
+    });
+  };
+  const next = (ts: readonly Late[], t: Late): Late => ts.find((x) => x.trial === t.trial && x.turn === t.turn + 1)!;
+  const spendable = (t: Late): boolean => t.held && t.turn < 7;
+
+  test("RESERVE: two lands, an answer at {2} and a {2} creature with flash: it is not cast in the main phase and is cast at the end step; one without flash waits", () => {
+    const d = [...times(10, () => answer("{2}", 2)), ...times(6, () => bear(2)), ...times(6, () => vanilla(2)), ...forests(18)];
+    const at = run(d, { trials: 200 }).filter((t) => spendable(t) && t.openHeld && t.lands === 2);
+    const flash = at.filter((t) => t.hand.includes("Flash Bear 2"));
+    expect(flash.length).toBeGreaterThan(50);
+    for (const t of flash) expect([t.main, t.stub], `trial ${t.trial} T${t.turn}`).toEqual([[], ["cast Flash Bear 2"]]);
+    const slow = at.filter((t) => !t.hand.includes("Flash Bear 2") && t.hand.includes("Vanilla 2"));
+    expect(slow.length).toBeGreaterThan(20);
+    for (const t of slow) expect(t.stub).toEqual([]);
+    // Without the option nothing is.
+    expect(run(d, { trials: 200, endStepSpend: false }).filter((t) => t.stub.length > 0)).toEqual([]);
+  });
+  test("a creature cast there was ours when our next turn began: its {T} ability is used in that main phase (Merfolk Looter with flash, hand-made), and a mana creature's mana is there", () => {
+    const LOOT = `draw Merfolk Looter#${real("Merfolk Looter").tags!.units![0]!.clause}`;
+    const d = [flashed(real("Merfolk Looter")), ...times(14, () => answer("{2}", 2)), ...islands(25)];
+    const ts = run(d, { forceName: "Merfolk Looter", forceTurn: 1, trials: 200 });
+    const late = ts.filter((t) => t.stub.includes("cast Merfolk Looter"));
+    expect(late.length).toBeGreaterThan(20);
+    for (const t of late) { expect(t.stub.filter((x) => x === LOOT)).toEqual([]); expect(next(ts, t).main, `trial ${t.trial} T${t.turn}`).toContain(LOOT); }
+    const elf = (): DeckCard => { const c = flashed(pool("Llanowar Elves")); c.card = { ...c.card, name: "Flash Elf" } as never; return c; };
+    const es = run([elf(), ...times(14, () => answer("{1}", 1)), ...forests(25)], { forceName: "Flash Elf", forceTurn: 1, trials: 200 });
+    const born = es.filter((t) => t.stub.includes("cast Flash Elf"));
+    expect(born.length).toBeGreaterThan(20);
+    for (const t of born) expect(next(es, t).made, `trial ${t.trial} T${t.turn}`).toBe(next(es, t).lands + 1);
+  });
+  test("Misleading Signpost cast there makes {U} on our next turn, and, for it enters untapped and is no creature, for the next spell of that end step", () => {
+    const ts = run([spell("Misleading Signpost"), ...times(14, () => answer("{2}{U}", 3)), bear(1), ...islands(24)], { forceName: "Misleading Signpost", forceTurn: 1, trials: 300 });
+    const late = ts.filter((t) => t.stub.includes("cast Misleading Signpost"));
+    expect(late.length).toBeGreaterThan(20);
+    for (const t of late) expect(next(ts, t).made, `trial ${t.trial} T${t.turn}`).toBe(next(ts, t).lands + 1);
+    const both = late.filter((t) => t.untapped === 3 && t.hand.includes("Flash Bear 1"));
+    expect(both.length).toBeGreaterThan(5);
+    for (const t of both) expect(t.stub).toEqual(["cast Misleading Signpost", "cast Flash Bear 1"]);
+  });
+  test("what stays in the hand: an answer, a protection creature with flash, a sorcery, a creature without flash, an artifact that makes mana, Dark Ritual and a land, each with the mana for it there", () => {
+    const ward = (): DeckCard => made("Ward Bear", "Creature — Bear", 1, true);
+    const d = [...times(6, () => answer("{1}", 1)), ...times(4, ward), ...times(4, () => made("Slow Trick", "Sorcery", 1)), ...times(4, () => vanilla(1)), ...times(4, () => pool("Dark Ritual")), ...times(3, () => pool("Sol Ring")), ...times(4, () => made("Trick", "Instant", 1)), ...times(18, () => basic("Swamp", "B"))];
+    const ts = run(d, { trials: 400, protection: new Set(["Ward Bear"]) });
+    expect([...new Set(ts.flatMap((t) => t.stub))]).toEqual(["cast Trick"]);
+    for (const n of ["Answer", "Ward Bear", "Slow Trick", "Vanilla 1", "Sol Ring", "Dark Ritual", "Swamp"]) expect(ts.filter((t) => spendable(t) && t.untapped > 0 && t.hand.includes(n)).length, n).toBeGreaterThan(20);
+    // Every Trick the untapped lands pay is cast.
+    for (const t of ts.filter(spendable)) expect(t.stub.length, `trial ${t.trial} T${t.turn}`).toBe(Math.min(t.untapped, count(t.hand, "Trick")));
+  });
+  test("no land is played there: Opt draws one on a turn that had none to play, and it is played on our next turn", () => {
+    const d = [...times(5, () => spell("Opt")), ...times(24, () => answer("{U}", 1)), ...islands(12)];
+    const ts = run(d, { trials: 600 });
+    let drew = 0;
+    for (const t of ts) {
+      expect(t.stubLands, `trial ${t.trial} T${t.turn}`).toEqual([]);
+      const before = ts.find((x) => x.trial === t.trial && x.turn === t.turn - 1);
+      if (!t.stub.includes("cast Opt") || t.hand.includes("Island") || t.lands !== (before?.lands ?? 0)) continue;
+      if (next(ts, t).lands > t.lands && !next(ts, t).main.includes("cast Opt")) drew++;
+    }
+    expect(drew).toBeGreaterThan(20);
+  });
+  test("Growth Spiral puts its land onto the battlefield there: a land more than the lands played", () => {
+    const d = [...times(6, () => spell("Growth Spiral")), ...times(10, () => answer("{G}{U}", 2)), ...forests(12), ...islands(12)];
+    const ts = run(d, { trials: 300 });
+    let put = 0;
+    for (const t of ts) {
+      if (!spendable(t)) continue;
+      const n = next(ts, t), more = n.lands - t.lands - (n.landsPlayed - t.landsPlayed), casts = count(t.stub, "cast Growth Spiral");
+      // A Spiral of the next main phase may put one too; it is not in `made` of this turn, so only turns with none are read.
+      if (n.main.includes("cast Growth Spiral")) continue;
+      if (casts === 0) expect(more).toBe(0); else { expect(more, `trial ${t.trial} T${t.turn}`).toBeLessThanOrEqual(casts); put += more; if (t.hand.some((x) => x === "Forest" || x === "Island")) expect(more).toBeGreaterThan(0); }
+      expect(t.stubLands).toEqual([]);
+    }
+    expect(put).toBeGreaterThan(50);
+  });
+  test("THE ORDER, each where the board pays for one thing only: a ramp ability, a ramp spell, a draw spell, a flash creature, a draw ability", () => {
+    const elf = priced(flashed(pool("Llanowar Elves")), "{2}", 2); elf.card = { ...elf.card, name: "Flash Elf" } as never;
+    const sailor = costing(flashed(real("Spectral Sailor"), false), "{2}");
+    // Everything costs {2}, and the answer too, so a turn ends with the two or three sources of the reserve and the saving.
+    const d = [...times(2, () => real("Wayfarer's Bauble")), ...times(2, () => structuredClone(elf)), ...times(4, () => priced(spell("Opt"), "{2}", 2)), ...times(3, () => bear(2)), ...times(4, () => structuredClone(sailor)), ...times(9, () => answer("{2}", 2)), ...islands(18)];
+    const ts = run(d, { trials: 2000 });
+    const DRAW = "draw Spectral Sailor#3", ORDER = [BAUBLE, "cast Flash Elf", "cast Opt", "cast Flash Bear 2", DRAW];
+    const won = new Map<string, number>();
+    for (const t of ts) {
+      // A draw ability of the main phase comes after the hand was noted.
+      if (!spendable(t) || t.untapped < 2 || t.untapped > 3 || t.main.includes(DRAW)) continue;
+      const out = (n: string, used: string): number => ts.slice(t.trial * 7, t.trial * 7 + t.turn).reduce((k, x) => k + count([...x.main, ...(x.turn < t.turn ? x.stub : [])], `cast ${n}`) - count([...x.main, ...(x.turn < t.turn ? x.stub : [])], used), 0);
+      const can = [out("Wayfarer's Bauble", BAUBLE) > 0, t.hand.includes("Flash Elf"), t.hand.includes("Opt"), t.hand.includes("Flash Bear 2"), out("Spectral Sailor", "") > 0];
+      const first = can.indexOf(true);
+      const did = t.stub.filter((x) => ORDER.includes(x));
+      expect(did, `trial ${t.trial} T${t.turn}: ${t.untapped} untapped, ${can.join()}`).toEqual(first < 0 ? [] : [ORDER[first]!]);
+      for (let k = first + 1; first >= 0 && k < can.length; k++) if (can[k]) won.set(`${first}${k}`, (won.get(`${first}${k}`) ?? 0) + 1);
+    }
+    for (const k of ["01", "02", "03", "04", "12", "13", "14", "23", "24", "34"]) expect(won.get(k) ?? 0, k).toBeGreaterThan(5);
+  });
+  test("THE MOST MANA VALUE: the flash creatures cast there are a set whose total is the most the untapped lands pay, whatever the hand", () => {
+    const d = [...[1, 2, 3, 4].flatMap((mv) => times(5, () => bear(mv))), ...times(6, () => answer("{4}", 4)), ...forests(18)];
+    let many = 0, notCheapest = 0;
+    for (const t of run(d, { trials: 400 })) {
+      if (!spendable(t)) continue;
+      const mvs = t.hand.filter((x) => x.startsWith("Flash Bear")).map((x) => Number(x.at(-1)));
+      let best = 0;
+      for (let m = 0; m < 1 << mvs.length; m++) { const n = mvs.reduce((k, v, i) => k + ((m >> i) & 1 ? v : 0), 0); if (n <= t.untapped && n > best) best = n; }
+      const got = t.stub.map((x) => Number(x.at(-1)));
+      expect(got.reduce((a, b) => a + b, 0), `trial ${t.trial} T${t.turn}: ${mvs.join()} on ${t.untapped}`).toBe(best);
+      if (got.length > 1) many++;
+      if (got.length > 0 && !got.includes(Math.min(...mvs))) notCheapest++;
+    }
+    expect(many).toBeGreaterThan(20);
+    expect(notCheapest).toBeGreaterThan(20);
+  });
+  test("a turn whose only cast is made there out of the reserve is still a turn that did nothing (every payable card held)", () => {
+    const d = [...times(12, () => answer("{2}", 2)), ...times(6, () => bear(2)), ...forests(20)];
+    const at = run(d, { trials: 300 }).filter((t) => spendable(t) && t.openHeld && t.lands >= 2 && t.lands < 4 && t.main.length === 0 && t.stub.length > 0);
+    expect(at.length).toBeGreaterThan(50);
+    expect([...new Set(at.map((t) => t.code))]).toEqual([2]);
+  });
+  test("greedy and the numeric hold-up are byte-equal with the option on, in a deck of flash cards", () => {
+    const d = [...times(6, () => answer()), ...times(4, () => bear(2)), ...times(4, () => spell("Opt")), ...times(3, () => real("Spectral Sailor")), spell("Misleading Signpost"), ...times(2, () => real("Wayfarer's Bauble")), ...islands(18)];
+    for (const holdUp of [0, 2]) {
+      const at = (endStepSpend: boolean): string => JSON.stringify(arm(d, { holdUp, endStepSpend, landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame" }).res, (_k, v) => (v instanceof Map ? [...v] : v));
+      expect(at(true)).toBe(at(false));
+    }
+  });
+  // Hand-made cast triggers ("Whenever you cast a spell, add {C}." and its "first spell each turn" kind), out for nothing on turn 1.
+  const engine = (text: string, subject: string, amount: number, over: Parameters<typeof triggerLine>[4] = {}): DeckCard => { const c = made("Engine", "Enchantment", 0); c.card = { ...c.card, oracleText: text } as never; c.tags = manaTags([triggerLine("cast", subject, ["C"], amount, over)]); return c; };
+  test("cast triggers trigger there and their mana pays for the next spell there: a {1} instant on one source, then every other in hand", () => {
+    const d = [engine("Whenever you cast a spell, add {C}.", "a spell", 1), ...times(14, () => made("Trick", "Instant", 1)), ...times(8, () => answer("{1}", 1)), ...forests(16)];
+    const ts = run(d, { forceName: "Engine", forceTurn: 1, trials: 200, castTriggerMana: true }).filter((t) => spendable(t) && t.untapped > 0 && t.hand.includes("Trick"));
+    const chain = ts.filter((t) => t.hand.filter((x) => x === "Trick").length > t.untapped);
+    expect(chain.length).toBeGreaterThan(10);
+    for (const t of ts) expect(t.stub.length, `trial ${t.trial} T${t.turn}`).toBe(count(t.hand, "Trick"));
+  });
+  test("'your first spell each turn' starts again there: a spell was cast in the main phase, and the first at the end step still makes its mana", () => {
+    const d = [engine("Whenever you cast your first spell each turn, add {C}{C}.", "your first spell each turn", 2), ...times(8, () => made("Trick", "Instant", 1)), ...times(10, () => vanilla(1)), ...times(8, () => answer("{1}", 1)), ...forests(16)];
+    const ts = run(d, { forceName: "Engine", forceTurn: 1, trials: 1000, castTriggerMana: true });
+    let more = 0;
+    for (const t of ts) {
+      if (!spendable(t) || t.untapped === 0) continue;
+      const n = count(t.hand, "Trick");
+      expect(t.stub.length, `trial ${t.trial} T${t.turn}`).toBe(Math.min(n, t.untapped + 2));
+      if (t.main.length > 0 && n > t.untapped) more++;
+    }
+    expect(more).toBeGreaterThan(20);
+  });
+  test("so does a count of spells: one spell of the main phase does not make the first of the end step the turn's second", () => {
+    const d = [engine("second", "a spell", 4, { gate: { kind: "unknown", text: "it's the second time" } as never }), ...times(18, () => made("Trick", "Instant", 1)), ...times(8, () => vanilla(1)), ...times(5, () => answer("{1}", 1)), ...forests(10)];
+    const ts = run(d, { forceName: "Engine", forceTurn: 1, trials: 1000, castTriggerMana: true });
+    let near = 0;
+    for (const t of ts) {
+      if (!spendable(t) || t.untapped === 0 || t.main.includes("cast Engine")) continue;
+      const n = count(t.hand, "Trick");
+      expect(t.stub.length, `trial ${t.trial} T${t.turn}`).toBe(Math.min(n, t.untapped < 2 ? t.untapped : t.untapped + 4));
+      if (t.main.length === 1 && t.untapped === 1 && n > t.untapped) near++;
+    }
+    expect(near).toBeGreaterThan(5);
+  });
+  test("a spell that costs nothing, drawn there, is cast", () => {
+    const ts = run([...times(8, () => spell("Opt")), ...times(8, () => made("Free Trick", "Instant", 0)), ...times(10, () => answer("{U}", 1)), ...islands(14)], { trials: 300 });
+    expect(ts.filter((t) => t.stub.includes("cast Free Trick")).length).toBeGreaterThan(20);
+  });
+  test("a game in which nothing is payable there is the game without the option, ties and all: the choice draws no random number for a spell it cannot cast", () => {
+    const d = [...times(3, () => bear(9)), ...times(3, () => made("Flash Wall 9", "Creature — Wall", 9, true)), ...times(8, () => answer()), ...times(8, () => vanilla(2)), ...times(8, () => made("Other 2", "Creature — Wall", 2)), ...forests(14)];
+    const at = (endStepSpend: boolean): unknown => { const s = arm(d, { endStepSpend, trials: 200, cardsAvailable: "perGame", heldManaUp: "perGame" }); return s.turns.map((t) => [t.main, t.stub]); };
+    expect(at(true)).toEqual(at(false));
+  });
+  test("a cast there is a real cast: enters triggers draw (Elvish Visionary with flash, hand-made), landfall pays (Lotus Cobra and Growth Spiral), and ten turns of such a deck pass the zone, board and memo checks", () => {
+    const vis = (): DeckCard => flashed(structuredClone(runFx["Elvish Visionary"]) as DeckCard);
+    const d = [...times(4, vis), ...times(6, () => pool("Lotus Cobra")), ...times(6, () => spell("Growth Spiral")), ...times(3, () => spell("Opt")), ...times(2, () => spell("Misleading Signpost")), ...times(3, () => bear(1)), ...times(2, () => bear(3)), ...times(2, () => real("Naya Panorama")), ...times(2, () => real("Wayfarer's Bauble")), ...times(2, () => real("Spectral Sailor")), engine("Whenever you cast a spell, add {C}.", "a spell", 1), ...times(6, () => answer("{G}{U}", 2)), ...forests(12), ...islands(12)];
+    const ts = run(d, { trials: 400, turns: 10, castTriggerMana: true, scalingLiteral: true, heldManaUp: "histogram" });
+    const at = ts.filter((t) => t.stub.includes("cast Elvish Visionary"));
+    expect(at.length).toBeGreaterThan(20);
+    for (const t of at) expect(t.stub.some((x) => x.startsWith("draw Elvish Visionary"))).toBe(true);
+    expect(new Set(ts.flatMap((t) => t.stub.filter((x) => x.startsWith("cast ")))).size).toBeGreaterThanOrEqual(7);
+    for (const t of ts) if (t.turn === 10 || !ts.some((x) => x.trial === t.trial && x.turn <= t.turn && x.held)) expect(t.stub).toEqual([]);
+    // Landfall: with no cast trigger, a Growth Spiral on two untapped sources and a Cobra out is followed by a {1} spell its land paid for.
+    const cobra = run([...times(8, () => pool("Lotus Cobra")), ...times(6, () => spell("Growth Spiral")), ...times(6, () => bear(1)), ...times(8, () => answer("{G}{U}", 2)), ...forests(12), ...islands(12)], { trials: 600 });
+    expect(cobra.filter((t) => t.untapped === 2 && t.stub.includes("cast Growth Spiral") && t.stub.includes("cast Flash Bear 1")).length).toBeGreaterThan(3);
   });
 });

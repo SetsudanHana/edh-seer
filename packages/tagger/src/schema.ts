@@ -2184,7 +2184,7 @@ export interface UnitLimits {
   perTurn?: number; loyalty?: true; if?: Gate; doOnce?: true;
 }
 /** CF3a (spec 2.9 `FaceForm`, keywords only, only `flash`): the keywords a face PRINTS, read from the card's keyword lines (segment kind `keyword`), never from the source's `keywords` list. CR 702.8a: Flash is a static ability that lets you cast the card any time you could cast an instant.
- *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest); the engine does not read it yet. */
+ *  A flash GRANT ("You may cast spells as though they had flash") is a static of its own and marks no face. Written only for a face that prints Flash. CEILING: Flash is the only keyword of the table so far (CF3c carries the rest). Read by the engine's end-step spend (`castAtInstantSpeed`, `sim/engine/policy.ts`). */
 export interface FaceForm { face: number; keywords: { name: "flash" }[] }
 export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */

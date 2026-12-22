@@ -1,5 +1,5 @@
 /** THE STEP LOOP (spec 2.3, 2.8). Every turn walks every step in CR order; each step emits StepBegin, runs its handler (the turn-based actions), and emits StepEnd, which empties the pool (CR 500.5).
- *  After our cleanup comes the seat-turn stub: seat 3's end step only (spec 2.8). It is an empty marker, but for the hold-up arm under `endStepSpend`, which has priority there after seat 3 passes and uses activated abilities (`legacy.ts`, `stubPhase`).
+ *  After our cleanup comes the seat-turn stub: seat 3's end step only (spec 2.8). It is an empty marker, but for the hold-up arm under `endStepSpend`, which has priority there after seat 3 passes, uses activated abilities and casts instants and cards with flash (`legacy.ts`, `stubPhase`).
  *
  *  Dispatch is a table read and a call: the handlers are built once per run by the caller, the events carry three integers to one sink, and nothing here allocates. This module is generic; what a step DOES for the
  *  legacy sim lives in `legacy.ts`. The stack and priority are `stack.ts`'s (E5a): a handler that triggers something asks for priority itself, so a step with no handler is simply its two events. */
