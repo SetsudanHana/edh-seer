@@ -51,10 +51,9 @@ describe("a tutor and a land-to-hand search are the clause engine's: the def car
   test("Demonic Tutor carries no resolve effect", () => {
     expect(compile().at("Demonic Tutor").onResolve).toEqual([]);
   });
-  test("Kodama's Reach keeps its search pool and carries no search-hand effect", () => {
+  test("Kodama's Reach carries no resolve effect and no activation", () => {
     const d = compile().at("Kodama's Reach");
     expect(d.onResolve).toEqual([]);
-    expect(d.searchNames!.has("Forest")).toBe(true);
-    expect(d.searchNames!.has("Sol Ring")).toBe(false);
+    expect(d.activated).toEqual([]);
   });
 });

@@ -13,7 +13,7 @@ import type { DeckCard, Hierarchy } from "./types.js";
 
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
-  "602.5b": "sim/engine/clause-limits.test.ts (CF3a) — a restriction on an activated ability's use ('Activate only if ...') is `Unit.limits`, which the engine does not honour: the unit is refused (`limits: activation (engine)`)",
+  "602.5b": "sim/engine/clause-limits.test.ts (CF3a) — a restriction on an activated ability's use ('Activate only if ...') is `Unit.limits`: a board count is the activation's gate (Bonders' Enclave), any other condition refuses the unit by name (`limits: if <kind> (engine)`)",
   "603.2h": "sim/engine/clause-limits.test.ts (CF3a) — 'Do this only once each turn' and a trigger's once-a-turn limits are not honoured by the engine: the unit is refused (`limits: once-per-turn (engine)`)",
   "117.1b": "interaction-order.test.ts — an activated ability can be used any time its controller has priority, so it is instant speed for the order of bounce and phasing (Karakas, Vodalian Illusionist; #1891)",
   "116.2b": "interaction-order.test.ts — turning a face-down creature face up is a special action at any time its controller has priority, so a 'when turned face up' bounce is instant speed (Echo Tracer, Exit Specialist; #1891)",
@@ -47,6 +47,9 @@ const TESTED: Record<string, string> = {
   "701.9b": "sim/engine/clause-random-discard.test.ts — a discard the effect makes random (Gamble, Desperate Ravings) is picked by the game stream, not by the discarder: a constant game stream picks the same slot of the hand in every trial whatever the policy stream says, and the cards picked are spread over the hand instead of following the cleanup chooser's rank order",
   "603.10a": "sim/engine/clause-zones.test.ts — a leaves-the-battlefield clause looks back in time: a sacrificed Thalakos Seer's own clause fires after it has left the board, and draws (E5b T3)",
   "903.9a": "sim/engine/clause-zones.test.ts — a sacrificed commander goes to the graveyard and its owner puts it back into the command zone as a state-based action; it is cast again (E5b T3)",
+  "107.5": "sim/engine/clause-activations.test.ts — {T} in an activation cost taps this permanent, and one already tapped cannot pay it: the activation says whether it taps its own source (Bonders' Enclave does, Spectral Sailor does not); commit.test.ts — the tap is a step of the turn's payments, refused when the source is tapped already",
+  "602.1a": "sim/engine/clause-activations.test.ts — the activation cost is what stands before the colon: every part of it is paid or the ability is refused (Greed's 2 life, War Room's life by colours)",
+  "602.5": "sim/engine/clause-activations.test.ts — an ability prohibited from being activated cannot be begun: a limit the engine cannot check keeps it off (Augur il-Vec's upkeep, Endless Atlas's three lands with one name)",
   "602.2b": "sim/engine/clause-zones.test.ts — a fetchland's sacrifice is a cost paid as the ability is activated: a sacrifice listener's trigger resolves before the fetched land enters (E5b T3)",
   "609.3": "sim/engine/clause-zones.test.ts — a sacrifice with no land to sacrifice does nothing, and a mill past the end of the library puts what is there (E5b T3)",
   "603.3": "sim/engine/stack.test.ts — a trigger waits while a spell or ability resolves and goes on the stack only at the next priority; landfall mana (Lotus Cobra, Omnath) compiles to an ordinary enters trigger, not a mana ability (mana-defs.test.ts)",
@@ -139,6 +142,10 @@ const TESTED: Record<string, string> = {
   "701.25a": "mechanisms.test.ts, buckets.test.ts — a surveil puts \"any number\" of the cards into the graveyard, possibly none, so it joins no graveyard category and no bucket (#721)",
   "714.3": "edges.test.ts — a Saga carries lore counters, so it can satisfy a counter-presence condition (AL4)",
   "714.3a": "edges.test.ts — a Saga enters with a lore counter, so it feeds a remove-a-counter cost (issue #511)",
+  "702.24a": "sim/engine/clause-activations.test.ts — cumulative upkeep charges for the permanent at each of our upkeeps, which the engine does not play: a card with an activation that has it is refused (Survivor of the Unseen)",
+  "702.30a": "sim/engine/clause-activations.test.ts — echo sacrifices the permanent at our next upkeep unless its cost is paid, which the engine does not play: refused beside an activation (Urza's Blueprints)",
+  "702.32a": "sim/engine/clause-activations.test.ts — fading sacrifices the permanent when its counters are gone, which the engine does not play: refused beside an activation (Rejuvenation Chamber)",
+  "702.63a": "sim/engine/clause-activations.test.ts — vanishing, the same with time counters: refused beside an activation (synthetic)",
   "702.24": "edges.test.ts — cumulative upkeep carries age counters, same (AL4)",
   "702.139": "legality.test.ts — 702.139a: one companion only, and a card with no Companion ability cannot be one",
   "702.139a": "legality.test.ts — 702.139a: one companion only",
@@ -205,7 +212,7 @@ const TESTED: Record<string, string> = {
 const PROSE: Record<string, string> = {
   "106.1b": "mana colours", "107.4c": "hybrid mana", "107.14": "energy symbol is a counter on a player (subject.test asserts the player-counter gate)", "114.2": "emblem recipient (tagger asserts it)", "118.7": "costs paid once", "118.9": "alternative costs: the held-instant reserve reads the printed mana cost until CF3 (legacy.ts, the CEILING: on the held-instant reserve)",
   "120.3": "damage to a player", "202.3b": "mana value of a split card", "205.2a": "type line", "205.3": "subtypes", "205.4a": "supertypes",
-  "302.6": "a creature's summoning sickness", "305.1": "land play", "601": "casting a spell (a land-fetch spell is cast and resolves; sim/engine/land.test.ts covers the fetchland, which is an activation, not a cast)", "500.5": "unspent mana empties as a step ends (sim/pay-reference.test.ts: the pool empties between phases; sim/pay-pool.test.ts)", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase", "513": "end step (an end-step draw lands before the cleanup discard: goldfish-plain.test.ts asserts the order)",
+  "302.6": "a creature's summoning sickness", "702.10": "haste (not read by the activations: a hasty creature's {T} ability waits a turn)", "305.1": "land play", "500.5": "unspent mana empties as a step ends (sim/pay-reference.test.ts: the pool empties between phases; sim/pay-pool.test.ts)", "715.3": "an adventurer card is played as either half", "722.3c": "a prepare spell is cast from a copy in exile", "501": "beginning phase", "513": "end step (an end-step draw lands before the cleanup discard: goldfish-plain.test.ts asserts the order)",
   "603.4": "intervening if", "603.6c": "leaves the battlefield", "613": "layers: OPEN", "613.1f": "layer 6: ability-adding and ability-removing effects (edges.ts, a granted ability applies once on the battlefield)", "700.6": "historic",
   "700.8": "party", "700.9": "modified", "701.17": "mill", "701.22": "scry", "701.25": "surveil",
   "701.34": "proliferate", "701.5": "cast (tagger asserts the emit)", "701.6": "counter (verbs.ts: counter-spell reads \"counters a spell\")", "702": "keyword abilities", "702.179": "speed", "702.62": "suspend (goldfish.ts: a suspended card is never cast from hand for its printed cost)", "704.5d": "a token in a graveyard ceases to exist",

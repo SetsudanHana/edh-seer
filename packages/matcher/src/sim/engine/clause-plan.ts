@@ -1,7 +1,7 @@
 /** THE CLAUSE PLAN OF A CARD (spec 2.4 "Unread, unhandled, needs opponents", 2.9; E5b T4, #1993): which of a card's clauses the clause engine runs, and why each other clause is not. ONE function, read by both the engine (`legacy.ts`
  *  subscribes and resolves exactly `run`) and the report (`unhandled.ts`'s flag-on join), so the list of what is not run and the game cannot disagree. Pure and browser-safe: it reads the card's own `CardTags.units` (the DeckCard), never Mongo.
  *
- *  A CARD IS RUN WHOLE OR NOT AT ALL (T2): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
+ *  A CARD IS RUN WHOLE OR NOT AT ALL (T2): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation the engine cannot pay) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
  *  and the old extractors that kept such a card going are off under the flag, so a card that is not whole runs NOTHING through the clause engine. A mana line (`class: "mana"`) is no sibling: the mana path runs it whatever else the card does.
  *
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
@@ -18,13 +18,16 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { e4aClause, limitReasons } from "./unit-gaps.js";
+import { e4aClause } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
+import { countsAsLand } from "../../typeline.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
 /** A rules segment with no unit of its own (`unhandled.ts` NO_UNIT): the card form does not say what it does, so it may be the limit or the drawback of a clause that is read. */
 export const NO_UNIT = "unit: no unit";
+/** A fetchland's read-complete activation: the land path cracks the land (`compile.ts` `FetchActivation`), so it registers no clause activation beside that. */
+export const FETCHLAND_KEPT = "kind: activated (a fetchland)";
 export const COMMANDER_SPELL = "kind: spell (a commander is a permanent)";
 
 /** R1: the ops of a continuous modification that moves nothing a goldfish measures: what a unit made only of these does is give a creature an ability, a stat change or a restriction. */
@@ -41,8 +44,7 @@ const EFFECT_TEXT = /\bmaximum hand size\b|\bcosts?\b|\bmiracle\b|\bflashback\b|
 /** R1: is this unit, by its ops alone, a continuous modification with no goldfish effect? */
 export function inertUnit(u: Unit, text: string): boolean {
   if (u.steps.length === 0 || u.modes !== undefined) return false;
-  // CF3a: the engine runs nothing new. A unit that carries a limit the engine does not honour stays a refusal even when its other gaps are inert (Mindful Biomancer's "Activate only once each turn" pump would otherwise be skipped and the card's ETB newly run). The activations unit lifts this.
-  if (limitReasons(u).length > 0) return false;
+  // A limit on a modification that is never made limits nothing, so it does not count against the unit (Mindful Biomancer's once-a-turn pump: the card's enters trigger runs).
   if (!u.read.unread.every((r) => INERT_UNREAD.has(r))) return false;
   if (!u.steps.every((st) => st.op === "other" && st.verb !== undefined && INERT_VERBS.has(st.verb))) return false;
   return !MANA_TEXT.test(text) && !LAND_TYPE_TEXT.test(text) && !EFFECT_TEXT.test(text);
@@ -65,16 +67,17 @@ export interface ClausePlan {
   refusal: string | undefined;
   /** R3: the card-level `derive: unknownTriggers` row is the opponent-header clause's own (every unknown trigger the card lists is one of them), so it is no refusal and the report does not list it. */
   unknownTriggersExplained?: true;
-  /** O1 (owner ruling 2026-12-18, interim until CF3): the card is a land-fetch accelerant whose only refusal is `kind: activated` (Sakura-Tribe Elder: "Sacrifice this creature: Search your library for a basic land card ..."), and the engine keeps the old fetch branch for it, mark and cast, as flag off does. */
-  legacyFetch?: true;
 }
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
+/** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
+const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
- *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none. */
+ *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none.
+ *  An activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`, #1993). What the pilot then uses is its own choice, not the plan's. */
 export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
@@ -92,6 +95,8 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   /** R1: the clauses that are inert modifications (never refuse the card). R3: the opponent-header clauses the reading does not own (`opponentHeaderOnly`: unread, so the card-level unknownTriggers row may be theirs). */
   const inert = new Set<number>();
   const opponentHeaderOnly = new Set<number>();
+  // The lands `compile.ts` makes a `FetchActivation` for (`CardDef.activated`): the same two questions.
+  const fetchland = countsAsLand(dc.card) && isFetchSource(dc);
   for (const s of det.skipped) {
     if (s.class === "mana") { manaSkip.set(s.clause, s.reason); continue; }
     if (e4a !== undefined && e4a.includes(s.clause)) continue;
@@ -99,7 +104,7 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
     const u = units.find((x) => x.clause === s.clause), text = segs.find((g) => g.id === s.clause)?.text ?? "";
     if (r === undefined && s.reason === OPPONENT_ACTOR) { opponents.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
     if (u !== undefined && u.kind === "triggered" && !(u.trigger?.actor === "you" && u.trigger.self === true) && opponentHeader(text)) { opponents.add(s.clause); if (r !== undefined) opponentHeaderOnly.add(s.clause); own.set(s.clause, OPPONENT_ACTOR); continue; }
-    own.set(s.clause, r ?? s.reason);
+    own.set(s.clause, r ?? (fetchland && u?.kind === "activated" ? FETCHLAND_KEPT : s.reason));
     if (s.reason === ADVENTURE_FACE) inert.add(s.clause);
     else if (u !== undefined && inertUnit(u, text)) inert.add(s.clause);
   }
@@ -115,9 +120,12 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // E5b-F6: a spell that COPIES ITSELF when cast (storm CR 702.40a, conspire CR 702.78a, gravestorm CR 702.69a) has a keyword segment and no unit, so nothing else refuses it and its body would run once. The copies are not modelled: the card is refused, by the card's own keywords field.
   // CEILING: refused, not run: the copies a cast makes are not played. Measured 2026-12-20 in Mongo: 10 Storm, 2 Conspire and 1 Gravestorm cards read every unit complete and would have run once.
   if (!own.has(-1)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (CAST_COPY.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
+  // A KEYWORD THAT ENDS THE PERMANENT, OR CHARGES FOR IT, AT OUR UPKEEP, beside an activation: it is a keyword segment, so nothing else refuses the card, and the engine plays none of it: the permanent would stay for ever and be used every turn (Urza's Blueprints' echo).
+  // CEILING: refused, not run: the upkeep payment and the counters are not played. Measured 2026-12-21 over the 32,606 tagged cards: 3 cards with an activation that would run carry one (Urza's Blueprints, Survivor of the Unseen, Rejuvenation Chamber), in none of the 277 decks. A card with no activation is judged as before.
+  if (!own.has(-1) && det.defs.some((d) => d.activation !== undefined)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (UPKEEP_KEYWORDS.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
-    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d);
+    const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
   if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
@@ -125,9 +133,7 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
   const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  // CEILING: INTERIM, until CF3 (activated abilities): Sakura-Tribe Elder keeps the OLD self-sacrifice fetch under the flag (owner ruling 2026-12-18, O1), as narrow as the old branch's own match: a nonland `isFetchSource` card whose only refusal is `kind: activated`. The fetch runs at the cast, as flag off does, outside the clause engine's events. Removal: CF3 makes the activated clause run. Measured 2026-12-19 over the 277 decks: 1 card (Sakura-Tribe Elder, 23 slots); the other 8 activated-refused cards are draw activations.
-  const legacy = refusing.length > 0 && refusing.every(([, r]) => r === "kind: activated") && !isLand && isFetchSource(dc);
-  const flags = { ...(explained ? { unknownTriggersExplained: true as const } : {}), ...(legacy ? { legacyFetch: true as const } : {}) };
+  const flags = explained ? { unknownTriggersExplained: true as const } : {};
   if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);

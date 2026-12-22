@@ -22,7 +22,7 @@ import { replayPlan } from "../pay-replay.js";
 import { orderedPayable } from "../plain-choice.js";
 import {
   colourMaskOf, frontTypeLine, keepsHand,
-  manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind, takeRandomLand,
+  manaOutput, opponentHandSize, parseCost, payable, playableLines, produced, rng, seenKind,
   type Cost, type ManaOutput, type SeenKind, type TapBonus,
 } from "../../goldfish.js";
 import { boardMemoCheck, heldUpCheck, HELD_PAYS_FROM_RESERVE, isUnreadCard, RITUAL_NOT_PAYABLE_ALONE, unreadVanilla } from "./legacy-support.js";
@@ -31,7 +31,7 @@ import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTr
 import { accAdd, accCount, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, unitsMax } from "./pay.js";
 import { fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
@@ -168,8 +168,7 @@ const permanent = (card: DeckSlot | null, turn: number, tapped: boolean): Bf => 
 /** THE BOARD ARRAYS, derived whole from a battlefield: what `enter` keeps incrementally, built from scratch. The product never calls it (it is the reference the debug check compares the maintained views with). */
 export interface BoardViews { lands: OnBoardLand[]; perms: Perm[]; rocks: Mana[]; dorks: Mana[]; bonuses: Bonus[]; landfalls: Landfall[]; statics: Static[]; castTrigs: CastTrig[] }
 /** TEST HOOK (E3): when `on`, every step event of every game checks (1) that each board array is the one `deriveViews` makes from the battlefield, entry for entry and in order, and (2) the zones, EXACTLY: every card of the deck is in one of
- *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). A land-fetch COMMANDER's land is a placeholder permanent (no deck card): its `card` is the land `takeLand` took out of the library, or null when the library held none, and the check skips a null. Off in every product call: the sink
- *  stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
+ *  library, hand, command, battlefield, graveyard and exile and in no two (a commander in at most one). Off in every product call: the sink stays null. `graveyard` is the largest graveyard seen in a game, `opening` the number of games whose first event was checked. */
 export const zoneCheck = { on: false, checked: 0, graveyard: 0, opening: 0, /** The battlefield of the game in progress (the live array), for a test to read beside the views. */ board: [] as readonly Bf[] };
 
 export function deriveViews(battlefield: readonly Bf[]): BoardViews {
@@ -305,6 +304,38 @@ const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
 export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The held instants in hand when the phase opened (after the turn's draw), before any cast. */ openHeld: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
+/** What an activation is for: `ramp` puts a land onto the battlefield, `draw` draws, `tutor` finds a card for the hand, `minor` is everything else. */
+export type ActClass = "ramp" | "draw" | "tutor" | "minor";
+/** AN ACTIVATED CLAUSE THE PILOT MAY USE, made once per card of the deck (the "activations run" unit, #1993). */
+interface ActSpec {
+  def: ClauseDef;
+  /** The mana it costs, or null for none. */
+  cost: Cost | null;
+  /** Its permanent is a creature: {T} waits for the turn after it entered (CR 302.6, 602.5a). CEILING: haste (CR 702.10) is not read, so a hasty creature waits too, an under-claim of one turn. */
+  creature: boolean;
+  /** When it is first looked at: 1 ramp before the spells, 2 a free draw before the spells, 0 only after them. Window 2 looks at all of them. */
+  window: 0 | 1 | 2;
+  cls: ActClass;
+  /** Its only effects are a proliferate or counters on a class of permanents, which do nothing on a board that has none to choose. */
+  board: boolean;
+  /** The order of use, the lowest first: a minor effect after everything else, then the mana it costs, then ramp, a draw, a tutor. */
+  rank: number;
+  /** The cards its steps draw. */
+  draws: number;
+  /** The library cards its search may find, or null when it has none. */
+  finds: ReadonlySet<DeckSlot> | null;
+}
+/** One activated clause of one permanent on the battlefield. */
+interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a limit a turn (CR 602.5b). */ used: number; usedTurn: number }
+/** The most activations of one turn. Every one uses up something the turn does not give back (`useActs`), so no turn comes near it; one that does is a defect and throws. */
+const ACT_BOUND = 1000;
+/** The `rank` of a minor effect starts here, above every other's. */
+const MINOR_RANK = 1e6;
+/** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
+const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
+/** The cost of an activation that costs no mana. */
+const NO_COST: Cost = { total: 0, pips: [] };
+
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them. */
   holdUp?: number | "held";
@@ -314,7 +345,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   streams?: "perGame" | "run";
   /** HOW A PAYMENT IS CHECKED (E2; owner ruling 2026-12-07, "follow rule 106.4, drop the exact ledger"). `"pool"` (default): CR 106.4's mana pool, `sim/pay-pool.ts`: a tapped source's units float to later payments of the same phase, the pool empties at the phase's end. `"ledger"`: the pre-E2 whole-source-to-one-payment ledger (`sim/pay-ledger.ts`), byte for byte the fork as it was, kept as the reference arm of `sim-redraw-compare` and of `sim-engine-move`'s old arm, and pinned byte for byte by the fork digest of `sim-engine-port.ts` (`--bank` / `--against`), until the ledger is retired. */
   pay?: "pool" | "ledger";
-  /** E2 ATTRIBUTION TRACE (spec section 5, G-move): called once per game, after it, with the E2 events its trace holds. COUNTING ONLY: it changes nothing in the game, and with it unset nothing is computed (no second check, no extra memo work). See `E2Game`. */
+  /** E2 ATTRIBUTION TRACE (spec section 5, G-move): called once per game, after it, with the E2 events its trace holds. COUNTING ONLY: it changes nothing in the game but that no activated ability is used (`actsPlayed`), and with it unset nothing is computed (no second check, no extra memo work). See `E2Game`. */
   e2Trace?: (g: E2Game) => void;
   /** TEST-ONLY: FRESH vs MEMO. Every hit of every memo the game keeps (do-nothing, held-mana-up, `asked`, the ritual reach, the order and choice memos) is recomputed and compared with the stored answer; a difference throws, naming the memo and its key. Run it with the trace OFF: with the trace on, the memos that outlive a game are cleared per game and a key defect cannot show. */
   memoCheck?: boolean;
@@ -343,6 +374,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
+  /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
+  tapAtOpen?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
@@ -394,6 +427,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const scaleFlag = opts.scalingLiteral === true;
   // Hindsight taps too: which source a payment of the turn tapped (`scaleTapsNow`) and the step-by-step order search (`scaleOrdered`) replay the turn as committed taps do, and a hindsight check may re-choose every tap.
   if (scaleFlag && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: scalingLiteral is asked of the pool arm under committed taps only (no ledger arm, no hindsight taps, no e2 trace, no commit counters)");
+  /** THE ACTIVATIONS (#1993; owner rulings 2026-12-21): the pilot uses the activated abilities of a card's plan in WINDOW 1, before the spells (`ActSpec.window`): ramp that gives up no mana source, then draws that cost no mana; and in WINDOW 2, after them, everything else with the mana left, cheapest first, the minor effects (a scry, a counter, life, a mill, a proliferate) last.
+   *  CEILING: only the product's payment check knows an ability's {T}, a step of the committed payments (`tapStep`), so the reference arms (ledger pay, hindsight taps, the E2 trace, the commit counters) use no activated ability: their games are those of a pilot who never activates one, and with a trace or a counter on, a deck that holds one plays another game than without. A card's other clauses run in every arm. Their not-run list (`reportUnhandled`) does not say so: `plan` declines nothing there, and an activation it never sees reads as handled. */
+  const actsPlayed = opts.pay !== "ledger" && opts.taps !== "hindsight" && opts.e2Trace === undefined && opts.commitChecks !== true && opts.commitCounter !== true;
   /** L1: the cast-trigger lines of each slot that has any (beside the slot, not a field of it: the slot's field count only falls, `deckslot-fields.test.ts`). Empty when the flag is off. */
   const castDefs = new Map<DeckSlot, CastTrigDef[]>();
   if (heldMode && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error('simulateLegacy: holdUp "held" is asked of committed taps under pay "pool" only (no ledger arm, no hindsight, no e2 trace, no commit counter)');
@@ -587,13 +623,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
-  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop: each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
-  // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
-  const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
-  const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
-    ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
-    ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
-  ]);
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
@@ -615,8 +644,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const spellDefs = new Map<DeckSlot, ClauseDef[]>();
   const trigDefs = new Map<DeckSlot, ClauseDef[]>();
   const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
-  /** O1: the slots whose old self-sacrifice fetch branch still runs (`ClausePlan.legacyFetch`). */
-  const legacyFetch = new Set<DeckSlot>();
+  /** The activated clauses the pilot may use, by card. */
+  const actDefs = new Map<DeckSlot, ActSpec[]>();
+  /** The activated clauses of a card's plan the pilot never uses, by card name and clause, each with the not-run list's reason (`joinUnhandled`). Written only where `plan` declines one, so the list and the pilot cannot disagree. */
+  const declined = new Map<string, Map<number, string>>();
+  const decline = (dc: DeckCard, d: ClauseDef, reason: string): void => { const m = declined.get(dc.card.name); if (m === undefined) declined.set(dc.card.name, new Map([[d.clause, reason]])); else m.set(d.clause, reason); };
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
@@ -626,13 +658,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template);
-    const runnable = pl === undefined ? [] : pl.run;
-    // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: the old fetch branch runs only for a plan's `legacyFetch` card, so a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
+    const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
+    // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
     // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
     const mk = marksOf.get(slot);
-    // O1 (interim until CF3): the elder's fetch is the OLD branch, so it keeps its mark and is cast ahead of the plain spells (`ClausePlan.legacyFetch`).
-    if (pl?.legacyFetch === true && !commander) legacyFetch.add(slot);
-    else if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
+    if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
     if (runnable.length === 0) return;
     for (const d of runnable) {
       // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
@@ -643,11 +673,53 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
       }
     }
-    spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
-    trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+    // A card whose only clauses are activations has no trigger to keep: it is no engine (`enginesWithout`), and one whose activations are all declined is played as it was without them.
+    if (runnable.some((d) => d.kind !== "activated")) {
+      spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
+      trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+    }
+    const cd = deckDefs.of.get(slot)!;
+    // A MANA SOURCE: a land, a card with a mana ability, a tap bonus, a landfall or cast trigger that adds mana, a colour fixer.
+    const source = countsAsLand(dc.card) || dc.tags!.units!.some((u) => u.mana === true) || cd.triggeredMana.length > 0 || cd.triggers.length > 0 || cd.statics.length > 0 || castDefs.has(slot);
+    const list: ActSpec[] = [];
+    for (const d of runnable) {
+      const a = d.activation;
+      if (a === undefined) continue;
+      const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
+      const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
+      // NEVER GIVE UP A MANA SOURCE for less than a land (owner ruling 2026-12-21: Mind Stone and Commander's Sphere are not sacrificed to draw, for now).
+      if (source && a.sacrificeSelf && a.landsPut < 1) { decline(dc, d, DECLINED_SOURCE); continue; }
+      // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
+      if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
+      let cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor";
+      // KEEP THE PERMANENT (owner ruling 2026-12-22): it is not sacrificed when a minor effect is all it gets (Bottle Gnomes for 3 life). What the card's own trigger gives as it leaves counts too: Nutrient Block's draws a card, so it is a draw.
+      // CEILING: only the card's own trigger is read; one of another permanent that would draw as this one dies does not make the sacrifice worth it.
+      if (cls === "minor" && a.sacrificeSelf) {
+        const own = slotFacts.get(slot)!; own.isSelf = true;
+        const gives = runnable.filter((x) => x.kind === "triggered" && x.listen.some((v) => v === "leaves" || v === "sacrifice" || (v === "dies" && (x.self || own.types.includes("creature")))) && (x.self || x.filter === undefined || objectSatisfies(x.filter, own))).flatMap((x) => x.steps);
+        if (gives.some((x) => x.op === "draw")) cls = "draw"; else if (gives.some((x) => x.op === "search")) cls = "tutor"; else { decline(dc, d, DECLINED_MINOR); continue; }
+      }
+      const ramp = cls === "ramp";
+      // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2.
+      const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null ? 2 : 0;
+      const rank = (cls === "minor" ? MINOR_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
+      // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
+      const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
+    }
+    if (list.length > 0) actDefs.set(slot, list);
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true));
+  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop, after the plans (it takes what the pilot declines from them): each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
+  // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
+  const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
+  const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
+    ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
+    ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
+  ], declined);
+  /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
+  const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
    *  its tutor (the library cards its search may find), and `plain` for a card with none of the three. Every card without one shares `PLAIN_FX`. */
   const slotFx = slotFxOf(deckDefs.of, marksOf);
@@ -782,7 +854,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
   // A deck with a runnable clause shuffles it all: a clause's draws and searches can outrun the prefix.
-  const prefixK = opts.forceName !== undefined && !(spellDefs.size + trigDefs.size > 0) && !slots.some((s) => tutorAt(s) !== undefined)
+  const prefixK = opts.forceName !== undefined && !(spellDefs.size + trigDefs.size + actDefs.size > 0) && !slots.some((s) => tutorAt(s) !== undefined)
     ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
@@ -927,18 +999,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let plainCount = 0;
     // THE COMMANDERS CAST FROM THE COMMAND ZONE (unit 4.5e, `castPlainSpells` only): on the battlefield for the rest of the game, so they leave `liveCommanders`.
     let cmdCast = new Set<DeckSlot>();
-    /** `takeRandomLand` on the game's library, and the card it took (goldfish.ts's function says none): the library is read before and after into a scratch array that is reused, so no card is invented and no random number is drawn that the call did not draw.
-     *  Only a land-fetch COMMANDER reaches it (it has no compiled def, so it finds a placeholder land and no chosen one; see where a fetch spell is cast). */
-    let scratch: DeckSlot[] = [];
-    const takeLand = (): DeckSlot | null => {
-      scratch.length = 0;
-      for (const c of game.library) scratch.push(c);
-      takeRandomLand(game.library, policyRand);
-      if (game.library.length === scratch.length) return null;
-      let i = 0;
-      while (i < game.library.length && game.library[i] === scratch[i]) i++;
-      return scratch[i]!;
-    };
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
     const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
@@ -1021,6 +1081,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let statics: Static[] = [];
     // L1: the cast-trigger lines on the battlefield, in the order they entered.
     let castTrigs: CastTrig[] = [];
+    /** The activations of the permanents out: the short list the windows look through, by `rank`, then in the order the permanents entered. `enter` adds to it and `leave` takes from it. */
+    let acts: Act[] = [];
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
@@ -1076,6 +1138,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (sbaOn && p.card !== null && (deckDefs.of.get(p.card)!.sba & SBA_TOUGHNESS) !== 0) stk.sbaDirty |= SBA_BOARD;
       const defs = castOn && p.card !== null ? castDefs.get(p.card) : undefined;
       if (defs !== undefined) { p.ctrig = defs.map((def) => ({ def, n: 0, nTurn: -1 })); castTrigs.push(...p.ctrig); }
+      if (actOn && p.card !== null) { const l = actDefs.get(p.card); if (l !== undefined) for (const spec of l) { let i = acts.length; while (i > 0 && acts[i - 1]!.spec.rank > spec.rank) i--; acts.splice(i, 0, { bf: p, spec, used: 0, usedTurn: 0 }); } }
     };
     // E5b T3: A PERMANENT LEAVES THE BATTLEFIELD (CR 700.4, 701.21).
     /** The mana the board makes on the NEXT turn, without `skip`: the lands, rocks and dorks as `production` prices them, summoning sickness applied (CR 302.6: a dork that entered this turn works next turn). The §2.6 proxy's first key (P(next)).
@@ -1156,6 +1219,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const at = game.battlefield.indexOf(p);
       if (at < 0) return;
       game.battlefield.splice(at, 1);
+      if (acts.length !== 0) acts = acts.filter((a) => a.bf !== p);
       const c = p.card;
       if (c !== null) game.graveyard.push(c);
       resync(p);
@@ -1201,14 +1265,33 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
     // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
     const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e));
-    const liveActivations = (): { label: string; cost: Cost }[] => {
-      const out: { label: string; cost: Cost }[] = [];
+    /** WOULD IT DO NOTHING? Every step is a proliferate with no permanent it could choose (`execEnv.proliferate`: one with counters, none of a kind that hurts it), or counters on a class of which none is out. */
+    const idle = (a: Act): boolean => a.spec.def.steps.every((x) => !game.battlefield.some((q) => {
+      if (q.card === null) return false;
+      if (x.op !== "proliferate") return objectSatisfies(x.object as SubjectFilter, factsOnBoard(q.card, a.bf.card));
+      let any = false;
+      for (const k in q.counters) if (q.counters[k]! > 0) { if (!PROLIFERATE_KINDS.has(k)) return false; any = true; }
+      return any;
+    }));
+    /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
+    const ready = (a: Act): boolean => {
+      const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
+      if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
+      if (d.perTurn !== undefined && a.usedTurn === turn && a.used >= d.perTurn) return false;
+      if (d.gate !== undefined && !holds(d.gate, perms)) return false;
+      if (s.draws > game.library.length || (s.board && idle(a))) return false;
+      return s.finds === null || game.library.some((c) => s.finds!.has(c));
+    };
+    /** `act`: the entry is an activation of `acts` (whose mana is asked with its own tap, `canUse`); absent on an investment. `name` and `kind` label it where a ritual would pay it. An activation the pilot always declines (Mind Stone's draw) is on no list. */
+    const liveActivations = (): { label: string; name: string; kind: string; cost: Cost; act?: Act }[] => {
+      const out: { label: string; name: string; kind: string; cost: Cost; act?: Act }[] = [];
       for (const r of [...rocks, ...dorks]) {
         const inv = r.out?.estimated?.invest;
         if (!inv || r.paid === undefined || r.paid >= inv.activations || r.turn > game.turn) continue;
         if (inv.taps && r.turn >= game.turn && dorks.includes(r)) continue;
-        out.push({ label: "an investment (activation)", cost: costOf(inv.mana, r.out!.estimated!.investCost) });
+        out.push({ label: "an investment (activation)", name: r.name ?? "an investing source", kind: "investment", cost: costOf(inv.mana, r.out!.estimated!.investCost) });
       }
+      for (const a of acts) if (ready(a)) { const name = a.bf.card!.name; out.push({ label: `${name} (activation)`, name, kind: "activation", cost: a.spec.cost ?? NO_COST, act: a }); }
       return out;
     };
     const needPips = (): number[] => {
@@ -1681,7 +1764,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const scaleTapsNow = (): void => {
         while (shadowOk && shadowAt < ledgerSteps.length) {
           const s0 = ledgerSteps[shadowAt++]!;
-          if (s0.pips.length === 0) continue;
+          // A tap step (an ability's {T}) taps its source as a payment does, and the order search starts from these steps; any other step with no pips does nothing.
+          if (s0.pips.length === 0) { if (s0.taps !== undefined && s0.taps.tapped.length > 0) { shadowSteps.push(s0); for (const k of s0.taps.tapped) scaleTapped.add(k); } continue; }
           const st = stampStep(shadowSteps, s0.board, s0.pips, s0.board, []);
           // A step the turn paid replays: if it did not, nothing is known tapped.
           if (st.taps === undefined) { shadowOk = false; scaleTapped.clear(); break; }
@@ -2142,7 +2226,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
-          if (alone(x.cost, HR)) { other.push(x.label); nActs++; }
+          if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) { other.push(x.label); nActs++; }
         }
         let commander = false;
         const cmds = liveCommanders();
@@ -2165,11 +2249,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           subsets.sort((x, y) => x.length - y.length);
           const reached = new Map<string, DeckSlot[] | null>();
           /** The rituals (in the order found) whose mana pays `target`, or null. */
-          const reaches = (target: Cost | null | undefined, enters?: Perm | null): DeckSlot[] | null => {
+          const reaches = (target: Cost | null | undefined, enters?: Perm | null, own: string | null = null): DeckSlot[] | null => {
             if (!target || rits.length === 0) return null;
             // The hold-up of a PLAIN spell is asked of the board AFTER the spell enters (as `alone` and the plain step's `boardAfter` do); every other target is asked of the board as it stands.
             const holdBoard = enters ? boardWith(enters) : board;
-            const key = `${keeperKey()}${contentOf(board)}|RR|${typeof HR === "number" ? HR : `r${HR.id}`}|${holdBoard === board ? "" : `h${contentOf(holdBoard)}|`}${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
+            const key = `${keeperKey()}${contentOf(board)}|RR|${typeof HR === "number" ? HR : `r${HR.id}`}|${holdBoard === board ? "" : `h${contentOf(holdBoard)}|`}${own === null ? "" : `own ${own}|`}${target.total},${target.pips.join(",")}|${rits.map((r) => `${r.cost!.total},${r.cost!.pips.join(",")}:${addsOf(r).join(",")}`).join(";")}`;
             const known = reached.get(key);
             if (known !== undefined && !opts.memoCheck) return known;
             const born = (i: number): PaySource[] => addsOf(rits[i]!).map((colors, k) => ({ key: `dn${i}.${k}`, mana: 1, colors }));
@@ -2179,14 +2263,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (R.length === 0) continue;
               const items = R.map((i) => ({ i, ritual: true, helps: false }));
               const pays = (order: readonly { i: number }[]): boolean => {
-                const steps: PayStep[] = [];
+                const steps: PayStep[] = own === null ? [] : [tapStep(board, own)];
                 let b: PaySource[] = board;
                 for (const x of order) { steps.push({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) }); b = [...b, ...born(x.i)]; }
                 return payCheck([...steps, { board: b, pips: tp }], holdArg(holdOf(holdBoard, holdUp), HR));
               };
               const relaxed = (set: readonly { i: number }[]): boolean => {
                 const b = [...board, ...set.flatMap((x) => born(x.i))];
-                return payCheck([...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], holdArg(holdOf(holdBoard, holdUp), HR));
+                return payCheck([...(own === null ? [] : [tapStep(board, own)]), ...set.map((x) => ({ board: b, pips: payPips(rits[x.i]!.cost!.total, rits[x.i]!.cost!.pips) })), { board: b, pips: tp }], holdArg(holdOf(holdBoard, holdUp), HR));
               };
               const found = orderedPayable(items, pays, relaxed);
               if (found) { out = found.map((x) => rits[x.i]!); break; }
@@ -2217,14 +2301,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (r) { nRitSpells++; for (const x of r) ritCards.add(x); }
             }
             nRitSpells += ritCards.size;
-            for (const x of [...rocks, ...dorks]) {
-              const inv = x.out?.estimated?.invest;
-              if (!inv || x.paid === undefined || x.paid >= inv.activations || x.turn > turn || inv.mana <= 0) continue;
-              if (inv.taps && x.turn >= turn && dorks.includes(x)) continue;
-              const c = costOf(inv.mana, x.out!.estimated!.investCost);
-              if (alone(c, HR)) continue;
-              const r = reaches(c);
-              if (r) { other.push(`${label(r)} -> ${x.name ?? "an investing source"} (investment)`); nActs++; }
+            for (const x of liveActivations()) {
+              // An activation of a source on the board pays with its own tap made first, as `canUse` asks it.
+              const own = x.act === undefined ? null : actKey(x.act);
+              if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) continue;
+              const r = reaches(x.cost, undefined, own);
+              if (r) { other.push(`${label(r)} -> ${x.name} (${x.kind})`); nActs++; }
             }
             for (const e of cmds) { const enters = !isExtraAccel(e) ? permAt(e) ?? undefined : undefined; if (!alone(e.cost, HR, enters) && reaches(e.cost, enters)) { commander = true; nCmd++; } }
           }
@@ -2296,45 +2378,87 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (bf.rock !== undefined) pool += mana;
         // E5b T2: THE CARD'S OWN SPELL CLAUSES run as it resolves, after it has entered; what they and its enters trigger set off waits for the priority below.
         runSpell(cast);
-        if (landTrigger === undefined && tapTrigger === undefined && a.kind !== "rock" && a.kind !== "dork" && legacyFetch.has(cast)) {
-          // A FETCHED LAND DOES NOT CONSUME THE LAND DROP: it is put onto the battlefield, not played (CR 305.2), and it follows its own tapped state, which the spell's text states.
-          // A FETCH SPELL IS NOT A FETCHLAND: it is cast (CR 601), resolves and goes to the graveyard, and its search pool is compiled (`compile.ts`: `searchNames`); the land it finds enters through the same `landRules.make` a fetchland's does (`land.ts`).
-          // A FETCH UNDER PLAIN CASTING (owner rulings 2026-12-06): every land it finds is a REAL card taken out of the library, from ONE pool -- the lands its text can find (basic only, a land type, a shared type) -- and the player CHOOSES them,
-          // by two things in order, in `policy.ts`. NEED NOW: the colours the available spells and abilities (`needPips`: hand, the commander in the command zone, the priced activations) want and the board cannot already make (`pickLand`, the land drop's own scoring, against the board's colours).
-          // THE DECK'S DISTRIBUTION: when need does not decide (a tie, no unmet need at all), the land of the colours the deck's costs use most (`landWeight`: the coloured pips of every nonland card and the commander). An exact tie is broken at random from the policy stream: under "perGame" the pool is shuffled, under "run" it is rotated by a random offset, as it always was.
-          // A split fetch (Cultivate, Kodama's Reach) chooses the hand land first, then the battlefield land against the board and the hand land, so two different basics when that serves the hand. A pool of one gives the BATTLEFIELD land and nothing to the hand; an empty pool finds nothing, so no land enters.
-          // A LAND-FETCH COMMANDER HAS A DEF BUT NO SEARCH POOL (`compileDefs` compiles the commanders, `extras`, priced from `alsoPrice`, for their mana abilities only; `searchNames` is `undefined` on them): it takes the placeholder path below, as it always has (main 0e017dbc), where the
-          // FETCHED LAND'S IDENTITY IS UNKNOWN TO THIS MODEL -- the spell says "a basic land" or "a Forest" and the trial never chooses one. It counts as a LAND and as NEITHER a basic nor a type, which is the pessimistic direction for every other conditional land on the
-          // board: fewer suppliers means more of them enter tapped. Stated rather than guessed; its COLOUR is known (`fetchMaskOf` reads what it may find against the lands this deck holds).
-          // CEILING: a fetch that does not say "basic" ("an Island or Mountain card", "a land card") may find a basic or not; it stays "".
-          const def = deckDefs.of.get(cast)!;
-          const split = def.searchNames === undefined ? null : policy.chooseFetched(def.searchNames, 0);
-          let fetchedTapped = a.fetchTapped === true && opts.landsUntapped !== true;
-          if (split === null) {
-            // The placeholder: a land with no name and no type, its colours the commander's (`cast.colors`); the land it found is a random land taken out of the library (`takeLand`: the permanent's card, null when the library holds none). A commander's `toHand` is never set, so nothing goes to the hand.
-            const fetched = permanent(null, turn, fetchedTapped);
-            fetched.land = { name: "", cond: NO_COND, enteredTurn: turn, enteredTapped: fetchedTapped, typeLine: "", basic: false, output: { amount: 1 }, everyLandType: false, colors: cm.colors };
-            fetched.perm = FETCHED_LAND;
-            enter(fetched);
-            fetched.card = takeLand();
-            if (!fetchedTapped) pool += 1;
-          } else if (split.bf !== undefined) {
-            // A CHOSEN BATTLEFIELD LAND IS THE REAL CARD: its own colours, type line and basic-ness, as the land drop reads them, the fetch's tapped entry and its own (a Triome found by an untapped fetch enters tapped).
-            const fetched = landRules.make(split.bf, a.fetchTapped === true && opts.landsUntapped !== true, true);
-            fetchedTapped = fetched.tapped;
-            enter(fetched);
-          }
-          // OWNER RULING 2026-12-06: the land the spell puts into the hand is a REAL card. It leaves the library and enters the hand through `take`, so a later land drop can play it, the cleanup can cut it, `cardsAvailable` counts it once (`take` adds it to `avail`),
-          // and it is out of the library for every later draw.
-          if (split !== null) {
-            for (const x of [...(split.bf ? [split.bf] : []), ...split.hand]) game.library.splice(game.library.indexOf(x), 1);
-            for (const x of split.hand) take(x);
-            if (split.bf !== undefined && !fetchedTapped) pool += 1;
-          }
-        }
         // THE SPELL HAS RESOLVED (CR 608.2n): the player receives priority (CR 117.3b).
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       } };
+      /** The key of a permanent's mana on the board as it stands, or null when it is no source there. A source that is sacrificed without {T} is asked for the same way (its mana is not used for its own ability, and the hold-up must not count on it): no card that runs has that shape. */
+      const sourceKey = (p: Bf): string | null => {
+        let i: number;
+        const key = p.land !== undefined ? ((i = lands.indexOf(p.land)) < 0 ? null : landKey(i)) : p.rock !== undefined ? ((i = rocks.indexOf(p.rock)) < 0 ? null : rockKey(i)) : p.dork !== undefined ? ((i = dorks.indexOf(p.dork)) < 0 ? null : dorkKey(i)) : null;
+        return key !== null && ledgerBoard().some((x) => x.key === key) ? key : null;
+      };
+      /** THE TURN'S PAYMENTS, BEFORE A SOURCE LEAVES: a source's key is its place in its view (`l3`), so when `p` goes the ones after it move down and the next to enter takes a place the turn may have tapped. Every step is written again with the keys the sources will have, and `p`'s own under a name nothing takes (it stays on the boards it stood on). The same sources tapped, the same pools.
+       *  CEILING: only an activation's own sacrifice does it (`leave` says what any other leave of a source mid-turn does), and a numeric hold-up above 0, which no product arm asks, sorts sources by key, so its replay may choose other taps than before. */
+      const renameGone = (p: Bf): void => {
+        const at: Record<string, number> = { l: p.land === undefined ? -1 : lands.indexOf(p.land), r: p.rock === undefined ? -1 : rocks.indexOf(p.rock), d: p.dork === undefined ? -1 : dorks.indexOf(p.dork), f: p.landfall === undefined ? -1 : landfalls.indexOf(p.landfall) };
+        if (ledgerSteps.length === 0 || (at.l! < 0 && at.r! < 0 && at.d! < 0 && at.f! < 0)) return;
+        const move = (n: number, gone: number): string => (gone < 0 || n < gone ? String(n) : n === gone ? `x${actN}` : String(n - 1));
+        const rename = (key: string): string => { const m = /^([lrdf])(\d+)(?::(\d+))?$/.exec(key); return m === null ? key : `${m[1]!}${move(Number(m[2]), at[m[1]!]!)}${m[3] === undefined ? "" : `:${move(Number(m[3]), at.l!)}`}`; };
+        const boards = new Map<readonly PaySource[], PaySource[]>();
+        const boardOf = (b: readonly PaySource[]): PaySource[] => { let n = boards.get(b); if (n === undefined) { n = stableBoard(b.map((x) => { const key = rename(x.key); return key === x.key ? x : { ...x, key }; })); boards.set(b, n); } return n; };
+        const stepOf = (st: HeldStep): HeldStep => ({ ...st, board: boardOf(st.board), ...(st.taps === undefined ? {} : { taps: { ...st.taps, tapped: st.taps.tapped.map(rename), hold: boardOf(st.taps.hold) } }) });
+        ledgerSteps = ledgerSteps.map(stepOf);
+        traceSteps = traceSteps.map(stepOf);
+        // What is read off the steps' keys is read again.
+        scaleTapped = new Set<string>();
+        shadowSteps = []; shadowAt = 0; shadowOk = !heldMode && holdUp === 0;
+        if (heldMode && scaleOn) for (const st of ledgerSteps) if (st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
+      };
+      const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || a.spec.def.activation!.sacrificeSelf ? sourceKey(a.bf) : null);
+      /** MAY THE PILOT USE THIS ACTIVATION NOW? It is there to be used (`ready`), and the turn can pay its mana, through `canAfford`, so the colours and the hold-up are the ones every payment meets.
+       *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
+       *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
+      // SPEED (#1993): `isReady` says the caller has just asked `ready` (the snapshot's list, `liveActivations`), so it is not asked twice.
+      const canUse = (a: Act, isReady = false): boolean => {
+        if (!isReady && !ready(a)) return false;
+        const s = a.spec, key = actKey(a);
+        if (key === null) return s.cost === null || canAfford(s.cost.total, s.cost);
+        const board = ledgerBoard(), hold = holdArg(heldBoard(board, true), reserveNow());
+        return payCheck(s.cost === null ? [...ledgerSteps, tapStep(board, key)] : [...ledgerSteps, tapStep(board, key), { board, pips: infoOf(s.cost).pips }], hold);
+      };
+      /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
+      const activate = (a: Act): void => {
+        const s = a.spec, d = s.def.activation!, p = a.bf;
+        if (a.usedTurn !== turn) { a.usedTurn = turn; a.used = 0; }
+        a.used++;
+        plays++;
+        const key = actKey(a);
+        // The payment is decided under the reserve the ability was asked under (`canUse`), as the plain step's are.
+        if (key !== null) {
+          stampR = reserveNow();
+          const st = tapStep(ledgerBoard(), key);
+          ledgerSteps.push(st);
+          if (heldMode && scaleOn) scaleTapped.add(key);
+          if (!heldMode && opts.scalingTrace !== undefined && scaleOn) traceSteps.push(st);
+        }
+        if (d.tap) p.tapped = true;
+        if (s.cost !== null) { pool -= s.cost.total; paidCost(s.cost.total, s.cost); }
+        stampR = null;
+        if (d.sacrificeSelf) { renameGone(p); leave(p, true); }
+        putOnStack(stk, OBJ_ABILITY, FX_NONE, p);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        resolveTop(stk, p);
+        runClause(s.def, execEnv, p.card);
+        if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      };
+      let actN = 0;
+      /** USE EVERY ACTIVATION OF A WINDOW (0: any of them) that can be used, one at a time, the first on the list first, looking again from the top after each; true when any was. After the spells a land it brought to the hand is played at once if the turn's land play is still to be made.
+       *  IT ENDS. Each use spends at least one of three things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; or a unit of mana. All three are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite
+       *  (a sacrificed commander is cast again only for mana). `ACT_BOUND` says so in code: past it the turn throws, it never spins. */
+      const useActs = (window: 0 | 1 | 2): boolean => {
+        let any = false;
+        for (;;) {
+          let a: Act | undefined;
+          for (const x of acts) if ((window === 0 || x.spec.window === window) && canUse(x)) { a = x; break; }
+          if (a === undefined) return any;
+          if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${a.bf.card!.name})`);
+          activate(a);
+          if (window === 0) dropEvery();
+          any = true;
+        }
+      };
+      /** WINDOW 1 (owner rulings 2026-12-21): with the accelerants cast, the ramp, then the free draws; after any use the accelerants get another look (a drawn rock, a land still to play). It ends as `useActs` does: every pass but the last used an activation, and `ACT_BOUND` counts the turn's, not the pass's. */
+      const windowOne = (): void => { while (useActs(1) || useActs(2)) castAccelerants(); };
       let plain: number[] = [];
       // THE COMMANDERS IN THE COMMAND ZONE ARE CANDIDATES TOO (unit 4.5e, spec D1 P13): one still to cast (`liveCommanders`) that is not a hand card (a mana-making commander is the accelerant step's) with a cost. Indices `hand.length + k`, k the order of `extras`, and collide with none; `cmd` marks them, and at a tie in mana value and rituals the commander is cast before a hand card (owner 2026-12-05: "then the commander, then canonical order").
       // A cast commander is a permanent: its draw, tutor and fixer fields are none (`extras` carry none), and its triggered clauses run like a library card's (E5b T4, #1985).
@@ -2629,11 +2753,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       interface ScaleStep { st: HeldStep; lo: number; hi: number; pool: string; next: number }
       /** EVERYTHING THE SEARCH KEEPS FOR THE PLAIN STEP, made when a set first comes to it (#2027: a turn with no such set makes none of it). Returns the question the choice asks. */
       const scaleMake = (): ((r: readonly number[], sp: readonly number[]) => Ordered[] | null) => {
-        /** The turn's steps as the search replays them (every one with its taps), or null when a step carries none; the pool they leave is the last stamped step's (`stateOf`, commit.ts). The turn's steps do not change while the choice is made. */
+        /** The turn's steps as the search replays them (every one with its taps), or null when a step carries none; the pool they leave is that of the last stamped step with pips (a tap step names none; `stateOf`, commit.ts). The turn's steps do not change while the choice is made. */
         scaleTapsNow();
         const base: readonly HeldStep[] | null = heldMode ? (ledgerSteps.every((x) => x.pips.length === 0 || x.taps !== undefined) ? ledgerSteps : null) : shadowOk && shadowAt === ledgerSteps.length ? shadowSteps : null;
         let basePool = "";
-        if (base !== null) for (let k = base.length - 1; k >= 0; k--) { const t0 = base[k]!.taps; if (t0 !== undefined) { basePool = t0.pool.join(","); break; } }
+        if (base !== null) for (let k = base.length - 1; k >= 0; k--) { const t0 = base[k]!.taps; if (t0 !== undefined && base[k]!.pips.length > 0) { basePool = t0.pool.join(","); break; } }
         const costs: HoldCosts = typeof PR === "number" ? [] : PR.costs;
         /** What the reserve needs at least: the shortest cost of R (0 for none). */
         let needR = 0;
@@ -2948,6 +3072,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         pool = production();
         addPool = poolAdder; productionNow = production; dropExtra = dropEvery; putLand = putLandOnBoard; boardChanged = boardStale;
         plays = 0;
+        actN = 0;
         ledgerSteps = [];
         const openHeld = heldMode && opts.holdTrace !== undefined ? game.hand.filter((c) => heldInstants.has(c)).length : 0;
         stampR = null;
@@ -2993,7 +3118,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             liGames.seen[turn - 1]!.push(landsSeen); liGames.played[turn - 1]!.push(landsPlayed); liGames.discarded[turn - 1]!.push(landsDiscarded);
           }
         }
+        if (opts.tapAtOpen === true) { const b = ledgerBoard(); if (b.length > 0) ledgerSteps.push(tapStep(b, b[0]!.key)); }
         castAccelerants();
+        if (acts.length !== 0) windowOne();
         // THE INVESTMENT STEP (#1279, owner 2026-10-20): a self-put counter gate (`ManaOutput.estimated.invest`) is paid LIKE AN ACCELERANT CAST -- the first turn the pool covers it (less the hold-up), at most ONE
         // activation per source per turn, in board order (rocks, then dorks). It is stated policy that accelerant cards come first and investments after, once: the pool an investment leaves is not offered to
         // the accelerants again (at most one investing source per deck in the corpus). The activation's refund comes back to the pool. The counters land as the activation resolves, and the source has either tapped
@@ -3057,6 +3184,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           runSpell(cast);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
           castAccelerants();
+          if (acts.length !== 0) windowOne();
         }
 
         const cmdNow: string[] | undefined = opts.observe ? [] : undefined;
@@ -3212,6 +3340,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
         // E5b-F4: what a spell of the step put off (`plainLater`) is made now, the step's casts and discards out of the hand. Only a clause fills it, and `plainGone` is set as the plain step opens.
         if (plainGone !== null) { if (plainGone.size > 0) { game.hand = game.hand.filter((c) => !plainGoneSet.has(c)); plainGoneSet.clear(); } plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
+        // WINDOW 2 (owner rulings 2026-12-21): with the spells cast, every other activation from the mana they left. It ends as `useActs` does.
+        // CEILING: a spell drawn here waits for the next turn, though mana may be left for it: the turn's spells are chosen once.
+        if (acts.length !== 0) useActs(0);
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (heldMode && turn <= turns) {
@@ -3306,10 +3437,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
               if (heldKind === "answer") aPay++; else pPay++;
               if (heldUpCheck.on && cost.total > 0) {
                 // THE UNTAPPED PERMANENTS' MANA, counted from the game's own lands, rocks and dorks and NOT from the ledger's board or `isFloating` (so the hook cannot agree with a wrong predicate): the mana of a loyalty ability or a phase trigger floats and is left out. A tap bonus is not counted, so a deck with one may throw here; no test deck has one.
+                // A SOURCE AN ABILITY TAPPED (`activate` sets it; a payment for a spell does not) is no untapped permanent.
+                const used = new Set<unknown>();
+                for (const p of game.battlefield) if (p.tapped) for (const x of [p.land, p.rock, p.dork]) if (x !== undefined) used.add(x);
+                heldUpCheck.tapped += used.size;
                 let standing = 0;
-                for (const l of lands) if (!(l.enteredTapped && l.enteredTurn === turn)) standing += l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
-                for (const r of rocks) if (r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
-                for (const d of dorks) if (d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
+                for (const l of lands) if (!used.has(l) && !(l.enteredTapped && l.enteredTurn === turn)) standing += l.scale !== undefined ? scaleNow(l.scale) : produced(l.output, lands, perms, turn, l.enteredTurn, game.landsPlayed > 0);
+                for (const r of rocks) if (!used.has(r) && r.floats !== true && r.turn <= turn && (r.until === undefined || turn <= r.until)) standing += r.scale !== undefined ? scaleNow(r.scale) : r.out ? produced(r.out, lands, perms, turn, r.turn, game.landsPlayed > 0, r.readyFrom) : r.mana;
+                for (const d of dorks) if (!used.has(d) && d.floats !== true && d.turn < turn && (d.until === undefined || turn <= d.until)) standing += d.scale !== undefined ? scaleNow(d.scale) : d.out ? produced(d.out, lands, perms, turn, d.turn, game.landsPlayed > 0, d.readyFrom) : d.mana;
                 // A KEEPER (`manaRetention`) keeps floating mana through the turn's end in the pool arm (`endBoard`): its units are the end board's floating sources, so the hook counts them as standing, or it would throw on a payment the keeper made payable. TEST-ONLY and not independent of the keeper rule: it counts the floating sources of the board the keeper left (`board` is `endBoard`'s), so it checks that the payment check agrees with the board, not that the keeper kept the right units (the keeper rule is pinned by `float-pay.test.ts`).
                 if (poolArm) standing += board.filter(isFloating).reduce((n, x) => n + x.mana, 0);
                 if (cost.total > standing) throw new Error(`goldfish: ${c.name} (cost ${cost.total}) counted payable with ${standing} mana of untapped permanents at turn ${turn}`);
@@ -3484,7 +3619,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       startedAt = new Set<string>();
       plainCount = 0;
       cmdCast = new Set<DeckSlot>();
-      scratch = [];
       disp.reset(); endDrawN = 0;
       drawCarry = (t + 0.5) / trials;
       hmPredicted = null;
@@ -3505,6 +3639,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       landfalls = [];
       statics = [];
       castTrigs = [];
+      acts = [];
       castMana = NO_CAST_MANA;
       lfResolved = 0;
       lfGoneTurn = -1;

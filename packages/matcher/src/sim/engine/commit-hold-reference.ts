@@ -1,7 +1,7 @@
 /** TEST SUPPORT ONLY: the cost-set hold-up (H1) by brute force, for `commit-hold-fuzz.test.ts`. No cap on the size of a reserve, no identical-source skipping, no early no: every subset of the hold sources is built and asked of the reference payer (`commit-reference.ts`), never of `canPayNow`. Not imported by product code. */
 import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
-import { referenceCommitTaps, type Committed } from "./commit-reference.js";
+import { referenceCommitTaps, referenceTap, type Committed } from "./commit-reference.js";
 
 type PayPip = number | "any";
 type Costs = readonly (readonly PayPip[])[];
@@ -62,7 +62,7 @@ export function refCommittedPayableCosts(steps: readonly PoolStep[], hold: { boa
   for (const st of steps) {
     const ph = st.phase ?? 0;
     if (ph !== phase) { pool = []; phase = ph; }
-    if (st.pips.length === 0) continue;
+    if (st.pips.length === 0) { if (!referenceTap(st, tapped)) return false; continue; }
     const r = refCommitStepCosts(st.pips, st.board.filter((x) => !tapped.has(x.key)), pool, hold.board.filter((x) => !tapped.has(x.key)), hold.costs);
     if (r === null) return false;
     for (const k of r.tapped) tapped.add(k);

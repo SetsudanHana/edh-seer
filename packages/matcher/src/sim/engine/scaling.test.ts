@@ -451,6 +451,16 @@ describe("a set of many Elves is searched step by step, and finds what every ord
   }
 });
 
+describe("a source an ability's {T} tapped is tapped for the order search too (the activations unit, #1993)", () => {
+  const elves = (): DeckCard[] => [real("Priest of Titania"), real("Elvish Archdruid"), ...many(6, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...many(8, (i) => card(`Elf A${i}`, "Creature — Elf", 2, "{1}{G}")), ...many(4, (i) => card(`Elf B${i}`, "Creature — Elf Warrior", 3, "{1}{G}{G}"))];
+  for (const holdUp of [0, "held"] as const) test(`a Forest tapped by a tap step as the phase opens (holdUp ${holdUp}): the step-by-step search finds what the whole checks find, and fewer spells are cast than with the Forest free`, () => {
+    const run = (tapAtOpen: boolean): number => castBy(simulateLegacy(elves(), base({ trials: 100, turns: 8, seed: 11, holdUp, memoCheck: true, tapAtOpen })), 8).reduce((n, x) => n + x, 0);
+    const tapped = run(true), free = run(false);
+    expect(tapped).toBeGreaterThan(0);
+    expect(tapped).toBeLessThan(free);
+  });
+});
+
 describe("the Opus re-review of the helper mark (RED FIRST)", () => {
   const elves = (): DeckCard[] => [real("Priest of Titania"), real("Elvish Archdruid"), ...many(5, (i) => card(`Forest ${i}`, "Basic Land — Forest", 0)), ...many(6, (i) => card(`Elf ${i}`, "Creature — Elf", 2, "{1}{G}"))];
   test("hindsight taps are refused with the flag: the taps the turn made, and the step-by-step order search, are committed taps'", () => {

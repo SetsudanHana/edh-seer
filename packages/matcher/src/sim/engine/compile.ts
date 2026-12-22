@@ -1,5 +1,5 @@
 /** THE COMPILED CARD (spec 2.1, 2.2): per deck, once, a `DeckCard` becomes the part of a `CardDef` the engine reads. E4a compiles lands only: the `replacements` (an "enters tapped" clause, CR 614.12) and the `activated` clauses (a fetchland, CR 701.21 for the sacrifice and 701.23 for the search),
- *  plus what a land-fetch SPELL searches for (`searchNames`; a spell's clauses are `onResolve` from E5b, until then it keeps its own cast path in `legacy.ts`).
+ *  and no search of a land-fetch SPELL: that is a clause (E5b).
  *  E4c adds the effects a spell has AT RESOLUTION (`onResolve`): a ritual's mana (spec section 3, "Spells").
  *  The draws, tutors and land-to-hand searches are the clause engine's (E5b): a def carries none of them.
  *  E4e adds the permanent a card is once it enters (`perm`, CR 110.1) and whether it starts in the command zone (`startsInCommand`, CR 408.3, 903.6).
@@ -73,8 +73,6 @@ export interface CardDef<S = unknown> {
   statics: StaticDef[];
   replacements: ReplacementDef[];
   activated: ActivatedDef[];
-  /** A land-fetch spell's search pool; `undefined` on every other card. */
-  searchNames: ReadonlySet<string> | undefined;
   /** What the spell does as it resolves (E4c, E4d): empty for every card that is no ritual, tutor, land-to-hand or draw spell. An instant or sorcery's draw (Divination) is a part of its resolution; a PERMANENT's enters draw (Elvish Visionary) is a trigger of the def (`triggers`, CR 603.6a) since E5a, and goes on the stack after the permanent enters. */
   onResolve: readonly ResolveEffect<S>[];
   /** THE PERMANENT THIS CARD IS ONCE IT IS ON THE BATTLEFIELD (E4e; CR 110.1: a card becomes a permanent as it enters; CR 400.1, the battlefield is a zone), for the board-count gates (`gate.ts`): its types, subtypes, mana value and printed power, made once per deck, one object a card (the board's views and the gates' facts are keyed by it). `null` for an instant or a sorcery, which never stays.
@@ -134,7 +132,7 @@ function colourGateFields(dc: DeckCard, deck: readonly DeckCard[]): { colourGate
 }
 
 /** `slots[i]` is `deck[i]`'s slot; `extras.slots[i]` is `extras.cards[i]`'s (a commander, priced and cast from the command zone). `landsUntapped` is the option that reads every land and every fetched land as untapped: it compiles to no replacement and an untapped search.
- *  A commander gets a mana ability and nothing else: no replacement, no activation and no search pool (a land-fetch commander takes the placeholder path in `legacy.ts`, as it always has). */
+ *  A commander gets a mana ability and nothing else: no replacement and no activation. */
 export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], landsUntapped: boolean, mana: ManaContext, extras: { cards: readonly DeckCard[]; slots: readonly S[] }): DeckDefs<S> {
   const of = new Map<S, CardDef<S>>();
   const lib = deck.map((d) => ({ typeLine: d.card.typeLine ?? "", name: d.card.name }));
@@ -156,8 +154,8 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
       limits: loyaltyMana(dc, gateDeck, true) ? LOYALTY : undefined,
     };
     const replacements: ReplacementDef[] = isLand && !landsUntapped ? [{ kind: "enters-tapped", cond: classifyLand(dc.card, dc.tags) }] : NONE;
-    const names = fetches ? new Set(fetchableLands(dc.card.oracleText ?? "", lib).map((x) => x.name)) : undefined;
-    const fetchActivated: ActivatedDef[] = isLand && names !== undefined
+    const names = isLand && fetches ? new Set(fetchableLands(dc.card.oracleText ?? "", lib).map((x) => x.name)) : undefined;
+    const fetchActivated: ActivatedDef[] = names !== undefined
       ? [{ cost: { sacrificeSelf: true }, effect: { kind: "search-put", names, tapped: fetchTappedOf(dc) && !landsUntapped, untapsAt: fetchUntapsOf(dc) ? FETCH_UNTAP_LANDS : undefined } }]
       : [];
     // THE SPELL'S EFFECTS AT RESOLUTION (E4c). A land is none of them.
@@ -176,7 +174,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const statics: StaticDef[] = fx ? [{ kind: "fixer", mask: colorMask(fx.colours), covers: fx.covers }] : NONE_STATIC;
     const tb = isLand ? undefined : tapBonusOf(dc);
     const creature = creatureOf(dc);
-    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, searchNames: isLand ? undefined : names, onResolve, perm: permOf(dc), creature: creature, startsInCommand: false, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
+    of.set(slots[i]!, { manaAbilities: [ability], triggers, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics, replacements, activated, onResolve, perm: permOf(dc), creature: creature, startsInCommand: false, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
   });
   extras.cards.forEach((dc, i) => {
     const ability: ManaAbility = {
@@ -190,7 +188,7 @@ export function compileDefs<S>(deck: readonly DeckCard[], slots: readonly S[], l
     const tb = tapBonusOf(dc);
     const lf = landfallOf(dc, gateDeck, true);
     const creature = creatureOf(dc);
-    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], searchNames: undefined, onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creature, startsInCommand: true, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
+    of.set(extras.slots[i]!, { manaAbilities: [ability], triggers: lf > 0 ? [landfallTrigger(lf, ability.colors)] : NONE_TRIGGERS, triggeredMana: tb ? [{ trigger: "tapped-for-mana", need: tb, colors: ability.colors }] : NONE_TRIGGERED, statics: NONE_STATIC, replacements: NONE, activated: [], onResolve: NONE_RESOLVE, perm: permOf(dc), creature: creature, startsInCommand: true, sba: sbaOf(creature, dc.tags?.manaLines).sba, sbaExempt: sbaOf(creature, dc.tags?.manaLines).exempt });
   });
   let sbaMask = 0;
   const sbaExempt: S[] = [];

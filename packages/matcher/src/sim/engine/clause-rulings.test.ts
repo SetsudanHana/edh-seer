@@ -122,17 +122,11 @@ describe("R3: an opponent-actor trigger header needs opponents, it does not refu
   });
 });
 
-describe("O1 (interim, until CF3): Sakura-Tribe Elder keeps the old self-sacrifice fetch on the flag-on path", () => {
-  test("the plan runs no clause for it, and says the old fetch stays", () => {
+describe("O1, settled: Sakura-Tribe Elder's search is its own activated clause", () => {
+  test("the plan runs it, and nothing refuses the card", () => {
     const p = planCard(real("Sakura-Tribe Elder"), false);
-    expect(p.run).toEqual([]);
-    expect(p.refusal).toBe("kind: activated");
-    expect(p.legacyFetch).toBe(true);
-  });
-  test("as narrow as the old branch's own match: an activated draw is no land fetch, a card with a runnable clause is not kept, a land is the land path's", () => {
-    for (const n of ["Spectral Sailor", "Azure Mage"]) expect(planCard(real(n), false).legacyFetch, n).toBeUndefined();
-    expect(planCard(real("Expedite"), false).legacyFetch).toBeUndefined();
-    expect(planCard(real("Coveted Jewel"), false).legacyFetch).toBeUndefined();
+    expect(p.run.map((d) => [d.kind, d.steps.map((x) => x.op)])).toEqual([["activated", ["search", "put", "shuffle"]]]);
+    expect(p.refusal).toBeUndefined();
   });
   const forests = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => ({ card: { name: "Forest", typeLine: "Basic Land \u2014 Forest", oracleText: "({T}: Add {G}.)", keywords: [], colors: [], colorIdentity: ["G"], manaValue: 0, manaCost: "", layout: "normal", ...(i < 0 ? {} : {}) }, tags: null }) as unknown as DeckCard);
   test("the default path: the elder is cast and a land enters from the library (more lands on the battlefield than land drops); the same deck with a Forest in its place never has more", () => {

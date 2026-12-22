@@ -4,7 +4,7 @@
  *  Each deck-arm runs OLD traced, NEW traced, NEW bare and NEW under `memoCheck` (about 2x the cost of the unchecked pair); `--no-memo-check` skips the last and the run says NOT THE GATE.
  *  Reports: per deck x arm the moved share, the flagged shares by kind and the commit counter's share and mean; the headline cells OLD vs NEW with mean plain casts by T10 and the castable-turn share, by deck class; `--json FILE` writes every row; the speed table (NEW, OLD, frozen `simulate`, the product call).
  *
- *  `--mode commit` (E4b task 9): OLD = product pool, hindsight taps; NEW = committed taps; per deck-arm the moved games, the prereg cap (`--caps`), the moved games holding no flagged check, and the headline cells against the prereg directions (`--json`, `--md`). `--mode commit-time`: hindsight vs committed per-game cost. `--mode commit-count`: the stricter commit counter.
+ *  `--mode commit` (E4b task 9): OLD = product pool, hindsight taps; NEW = committed taps; per deck-arm the moved games, the prereg cap (`--caps`), the moved games holding no flagged check, and the headline cells against the prereg directions (`--json`, `--md`). `--mode commit-time`: hindsight vs committed per-game cost. (Every arm with the ledger, hindsight taps, the E2 trace or a commit counter uses no activated ability, `actsPlayed` in `legacy.ts`, so a paired pass compares like with like; the two speed tables time a plain committed call, which does use them.) `--mode commit-count`: the stricter commit counter.
  *
  *
  *  `--mode held` (H1, #1993): OLD = the product's hold-up arm at numeric `holdUp: 2`, NEW = `holdUp: "held"`, both pay "pool" with committed taps, 277 decks, per game; greedy is the control. Gates: greedy OLD = NEW, every moved hold-up game attributed (a turn at or before its first difference whose reserve is not exactly [[any,any]]), no-held-instant decks NEW digest = greedy digest; direction of mean plain casts by deck class (reported, a miss is listed and not an exit). `--json`, `--md`, `--no-time` (skips the speed table on a fixed sample of decks). Exit 1 on a gate miss, after the files are written.
@@ -146,6 +146,7 @@ if (values.mode === "commit") {
   process.exit(vT.pass ? 0 : 1);
 }
 // `--mode timings-dump` (run on the OLD commit) and `--mode timings --old FILE` (run on the NEW one): E4b task 11, the literal timings. The dump holds, per deck-arm, a short hash of every game's whole record and the headline cells; `timings` runs the same on this commit, compares game by game and counts the moved games that hold no fixer, landfall or tap-bonus permanent (`E2Game.timingCards`). Writes `--json` and `--md`; exit 1 if any moved game holds none.
+// It runs with the E2 trace, which plays no activated ability (`actsPlayed`, `legacy.ts`): a change that touches only those reports 0 moved games here.
 if (values.mode === "timings-dump" || values.mode === "timings") {
   const orderM = decks.map((_, i) => i).sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
   const itemsM: Item[] = orderM.flatMap((deck) => ARMS.map((_a, arm): Item => ({ deck, arm: arm as 0 | 1, kind: "timings", trials, ...(values.fork ? { fork: true, ...(values["fork-per-game"] ? { forkPerGame: true } : {}) } : {}) })));

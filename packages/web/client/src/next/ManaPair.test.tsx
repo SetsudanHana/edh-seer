@@ -160,7 +160,7 @@ describe("F5: the mana figures show both arms", () => {
     expect(withCounts.unhandledShare).toEqual({ unhandled: 7, cardLevel: 2, needsOpponents: 1 });
     const { container } = render(<ManaPair pair={withCounts} read={READ} />);
     expect(readShareShown(container)).toBe(true);
-    expect(unhandledShown(container)).toMatch(/7 abilities .*cannot run yet, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
+    expect(unhandledShown(container)).toMatch(/7 abilities .*does not run yet, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
     cleanup();
     // ONE card with both card-level reasons is one card, not two
     const one = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [{ clause: -1, card: "Dungeon Crawler" }, { clause: -1, card: "Dungeon Crawler" }], needsOpponents: [] } });

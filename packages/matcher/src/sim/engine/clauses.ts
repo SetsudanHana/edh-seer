@@ -20,7 +20,8 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
-import { MODE_OPS, chooseMode, unrunnable } from "./clause-exec.js";
+import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
+import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
 
 /** The actions a ClauseDef step may be (the ops of the brief's list, plus `shuffle`). */
@@ -58,6 +59,22 @@ export interface ClauseStep {
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
   counter?: string;
 }
+/** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
+export interface ActivationFacts {
+  /** The mana it costs ("{3}{U}"), absent when it costs none. */
+  mana?: string;
+  /** {T} (CR 107.5: a permanent already tapped cannot pay it; CR 302.6: nor can a creature we have not controlled since our turn began). */
+  tap: boolean;
+  /** It sacrifices the permanent itself. */
+  sacrificeSelf: boolean;
+  /** The most lands its own steps put onto the battlefield. The pilot's fact: a mana source is given up (`sacrificeSelf`) only for at least as many lands (owner ruling 2026-12-21: never sacrifice a mana source to draw). The plan refuses nothing for it. */
+  landsPut: number;
+  /** At most this many uses a turn. */
+  perTurn?: number;
+  timing?: "sorcery" | "your-turn";
+  /** "Activate only if you control ...", as a board count. */
+  gate?: BoardGate;
+}
 export interface ClauseDef {
   /** `<card>#<clause>` */
   id: string;
@@ -75,6 +92,8 @@ export interface ClauseDef {
   functionsIn?: Zone[];
   steps: ClauseStep[];
   cost?: Payment & { mana?: string };
+  /** Present on every activated clause that compiles, and on no other (see `ActivationFacts`). */
+  activation?: ActivationFacts;
   /** Some step is optional ("you may"). */
   may: boolean;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
@@ -192,7 +211,25 @@ function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: tru
   return Object.keys(rest).length > 0 ? { filter: subject } : {};
 }
 
-/** Compile one card's units: the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
+/** The facts of an activated unit `activationReasons` refused nothing of. `landsPut` waits for the steps. */
+function activationOf(u: Unit): ActivationFacts {
+  const out: ActivationFacts = { tap: u.cost?.tap === true, sacrificeSelf: (u.cost?.sacrifice?.length ?? 0) > 0, landsPut: 0 };
+  if (u.cost?.mana !== undefined) out.mana = u.cost.mana;
+  if (u.limits?.perTurn !== undefined) out.perTurn = u.limits.perTurn;
+  if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
+  const gate = u.limits?.if === undefined ? null : boardGateOf(u.limits.if);
+  if (gate !== null) out.gate = gate;
+  return out;
+}
+
+const RE_CHARS = /[.*+?^${}()|[\]\\]/g;
+/** DOES THE TEXT OFFER THE SUBTYPES AS ALTERNATIVES ("a basic Swamp, Mountain, or Forest card"), joined by commas and "or"? A filter's list is read as "any of these" (`objectSatisfies`), but "a Spider Hero card" names ONE card that has both, and derive stores the same list for it. */
+export function subtypesOffered(subtypes: readonly string[], text: string): boolean {
+  const any = `(?:${subtypes.map((x) => x.replace(RE_CHARS, "\\$&")).join("|")})`;
+  return new RegExp(`\\b${any}(?:(?:, or |, | or )(?:an? )?${any}){${subtypes.length - 1}}\\b`, "i").test(text);
+}
+
+/** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
 export function compileClausesDetailed(dc: DeckCard): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
@@ -254,6 +291,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (tr.filter !== undefined) def.filter = tr.filter;
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
+    // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
+    if (u.kind === "activated") def.activation = activationOf(u);
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
@@ -277,6 +316,12 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
       def.steps = modes[chosen]!; def.may = def.steps.some((x) => x.may === true);
       def.modes = { choose: 1, modes, chosen };
     }
+    // CEILING: asked of an activated search only: a spell's or a trigger's search with such a list still finds a card with either subtype. The list itself is derive's to fix. Measured 2026-12-21 over the 32,606 tagged cards: 1 activated clause that would run is refused by it (Radioactive Spider), and the five Panoramas, the only others that list several, are not.
+    if (def.activation !== undefined) { const f = def.steps.find((x) => x.op === "search")?.object; if (f !== undefined && f !== "self" && Array.isArray(f.subtype) && f.subtype.length > 1 && !subtypesOffered(f.subtype, text)) { skip("filter: subtypes named together"); continue; } }
+    // A LOOT THAT COSTS CARDS (Bazaar of Baghdad: draw two, discard three) is no draw, and the pilot has no measure of when it is worth it.
+    // CEILING: refused, so the card is not used at all, where a player with cards to spare would. Measured 2026-12-22 over the 32,606 tagged cards: 3 abilities, two of them on cards that would run (Bazaar of Baghdad, Magus of the Bazaar), in none of the 277 decks.
+    if (def.activation !== undefined) { const n = (op: string): number => def.steps.reduce((k, x) => k + (x.op === op && x.amount !== undefined && "fixed" in x.amount ? x.amount.fixed : 0), 0); if (n("discard") > n("draw")) { skip("step: discards more than it draws"); continue; } }
+    if (def.activation !== undefined) def.activation.landsPut = landsPutBy(def.steps);
     defs.push(def);
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the

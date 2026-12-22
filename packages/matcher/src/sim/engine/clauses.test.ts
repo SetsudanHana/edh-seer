@@ -94,17 +94,15 @@ describe("compiled clauses: golden cards", () => {
   test("CF1b: Terramorphic Expanse (MODEL-sourced row, the grammar's unit adopted), Scalding Tarn (the order check without the cost's verbs) and Polluted Delta (the life payment settled) read complete, like Evolving Wilds", () => {
     for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Polluted Delta", "Evolving Wilds"]) {
       expect((fx[n]!.tags.units as { read: unknown }[])[0]!.read, n).toEqual({ complete: true, unread: [] });
-      expect(reasons(n), n).toEqual([]);
+      // The life is a cost no activated clause pays (the land path cracks the land and charges none), so that alone keeps the two that print it from compiling.
+      expect(reasons(n), n).toEqual(n === "Scalding Tarn" || n === "Polluted Delta" ? ["1: action: pay life"] : []);
     }
   });
-  test("CF1b: the fetchlands compile: a search of the basic land (or the two types), the put to the battlefield, the shuffle; the life is the cost", () => {
-    for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Polluted Delta"]) {
-      const [d, ...rest] = compileClauses(dc(n));
-      expect(rest, n).toEqual([]);
-      expect(d!.steps.map((x) => x.op), n).toEqual(["search", "put", "shuffle"]);
-      expect(d!.steps[0], n).toMatchObject({ op: "search", to: "battlefield" });
-    }
-    expect(compileClauses(dc("Polluted Delta"))[0]!.cost).toMatchObject({ tap: true, life: "1" });
+  test("CF1b: a fetchland compiles: a search of the basic land, the put to the battlefield, the shuffle", () => {
+    const [d, ...rest] = compileClauses(dc("Terramorphic Expanse"));
+    expect(rest).toEqual([]);
+    expect(d!.steps.map((x) => x.op)).toEqual(["search", "put", "shuffle"]);
+    expect(d!.steps[0]).toMatchObject({ op: "search", to: "battlefield" });
     expect(compileClauses(dc("Terramorphic Expanse"))[0]!.steps[1]).toMatchObject({ op: "put", to: "battlefield", state: { tapped: true } });
   });
   test("CF1b: a tutor to the hand compiles with `to: hand` on the search and on the put (Demonic Tutor)", () => {
@@ -172,9 +170,9 @@ describe("compiled clauses: golden cards", () => {
     expect(compileClauses(dc("Rapturous Moment"))).toEqual([]);
     expect(reasons("Rapturous Moment")).toEqual(["1: step: mana unread"]);
   });
-  test("5. add-counter carries its counter kind: Blast Zone's X charge counters, Wall of Limbs' +1/+1", () => {
-    const bz = compileClauses(dc("Blast Zone")).find((x) => x.clause === 3)!;
-    expect(bz.steps[0]).toMatchObject({ op: "add-counter", counter: "charge", amount: { x: true }, object: "self" });
+  test("5. add-counter carries its counter kind: Wall of Limbs' +1/+1; Blast Zone's X charge counters are refused for the {X} of their cost, which no activation pays", () => {
+    expect(compileClauses(dc("Blast Zone")).find((x) => x.clause === 3)).toBeUndefined();
+    expect(reasons("Blast Zone")).toContain("3: action: pay mana {X}");
     expect(compileClauses(dc("Wall of Limbs"))[0]!.steps[0]).toMatchObject({ op: "add-counter", counter: "+1/+1", object: "self" });
   });
 });

@@ -3,19 +3,21 @@
  *  A clause's not-run list has TWO parts. The READING gap is `Unit.read.unread`: derive's residue check, shipped with the card. The ENGINE gap is this file: what the engine cannot run yet, read off the unit's
  *  `steps[].op`, `trigger.events`, `modes` and `kind` against the engine's handled sets. It is no property of derive, so it lives here, in the matcher, and the browser's Worker computes it from the same shipped `CardTags`.
  *
- *  Pure, browser-safe: it imports only the tagger's closed tables (`action-verbs`, `census-shared`, both free of Node and of Mongo). Outside the census (`clause-census.ts` imports the sets from HERE).
+ *  Pure, browser-safe: it imports only the tagger's closed tables (`action-verbs`, `census-shared`, both free of Node and of Mongo) and the board gate's parse (`gate.ts`). Outside the census (`clause-census.ts` imports the sets from HERE).
  *
  *  THE ORDER OF REASONS (stable, documented): a row's `reason` is the first of `read.unread` if there is one (derive's own order, `residue.ts`), else the first ENGINE reason, in this order:
  *    1. `kind: modal`            the unit has `modes` (the flag-off engine runs no modal choice; on the clause path a plain "choose one" is carried, E5b-F7: `clauses`)
  *    2. `trigger: ...`           a triggered unit with no event, or an event outside E5b's trigger list
  *    3. `action: ...`            a step whose op the card form has and the engine does not run (destroy, exile, deal-damage, remove-counter, tap, pay, put/return to another zone)
  *    4. `unit: ...`              a step with no `Op` (`other`: a continuous effect, a tax), named by its stored verb
- *    5. `action: pay ...`        an ACTIVATED unit (a mana ability, a fetch, a draw, anything) whose cost uses up a resource the engine does not pay (`costResources`)
+ *    5. `action: pay ...`        a mana ability, or in the report's join (`clauses` false) any activated unit, whose cost uses up a resource its path does not pay (`costResources`)
  *    6. `limits: ...`            a unit that carries a limit the engine does not honour yet (CF3a): `limits: once-per-turn (engine)` for a trigger's own once-a-turn limits and CR 603.2h's "Do this only once each turn", `limits: activation (engine)` for a timing, a per-turn count or a condition
+ *    5b, 6b. on the CLAUSE PATH (`clauses`; `activationReasons`) a non-mana activated unit has these in place of 5 and 6: `action: pay <parts>` for a part the engine cannot pay, `cost: free ...`, `limits: timing <when> (engine)`, `limits: if <kind> (engine)`
  *    (then, in `rowsOf`: `engine: no handler (E5b)` for a step on a covered verb the compiled deck has no def for, or a unit with no step.) */
 import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import { whoPerforms } from "@edh-seer/tagger/census-shared";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
+import { boardGateOf } from "../../gate.js";
 
 /** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
  *  lose-life, mill, create, and the drawback actions discard and sacrifice; scry and surveil emit their events and no-op the library (owner, survey 2). */
@@ -99,6 +101,8 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
   const ops = outside.filter(isStepOp), units = outside.filter((v) => !isStepOp(v));
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
+  // On the clause path a non-mana activation is asked of what the engine can pay and honour (#1993). The report's join (`clauses` false) asks the paths beside it: a fetchland, whose life and mana the land path does not charge, is no gap there.
+  if (clauses && u.kind === "activated" && u.mana !== true) { out.push(...activationReasons(u)); return out; }
   const fetch = u.kind === "activated" && u.mana !== true && u.steps.some((x) => x.op === "search");
   const pays = u.mana === true ? costResources(u.cost, false) : fetch ? costResources(u.cost, true) : u.kind === "activated" ? costResources(u.cost, false, true) : [];
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
@@ -106,19 +110,41 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
   return out;
 }
 
-/** CF3a (CR 602.5b, 603.2h, 602.5d, 307.5): THE ENGINE HONOURS NO LIMIT YET, so a unit that carries one is refused whatever its read says: a field the engine does not apply must never become invisible once derive's unread reason for it is gone. The reason is STRUCTURAL (it reads the fields, never the unread words).
+/** The mana symbols an activation may cost: a number, a colour or {C}, a hybrid or a Phyrexian one, each read as `parseCost` (goldfish.ts) reads it in a spell's cost (a Phyrexian symbol is its colour, never life). {X}, {S} and energy are not. */
+const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
+/** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
+ *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
+ *  CEILING: a cost that holds a part outside the three (life, a discard, a counter, another permanent, {Q}, loyalty) keeps the whole ability off, though life alone could be paid. Measured 2026-12-21 over the 277 decks: an activation that is read complete and costs life beside mana, {T} or itself alone is refused on 35 card slots (31 abilities of the corpus), a fetchland's apart; War Room's life by a count of colours on 33 more. */
+export function activationReasons(u: Unit): string[] {
+  const out: string[] = [], c = u.cost;
+  const pays = costResources(c, true, true);
+  if (c?.untap === true) pays.push("untap");
+  if (c?.loyalty !== undefined || u.limits?.loyalty === true) pays.push("loyalty");
+  const symbols = c?.mana?.match(/\{[^{}]*\}/g) ?? [], odd = [...new Set(symbols.filter((x) => !PAYABLE_SYMBOL.test(x)))];
+  if (odd.length > 0) pays.push(`mana ${odd.join("")}`);
+  if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
+  else if (!symbols.some((x) => x !== "{0}") && c?.tap !== true && (c?.sacrifice?.length ?? 0) === 0) out.push("cost: free (no mana, no tap, no self-sacrifice)");
+  if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
+  const { timing, if: gate } = u.limits ?? {};
+  if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);
+  if (gate !== undefined && boardGateOf(gate) === null) out.push(`limits: if ${gate.kind} (engine)`);
+  return out;
+}
+
+const ONCE_PER_TURN = "limits: once-per-turn (engine)";
+/** CF3a (CR 602.5b, 603.2h, 602.5d, 307.5): THE LIMITS NOTHING HONOURS (an activated unit's on the clause path are `activationReasons`'): a unit that carries one is refused whatever its read says: a field the engine does not apply must never become invisible once derive's unread reason for it is gone. The reason is STRUCTURAL (it reads the fields, never the unread words).
  *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") need a per-turn use count the engine does not keep: `limits: once-per-turn (engine)` until an engine unit tracks uses.
- *  `limits.timing`, `perTurn` and `if` on an activated unit are the activation's own timing and count: `limits: activation (engine)` (the clause path runs no activated unit, `clause-exec.ts` `kind: activated`, and this keeps the unit off the compiled list too). A loyalty limit alone (`limits.loyalty`, from the cost) is the legacy loyalty path's and is not refused here: it is no new field the unit's reading made visible. */
+ *  `limits.timing`, `perTurn` and `if` on an activated unit are the activation's own timing and count: `limits: activation (engine)`, asked of a mana ability and in the report's join. A loyalty limit alone (`limits.loyalty`, from the cost) is the legacy loyalty path's and is not refused here: it is no new field the unit's reading made visible. */
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];
-  if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push("limits: once-per-turn (engine)");
+  if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
   if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined)) out.push("limits: activation (engine)");
   return out;
 }
 
 /** The cost items the engine does not pay. A MANA ability: the engine's mana lines refuse a self-sacrifice and everything `paidWithResource` names (`goldfish.ts` `playableLines`: another permanent sacrificed or tapped, a counter, energy or a discard, an exile, a return to hand), so such a clause is
- *  never tapped, whatever a sibling mana clause of the card does (the join is per verb). A FETCH (an activated search): the engine pays the tap, mana and life and the fetch's own self-sacrifice (a fetchland, Sakura-Tribe Elder, `selfSacrificeOk`), but a
- *  sacrifice of another permanent, a counter, a discard and the like are never paid, though `isFetchSource` counts the fetch as a source (Wight of the Reliquary). ANY OTHER ACTIVATED UNIT (a draw, ...): the only activated paths are the fetch and `drawOf`'s repeatable activation, which `activationCost` / `ratesOf` (`extraCost` refused) leave with mana and the tap alone, so a sacrifice (the card's own too: Spare Supplies, Futurist Forge), a discard, life or any other piece is never paid; `withLife` adds the life that the mana lines alone allow. A loyalty cost is not flagged (no engine path pays or refuses it per unit). */
+ *  never tapped, whatever a sibling mana clause of the card does (the join is per verb). A FETCH (an activated search): the engine pays the tap, mana and life and the fetch's own self-sacrifice (a fetchland, `selfSacrificeOk`), but a
+ *  sacrifice of another permanent, a counter, a discard and the like are never paid, though `isFetchSource` counts the fetch as a source (Wight of the Reliquary). ANY OTHER ACTIVATED UNIT in the report's join: no path beside the clause engine pays for it, so a sacrifice (the card's own too), a discard, life or any other piece is named; `withLife` adds the life that the mana lines alone allow. ON THE CLAUSE PATH (`activationReasons`) the card's own sacrifice is paid and life is not. A loyalty cost is not flagged (no engine path pays or refuses it per unit). */
 export function costResources(c: Unit["cost"], selfSacrificeOk: boolean, withLife = false): string[] {
   if (c === undefined) return [];
   const out: string[] = [];

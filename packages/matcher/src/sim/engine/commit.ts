@@ -215,11 +215,19 @@ export interface StepTaps { tapped: readonly string[]; pool: readonly number[]; 
 export type HeldStep = PoolStep & { taps?: StepTaps };
 const tapsOf = (st: PoolStep): StepTaps | undefined => (st as HeldStep).taps;
 
-/** The state the turn's committed steps leave: the sources tapped and the pool (steps that carry no taps are skipped: the "held" ledger stamps every step). */
+/** A TAP STEP (the "activations run" unit, #1993): the {T} of an ability taps its OWN source, `key`, and pays nothing (CR 107.5: {T} means "tap this permanent", and one already tapped cannot be tapped again to pay). It goes on the turn BEFORE the step that pays the ability's mana, so that step finds the source tapped and the source never pays for its own ability; what a tapped source could have made is not made, and the pool stays as it was.
+ *  It is no payment of the source's mana: a floating unit could pay that and leave the source untapped. `board` is the board as it stands; the source must be on it and untapped, else the turn is refused.
+ *  THE SHAPE: a step with no pips whose `taps` name one key. No other step has both (`stampStep` of no pips taps nothing), so every reader asks for it only where a step has no pips and a payment does no more work than before. Its `pool` names nothing: the pool a turn's steps leave is the one of the last step WITH pips (`stateOf`, and the order search of `legacy.ts`); its `hold` and `costs` are never read. `poolPayable` does not see the tap, so its "no" is still a "no" (it is asked an easier turn), and a caller under `taps: "hindsight"` or `pay: "ledger"` would not see it at all.
+ *  A source that makes no mana is on no board and needs no step: its `Permanent.tapped` is enough. */
+export function tapStep(board: readonly PaySource[], key: string): HeldStep { return { board, pips: [], taps: { tapped: [key], pool: [], hold: NO_SOURCES, costs: [] } }; }
+/** Can the tap of a tap step (`tapStep`) be made: is its source on the step's board, and untapped? */
+const canTap = (st: PoolStep, key: string, tapped: ReadonlySet<string>): boolean => !tapped.has(key) && st.board.some((x) => x.key === key);
+
+/** The state the turn's committed steps leave: the sources tapped and the pool (steps that carry no taps are skipped: the "held" ledger stamps every step). A step with no pips leaves the pool as it was: it paid nothing, and a tap step (`tapStep`) names no pool. */
 function stateOf(steps: readonly PoolStep[]): { tapped: Set<string>; pool: number[] } {
   const tapped = new Set<string>();
   let pool: number[] = [];
-  for (const st of steps) { const t = tapsOf(st); if (t === undefined) continue; for (const k of t.tapped) tapped.add(k); pool = t.pool.slice(); }
+  for (const st of steps) { const t = tapsOf(st); if (t === undefined) continue; for (const k of t.tapped) tapped.add(k); if (st.pips.length > 0) pool = t.pool.slice(); }
   return { tapped, pool };
 }
 
@@ -231,6 +239,7 @@ function stateOf(steps: readonly PoolStep[]): { tapped: Set<string>; pool: numbe
  *  so a key is tapped at most once after m, at a step whose board lists it, and makes at most `unitsMax` of the source object that board lists (`commitTaps`; the reserve search rests on the same count, "a source's units are at most `unitsMax`"). A unit not spent stays in the pool or is lost (a phase change empties it: fewer units, never more).
  *  THE HOLD is kept, at the end, by whole sources of the hold board whose keys no step tapped (`lastStepPayable`, and the two closing checks of `committedPayableFresh`): h generic units counted at `unitsMax` of the hold board's objects, or a cost r of the set paid by them from an empty pool (`canPayNow`: one unit a pip, so at least |r| >= h units).
  *  A key is tapped by a payment or left for the hold, never both. Hence (pips of the bare steps after m) + (pips of E) + h <= |pool after m| + b + the sum, over the keys no stamped step tapped that are on a board of a bare step after m, on `board` or on `hold`, of the most units any of those objects makes.
+ *  A TAP STEP (`tapStep`), wherever it stands, takes its key off the sum: in a turn that is paid no payment tapped that key before it, none does after it, and the hold does not keep it.
  *  The function returns that sum and the pool, less the bare steps' pips; the caller adds b and takes off h. It is a count only: colours and the order are not read, so it refuses less than the payer does and never more.
  *  `commit-fuzz.test.ts` holds the claim on 20,000 random turns and pins the cases a tighter-looking count would get wrong (the pool a stamped step left, mana born at a later step, a hold source that is on no step's board). */
 export function committedHeadroom(steps: readonly PoolStep[], board: readonly PaySource[], hold: readonly PaySource[] = NO_SOURCES): number {
@@ -239,7 +248,7 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
   let room = m >= 0 ? tapsOf(steps[m]!)!.pool.length : 0;
   let tapped: Set<string> | null = null;
   for (let i = 0; i <= m; i++) {
-    const t = steps[i]!.pips.length > 0 ? tapsOf(steps[i]!) : undefined;
+    const t = tapsOf(steps[i]!);
     if (t === undefined || t.tapped.length === 0) continue;
     tapped ??= new Set<string>();
     for (const k of t.tapped) tapped.add(k);
@@ -248,7 +257,7 @@ export function committedHeadroom(steps: readonly PoolStep[], board: readonly Pa
   let others: (readonly PaySource[])[] | null = null;
   for (let i = m + 1; i < steps.length; i++) {
     const st = steps[i]!;
-    if (st.pips.length === 0) continue;
+    if (st.pips.length === 0) { const t = tapsOf(st); if (t !== undefined && t.tapped.length > 0) { tapped ??= new Set<string>(); for (const k of t.tapped) tapped.add(k); } continue; }
     room -= st.pips.length;
     if (st.board !== board && (others === null || !others.includes(st.board))) (others ??= []).push(st.board);
   }
@@ -286,6 +295,7 @@ export function replayStamped(steps: readonly PoolStep[]): number {
     const st = steps[i]!, t = tapsOf(st);
     // A held step with pips and no taps is a step every later check would re-plan.
     if (t === undefined) { if (st.pips.length > 0) return i; continue; }
+    if (st.pips.length === 0 && t.tapped.length > 0) { for (const k of t.tapped) { if (!canTap(st, k, tapped)) return i; tapped.add(k); } continue; }
     const r = commitStep(st.pips, st.board.filter((x) => !tapped.has(x.key)), pool, t.hold.filter((x) => !tapped.has(x.key)), t.costs);
     if (r === null || r.tapped.length !== t.tapped.length || r.tapped.some((k, j) => k !== t.tapped[j]) || r.pool.length !== t.pool.length || r.pool.some((c, j) => c !== t.pool[j])) return i;
     // A source is tapped once: the stored tap sets of two steps never overlap.
@@ -330,13 +340,25 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
   if (k > 0) phase = frames[k - 1]!.phase;
   if (k > 0 && !frames[k - 1]!.ok) { if (keep) cache = { hb: hold.board, hm, hc, frames }; return false; }
   let last = -1;
-  for (let i = steps.length - 1; i >= 0; i--) if (steps[i]!.pips.length > 0) { last = i; break; }
+  // A tap step after the last payment is still to be made, so that payment is not the check's last question (`last` stays -1: every payment chooses its taps).
+  for (let i = steps.length - 1; i >= 0; i--) { if (steps[i]!.pips.length > 0) { last = i; break; } const t = tapsOf(steps[i]!); if (t !== undefined && t.tapped.length > 0) break; }
   let result = true, lastDone = false;
   for (let i = k; i < steps.length; i++) {
     const st = steps[i]!;
     const ph = st.phase ?? 0;
     if (ph !== phase) { pool = []; phase = ph; }
-    if (st.pips.length === 0) { frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: true }); continue; }
+    if (st.pips.length === 0) {
+      const tap = tapsOf(st);
+      let ok = true;
+      if (tap !== undefined && tap.tapped.length > 0) {
+        const t = new Set(tapped);
+        for (const key of tap.tapped) { if (canTap(st, key, t)) t.add(key); else ok = false; }
+        tapped = t;
+      }
+      frames.push({ board: st.board, pips: st.pips, taps: tap, phase, tapped, pool, ok });
+      if (!ok) { result = false; break; }
+      continue;
+    }
     const fixed = tapsOf(st);
     if (fixed !== undefined) {
       // A COMMITTED STEP keeps its taps (spec 2.7: tapped permanents are state, never re-planned): they and the pool it left are applied as they were, whatever the hold is now.
