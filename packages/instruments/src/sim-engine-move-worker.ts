@@ -2,8 +2,10 @@
 import { isMainThread } from "node:worker_threads";
 import { serveWorker } from "@edh-seer/data/parallel";
 import { createHash } from "node:crypto";
-import { readCastTriggers, readScaling, simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
-import { canonicalDeck, noOpponentsOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
+import { readCastTriggers, readScaling, simulateLegacy, type SpendEvent } from "@edh-seer/matcher/sim-engine-legacy";
+import { canonicalDeck, legacyCallOf, noOpponentsOptions, pairArmOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
+import { holdIdentityViolations } from "@edh-seer/matcher/sim-hold-identity";
+import { attributed, checkEvent, classOfEvent, exposureRow, FirstEvents, noIllegal, pairedSumsOf, playOf, type EndStepRow, type ExposureRow, type Legality } from "./sim-engine-move-end-step-core.js";
 import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
 import { castableManaCost } from "@edh-seer/matcher/split-cost";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
@@ -12,8 +14,10 @@ import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-co
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
 import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "end-step-exposure" | "end-step"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  | { kind: "end-step-exposure"; deck: number; row: Omit<ExposureRow, "deck"> }
+  | { kind: "end-step"; deck: number; row: Omit<EndStepRow, "deck"> }
   | { kind: "cast-trigger"; deck: number; rows: Omit<CastRow, "deck">[] }
   | { kind: "cast-trigger-time"; deck: number; off: number; on: number }
   | { kind: "scaling"; deck: number; rows: Omit<ScaleRow, "deck">[] }
@@ -376,12 +380,89 @@ function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scal
   return { kind: "scaling-time", deck: 0, off: median(offs), on: median(ons) };
 }
 
+/** The product pair's options of one arm, every counter per game. */
+export const endStepOptions = (deck: PortDeck, trials: number, holdUp: 0 | "held", on: boolean) => ({ ...pairArmOptions({ trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection, cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }, holdUp), ...(on ? { endStepSpend: true } : {}) });
+/** `--mode end-step-exposure`: the hold-up arm with the option on, of which the first event of each game is read and nothing else: the result is dropped where it is made. */
+function endStepExposure(deck: PortDeck, trials: number): Extract<Reply, { kind: "end-step-exposure" }> {
+  const first = new FirstEvents();
+  const call = legacyCallOf(deck.commanders, deck.library, { ...pairArmOptions({ trials, turns: PORT_TURNS, answers: deck.answers, protection: deck.protection }, "held"), endStepSpend: true });
+  simulateLegacy(call.library, { ...call.options, spendTrace: (e) => { first.note(e); } });
+  const { deck: _d, ...row } = exposureRow("", trials, PORT_TURNS, first);
+  return { kind: "end-step-exposure", deck: 0, row };
+}
+/** What gate 7 asks of the deck's cards, read off the cards themselves and not off the engine's marks: a held card (H1) is a protection spell, or an answer that is an instant or a sorcery on its front; instant speed is an instant half or the Flash keyword (looser than the engine's own test, which asks every castable half); a limited ability is one whose unit carries a timing. */
+export function legalityOf(deck: PortDeck): Legality {
+  const held = new Set<string>(), lands = new Set<string>(), instantSpeed = new Set<string>(), limited = new Set<string>();
+  for (const dc of [...deck.library, ...deck.commanders]) {
+    const n = dc.card.name;
+    if (countsAsLand(dc.card)) lands.add(n);
+    if (dc.tags !== null && (deck.protection.has(n) || (deck.answers.has(n) && /\b(?:instant|sorcery)\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))))) held.add(n);
+    if (/\binstant\b/i.test(dc.card.typeLine) || (dc.card.keywords ?? []).some((k) => /^flash$/i.test(k))) instantSpeed.add(n);
+    for (const u of dc.tags?.units ?? []) if (u.kind === "activated" && u.limits?.timing !== undefined) limited.add(`${n}#${u.clause}`);
+  }
+  return { held, lands, instantSpeed, limited };
+}
+/** `--mode end-step`: one arm of the product call, the option as given, with what a moved game is attributed by. */
+export function endStepArm(deck: PortDeck, trials: number, holdUp: 0 | "held", on: boolean) {
+  const hands: number[][] = [], plains: number[][] = [], latePlain: number[] = [], main: number[] = [], stub: number[] = [];
+  const spends: EndStepRow["spends"] = {}, illegal = noIllegal(), legal = legalityOf(deck), left = { ends: 0, unspent: 0 };
+  const t0 = performance.now();
+  const call = legacyCallOf(deck.commanders, deck.library, endStepOptions(deck, trials, holdUp, on));
+  const r = simulateLegacy(call.library, { ...call.options,
+    holdTrace: (g) => { (plains[g.trial] ??= [])[g.turn - 1] = g.plain; },
+    observe: (g) => { (hands[g.trial] ??= [])[g.turn - 1] = fingerprint(g.hand.map((x) => x.name).join("|")); },
+    ...(on ? { spendTrace: (e: SpendEvent) => {
+      checkEvent(e, legal, illegal);
+      const cls = classOfEvent(e);
+      if (cls === undefined) { left.ends++; left.unspent += e.unspent; return; }
+      const firsts = cls === "ramp waits" ? main : stub;
+      if ((firsts[e.trial] ?? 0) === 0) firsts[e.trial] = e.turn;
+      if (cls === "ramp waits") return;
+      spends[cls] = (spends[cls] ?? 0) + 1;
+      if (cls === "cast plain") latePlain[e.trial] = (latePlain[e.trial] ?? 0) + 1;
+    } } : {}) });
+  const x = r as unknown as { manaAt: number[][]; cardsAvailableGames: number[][]; doNothingGames: number[][]; heldManaUpGames: { answer: number[][] }; landsInHandGames: { lands: number[][] }; underReserved?: number[] };
+  const flag = (row: readonly number[], f: (v: number) => boolean): number[] => row.map((v) => (f(v) ? 1 : 0));
+  const plainMain = Array.from({ length: trials }, (_, g) => plains[g]?.[PORT_TURNS - 1] ?? 0);
+  const values: Record<string, number[]> = {
+    "mana>=6@T6": flag(x.manaAt[5]!, (v) => v >= 6), "mean-cards@T8": x.cardsAvailableGames[7]!.slice(), "held-mana-up@T8": flag(x.heldManaUpGames.answer[7]!, (v) => v > 0),
+    "casts/game T1-T10": plainMain.map((v, g) => v + (latePlain[g] ?? 0)),
+    "doNothing(a)@T4": flag(x.doNothingGames[3]!, (v) => v === 1), "doNothing(a)@T8": flag(x.doNothingGames[7]!, (v) => v === 1), "doNothing(b)@T4": flag(x.doNothingGames[3]!, (v) => v === 2), "doNothing(b)@T8": flag(x.doNothingGames[7]!, (v) => v === 2),
+    "lands-in-hand>=2@T5": flag(x.landsInHandGames.lands[4]!, (v) => v >= 2),
+  };
+  // The per-game values give the cells the histograms give.
+  for (const c of cellsOf(r as never)) { const s = values[c.id]!.reduce((a, b) => a + b, 0); if (s !== (c.k ?? c.sum)) throw new Error(`end-step: the per-game ${c.id} adds up to ${s}, its cell says ${c.k ?? c.sum}`); }
+  const rec = (g: number): GameRecord => recordOf(r as unknown as Shape, hands, { plainTurns: plains[g] ?? [], fastTurns: [], castableTurns: [] } as unknown as E2Flag, g, PORT_TURNS);
+  return { r, rec, values, plainMain, spends, illegal, left, under: (x.underReserved ?? []).reduce((a, b) => a + b, 0), events: (g: number) => ({ main: main[g] ?? 0, stub: stub[g] ?? 0 }), digest: createHash("sha256").update(JSON.stringify(simResultJson(r))).digest("hex"), ms: performance.now() - t0 };
+}
+function endStepRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "end-step" }> {
+  const greedy = endStepArm(deck, trials, 0, false), greedyOn = endStepArm(deck, trials, 0, true);
+  const old = endStepArm(deck, trials, "held", false), now = endStepArm(deck, trials, "held", true);
+  const moved: number[] = [], firstUnattributed: EndStepRow["firstUnattributed"] = [];
+  let unattributed = 0, playChanged = 0;
+  for (let g = 0; g < trials; g++) {
+    const a = old.rec(g), b = now.rec(g), m = compareRecords(a, b);
+    if (!m) continue;
+    moved.push(g);
+    if (compareRecords(playOf(a), playOf(b))) playChanged++;
+    if (!attributed(now.events(g), m.turn)) { unattributed++; if (firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check }); }
+  }
+  const io = holdIdentityViolations(greedy.r, old.r, trials, PORT_TURNS), iw = holdIdentityViolations(greedy.r, now.r, trials, PORT_TURNS), first = io.first ?? iw.first;
+  const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+  return { kind: "end-step", deck: 0, row: {
+    games: trials, greedyEqual: greedy.digest === greedyOn.digest, heldEqual: old.digest === now.digest, moved, unattributed, firstUnattributed, identity: { old: io.violations, now: iw.violations, ...(first !== undefined ? { first } : {}) }, illegal: now.illegal,
+    playChanged, spends: now.spends, underOld: old.under, underNow: now.under, ends: now.left.ends, unspent: now.left.unspent, plainMain: { old: mean(old.plainMain), now: mean(now.plainMain) },
+    cells: Object.fromEntries(Object.keys(old.values).map((id) => [id, { old: mean(old.values[id]!), now: mean(now.values[id]!), paired: pairedSumsOf(old.values[id]!, now.values[id]!) }])), oldMs: old.ms, newMs: now.ms } };
+}
+
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
   if (item.kind === "scaling") return { ...scaleRun(deck, item.trials), deck: item.deck };
   if (item.kind === "scaling-time") return { ...scaleTime(deck, item.trials), deck: item.deck };
   if (item.kind === "cast-trigger") return { ...castRun(deck, item.trials), deck: item.deck };
   if (item.kind === "cast-trigger-time") return { ...castTime(deck, item.trials), deck: item.deck };
+  if (item.kind === "end-step-exposure") return { ...endStepExposure(deck, item.trials), deck: item.deck };
+  if (item.kind === "end-step") return { ...endStepRun(deck, item.trials), deck: item.deck };
   if (item.kind === "held") return { ...heldRun(deck, item.trials), deck: item.deck };
   if (item.kind === "held-time") return { ...heldTime(deck, item.trials), deck: item.deck };
   if (item.kind === "timings") return { ...timingsRun(deck, item.arm, item.trials, item.fork === true, item.forkPerGame === true), deck: item.deck };

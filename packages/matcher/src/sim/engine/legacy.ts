@@ -295,17 +295,20 @@ export function keptUnits(x: PaySource, k: { mask: number; conv: number }): PayS
 }
 
 /** The hold-up a decision keeps: a number of generic units (the numeric `holdUp`), or under `holdUp: "held"` the set R of costs one of which the untapped whole sources must still pay (`HeldReserve`). */
-interface HeldReserve { costs: HoldCosts; /** The lowest cost total among R (0 when R is empty), or the saved cost's when that is more: used only to order choices, never to decide a payment. */ mv: number; /** Names R's content (0: empty), for the memo keys. */ id: number; /** Held instants in hand and none payable by the hold board. */ under: boolean }
+interface HeldReserve { costs: HoldCosts; /** The lowest cost total among R (0 when R is empty), or the saved cost's when that is more: used only to order choices, never to decide a payment. */ mv: number; /** Names R's content (0: empty), for the memo keys. */ id: number; /** Held instants in hand and none payable by the hold board. */ under: boolean; /** The mana of ramp that waits is part of it (`endStepSpend`); read by `spendTrace` alone. */ saved: boolean }
 type Reserve = number | HeldReserve;
 const holdArg = (board: readonly PaySource[], r: Reserve): HoldSpec => (typeof r === "number" ? { board, mana: r } : { board, costs: r.costs });
 const countOf = (r: Reserve): number => (typeof r === "number" ? r : r.mv);
-const NO_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: false };
-const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
+const NO_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: false, saved: false };
+const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true, saved: false };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
 export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The held instants in hand when the phase opened (after the turn's draw), before any cast. */ openHeld: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
 /** What an activation is for: `ramp` puts a land onto the battlefield, `draw` draws, `tutor` finds a card for the hand, `minor` is everything else. */
 export type ActClass = "ramp" | "draw" | "tutor" | "minor";
+/** ONE THING THE END-STEP SPEND CHANGED (`LegacyOptions.spendTrace`). In a main phase: `saved`, a decision was made with the mana of ramp kept for the end step as part of the reserve (`card`: the first of that ramp), and `withheld`, ramp the pilot could use was left for the end step. At the end step before our next turn, under the `turn` just played: `use`, an activated ability (`clause` its id), `cast`, a spell, and `end`, the spend is over: `landDrops`, the land plays made in it, and `unspent`, the sources still untapped.
+ *  UNTIL THE FIRST EVENT OF A GAME, `end` left out, IT IS THE GAME WITHOUT THE OPTION: whatever else reads the option (`payableAtOpen`, `noteTapped`) shows only in a turn or a game that has one. */
+export interface SpendEvent { trial: number; turn: number; kind: "saved" | "withheld" | "use" | "cast" | "end"; cls: ActClass | "plain" | ""; card: string; clause: string; landDrops: number; unspent: number }
 /** AN ACTIVATED CLAUSE THE PILOT MAY USE, made once per card of the deck (the "activations run" unit, #1993). */
 interface ActSpec {
   def: ClauseDef;
@@ -347,6 +350,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   holdUp?: number | "held";
   /** H2 (#1993; owner rulings 2026-12-22): THE HOLD-UP ARM'S RAMP WAITS FOR THE END STEP BEFORE OUR NEXT TURN while a held instant is in hand, payable or not. Such ramp is not cracked in the main phase unless its text limits it to sorcery timing or to our turn (`ActSpec.waits`), and the mana of the ramp that gives up no mana source is kept for it (`reserveNow`). From the first turn whose main phase had a held instant in hand, the seat-turn stub (seat 3's end step) uses activated abilities and casts instants and cards with flash that are not held, with every source the turn left untapped (`stubPhase`). Default false; it does nothing outside `holdUp: "held"`. */
   endStepSpend?: boolean;
+  /** INSTRUMENT HOOK (counting only; changes nothing): every `SpendEvent` of `endStepSpend`. A decision is asked many times, so `saved` and `withheld` repeat within a turn. Off: one test where the option is on, none elsewhere. */
+  spendTrace?: (e: SpendEvent) => void;
   /** TEST AND INSTRUMENT HOOK (counting only; changes nothing): called once per priced main phase, after its casts. `heldInstants`, `hold.costs` and `under` are filled under `holdUp: "held"` only. */
   holdTrace?: (g: HoldTurn) => void;
   /** `"perGame"` (default): each game draws from its own streams (`gameStreams`), so the arms of a pair hold the same hands. `"run"`: the pre-E1b scheme, ONE stream for the run shared by the game and the policy, kept only so `sim-redraw-compare.ts` can measure the move; it adds no behaviour beyond the choice of stream. */
@@ -757,6 +762,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const anyDraw = slots.some((c) => slotFx.get(c)!.draw !== undefined);
   /** THE DISPATCHER: one per run (a match queues the clause's trigger, CR 603.2; it goes on the stack at the next priority, CR 603.3). */
   const clauseTraceOn = opts.clauseTrace !== undefined;
+  const spendTrace = opts.spendTrace;
   let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
     facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
@@ -2090,7 +2096,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             r = reserveIds.get(text);
             if (r === undefined) {
               const kept: HoldCosts = also === undefined ? costs : costs.length === 0 ? [also] : costs.map((c) => Object.assign(c.slice(), { also }));
-              r = { costs: kept, mv: Math.max(costs.length === 0 ? 0 : low, also === undefined ? 0 : also.length), id: reserveIds.size + 1, under };
+              r = { costs: kept, mv: Math.max(costs.length === 0 ? 0 : low, also === undefined ? 0 : also.length), id: reserveIds.size + 1, under, saved: also !== undefined };
               reserveIds.set(text, r);
             }
           }
@@ -2101,6 +2107,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (opts.memoCheck) { const bad = replayStamped(ledgerSteps); if (bad !== -1) throw new Error(`legacy: step ${bad} of the committed steps does not replay under the reserve it was decided under, at T${turn}`); }
         if (opts.memoCheck && !committedProbe(ledgerSteps, { board: heldBoard(board, true), costs: r.costs })) throw new Error(`legacy: the committed steps do not replay under the reserve at T${turn} (under ${r.under}, costs ${JSON.stringify(r.costs)}, ${ledgerSteps.length} steps)`);
         if (r.under) underTurn = true;
+        if (r.saved && spendTrace !== undefined && saves !== undefined) spendTrace({ trial: t, turn, kind: "saved", cls: "ramp", card: saves[0]!.bf.card!.name, clause: saves[0]!.spec.def.id, landDrops: 0, unspent: 0 });
         return r;
       };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
@@ -2436,7 +2443,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         runSpell(cast);
         // THE SPELL HAS RESOLVED (CR 608.2n): the player receives priority (CR 117.3b).
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
-        if (stubOn) break;
+        if (stubOn) { if (spendTrace !== undefined) spendTrace({ trial: t, turn, kind: "cast", cls: "ramp", card: cast.name, clause: "", landDrops: 0, unspent: 0 }); break; }
       } };
       /** The key of a permanent's mana on the board as it stands, or null when it is no source there. A source that is sacrificed without {T} is asked for the same way (its mana is not used for its own ability, and the hold-up must not count on it): no card that runs has that shape. */
       const sourceKey = (p: Bf): string | null => {
@@ -2509,6 +2516,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let a: Act | undefined;
           // `endStepSpend`: the ramp that waits is left alone while a held instant is in hand; asked again after every use, which may draw one or discard it.
           const wait = spendOn && holdsNow();
+          if (wait && spendTrace !== undefined) for (const x of acts) if (x.spec.waits && (window === 0 || x.spec.window === window)) {
+            // Asked for the trace alone, so what the question writes is put back.
+            const u = underTurn, could = canUse(x);
+            underTurn = u;
+            if (could) spendTrace({ trial: t, turn, kind: "withheld", cls: "ramp", card: x.bf.card!.name, clause: x.spec.def.id, landDrops: 0, unspent: 0 });
+          }
           for (const x of acts) if ((window === 0 || x.spec.window === window) && !(wait && x.spec.waits) && canUse(x)) { a = x; break; }
           if (a === undefined) return any;
           if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at T${turn} (${a.bf.card!.name})`);
@@ -2534,6 +2547,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const cls of order) for (const a of acts) {
           if (a.spec.cls !== cls || a.spec.def.activation!.timing !== undefined || !canUse(a)) continue;
           if (++actN > ACT_BOUND) throw new Error(`legacy: more than ${ACT_BOUND} activations at the end step after T${turn} (${a.bf.card!.name})`);
+          if (spendTrace !== undefined) spendTrace({ trial: t, turn, kind: "use", cls, card: a.bf.card!.name, clause: a.spec.def.id, landDrops: 0, unspent: 0 });
           activate(a);
           return true;
         }
@@ -2545,6 +2559,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       /** A SPELL CAST AT THE END STEP BEFORE OUR TURN, the card at `i` of the hand: paid, cast and resolved as the main phase's draw step does it. */
       const castLate = (i: number): void => {
         const c = game.hand.splice(i, 1)[0]!;
+        if (spendTrace !== undefined) spendTrace({ trial: t, turn, kind: "cast", cls: late.get(c)!, card: c.name, clause: "", landDrops: 0, unspent: 0 });
         plays++;
         paid(c);
         putOnStack(stk, OBJ_SPELL, FX_NONE, c);
@@ -2635,8 +2650,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         for (const e of castTrigs) e.nTurn = -1;
         if (castOn) castMana = castManaTurn;
         addPool = poolAdder; productionNow = production; putLand = putLandOnBoard;
+        const played = game.landsPlayed;
         // It ends: a use is counted (`useStub`), and a spell cast is a card out of the hand or the library for good.
         while (useStub(STUB_RAMP) || (late.size !== 0 && (castLateRamp() || castLateDraw() || castLatePlain())) || useStub(STUB_REST)) { /* the first payable thing, again from the top */ }
+        if (spendTrace !== undefined) {
+          const used = new Set(ledgerSteps.flatMap((st) => st.taps?.tapped ?? []));
+          spendTrace({ trial: t, turn, kind: "end", cls: "", card: "", clause: "", landDrops: game.landsPlayed - played, unspent: ledgerBoard().filter((x) => !isFloating(x) && !used.has(x.key)).length });
+        }
         castMana = NO_CAST_MANA;
         addPool = NO_POOL; productionNow = ZERO; putLand = NO_FN1; boardChanged = NO_FN; extraLandAsked = false;
         stubOn = false;
