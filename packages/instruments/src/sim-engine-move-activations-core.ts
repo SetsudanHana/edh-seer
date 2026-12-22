@@ -2,6 +2,7 @@
  *
  *  A TOUCHED CARD is one the option changes (`LegacyOptions.activationCards`, read off the plans): the pilot may use an activation of it, or a clause of it that is no activation runs only with the option on. A card whose activations are all always declined and that gains no clause (Mind Stone) is not touched.
  *  EXPOSURE: a game the option can move has seen a touched card, so the share of games that see one by turn 10, counted on the flag-OFF arm alone, bounds the share that can move: until a game's first difference it is the same game with the option on or off. That share plus a margin is the deck-arm's cap.
+ *  MOVED AND PLAY CHANGED: a game is MOVED when any per-game column differs, the counters included: a turn on which an ability was merely payable moves it (`landsInHand.activations`), and that first difference is the one gate 1 attributes. So gate 1 can fail only in a game that saw no touched card in time; it does not check a later change of play. `play` does, reported and not gated: the games where a column of the play itself differs (`playOf`), attributed at THAT column's first differing turn.
  *  THE GATES need a pre-registration the owner approved BEFORE any flag-on game was read (`approvedActivations`); without one the mode refuses to run. */
 export type Arm = "greedy" | "held";
 export interface TouchedLike { name: string; commander: boolean; uses: readonly string[]; declined: number; sibling: boolean }
@@ -43,9 +44,9 @@ export function exposureMarkdown(rows: readonly ExposureRow[], commit: string, t
 // --- the pre-registration
 export type Direction = "up" | "down" | "either";
 export const CELLS_REG = ["casts/game T1-T10", "mana>=6@T6", "mean-cards@T8", "doNothing(a)@T4", "doNothing(a)@T8", "doNothing(b)@T4", "doNothing(b)@T8", "held-mana-up@T8", "lands-in-hand>=2@T5"] as const;
-/** THE DIRECTIONS OF THE DRAFT (plan of #1993, section 5, with owner ruling 3 of 2026-12-21: the minor effects run and count as plays). Up: more mana (ramp that is cracked) and more cards (tutors, repeatable draws). Down: do-nothing turns with nothing payable, since an ability is now payable and played, a scry included. Either: everything the rulings pull both ways. */
+/** THE DIRECTIONS OF THE DRAFT (plan of #1993, section 5, with owner ruling 3 of 2026-12-21: the minor effects run and count as plays). Up: more mana (ramp that is cracked) and more cards (tutors, repeatable draws). Down: do-nothing turns of both classes, since an ability is now payable and played, a scry included: (a), nothing payable, and (b), only held cards payable (an ability the reserve blocks is not payable, so it adds no turn to (b), and one that is used takes a turn out). Either: everything the rulings pull both ways. */
 export const ACTIVATION_DIRECTIONS: Record<(typeof CELLS_REG)[number], Direction> = {
-  "casts/game T1-T10": "either", "mana>=6@T6": "up", "mean-cards@T8": "up", "doNothing(a)@T4": "down", "doNothing(a)@T8": "down", "doNothing(b)@T4": "either", "doNothing(b)@T8": "either", "held-mana-up@T8": "either", "lands-in-hand>=2@T5": "either",
+  "casts/game T1-T10": "either", "mana>=6@T6": "up", "mean-cards@T8": "up", "doNothing(a)@T4": "down", "doNothing(a)@T8": "down", "doNothing(b)@T4": "down", "doNothing(b)@T8": "down", "held-mana-up@T8": "either", "lands-in-hand>=2@T5": "either",
 };
 export interface Prereg { approved: string | null; cells: Record<string, Direction>; capTotal: number; capByDeckArm: Record<string, number>; exposure?: unknown }
 /** The rounding is up, at 6 decimals, so a cap is never below its share; 1e-6 is taken off first so float noise does not add a step. */
@@ -78,6 +79,11 @@ export type Attribution = "strict" | "loose" | "unattributed";
 const by = (first: number, turn: number): boolean => first > 0 && (turn === 0 || first <= turn);
 /** STRICT: a use or a touched card's clause at or before the first differing turn (`turn`; 0: only a per-game column differs, which any event of the game explains). LOOSE: a touched card seen by the turn AFTER it, no use of it by then: the reading of a turn comes before its plain spells and its end step, so a card that arrived there is read a turn late. */
 export const attributionOf = (e: ActEvents, turn: number): Attribution => (by(e.used, turn) || by(e.ran, turn) ? "strict" : by(e.seen, turn === 0 ? 0 : turn + 1) ? "loose" : "unattributed");
+/** The columns of the play itself: every one but the count of payable activations and the do-nothing classes, which the option moves without changing a play. */
+export const playOf = <T>(rec: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(rec).filter(([k]) => k !== "landsInHand.activations" && !k.startsWith("doNothing")));
+export interface Unattributed { trial: number; turn: number; check: string }
+/** The games whose play differs, by how the first differing turn of the play is attributed. */
+export interface PlayMoves { changed: number; strict: number; loose: number; unattributed: number; firstUnattributed: Unattributed[] }
 /** The paired sums of one cell over some games: n, the sum of NEW - OLD and of its squares. */
 export interface PairedSums { n: number; sumD: number; sumD2: number }
 export function pairedSumsOf(old: readonly number[], now: readonly number[]): PairedSums {
@@ -87,7 +93,7 @@ export function pairedSumsOf(old: readonly number[], now: readonly number[]): Pa
 }
 export interface ActTotals { games: number; ramp: number; draw: number; tutor: number; minor: number; declined: number; minorOnly: number; gamesUsed: number; firstTurnSum: number }
 export interface ActRow {
-  deck: string; arm: Arm; games: number; touched: string[]; moved: number; strict: number; loose: number; unattributed: number; firstUnattributed: { trial: number; turn: number; check: string }[];
+  deck: string; arm: Arm; games: number; touched: string[]; moved: number; strict: number; loose: number; unattributed: number; firstUnattributed: Unattributed[]; play: PlayMoves; /** The sha256 of the full result is the same off and on (it covers what the per-game record leaves out: `fastStart`, `byCardCastable`). */ digestEqual: boolean;
   uses: ActTotals; /** Per headline cell, the per-game mean of OLD and NEW and the paired sums. */ cells: Record<string, { old: number; now: number; paired: PairedSums }>; oldMs: number; newMs: number;
 }
 export interface ActCell { id: string; dir: Direction; old: number; now: number; delta: number; se: number; miss: boolean }
@@ -105,14 +111,14 @@ const sg = (x: number): string => (x >= 0 ? "+" : "") + x.toFixed(4);
 export function evaluateActivations(rows: readonly ActRow[], prereg: Prereg): ActVerdict {
   const sum = (f: (r: ActRow) => number): number => rows.reduce((n, r) => n + f(r), 0);
   const some = (xs: readonly string[]): string => (xs.length === 0 ? "" : `: ${xs.slice(0, 10).join("; ")}`);
-  const leaked = rows.filter((r) => r.touched.length === 0 && r.moved > 0);
+  const leaked = rows.filter((r) => r.touched.length === 0 && (r.moved > 0 || !r.digestEqual));
   const capOf = (r: ActRow): number | undefined => prereg.capByDeckArm[`${r.deck}|${r.arm}`];
   const over = rows.filter((r) => { const c = capOf(r); return c === undefined || r.moved / r.games > c; });
   const absent = Object.keys(prereg.capByDeckArm).filter((k) => !rows.some((r) => `${r.deck}|${r.arm}` === k));
   const games = sum((r) => r.games), share = games === 0 ? 0 : sum((r) => r.moved) / games, cells = cellsOver(rows, prereg), misses = cells.filter((c) => c.miss);
   const gates: ActGate[] = [
     { name: "UNATTRIBUTED = 0: every moved game has a use of an activation or a touched card's clause by its first differing turn, or saw a touched card by the turn after it", pass: sum((r) => r.unattributed) === 0, detail: `moved ${sum((r) => r.moved)}; strict ${sum((r) => r.strict)}; loose ${sum((r) => r.loose)}; UNATTRIBUTED ${sum((r) => r.unattributed)}` },
-    { name: "a deck with no touched card is identical, game for game", pass: leaked.length === 0, detail: `${rows.filter((r) => r.touched.length === 0).length} deck-arms; ${leaked.length} moved${some(leaked.map((r) => `${r.deck} [${r.arm}] ${r.moved}`))}` },
+    { name: "a deck with no touched card is identical, game for game and in its full result (sha256)", pass: leaked.length === 0, detail: `${rows.filter((r) => r.touched.length === 0).length} deck-arms; ${leaked.length} differ${some(leaked.map((r) => `${r.deck} [${r.arm}] ${r.moved}${r.digestEqual ? "" : ", full result differs"}`))}` },
     { name: "each deck-arm's moved share is within its own cap (a deck-arm with no cap, or a cap with no deck-arm, fails)", pass: over.length === 0 && absent.length === 0, detail: `${over.length} over${some(over.map((r) => `${r.deck} [${r.arm}] ${pc(r.moved / r.games)} > ${capOf(r) === undefined ? "NO CAP" : pc(capOf(r)!)}`))}; ${absent.length} not run${some(absent)}` },
     { name: `the total moved share is within ${pc(prereg.capTotal)}`, pass: share <= prereg.capTotal, detail: pc(share) },
     { name: "no pooled cell moves against its registered direction by more than 2 standard errors", pass: misses.length === 0, detail: `${misses.length} miss${some(misses.map((c) => `${c.id} (${c.dir}) ${sg(c.delta)} se ${c.se.toFixed(4)}`))}` },
@@ -120,15 +126,17 @@ export function evaluateActivations(rows: readonly ActRow[], prereg: Prereg): Ac
   const deckMisses = rows.flatMap((r) => cellsOver([r], prereg).filter((c) => c.miss).map((cell) => ({ deck: r.deck, arm: r.arm, cell })));
   const u = (k: keyof ActTotals): number => sum((r) => r.uses[k]);
   const lines = [...gates.map((g) => `gate ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), ...cells.map((c) => `cell ${c.id.padEnd(20)} ${c.dir.padEnd(6)} OLD ${c.old.toFixed(4)} NEW ${c.now.toFixed(4)} ${sg(c.delta)} (se ${c.se.toFixed(4)})${c.miss ? " MISS" : ""}`),
+    `moved ${sum((r) => r.moved)} of ${games} games (${pc(share)}); play changed in ${sum((r) => r.play.changed)} (${pc(games === 0 ? 0 : sum((r) => r.play.changed) / games)}): strict ${sum((r) => r.play.strict)}, loose ${sum((r) => r.play.loose)}, unattributed ${sum((r) => r.play.unattributed)} (reported, not gated)`,
     `uses: ramp ${u("ramp")}, draw ${u("draw")}, tutor ${u("tutor")}, minor ${u("minor")}; games with a use ${u("gamesUsed")} of ${games}, first on turn ${(u("gamesUsed") === 0 ? 0 : u("firstTurnSum") / u("gamesUsed")).toFixed(2)} on average; declines ${u("declined")}; turns whose only play was a minor effect ${u("minorOnly")}`,
     `per deck-arm moves against a direction by more than 2 se (reported, not gated): ${deckMisses.length}`,
-    ...rows.flatMap((r) => r.firstUnattributed.slice(0, 3).map((x) => `  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${x.trial} first turn ${x.turn} (${x.check})`))];
+    ...rows.flatMap((r) => r.firstUnattributed.slice(0, 3).map((x) => `  UNATTRIBUTED ${r.deck} [${r.arm}] trial ${x.trial} first turn ${x.turn} (${x.check})`)),
+    ...rows.flatMap((r) => r.play.firstUnattributed.slice(0, 3).map((x) => `  PLAY UNATTRIBUTED ${r.deck} [${r.arm}] trial ${x.trial} first turn ${x.turn} (${x.check})`))];
   return { pass: gates.every((g) => g.pass), gates, cells, deckMisses, lines };
 }
 export function activationsMarkdown(v: ActVerdict, commit: string, rows: readonly ActRow[], prereg: Prereg): string[] {
-  const shown = rows.filter((r) => r.touched.length > 0 || r.moved > 0);
+  const shown = rows.filter((r) => r.touched.length > 0 || r.moved > 0 || !r.digestEqual);
   return [`# Activations: off vs on (commit ${commit})`, "", `Pre-registration approved: ${prereg.approved}. OLD = the product call, \`activations\` off; NEW = on. Both arms, paired per game.`, "", "## Gates", "", ...v.gates.map((g) => `- ${g.pass ? "PASS" : "MISS"}: ${g.name}: ${g.detail}`), "",
-    "## Headline cells, all deck-arms", "", "| cell | registered | OLD | NEW | delta (se) |", "|---|---|---|---|---|", ...v.cells.map((c) => `| ${c.id} | ${c.dir} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.delta)} (${c.se.toFixed(4)})${c.miss ? " MISS" : ""} |`), "", ...v.lines.filter((l) => l.startsWith("uses:")), "",
-    `## Deck-arms with a touched card or a moved game (${shown.length} of ${rows.length})`, "", "| deck | arm | moved | cap | strict | loose | unattributed | ramp | draw | tutor | minor | declines | minor-only turns |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
-    ...shown.map((r) => `| ${r.deck} | ${r.arm} | ${pc(r.moved / r.games)} | ${prereg.capByDeckArm[`${r.deck}|${r.arm}`] === undefined ? "-" : pc(prereg.capByDeckArm[`${r.deck}|${r.arm}`]!)} | ${r.strict} | ${r.loose} | ${r.unattributed} | ${r.uses.ramp} | ${r.uses.draw} | ${r.uses.tutor} | ${r.uses.minor} | ${r.uses.declined} | ${r.uses.minorOnly} |`), ""];
+    "## Headline cells, all deck-arms", "", "| cell | registered | OLD | NEW | delta (se) |", "|---|---|---|---|---|", ...v.cells.map((c) => `| ${c.id} | ${c.dir} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.delta)} (${c.se.toFixed(4)})${c.miss ? " MISS" : ""} |`), "", ...v.lines.filter((l) => l.startsWith("moved ") || l.startsWith("uses:")).flatMap((l) => [l, ""]),
+    `## Deck-arms with a touched card or a difference (${shown.length} of ${rows.length})`, "", "| deck | arm | moved | cap | strict | loose | unattributed | play changed | play strict | play loose | play unattributed | ramp | draw | tutor | minor | declines | minor-only turns |", "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ...shown.map((r) => `| ${r.deck} | ${r.arm} | ${pc(r.moved / r.games)} | ${prereg.capByDeckArm[`${r.deck}|${r.arm}`] === undefined ? "-" : pc(prereg.capByDeckArm[`${r.deck}|${r.arm}`]!)} | ${r.strict} | ${r.loose} | ${r.unattributed} | ${pc(r.play.changed / r.games)} | ${r.play.strict} | ${r.play.loose} | ${r.play.unattributed} | ${r.uses.ramp} | ${r.uses.draw} | ${r.uses.tutor} | ${r.uses.minor} | ${r.uses.declined} | ${r.uses.minorOnly} |`), ""];
 }

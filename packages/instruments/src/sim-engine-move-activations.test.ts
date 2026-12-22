@@ -1,17 +1,24 @@
 /** `--mode activations` and `--mode activations-exposure` (#1993, T6): the attribution, the caps, the pre-registration and the gates on hand-made rows, and the worker on small SYNTHETIC decks (basics and a few real cards). No deck of the 277 is read here. */
 import { readFileSync } from "node:fs";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { simulateCanonical } from "@edh-seer/matcher/sim-entry";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { ACTIVATION_DIRECTIONS, activationsMarkdown, approvedActivations, attributionOf, CELLS_REG, evaluateActivations, exposureMarkdown, exposureRow, isTouched, pairedSumsOf, preregDraft, SeenTracker, type ActRow, type ExposureRow, type Prereg, type TouchedLike } from "./sim-engine-move-activations-core.js";
+import { ACTIVATION_DIRECTIONS, activationsMarkdown, approvedActivations, attributionOf, CELLS_REG, evaluateActivations, exposureMarkdown, exposureRow, isTouched, pairedSumsOf, playOf, preregDraft, SeenTracker, type ActRow, type ExposureRow, type Prereg, type TouchedLike } from "./sim-engine-move-activations-core.js";
 import { actArm, actOptions, run, setDecks, touchedOf, type Reply } from "./sim-engine-move-worker.js";
+
+/** Every engine call the worker makes, by the options that decide whether a flag-on game is played. */
+const calls = vi.hoisted((): { trials?: number; activations: boolean }[] => []);
+vi.mock("@edh-seer/matcher/sim-engine-legacy", async (original) => {
+  const real = await original<typeof import("@edh-seer/matcher/sim-engine-legacy")>();
+  return { ...real, simulateLegacy: ((library, options) => { calls.push({ trials: options?.trials, activations: options?.activations === true }); return real.simulateLegacy(library, options); }) as typeof real.simulateLegacy };
+});
 
 const card = (over: Partial<TouchedLike> = {}): TouchedLike => ({ name: "Bauble", commander: false, uses: ["ramp"], declined: 0, sibling: false, ...over });
 const stone = card({ name: "Mind Stone", uses: [], declined: 1 });
 const flat = { old: 1, now: 1, paired: { n: 100, sumD: 0, sumD2: 0 } };
-const row = (over: Partial<ActRow> = {}): ActRow => ({ deck: "a", arm: "greedy", games: 100, touched: ["Bauble"], moved: 10, strict: 7, loose: 3, unattributed: 0, firstUnattributed: [], uses: { games: 100, ramp: 5, draw: 0, tutor: 0, minor: 2, declined: 1, minorOnly: 1, gamesUsed: 5, firstTurnSum: 20 }, cells: Object.fromEntries(CELLS_REG.map((id) => [id, flat])), oldMs: 1, newMs: 1, ...over });
+const row = (over: Partial<ActRow> = {}): ActRow => ({ deck: "a", arm: "greedy", games: 100, touched: ["Bauble"], moved: 10, strict: 7, loose: 3, unattributed: 0, firstUnattributed: [], digestEqual: false, play: { changed: 6, strict: 5, loose: 1, unattributed: 0, firstUnattributed: [] }, uses: { games: 100, ramp: 5, draw: 0, tutor: 0, minor: 2, declined: 1, minorOnly: 1, gamesUsed: 5, firstTurnSum: 20 }, cells: Object.fromEntries(CELLS_REG.map((id) => [id, flat])), oldMs: 1, newMs: 1, ...over });
 const reg = (over: Partial<Prereg> = {}): Prereg => ({ approved: "the owner, a test", cells: ACTIVATION_DIRECTIONS, capTotal: 0.5, capByDeckArm: { "a|greedy": 0.2 }, ...over });
 const gate = (rows: ActRow[], p: Prereg = reg()): boolean[] => evaluateActivations(rows, p).gates.map((g) => g.pass);
 
@@ -24,8 +31,20 @@ describe("each gate can fail, and alone", () => {
   });
   test("one moved game of a deck with no touched card fails the identity gate, and its cap, which is 0", () => {
     const p = reg({ capByDeckArm: { "a|greedy": 0.2, "b|greedy": 0 } });
-    expect(gate([row(), row({ deck: "b", touched: [], moved: 0, strict: 0, loose: 0 })], p)).toEqual([true, true, true, true, true]);
+    expect(gate([row(), row({ deck: "b", touched: [], moved: 0, strict: 0, loose: 0, digestEqual: true })], p)).toEqual([true, true, true, true, true]);
     expect(gate([row(), row({ deck: "b", touched: [], moved: 1, strict: 1, loose: 0 })], p)).toEqual([true, false, false, true, true]);
+  });
+  test("a deck with no touched card whose full result differs fails the identity gate though no per-game record moved, and is named", () => {
+    const v = evaluateActivations([row(), row({ deck: "b", touched: [], moved: 0, strict: 0, loose: 0, digestEqual: false })], reg({ capByDeckArm: { "a|greedy": 0.2, "b|greedy": 0 } }));
+    expect(v.gates.map((g) => g.pass)).toEqual([true, false, true, true, true]);
+    expect(v.gates[1]!.detail).toContain("b [greedy] 0, full result differs");
+  });
+  test("the play-changed share is printed beside the moved share, and an unattributed one is named but gates nothing", () => {
+    const rows = [row({ play: { changed: 6, strict: 4, loose: 1, unattributed: 1, firstUnattributed: [{ trial: 8, turn: 6, check: "plainCast" }] } })], v = evaluateActivations(rows, reg());
+    expect(v.pass).toBe(true);
+    expect(v.lines).toContain("moved 10 of 100 games (10.00%); play changed in 6 (6.00%): strict 4, loose 1, unattributed 1 (reported, not gated)");
+    expect(v.lines.join("\n")).toContain("PLAY UNATTRIBUTED a [greedy] trial 8 first turn 6 (plainCast)");
+    expect(activationsMarkdown(v, "abc", rows, reg()).join("\n")).toContain("play changed in 6 (6.00%)");
   });
   test("a deck-arm over its own cap, one with no cap and a cap whose deck-arm was not run each fail the cap gate", () => {
     expect(gate([row({ moved: 21, strict: 21, loose: 0 })])).toEqual([true, true, false, true, true]);
@@ -48,6 +67,10 @@ describe("each gate can fail, and alone", () => {
 });
 
 describe("attribution", () => {
+  test("the play columns are all but the payable-activations count and the do-nothing classes", () => {
+    const rec = { hand: [1], mana: [2], doNothing: [0], doNothingPayable: [1], doNothingHeld: [0], plainCast: [1], "landsInHand.lands": [2], "landsInHand.activations": [1], "heldManaUp.answer": [0] };
+    expect(Object.keys(playOf(rec))).toEqual(["hand", "mana", "plainCast", "landsInHand.lands", "heldManaUp.answer"]);
+  });
   test("strict: a use or a touched card's clause by the turn; loose: a touched card seen by the turn after it; else unattributed; turn 0 reads the whole game", () => {
     const e = { used: 0, ran: 0, seen: 0 };
     expect(attributionOf({ ...e, used: 4 }, 4)).toBe("strict");
@@ -79,6 +102,7 @@ describe("exposure and the pre-registration", () => {
     expect(() => approvedActivations(JSON.stringify(d))).toThrow(/not approved/);
     expect(approvedActivations(JSON.stringify({ ...d, approved: "the owner, 2026-12-22" })).capTotal).toBe(d.capTotal);
   });
+  test("both do-nothing classes are registered down", () => { for (const id of CELLS_REG.filter((c) => c.startsWith("doNothing"))) expect(ACTIVATION_DIRECTIONS[id], id).toBe("down"); });
   test("an approved file with a cell missing, an unknown cell or a cap that is no share throws", () => {
     const ok = { ...preregDraft(rows, ACTIVATION_DIRECTIONS, 1, "abc", 1000), approved: "x" };
     const { "mana>=6@T6": _m, ...less } = ok.cells;
@@ -113,11 +137,21 @@ describe("the worker, on synthetic decks only", () => {
       expect(r.moved).toBeLessThanOrEqual(e.rows[i]!.t10 + 1.2);
       for (const k of ["ramp", "draw", "tutor", "minor", "declined"] as const) expect(r.uses[k], k).toBeGreaterThan(0);
       expect(Object.keys(r.cells).sort()).toEqual([...CELLS_REG].sort());
+      // Some moved games differ only in a counter, and each changed play is attributed at its own first turn.
+      expect(r.play.changed).toBeGreaterThan(0);
+      expect(r.play.changed).toBeLessThan(r.moved);
+      expect(r.play.strict + r.play.loose).toBe(r.play.changed);
+      expect(r.digestEqual).toBe(false);
     });
   }, 120_000);
   test("a deck whose activations are all declined, refused or a fetchland's moves no game and is exposed in none", () => {
-    for (const r of move(1).rows) { expect(r.moved).toBe(0); expect(r.touched).toEqual([]); expect(r.uses.declined).toBeGreaterThan(0); }
+    for (const r of move(1).rows) { expect(r.moved).toBe(0); expect(r.play.changed).toBe(0); expect(r.digestEqual).toBe(true); expect(r.touched).toEqual([]); expect(r.uses.declined).toBeGreaterThan(0); }
     for (const r of exposure(1).rows) { expect(r.t10).toBe(0); expect(r.declinedOnly).toEqual(["Commander's Sphere", "Mind Stone"]); }
+  }, 120_000);
+  test("the exposure mode plays every game with the option OFF; the one flag-on call reads the plans and plays none", () => {
+    calls.length = 0;
+    exposure(0);
+    expect(calls).toEqual([{ trials: 0, activations: true }, { trials: 120, activations: false }, { trials: 120, activations: false }]);
   }, 120_000);
   test("the trace hooks change nothing, and two runs of the exposure are one", () => {
     const cards = touchedOf(busy);

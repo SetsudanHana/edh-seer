@@ -3,7 +3,7 @@ import { isMainThread } from "node:worker_threads";
 import { serveWorker } from "@edh-seer/data/parallel";
 import { createHash } from "node:crypto";
 import { readCastTriggers, readScaling, simulateLegacy, type ActivationCard } from "@edh-seer/matcher/sim-engine-legacy";
-import { attributionOf, exposureRow, isTouched, pairedSumsOf, SeenTracker, type ActRow, type ActTotals, type ExposureRow } from "./sim-engine-move-activations-core.js";
+import { attributionOf, exposureRow, isTouched, pairedSumsOf, playOf, SeenTracker, type ActRow, type ActTotals, type ExposureRow, type PlayMoves } from "./sim-engine-move-activations-core.js";
 import { canonicalDeck, legacyCallOf, noOpponentsOptions, pairArmOptions, seedOfText, simResultJson, simulateCanonical, simulatePair } from "@edh-seer/matcher/sim-entry";
 import { frontTypeLine, parseCost } from "@edh-seer/matcher/goldfish";
 import { castableManaCost } from "@edh-seer/matcher/split-cost";
@@ -431,17 +431,25 @@ function actRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "activat
   const cards = touchedOf(deck);
   const rows = ([0, "held"] as const).map((holdUp): Omit<ActRow, "deck"> => {
     const old = actArm(deck, trials, holdUp, false, cards), now = actArm(deck, trials, holdUp, true, cards);
-    const n = { moved: 0, strict: 0, loose: 0, unattributed: 0 }, firstUnattributed: { trial: number; turn: number; check: string }[] = [];
+    const n = { moved: 0, strict: 0, loose: 0, unattributed: 0 }, firstUnattributed: ActRow["firstUnattributed"] = [];
+    const play: PlayMoves = { changed: 0, strict: 0, loose: 0, unattributed: 0, firstUnattributed: [] };
     for (let g = 0; g < trials; g++) {
-      const m = compareRecords(old.rec(g), now.rec(g));
+      const a = old.rec(g), b = now.rec(g), m = compareRecords(a, b);
       if (!m) continue;
       n.moved++;
+      const p = compareRecords(playOf(a), playOf(b));
+      if (p) {
+        play.changed++;
+        const how = attributionOf(now.events(g), p.turn);
+        play[how]++;
+        if (how === "unattributed" && play.firstUnattributed.length < 20) play.firstUnattributed.push({ trial: g, turn: p.turn, check: p.check });
+      }
       const k = attributionOf(now.events(g), m.turn);
       n[k]++;
       if (k === "unattributed" && firstUnattributed.length < 20) firstUnattributed.push({ trial: g, turn: m.turn, check: m.check });
     }
     const mean = (xs: readonly number[]): number => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
-    return { arm: holdUp === 0 ? "greedy" : "held", games: trials, touched: cards.filter(isTouched).map((c) => c.name), ...n, firstUnattributed, uses: now.uses,
+    return { arm: holdUp === 0 ? "greedy" : "held", games: trials, touched: cards.filter(isTouched).map((c) => c.name), ...n, firstUnattributed, play, digestEqual: old.digest === now.digest, uses: now.uses,
       cells: Object.fromEntries(Object.keys(old.values).map((id) => [id, { old: mean(old.values[id]!), now: mean(now.values[id]!), paired: pairedSumsOf(old.values[id]!, now.values[id]!) }])), oldMs: old.ms, newMs: now.ms };
   });
   return { kind: "activations", deck: 0, rows };
