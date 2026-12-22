@@ -1,11 +1,11 @@
-/** WHAT THE COUNTERS AND THE REPORT SEE OF THE ACTIVATIONS (the "activations run" unit, T5, #1993), all of it with `activations` on. Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`); the basics, the vanilla creature, the answer and the sacrifice spell are hand-made. */
+/** WHAT THE COUNTERS AND THE REPORT SEE OF THE ACTIVATIONS (the "activations run" unit, T5, #1993). Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`); the basics, the vanilla creature, the answer and the sacrifice spell are hand-made. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { manaTags, ritualLine, withLines, withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { heldUpCheck } from "./legacy-support.js";
-import { boardCheck, simulateLegacy, zoneCheck, type ActivationCard, type LegacyOptions } from "./legacy.js";
+import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as DeckCard;
@@ -18,7 +18,7 @@ type View = { trial: number; turn: number; landsOnBoard: number; landNames: read
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { r: ReturnType<typeof simulateLegacy>; events: Trace[]; views: View[] } => {
   const events: Trace[] = [], views: View[] = [];
   const r = simulateLegacy(deck, {
-    answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, mulligan: false, memoCheck: true, activations: true, forceTurn: 1, doNothing: "perGame", landsInHand: "perGame",
+    answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, mulligan: false, memoCheck: true, forceTurn: 1, doNothing: "perGame", landsInHand: "perGame",
     clauseTrace: (e: Trace) => { events.push(e); }, observe: (g: View) => { views.push({ trial: g.trial, turn: g.turn, landsOnBoard: g.landsOnBoard, landNames: g.landNames.slice() }); }, ...extra,
   } as LegacyOptions);
   return { r, events, views };
@@ -65,16 +65,10 @@ describe("do-nothing turns", () => {
     const lone = s.views.filter((v) => v.landsOnBoard === 1 && v.landNames[0] === "Bonders' Enclave" && v.turn > 1);
     expect(lone.length).toBeGreaterThan(3);
   });
-  test("a turn whose only play was a minor effect is a play, and is counted apart: Crystal Ball among Islands from turn 2", () => {
-    const games: { trial: number; minorOnly: number }[] = [];
-    const { r } = play([real("Crystal Ball"), ...islands(39)], { forceName: "Crystal Ball", turns: 6, activationTrace: (g) => { games.push(g); } });
+  test("a turn whose only play was a minor effect is a play: Crystal Ball among Islands from turn 2", () => {
+    const { r } = play([real("Crystal Ball"), ...islands(39)], { forceName: "Crystal Ball", turns: 6 });
     // Cast on turn 3 ({3}), it scries on that turn from what is left only when a mana is: turn 4 is the first turn with nothing but the scry.
     for (const t of [4, 5, 6]) expect(on(r.doNothingGames!, t)).toEqual([0]);
-    expect(games).toHaveLength(40);
-    expect(new Set(games.map((g) => g.minorOnly))).toEqual(new Set([3]));
-    const draws: number[] = [];
-    play([real("Spectral Sailor"), ...islands(39)], { forceName: "Spectral Sailor", activationTrace: (g) => { draws.push(g.minorOnly); } });
-    expect(new Set(draws)).toEqual(new Set([0]));
   });
 });
 
@@ -143,28 +137,12 @@ describe("the same list elsewhere", () => {
     expect(rows.filter((x) => names.includes(x[0]!))).toEqual(expect.arrayContaining([["War Room", "action: pay other"], ["Greed", "action: pay life"], ["Endless Atlas", "limits: if same-name (engine)"], ["Augur il-Vec", "limits: timing upkeep (engine)"]]));
     expect(rows.some((x) => x[0] === "Urza's Blueprints")).toBe(true);
   });
-  test("the trace per game: uses by class, the first turn of one, and the declines", () => {
-    const got = (deck: DeckCard[], forceName: string): { used: Record<string, number>; firstTurn: number; declined: number }[] => { const out: { used: Record<string, number>; firstTurn: number; declined: number }[] = []; play(deck, { forceName, turns: 6, activationTrace: (g) => { out.push(g); } }); return out; };
-    for (const g of got([real("Wayfarer's Bauble"), ...forests(39)], "Wayfarer's Bauble")) expect(g).toMatchObject({ used: { ramp: 1, draw: 0, tutor: 0, minor: 0 }, firstTurn: 2, declined: 0 });
-    for (const g of got([real("Expedition Map"), ...forests(39)], "Expedition Map")) expect(g).toMatchObject({ used: { ramp: 0, draw: 0, tutor: 1, minor: 0 }, firstTurn: 2 });
-    // Mind Stone, cast on turn 2: out at the end of five main phases, never used.
-    for (const g of got([real("Mind Stone"), ...forests(39)], "Mind Stone")) expect(g).toMatchObject({ used: { ramp: 0, draw: 0, tutor: 0, minor: 0 }, firstTurn: 0, declined: 5 });
-  });
-  test("the cards the activations change: their uses, what is declined, and a clause that runs only because the activation beside it can; no game is played for it", () => {
-    let cards: ActivationCard[] = [];
-    // SYNTHETIC: Mind Stone with an enters trigger, refused whole without the option.
+  test("an activation the engine can run no longer refuses the card's other clauses, though the pilot always declines it: SYNTHETIC, Mind Stone with an enters trigger", () => {
     const stone = real("Mind Stone"); stone.card = { ...stone.card, name: "Stone That Gains", oracleText: `${stone.card.oracleText}\nWhen this artifact enters, you gain 1 life.` } as never;
     stone.tags!.units = [...stone.tags!.units!, { clause: 3, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "gain-life", amount: { fixed: 1 } }], read: { complete: true, unread: [] } }] as never;
     stone.tags!.abilities = [...stone.tags!.abilities, { kind: "triggered", clause: 3, repeats: "once", count: { floor: 1, ceiling: 1 }, amount: "1", trigger: { verbs: ["enters"], subject: { control: "you", token: null, self: true } }, effect: { kind: "" }, emits: [] }] as never;
-    const { events } = play([...["Wayfarer's Bauble", "Mind Stone", "Merfolk Looter", "Greed", "Evolving Wilds", "Sakura-Tribe Elder"].map(real), stone, ...forests(30)], { alsoPrice: [real("Shalai, Voice of Plenty")], trials: 0, activationCards: (c) => { cards = c; } });
-    expect(events).toEqual([]);
-    expect(cards).toEqual([
-      { name: "Merfolk Looter", commander: false, uses: ["draw"], declined: 0, sibling: false },
-      { name: "Mind Stone", commander: false, uses: [], declined: 1, sibling: false },
-      { name: "Sakura-Tribe Elder", commander: false, uses: ["ramp"], declined: 0, sibling: false },
-      { name: "Shalai, Voice of Plenty", commander: true, uses: ["minor"], declined: 0, sibling: false },
-      { name: "Stone That Gains", commander: false, uses: [], declined: 1, sibling: true },
-      { name: "Wayfarer's Bauble", commander: false, uses: ["ramp"], declined: 0, sibling: false },
-    ]);
+    const { events } = play([stone, ...forests(39)], { forceName: "Stone That Gains" });
+    expect(new Set(events.filter((e) => e.kind === "step").map((e) => e.clause))).toEqual(new Set(["Stone That Gains#3"]));
+    expect(events.filter((e) => e.kind === "step" && e.card === "gain-life")).toHaveLength(40);
   });
 });

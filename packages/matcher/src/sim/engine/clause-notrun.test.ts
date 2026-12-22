@@ -119,19 +119,16 @@ describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
     expect(report(b).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
   });
 
-  test("a compiled clause the executor cannot run keeps the unrunnable reason: an activated draw (Spectral Sailor's {3}{U}: Draw a card) is `kind: activated`, a row", () => {
-    const e = real("Spectral Sailor");
-    expect(report(e).unhandled).toEqual([{ clause: 3, reason: "kind: activated" }]);
-  });
-  test("O1 (interim until CF3): Sakura-Tribe Elder's activated search is run by the old fetch branch, so it is no row", () => {
-    const e = real("Sakura-Tribe Elder");
-    expect(report(e).unhandled).toEqual([]);
+  test("an activated clause the engine pays and runs is no row: Spectral Sailor's draw ({3}{U}), Sakura-Tribe Elder's search (its own sacrifice)", () => {
+    for (const n of ["Spectral Sailor", "Sakura-Tribe Elder"]) expect(report(real(n)).unhandled, n).toEqual([]);
   });
 
   test("the reason order: the reading reason comes before the plan's, the plan's `unrunnable` before the compile skip before `whole-card`", () => {
+    expect(planCard(real("Instant Ramen"), false).run.map((d) => d.clause), "the real card pays its own sacrifice, so it runs whole").toEqual([2, 3]);
+    // SYNTHETIC: its last ability costs a creature instead. Clause 3 is skipped (a cost the engine does not pay); clause 2 runs alone but its sibling does not.
     const ramen = real("Instant Ramen");
+    (ramen.tags as any).units.find((u: any) => u.clause === 3).cost.sacrifice = [{ amount: "1", subject: { control: "you", token: null, type: "creature" } }];
     const p = planCard(ramen, false);
-    // clause 3 is skipped (a sacrifice cost); clause 2 runs alone but its sibling does not.
     expect([...p.reasons]).toEqual(expect.arrayContaining([[3, "action: pay sacrifice"], [2, `${WHOLE_CARD}action: pay sacrifice`]]));
     expect(p.run).toEqual([]);
   });
@@ -142,7 +139,7 @@ describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
     expect(planCard(real("Temple of Deceit"), false, "tapped").run.map((d) => d.id)).toEqual(["Temple of Deceit#2"]);
     expect(report(real("Temple of Deceit")).unhandled).toEqual([]);
     const def = (verbs: string[]): ReadonlySet<string> => new Set(verbs);
-    expect(def([...keptVerbsOf({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], searchNames: new Set(["Forest"]), onResolve: [{ kind: "draw", amount: 1 }], perm: null, creature: null, startsInCommand: false, sba: 0, sbaExempt: false } as never, false)]).size, "a nonland fetch's searchNames and a draw are not kept verbs").toBe(0);
+    expect(def([...keptVerbsOf({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], onResolve: [{ kind: "draw", amount: 1 }], perm: null, creature: null, startsInCommand: false, sba: 0, sbaExempt: false } as never, false)]).size, "a draw is not a kept verb").toBe(0);
   });
 
   test("the report is a function of the DeckCards and the compiled defs: the build's path and the Worker's path (the same DeckCards, JSON round-tripped as the shards ship them) give the same flag-on rows, for a real deck and whatever the trial count", () => {

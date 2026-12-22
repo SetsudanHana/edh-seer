@@ -71,9 +71,8 @@ export function landsPutBy(steps: readonly ClauseStep[]): number {
   return isSplitPut(search, puts) ? 1 : search.amount !== undefined && "fixed" in search.amount ? search.amount.fixed : 1;
 }
 
-/** Why a clause is NOT run in T2 (the first reason), or undefined when it is. A spell or a triggered clause, and an activated one only when it was compiled with the activations on (`ClauseDef.activation`: its cost and limits are ones the engine keeps). */
+/** Why a clause is NOT run in T2 (the first reason), or undefined when it is. An activated clause that compiled is asked for its steps alone: its cost and limits are ones the engine keeps (`ClauseDef.activation`). */
 export function unrunnable(def: ClauseDef): string | undefined {
-  if (def.kind === "activated" && def.activation === undefined) return "kind: activated";
   // A modal def runs the steps of its CHOSEN mode (`modes.chosen`, CR 700.2b); one with no choice made has nothing to run.
   if (def.modes !== undefined && def.modes.chosen === undefined) return "kind: modal";
   if (def.kind === "triggered") {

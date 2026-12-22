@@ -12,23 +12,23 @@ const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
-// REBANKED at E5b T8-3 (#1993) on the default (clause) path, all 15 digests moved with the flag-off engine going; regenerate with PRINT_DIGEST=1.
+// REBANKED at the activations T7 (#1993): the old fetch-at-cast branch is gone, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. All 15 moved; with the Elder out of the fixture all 15 equal the digests before. Regenerate with PRINT_DIGEST=1.
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "a3f9c818a250f69e0b00951de245bbaa822717ea54553da781f5f1ea8d61ee30",
-  "Sol Ring": "06604057507da53c8e5d2b7590cd64359d1bdd5ab13d110aeba43072ff4d76c3",
-  "Mox Jasper": "f376016628685b2fac9c99f32a806817ebfb674f62b4e0b8ba81d4e8fe9cb9ac",
-  "Muerra, Trash Tactician": "22a5c26fed2ad5e1a038417142da5403ff38bf4ce0bff4845868febf5d28f128",
-  "Lotus Cobra": "6b15403ec776cad207750b302a54fd47757e85636041b141566592dc6a6ed904",
-  "Omnath, Locus of the Void": "783b6a7fef1065e724bb1030599f5a00acb6409fb1135a14d08de11e6a31bcf5",
-  "Forsaken Monument": "d04901ada9dca058e2c348555aa12679d4718f19cd8eaabe623f74cbd8583221",
-  "Leyline of Abundance": "7e467803540fbdf9219708297bd55c8cc0416615ebbbd9b2da26d9f9a7bee7c5",
-  "Crypt Ghast": "52f5225381366722ae0d4b93fa85cda68382e980cedb7fcc878334851ccbf35f",
-  "Chromatic Lantern": "5e15810024d54984ade9ac9627af85cc1fea859b9e1d04a6a46fcd633dc4d137",
-  "Wood Elves": "9008756e8bb6fd66c92aa7527b580be710c090eff75dac60554803b37a9a998e",
-  "Thran Dynamo": "cb2df2c617ad7258e06c2e4786673ee7f14ea95aa58fd179497c08e7c5e00c38",
-  "Chandra, Torch of Defiance": "b9d213841f704d73387218fb4d6d932903711b8500a2ccd6cb30deaf289bb7da",
-  "Nissa, Who Shakes the World": "9f3645081f4c45600bf2ad2ea3f957827b7c81d492a211e1d53a039e4b4aa155",
-  "Hulking Raptor": "5340ab02250ebf20fdd0585b1fee5c8612c7c6d9fe800d6c00a9f9e6e280826d",
+  "Llanowar Elves": "0c74ec5a909b1c16fada28cda1d653dddae99ecc69e0732a8e7afac4d4082666",
+  "Sol Ring": "c24abbc38c362f12084671dff580274ed5e872737b018aece9808fb175ef6a0d",
+  "Mox Jasper": "c64d4a1f18b03e31a27fc61095750c544c907e2ba86516ad58ecaf44073fa60a",
+  "Muerra, Trash Tactician": "cb6379c62df57ca84b890ac646b8e25583eb9254f5701cf3a84c16dba15d12ce",
+  "Lotus Cobra": "8d165d43469be7cce3e95925af793c61ec9daa2008ee4ded28c013a4a026e9d0",
+  "Omnath, Locus of the Void": "2e85943eaa8539e9a0c9f70f6efc8345436f314c4f9b9fe8ddf31f49f8dd62fe",
+  "Forsaken Monument": "71a6775f545e5892c535b5d5e1c41d1e2830e9d275dd746ff0775a6aef58f119",
+  "Leyline of Abundance": "c6aa9f6a73035ecd4aa3c50ec08fc1d10fdda978dd27bfbe0252ee6f668e3050",
+  "Crypt Ghast": "70592b9c49f54d546b0076ec2e004ee88fad1f9f71a277303812cca5183ce9a0",
+  "Chromatic Lantern": "7a61c899c738eb2864f7600a8b9d70cd7500d4934ad708e0b375fce67562b227",
+  "Wood Elves": "5ee04b1f5c09d903e1e6e4ef9ab904278006d6a9bc3bc5b309a5955516896614",
+  "Thran Dynamo": "78e16d8968b1767b1910f6848209b7fe0e5b2b4c44a280e84b06b719cca38513",
+  "Chandra, Torch of Defiance": "c6db157fc19f49194b3dfa1c3d0a6ae5b7161c6cf597276f5a64edc055b6fa5a",
+  "Nissa, Who Shakes the World": "e2805a5359e35cffdca04184606abbe5c90649673830a715d0c8e00fba0af413",
+  "Hulking Raptor": "ce85d0c276d27ebb0503eb949890e4016f4622a88259c3b45bd660eda84b71fd",
 };
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);
@@ -46,14 +46,14 @@ test("the exact zone check holds with a mana commander on the product path (the 
   expect(zoneCheck.checked).toBeGreaterThan(150 * 8 * 12);
 });
 
-test("every card and every commander has one compiled mana ability, and a commander has no search pool", () => {
+test("every card and every commander has one compiled mana ability, and a commander has no activation", () => {
   const slots = fixture.map((d) => ({ name: d.card.name }));
   const cmds = ["Wood Elves", "Mox Jasper", "Llanowar Elves"].map(real);
   const xs = cmds.map((d) => ({ name: d.card.name }));
   const defs = compileDefs(fixture, slots, false, { gateDeck: [...fixture, ...cmds], cheapest: 1, vanillaUnread: false, landColours: undefined }, { cards: cmds, slots: xs });
   expect(defs.of.size).toBe(fixture.length + 3);
   for (const d of defs.of.values()) expect(d.manaAbilities.length).toBe(1);
-  for (const x of xs) expect(defs.of.get(x)!.searchNames).toBeUndefined();
+  for (const x of xs) expect(defs.of.get(x)!.activated).toEqual([]);
   const at = (n: string) => defs.of.get(slots.find((s) => s.name === n)!)!.manaAbilities[0]!;
   expect(at("Forest").colors).toBe(1 << 4);
   expect(at("Forest").colourGate).toBeUndefined();

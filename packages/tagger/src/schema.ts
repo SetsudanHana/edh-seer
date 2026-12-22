@@ -2219,7 +2219,7 @@ export interface Unit {
     /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. Not honoured by the engine (a unit carrying it is refused). */
     firstEachTurn?: true;
   };
-  /** CF3a (CR 602.5, 606.3, 603.2h): when and how often the unit's ability may be used, read once from the printed restriction sentence. Absent = none printed. Not honoured by the engine yet: a unit carrying any is refused (`engineReasons`). See `derive/limits.ts`. */
+  /** CF3a (CR 602.5, 606.3, 603.2h): when and how often the unit's ability may be used, read once from the printed restriction sentence. Absent = none printed. The engine honours an activation's sorcery and your-turn timing, a count a turn and a board-count condition, and refuses a unit carrying any other (matcher `activationReasons`, `limitReasons`). See `derive/limits.ts`. */
   limits?: UnitLimits;
   steps: Step[];
   read: UnitRead;

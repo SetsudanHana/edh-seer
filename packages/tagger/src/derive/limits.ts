@@ -17,7 +17,7 @@
  *  THE RIDER IS CONSUMED SENTENCE BY SENTENCE: only a whole restriction sentence (`parseRestriction`, the one LIMIT / HEADS split) is cut from the text the residue check reads, so a "during" or an "if" inside another sentence ("spells you cast during your turn cost ...") still reads.
  *  A sentence whose head does not fit the unit (an activation restriction on a triggered unit) or whose limits are not all `LIMIT`s is left in the text: the old reasons say so.
  *
- *  The ENGINE honours none of these yet: a unit carrying any is refused by `engineReasons` (matcher `unit-gaps.ts`) until an engine unit tracks uses and checks timing.
+ *  The ENGINE honours an activation's `sorcery` and `your-turn` timing, its count a turn and a condition that is a board count; a unit carrying any other limit is refused by name (matcher `unit-gaps.ts`, `activationReasons` and `limitReasons`).
  *  CEILING: a unit with two timings or two frequencies (conflicting, or a restatement) writes none of that field and says `limits: timing unread`; a unit with two conditions writes the first and says `limits: condition`. Pure; no model. */
 import { parseRestriction, isTriggerZoneRider } from "../grammar/restriction.js";
 import type { Gate, UnitKind, UnitLimits } from "../schema.js";

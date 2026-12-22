@@ -1,4 +1,4 @@
-/** WHAT THE PILOT DECLINES, AND THE LOOPS AROUND THE WINDOWS (the review of the "activations run" unit, #1993; owner ruling 2026-12-22: a permanent is not sacrificed when a minor effect is all it gets), with `activations` on. Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`, Divination's from `clause-run-cards.json`); the basics and the filler are hand-made. */
+/** WHAT THE PILOT DECLINES, AND THE LOOPS AROUND THE WINDOWS (the review of the "activations run" unit, #1993; owner ruling 2026-12-22: a permanent is not sacrificed when a minor effect is all it gets). Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`, Divination's from `clause-run-cards.json`); the basics and the filler are hand-made. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { withTap } from "../../mana-test-support.js";
@@ -6,7 +6,7 @@ import type { DeckCard } from "../../types.js";
 import { divinationRow } from "./__fixtures__/clause-rows.js";
 import { planCard } from "./clause-plan.js";
 import { EV_CAST, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_SACRIFICE } from "./events.js";
-import { boardCheck, simulateLegacy, zoneCheck, type ActivationCard, type LegacyOptions } from "./legacy.js";
+import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as DeckCard;
@@ -18,10 +18,9 @@ const islands = (n: number): DeckCard[] => basics(n, "Island", "U");
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
   const out: Trace[] = [];
-  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, mulligan: false, memoCheck: true, activations: true, forceTurn: 1, clauseTrace: (e: Trace) => { out.push(e); }, ...extra } as LegacyOptions);
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 7, seed: 5, mulligan: false, memoCheck: true, forceTurn: 1, clauseTrace: (e: Trace) => { out.push(e); }, ...extra } as LegacyOptions);
   return out;
 };
-const cardsOf = (deck: DeckCard[]): ActivationCard[] => { let c: ActivationCard[] = []; play(deck, { trials: 0, activationCards: (x) => { c = x; } }); return c; };
 const emitted = (ev: readonly Trace[], event: number, card: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === event && e.card === card);
 const stepsOf = (ev: readonly Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause);
 /** Every game's turns, each its own events in order. */
@@ -31,23 +30,23 @@ beforeAll(() => { zoneCheck.on = true; boardCheck.on = true; });
 afterAll(() => { zoneCheck.on = false; boardCheck.on = false; });
 
 describe("a permanent is not sacrificed for a minor effect alone (owner ruling 2026-12-22)", () => {
-  test.each([["Bottle Gnomes", 1], ["Omen of the Hunt", 3], ["Gingerbrute", 3], ["Instant Ramen", 3], ["Cankerbloom", 1]])("%s stays: clause %i is never used, and is counted as declined", (name, clause) => {
+  test.each([["Bottle Gnomes", 1], ["Omen of the Hunt", 3], ["Gingerbrute", 3], ["Instant Ramen", 3], ["Cankerbloom", 1]])("%s stays: clause %i is never used", (name, clause) => {
     const deck = [real(name), ...forests(39)];
     const ev = play(deck, { forceName: name });
     expect(emitted(ev, EV_ENTERS, name).length).toBeGreaterThan(20);
     expect(emitted(ev, EV_SACRIFICE, name)).toEqual([]);
     expect(stepsOf(ev, `${name}#${clause}`)).toEqual([]);
-    expect(cardsOf(deck)).toMatchObject([{ name, uses: [], declined: 1 }]);
   });
-  test("Nutrient Block is sacrificed: its own trigger draws a card as it goes to the graveyard, and it counts as a draw", () => {
+  test("Nutrient Block is sacrificed: its own trigger draws a card as it goes to the graveyard", () => {
     const deck = [real("Nutrient Block"), ...forests(39)];
     const ev = play(deck, { forceName: "Nutrient Block" });
     expect(emitted(ev, EV_SACRIFICE, "Nutrient Block")).toHaveLength(40);
     expect(stepsOf(ev, "Nutrient Block#3").filter((e) => e.card === "draw")).toHaveLength(40);
-    expect(cardsOf(deck)).toMatchObject([{ name: "Nutrient Block", uses: ["draw"], declined: 0 }]);
   });
   test("a minor effect that costs no permanent still runs (Crystal Ball), and so does a sacrifice for more than one (Burnished Hart)", () => {
-    expect(cardsOf([real("Crystal Ball"), real("Burnished Hart"), ...forests(38)])).toMatchObject([{ name: "Burnished Hart", uses: ["ramp"] }, { name: "Crystal Ball", uses: ["minor"] }]);
+    const ball = play([real("Crystal Ball"), ...forests(39)], { forceName: "Crystal Ball" }), hart = play([real("Burnished Hart"), ...forests(39)], { forceName: "Burnished Hart" });
+    expect(new Set(stepsOf(ball, "Crystal Ball#1").map((e) => e.trial)).size).toBe(40);
+    expect(emitted(hart, EV_SACRIFICE, "Burnished Hart")).toHaveLength(40);
   });
 });
 
@@ -81,9 +80,8 @@ describe("an activation that would do nothing is declined", () => {
 
 describe("a loot that discards more than it draws is refused", () => {
   test("Bazaar of Baghdad and Magus of the Bazaar (draw two, discard three): their own reason; Merfolk Looter (one and one) runs", () => {
-    for (const n of ["Bazaar of Baghdad", "Magus of the Bazaar"]) { const p = planCard(real(n), false, undefined, true); expect(p.run, n).toEqual([]); expect(p.reasons.get(1), n).toBe("step: discards more than it draws"); }
-    expect(planCard(real("Merfolk Looter"), false, undefined, true).run).toHaveLength(1);
-    expect(planCard(real("Magus of the Bazaar"), false).reasons.get(1)).toBe("kind: activated");
+    for (const n of ["Bazaar of Baghdad", "Magus of the Bazaar"]) { const p = planCard(real(n), false); expect(p.run, n).toEqual([]); expect(p.reasons.get(1), n).toBe("step: discards more than it draws"); }
+    expect(planCard(real("Merfolk Looter"), false).run).toHaveLength(1);
   });
 });
 

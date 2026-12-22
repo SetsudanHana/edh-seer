@@ -59,7 +59,7 @@ export interface ClauseStep {
   /** The kind of counter an add-counter step puts ("+1/+1", "charge", "loyalty"), read off the step's `counter-added` emit. */
   counter?: string;
 }
-/** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only with the activations on, for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
+/** WHAT AN ACTIVATED CLAUSE NEEDS OF THE PILOT AND THE LEDGER (the "activations run" unit, #1993): made only for a unit whose whole cost and every limit the engine can pay and honour (`activationReasons`, unit-gaps.ts), so a def that carries one is an activation that may run. */
 export interface ActivationFacts {
   /** The mana it costs ("{3}{U}"), absent when it costs none. */
   mana?: string;
@@ -92,7 +92,7 @@ export interface ClauseDef {
   functionsIn?: Zone[];
   steps: ClauseStep[];
   cost?: Payment & { mana?: string };
-  /** Present only on an activated clause compiled with the activations on (see `ActivationFacts`); without it an activated clause is not run (`unrunnable`: `kind: activated`). */
+  /** Present on every activated clause that compiles, and on no other (see `ActivationFacts`). */
   activation?: ActivationFacts;
   /** Some step is optional ("you may"). */
   may: boolean;
@@ -229,8 +229,8 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
   return new RegExp(`\\b${any}(?:(?:, or |, | or )(?:an? )?${any}){${subtypes.length - 1}}\\b`, "i").test(text);
 }
 
-/** Compile one card's units (`activations`: an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
-export function compileClausesDetailed(dc: DeckCard, activations = false): Compiled {
+/** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
+export function compileClausesDetailed(dc: DeckCard): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return { defs, skipped };
@@ -243,7 +243,7 @@ export function compileClausesDetailed(dc: DeckCard, activations = false): Compi
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
-      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true, activations)].filter((r, i, a) => a.indexOf(r) === i);
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
@@ -257,7 +257,7 @@ export function compileClausesDetailed(dc: DeckCard, activations = false): Compi
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
-    const eng = engineReasons(u, text, true, activations)[0];
+    const eng = engineReasons(u, text, true)[0];
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0 && u.modes === undefined) { skip("unit: no step"); continue; }
     // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
@@ -292,7 +292,7 @@ export function compileClausesDetailed(dc: DeckCard, activations = false): Compi
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
-    if (activations && u.kind === "activated") def.activation = activationOf(u);
+    if (u.kind === "activated") def.activation = activationOf(u);
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }

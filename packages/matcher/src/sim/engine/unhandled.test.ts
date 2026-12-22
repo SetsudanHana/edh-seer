@@ -226,16 +226,9 @@ describe("E5c-2: the join reads what the engine really runs", () => {
     expect(one(shrine, { landsUntapped: true }).unhandled!.some((u) => u.clause === id)).toBe(true);
   });
 
-  test("an ACTIVATED unit is handled only if the engine pays its whole cost: a sacrifice-this draw is no activation the engine runs, and the same card's enters draw is refused with it (Spare Supplies clause 3, Futurist Forge clause 2)", () => {
-    for (const [name, clause, enters] of [["Spare Supplies", 3, 2], ["Futurist Forge", 2, 1]] as const) {
-      const dc = real(name);
-      const u = dc.tags!.units!.find((x) => x.clause === clause)!;
-      expect(u.read.complete).toBe(true);
-      expect(u.cost?.sacrifice?.length).toBe(1);
-      const rows = one(dc).unhandled!.filter((x) => x.card === name);
-      expect(rows.find((x) => x.clause === clause)?.reason, name).toBe("action: pay sacrifice");
-      // the enters draw is NOT run on the clause path: a card runs whole or not at all, so its sibling's refusal is its row (before, flag off: it stayed handled)
-      expect(rows.find((x) => x.clause === enters)?.reason, `${name}: the enters draw is refused with its card`).toMatch(/^whole-card: /);
-    }
+  test("an activation whose cost is mana and the card's own sacrifice is handled, and its card's enters draw with it (Futurist Forge); beside a clause that is not read the card is refused whole (Spare Supplies: an artifact's own \"enters tapped\" has no step)", () => {
+    const rows = (name: string): [number, string][] => one(real(name)).unhandled!.filter((x) => x.card === name).map((x) => [x.clause, x.reason]);
+    expect(rows("Futurist Forge")).toEqual([]);
+    expect(rows("Spare Supplies")).toEqual([[1, "unit: no step"], [2, "whole-card: unit: no step"], [3, "whole-card: unit: no step"]]);
   });
 });

@@ -36,7 +36,7 @@ export function defMakesMana(def: CardDef): boolean {
 
 /** THE VERBS THE KEPT NON-CLAUSE PATHS RUN FOR A CARD (E5b T4): the clause engine owns draw, search and put. Only these stay on today's code, because E5b does not replace them:
  *   - add-mana (E2 owns the pool): `mana` (a land that taps, an accelerant), `triggeredMana` (a tap bonus), `statics` (a fixer), a landfall trigger and a ritual's `onResolve` add-mana;
- *   - search, put, shuffle of a FETCHLAND's activation (`land.ts`'s `activateFetch`): `activated` `search-put`. NOT `searchNames`: a nonland fetch's pool is read only by the fetch branch of the accelerant cast, which is the search itself, so under the flag its search runs as a clause or not at all.
+ *   - search, put, shuffle of a FETCHLAND's activation (`land.ts`'s `activateFetch`): `activated` `search-put`. A nonland fetch's search runs as a clause or not at all.
  *  The E4a land replacement has no verb (`e4aClause`). */
 export function keptVerbsOf(def: CardDef, mana: boolean): Set<string> {
   const v = new Set<string>();
@@ -97,8 +97,6 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     // BY CLAUSE ID (E5b T4). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
     if (plan.ran.has(seg.id)) continue;
-    // O1 (interim until CF3): the old self-sacrifice fetch branch runs this clause, as it always has.
-    if (plan.legacyFetch === true && plan.reasons.get(seg.id) === "kind: activated") continue;
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
     if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
@@ -121,9 +119,9 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
 const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card < b.card ? -1 : a.card > b.card ? 1 : a.clause - b.clause);
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
- *  `activations`: the plan the game plays with the activations on. An ability in it is handled though the pilot may never use it (Mind Stone's draw: a choice, not a gap).
+ *  An activated ability in the card's plan is handled though the pilot may never use it (Mind Stone's draw: a choice, not a gap).
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], activations = false): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[]): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
@@ -135,7 +133,7 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, activations));
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land));
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };
