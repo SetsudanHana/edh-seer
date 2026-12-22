@@ -577,6 +577,15 @@ describe("instants and cards with flash are cast at that end step", () => {
     const at = (endStepSpend: boolean): unknown => { const s = arm(d, { endStepSpend, trials: 200, cardsAvailable: "perGame", heldManaUp: "perGame" }); return s.turns.map((t) => [t.main, t.stub]); };
     expect(at(true)).toEqual(at(false));
   });
+  test("SPEED (#1993): a cost of more pips than the end step's untapped sources make is refused by the count, and the game is the one in which every such cost is asked of the payment check (`memoCheck` asks it and throws on a yes)", () => {
+    const d = [...times(6, () => made("Flash Wall 5", "Creature — Wall", 5, true)), ...times(6, () => made("Flash Wall 2", "Creature — Wall", 2, true)), ...times(6, () => spell("Opt")), ...times(4, () => real("Wayfarer's Bauble")), ...times(8, () => answer("{U}", 1)), ...islands(14)];
+    const at = (memoCheck: boolean): unknown => { const s = arm(d, { memoCheck, trials: 300, turns: 8, cardsAvailable: "perGame", heldManaUp: "perGame" }); return [s.turns.map((t) => [t.main, t.stub]), s.res.manaAt, s.res.plainCast]; };
+    const fast = at(false) as [string[][][], unknown, unknown];
+    expect(fast).toEqual(at(true));
+    // Both are drawn: end steps that cast a wall, and end steps with a dear wall in hand that cast none of them.
+    expect(fast[0].filter(([, stub]) => stub!.includes("cast Flash Wall 2")).length).toBeGreaterThan(20);
+    expect(fast[0].filter(([, stub]) => stub!.includes("cast Flash Wall 5")).length).toBeGreaterThan(5);
+  });
   test("a cast there is a real cast: enters triggers draw (Elvish Visionary with flash, hand-made), landfall pays (Lotus Cobra and Growth Spiral), and ten turns of such a deck pass the zone, board and memo checks", () => {
     const vis = (): DeckCard => flashed(structuredClone(runFx["Elvish Visionary"]) as DeckCard);
     const d = [...times(4, vis), ...times(6, () => pool("Lotus Cobra")), ...times(6, () => spell("Growth Spiral")), ...times(3, () => spell("Opt")), ...times(2, () => spell("Misleading Signpost")), ...times(3, () => bear(1)), ...times(2, () => bear(3)), ...times(2, () => real("Naya Panorama")), ...times(2, () => real("Wayfarer's Bauble")), ...times(2, () => real("Spectral Sailor")), engine("Whenever you cast a spell, add {C}.", "a spell", 1), ...times(6, () => answer("{G}{U}", 2)), ...forests(12), ...islands(12)];

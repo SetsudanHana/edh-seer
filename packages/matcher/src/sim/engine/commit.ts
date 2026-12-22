@@ -90,10 +90,16 @@ export type HoldSpec = { board: readonly PaySource[]; mana: number } | { board: 
  *  - a T that makes more than `spare` units is dropped: the payment is made from the board less T and the pool, so the units of the board that T leaves, with the pool's, must number the pips, and `spare` is what the board and the pool have beyond them (a source's units are at most `unitsMax`);
  *  - the early no, when the whole hold pays no r; identical sources: swapping one for an identical one that comes earlier gives an equal set, found earlier. */
 function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: readonly PaySource[], spare: number, attempt: (ids: ReadonlySet<string>) => T | null): T | null {
-  const onBoard = new Set<string>();
-  for (const x of board) onBoard.add(x.key);
-  const keep: PaySource[] = [], off: PaySource[] = [];
-  for (const x of hold) (onBoard.has(x.key) ? keep : off).push(x);
+  // SPEED (#1993): a hold that IS the board (the caller's one array: no floating mana, the same sources tapped) is all on it, and no set of keys is made to say so.
+  let keep: readonly PaySource[], off: readonly PaySource[];
+  if (hold === board) { keep = hold; off = NONE_OFF; }
+  else {
+    const onBoard = new Set<string>();
+    for (const x of board) onBoard.add(x.key);
+    const k: PaySource[] = [], o: PaySource[] = [];
+    for (const x of hold) (onBoard.has(x.key) ? k : o).push(x);
+    keep = k; off = o;
+  }
   const pays = (s: readonly PaySource[]): boolean => { for (const r of costs) if (canPayNow(r, s) && (r.also === undefined || canPayNow(r.also, s))) return true; return false; };
   if (!pays(hold)) return null;
   let cap = 0;
@@ -164,6 +170,9 @@ function reserveSearch<T>(costs: HoldCosts, board: readonly PaySource[], hold: r
   for (let k = 0; k <= cap; k++) { const r = dfs(0, k, 0, offU, offM, 0); if (r !== null) return r; }
   return null;
 }
+
+const NONE_OFF: readonly PaySource[] = [];
+const NONE_TAPPED: ReadonlySet<string> = new Set<string>();
 
 /** The units the board and the pool have beyond the pips of a payment (`reserveSearch`'s `spare`): a payment made from the board less some sources needs the units left, counted at their most, to number its pips. Negative: no payment. */
 const sparePips = (board: readonly PaySource[], pool: readonly number[], pips: readonly PayPip[]): number => { let n = pool.length - pips.length; for (const x of board) n += unitsMax(x); return n; };
@@ -337,7 +346,8 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
     while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.taps === tapsOf(steps[k]!) && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
     frames = f.slice(0, k);
   }
-  let tapped: ReadonlySet<string> = k > 0 ? frames[k - 1]!.tapped : new Set<string>();
+  // No set is made for "nothing tapped": the set is only ever read, and copied before a key is added.
+  let tapped: ReadonlySet<string> = k > 0 ? frames[k - 1]!.tapped : NONE_TAPPED;
   let pool: readonly number[] = k > 0 ? frames[k - 1]!.pool : [];
   // The phase the state is in: the first step's, until a step of another phase empties the pool.
   let phase = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
@@ -372,8 +382,10 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
       continue;
     }
     const board = tapped.size === 0 ? st.board : st.board.filter((x) => !tapped.has(x.key));
-    if (i === last) { if (!lastStepPayable(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hv)) result = false; lastDone = true; break; }
-    const r = commitStep(st.pips, board, pool, tapped.size === 0 ? hold.board : hold.board.filter((x) => !tapped.has(x.key)), hv);
+    // SPEED (#1993): the step's board is often the hold board itself (no floating mana), and then what is left of one is what is left of the other: one array, which `reserveSearch` reads as "every hold source is on the board".
+    const left = tapped.size === 0 ? hold.board : st.board === hold.board ? board : hold.board.filter((x) => !tapped.has(x.key));
+    if (i === last) { if (!lastStepPayable(st.pips, board, pool, left, hv)) result = false; lastDone = true; break; }
+    const r = commitStep(st.pips, board, pool, left, hv);
     if (r === null) { frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: false }); result = false; break; }
     if (r.tapped.length > 0) { const t = new Set(tapped); for (const key of r.tapped) t.add(key); tapped = t; }
     pool = r.pool;

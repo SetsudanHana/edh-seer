@@ -61,6 +61,25 @@ describe("cost-set hold-up: exact against every subset of the hold sources", () 
     expect(refused).toBeGreaterThan(300);
   }, 120_000);
 
+  test("SPEED (#1993): a hold that is the board's own array (what `committedPayable` hands on when no mana floats) gives the verdict and the taps of an equal hold in an array of its own, on 6000 payments, with and without an `also`", () => {
+    const r = rng(0x5b0a), g = gen(r);
+    let yes = 0, no = 0;
+    for (let n = 0; n < 6000; n++) {
+      const { board } = scene(r, g);
+      const pool = Array.from({ length: Math.floor(r() * 3) }, g.mask);
+      const pips = g.pips(4);
+      const costs: (PayPip[] & { also?: PayPip[] })[] = g.costs();
+      if (r() < 0.3) costs[0] = Object.assign(costs[0]!.slice(), { also: g.pips(2) });
+      const want = refHoldAllows(pips, board, pool, board.slice(), costs);
+      expect(lastStepPayable(pips, board, pool, board, costs), `last ${n}`).toBe(want);
+      expect(lastStepPayable(pips, board, pool, board.slice(), costs), `last, a copy ${n}`).toBe(want);
+      expect(commitStep(pips, board, pool, board, costs), `taps ${n}`).toEqual(refCommitStepCosts(pips, board, pool, board.slice(), costs));
+      if (want) yes++; else no++;
+    }
+    expect(yes).toBeGreaterThan(1000);
+    expect(no).toBeGreaterThan(1000);
+  }, 120_000);
+
   test("a cost with an `also` (H2: a saved cost the same sources must pay too, asked apart): the taps, the last step and whole turns agree with the reference on 6000 payments, and it is neither the first cost alone nor the sum", () => {
     const r = rng(0x41f7), g = gen(r);
     let yes = 0, no = 0, stricter = 0, looser = 0;
