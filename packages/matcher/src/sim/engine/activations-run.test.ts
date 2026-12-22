@@ -225,6 +225,6 @@ describe("window 2: after the spells, everything else, cheapest first, the minor
     const answer = { card: { name: "Answer", typeLine: "Instant", oracleText: "", keywords: [], colors: ["U"], colorIdentity: ["U"], manaValue: 2, manaCost: "{1}{U}", layout: "normal" }, tags: manaTags([]) } as unknown as DeckCard;
     const deck = [answer, answer, ...Object.keys(fx).filter((n) => n !== "Forest").flatMap((n) => [real(n), real(n)]), ...forests(16), ...islands(16), ...times(6, () => bear(4, "{2}{G}", 3))].map((x) => ({ ...x }));
     const s = play(deck, { holdUp, turns: 10, trials: 60, answers: new Set(["Answer"]), scalingLiteral: true, castTriggerMana: true, heldManaUp: "histogram", doNothing: "histogram" } as Partial<LegacyOptions>);
-    expect(new Set(s.events.filter((e) => e.kind === "step").map((e) => e.clause)).size).toBe(10);
+    expect(new Set(s.events.filter((e) => e.kind === "step").map((e) => e.clause)).size).toBe(11);
   });
 });

@@ -121,8 +121,9 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
 const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card < b.card ? -1 : a.card > b.card ? 1 : a.clause - b.clause);
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
+ *  `activations`: the plan the game plays with the activations on. An ability in it is handled though the pilot may never use it (Mind Stone's draw: a choice, not a gap).
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[]): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], activations = false): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
@@ -134,7 +135,7 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land));
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, activations));
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

@@ -4410,5 +4410,155 @@
    "segmentHash": "f1ccf34d79fcc2140c5b8d418b2cd78e0a18ff047838ba15943265af6fc34cdf",
    "clauseSource": "grammar"
   }
+ },
+ "Shalai, Voice of Plenty": {
+  "card": {
+   "name": "Shalai, Voice of Plenty",
+   "typeLine": "Legendary Creature — Angel",
+   "oracleText": "Flying\nYou, planeswalkers you control, and other creatures you control have hexproof.\n{4}{G}{G}: Put a +1/+1 counter on each creature you control.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G",
+    "W"
+   ],
+   "power": "3",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{3}{W}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193ea1e",
+   "oracleId": "a0c47ab6-dfb4-46ee-a3f7-9e1521b4bb4b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "angel"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "G",
+     "W"
+    ],
+    "cmc": 4,
+    "power": "3",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "keyword-grant"
+     },
+     "clause": 2,
+     "repeats": "continuous",
+     "grants": [
+      "hexproof"
+     ]
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "each"
+      }
+     },
+     "cost": "{4}{G}{G}",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "each",
+        "counter": "+1/+1"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{4}{G}{G}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{4}{G}{G}"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 637,
+   "normalizeVersion": 14,
+   "segmentHash": "88a02d32f2c7d22671ca71303323333275739dc1a6a63f86c41f8dfaef647ab8",
+   "clauseSource": "grammar"
+  }
  }
 }

@@ -30,7 +30,7 @@ export function loyaltyMana(dc: DeckCard, deck?: readonly DeckCard[], perGame = 
 export const boardMemoCheck = { on: false };
 
 /** TEST HOOK (`heldManaUp`): when `on`, the hand it counts is checked against the hand the next cleanup makes (it throws on a difference), and every held card the end-of-turn count calls payable is checked against the mana of the untapped permanents alone, summed from the game's own lands, rocks and dorks (its total cost may not exceed it) and the game throws if not; `checked` counts the payable cards seen, `cleanups` the hands compared with the next cleanup's, `peeked` the end-step cards counted and `discarded` the cards the cleanup cut, so a test can show its deck reached the case. Off in every product call. */
-export const heldUpCheck = { on: false, checked: 0, cleanups: 0, peeked: 0, discarded: 0 };
+export const heldUpCheck = { on: false, checked: 0, cleanups: 0, peeked: 0, discarded: 0, /** Sources left out of that mana because they are tapped: by an ability, or as they entered (added up over the payable cards). */ tapped: 0 };
 
 /** WHICH MANA A HELD CARD MAY BE PAID FROM (spec D1 3.4; owner ruling 2026-11-29, Q3 option A; confirmed by the owner 2026-12-05, "answers can use the reserve"): the reserve is held FOR a held answer or protection spell, so it is payable from every untapped source and the hold-up does not apply to it. A card that is not held is payable only from what the hold-up leaves.
  *  Flip to `false` to make a held card obey the hold-up as well. This is the one place the reading lives. */
