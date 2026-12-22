@@ -148,7 +148,7 @@ function tapsRun(deck: PortDeck, a: 0 | 1, trials: number): Extract<Reply, { kin
   return { kind: "taps", deck: 0, arm: a, games: trials, moved, flaggedGames, movedUnflagged, firstUnflagged, cellsOld: old.cells, cellsNew: now.cells, extrasOld: extras(old.r), extrasNew: extras(now.r), oldMs: old.ms, newMs: now.ms };
 }
 
-/** `--mode timings-dump` and `--mode timings` (E4b task 11): one deck-arm on the product path (committed taps) with the E2 trace, and per game a short hash of the whole per-game record (every column `compareRecords` reads, the hand at every turn, the plain-cast, burst and castable columns): two runs on different code are compared game by game by their hashes. `timing`: the permanents the game put on the battlefield that carry a static fixer, a landfall trigger or a tap bonus (0 on code that does not count them). */
+/** `--mode timings-dump` and `--mode timings` (E4b task 11): one deck-arm on committed taps with the E2 trace, and per game a short hash of the whole per-game record (every column `compareRecords` reads, the hand at every turn, the plain-cast, burst and castable columns): two runs on different code are compared game by game by their hashes. `timing`: the permanents the game put on the battlefield that carry a static fixer, a landfall trigger or a tap bonus (0 on code that does not count them). NOT THE PRODUCT'S GAME for a deck with an activated ability: the E2 trace turns those off (`actsPlayed`, `legacy.ts`), so a change that touches only them moves 0 games here. */
 function timingsRun(deck: PortDeck, a: 0 | 1, trials: number, fork: boolean, forkPerGame: boolean): Extract<Reply, { kind: "timings" }> {
   const c = canonicalDeck(deck.commanders, deck.library);
   const hands: number[][] = [], flags: E2Game[] = [];

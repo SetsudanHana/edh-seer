@@ -331,6 +331,8 @@ interface Act { bf: Bf; spec: ActSpec; /** Its uses on turn `usedTurn`, for a li
 const ACT_BOUND = 1000;
 /** The `rank` of a minor effect starts here, above every other's. */
 const MINOR_RANK = 1e6;
+/** Why the pilot never uses an activation the engine can run: the reasons of the not-run list. */
+const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
 /** The cost of an activation that costs no mana. */
 const NO_COST: Cost = { total: 0, pips: [] };
 
@@ -426,7 +428,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // Hindsight taps too: which source a payment of the turn tapped (`scaleTapsNow`) and the step-by-step order search (`scaleOrdered`) replay the turn as committed taps do, and a hindsight check may re-choose every tap.
   if (scaleFlag && (opts.pay === "ledger" || opts.taps === "hindsight" || opts.e2Trace !== undefined || opts.commitChecks === true || opts.commitCounter === true)) throw new Error("simulateLegacy: scalingLiteral is asked of the pool arm under committed taps only (no ledger arm, no hindsight taps, no e2 trace, no commit counters)");
   /** THE ACTIVATIONS (#1993; owner rulings 2026-12-21): the pilot uses the activated abilities of a card's plan in WINDOW 1, before the spells (`ActSpec.window`): ramp that gives up no mana source, then draws that cost no mana; and in WINDOW 2, after them, everything else with the mana left, cheapest first, the minor effects (a scry, a counter, life, a mill, a proliferate) last.
-   *  CEILING: only the product's payment check knows an ability's {T}, a step of the committed payments (`tapStep`), so the reference arms (ledger pay, hindsight taps, the E2 trace, the commit counters) use no activated ability: their games are those of a pilot who never activates one, and with a trace or a counter on, a deck that holds one plays another game than without. A card's other clauses run in every arm. */
+   *  CEILING: only the product's payment check knows an ability's {T}, a step of the committed payments (`tapStep`), so the reference arms (ledger pay, hindsight taps, the E2 trace, the commit counters) use no activated ability: their games are those of a pilot who never activates one, and with a trace or a counter on, a deck that holds one plays another game than without. A card's other clauses run in every arm. Their not-run list (`reportUnhandled`) does not say so: `plan` declines nothing there, and an activation it never sees reads as handled. */
   const actsPlayed = opts.pay !== "ledger" && opts.taps !== "hindsight" && opts.e2Trace === undefined && opts.commitChecks !== true && opts.commitCounter !== true;
   /** L1: the cast-trigger lines of each slot that has any (beside the slot, not a field of it: the slot's field count only falls, `deckslot-fields.test.ts`). Empty when the flag is off. */
   const castDefs = new Map<DeckSlot, CastTrigDef[]>();
@@ -621,13 +623,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
-  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop: each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
-  // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
-  const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
-  const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
-    ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
-    ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
-  ]);
   const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
@@ -651,6 +646,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const searchPools = new Map<object, { pool: Set<DeckSlot>; names: Set<string> }>();
   /** The activated clauses the pilot may use, by card. */
   const actDefs = new Map<DeckSlot, ActSpec[]>();
+  /** The activated clauses of a card's plan the pilot never uses, by card name and clause, each with the not-run list's reason (`joinUnhandled`). Written only where `plan` declines one, so the list and the pilot cannot disagree. */
+  const declined = new Map<string, Map<number, string>>();
+  const decline = (dc: DeckCard, d: ClauseDef, reason: string): void => { const m = declined.get(dc.card.name); if (m === undefined) declined.set(dc.card.name, new Map([[d.clause, reason]])); else m.set(d.clause, reason); };
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
@@ -690,8 +688,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
       const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
       // NEVER GIVE UP A MANA SOURCE for less than a land (owner ruling 2026-12-21: Mind Stone and Commander's Sphere are not sacrificed to draw, for now).
-      if (source && a.sacrificeSelf && a.landsPut < 1) continue;
-      // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well.
+      if (source && a.sacrificeSelf && a.landsPut < 1) { decline(dc, d, DECLINED_SOURCE); continue; }
+      // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
       if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
       let cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor";
       // KEEP THE PERMANENT (owner ruling 2026-12-22): it is not sacrificed when a minor effect is all it gets (Bottle Gnomes for 3 life). What the card's own trigger gives as it leaves counts too: Nutrient Block's draws a card, so it is a draw.
@@ -699,7 +697,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (cls === "minor" && a.sacrificeSelf) {
         const own = slotFacts.get(slot)!; own.isSelf = true;
         const gives = runnable.filter((x) => x.kind === "triggered" && x.listen.some((v) => v === "leaves" || v === "sacrifice" || (v === "dies" && (x.self || own.types.includes("creature")))) && (x.self || x.filter === undefined || objectSatisfies(x.filter, own))).flatMap((x) => x.steps);
-        if (gives.some((x) => x.op === "draw")) cls = "draw"; else if (gives.some((x) => x.op === "search")) cls = "tutor"; else continue;
+        if (gives.some((x) => x.op === "draw")) cls = "draw"; else if (gives.some((x) => x.op === "search")) cls = "tutor"; else { decline(dc, d, DECLINED_MINOR); continue; }
       }
       const ramp = cls === "ramp";
       // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2.
@@ -713,6 +711,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true));
+  // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop, after the plans (it takes what the pilot declines from them): each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
+  // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
+  const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
+  const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
+    ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
+    ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
+  ], declined);
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
   const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),

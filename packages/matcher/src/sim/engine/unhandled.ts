@@ -1,8 +1,8 @@
 /** THE `unhandled` AND `needsOpponents` RESULT FIELDS (unit E5c; unit E5c-2 moved their source to the card form; spec 2.4 "Unread, unhandled, needs opponents"; owner rulings 2026-12-16).
  *
- *  A clause the tagger read but the engine cannot run yet STAYS NAMED AND DOES NOTHING; the result lists it, one row per printed ability (a clause, CR 113.3), not per sentence. THE VERDICT IS COMPUTED HERE, from the card's own `CardTags.units`
+ *  A clause the tagger read but the engine does not run yet STAYS NAMED AND DOES NOTHING; the result lists it, one row per printed ability (a clause, CR 113.3), not per sentence. THE VERDICT IS COMPUTED HERE, from the card's own `CardTags.units`
  *  (they ship in the shards, so the build and the browser's Worker compute the identical list from the same DeckCards; E5c-2): a clause is HANDLED only if its unit is `read.complete` (the READING gap, `Unit.read.unread`, derive's) AND the engine has
- *  a handler for every step and trigger (the ENGINE gap, `unit-gaps.ts`'s `engineReasons`, then the kept paths' verbs, `keptVerbsOf`). Otherwise it is one row, `reason` the first reading reason, else the first engine reason (`unit-gaps.ts`, order).
+ *  a handler for every step and trigger (the ENGINE gap, `unit-gaps.ts`'s `engineReasons`, then the kept paths' verbs, `keptVerbsOf`). Otherwise it is one row, `reason` the first reading reason, else the first engine reason (`unit-gaps.ts`, order). A clause the engine can run and the pilot always declines is a row too, `declined: ...` (`joinUnhandled`).
  *  `sentence` and `sentenceCount` come from `segment()` over the card's printed text (`dc.card`); the sim reads `dc.tags.units` of the FULL tags (never a matcher view: several views keep the whole `units` beside a filtered `abilities`, so step attributions point at the wrong abilities).
  *
  *  A LAND'S OWN ENTERS-TAPPED CLAUSE is E4a's and handled whatever its unit says (`e4aClause`; CF1 flags it `unit: no step`, `self: unplaced`, `derive: unclaimed`): see `rowsOf`.
@@ -69,7 +69,7 @@ export function clauseTotal(dc: DeckCard): number {
  *  The choice (against overriding CF1's reasons for that shape in derive) keeps the exemption where the engine's own path is, and leaves a land clause with another effect on the normal path (`pureEntersTapped`).
  *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
  *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
-export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const tags = dc.tags;
   if (tags === null) return { unhandled, needsOpponents };
@@ -96,7 +96,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     const engine = engineReasons(u, sentence)[0];
     // BY CLAUSE ID (E5b T4). HANDLED iff the clause engine runs THIS clause in this call (its card is whole and the clause compiled to a run def), or one of the kept non-clause paths does (`defVerbs` is `keptVerbsOf`: mana, E4a, a fetchland).
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
-    if (plan.ran.has(seg.id)) continue;
+    // One the pilot never uses is in the plan and does nothing: its row says why (`declined`, by clause).
+    if (plan.ran.has(seg.id)) { const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
     if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
@@ -119,9 +120,9 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
 const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card < b.card ? -1 : a.card > b.card ? 1 : a.clause - b.clause);
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
- *  An activated ability in the card's plan is handled though the pilot may never use it (Mind Stone's draw: a choice, not a gap).
+ *  `declined`: by card name, the activated clauses of its plan the pilot never uses and why, as the pilot itself decided (`legacy.ts` `plan`; Mind Stone's draw gives up a mana source). Any other activation in the plan is handled, whether or not a game comes to use it.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[]): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined?: ReadonlyMap<string, ReadonlyMap<number, string>>): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
@@ -133,7 +134,7 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land));
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land), declined?.get(dc.card.name));
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

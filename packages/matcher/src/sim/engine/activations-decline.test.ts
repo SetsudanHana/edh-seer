@@ -50,6 +50,21 @@ describe("a permanent is not sacrificed for a minor effect alone (owner ruling 2
   });
 });
 
+describe("an ability the pilot always declines is a not-run row, by its own reason", () => {
+  type Rows = { unhandled?: { card: string; clause: number; reason: string }[] };
+  const rows = (deck: DeckCard[], card: string, extra: Partial<LegacyOptions> = {}): [number, string][] =>
+    (simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 1, turns: 1, seed: 5, reportUnhandled: true, ...extra } as LegacyOptions) as unknown as Rows).unhandled!.filter((r) => r.card === card).map((r) => [r.clause, r.reason]);
+  const SOURCE = "declined: gives up a mana source", MINOR = "declined: gives up the permanent for a minor effect";
+  test.each([["Mind Stone", 2, SOURCE], ["Commander's Sphere", 2, SOURCE], ["Bottle Gnomes", 1, MINOR]])("%s: clause %i is one row, in the library, as two copies and as a commander", (name, clause, reason) => {
+    expect(rows([real(name), ...forests(39)], name)).toEqual([[clause, reason]]);
+    expect(rows([real(name), real(name), ...forests(38)], name)).toEqual([[clause, reason]]);
+    expect(rows(forests(39), name, { alsoPrice: [real(name)] })).toEqual([[clause, reason]]);
+  });
+  test.each(["Nutrient Block", "Wayfarer's Bauble"])("%s: the pilot sacrifices it for a card or a land, so it is no row", (name) => {
+    expect(rows([real(name), ...forests(39)], name)).toEqual([]);
+  });
+});
+
 describe("an activation that would do nothing is declined", () => {
   test("Karn's Bastion proliferates only once a permanent of ours carries a counter (Chronomaton's)", () => {
     const alone = play([real("Karn's Bastion"), ...forests(39)], { forceName: "Karn's Bastion", turns: 8 });

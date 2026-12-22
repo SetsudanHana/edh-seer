@@ -32,7 +32,7 @@ test("the shares go through the mana figure's rounding: 29 and not 28 for 570 of
 
 test("the unhandled abilities carry their classes, and the card-level row is a card, not an ability", () => {
   const v = preconSimView(SIM_FIXTURE);
-  expect(v.notRun).toBe("Not run: 3 abilities the engine reads but cannot run yet (1 benefit, 1 drawback, 1 unknown), and 1 that waits for an opponent's action. 1 card has triggers or text the tagger could not read.");
+  expect(v.notRun).toBe("Not run: 3 abilities the engine reads but does not run yet (1 benefit, 1 drawback, 1 unknown), and 1 that waits for an opponent's action. 1 card has triggers or text the tagger could not read.");
   expect(v.unread).toBe("1 card is unread and played as plain cards with no abilities: Odd Card.");
 });
 

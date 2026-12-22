@@ -57,7 +57,7 @@ export function preconSimView(sim: SimJsonV1): SimView {
   const byClass = (c: string): number => un.filter((u) => u.class === c).length;
   const abilities = (k: number): string => (k === 1 ? "ability" : "abilities");
   const notRun = un.length + waits + cardLevel === 0 ? null
-    : `Not run: ${un.length} ${abilities(un.length)} the engine reads but cannot run yet (${byClass("benefit")} benefit, ${byClass("drawback")} drawback, ${un.length - byClass("benefit") - byClass("drawback")} unknown), and ${waits} that ${waits === 1 ? "waits" : "wait"} for an opponent's action.`
+    : `Not run: ${un.length} ${abilities(un.length)} the engine reads but does not run yet (${byClass("benefit")} benefit, ${byClass("drawback")} drawback, ${un.length - byClass("benefit") - byClass("drawback")} unknown), and ${waits} that ${waits === 1 ? "waits" : "wait"} for an opponent's action.`
       + (cardLevel > 0 ? ` ${cardLevel} ${cardLevel === 1 ? "card has" : "cards have"} triggers or text the tagger could not read.` : "");
   const k = sim.read.unread.length;
   const unread = k === 0 ? "Every card in the deck was read." : `${k} ${k === 1 ? "card is" : "cards are"} unread and played as plain cards with no abilities: ${sim.read.unread.join(", ")}.`;
