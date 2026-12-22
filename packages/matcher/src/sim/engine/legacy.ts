@@ -305,6 +305,10 @@ const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
 export interface HoldTurn { trial: number; turn: number; steps: readonly PoolStep[]; hold: { board: readonly PaySource[]; costs: HoldCosts }; heldInstants: readonly string[]; under: boolean; plays: number; landsOnBoard: number; /** The held instants in hand when the phase opened (after the turn's draw), before any cast. */ openHeld: number; /** The plain spells this game has cast through this phase (the running count `plainCast` histograms): the per-game cast count, for the H1 move's paired direction. */ plain: number }
 
+/** What an activation is for: `ramp` puts a land onto the battlefield, `draw` draws, `tutor` finds a card for the hand, `minor` is everything else. */
+export type ActClass = "ramp" | "draw" | "tutor" | "minor";
+/** What the activations change of one card (`LegacyOptions.activationCards`): the uses the pilot may make of it, by class; how many of its activations the pilot always declines; whether a clause that is no activation runs only with the option on (the card is run whole or not at all). A card is TOUCHED, and only then can it move a game, when it has a use or such a clause. */
+export interface ActivationCard { name: string; commander: boolean; uses: ActClass[]; declined: number; sibling: boolean }
 /** AN ACTIVATED CLAUSE THE PILOT MAY USE, made once per card of the deck (the "activations run" unit, #1993). */
 interface ActSpec {
   def: ClauseDef;
@@ -314,6 +318,7 @@ interface ActSpec {
   creature: boolean;
   /** When it is first looked at: 1 ramp before the spells, 2 a free draw before the spells, 0 only after them. Window 2 looks at all of them. */
   window: 0 | 1 | 2;
+  cls: ActClass;
   /** The order of use, the lowest first: a minor effect after everything else, then the mana it costs, then ramp, a draw, a tutor. */
   rank: number;
   /** The cards its steps draw. */
@@ -372,8 +377,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
    *  The pilot uses them in WINDOW 1, before the spells (`ActSpec.window`): ramp that gives up no mana source, then draws that cost no mana; and in WINDOW 2, after them, everything else with the mana left, cheapest first, the minor effects (a scry, a counter, life, a mill, a proliferate) last. Asked of `pay: "pool"` under committed taps only: an ability's {T} is a step of the committed payments (`tapStep`), which no other arm sees.
    *  CEILING: UNFINISHED, not for any measured run: not yet measured (T6, T7). */
   activations?: boolean;
-  /** ACTIVATIONS, PER GAME (counting only; called after each game): `minorOnly`, the turns whose only plays were minor effects (a scry, a surveil, a counter, life, a mill, a proliferate). They are plays (owner ruling 2026-12-21), so a do-nothing count reads better by exactly these turns. */
-  activationTrace?: (g: { trial: number; minorOnly: number }) => void;
+  /** THE CARDS THE ACTIVATIONS CHANGE (counting only; needs `activations`): called once per run, before the first game, with every card of the deck and every commander whose plan holds an activation or differs from the plan without the option, one entry a name. Decided from the plans; no game is read. Unset: nothing is computed. */
+  activationCards?: (cards: ActivationCard[]) => void;
+  /** ACTIVATIONS, PER GAME (counting only; called after each game): `used`, the uses by class; `firstTurn`, the turn of the first (0: none); `declined`, the abilities the pilot always declines (Mind Stone's draw), one for each such permanent and each of our main phases it was out at the end of; `minorOnly`, the turns whose only plays were minor effects (a scry, a surveil, a counter, life, a mill, a proliferate). They are plays (owner ruling 2026-12-21), so a do-nothing count reads better by exactly these turns. */
+  activationTrace?: (g: { trial: number; used: Record<ActClass, number>; firstTurn: number; declined: number; minorOnly: number }) => void;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
@@ -654,6 +661,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const legacyFetch = new Set<DeckSlot>();
   /** The activated clauses the pilot may use, by card; empty with the option off. */
   const actDefs = new Map<DeckSlot, ActSpec[]>();
+  /** The activations of a card the pilot always declines, counted (`activationTrace`). */
+  const declinedDefs = new Map<DeckSlot, number>();
+  const actCards = actFlag && opts.activationCards !== undefined ? new Map<string, ActivationCard>() : undefined;
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
@@ -680,8 +690,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
       }
     }
-    spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
-    trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+    // A card whose only clauses are activations has no trigger to keep: it is no engine (`enginesWithout`), and one whose activations are all declined is played as it was without them.
+    if (!actFlag || runnable.some((d) => d.kind !== "activated")) {
+      spellDefs.set(slot, runnable.filter((d) => d.kind === "spell"));
+      trigDefs.set(slot, runnable.filter((d) => d.kind === "triggered"));
+    }
     if (actFlag) {
       const cd = deckDefs.of.get(slot)!;
       // A MANA SOURCE: a land, a card with a mana ability, a tap bonus, a landfall or cast trigger that adds mana, a colour fixer.
@@ -693,20 +706,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
         const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
         // NEVER GIVE UP A MANA SOURCE for less than a land (owner ruling 2026-12-21: Mind Stone and Commander's Sphere are not sacrificed to draw, for now).
-        if (source && a.sacrificeSelf && a.landsPut < 1) continue;
+        if (source && a.sacrificeSelf && a.landsPut < 1) { declinedDefs.set(slot, (declinedDefs.get(slot) ?? 0) + 1); continue; }
         // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well.
         if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
-        const ramp = a.landsPut > 0;
+        const cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor", ramp = cls === "ramp";
         // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2.
         const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null ? 2 : 0;
-        const rank = (ramp || draws > 0 || search !== undefined ? 0 : MINOR_RANK) + (cost?.total ?? 0) * 4 + (ramp ? 0 : draws > 0 ? 1 : 2);
-        list.push({ def: d, cost, creature: permAt(slot)?.types.has("creature") === true, window, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
+        const rank = (cls === "minor" ? MINOR_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
+        list.push({ def: d, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
       }
       if (list.length > 0) actDefs.set(slot, list);
+      if (actCards !== undefined) {
+        const before = planCard(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template).ran;
+        const e = actCards.get(dc.card.name) ?? { name: dc.card.name, commander: false, uses: [], declined: 0, sibling: false };
+        e.commander ||= commander; e.uses = list.map((x) => x.cls); e.declined = declinedDefs.get(slot) ?? 0; e.sibling = runnable.some((d) => d.kind !== "activated" && !before.has(d.clause));
+        if (e.uses.length > 0 || e.declined > 0 || e.sibling) actCards.set(e.name, e);
+      }
     }
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true));
+  if (actCards !== undefined) opts.activationCards!([...actCards.values()].sort((a, b) => (a.name < b.name ? -1 : 1)));
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
   const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
@@ -843,7 +863,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A TUTOR SEARCHES THE WHOLE LIBRARY, so a partly shuffled one would hand it the unshuffled tail in
   // deck order (review): with a tutor in the deck, forced mode shuffles it all.
   // A deck with a runnable clause shuffles it all: a clause's draws and searches can outrun the prefix.
-  const prefixK = opts.forceName !== undefined && !(spellDefs.size + trigDefs.size > 0) && !slots.some((s) => tutorAt(s) !== undefined)
+  const prefixK = opts.forceName !== undefined && !(spellDefs.size + trigDefs.size + actDefs.size > 0) && !slots.some((s) => tutorAt(s) !== undefined)
     ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
@@ -1085,7 +1105,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The activations of the permanents out: the short list the windows look through, by `rank`, then in the order the permanents entered. `enter` adds to it and `leave` takes from it. */
     let acts: Act[] = [];
     /** `activationTrace`: the turns of this game whose only plays were minor effects. */
-    let atMinorOnly = 0;
+    let atMinorOnly = 0, atFirst = 0, atDeclined = 0;
+    let atUsed: Record<ActClass, number> = { ramp: 0, draw: 0, tutor: 0, minor: 0 };
     /** A PERMANENT ENTERS (CR 400.1, 403): onto the battlefield and into every view it has an entry for. `priced` runs once the permanent is on the battlefield and in `lands`, `perms` and `statics` and before its mana rows are pushed: a source's amount is read from the board it stands on (`produced`), itself included. */
     const enter = (p: Bf, priced?: () => void): void => {
       game.battlefield.push(p);
@@ -2454,7 +2475,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (a.usedTurn !== turn) { a.usedTurn = turn; a.used = 0; }
         a.used++;
         plays++;
-        if (s.rank >= MINOR_RANK) minorPlays++;
+        if (s.cls === "minor") minorPlays++;
+        if (opts.activationTrace !== undefined) { atUsed[s.cls]++; if (atFirst === 0) atFirst = turn; }
         const key = actKey(a);
         // The payment is decided under the reserve the ability was asked under (`canUse`), as the plain step's are.
         if (key !== null) {
@@ -3378,6 +3400,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // CEILING: a spell drawn here waits for the next turn, though mana may be left for it: the turn's spells are chosen once.
         if (acts.length !== 0) useActs(0);
         if (minorPlays > 0 && minorPlays === plays) atMinorOnly++;
+        if (opts.activationTrace !== undefined && declinedDefs.size > 0) for (const p of game.battlefield) if (p.card !== null) atDeclined += declinedDefs.get(p.card) ?? 0;
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         if (heldMode && turn <= turns) {
@@ -3676,7 +3699,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       statics = [];
       castTrigs = [];
       acts = [];
-      atMinorOnly = 0;
+      atMinorOnly = 0; atFirst = 0; atDeclined = 0;
+      if (opts.activationTrace !== undefined) atUsed = { ramp: 0, draw: 0, tutor: 0, minor: 0 };
       castMana = NO_CAST_MANA;
       lfResolved = 0;
       lfGoneTurn = -1;
@@ -3686,7 +3710,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       hooks.sink = zoneCheck.on ? zoneSink : null;
       for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
       if (game.life < sbaStats.lowestLife) sbaStats.lowestLife = game.life;
-      opts.activationTrace?.({ trial: t, minorOnly: atMinorOnly });
+      opts.activationTrace?.({ trial: t, used: atUsed, firstTurn: atFirst, declined: atDeclined, minorOnly: atMinorOnly });
     }
   }
 

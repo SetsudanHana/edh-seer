@@ -13,6 +13,9 @@
  *
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
+ *  `--mode activations-exposure` (#1993, T6): the FLAG-OFF product call only, both arms, per game: the share of games that see a card the option `activations` changes by T4, T8 and T10 (`sim-engine-move-activations-core.ts`). It bounds the share that can move and is the input of the caps. The changed cards are read off the plans by a call of zero games; no game is played with the option on. `--json`, `--md`; `--prereg-out FILE --margin X` writes the pre-registration DRAFT (full run only; directions from `ACTIVATION_DIRECTIONS`). Exit 0.
+ *  `--mode activations` (#1993): OLD = `activations` off, NEW = on, both arms through the product call, per game. Needs `--prereg FILE` with the owner's approval in it (`approved`), and refuses to run without. Gates: UNATTRIBUTED = 0, decks with no changed card identical, each deck-arm and the total within its cap, no pooled cell against its registered direction by more than 2 se. `--json`, `--md`. Exit 1 on a miss.
+ *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -35,9 +38,13 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
+import { ACTIVATION_DIRECTIONS, activationsMarkdown, approvedActivations, evaluateActivations, exposureMarkdown, preregDraft, type ActRow, type ExposureRow } from "./sim-engine-move-activations-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, prereg: { type: "string" }, "prereg-out": { type: "string" }, margin: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
+// Checked before a deck is loaded or a game played: the move needs an approved pre-registration, and a draft needs its margin.
+const preregA = values.mode === "activations" ? approvedActivations(readFileSync(values.prereg ?? (() => { throw new Error("--mode activations needs --prereg <approved pre-registration>"); })(), "utf8")) : undefined;
+if (values["prereg-out"] !== undefined && !(Number(values.margin) > 0)) throw new Error("--prereg-out needs --margin X (points, above 0)");
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -312,6 +319,36 @@ if (values.mode === "scaling") {
   if (values.md) writeFileSync(values.md, `${mdS.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wS)} ms on ${workers} workers; ${vS.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vS.pass ? 0 : 1);
+}
+// `--mode activations-exposure` and `--mode activations` (#1993, T6): see the header.
+if (values.mode === "activations-exposure" || values.mode === "activations") {
+  if (values["prereg-out"] !== undefined && shrunk) throw new Error("--prereg-out refuses a shrunk run: a cap drawn from part of the decks or fewer games is no pre-registration");
+  const kind = values.mode;
+  const order = decks.map((_d, i) => i).filter((i) => decks[i]!.id !== "S-FIX").sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b);
+  setFlagsFromString("--max-old-space-size=2560");
+  const pool = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
+  const w0 = performance.now();
+  let replies: Reply[];
+  try { await pool.broadcast(decks); replies = await pool.map(order.map((deck): Item => ({ deck, arm: 0, kind, trials }))); } finally { await pool.close(); }
+  const sorted = [...order].sort((a, b) => a - b);
+  const wall = (): string => `wall ${Math.round(performance.now() - w0)} ms on ${workers} workers${shrunk ? " (NOT the full run)" : ""}`;
+  if (kind === "activations-exposure") {
+    const rows: ExposureRow[] = sorted.flatMap((d) => replies.find((x): x is Extract<Reply, { kind: "activations-exposure" }> => x.kind === "activations-exposure" && x.deck === d)!.rows.map((row) => ({ deck: decks[d]!.id, ...row })));
+    const md = exposureMarkdown(rows, commit, trials);
+    for (const line of md.slice(0, md.findIndex((l) => l.startsWith("| deck")))) console.log(line);
+    if (values.json) writeFileSync(values.json, `${JSON.stringify({ derive: DERIVE_VERSION, describe, trials, rows }, null, 1)}\n`);
+    if (values.md) writeFileSync(values.md, `${md.join("\n")}\n`);
+    if (values["prereg-out"] !== undefined) writeFileSync(values["prereg-out"], `${JSON.stringify(preregDraft(rows, ACTIVATION_DIRECTIONS, Number(values.margin), commit, trials), null, 1)}\n`);
+    console.log(`${wall()}; the flag-off arm only, no gate`);
+    process.exit(0);
+  }
+  const rows: ActRow[] = sorted.flatMap((d) => replies.find((x): x is Extract<Reply, { kind: "activations" }> => x.kind === "activations" && x.deck === d)!.rows.map((row) => ({ deck: decks[d]!.id, ...row })));
+  const v = evaluateActivations(rows, preregA!);
+  for (const line of v.lines) console.log(line);
+  if (values.json) writeFileSync(values.json, `${JSON.stringify({ derive: DERIVE_VERSION, describe, trials, approved: preregA!.approved, rows, verdict: { pass: v.pass, gates: v.gates, cells: v.cells, deckMisses: v.deckMisses } }, null, 1)}\n`);
+  if (values.md) writeFileSync(values.md, `${activationsMarkdown(v, commit, rows, preregA!).join("\n")}\n`);
+  console.log(`${wall()}; ${v.pass ? "PASS" : "MISS"}`);
+  process.exit(v.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {
