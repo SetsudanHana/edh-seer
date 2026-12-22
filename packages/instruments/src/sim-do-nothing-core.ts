@@ -123,7 +123,7 @@ export function identityRun(deck: DeckInputs, trials = TRIALS, turns = TURNS, ru
   const g = run(deck, 0, trials, turns), h = run(deck, "held", trials, turns);
   const r: IdentityReport = holdIdentityViolations(g as never, h as never, trials, turns);
   const firstHeld = Array<number>(turns).fill(0);
-  for (const f of h.firstHeldTurn ?? []) if (f > 0) firstHeld[f - 1]!++;
+  for (const f of h.firstHeldSeen ?? []) if (f > 0) firstHeld[f - 1]!++;
   return { deck: deck.id, trials, turns, violations: r.violations, ...(r.first ? { firstViolation: r.first } : {}), compared: r.compared, wholeRecordGames: r.wholeRecordGames, firstHeld, underReserved: h.underReserved ?? [] };
 }
 

@@ -160,7 +160,7 @@ describe("the main phase, while an answer instant is in hand", () => {
   });
   test("no answer in the deck: the hold-up arm with the option is the one without it, and both are greedy, in the whole result", () => {
     const d = [...times(6, () => real("Wayfarer's Bauble")), ...times(4, () => real("Naya Panorama")), ...times(12, () => vanilla(2)), ...forests(18)];
-    const at = (extra: Partial<LegacyOptions>): string => { const { underReserved: _u, underReservedGames: _g, firstHeldTurn: _f, ...r } = arm(d, { landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame", ...extra }).res as Record<string, any>; return JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v)); };
+    const at = (extra: Partial<LegacyOptions>): string => { const { underReserved: _u, underReservedGames: _g, firstHeldTurn: _f, firstHeldSeen: _s, ...r } = arm(d, { landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame", ...extra }).res as Record<string, any>; return JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v)); };
     const on = at({});
     expect(at({ endStepSpend: false })).toBe(on);
     expect(at({ holdUp: 0 })).toBe(on);
@@ -200,6 +200,22 @@ describe("a turn that waits to crack ramp, in the do-nothing series", () => {
     expect(r.first).toBeUndefined();
     expect(r.violations).toBe(0);
     expect(r.wholeRecordGames).toBeGreaterThan(5);
+  });
+  test("an answer in hand at a decision and gone before the phase ends counts: Faithless Looting discards the only answer, and no turn before the first that had one differs from greedy's or is under-reserved", () => {
+    // "Draw two cards, then discard two cards." The answer costs {4}: in hand on turn 1 it is never payable, so the turn is under-reserved, and it is what the hand spares first.
+    const d = [...times(8, () => structuredClone(runFx["Faithless Looting"]) as DeckCard), answer("{4}", 4), ...times(6, () => vanilla(1)), ...times(25, () => basic("Mountain", "R"))];
+    const o: Partial<LegacyOptions> = { trials: 400, turns: 6, forceName: "Answer", forceTurn: 1, landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame" };
+    const greedy = arm(d, { ...o, holdUp: 0 }).res;
+    for (const endStepSpend of [false, true]) {
+      const s = arm(d, { ...o, endStepSpend });
+      const gone = s.turns.filter((t) => t.openHeld && !t.held && t.turn < 4);
+      expect(gone.length).toBeGreaterThan(20);
+      const r = holdIdentityViolations(greedy, s.res, 400, 6);
+      expect([r.violations, r.first], `endStepSpend ${endStepSpend}`).toEqual([0, undefined]);
+      // The turn the marker names is the one the answer was there on, not a later one or none.
+      for (const t of gone) expect(s.res.firstHeldSeen![t.trial], `trial ${t.trial} T${t.turn}`).toBeLessThanOrEqual(t.turn);
+      expect(s.res.firstHeldSeen!.every((f, k) => { const e = s.res.firstHeldTurn![k]!; return e === 0 || (f > 0 && f <= e); })).toBe(true);
+    }
   });
 });
 

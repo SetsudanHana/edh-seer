@@ -406,7 +406,7 @@ export interface HeldRow {
   strict: Record<ReserveKind | "untraced", number>; firstStrictUnattributed: { trial: number; turn: number }[];
   /** Moved games whose only difference is a per-game column (turn 0): the last turn whose R is not any2, or n/a. Counted apart from `strict`. */
   strictTurn0: Record<Exclude<ReserveKind, "any2"> | "n/a", number>;
-  /** The class is none (no held instant in the deck). */ noHeld: boolean; /** No game of the run held an instant at the end of any main phase (`firstHeldTurn` all 0): the hold-up arm is greedy's whole game. */ neverHeld?: boolean;
+  /** The class is none (no held instant in the deck). */ noHeld: boolean; /** No game of the run had a held instant in hand in any main phase (`firstHeldSeen` all 0): the hold-up arm is greedy's whole game. */ neverHeld?: boolean;
   /** sha256 of the per-game records: hold-up NEW equals greedy NEW. */ digestEqualToGreedy: boolean;
   castsOld: number; castsNew: number; castDiff: number; castSe: number; underShare: number; movedShare: number;
   /** Held-instant names the engine's trace showed that the instrument's reading of the deck does not (must be 0: the class is read as the engine reads). */ namesOutsideClass: number; oldMs: number; newMs: number;

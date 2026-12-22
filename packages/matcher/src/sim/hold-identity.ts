@@ -1,7 +1,7 @@
 /** THE PER-GAME IDENTITY OF THE HOLD-UP ARM (H1; spec 2.7 "The D1 DPs that assumed a fixed 2", D1 3.4 F1 re-derived, owner r4 F11). Pure; no Node import. Shared by `goldfish-do-nothing.test.ts` and `packages/instruments/src/sim-do-nothing-core.ts`.
  *
- *  THE CLAIM. Under `holdUp: "held"` the reserve is the cheapest held instant in hand that the untapped board can pay, and 0 when none is in hand. So before the first turn whose main phase ends with a held instant in hand, every decision of the hold-up arm
- *  has an empty reserve and is greedy's decision: the two arms' per-game records are EQUAL on every such turn, zero tolerance. On a deck with no held instant that is the whole record. The first held turn is `firstHeldTurn[trial]` of the "held" result (`doNothing: "perGame"`; 0 = none through the horizon).
+ *  THE CLAIM. Under `holdUp: "held"` the reserve is the cheapest held instant in hand that the untapped board can pay, and 0 when none is in hand. So before the first turn whose main phase had a held instant in hand (as it opened, at a decision, or as it ended: one that a spell of the same phase discards counts), every decision of the hold-up arm
+ *  has an empty reserve and is greedy's decision: the two arms' per-game records are EQUAL on every such turn, zero tolerance. On a deck with no held instant that is the whole record. The first held turn is `firstHeldSeen[trial]` of the "held" result (`doNothing: "perGame"`; 0 = none through the horizon).
  *
  *  THE RECORD is every per-game, per-turn array both results carry: `manaAt`, the do-nothing codes, payable flags and held bits, `cardsAvailableGames`, and every field of `heldManaUpGames` and `landsInHandGames`. A field one result has and the other lacks is a violation (the two were asked for the same counters). */
 import type { LegacyResult } from "./engine/legacy.js";
@@ -25,8 +25,8 @@ export function recordGrids(r: Partial<LegacyResult>): Map<string, Grid> {
 
 /** Compare the greedy result with the held result game by game. Both must have been run with `doNothing: "perGame"` and the same other counters. */
 export function holdIdentityViolations(greedy: Partial<LegacyResult>, held: Partial<LegacyResult>, trials: number, turns: number): IdentityReport {
-  const first = held.firstHeldTurn;
-  if (!first || first.length !== trials) throw new Error("holdIdentityViolations: the held result carries no per-game firstHeldTurn (holdUp \"held\" with doNothing \"perGame\")");
+  const first = held.firstHeldSeen;
+  if (!first || first.length !== trials) throw new Error("holdIdentityViolations: the held result carries no per-game firstHeldSeen (holdUp \"held\" with doNothing \"perGame\")");
   const under = held.underReservedGames;
   const g = recordGrids(greedy), h = recordGrids(held);
   let violations = 0, compared = 0;

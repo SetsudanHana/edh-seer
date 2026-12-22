@@ -98,7 +98,7 @@ describe("identityRun: the per-game identity of greedy and hold-up before the fi
     // a run whose hold-up arm lost a mana point on turn 1 of a game that holds no instant until later is caught
     const tampered = identityRun(withAnswers, 400, 10, (d, h, t, n) => {
       const r = simulateCanonicalFor(d, h, t, n, { answers: new Set(d.library.filter((c) => c.card.name.startsWith("Answer")).map((c) => c.card.name)), protection: new Set<string>() });
-      if (h === "held") { const k = r.firstHeldTurn!.findIndex((f) => f > 2); r.manaAt[0]![k]!++; }
+      if (h === "held") { const k = r.firstHeldSeen!.findIndex((f) => f > 2); r.manaAt[0]![k]!++; }
       return r;
     });
     expect(tampered.violations).toBe(1);
