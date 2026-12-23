@@ -251,6 +251,81 @@ const uses = (ev: readonly Trace[], clause: string): { paid: number; life: numbe
   return [{ paid: lost, life: e.life, e }];
 });
 
+describe("what a sacrifice cost never takes", () => {
+  /** The victims of a free spell that asks for a creature or an artifact, in a deck of `kept` and a 2-drop. */
+  const eaten = (kept: string, over: Record<string, unknown> = {}): { victims: Set<string>; stood: number } => {
+    const rites = (): DeckCard => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 });
+    const { ev } = play([...times(12, rites), ...times(8, () => act(kept, { manaCost: "{0}", manaValue: 0, ...over })), ...times(6, () => cheap(2, "Two")), ...swamps(14)], { trials: 80 });
+    const all = sacrifices(ev).filter((s) => s.e.trial >= 0);
+    return { victims: new Set(all.map((s) => s.victim)), stood: all.filter((s) => s.field.includes(kept)).length };
+  };
+  test.each(["Servant of the Conduit", "Wall of Roots", "Priest of Forgotten Gods"])("%s adds mana, though the engine does not read how", (n) => {
+    const { victims, stood } = eaten(n);
+    expect(victims).toEqual(new Set(["Two"]));
+    expect(stood).toBeGreaterThan(10);
+  });
+  test.each(["Ruby Medallion", "Etherium Sculptor"])("%s makes our spells cheaper, which is mana", (n) => {
+    const { victims, stood } = eaten(n);
+    expect(victims).toEqual(new Set(["Two"]));
+    expect(stood).toBeGreaterThan(10);
+  });
+  test.each(["Ghostfire Blade", "Biomancer's Familiar"])("%s makes only an ability cheaper: it goes, and first, for it is the cheaper one", (n) => {
+    expect(eaten(n).victims.has(n)).toBe(true);
+  });
+  test("nor does a tax: a card that makes every spell dearer goes", () => {
+    const d = eaten("Ruby Medallion"); expect(d.victims.has("Ruby Medallion")).toBe(false);
+    const tax = real("Ruby Medallion", { name: "Tax", manaCost: "{0}", manaValue: 0, oracleText: "Spells you cast cost {1} more to cast." });
+    (tax.tags as unknown as { abilities: { effect: { kind: string } }[] }).abilities[0]!.effect.kind = "tax";
+    const { ev } = play([...times(12, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => structuredClone(tax)), ...swamps(20)]);
+    expect(new Set(sacrifices(ev).map((s) => s.victim))).toEqual(new Set(["Tax"]));
+  });
+  test("a permanent that is no creature or artifact, though the words admit it: an enchantment for Vile Mutilator and Infernal Tribute", () => {
+    const shrine = (): DeckCard => cheap(1, "Shrine", "Enchantment");
+    const mutilator = play([...times(8, () => real("Vile Mutilator", { manaCost: "{1}", manaValue: 1 })), ...times(8, shrine), ...times(5, () => cheap(2, "Two")), ...swamps(20)], { trials: 80 }).ev;
+    const tribute = play([...times(6, () => real("Infernal Tribute", { manaCost: "{1}", manaValue: 1 })), ...times(8, shrine), ...times(5, () => cheap(2, "Two")), ...swamps(20)], { trials: 80, turns: 9 }).ev;
+    for (const ev of [mutilator, tribute]) {
+      const sac = sacrifices(ev);
+      expect(sac.filter((s) => s.field.includes("Shrine")).length).toBeGreaterThan(5);
+      expect(sac.some((s) => s.victim === "Two")).toBe(true);
+      expect(sac.some((s) => s.victim === "Shrine" || s.victim === "Swamp" || s.victim === "Infernal Tribute")).toBe(false);
+    }
+  });
+  test("a card that sacrifices itself for a card goes last among equals, read off its units and not off what runs (Soul-Guide Lantern, Moonsilver Key)", () => {
+    for (const n of ["Soul-Guide Lantern", "Moonsilver Key"]) {
+      const { ev } = play([...times(12, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => act(n, { manaCost: "{1}", manaValue: 1 })), ...times(8, () => cheap(1, "Trinket", "Artifact")), ...swamps(12)], { trials: 400 });
+      const both = sacrifices(ev).filter((s) => s.field.includes("Trinket") && s.field.includes(n) && ev[ev.indexOf(s.e) + 3]?.event === EV_CAST);
+      expect(both.length, n).toBeGreaterThan(10);
+      expect(new Set(both.map((s) => s.victim)), n).toEqual(new Set(["Trinket"]));
+    }
+  });
+  test("of equals, the one the sacrifice choice of every clause takes: a card that draws as it dies, though another entered first", () => {
+    const block = act("Nutrient Block", { name: "Martyr", manaCost: "{1}", manaValue: 1, keywords: [], oracleText: "When this artifact is put into a graveyard from the battlefield, draw a card." }); block.tags = { ...block.tags!, units: block.tags!.units!.filter((u) => u.kind === "triggered").map((u) => ({ ...u, clause: 1 })) } as never;
+    const { ev } = play([...times(12, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => structuredClone(block)), ...times(8, () => cheap(1, "Trinket", "Artifact")), ...swamps(12)], { trials: 300 });
+    const later = sacrifices(ev).filter((s) => s.field.includes("Trinket") && s.field.includes("Martyr") && s.field.indexOf("Trinket") < s.field.indexOf("Martyr"));
+    expect(later.length).toBeGreaterThan(10);
+    expect(new Set(later.map((s) => s.victim))).toEqual(new Set(["Martyr"]));
+  });
+});
+
+describe("a victim that feeds a source the held answer needs", () => {
+  const green = (): DeckCard => { const v = vanilla(2, "Instant", "Answer"); v.card = { ...v.card, manaCost: "{G}{G}" } as never; return v; };
+  const held = { holdUp: "held" as const, answers: new Set(["Answer"]), turns: 7, trials: 200, scalingLiteral: true };
+  const names = (ev: readonly Trace[]): string[] => sacrifices(ev).map((s) => s.victim);
+  // `extraCheck` throws at any payment that leaves the answer unpayable where it was payable before it.
+  test("Gaea's Cradle: Village Rites eats no creature the answer's mana counts on, and still eats one it does not", () => {
+    const { ev } = play([...times(6, () => real("Gaea's Cradle")), ...times(6, () => real("Village Rites")), ...times(10, () => cheap(0, "Memnite")), ...times(8, green), ...swamps(10)], held);
+    expect(names(ev).length).toBeGreaterThan(20);
+    // Two lands could pay for this one, and only the Forest can stand in for what the Cradle loses: the Swamp is tapped.
+    const either = play([...times(6, () => real("Gaea's Cradle")), ...times(6, () => real("Village Rites", { manaCost: "{1}" })), ...times(10, () => cheap(0, "Memnite")), ...times(8, green), ...times(8, () => basic("Forest", "G")), ...swamps(6)], { ...held, trials: 400 });
+    expect(names(either.ev).length).toBeGreaterThan(20);
+  });
+  test("a gate too: Mox Opal and the third artifact", () => {
+    const answer = green(); answer.card = { ...answer.card, manaCost: "{G}", manaValue: 1 } as never;
+    const { ev } = play([...times(6, () => real("Mox Opal")), ...times(6, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{B}", manaValue: 1 })), ...times(12, () => cheap(0, "Trinket", "Artifact")), ...times(8, () => structuredClone(answer)), ...swamps(12)], held);
+    expect(names(ev).length).toBeGreaterThan(20);
+  });
+});
+
 describe("life", () => {
   const rooms = (alsoPrice: DeckCard[] | undefined, extra: Partial<LegacyOptions> = {}) => play([...times(10, () => act("War Room")), ...times(14, () => vanilla(9)), ...swamps(16)], { turns: 9, reportUnhandled: true, ...(alsoPrice === undefined ? {} : { alsoPrice }), ...extra });
   test("War Room pays the number of colours of the commander's identity, once a turn each", () => {
@@ -269,6 +344,12 @@ describe("life", () => {
     const { ev } = rooms([boss()]);
     expect(uses(ev, "War Room#2").length).toBeGreaterThan(60);
     expect(ev.filter((e) => e.kind === "emit" && e.event === EV_LOSE_LIFE)).toEqual([]);
+  });
+  test("no life is payable from any life total: War Room still draws with 8 left", () => {
+    const { pays } = payments([...times(12, () => act("War Room")), ...times(40, () => act("Night's Whisper", { manaCost: "{0}", manaValue: 0 })), ...swamps(60)], { turns: 10, trials: 60, alsoPrice: [boss()] });
+    const low = pays.filter((p) => p.left < 10);
+    expect(low.length).toBeGreaterThan(5);
+    expect(new Set(low.map((p) => p.life))).toEqual(new Set([0]));
   });
   test("with no commander the cost cannot be paid (CR 903.4f), and the list says so", () => {
     const { ev, res } = rooms(undefined);
@@ -386,7 +467,11 @@ describe("an ability that sacrifices another permanent", () => {
     expect(row([real("Viscera Seer"), cheap(1, "One")], "Viscera Seer", 1)).toBe(MINOR);
     expect(row([chef(), cheap(1, "One")], "Dockside Chef", 1)).toBeUndefined();
     expect(row([chef(), cheap(3, "Three"), elf()], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
-    expect(row([chefAsking("2", {}), cheap(1, "One")], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
+    const FEW = "declined: the deck holds fewer permanents the pilot would sacrifice than it asks for";
+    expect(row([chefAsking("2", {}), cheap(1, "One")], "Dockside Chef", 1)).toBe(FEW);
+    expect(row([chefAsking("2", {}), cheap(1, "One"), cheap(2, "Two")], "Dockside Chef", 1)).toBeUndefined();
+    const saucer = real("The Gold Saucer", { oracleText: "{T}: Add {C}.\n{3}, {T}, Sacrifice two artifacts: Draw a card." }); saucer.tags = { ...saucer.tags!, units: saucer.tags!.units!.filter((u) => u.clause !== 2).map((u, i) => ({ ...u, clause: i + 1 })) } as never;
+    expect(row([saucer, cheap(1, "Trinket", "Artifact")], "The Gold Saucer", 2)).toBe(FEW);
     expect(row([chefAsking("1", { token: true }), cheap(1, "One")], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
   });
   test("a minor effect never eats a creature: High Market and Viscera Seer sit still", () => {
@@ -428,6 +513,58 @@ describe("an ability that discards", () => {
     let both = 0;
     for (const c of costs(ev)) { const cast = casts(ev, "Three").find((e) => e.trial === c.trial && e.turn === c.turn); if (cast === undefined) continue; both++; expect(ev.indexOf(c)).toBeLessThan(ev.indexOf(cast)); }
     expect(both).toBeGreaterThan(20);
+  });
+  /** Is the first of the turn's uses that paid before the turn's last cast? How many turns had both. */
+  const beforeSpells = (ev: readonly Trace[], pays: readonly ExtraPayment[], clause: string, spell: string): { both: number; before: number } => {
+    let both = 0, before = 0;
+    for (const p of pays) {
+      if (p.clause !== clause) continue;
+      const use = ev.findIndex((e) => e.trial === p.trial && e.turn === p.turn && e.kind === "step" && e.clause === clause), cast = ev.reduce((at, e, i) => (e.trial === p.trial && e.turn === p.turn && e.kind === "emit" && e.event === EV_CAST && e.card === spell ? i : at), -1);
+      if (cast < 0) continue;
+      both++; if (use < cast) before++;
+    }
+    return { both, before };
+  };
+  test("without {T} it waits for the spells: Thunderhead Gunner", () => {
+    const { ev, pays } = payments([...times(4, () => real("Thunderhead Gunner", { manaCost: "{0}", manaValue: 0 })), ...times(14, () => cheap(3, "Three")), ...swamps(20)], { turns: 7, trials: 100, halfCards: true });
+    const { both, before } = beforeSpells(ev, pays, "Thunderhead Gunner#2", "Three");
+    expect(both).toBeGreaterThan(20);
+    expect(before).toBe(0);
+  });
+  test("{T} and life (Staff of Compleation), {T} and another permanent (Sage of Lat-Nam): after the spells", () => {
+    const staff = act("Staff of Compleation", { name: "Staff", manaCost: "{0}", manaValue: 0, oracleText: "{T}, Pay 4 life: Draw a card." });
+    staff.tags = { ...staff.tags!, units: staff.tags!.units!.filter((u) => u.clause === 4).map((u) => ({ ...u, clause: 1 })) } as never;
+    const life = payments([...times(4, () => structuredClone(staff)), ...times(14, () => cheap(3, "Three")), ...swamps(20)], { turns: 7, trials: 100 });
+    const l = beforeSpells(life.ev, life.pays, "Staff#1", "Three");
+    expect(l.both).toBeGreaterThan(20);
+    expect(l.before).toBe(0);
+    // The hand is empty after its last spell only: a turn with a cast and a use has the cast first, and nothing is given up for the words of a hand still full.
+    const sage = payments([...times(5, () => real("Sage of Lat-Nam", { manaCost: "{0}", manaValue: 0 })), ...times(10, () => cheap(0, "Trinket", "Artifact")), ...times(5, () => cheap(1, "One")), ...swamps(20)], { turns: 8, trials: 200 });
+    expect(sage.pays.length).toBeGreaterThan(40);
+    const s = beforeSpells(sage.ev, sage.pays, "Sage of Lat-Nam#1", "One");
+    expect(s.both).toBeGreaterThan(10);
+    expect(s.before).toBe(0);
+  });
+  test.each(["Insolent Neonate", "Masked Meower"])("%s, a card and itself for one card: only with an empty hand, a spare land for a card, after the spells", (n) => {
+    const run = (keep: () => DeckCard): ReturnType<typeof payments> => payments([...times(8, () => real(n)), ...times(8, keep), ...mountains(24)], { turns: 8, trials: 150 });
+    const { ev, pays } = run(() => cheap(2, "Two"));
+    expect(pays.length).toBeGreaterThan(20);
+    expect(new Set(pays.flatMap((p) => p.discarded))).toEqual(new Set(["Mountain"]));
+    expect(sacrifices(ev).map((s) => s.victim)).toEqual(pays.map(() => n));
+    const { both } = beforeSpells(ev, pays, `${n}#2`, "Two");
+    expect(both).toBeGreaterThan(5);
+    // A card in the hand that cannot be cast keeps it where it is.
+    const cards = payments([...times(8, () => real(n)), ...times(20, () => vanilla(9)), ...mountains(12)], { turns: 5, trials: 60 });
+    for (const p of cards.pays) expect(p.hand).toBe(0);
+  });
+  test("a commander in the hand is no card: it does not pay, is not discarded and does not keep the hand from being empty", () => {
+    // A commander that makes mana starts in the hand, for the command zone; this one is never castable, so it stays there.
+    const chief = elf(); chief.card = { ...chief.card, name: "Chief", manaCost: "{12}", manaValue: 12 } as never;
+    const paid = payments([...times(9, () => free("Thrill of Possibility"))], { trials: 5, turns: 4, alsoPrice: [chief] });
+    for (let t = 0; t < 5; t++) expect(casts(paid.ev, "Thrill of Possibility").filter((e) => e.trial === t)).toHaveLength(4);
+    expect(paid.pays.some((p) => p.discarded.includes("Chief"))).toBe(false);
+    const eats = payments([...times(6, () => chef()), ...times(10, () => cheap(1, "One")), ...swamps(20)], { turns: 8, trials: 60, alsoPrice: [chief] });
+    expect(eats.pays.length).toBeGreaterThan(20);
   });
   test("a card is not discarded for a minor effect, and the list says why", () => {
     const { ev, res } = play([...times(8, () => act("Mindless Automaton", { manaCost: "{1}", manaValue: 1 })), ...swamps(22)], { reportUnhandled: true, halfCards: true });

@@ -327,9 +327,9 @@ interface ActSpec {
   waits: boolean;
   /** ...and its mana is kept for it: it gives up no mana source (a Panorama trades a land for a land: owner 2026-12-22, session reading 2). */
   saves: boolean;
-  /** The order of use, the lowest first: a minor effect after everything else, one that gives up another permanent after those that do not and a mana rock after both, then the mana it costs, then ramp, a draw, a tutor. */
+  /** The order of use, the lowest first: a minor effect after everything else, one that gives up another permanent after those that do not and what waits for an empty hand (`last`) after both, then the mana it costs, then ramp, a draw, a tutor. */
   rank: number;
-  /** A mana rock given up for a card (`extraCosts`): used only with an empty hand (`handEmpty`). */
+  /** A mana rock given up for a card, or a card discarded and the permanent given up for no more than was discarded (`extraCosts`): used only with an empty hand (`handEmpty`). */
   last: boolean;
   /** The cards its steps draw. */
   draws: number;
@@ -348,6 +348,8 @@ const STUB_RAMP: readonly ActClass[] = ["ramp"], STUB_REST: readonly ActClass[] 
 const DECLINED_SOURCE = "declined: gives up a mana source", DECLINED_MINOR = "declined: gives up the permanent for a minor effect";
 /** Why a card or an ability with a sacrifice cost is never used in this deck: no other card of it is one the pilot would give up (`fodder`). */
 const DECLINED_FODDER = "declined: the deck holds nothing the pilot would sacrifice for it";
+/** The deck holds some of them, but fewer than one payment asks for (The Gold Saucer's two artifacts). */
+const DECLINED_FEW = "declined: the deck holds fewer permanents the pilot would sacrifice than it asks for";
 /** The highest mana value of a real card the pilot sacrifices for a cost (owner ruling 2026-12-22, item 4). */
 const FODDER_MV = 2;
 /** Why the pilot leaves an activation alone whose cost beside mana buys a minor effect only (owner ruling 2026-12-22, "keep the permanent"; its reach over a card and life is a session reading). */
@@ -703,6 +705,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let deathWatch: Map<DeckSlot, boolean> | null = null;
   /** A MANA SOURCE: a land, a card with a mana ability, a tap bonus, a landfall or cast trigger that adds mana, a colour fixer. */
   const makesOrFixes = (dc: DeckCard, slot: DeckSlot): boolean => { const cd = deckDefs.of.get(slot)!; return countsAsLand(dc.card) || dc.tags?.units?.some((u) => u.mana === true) === true || cd.triggeredMana.length > 0 || cd.triggers.length > 0 || cd.statics.length > 0 || castDefs.has(slot); };
+  /** A CARD THE PILOT NEVER SACRIFICES FOR A COST, whatever its mana value: a mana source (`makesOrFixes`), one with any ability that adds mana, whatever its kind and read or not (Wall of Roots, Servant of the Conduit, Priest of Forgotten Gods), and one whose static ability makes a class of spells you cast cost less (Ruby Medallion, Etherium Sculptor), which saves the mana a source would make. A tax is no such ability, nor is a reduction of what an ability costs (an equip, Biomancer's Familiar). */
+  const keptFromCosts = (dc: DeckCard, slot: DeckSlot): boolean => makesOrFixes(dc, slot)
+    || dc.tags?.units?.some((u) => [...u.steps, ...(u.modes?.modes.flat() ?? [])].some((s) => s.op === "add-mana")) === true
+    || (/\bspells?\b[^.\n]*\bless to cast\b/i.test(dc.card.oracleText ?? "") && dc.tags?.abilities.some((a) => a.kind === "static" && a.effect?.kind === "cost-reduction" && a.effect.subject?.control === "you" && a.effect.subject.type !== undefined) === true);
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, half, extraCosts);
@@ -739,7 +745,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
       const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
       // NEVER GIVE UP A MANA SOURCE for less than a land, but for A MANA ROCK THAT DRAWS (Mind Stone, Commander's Sphere), WITH AN EMPTY HAND (owner rulings 2026-12-21, item 2, and 2026-12-22, item 2). The ruling names rocks: a land that would draw (Fiery Islet) is kept, and so is a commander.
-      const last = extraCosts && source && a.sacrificeSelf && draws > 0 && !commander && !countsAsLand(dc.card);
+      const rock = extraCosts && source && a.sacrificeSelf && draws > 0 && !commander && !countsAsLand(dc.card);
+      // TWO CARDS FOR ONE (Insolent Neonate discards a card and gives itself up to draw one) is card disadvantage while a card of the hand could be cast; with an empty hand it turns a spare land and the permanent into a card, as the rock's draw does.
+      const last = rock || (!source && a.sacrificeSelf && a.extra?.discard !== undefined && draws <= a.extra.discard.n);
       if (source && a.sacrificeSelf && a.landsPut < 1 && !last) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
       if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
@@ -755,8 +763,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // CEILING: only the ability's own steps are read: a trigger that would draw as the victim dies or the card is discarded does not make a minor effect worth it. Measured 2026-12-23 over the 277 decks: no card with such an ability has a trigger of its own that runs and draws or finds a card.
       if (a.extra !== undefined && cls === "minor") { decline(dc, d, declinedMinor(a.extra)); continue; }
       const ramp = cls === "ramp";
-      // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. A discard for a card is looting, before the spells when it costs no mana; a permanent or life is paid after them.
-      const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
+      // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. Looting ({T} and a discard for a card) is before the spells when it costs no mana; every other cost beside mana is paid after them.
+      const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.tap && !a.sacrificeSelf && a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
       const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
@@ -766,30 +774,32 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   };
   deck.forEach((dc, i) => plan(dc, slots[i]!, i, false, deckIn[i]!));
   (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true, opts.alsoPrice![i]!));
-  /** WHAT THE PILOT GIVES UP FOR A SACRIFICE COST (owner ruling 2026-12-22, item 4): the creatures and artifacts of the library with mana value `FODDER_MV` or less, no mana source and no commander, each with its place in the order, the lowest first: the mana value, then, among equals, a card that sacrifices itself for a land or a card (Wayfarer's Bauble) last. A token, whatever it is, comes before them all (`pickVictim`). Empty for a deck with no such cost: nothing asks. */
+  /** WHAT THE PILOT GIVES UP FOR A SACRIFICE COST (owner ruling 2026-12-22, item 4): the creatures and artifacts of the library with mana value `FODDER_MV` or less, none of `keptFromCosts` and no commander, each with its place in the order, the lowest first: the mana value, then, among equals, a card that sacrifices itself for a land or a card (Wayfarer's Bauble) last, by its printed units, whether the engine runs the ability or not (Soul-Guide Lantern). A token, whatever it is, comes before them all (`pickVictim`). Empty for a deck with no such cost: nothing asks. */
   const fodder = new Map<DeckSlot, number>();
   const wantsFodder = [...spellCosts.values()].some((x) => x.cost.waits === undefined && x.cost.extra?.sacrifice !== undefined) || [...actDefs.values()].some((l) => l.some((s) => s.def.activation!.extra?.sacrifice !== undefined));
   if (wantsFodder) {
+    const cashesIn = (dc: DeckCard): boolean => dc.tags?.units?.some((u) => u.kind === "activated" && u.cost?.sacrifice?.some((o) => o.subject.self === true) === true && [...u.steps, ...(u.modes?.modes.flat() ?? [])].some((s) => s.op === "draw" || s.op === "search" || (s.op === "put" && s.to === "hand"))) === true;
     deck.forEach((dc, i) => {
       const slot = slots[i]!, f = slotFacts.get(slot)!, accel = marksOf.get(slot)?.accel;
-      if (f.manaValue > FODDER_MV || !(f.types.includes("creature") || f.types.includes("artifact")) || makesOrFixes(dc, slot) || (accel != null && accel.kind !== "land-fetch")) return;
-      fodder.set(slot, f.manaValue * 2 + (actDefs.get(slot)?.some((s) => s.def.activation!.sacrificeSelf) === true ? 1 : 0));
+      if (f.manaValue > FODDER_MV || !(f.types.includes("creature") || f.types.includes("artifact")) || keptFromCosts(dc, slot) || (accel != null && accel.kind !== "land-fetch")) return;
+      fodder.set(slot, f.manaValue * 2 + (cashesIn(dc) || actDefs.get(slot)?.some((s) => s.def.activation!.sacrificeSelf) === true ? 1 : 0));
     });
     /** Could the deck ever pay it? A cost it cannot is no choice at all, and the not-run list says so. CEILING: asked of the cards of the library: no token is made yet, so a token cost ("sacrifice a Treasure") finds none; the unit that makes tokens counts them here. */
-    const hopeless = (x: ExtraCost | undefined, self: DeckSlot): boolean => {
-      if (x?.sacrifice === undefined) return false;
+    const hopeless = (x: ExtraCost | undefined, self: DeckSlot): string | undefined => {
+      if (x?.sacrifice === undefined) return undefined;
       let n = 0;
       for (const s of fodder.keys()) if (s !== self && objectSatisfies(x.sacrifice.filter, factsAs(s, null))) n++;
-      return n < x.sacrifice.n;
+      return n >= x.sacrifice.n ? undefined : n === 0 ? DECLINED_FODDER : DECLINED_FEW;
     };
     for (const [slot, x] of spellCosts) {
-      if (x.cost.waits !== undefined || marksOf.get(slot)?.held !== undefined || !hopeless(x.cost.extra, slot)) continue;
-      x.cost = { ...x.cost, waits: DECLINED_FODDER };
-      declineClause(x.dc, x.cost.clause, DECLINED_FODDER);
-      for (const d of x.run) decline(x.dc, d, `${WHOLE_CARD}${DECLINED_FODDER}`);
+      const why = x.cost.waits !== undefined || marksOf.get(slot)?.held !== undefined ? undefined : hopeless(x.cost.extra, slot);
+      if (why === undefined) continue;
+      x.cost = { ...x.cost, waits: why };
+      declineClause(x.dc, x.cost.clause, why);
+      for (const d of x.run) decline(x.dc, d, `${WHOLE_CARD}${why}`);
     }
     for (const [slot, l] of actDefs) {
-      const left = l.filter((s) => { if (!hopeless(s.def.activation!.extra, slot)) return true; declined.set(s.def.card, (declined.get(s.def.card) ?? new Map<number, string>()).set(s.def.clause, DECLINED_FODDER)); return false; });
+      const left = l.filter((s) => { const why = hopeless(s.def.activation!.extra, slot); if (why === undefined) return true; declined.set(s.def.card, (declined.get(s.def.card) ?? new Map<number, string>()).set(s.def.clause, why)); return false; });
       if (left.length === 0) actDefs.delete(slot); else if (left.length < l.length) actDefs.set(slot, left);
     }
   }
@@ -924,8 +934,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** May the pilot sacrifice `p` for a cost that asks for `f`: a token, or with `real` a card of `fodder`, that the printed words admit. `src`: the permanent whose ability it pays for; `real` is then the empty hand, for an ability can be used again (owner ruling 2026-12-23, item 2), where a spell is cast once.
    *  CEILING: an ability never sacrifices its own permanent for a word that would admit it (Dockside Chef is a creature): it keeps the ability, an under-claim of one card. */
   const mayGiveUp = (p: Bf, f: SubjectFilter, src: Bf | null, real: boolean): boolean => p.card !== null && p !== src && (slotFacts.get(p.card)!.token || (real && fodder.has(p.card))) && objectSatisfies(f, factsAs(p.card, null));
+  /** THE HELD ANSWER AND A VICTIM THE MANA COUNTS, set by each main phase (`holdAfter` there): is the reserve still payable once the cost is paid? `reserveKept` (`extraCheck`): is it, now that it has been? */
+  let staysPayable: (c: DeckSlot, extra: ExtraCost) => boolean = () => true;
+  let reserveKept: () => boolean = () => true;
   const choices = makeChoicePolicy<DeckSlot>({
-    game, defs: deckDefs.of, fxOf, extraReady, commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
+    game, defs: deckDefs.of, fxOf, extraReady, staysPayable: (c, x) => staysPayable(c, x), commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
     runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick,
   });
   const deckSet = new Set<DeckSlot>(slots);
@@ -1483,10 +1496,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** The payment made since the last cast or activation (`extraCheck`): what was discarded, what was sacrificed and the life paid for it. */
     let extraPaid: { card: DeckSlot; cards: DeckSlot[]; gone: Bf[]; life: number } | null = null;
     /** The permanent given up for a cost that asks for `f`, of those `mayGiveUp` allows: a token first, then the order of `fodder`, and among equals the sacrifice choice every clause makes (`chooseSacrifice`). */
-    const pickVictim = (f: SubjectFilter, src: Bf | null, real: boolean): Bf | undefined => {
+    const pickVictim = (f: SubjectFilter, src: Bf | null, real: boolean, but: readonly Bf[] = []): Bf | undefined => {
       let best: Bf[] = [], at = Infinity;
       for (const p of game.battlefield) {
-        if (!mayGiveUp(p, f, src, real)) continue;
+        if (!mayGiveUp(p, f, src, real) || but.includes(p)) continue;
         const r = slotFacts.get(p.card!)!.token ? -1 : fodder.get(p.card!)!;
         if (r < at) { best = [p]; at = r; } else if (r === at) best.push(p);
       }
@@ -1518,6 +1531,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         emit(EV_LOSE_LIFE, c);
       }
       if (extraCheck.on && life > 0 && game.life < LIFE_FLOOR) throw new Error(`legacy: ${c.name} at T${game.turn}: ${life} life was paid and ${game.life} is left`);
+      if (extraCheck.on && !reserveKept()) throw new Error(`legacy: ${c.name} at T${game.turn}: a held answer was payable before its cost was paid and is not after it (${gone.map((p) => p.card!.name).join(", ")} given up)`);
       extraCheck.paid++;
       extraPaid = { card: c, cards, gone, life };
     };
@@ -2365,7 +2379,38 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (commitOn && !shadowPay(ledgerBoard(), infoOf(c).pips)) e2.commitRefused++;
         pushStep(ledgerBoard(), infoOf(c).pips);
       };
-      const paid = (c: DeckSlot): void => paidCost(c.manaValue, c.cost);
+      /** The mana of a spell is paid; one with a cost beside it under the hold board that cost will leave (`holdAfter`). */
+      const paid = (c: DeckSlot): void => {
+        const x = anyExtra ? fxOf(c).extra : undefined;
+        if (x == null) { paidCost(c.manaValue, c.cost); return; }
+        owed = heldMode ? reserveNow() : null;
+        stampHold = holdAfter(x);
+        if (stampHold !== null) stampR = owed;
+        paidCost(c.manaValue, c.cost);
+        stampR = null; stampHold = null;
+      };
+      /** A PERMANENT GIVEN UP FOR A COST CAN FEED A SOURCE THE HELD ANSWER NEEDS (Gaea's Cradle counts the Memnite; a gate asks for three artifacts). The hold board as it stands once the permanents of `x` are gone, or null when nothing is held back or it is the board as it stands. Free for a deck without both: no counted or gated source out, or no reserve, and nothing is built. The payment is then judged and its taps chosen on that board, so the answer stays payable or the cost is not paid.
+       *  Only the permanents the pilot would give up (`pickVictim`) are asked: another choice of victim is not tried. Asked of spells alone: an ability takes a real card only with an empty hand, so with no answer held, and no token is made yet; the check (`reserveKept`) is on both. */
+      const holdAfter = (x: ExtraCost): readonly PaySource[] | null => {
+        if (!heldMode || x.sacrifice === undefined || (boardGates.length === 0 && scaleLive === 0)) return null;
+        const R = reserveNow();
+        if (typeof R === "number" || R.costs.length === 0) return null;
+        const gone: Bf[] = [];
+        for (let k = 0; k < x.sacrifice.n; k++) { const p = pickVictim(x.sacrifice.filter, null, true, gone); if (p !== undefined) gone.push(p); }
+        const now = ledgerBoard(), was = perms, acc = scaleAcc.slice();
+        perms = perms.slice();
+        for (const p of gone) if (p.perm !== undefined) perms.splice(perms.indexOf(p.perm), 1);
+        // The kept counts are of the permanents that are out: these boards are counted from scratch.
+        scaleAcc.fill(-1);
+        const after = buildBoard();
+        perms = was;
+        for (let k = 0; k < acc.length; k++) scaleAcc[k] = acc[k]!;
+        return sameBoard(after, now) ? null : heldBoard(stableBoard(after), true);
+      };
+      /** The reserve the payment being made was asked under (`reserveKept`). */
+      let owed: Reserve | null = null;
+      reserveKept = () => owed === null || typeof owed === "number" || owed.costs.length === 0 || committedProbe(ledgerSteps, holdArg(heldBoard(ledgerBoard(), true), owed));
+      staysPayable = (c, x) => { const h = holdAfter(x); return h === null || payCheck(c.cost === null || c.cost.total <= 0 ? ledgerSteps : [...ledgerSteps, { board: ledgerBoard(), pips: infoOf(c.cost).pips }], holdArg(h, reserveNow())); };
       // SPEED (E5b T8): `payableAtOpen`'s three helpers (`boardWith`, `askWith`, `alone`) are made once per run, here, not once per turn (under tsx's `keepNames` every named closure made is also a `defineProperty`); what they shared as the snapshot's locals (its board, the boards `boardWith` made and the answers asked on them) they read through the block's `let`s, which `payableAtOpen` sets anew as it opens.
       // `payableAtOpen` is not re-entered, so one set serves it; the two collections are emptied when a snapshot used them, not made anew.
       let paoBoard: PaySource[] = [];
@@ -2468,7 +2513,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (c.isLand || isExtra(c)) continue;
           // ONE LOOKUP A CARD (a deck with no fixer, ritual, tutor or draw looks none up): the card's ritual, tutor, fixer and draw.
           const fx = fxOf(c);
-          if (fx.extra !== undefined && !extraReady(c, fx.extra)) continue;
+          if (fx.extra !== undefined && !(extraReady(c, fx.extra) && staysPayable(c, fx.extra!))) continue;
           const special = !!(fx.accel || fx.draw);
           if (RITUAL_NOT_PAYABLE_ALONE && fx.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (fx.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= fx.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= fx.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
@@ -2680,6 +2725,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         a.used++;
         plays++;
         const key = actKey(a);
+        owed = heldMode && d.extra !== undefined ? reserveNow() : null;
         // The payment is decided under the reserve the ability was asked under (`canUse`), as the plain step's are.
         if (key !== null) {
           stampR = reserveNow();
@@ -2755,7 +2801,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const lateReady = (c: DeckSlot): boolean => { if (!anyExtra) return true; const x = fxOf(c).extra; return x === undefined || extraReady(c, x); };
       const lateRamp = (c: DeckSlot): boolean => late.get(c) === "ramp" && !tooDear(c.cost!) && lateReady(c) && canAfford(c.manaValue, c.cost);
       const lateDraw = (c: DeckSlot): boolean => late.get(c) === "draw" && !tooDear(c.cost!) && lateReady(c) && canAfford(c.manaValue, c.cost);
-      const okCosted = (c: DeckSlot): boolean => { const f = fxOf(c); return costedOther(f) && c.cost !== null && extraReady(c, f.extra!) && canAfford(c.manaValue, c.cost); };
+      const okCosted = (c: DeckSlot): boolean => { const f = fxOf(c); return costedOther(f) && c.cost !== null && extraReady(c, f.extra!) && canAfford(c.manaValue, c.cost) && staysPayable(c, f.extra!); };
       const castLateRamp = (): boolean => { const n = plays; castAccelerants(); return plays !== n; };
       /** A SPELL CAST AT THE END STEP BEFORE OUR TURN, the card at `i` of the hand: paid, cast and resolved as the main phase's draw step does it. */
       const castLate = (i: number): void => {

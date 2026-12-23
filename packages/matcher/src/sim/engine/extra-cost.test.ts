@@ -5,7 +5,7 @@ import type { DeckCard } from "../../types.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
 import type { ClauseDef } from "./clauses.js";
 import { deathsOf } from "./half-card.js";
-import { extraCostOf, unpayable } from "./extra-cost.js";
+import { activationExtra, extraCostOf, unpayable } from "./extra-cost.js";
 import { rowsOf } from "./unhandled.js";
 import { noOpponentsOptions } from "../entry.js";
 
@@ -151,5 +151,14 @@ describe("an activation that costs another permanent or a card", () => {
   });
   test("a permanent of ours can die in a deck with such an ability, used or not, with the option on alone", () => {
     for (const n of ["Dockside Chef", "High Market"]) expect([deathsOf([real(n)], true).any, deathsOf([real(n)]).any], n).toEqual([true, false]);
+  });
+});
+
+describe("activationExtra", () => {
+  const unit = (cost: Record<string, unknown>): Parameters<typeof activationExtra>[0] => ({ clause: 1, kind: "activated", cost, steps: [{ op: "draw", amount: { fixed: 1 } }], read: { complete: true, unread: [] } }) as never;
+  test("a counted life payment is paid alone; beside any other part the whole cost is refused, never half of it", () => {
+    expect(activationExtra(unit({ mana: "{3}", tap: true, lifeCount: "commander-colors" }))).toEqual({ life: "commander-colors" });
+    for (const more of [{ discard: [{ amount: "1", subject: { control: "you", token: null } }] }, { sacrifice: [{ amount: "1", subject: { control: "you", token: null, type: "creature" } }] }, { life: "2" }, { energy: "1" }])
+      expect(activationExtra(unit({ tap: true, lifeCount: "commander-colors", ...more })), Object.keys(more)[0]).toBeUndefined();
   });
 });

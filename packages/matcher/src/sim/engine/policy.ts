@@ -179,6 +179,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   fxOf(s: S): SlotFx<S>;
   /** Can the additional cost of `c` be paid from the hand and the board now (`SlotFx.extra`)? Asked only of a card that has one. */
   extraReady?(c: S, extra: ExtraCost | null): boolean;
+  /** ...and is what a held answer needs still payable once it is (a permanent given up may feed a source that counts it)? Asked of a card whose mana the turn can pay. */
+  staysPayable?(c: S, extra: ExtraCost): boolean;
   /** The commanders (priced and cast from the command zone): what a tutor wants to reach. */
   commanders: readonly S[];
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
@@ -230,7 +232,7 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   };
   // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
   let afford: CanAfford = () => false;
-  const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost);
+  const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost) && (f.extra == null || env.staysPayable === undefined || env.staysPayable(c, f.extra));
   const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && payable(c, f); };
   const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && payable(c, f); };
   const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && payable(c, f); };
