@@ -4,6 +4,8 @@
  *  A CARD IS RUN WHOLE OR NOT AT ALL (T2): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation the engine cannot pay) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
  *  and the old extractors that kept such a card going are off under the flag, so a card that is not whole runs NOTHING through the clause engine. A mana line (`class: "mana"`) is no sibling: the mana path runs it whatever else the card does.
  *
+ *  HALF CARDS (`LegacyOptions.halfCards`, default off; owner ruling 2026-12-22; `half-card.ts`): with `half` given, a card that is not whole runs the clauses that would run alone when EVERY other clause is proven to be one that may be left out (an activated ability, a trigger that cannot fire yet, something that only helps us or only hits opponents). Those clauses are `skipped`, each a row of the report with that reason.
+ *
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
  *
@@ -21,6 +23,7 @@ import { unrunnable } from "./clause-exec.js";
 import { e4aClause } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
+import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths } from "./half-card.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
@@ -67,6 +70,10 @@ export interface ClausePlan {
   refusal: string | undefined;
   /** R3: the card-level `derive: unknownTriggers` row is the opponent-header clause's own (every unknown trigger the card lists is one of them), so it is no refusal and the report does not list it. */
   unknownTriggersExplained?: true;
+  /** HALF CARDS: the clauses left out of a card that runs its others, and the class that was proven of each: the report's reason. Absent on a card that runs whole or not at all. */
+  skipped?: ReadonlyMap<number, string>;
+  /** HALF CARDS: the skipped clauses that wait for a death nothing in the deck can cause (`legacy.ts` refuses to go on if one happens). `own`: the clause watches the card itself; otherwise any creature of ours. */
+  deathSkips?: readonly { clause: number; own: boolean }[];
 }
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
@@ -77,8 +84,9 @@ const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), oppon
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
  *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none.
+ *  `half`: half cards are on, and what can die in this deck (`deathsOf`); undefined is the whole-card rule.
  *  An activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`, #1993). What the pilot then uses is its own choice, not the plan's. */
-export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string): ClausePlan {
+export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
   const units = tags.units as readonly Unit[];
@@ -135,8 +143,29 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   const reasons = new Map<number, string>(manaSkip);
   const flags = explained ? { unknownTriggersExplained: true as const } : {};
   if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
+  const halfPlan = half === undefined ? undefined : halfOf();
+  if (halfPlan !== undefined) return halfPlan;
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
   for (const d of det.defs) if (!own.has(d.clause)) reasons.set(d.clause, `${WHOLE_CARD}${first}`);
   return { run: [], ran: new Set(), reasons, opponents, refusal: first, ...flags };
+
+  /** The half card's plan, or undefined when some refusing clause has no proof (the card-level row never has one) or nothing is left to run. */
+  function halfOf(): ClausePlan | undefined {
+    const run = det.defs.filter((d) => !own.has(d.clause));
+    // The ability of another face runs only once the card is that face, and a level's only at that level: both are reached by a clause that would be left out.
+    if (run.length === 0 || run.some((d) => (d.face ?? 0) > 0) || segs.some((g) => g.kind === "level" || /^level \d/i.test(g.text))) return undefined;
+    const goes = sacrificesOf(det.defs), mayGo = isLand || goes.self || goes.other;
+    const skipped = new Map<number, string>(), deathSkips: { clause: number; own: boolean }[] = [];
+    for (const [c] of refusing) {
+      const seg = segs.find((g) => g.id === c), u = units.find((x) => x.clause === c);
+      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : skipReason(dc.card, seg, u, half!, mayGo);
+      if (why === undefined) return undefined;
+      skipped.set(c, why);
+      if (why === SKIPPED_DEATH) deathSkips.push({ clause: c, own: u!.trigger?.self === true });
+    }
+    for (const c of inert) reasons.set(c, own.get(c)!);
+    for (const [c, why] of skipped) reasons.set(c, why);
+    return { run, ran: new Set(run.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags, skipped, ...(deathSkips.length > 0 ? { deathSkips } : {}) };
+  }
 }
