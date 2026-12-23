@@ -3811,7 +3811,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
 
         const cmdNow: string[] | undefined = opts.observe ? [] : undefined;
-        const untapped = untappedSources();
+        // SPEED (#1993): the board as it stands lists the same sources (lands, rocks, dorks, then one entry a landfall trigger where the list has one for all of them), and the sums below read nothing else of it: with no tap bonus out and no one-shot mana on it, it is read in place of a list made for this. `boardCheck` (tests) makes the list and compares what is read.
+        const plainBoard = opts.observe === undefined && bonuses.length === 0 && refunds.length === 0 && temps.length === 0;
+        const untapped: readonly { mana: number; colors: number }[] = plainBoard ? ledgerBoard() : untappedSources();
+        if (boardCheck.on && plainBoard) {
+          boardCheck.checked++;
+          const by = (xs: readonly { mana: number; colors: number }[]): string => { const n: number[] = Array<number>(64).fill(0); for (const x of xs) n[x.colors]! += x.mana; return n.join(","); };
+          if (by(untapped) !== by(untappedSources())) throw new Error(`legacy: the board read for the turn's mana at T${turn} is not the list of its untapped sources`);
+        }
         const made = untapped.reduce((n, x) => n + x.mana, 0);
         // L2 attribution: the turn's mana (`made`) counts every read source on the battlefield at this point, tapped for a payment or not.
         if (opts.scalingTrace !== undefined && scaleOn) traceBoard();
