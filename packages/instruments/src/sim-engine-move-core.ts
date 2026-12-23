@@ -392,6 +392,15 @@ export function pairedStats(old: readonly number[], now: readonly number[]): { n
   for (let i = 0; i < n; i++) ss += (now[i]! - old[i]! - mean) ** 2;
   return { n, mean, se: n < 2 ? 0 : Math.sqrt(ss / (n - 1) / n) };
 }
+/** THE CHANGE WITHIN THE MOVED GAMES, beside the pooled one (#1993, "cards first": a unit that acts on few cards moves the pooled mean little whatever it does to the games it touches). `old` and `now` are one measure per game, paired by the per-game streams; `moved` says which games differ at all (default: the games whose measure differs).
+ *  A game not marked moved whose measure differs is an error of the marks, not a figure. The pooled mean is `share` times the mean within. */
+export function movedChange(old: readonly number[], now: readonly number[], moved: readonly boolean[] = old.map((x, i) => x !== now[i])): { games: number; moved: number; share: number; pooled: { mean: number; se: number }; within: { mean: number; se: number } } {
+  if (old.length !== now.length || old.length !== moved.length) throw new Error(`movedChange: ${old.length} old games, ${now.length} new, ${moved.length} marks`);
+  const at = moved.findIndex((m, i) => !m && old[i] !== now[i]);
+  if (at >= 0) throw new Error(`movedChange: game ${at} is not marked moved and its measure went ${old[at]} -> ${now[at]}`);
+  const pooled = pairedStats(old, now), within = pairedStats(old.filter((_, i) => moved[i]), now.filter((_, i) => moved[i]));
+  return { games: old.length, moved: within.n, share: old.length === 0 ? 0 : within.n / old.length, pooled: { mean: pooled.mean, se: pooled.se }, within: { mean: within.mean, se: within.se } };
+}
 /** A miss is a move against the class direction by more than 2 standard errors; class 2 has no direction and is reported. */
 export function directionVerdict(c: HeldClass, mean: number, se: number): "ok" | "MISS" | "reported" {
   const d = directionOf(c);

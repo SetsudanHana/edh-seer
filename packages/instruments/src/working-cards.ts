@@ -1,0 +1,135 @@
+/** FREE (Mongo read-only). THE WORKING-CARDS RATCHET (#1993, "cards first"): over OWN-71 + PRE-206 (the sim instruments' 277 decks), per deck and overall, how many of the cards that draw, ramp, make Treasures, make creature tokens, make Clues or Food, copy a creature or cycle DO that job in the sim. The rules are in `working-cards-core.ts`.
+ *  WHAT RUNS is the sim's own answer: each deck plays `--trials` games (default 40) of the product's greedy arm, and a clause runs when the result's not-run list does not name it; `declined` is that list's own reason. The clauses the form cannot read come from the reviewed list `packages/instruments/working-cards-list.json`, and any problem with the list (a row for a clause that now reads, an unread clause with a job and no row) is exit 1.
+ *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran, for a fetchland it was cracked), and the working cards that never did.
+ *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
+ *
+ *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--half] [--unlisted]
+ *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
+ *  `--half` plays with `halfCards` on (the option is off in the product until its gate) and prints the same table: nothing is compared with the snapshot, and it cannot be banked. */
+import { readFileSync, writeFileSync } from "node:fs";
+import { parseArgs } from "node:util";
+import { connect, loadConfig, mongoLookup, parseDecklistSections } from "@edh-seer/data";
+import { parseCommanderBox } from "@edh-seer/data/sections";
+import type { Precon } from "@edh-seer/data/precons";
+import { createTagsLookup, DERIVE_VERSION } from "@edh-seer/tagger";
+import { buildDeckCards } from "@edh-seer/matcher/deck-cards";
+import { isFetchSource } from "@edh-seer/matcher/mana-lines";
+import { resolveDeck } from "@edh-seer/matcher/orchestrate";
+import { planCard } from "@edh-seer/matcher/sim-clause-plan";
+import { deathsOf } from "@edh-seer/matcher/sim-half-card";
+import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
+import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
+import { EV_SACRIFICE } from "@edh-seer/matcher/sim-events";
+import { answerNames } from "@edh-seer/matcher/sim-held-answers";
+import { markDeck } from "@edh-seer/matcher/sim-policy";
+import { countsAsLand } from "@edh-seer/matcher/typeline";
+import type { DeckCard } from "@edh-seer/matcher/types";
+import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
+import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+
+const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
+const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, half: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
+const trials = Number(values.trials);
+if (values.half && values.bank) throw new Error("--half is an option the product does not have on: it is not banked");
+
+const store = await connect(loadConfig());
+// The decks share most of their cards, and no deck here asks for combos: each card and its tags are fetched once.
+const once = <T>(f: (k: string) => Promise<T>): ((k: string) => Promise<T>) => { const m = new Map<string, Promise<T>>(); return (k) => { let p = m.get(k); if (p === undefined) { p = f(k); m.set(k, p); } return p; }; };
+const mongo = mongoLookup(store), tags = createTagsLookup(store.db);
+const lookup = { findByName: once((n) => mongo.findByName(n)), allCombos: async () => [] }, tagsLookup = { findOne: once((id) => tags.findOne(id)) };
+const loaded: { id: string; commanders: DeckCard[]; library: DeckCard[] }[] = [];
+const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
+for (const d of [...calibrationDecks(), ...preconDecks(precons)]) {
+  const sections = parseDecklistSections(d.decklist);
+  const r = await resolveDeck(d.commanders?.trim() ? parseCommanderBox(d.commanders) : sections.commanders, sections.deck, lookup, []);
+  if (r.missing.length > 0) throw new Error(`${d.id}: ${r.missing.length} card(s) did not resolve: ${r.missing.slice(0, 5).join(", ")}`);
+  const cmd = new Set(r.commanderResolved), cards = await buildDeckCards(r.cards, lookup, tagsLookup);
+  loaded.push({ id: d.id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
+}
+await store.close();
+
+const rows = JSON.parse(readFileSync(LIST, "utf8")) as ListRow[];
+const byName = new Map(loaded.flatMap((d) => [...d.commanders, ...d.library]).map((dc) => [dc.card.name, dc]));
+const wrong = listProblems(byName, rows);
+if (wrong.length > 0) { console.error(`working-cards: ${wrong.length} problem(s) with ${LIST}\n${wrong.join("\n")}`); process.exit(1); }
+const silent = unlisted(byName, rows);
+if (values.unlisted) for (const x of silent) console.log(`${x.card}#${x.clause} | ${x.text.replace(/\n/g, " / ")}`);
+const index = indexList(rows);
+const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(dc, index)]));
+
+/** The step that does the job, by the op of the run step. */
+const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp"], return: ["ramp"], create: ["treasure", "tokens", "clueFood", "copies"] };
+const decks: Record<string, DeckCounts> = {};
+const fired = new Map<Job, Map<string, Fired>>(JOBS.map((j) => [j, new Map()]));
+for (const d of loaded) {
+  const all = [...d.commanders, ...d.library], held = answerNames(all);
+  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, halfCards: values.half }, 0));
+  const deaths = values.half ? deathsOf(all) : undefined;
+  const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
+  const result = simulateLegacy(call.library, { ...call.options,
+    clauseTrace: (e) => {
+      if (e.kind === "step") for (const j of DOES[e.card] ?? []) did.add(`${e.trial}|${j}|${e.clause}`);
+      else if (e.kind === "emit" && e.event === EV_SACRIFICE) did.add(`${e.trial}|crack|${e.card}`);
+    },
+    observe: (g) => { if (g.turn === TURNS) seen[g.trial] = new Set(g.drawn); } });
+  const notRun = new Map<string, string>([...(result.unhandled ?? []), ...(result.needsOpponents ?? [])].map((u) => [`${u.card}#${u.clause}`, u.reason]));
+  const library = [...call.library], commander = new Set(d.commanders.map((dc) => dc.card.name));
+  const marks = markDeck(library, (i) => countsAsLand(library[i]!.card), d.commanders, { gateDeck: library, vanillaUnread: true, ...held });
+  const isHeld = new Set(library.filter((_, i) => marks.library[i]!.held !== undefined).map((dc) => dc.card.name));
+  const deck = emptyDeck(), done = new Set<string>();
+  for (const dc of all) {
+    const name = dc.card.name, clauses = clausesOfCard.get(name)!;
+    if (clauses.length === 0) continue;
+    const reason = (c: number): string | undefined => notRun.get(`${name}#${c}`);
+    // A fetchland's activation is the land path's, so no clause of the plan holds it: it runs (owner: a fetchland is working ramp).
+    const fetch = countsAsLand(dc.card) && isFetchSource(dc);
+    // Read for the mode a "choose one" takes; whether the clause runs is the result's to say. (The template of a land's own enters-tapped clause only has to be one that was read.)
+    const defs = planCard(dc, commander.has(name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run;
+    const run: CardRun = {
+      held: isHeld.has(name),
+      declined: (c) => reason(c)?.startsWith("declined:") === true,
+      // The steps that RUN must do the job: a "choose one" runs one mode, and it may be another one.
+      runs: (c, job) => { if (reason(c) !== undefined) return false; const def = defs.find((x) => x.clause === c); return def === undefined ? fetch && job === "ramp" : def.modes === undefined || def.steps.some((x) => DOES[x.op]?.includes(job) === true && (job !== "ramp" || x.to === "battlefield")); },
+    };
+    for (const job of JOBS) {
+      const s = stateOf(clauses, job, run);
+      if (s === undefined) continue;
+      count(deck[job], s);
+      if (s.state !== "working" || done.has(`${job}|${name}`)) continue;
+      done.add(`${job}|${name}`);
+      const f = fired.get(job)!, row = f.get(name) ?? { seen: 0, did: 0 };
+      for (let g = 0; g < trials; g++) {
+        if (!commander.has(name) && seen[g]?.has(name) !== true) continue;
+        row.seen++;
+        if (s.by.some((c) => did.has(`${g}|${job}|${name}#${c}`)) || (fetch && did.has(`${g}|crack|${name}`))) row.did++;
+      }
+      f.set(name, row);
+    }
+  }
+  decks[d.id] = deck;
+}
+
+const now: WorkingSnapshot = { format: 1, deriveVersion: DERIVE_VERSION, decks, overall: sumDecks(Object.values(decks)) };
+const bad = snapshotProblems(now);
+if (bad.length > 0) { console.error(bad.join("\n")); process.exit(1); }
+const n = Object.keys(decks).length;
+console.log(`working-cards: DERIVE_VERSION ${DERIVE_VERSION}; ${n} decks; card slots per deck (gone = needs a creature of ours to die or leave)`);
+console.log(`${silent.length} unread clause(s) of ${new Set(silent.map((x) => x.card)).size} cards have no row in the list and name no job (--unlisted lists them)`);
+const line = (label: string, c: DeckCounts[Job], by: number): string => `${label.padEnd(13)}${COUNT_KEYS.map((k) => (c[k] / by).toFixed(by === 1 ? 0 : 2).padStart(10)).join("")}`;
+console.log(`${"job".padEnd(13)}${COUNT_KEYS.map((k) => k.padStart(10)).join("")}`);
+for (const j of JOBS) console.log(line(j, now.overall[j], n));
+if (values.decks) for (const [id, d] of Object.entries(decks)) { console.log(id); for (const j of JOBS) console.log(line(`  ${j}`, d[j], 1)); }
+console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
+for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
+
+if (values.half) console.log("working-cards: half cards on, not compared with the snapshot");
+else if (values.bank) {
+  // One deck a line, so a moved deck is one line of the diff.
+  const body = Object.entries(decks).map(([id, d]) => `  ${JSON.stringify(id)}: ${JSON.stringify(d)}`).join(",\n");
+  writeFileSync(SNAPSHOT, `{\n "format": 1,\n "deriveVersion": ${DERIVE_VERSION},\n "decks": {\n${body}\n },\n "overall": ${JSON.stringify(now.overall)}\n}\n`);
+  console.log(`banked ${SNAPSHOT}`);
+} else {
+  const v = compareToSnapshot(now, JSON.parse(readFileSync(SNAPSHOT, "utf8")) as WorkingSnapshot);
+  console.log(`working-cards: ${v.message}`);
+  if (v.exit !== 0) process.exit(1);
+}

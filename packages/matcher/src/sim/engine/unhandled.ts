@@ -15,6 +15,7 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, type Verdict } from "./unit-gaps.js";
 import type { CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
+import type { Deaths } from "./half-card.js";
 
 export interface UnhandledRow {
   card: string;
@@ -86,7 +87,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     const u = units.find((x) => x.clause === seg.id);
     if (u === undefined) {
       if (seg.kind === "mode") continue; // the header's unit holds its modes
-      unhandled.push(row(tags.units === undefined ? NO_CARD_FORM : NO_UNIT, "unknown"));
+      unhandled.push(row(plan.skipped?.get(seg.id) ?? (tags.units === undefined ? NO_CARD_FORM : NO_UNIT), "unknown"));
       continue;
     }
     const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
@@ -100,7 +101,9 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     if (plan.ran.has(seg.id)) { const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
-    if (reading !== undefined) { unhandled.push(row(reading, cls)); continue; }
+    // HALF CARDS: a clause left out of a card that runs its others says so, whatever it leaves unread.
+    const left = plan.skipped?.get(seg.id);
+    if (reading !== undefined) { unhandled.push(row(left ?? reading, cls)); continue; }
     // CEILING: the kept paths join per CARD and VERB, not per clause (`keptVerbsOf` is one set per card): a clause of a card with two clauses on the same kept verb (two add-mana lines, a land's two taps) is handled when the card's mana path runs any add-mana, whichever line the engine taps. Measured 2026-12-18 over the 277 decks (7,762 distinct tagged cards): 864 (card, clause) rows are handled by a kept path, 192 of them share a verb with another clause of their card.
     // CEILING: a `reveal` step is no verb the engine must run: it is a bare event with no consumer fired (the CEILING at `CLAUSE_OPS`), so the kept join skips it. Measured 2026-12-17 over the 277 decks: 13 complete units carry one.
     const kept = unitVerbs(u, sentence).filter((v) => v !== "reveal");
@@ -121,8 +124,9 @@ const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card <
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
  *  `declined`: by card name, the activated clauses of its plan the pilot never uses and why, as the pilot itself decided (`legacy.ts` `plan`; Mind Stone's draw gives up a mana source). Any other activation in the plan is handled, whether or not a game comes to use it.
+ *  `half`: the half-card facts the engine planned with (`legacy.ts`), so the list and the game cannot disagree.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined?: ReadonlyMap<string, ReadonlyMap<number, string>>): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined?: ReadonlyMap<string, ReadonlyMap<number, string>>, half?: Deaths): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
@@ -134,7 +138,7 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land), declined?.get(dc.card.name));
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, half), declined?.get(dc.card.name));
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };
