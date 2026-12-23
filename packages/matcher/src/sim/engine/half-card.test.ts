@@ -231,6 +231,12 @@ describe("a clause we may always decline", () => {
     ["as it enters", "As this artifact enters, you may pay 2 life. If you don't, it enters tapped."],
     ["as it enters, nothing else said", "You may have this artifact enter as a copy of any artifact."],
     ["a limit on the permission", "You may cast this card from your graveyard, but not from anywhere else."],
+    ["a limit worded as a permission", "You may cast only one spell each turn."],
+    ["the same, on when", "You may cast spells only during your turn."],
+    ["the same, no more than", "You may play no more than one land each turn."],
+    ["an opponent's gain after the choice", "At the beginning of your upkeep, you may sacrifice a creature and an opponent gains 5 life."],
+    ["the same, a draw", "At the beginning of your upkeep, you may draw a card and an opponent draws two cards."],
+    ["a tax after the choice", "You may draw an additional card during your draw step and spells you cast cost {2} more to cast."],
   ])("not when %s", (_n, l) => { expect(half(beside(l)).run).toEqual([]); });
   test("never a spell's line", () => {
     const dc = beside("You may sacrifice a creature. If you do, you gain 4 life.", { kind: "spell" }, "Sorcery"), t = dc.tags as any;
