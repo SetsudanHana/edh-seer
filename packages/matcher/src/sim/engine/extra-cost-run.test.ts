@@ -5,11 +5,12 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
-import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY } from "./events.js";
+import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const half = JSON.parse(readFileSync(new URL("./__fixtures__/half-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const free = (n: string): DeckCard => real(n, { manaCost: "{0}", manaValue: 0 });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -122,8 +123,125 @@ describe("which card pays, and when it may", () => {
   });
 });
 
+/** The library in the order it was dealt, the battlefield and the hand of every game, kept from the trace alone: `see` is called with each sacrifice, the names on the battlefield as it is made (the victim among them) and the turn's events before it. */
+const sacrifices = (ev: readonly Trace[]): { victim: string; field: string[]; e: Trace }[] => {
+  const out: { victim: string; field: string[]; e: Trace }[] = [], fields = new Map<number, string[]>();
+  for (const e of ev) {
+    if (e.kind !== "emit") continue;
+    let f = fields.get(e.trial); if (f === undefined) fields.set(e.trial, f = []);
+    if (e.event === EV_ENTERS) f.push(e.card);
+    else if (e.event === EV_SACRIFICE) out.push({ victim: e.card, field: [...f], e });
+    else if (e.event === EV_LEAVES) f.splice(f.indexOf(e.card), 1);
+  }
+  return out;
+};
+const swamps = (n: number): DeckCard[] => times(n, () => basic("Swamp", "B"));
+const cheap = (mv: number, name: string, typeLine = "Creature — Bear"): DeckCard => { const v = vanilla(mv, typeLine, name); v.card = { ...v.card, manaCost: `{${mv}}` } as never; return v; };
+const elf = (): DeckCard => { const d = structuredClone((rampColour as unknown as Record<string, unknown>)["Llanowar Elves"]) as DeckCard; d.card = { ...d.card, manaCost: "{0}", manaValue: 0 } as never; return d; };
+/** A creature with a mana ability the ramp step does not read ("Sacrifice this creature: Add {B}."): a mana source all the same. */
+const altar = (): DeckCard => { const d = cheap(1, "Altar"); d.tags = { ...d.tags!, units: [{ clause: 1, kind: "activated", cost: { sacrifice: [{ amount: "1", subject: "self" }] }, mana: true, steps: [{ op: "add-mana" }], read: { complete: true, unread: [] } }] } as never; return d; };
+/** `base` with the additional cost of `from` printed in place of its own (hand-made). */
+const withCostOf = (base: string, from: string, over: Record<string, unknown> = {}, subject: Record<string, unknown> = {}): DeckCard => {
+  const d = real(base, over), pay = structuredClone(real(from).tags!.units![0]!.additional!);
+  Object.assign(pay.sacrifice![0]!.subject, subject);
+  d.card = { ...d.card, oracleText: d.card.oracleText!.replace(/^[^\n]*/, real(from).card.oracleText!.split("\n")[0]!) } as never;
+  d.tags = { ...d.tags!, units: d.tags!.units!.map((u) => (u.additional === undefined ? u : { ...u, additional: pay })) } as never;
+  return d;
+};
+
+describe("a sacrifice", () => {
+  test("Village Rites takes the 1-drop, never the 3-drop, the mana dork, the land or the commander; it dies before the cast, and two cards are drawn", () => {
+    const boss = cheap(1, "Boss");
+    const { ev } = play([...times(12, () => real("Village Rites")), ...times(5, () => cheap(1, "One")), ...times(5, () => cheap(2, "Two")), ...times(4, () => cheap(3, "Three")), ...times(4, elf), ...swamps(16)], { alsoPrice: [boss], trials: 80, turns: 7 });
+    const cast = casts(ev, "Village Rites"), sac = sacrifices(ev);
+    expect(cast.length).toBeGreaterThan(60);
+    expect(sac).toHaveLength(cast.length);
+    expect(new Set(sac.map((s) => s.victim))).toEqual(new Set(["One", "Two"]));
+    let choice = 0;
+    for (const s of sac) if (s.field.includes("One")) { if (s.field.includes("Two")) choice++; expect(s.victim, `trial ${s.e.trial} T${s.e.turn}`).toBe("One"); }
+    expect(choice).toBeGreaterThan(5);
+    for (const n of ["Three", "Llanowar Elves", "Boss"]) expect(sac.filter((s) => s.field.includes(n)).length, n).toBeGreaterThan(3);
+    for (const c of cast) expect(ev.slice(ev.indexOf(c) - 3, ev.indexOf(c)).map((e) => e.event)).toEqual([EV_SACRIFICE, EV_LEAVES, EV_DIES]);
+    expect(ev.filter((e) => e.kind === "step" && e.clause === "Village Rites#2")).toHaveLength(cast.length);
+  });
+  test("with none it waits, though a 3-drop, a dork, another mana source and the commander are out", () => {
+    // The 1-drop that keeps the deck from being hopeless costs blue, and nothing makes it.
+    const blue = cheap(1, "Blue"); blue.card = { ...blue.card, manaCost: "{U}{U}", manaValue: 2 } as never;
+    const { ev, res } = play([...times(12, () => real("Village Rites")), blue, ...times(6, () => cheap(3, "Three")), ...times(2, elf), ...times(4, altar), ...swamps(17)], { alsoPrice: [cheap(1, "Boss")], reportUnhandled: true });
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Altar")).toBe(true);
+    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Three").length).toBeGreaterThan(20);
+    expect(casts(ev, "Village Rites")).toEqual([]);
+    expect(res.unhandled!.filter((u) => u.card === "Village Rites")).toEqual([]);
+  });
+  test("a deck that holds nothing to sacrifice never casts it, and the list says why; one other creature is enough", () => {
+    const row = (deck: DeckCard[], card: string): [number, string][] => play(deck, { trials: 1, turns: 1, reportUnhandled: true }).res.unhandled!.filter((u) => u.card === card).map((u) => [u.clause, u.reason]);
+    const NOTHING = "declined: the deck holds nothing the pilot would sacrifice for it";
+    const rest = [...times(8, () => cheap(3, "Three")), ...times(4, elf), ...swamps(20)];
+    expect(row([real("Village Rites"), ...rest], "Village Rites")).toEqual([[1, NOTHING], [2, `whole-card: ${NOTHING}`]]);
+    expect(row([real("Village Rites"), cheap(2, "Two"), ...rest], "Village Rites")).toEqual([]);
+    // Its own card is no victim of it, another copy is.
+    const small = (): DeckCard => real("Vile Mutilator", { manaCost: "{1}", manaValue: 1 });
+    expect(row([small(), ...rest], "Vile Mutilator").find((r) => r[0] === 1)).toEqual([1, NOTHING]);
+    expect(row([small(), small(), ...rest], "Vile Mutilator").find((r) => r[0] === 1)).toBeUndefined();
+  });
+  test("such a card is no card we can cast: a hand of it alone is no keep", () => {
+    const sizes = (extra: DeckCard[]): Set<number> => { const s = new Set<number>(); play([...times(12, () => real("Village Rites")), ...times(10, () => vanilla(6)), ...extra, ...swamps(18)], { mulligan: true, turns: 1, observeOpen: (g) => s.add(g.hand.length) }); return s; };
+    expect(sizes([])).toEqual(new Set([6]));
+    expect(sizes([cheap(2, "Two")]).has(7)).toBe(true);
+  });
+  test("Vile Mutilator is cast for its body, one creature a cast, and is never its own victim", () => {
+    const small = (): DeckCard => real("Vile Mutilator", { manaCost: "{1}", manaValue: 1 });
+    const { ev } = play([...times(8, small), ...times(12, () => cheap(1, "One")), ...swamps(20)]);
+    expect(casts(ev, "Vile Mutilator").length).toBeGreaterThan(30);
+    expect(sacrifices(ev)).toHaveLength(casts(ev, "Vile Mutilator").length);
+    expect(casts(play([...times(20, small), ...swamps(20)]).ev, "Vile Mutilator"), "no creature ever comes out to pay for the first").toEqual([]);
+  });
+  test("Diabolic Intent pays in the tutor step", () => {
+    const { ev } = play([...times(8, () => real("Diabolic Intent")), ...times(14, () => cheap(1, "One")), ...swamps(18)]);
+    expect(casts(ev, "Diabolic Intent").length).toBeGreaterThan(20);
+    expect(sacrifices(ev)).toHaveLength(casts(ev, "Diabolic Intent").length);
+    expect(ev.filter((e) => e.kind === "step" && e.clause === "Diabolic Intent#2" && e.card === "search")).toHaveLength(casts(ev, "Diabolic Intent").length);
+  });
+  test("a card that sacrifices itself for a land goes last among equals (Wayfarer's Bauble), and first when it is the cheaper one", () => {
+    const rites = (): DeckCard => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 });
+    // Of the sacrifices with both on the battlefield, those that paid for the spell: it is cast right after its victim left.
+    const paid = (mv: number): Set<string> => {
+      const { ev } = play([...times(10, rites), ...times(8, () => structuredClone(activation["Wayfarer's Bauble"]) as DeckCard), ...times(8, () => cheap(mv, "Trinket", "Artifact")), ...swamps(10)], { trials: 600 });
+      const both = sacrifices(ev).filter((s) => s.field.includes("Trinket") && s.field.includes("Wayfarer's Bauble") && ev[ev.indexOf(s.e) + 3]?.event === EV_CAST);
+      expect(both.length).toBeGreaterThan(10);
+      return new Set(both.map((s) => s.victim));
+    };
+    expect(paid(1)).toEqual(new Set(["Trinket"]));
+    expect(paid(2)).toEqual(new Set(["Wayfarer's Bauble"]));
+  });
+  test("a skipped death trigger is refused in a deck that pays with creatures, so the half-card guard has nothing to throw at", () => {
+    const watcher = (): DeckCard => {
+      const d = structuredClone(half["Staff of Nin"]) as DeckCard;
+      d.card = { ...d.card, name: "Watcher", typeLine: "Creature", power: "1", toughness: "1", manaCost: "{1}", manaValue: 1, oracleText: "At the beginning of your upkeep, draw a card.\nWhenever another creature you control dies, you lose 1 life." } as never;
+      d.tags = { ...d.tags!, units: [d.tags!.units!.find((u) => u.clause === 1)!, { clause: 2, kind: "triggered", trigger: { events: ["dies"], actor: "you" }, steps: [{ op: "lose-life", amount: { fixed: 1 } }], read: { complete: false, unread: ["cond: trigger"] } }] } as never;
+      return d;
+    };
+    const deck = [...times(12, () => real("Village Rites")), ...times(12, watcher), ...swamps(16)];
+    const { ev, res } = play(deck, { halfCards: true, reportUnhandled: true });
+    expect(sacrifices(ev).length).toBeGreaterThan(20);
+    expect(new Set(res.unhandled!.filter((u) => u.card === "Watcher").map((u) => u.clause))).toEqual(new Set([1, 2]));
+  });
+  test("the printed words hold: a legendary creature, a nontoken one", () => {
+    const only = (subject: Record<string, unknown>): Set<string> => new Set(sacrifices(play([...times(12, () => withCostOf("Village Rites", "Village Rites", {}, subject)), ...times(6, () => cheap(1, "Plain")), ...times(6, () => cheap(2, "Legend", "Legendary Creature — Bear")), ...swamps(16)]).ev).map((s) => s.victim));
+    expect(only({ legendary: true })).toEqual(new Set(["Legend"]));
+    expect(only({ token: false }).has("Plain")).toBe(true);
+    expect(only({ token: true })).toEqual(new Set());
+  });
+  test("at the end step before our turn too, and the reserve is asked again after it (`memoCheck`)", () => {
+    const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
+    const { ev } = play([...times(10, () => real("Village Rites", { manaCost: "{1}{B}", manaValue: 2 })), ...times(10, () => cheap(1, "One")), ...times(6, () => answer), ...swamps(20)], { holdUp: "held", answers: new Set(["Answer"]), turns: 7, trials: 80 });
+    expect(casts(ev, "Village Rites").length).toBeGreaterThan(40);
+    expect(sacrifices(ev)).toHaveLength(casts(ev, "Village Rites").length);
+  });
+});
+
 describe("a card that waits is no card we can cast, in any choice", () => {
-  const swamps = (n: number): DeckCard[] => times(n, () => basic("Swamp", "B")), islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
+  const islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
   const black = (): DeckCard => { const v = vanilla(1, "Creature — Bear", "Black Bear"); v.card = { ...v.card, manaCost: "{B}", colors: ["B"] } as never; return v; };
   const blue = (over: Record<string, unknown> = {}): DeckCard => real("Skaab Ruinator", { manaCost: "{U}{U}{U}", manaValue: 3, ...over });
   test("the land played is the colour of the spells that can be cast", () => {
@@ -169,7 +287,7 @@ describe("a card that waits is no card we can cast, in any choice", () => {
 });
 
 describe("a card that waits", () => {
-  test.each(["Big Score", "Village Rites", "Harrow", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator", "Vile Mutilator"])("%s is never cast, in either arm; with the option off it is, for its mana alone", (n) => {
+  test.each(["Big Score", "Harrow", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; with the option off it is, for its mana alone", (n) => {
     const deck = (): DeckCard[] => [...times(14, () => real(n, { manaCost: "{1}", manaValue: 1 })), ...times(6, () => vanilla(1, "Instant", "Answer")), ...times(4, () => vanilla(2)), ...mountains(20)];
     const o = { answers: new Set(["Answer"]) };
     for (const holdUp of [0, "held"] as const) expect(casts(play(deck(), { ...o, holdUp }).ev, n), String(holdUp)).toEqual([]);

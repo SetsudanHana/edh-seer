@@ -92,11 +92,12 @@ const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), oppon
  *  An activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`, #1993). What the pilot then uses is its own choice, not the plan's. */
 export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths, extra = false): ClausePlan {
   const pl = planOf(dc, commander, landTemplate, half, extra);
-  return pl.cost === undefined ? pl : withCost(dc, pl, pl.cost);
+  return pl.cost === undefined ? pl : withCost(dc, pl, pl.cost, commander);
 }
-/** THE PLAN OF A CARD WITH A MANDATORY ADDITIONAL COST. Cast only if the cost can be paid and either some clause of the card runs or it is a permanent; otherwise it waits in the hand (`waits`), so none of its clauses is run, a mana line neither, and each is a row. A card that is cast has its cost paid: that clause is run. */
-function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost): ClausePlan {
-  const waits = cost.waits ?? (pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : undefined);
+/** THE PLAN OF A CARD WITH A MANDATORY ADDITIONAL COST. Cast only if the cost can be paid and either some clause of the card runs or it is a permanent; otherwise it waits in the hand (`waits`), so none of its clauses is run, a mana line neither, and each is a row. A card that is cast has its cost paid: that clause is run. A ritual and a commander are cast by the plain step, which weighs mana alone and pays no other cost, so they wait. */
+function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost, commander: boolean): ClausePlan {
+  const ritual = SPELL_FACE.test(dc.card.typeLine ?? "") && !countsAsLand(dc.card) && [...pl.reasons.values()].includes(MANA_LINE);
+  const waits = cost.waits ?? (commander ? COSTED_COMMANDER : ritual ? COSTED_RITUAL : pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : undefined);
   if (waits === undefined) return { ...pl, ran: new Set([...pl.ran, cost.clause]) };
   const reasons = new Map(pl.reasons);
   // A card with a land on its back is played as that land (`countsAsLand`), whose mana runs whatever the spell waits for.
@@ -107,6 +108,7 @@ function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost): ClausePlan {
 const MANA_LINE = "mana: mana line";
 /** An instant or a sorcery by its front face. */
 const SPELL_FACE = /^[^/]*\b(?:Instant|Sorcery)\b/;
+const COSTED_RITUAL = "cost: a ritual that costs more than mana is not cast", COSTED_COMMANDER = "cost: a commander that costs more than mana is not cast";
 const ONLY_ITS_COST = "cost: nothing of the spell is run but its cost";
 function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined, extra: boolean): ClausePlan {
   const tags = dc.tags;

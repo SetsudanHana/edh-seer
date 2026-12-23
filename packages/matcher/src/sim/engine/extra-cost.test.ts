@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
 import { deathsOf } from "./half-card.js";
-import { extraCostOf } from "./extra-cost.js";
+import { extraCostOf, unpayable } from "./extra-cost.js";
 import { rowsOf } from "./unhandled.js";
 import { noOpponentsOptions } from "../entry.js";
 
@@ -25,6 +25,19 @@ describe("a cost the engine pays", () => {
     expect(off(real(n)).cost).toBeUndefined();
     expect(rows(real(n), false)).toEqual([[1, "later: additional-cost", "drawback"], [2, "later: additional-cost (sibling clause)", "benefit"]]);
   });
+  test("a sacrifice: Village Rites draws, Diabolic Intent finds a card, and Vile Mutilator is cast for its body", () => {
+    const creature = { control: "you", token: null, type: "creature" };
+    expect(on(real("Village Rites")).cost).toEqual({ clause: 1, extra: { sacrifice: { n: 1, filter: creature } } });
+    expect(on(real("Village Rites")).run.map((d) => d.steps)).toMatchObject([[{ op: "draw", amount: { fixed: 2 } }]]);
+    expect(on(real("Diabolic Intent")).run.map((d) => d.steps.map((s) => s.op))).toEqual([["search", "put", "shuffle"]]);
+    for (const n of ["Village Rites", "Diabolic Intent"]) expect(rows(real(n), true), n).toEqual([]);
+    const p = on(real("Vile Mutilator"));
+    expect(p.cost).toEqual({ clause: 1, extra: { sacrifice: { n: 1, filter: { ...creature, type: ["creature", "enchantment"] } } } });
+    expect(p.ran.has(1)).toBe(true);
+  });
+  test("a commander with such a cost is not cast, and its row says so", () => {
+    expect(planCard(real("Vile Mutilator"), true, undefined, undefined, true).cost?.waits).toBe("cost: a commander that costs more than mana is not cast");
+  });
   test("a permanent is cast for its body: Mardu Outrider's discard is paid though nothing else of it runs", () => {
     const p = on(real("Mardu Outrider"));
     expect(p.run).toEqual([]);
@@ -42,7 +55,7 @@ describe("a card that waits in the hand, and says why", () => {
     expect(p.refusal).toMatch(/create/);
     expect(rows(real("Big Score"), true)).toEqual([[1, `whole-card: ${p.refusal}`, "drawback"], [2, p.refusal, "benefit"]]);
   });
-  test.each([["Village Rites", "action: pay sacrifice"], ["Vile Mutilator", "action: pay sacrifice"], ["Demand Answers", "later: additional-cost"], ["Toxic Deluge", "later: additional-cost"], ["Skaab Ruinator", "later: additional-cost"]])("%s: %s", (n, waits) => {
+  test.each([["Harrow", "action: pay sacrifice (a land)"], ["Demand Answers", "later: additional-cost"], ["Toxic Deluge", "later: additional-cost"], ["Skaab Ruinator", "later: additional-cost"]])("%s: %s", (n, waits) => {
     const p = on(real(n));
     expect(p.run).toEqual([]);
     expect(p.cost?.waits).toBe(waits);
@@ -51,18 +64,27 @@ describe("a card that waits in the hand, and says why", () => {
   });
   test("Culling the Weak: a ritual that is never cast makes no mana, so its mana clause is a row", () => {
     expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);
-    expect(rows(real("Culling the Weak"), true, ["add-mana"])).toEqual([[1, "action: pay sacrifice", "drawback"], [2, "whole-card: action: pay sacrifice", "benefit"]]);
+    const why = "whole-card: cost: a ritual that costs more than mana is not cast";
+    expect(rows(real("Culling the Weak"), true, ["add-mana"])).toEqual([[1, why, "drawback"], [2, why, "benefit"]]);
   });
   test("Kazuul's Fury is played as its land: the spell waits, the land's mana is no row", () => {
     const fury = real("Kazuul's Fury // Kazuul's Cliffs");
     expect(rows(fury, false, ["add-mana"]).map((r) => r[0])).toEqual([1, 2, 3]);
     expect(rows(fury, true, ["add-mana"]).map((r) => r[0])).toEqual([1, 2, 3]);
-    expect(on(fury).cost?.waits).toBe("action: pay sacrifice");
+    expect(on(fury).cost?.waits).toBe("self: other source");
   });
   test("an optional cost holds nothing back (CR 118.8b), nor does a card without one", () => {
     expect(on(real("Gorex, the Tombshell")).cost).toBeUndefined();
     expect(on(real("War Room"))).toEqual(off(real("War Room")));
   });
+});
+
+test("a sacrifice the engine cannot test or will not make, by name", () => {
+  const you = { control: "you", token: null } as const;
+  expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: "land" } } })).toBe("action: pay sacrifice (a land)");
+  expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: "creature", keyword: ["defender"] } } })).toBe("filter: keyword");
+  expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: ["creature", "land"] } } })).toBeUndefined();
+  expect(unpayable({ life: 3 })).toBe("action: pay life");
 });
 
 test("what a payment asks for: an X, a class the pilot has no choice for and a part of another kind are no extra cost", () => {

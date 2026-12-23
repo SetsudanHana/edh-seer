@@ -5,6 +5,8 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Payment, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
+import { landOnly } from "./clause-exec.js";
+import { filterGaps } from "./object.js";
 import { unpaidUnits } from "./unit-gaps.js";
 
 export interface ExtraCost {
@@ -38,8 +40,10 @@ export function extraCostOf(p: Payment): ExtraCost | undefined {
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
-/** The first part of a read cost the engine has no payment for, as the not-run list says it. CEILING: only a discard is paid so far: a sacrifice and a life payment of a spell keep the card in the hand (tasks 4 and 9 of the unit pay a sacrifice; no deck card asks for life). */
-export const unpayable = (c: ExtraCost): string | undefined => (c.sacrifice !== undefined ? "action: pay sacrifice" : c.life !== undefined ? "action: pay life" : undefined);
+/** Why the pilot cannot give up what a sacrifice cost asks for: a land (it gives up no mana source), or a class the engine cannot test. */
+const unpaidSacrifice = (c: ExtraCost): string | undefined => (c.sacrifice === undefined ? undefined : landOnly(c.sacrifice.filter) ? "action: pay sacrifice (a land)" : filterGaps(c.sacrifice.filter)[0]);
+/** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. CEILING: a discard and the sacrifice of a creature or an artifact are paid; a land (task 9 of the unit) and a spell's life payment (no deck card asks for one) keep the card in the hand. */
+export const unpayable = (c: ExtraCost): string | undefined => unpaidSacrifice(c) ?? (c.life !== undefined ? "action: pay life" : undefined);
 
 const MANDATORY = /^as an additional cost to cast this spell, (?!you may\b)/i;
 /** The mandatory additional cost the card's front face prints, or undefined when it prints none. An optional one ("you may ...") is never paid, which the rules allow (CR 118.8b), so it holds nothing back.

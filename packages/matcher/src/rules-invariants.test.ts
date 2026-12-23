@@ -75,7 +75,7 @@ const TESTED: Record<string, string> = {
   "113.6": "implied.test.ts — a creature only under a condition enters, attacks and connects as no creature; its cast stays a creature spell (#797)",
   "118.8": "sim/engine/extra-cost.test.ts — a spell's mandatory additional cost is the cost of the card's spell clauses, no clause that runs (Thrill of Possibility, Big Score)",
   "118.8b": "sim/engine/extra-cost.test.ts — an optional additional cost holds no card back (Gorex, the Tombshell)",
-  "601.2h": "sim/engine/extra-cost.test.ts — partial payments are not allowed: a card whose additional cost is unread or has no payment waits in the hand (Village Rites, Skaab Ruinator)",
+  "601.2h": "sim/engine/extra-cost.test.ts — partial payments are not allowed: a card whose additional cost is unread or has no payment waits in the hand (Harrow, Skaab Ruinator); sim/engine/extra-cost-run.test.ts — Village Rites is cast only with a creature to sacrifice, which leaves before the cast",
   "118.6": "castability.test.ts — a card with no mana cost is refused; a {0} card and a multi-face card are not (#978)",
   "108.4": "type-grant-class.test.ts — a card in a library or graveyard has no controller, so a grant over 'artifacts you control' is used only by battlefield readers of the type (#1568)",
   "702.37": "edges.test.ts — a card with morph can be face down: it meets 'a face-down creature you control' (#896 task 3)",
