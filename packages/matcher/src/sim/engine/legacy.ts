@@ -103,12 +103,12 @@ const NO_CAST_MANA = (d: { name: string }): void => { throw new Error(`legacy: t
 /** SPEED (E5b T7): THE PLAN OF A CARD, KEPT PER CARD OBJECT. `planCard` reads only the card (its tags, its printed card), `commander`, the land template and the half-card facts, and the engine reads a plan without writing to it, so the pair's second arm (and any later run on the same deck objects) takes the plan the first made.
  *  A card whose `tags` or `card` object was replaced since is planned anew. Weak: the plans go with the deck. The plan's objects key per-slot state (`searchPools`), so one object at two slots of a deck takes the memo at the first only (`plan`, below). */
 const planMemo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; plans: Map<string, ClausePlan> }>();
-function planKept(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined): ClausePlan {
+function planKept(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined, extra: boolean): ClausePlan {
   let m = planMemo.get(dc);
   if (m === undefined || m.tags !== dc.tags || m.card !== dc.card) { m = { tags: dc.tags, card: dc.card, plans: new Map() }; planMemo.set(dc, m); }
-  const key = `${commander ? 1 : 0}${half === undefined ? "" : `h${half.any ? 1 : 0}${half.creature ? 1 : 0}`}${landTemplate === undefined ? "-" : `+${landTemplate}`}`;
+  const key = `${commander ? 1 : 0}${extra ? "x" : ""}${half === undefined ? "" : `h${half.any ? 1 : 0}${half.creature ? 1 : 0}`}${landTemplate === undefined ? "-" : `+${landTemplate}`}`;
   let pl = m.plans.get(key);
-  if (pl === undefined) { pl = planCard(dc, commander, landTemplate, half); m.plans.set(key, pl); }
+  if (pl === undefined) { pl = planCard(dc, commander, landTemplate, half, extra); m.plans.set(key, pl); }
   return pl;
 }
 /** The marks a library card with run clauses carries (E5b T4): it draws, or finds a card for the hand, through its clauses, so the policy casts it as it casts a draw or tutor spell; the marks hold nothing to draw or find. */
@@ -384,6 +384,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingLiteral?: boolean;
   /** HALF CARDS (#1993, owner ruling 2026-12-22; `half-card.ts`): a card runs the clauses the engine understands when each other clause is an activated ability, a trigger that cannot fire yet, or something that only helps us or only hits opponents. Default false: a card runs whole or not at all. Read as the deck is planned, never in a game. */
   halfCards?: boolean;
+  /** EXTRA COSTS (#1993, owner rulings 2026-12-21 to 2026-12-23; `extra-cost.ts`): a spell's mandatory additional cost is paid as it is cast, and a card whose cost cannot be paid, or of which nothing would run but the cost, waits in the hand. Default false: such a card is cast for its mana alone, as before. */
+  extraCosts?: boolean;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
@@ -668,12 +670,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
   // A card object the deck holds at two slots is planned afresh for the second: the plan's step objects key `searchPools`, whose pool is per slot (it leaves the searching slot out), so two slots must not share one plan.
   const plannedHere = new Set<DeckCard>();
-  const half = opts.halfCards === true ? deathsOf([...deckIn, ...(opts.alsoPrice ?? [])]) : undefined;
+  const extraCosts = opts.extraCosts === true;
+  const half = opts.halfCards === true ? deathsOf([...deckIn, ...(opts.alsoPrice ?? [])], extraCosts) : undefined;
   /** HALF CARDS: the cards with a skipped trigger that waits for a death, by whether it watches the card itself; null when none does. A death it would have heard stops the run (`leave`): the proof that let the clause be skipped is then wrong, and a skipped trigger must never be one that fired. */
   let deathWatch: Map<DeckSlot, boolean> | null = null;
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
-    const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, half);
+    const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, half, extraCosts);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
     // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
@@ -734,7 +737,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const unhandledFields = opts.reportUnhandled !== true ? undefined : joinUnhandled([
     ...deckIn.map((dc, i) => ({ dc, def: deckDefs.of.get(slots[i]!)!, mana: makesMana(slots[i]!) })),
     ...(opts.alsoPrice ?? []).map((dc, i) => ({ dc, def: deckDefs.of.get(extras[i]!)!, mana: makesMana(extras[i]!), commander: true })),
-  ], declined, half);
+  ], declined, half, extraCosts);
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
   const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),

@@ -20,7 +20,8 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { e4aClause, unpaidUnits } from "./unit-gaps.js";
+import { e4aClause } from "./unit-gaps.js";
+import { engineUnits, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
 import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths } from "./half-card.js";
@@ -74,6 +75,8 @@ export interface ClausePlan {
   skipped?: ReadonlyMap<number, string>;
   /** HALF CARDS: the skipped clauses that wait for a death nothing in the deck can cause (`legacy.ts` refuses to go on if one happens). `own`: the clause watches the card itself; otherwise any creature of ours. */
   deathSkips?: readonly { clause: number; own: boolean }[];
+  /** EXTRA COSTS (`extraCosts`): the card's mandatory additional cost; with `waits` the card is never cast, and that is why. */
+  cost?: SpellCost;
 }
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
@@ -85,12 +88,30 @@ const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), oppon
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
  *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none.
  *  `half`: half cards are on, and what can die in this deck (`deathsOf`); undefined is the whole-card rule.
+ *  `extra`: extra costs are on (`extra-cost.ts`): a spell's additional cost the form reads is its cost (`ClausePlan.cost`), no clause that refuses the card.
  *  An activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`, #1993). What the pilot then uses is its own choice, not the plan's. */
-export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths): ClausePlan {
+export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths, extra = false): ClausePlan {
+  const pl = planOf(dc, commander, landTemplate, half, extra);
+  return pl.cost === undefined ? pl : withCost(dc, pl, pl.cost);
+}
+/** THE PLAN OF A CARD WITH A MANDATORY ADDITIONAL COST. Cast only if the cost can be paid and either some clause of the card runs or it is a permanent; otherwise it waits in the hand (`waits`), so none of its clauses is run, a mana line neither, and each is a row. A card that is cast has its cost paid: that clause is run. */
+function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost): ClausePlan {
+  const waits = cost.waits ?? (pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : undefined);
+  if (waits === undefined) return { ...pl, ran: new Set([...pl.ran, cost.clause]) };
+  const reasons = new Map(pl.reasons);
+  for (const [c, r] of reasons) if (r === MANA_LINE) reasons.set(c, `${WHOLE_CARD}${waits}`);
+  reasons.set(cost.clause, cost.waits ?? `${WHOLE_CARD}${waits}`);
+  return { ...pl, reasons, cost: { ...cost, waits } };
+}
+const MANA_LINE = "mana: mana line";
+/** An instant or a sorcery by its front face. */
+const SPELL_FACE = /^[^/]*\b(?:Instant|Sorcery)\b/;
+const ONLY_ITS_COST = "cost: nothing of the spell is run but its cost";
+function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined, extra: boolean): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
-  const units = unpaidUnits(tags.units);
-  const det = compileClausesDetailed(dc);
+  const units = engineUnits(dc, extra);
+  const det = compileClausesDetailed(dc, extra);
   const reading = (clause: number): string | undefined => { const u = units.find((x) => x.clause === clause); return u === undefined || u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread"); };
   /** Per clause: the reason it cannot run on its own (the reading reason first, as the report orders it). A mana line has none: the mana path owns it. */
   const own = new Map<number, string>();
@@ -131,17 +152,19 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
   // A KEYWORD THAT ENDS THE PERMANENT, OR CHARGES FOR IT, AT OUR UPKEEP, beside an activation: it is a keyword segment, so nothing else refuses the card, and the engine plays none of it: the permanent would stay for ever and be used every turn (Urza's Blueprints' echo).
   // CEILING: refused, not run: the upkeep payment and the counters are not played. Measured 2026-12-21 over the 32,606 tagged cards: 3 cards with an activation that would run carry one (Urza's Blueprints, Survivor of the Unseen, Rejuvenation Chamber), in none of the 277 decks. A card with no activation is judged as before.
   if (!own.has(-1) && det.defs.some((d) => d.activation !== undefined)) for (const k of dc.card.keywords ?? []) { const w = k.toLowerCase(); if (UPKEEP_KEYWORDS.has(w)) { own.set(-1, `keyword: ${w}`); break; } }
+  const costed = det.cost === undefined ? {} : { cost: det.cost };
+  if (det.cost?.waits !== undefined) own.set(det.cost.clause, det.cost.waits);
   const unrunnableOf = new Map<number, string>();
   for (const d of det.defs) {
     const u = commander && d.kind === "spell" ? COMMANDER_SPELL : unrunnable(d) ?? (fetchland && d.kind === "activated" ? FETCHLAND_KEPT : undefined);
     if (u !== undefined) { unrunnableOf.set(d.clause, u); own.set(d.clause, u); }
   }
-  if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents };
+  if (det.defs.length === 0) return { ...NO_PLAN, reasons: new Map([...manaSkip, ...[...own].filter(([c]) => !opponents.has(c))]), opponents, ...(det.cost === undefined ? {} : { cost: det.cost, refusal: [...own].find(([c]) => !opponents.has(c) && c !== det.cost!.clause)?.[1] ?? det.cost.waits }) };
   // The card-level row (-1) is the LAST refusal named: a clause's own reason says more than the card's.
   // R1, R3: an inert modification and an opponent's trigger are skipped, they do not refuse the card (an inert one keeps its reason in `reasons` for the report).
   const refusing = [...own].filter(([c]) => !inert.has(c) && !opponents.has(c)).sort((a, b) => (a[0] < 0 ? Infinity : a[0]) - (b[0] < 0 ? Infinity : b[0]));
   const reasons = new Map<number, string>(manaSkip);
-  const flags = explained ? { unknownTriggersExplained: true as const } : {};
+  const flags = { ...costed, ...(explained ? { unknownTriggersExplained: true as const } : {}) };
   if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
   const halfPlan = half === undefined ? undefined : halfOf();
   if (halfPlan !== undefined) return halfPlan;

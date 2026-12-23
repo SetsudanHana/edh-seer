@@ -1,0 +1,69 @@
+/** THE EXTRA COSTS THE ENGINE PAYS (#1993; owner rulings 2026-12-21, 2026-12-22, 2026-12-23): what a spell's additional cost (`Unit.additional`, CR 118.8) asks for, as the pilot pays it, and why a card whose cost cannot be paid stays in the hand.
+ *  THE RULE: a spell is cast only with its whole cost paid (CR 601.2h: partial payments are not allowed), so a mandatory additional cost that is not read, or that the engine has no payment for yet, keeps the card in the hand, a permanent too. Behind `LegacyOptions.extraCosts` (default off):
+ *  with it off the units are read as they were before the form could hold such a cost (`unpaidUnits`), and nothing here is asked. Pure and browser-safe. */
+import { segment } from "@edh-seer/tagger/segment";
+import type { SubjectFilter } from "@edh-seer/tagger";
+import type { Payment, Unit } from "@edh-seer/tagger/schema";
+import type { DeckCard } from "../../types.js";
+import { unpaidUnits } from "./unit-gaps.js";
+
+export interface ExtraCost {
+  /** `land`: only a land card pays it (Magmatic Insight). */
+  discard?: { n: number; land?: true };
+  sacrifice?: { n: number; filter: SubjectFilter };
+  life?: number;
+}
+/** The mandatory additional cost of the card's front face. */
+export interface SpellCost {
+  /** The clause that prints it. */
+  clause: number;
+  /** What it asks for, when it is read. */
+  extra?: ExtraCost;
+  /** Why the card is never cast: the cost is not read, or a part of it has no payment yet. */
+  waits?: string;
+}
+
+const COUNT = /^\d+$/;
+/** The payment as the pilot pays it, or undefined when it asks for something no field holds (an X, a class of discard other than a land, a part of another kind). */
+export function extraCostOf(p: Payment): ExtraCost | undefined {
+  const { sacrifice, discard, life, ...rest } = p, out: ExtraCost = {};
+  if (Object.keys(rest).length > 0 || (sacrifice?.length ?? 0) > 1 || (discard?.length ?? 0) > 1) return undefined;
+  if (life !== undefined) { if (!COUNT.test(life)) return undefined; out.life = Number(life); }
+  const s = sacrifice?.[0], d = discard?.[0];
+  if (s !== undefined) { if (!COUNT.test(s.amount) || s.subject.self === true) return undefined; out.sacrifice = { n: Number(s.amount), filter: s.subject as SubjectFilter }; }
+  if (d !== undefined) {
+    const { control: _c, token: _t, type, ...more } = d.subject as SubjectFilter;
+    if (!COUNT.test(d.amount) || Object.keys(more).length > 0 || (type !== undefined && type !== "land")) return undefined;
+    out.discard = { n: Number(d.amount), ...(type === undefined ? {} : { land: true as const }) };
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+/** The first part of a read cost the engine has no payment for, as the not-run list says it. CEILING: only a discard is paid so far: a sacrifice and a life payment of a spell keep the card in the hand (tasks 4 and 9 of the unit pay a sacrifice; no deck card asks for life). */
+export const unpayable = (c: ExtraCost): string | undefined => (c.sacrifice !== undefined ? "action: pay sacrifice" : c.life !== undefined ? "action: pay life" : undefined);
+
+const MANDATORY = /^as an additional cost to cast this spell, (?!you may\b)/i;
+/** The mandatory additional cost the card's front face prints, or undefined when it prints none. An optional one ("you may ...") is never paid, which the rules allow (CR 118.8b), so it holds nothing back.
+ *  CEILING: read by its printed opening words, so the costs a keyword or a mode adds (kicker, escalate, spree's "+ {1}") are not seen here: such a card is cast as before. Another face's cost is not asked: the engine casts the front. */
+export function spellCostOf(dc: DeckCard): SpellCost | undefined {
+  const units = dc.tags?.units;
+  if (units === undefined || !/\badditional cost\b/i.test(dc.card.oracleText ?? "")) return undefined;
+  let out: SpellCost | undefined;
+  for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
+    if (g.kind !== "ability" || !MANDATORY.test(g.text)) continue;
+    const u = units.find((x) => x.clause === g.id);
+    if (u === undefined || (u.face ?? 0) !== 0) continue;
+    const extra = out !== undefined || u.additional === undefined ? undefined : extraCostOf(u.additional);
+    const waits = extra === undefined ? UNREAD_COST : unpayable(extra);
+    out = { clause: g.id, ...(extra === undefined ? {} : { extra }), ...(waits === undefined ? {} : { waits }) };
+  }
+  return out;
+}
+export const UNREAD_COST = "later: additional-cost";
+
+/** The card's units as this run reads them. With extra costs off every one is what it was (`unpaidUnits`); with them on, only the front face's own read cost is kept as a cost. */
+export function engineUnits(dc: DeckCard, extra: boolean): readonly Unit[] {
+  const units = (dc.tags?.units ?? []) as readonly Unit[];
+  if (!extra) return unpaidUnits(units);
+  const keep = spellCostOf(dc);
+  return units.map((u) => (u.additional === undefined || (keep?.extra !== undefined && u.clause === keep.clause) ? u : unpaidUnits([u])[0]!));
+}

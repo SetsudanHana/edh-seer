@@ -29,12 +29,13 @@ export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other
   }
   return { self, other };
 }
-export function deathsOf(cards: readonly DeckCard[]): Deaths {
+/** `extra`: extra costs are on, so a spell's sacrifice cost counts, paid yet or not (`Compiled.cost`). */
+export function deathsOf(cards: readonly DeckCard[], extra = false): Deaths {
   const out: Deaths = { any: false, creature: false };
   for (const dc of cards) {
     if (dc.tags === null || dc.tags.units === undefined) continue;
-    const s = sacrificesOf(compileClausesDetailed(dc).defs);
-    if (s.other) out.any = true;
+    const c = compileClausesDetailed(dc, extra), s = sacrificesOf(c.defs);
+    if (s.other || c.cost?.extra?.sacrifice !== undefined) out.any = true;
     if (s.self && /\bCreature\b/.test(dc.card.typeLine ?? "")) out.creature = true;
   }
   return out;

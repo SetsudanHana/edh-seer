@@ -1,0 +1,79 @@
+/** EXTRA COSTS COMPILED (#1993, option `extraCosts`): what a card's plan says with the option on, and that nothing changes with it off. Real rows from Mongo at DERIVE 638 (`__fixtures__/extra-cost-cards.json`), oracle text as stored. */
+import { readFileSync } from "node:fs";
+import { describe, expect, test } from "vitest";
+import type { DeckCard } from "../../types.js";
+import { planCard, type ClausePlan } from "./clause-plan.js";
+import { deathsOf } from "./half-card.js";
+import { extraCostOf } from "./extra-cost.js";
+import { rowsOf } from "./unhandled.js";
+import { noOpponentsOptions } from "../entry.js";
+
+const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const real = (n: string): DeckCard => { if (fx[n] === undefined) throw new Error(n); return structuredClone(fx[n]) as DeckCard; };
+const on = (dc: DeckCard): ClausePlan => planCard(dc, false, undefined, undefined, true);
+const off = (dc: DeckCard): ClausePlan => planCard(dc, false);
+const rows = (dc: DeckCard, extra: boolean, kept: string[] = []): [number, string, string][] => rowsOf(dc, new Set(kept), undefined, extra ? on(dc) : off(dc), undefined, extra).unhandled.map((r) => [r.clause, r.reason, r.class]);
+
+describe("a cost the engine pays", () => {
+  test.each([["Thrill of Possibility", { discard: { n: 1 } }, 2], ["Cathartic Reunion", { discard: { n: 2 } }, 3], ["Magmatic Insight", { discard: { n: 1, land: true } }, 2]])("%s: on, the draw is planned with its cost; off, today's words", (n, extra, drawn) => {
+    const p = on(real(n));
+    expect(p.run.map((d) => d.steps)).toMatchObject([[{ op: "draw", amount: { fixed: drawn } }]]);
+    expect(p.run[0]!.cost?.discard).toHaveLength(1);
+    expect(p.cost).toEqual({ clause: 1, extra });
+    expect(rows(real(n), true)).toEqual([]);
+    expect(off(real(n)).run).toEqual([]);
+    expect(off(real(n)).cost).toBeUndefined();
+    expect(rows(real(n), false)).toEqual([[1, "later: additional-cost", "drawback"], [2, "later: additional-cost (sibling clause)", "benefit"]]);
+  });
+  test("a permanent is cast for its body: Mardu Outrider's discard is paid though nothing else of it runs", () => {
+    const p = on(real("Mardu Outrider"));
+    expect(p.run).toEqual([]);
+    expect(p.cost).toEqual({ clause: 1, extra: { discard: { n: 1 } } });
+    expect(p.ran.has(1)).toBe(true);
+  });
+});
+
+describe("a card that waits in the hand, and says why", () => {
+  test("Big Score: the cost is read and nothing of the card runs, so it is not cast", () => {
+    const p = on(real("Big Score"));
+    expect(p.run).toEqual([]);
+    expect(p.cost).toMatchObject({ clause: 1, extra: { discard: { n: 1 } } });
+    expect(p.cost!.waits).toBe(p.refusal);
+    expect(p.refusal).toMatch(/create/);
+    expect(rows(real("Big Score"), true)).toEqual([[1, `whole-card: ${p.refusal}`, "drawback"], [2, p.refusal, "benefit"]]);
+  });
+  test.each([["Village Rites", "action: pay sacrifice"], ["Vile Mutilator", "action: pay sacrifice"], ["Demand Answers", "later: additional-cost"], ["Toxic Deluge", "later: additional-cost"], ["Skaab Ruinator", "later: additional-cost"]])("%s: %s", (n, waits) => {
+    const p = on(real(n));
+    expect(p.run).toEqual([]);
+    expect(p.cost?.waits).toBe(waits);
+    expect(rows(real(n), true).find((r) => r[0] === 1)![1]).toBe(rows(real(n), true)[0]![1]);
+  });
+  test("Culling the Weak: a ritual that is never cast makes no mana, so its mana clause is a row", () => {
+    expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);
+    expect(rows(real("Culling the Weak"), true, ["add-mana"])).toEqual([[1, "action: pay sacrifice", "drawback"], [2, "whole-card: action: pay sacrifice", "benefit"]]);
+  });
+  test("an optional cost holds nothing back (CR 118.8b), nor does a card without one", () => {
+    expect(on(real("Gorex, the Tombshell")).cost).toBeUndefined();
+    expect(on(real("War Room"))).toEqual(off(real("War Room")));
+  });
+});
+
+test("what a payment asks for: an X, a class the pilot has no choice for and a part of another kind are no extra cost", () => {
+  const you = { control: "you", token: null } as const;
+  expect(extraCostOf({ life: "3" })).toEqual({ life: 3 });
+  expect(extraCostOf({ sacrifice: [{ amount: "2", subject: { ...you, type: "creature" } }] })).toEqual({ sacrifice: { n: 2, filter: { ...you, type: "creature" } } });
+  for (const p of [{ life: "X" }, { discard: [{ amount: "X", subject: you }] }, { discard: [{ amount: "all", subject: you }] }, { discard: [{ amount: "1", subject: { ...you, type: "creature" } }] }, { sacrifice: [{ amount: "1", subject: { self: true as const } }] }, { exile: [{ amount: "1", subject: you }] }, { discard: [{ amount: "1", subject: you }], other: ["Blight 1"] }]) expect(extraCostOf(p), JSON.stringify(p)).toBeUndefined();
+});
+
+test("the deck's death proofs: a compiled sacrifice cost lets a permanent of ours die, only with the option on", () => {
+  expect(deathsOf([real("Village Rites")], true)).toEqual({ any: true, creature: false });
+  expect(deathsOf([real("Vile Mutilator")], true).any).toBe(true);
+  expect(deathsOf([real("Thrill of Possibility")], true).any).toBe(false);
+  expect(deathsOf([real("Village Rites"), real("Vile Mutilator")])).toEqual({ any: false, creature: false });
+});
+
+test("the entry passes the option on, and leaves it out when it is off", () => {
+  const o = { answers: new Set<string>(), protection: new Set<string>() };
+  expect(noOpponentsOptions({ ...o, extraCosts: true })).toMatchObject({ extraCosts: true });
+  expect(noOpponentsOptions(o)).not.toHaveProperty("extraCosts");
+});
