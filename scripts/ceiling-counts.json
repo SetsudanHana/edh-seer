@@ -73,7 +73,7 @@
   "packages/matcher/src/sim/engine/clauses.ts": 11,
   "packages/matcher/src/sim/engine/compile.ts": 1,
   "packages/matcher/src/sim/engine/dispatch.ts": 2,
-  "packages/matcher/src/sim/engine/legacy.ts": 30,
+  "packages/matcher/src/sim/engine/legacy.ts": 32,
   "packages/matcher/src/sim/engine/object.ts": 1,
   "packages/matcher/src/sim/engine/policy.ts": 1,
   "packages/matcher/src/sim/engine/sba.ts": 1,

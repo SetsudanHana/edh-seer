@@ -140,7 +140,7 @@ export function simulateCanonical(commanders: readonly DeckCard[], library: read
 }
 
 /** THE PAIR (rebuild unit 4.6, spec D1 1.4 and P19): greedy (holdUp 0) and hold-up (H1: `holdUp: "held"`) always go out together, from the ONE canonical seed, never as one number and never averaged.
- *  The greedy arm is a ceiling; hold-up keeps back the cost of the cheapest held instant in hand that the untapped board can pay (nothing when none is in hand, nothing when none can be paid: such turns are counted in `underReserved`); the truth is between them.
+ *  The greedy arm spends everything it can pay for on our own turn; hold-up keeps back the cost of the cheapest held instant in hand that the untapped board can pay (nothing when none is in hand, nothing when none can be paid: such turns are counted in `underReserved`), and at the end step before our next turn spends what is still untapped (H2: ramp that waited, other abilities, instants and cards with flash). Greedy is higher on most decks, not on all: the hold-up arm uses mana greedy leaves unspent.
  *  Until H1 the second arm was `holdUp2`, a fixed two mana kept whether or not an instant was in hand; that arm is still `simulateCanonical(..., { holdUp: 2 })`.
  *  There is no `holdUp` here: the type forbids a single arm. There is no `combatTo` either (it is not an option of the entry at all). */
 export type SimPairOptions = Omit<SimEntryOptions, "holdUp"> & { holdUp?: never };

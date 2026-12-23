@@ -63,6 +63,7 @@ const TESTED: Record<string, string> = {
   "603.6a": "sim/engine/clause-run.test.ts — SYN-ETB: the enters draw clause fires once, as the permanent enters: the spell resolves, then the trigger is queued, put and resolved with no stack event or draw between",
   "603.3b": "sim/engine/clause-run.test.ts — SYN-SIMULTANEOUS: clause triggers that fire together are queued, put on last-first and resolve first-queued first; sim/engine/stack.test.ts — simultaneous triggers are put on the stack in the controller's order; ours is the order they were queued (today's order), so the first queued resolves first",
   "117.3b": "sim/engine/stack.test.ts — a player receives priority after a spell or ability resolves: the triggers that waited go on the stack then",
+  "117.3d": "sim/engine/end-step-spend.test.ts — SYN-STUB: a player who does nothing passes and the next in turn order receives priority, so after seat 3 passes in its end step we may activate abilities (the hold-up arm cracks its ramp there)",
   "117.4": "sim/engine/stack.test.ts — all players pass in succession (ours is the only pass): the top of the stack resolves, and priority with nothing waiting does nothing",
   "117.5": "sim/engine/stack.test.ts — state-based actions are checked first, repeated until none is performed, and only then do the waiting triggers go on the stack",
   "704.3": "sim/engine/stack.test.ts — the check is made when a player would get priority, and only when something asked for one",

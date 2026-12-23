@@ -3,11 +3,38 @@ import type { PaySource } from "../pay-ledger.js";
 import { BIT, MANAS, maskOf, randomTurn, rng, toPool } from "../pay-fuzz-gen.js";
 import { variantsOf } from "../pay-ledger.js";
 import { referencePayable, type RefPermanent, type RefTurn } from "../pay-reference.js";
-import { canPayNow, commitTaps, type PayPip } from "./pay.js";
+import { canPayNow, commitTaps, pipsCheck, type PayPip } from "./pay.js";
 
 /** COMMITTED TAPS (`pay.ts`, E4b; not wired into legacy.ts yet) against the reference model (`pay-reference.ts`, an exhaustive naive simulator): the same random one-payment turns the pool fuzz draws (`pay-fuzz-gen.ts`), one payment, no hold-up, with and without mana already in the pool. */
 const W = BIT.W, U = BIT.U, B = BIT.B, R = BIT.R, G = BIT.G, C = BIT.C;
 const src = (key: string, mana: number, colors: number, bonus?: PaySource["bonus"]): PaySource => ({ key, mana, colors, ...(bonus ? { bonus } : {}) });
+
+describe("the pips memo (speed, #1993): a cost's sorted pips are kept per array", () => {
+  test("the same cost asked again, and an equal cost in another array, give the answers of a first ask, on boards that pay it and boards that do not", () => {
+    const cost: PayPip[] = [W | U, W, "any"];
+    const yes = [src("dual", 1, W | U), src("plains", 1, W), src("x", 1, B)], no = [src("dual", 1, W | U), src("x", 1, B), src("y", 1, B)];
+    for (let k = 0; k < 3; k++) {
+      expect(canPayNow(cost, yes)).toBe(true);
+      expect(canPayNow(cost, no)).toBe(false);
+      expect(canPayNow(cost.slice(), yes)).toBe(true);
+      expect(commitTaps(cost, yes)!.taps.sort()).toEqual([0, 1, 2]);
+      expect(commitTaps(cost, no)).toBeNull();
+    }
+  });
+  test("`pipsCheck` makes the pips again on every hit: silent on an array left alone, and a cost array written to after it was asked throws", () => {
+    const board = [src("plains", 1, W), src("island", 1, U)];
+    const cost: PayPip[] = [W, "any"];
+    const was = { on: pipsCheck.on, checked: pipsCheck.checked };
+    pipsCheck.on = true;
+    try {
+      expect(canPayNow(cost, board)).toBe(true);
+      expect(canPayNow(cost, board)).toBe(true);
+      expect(pipsCheck.checked).toBeGreaterThan(was.checked);
+      cost[0] = B;
+      expect(() => canPayNow(cost, board)).toThrow(/stale pips memo/);
+    } finally { pipsCheck.on = was.on; }
+  });
+});
 
 describe("hand cases", () => {
   test("a Sol Ring-like two-{C} source pays two generic, and one tap", () => {

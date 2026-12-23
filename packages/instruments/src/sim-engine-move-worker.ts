@@ -204,7 +204,7 @@ function heldArm(deck: PortDeck, trials: number, holdUp: 0 | 2 | "held") {
   const casts = (g: number): number => { const a = plains[g]; return a === undefined ? 0 : (a[a.length - 1] ?? 0); };
   return { r: r as unknown as LegacyShape, rec, digest, casts, kinds, seen, ms: performance.now() - t0 };
 }
-type LegacyShape = Shape & { underReserved?: number[]; firstHeldTurn?: number[] };
+type LegacyShape = Shape & { underReserved?: number[]; firstHeldSeen?: number[] };
 
 /** The held instants of the deck as the engine reads them (`legacy.ts`, the slot's `held` and `heldInstants`): not a land, not an unread card (no tags: the product reads it vanilla and holds nothing), the name in answers or protection, a front face that is an Instant, and a printed cost (`parseCost(castableManaCost(card), true)`, {X} at 1; a card with no cost reserves nothing). Name to cost total. */
 function heldInstantCosts(deck: PortDeck): Map<string, number> {
@@ -246,7 +246,7 @@ function heldRun(deck: PortDeck, trials: number): Extract<Reply, { kind: "held" 
   const st = pairedStats(co, cn);
   const mean = (xs: number[]): number => (xs.length === 0 ? 0 : xs.reduce((a, b) => a + b, 0) / xs.length);
   const ur = now.r.underReserved ?? [];
-  const never = (now.r.firstHeldTurn ?? []).length === trials && (now.r.firstHeldTurn ?? []).every((x) => x === 0);
+  const never = (now.r.firstHeldSeen ?? []).length === trials && (now.r.firstHeldSeen ?? []).every((x) => x === 0);
   const row: Omit<HeldRow, "deck"> = {
     cls, cheapest: costs.size === 0 ? null : Math.min(...costs.values()), games: trials, greedyMoved, holdMoved, attributed, unattributed, firstUnattributed, strict, firstStrictUnattributed, strictTurn0, noHeld: cls === "none", neverHeld: never,
     digestEqualToGreedy: now.digest() === greedyNew.digest(), castsOld: mean(co), castsNew: mean(cn), castDiff: st.mean, castSe: st.se,

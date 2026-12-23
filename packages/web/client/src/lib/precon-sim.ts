@@ -6,11 +6,11 @@ import { manaCellOf, shareText } from "../next/mana-pair.js";
  *  ONE MODEL, TWO WRITERS: the React section (`PreconSim.tsx`) and the crawler's HTML (`precon-html.ts`) both read `preconSimView`, so they cannot say different things. Shares come through `manaCellOf` and `shareText`, the mana figure's own
  *  (whole percents from the integer count, half up; "<1%" and ">99%" at the ends), so the report and the page agree.
  *
- *  Both arms are always on a row: greedy spends everything it can pay for (a ceiling), hold-up keeps back the mana for the cheapest answer or protection instant in hand. Neither is "the" figure.
+ *  Both arms are always on a row: greedy spends everything it can pay for on our own turn, hold-up keeps back the mana for the cheapest answer or protection instant in hand and spends what is left at the end step before our turn. Neither is "the" figure.
  *  PAYABLE, NEVER "CASTABLE" (C10, owner 2026-12-16): the share is colour-blind, the share of nonland cards whose mana value fits the mana the board makes. */
 export const SIM_HEADING = "How the deck plays out, turn by turn";
 export const SIM_GLOSSARY = "Simulated games of this deck on its own, with no opponent: each cell is the share of games, or a count of cards, and each row says when in the turn it is measured. Two ways of spending the mana are shown side by side.";
-export const SIM_RULE = "Greedy spends everything it can pay for, so it is a ceiling. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, and nothing when you hold none or cannot pay for one. The truth is between the two.";
+export const SIM_RULE = "Greedy spends everything it can pay for on your own turn, so it usually makes more mana and sees more cards. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, if it can pay for one. While it holds one, payable or not, it also saves mana for ramp abilities it can use at instant speed, such as an artifact you sacrifice to find a land. Once it has held one, it spends its untapped mana at the end of the turn just before yours: on those abilities, on other abilities, and on instants and cards with flash that it is not holding. A real game usually falls between the two.";
 export const SIM_PAYABLE_NOTE = "Payable share ignores colours: it is the share of the deck's nonland cards whose mana value fits the mana the board makes, shown as the 5% band that holds the middle game.";
 export const SIM_INERT_NOTE = "These games have no opponents: no one attacks, counters or removes anything.";
 
@@ -46,7 +46,7 @@ export function preconSimView(sim: SimJsonV1): SimView {
   const share = (count: number): string => shareText(manaCellOf(count, n), n);
   row("mana-6", "Chance the board makes at least 6 mana, counting every source after the land and any mana rocks or ramp are played, before other spells", 6, (a, t) => share(a.mana.atLeast[t]![6] ?? 0));
   row("cards", "Median cards that have reached the hand, counted at the end of the turn", 8, (a, t) => String(histogramMedian(a.cardsAvailable[t]!)));
-  for (const t of [4, 8]) row(`nothing-${t}`, "Games where nothing was cast or activated that turn", t, (a, i) => share(a.doNothing.nothingPayable[i]! + a.doNothing.onlyHeldPayable[i]! + a.doNothing.residual[i]!));
+  for (const t of [4, 8]) row(`nothing-${t}`, "Games with nothing cast or activated on your own turn (ramp it could afford on top of the mana it keeps back, but saves for the end of the turn before your next one, counts as a play)", t, (a, i) => share(a.doNothing.nothingPayable[i]! + a.doNothing.onlyHeldPayable[i]! + a.doNothing.residual[i]!));
   row("held-answer", "Games holding an answer the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.answer[t]!));
   row("held-protection", "Games holding protection the untapped mana can pay for, at the end of the turn", 8, (a, t) => share(a.heldManaUp.protection[t]!));
   row("lands-2", "Chance of two or more lands in hand, after the land is played and before anything is cast", 5, (a, t) => share(a.landsInHand.lands[t]!.slice(2).reduce((x, y) => x + y, 0)));

@@ -90,12 +90,12 @@ describe("F1 (H1): the two arms' per-game records are equal before the first tur
     expect(r.compared).toBeGreaterThan(1000);
     // after the first held turn the arms differ somewhere (the identity is not "the arms always agree")
     let after = 0;
-    for (let T = 1; T <= 15; T++) for (let k = 0; k < 1000; k++) if (h.firstHeldTurn![k]! !== 0 && T >= h.firstHeldTurn![k]! && g.doNothingGames![T - 1]![k] !== h.doNothingGames![T - 1]![k]) after++;
+    for (let T = 1; T <= 15; T++) for (let k = 0; k < 1000; k++) if (h.firstHeldSeen![k]! !== 0 && T >= h.firstHeldSeen![k]! && g.doNothingGames![T - 1]![k] !== h.doNothingGames![T - 1]![k]) after++;
     expect(after).toBeGreaterThan(100);
     // a record changed on a turn before the first held turn is a violation
     const bent = structuredClone(h) as LegacyResult;
     let done = false;
-    for (let k = 0; k < 1000 && !done; k++) if (bent.firstHeldTurn![k]! > 2) { bent.manaAt[0]![k]!++; done = true; }
+    for (let k = 0; k < 1000 && !done; k++) if (bent.firstHeldSeen![k]! > 2) { bent.manaAt[0]![k]!++; done = true; }
     expect(done).toBe(true);
     expect(holdIdentityViolations(g, bent, 1000, 15).violations).toBe(1);
   }, 60_000);

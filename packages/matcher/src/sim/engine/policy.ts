@@ -124,6 +124,13 @@ const NO_MARKS: CardMarks = { accel: null, held: undefined };
 /** What the marks are read against: the deck a gate is judged in, whether an unread card is read as vanilla, and the names with an answer kind and the protection spells (`sim/held-answers.ts`, the caller's: see `simulateLegacy`). */
 export interface MarkContext { gateDeck: readonly DeckCard[]; vanillaUnread: boolean; answers: ReadonlySet<string>; protection: ReadonlySet<string> }
 
+/** MAY THE CARD BE CAST FROM THE HAND WHENEVER WE HAVE PRIORITY: an instant (CR 117.1a) or a card that prints Flash (CR 702.8a; `CardTags.faces`, read from the card's own keyword line, so a card that grants flash or only names it is none)?
+ *  A split card or an adventure is asked of every half it can be cast as, for the engine pays the cheaper half and does not say which it cast (Dynamic Soar, the half of Whirlwing Stormbrood, is a sorcery); a transforming card is its front face. */
+export function castAtInstantSpeed(dc: DeckCard): boolean {
+  const flash = dc.tags?.faces?.filter((f) => f.keywords.some((k) => k.name === "flash")).map((f) => f.face) ?? [];
+  return frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords).split("//").every((line, i) => flash.includes(i) || /\binstant\b/i.test(line));
+}
+
 /** THE PREDICATES OF EVERY CARD OF A DECK, in deck order (`library[i]` is `deck[i]`'s) and the commanders' (`commanders[i]` is `extras[i]`'s; a commander is priced and may be an accelerant, never held). A card that is held is a nonland that is read (an unread card is vanilla under `vanillaUnread` and held never):
  *  protection whatever its type (equipment and auras included), an answer only as an instant or a sorcery on its front face (owner 2026-11-29: a permanent with an answer ability is cast as a permanent and its answer goes unused). A name in both sets is an answer. */
 export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boolean, extras: readonly DeckCard[], ctx: MarkContext): { library: CardMarks[]; commanders: CardMarks[] } {
@@ -184,6 +191,8 @@ export interface ChoicePolicy<S> {
   chooseAccelerant(canAfford: CanAfford): number;
   /** The same for a fixer that makes no mana of its own (Prismatic Omen). */
   chooseFixer(canAfford: CanAfford): number;
+  /** The cheapest card of the hand that passes `ok`, which asks its mana too. */
+  chooseCheapest(ok: (c: S) => boolean): number;
   /** The same for a draw spell or a tutor. */
   chooseDrawOrTutor(canAfford: CanAfford): number;
   /** What a tutor finds among the library cards in `may` (owner 2026-10-07): a land when the hand holds none; an accelerant while the board makes less than the commander costs (no commander: the dearest spell in hand); else the biggest creature the next turn can cast; else the cheapest card it may find.
@@ -245,6 +254,7 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       afford = canAfford;
       return cheapestInHand(game.hand, okAccel);
     },
+    chooseCheapest: (ok) => cheapestInHand(game.hand, ok),
     chooseFixer(canAfford: CanAfford): number {
       if (!env.any.fixer) return -1;
       afford = canAfford;
