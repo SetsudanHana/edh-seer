@@ -16,6 +16,7 @@ import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
 import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
+import { choosePlainFast } from "./plain-choice-fast.js";
 import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { entersTappedBy, fetchOf, ritualOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
 import { bottomingIndex, isUnreadCard } from "./legacy-support.js";
@@ -72,6 +73,10 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
   const anyOf = (ok: (c: S) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : env.tiePick(at); };
   return {
     chooseLand(): number {
+      // SPEED (#1993): with no land in the hand there is none to play, and a lone one is the answer of all three questions below; none of them draws from the policy stream for fewer than two candidates.
+      let only = -1, nLands = 0;
+      for (let i = 0; i < game.hand.length && nLands < 2; i++) if (game.hand[i]!.isLand) { only = i; nLands++; }
+      if (nLands < 2) return only;
       const board = env.landsBoard();
       const lands = env.lands;
       // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and whose own gate is met, the one that covers the most colours the hand wants and the board cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
@@ -80,9 +85,12 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
         if (live(game.hand[i]!) && !entersTappedBy(defs.get(game.hand[i]!)!, board)) untappedIdx.push(i);
       }
       let boardColors = 0;
-      for (const l of lands) boardColors |= env.nowColors(l);
       const demandPips: number[] = [];
-      for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) demandPips.push(...c.cost.pips);
+      // What the lands are weighed by, asked only when there are two to weigh (`pickLand` of one is that one).
+      if (untappedIdx.length > 1) {
+        for (const l of lands) boardColors |= env.nowColors(l);
+        for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) for (const p of c.cost.pips) demandPips.push(p);
+      }
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
@@ -186,6 +194,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
   any: { accel: boolean; fixer: boolean; drawOrTutor: boolean };
   runStream: boolean;
+  /** `memoCheck`: the plain choice is made by the frozen search too, and compared. */
+  check?: boolean;
   rand(): number;
   shuffled<T>(xs: readonly T[]): T[];
   tiePick<T>(xs: readonly T[]): T;
@@ -301,7 +311,13 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return (i: number): number => r[i]!;
     },
     choosePlainSpells(spells, rituals, mana, payable, rankOf): Choice {
-      return choosePlain(spells, rituals, mana, payable, rankOf);
+      if (rituals.length > 0) return choosePlain(spells, rituals, mana, payable, rankOf);
+      const pick = choosePlainFast(spells, mana, payable, rankOf);
+      if (env.check === true) {
+        const ref = choosePlain(spells, rituals, mana, payable, rankOf);
+        if (JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
+      }
+      return pick;
     },
   };
 }

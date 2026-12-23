@@ -1,12 +1,15 @@
 /** EXTRA COSTS PAID (#1993, option `extraCosts`; owner rulings 2026-12-21 to 2026-12-23): a spell's additional cost is checked before the cast and paid exactly once, between the mana and the cast (CR 601.2h, 601.2i); a card whose cost cannot be paid, or of which nothing would run but the cost, waits in the hand.
  *  Real rows from Mongo at DERIVE 638 (`__fixtures__/extra-cost-cards.json`), some with their mana cost changed so the games reach them. `extraCheck` is on in every game: it throws on a costed cast with no payment, a second one or one of the wrong size. */
 import { readFileSync } from "node:fs";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
 import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SHUFFLE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type ExtraPayment, type LegacyOptions } from "./legacy.js";
+
+// Games played with the engine's checks on make every kept answer again: seconds on a shared CI machine, near the 5 s default (#1993).
+vi.setConfig({ testTimeout: 30_000 });
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;

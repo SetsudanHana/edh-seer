@@ -5,7 +5,11 @@
  *  Its import graph is held free of the banned transcendental calls by `transcendental.test.ts`
  *  (spec D1 §6). It calls the FORK (`engine/legacy.ts`, unit E1), the options-on path of `simulate` with its options folded in: the frozen report's own calls (`manaModel`) are
  *  untouched and still live in goldfish.ts. */
-import { simulateLegacy, type LegacyOptions, type LegacyResult } from "./engine/legacy.js";
+import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions, type LegacyResult } from "./engine/legacy.js";
+import { boardMemoCheck, heldUpCheck } from "./engine/legacy-support.js";
+import { newSharedGames, type SharedGames } from "./engine/shared-games.js";
+import { hallCheck, stableCheck } from "./pay-pool-fast.js";
+import { pipsCheck } from "./engine/pay.js";
 import type { DeckCard } from "../types.js";
 
 /** The resolved corpus name of a deck node: a face node is named by its physical card. */
@@ -139,9 +143,9 @@ export function legacyCallOf(commanders: readonly DeckCard[], library: readonly 
   } };
 }
 
-export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions): SimEntryResult {
+export function simulateCanonical(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimEntryOptions, share?: SharedGames): SimEntryResult {
   const call = legacyCallOf(commanders, library, opts);
-  const result = simulateLegacy(call.library, call.options);
+  const result = simulateLegacy(call.library, share === undefined ? call.options : { ...call.options, share });
   return { seed: call.seed, text: call.text, result: simResultJson(result) };
 }
 
@@ -160,9 +164,19 @@ export function pairArmOptions(opts: SimPairOptions, holdUp: 0 | "held"): SimEnt
   return { ...opts, castTriggerMana: opts.castTriggerMana ?? true, scalingLiteral: opts.scalingLiteral ?? true, holdUp };
 }
 
+/** The games the arms may share (`SharedGames`), or none: a caller that wants per-game rows or a hook sees every game of both arms played. With a check of the engine on, both arms play every game and the notes are compared. */
+function sharedOf(o: SimPairOptions): SharedGames | undefined {
+  if (o.observe !== undefined || o.castTriggerTrace !== undefined || o.scalingTrace !== undefined) return undefined;
+  for (const x of [o.cardsAvailable, o.doNothing, o.heldManaUp, o.landsInHand, o.neverCastable]) if (x === "perGame") return undefined;
+  return newSharedGames(o.trials, sharedCheck.on || [boardCheck, zoneCheck, extraCheck, boardMemoCheck, heldUpCheck, stableCheck, hallCheck, pipsCheck].some((c) => c.on));
+}
+/** TESTS: the pair plays every game in both arms and holds the shared ones equal (`SharedGames.check`). */
+export const sharedCheck = { on: false };
+
 export function simulatePair(commanders: readonly DeckCard[], library: readonly DeckCard[], opts: SimPairOptions): SimPairResult {
   if ((opts as { holdUp?: unknown }).holdUp !== undefined) throw new Error("simulatePair runs the pair: it takes no holdUp, a single arm is not an output");
-  const greedy = simulateCanonical(commanders, library, pairArmOptions(opts, 0));
-  const held = simulateCanonical(commanders, library, pairArmOptions(opts, "held"));
+  const share = sharedOf(opts);
+  const greedy = simulateCanonical(commanders, library, pairArmOptions(opts, 0), share);
+  const held = simulateCanonical(commanders, library, pairArmOptions(opts, "held"), share);
   return { seed: greedy.seed, text: greedy.text, greedy: greedy.result, holdUp: held.result };
 }

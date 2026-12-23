@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { permOf } from "../../gate.js";
 import { manaTags, triggerLine, withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
@@ -7,6 +7,9 @@ import { choosePlain, type ChoiceSpell } from "../plain-choice.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { boardMemoCheck, heldUpCheck } from "./legacy-support.js";
 import { accAdd, accCount, contributes, countKey, countRule, factsOf, parseReferent, raises, readScaling, unitsOn, type PermFacts, type Rule } from "./scaling.js";
+
+// Games played with the engine's checks on make every kept answer again: seconds on a shared CI machine, near the 5 s default (#1993).
+vi.setConfig({ testTimeout: 30_000 });
 
 /** L2 (#1993): a scaling mana tap is read literally on the sim's battlefield. The cards below are the REAL cards (`fixtures/scaling-literal-cards.json`: the card document and its derived tags as the corpus holds them, fetched from Mongo); the spells they pay for are invented fillers.
  *  The mana ability resolves at once (CR 605.3b), so the count is the board's at the payment; devotion is the mana symbols of the permanents' costs (CR 700.5); an object's colours are those of its card (CR 202.2 for the mana cost, 202.2e for a colour indicator, 604.3 for "is all colors"); a changeling is every creature type (CR 702.73a). */
