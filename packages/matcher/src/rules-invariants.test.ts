@@ -74,6 +74,8 @@ const TESTED: Record<string, string> = {
   "603.1": "partners-core.test.ts — a claimsNothing ability is still a triggered ability: a copier is offered the copies|triggered key (#1253)",
   "113.6": "implied.test.ts — a creature only under a condition enters, attacks and connects as no creature; its cast stays a creature spell (#797)",
   "118.8": "sim/engine/extra-cost.test.ts — a spell's mandatory additional cost is the cost of the card's spell clauses, no clause that runs (Thrill of Possibility, Big Score)",
+  "118.3b": "sim/engine/extra-cost-run.test.ts — 0 life can always be paid: War Room under a colourless commander draws for its mana and no life is lost",
+  "903.4f": "sim/engine/extra-cost-run.test.ts — with no commander a cost that counts the colours of its identity is unpayable, so War Room is never used and the not-run list says so",
   "118.8b": "sim/engine/extra-cost.test.ts — an optional additional cost holds no card back (Gorex, the Tombshell)",
   "601.2h": "sim/engine/extra-cost.test.ts — partial payments are not allowed: a card whose additional cost is unread or has no payment waits in the hand (Harrow, Skaab Ruinator); sim/engine/extra-cost-run.test.ts — Village Rites is cast only with a creature to sacrifice, which leaves before the cast",
   "118.6": "castability.test.ts — a card with no mana cost is refused; a {0} card and a multi-face card are not (#978)",

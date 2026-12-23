@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
-import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -139,7 +139,7 @@ const swamps = (n: number): DeckCard[] => times(n, () => basic("Swamp", "B"));
 const cheap = (mv: number, name: string, typeLine = "Creature — Bear"): DeckCard => { const v = vanilla(mv, typeLine, name); v.card = { ...v.card, manaCost: `{${mv}}` } as never; return v; };
 const elf = (): DeckCard => { const d = structuredClone((rampColour as unknown as Record<string, unknown>)["Llanowar Elves"]) as DeckCard; d.card = { ...d.card, manaCost: "{0}", manaValue: 0 } as never; return d; };
 /** A creature with a mana ability the ramp step does not read ("Sacrifice this creature: Add {B}."): a mana source all the same. */
-const altar = (): DeckCard => { const d = cheap(1, "Altar"); d.tags = { ...d.tags!, units: [{ clause: 1, kind: "activated", cost: { sacrifice: [{ amount: "1", subject: "self" }] }, mana: true, steps: [{ op: "add-mana" }], read: { complete: true, unread: [] } }] } as never; return d; };
+const altar = (): DeckCard => { const d = cheap(1, "Altar"); d.tags = { ...d.tags!, units: [{ clause: 1, kind: "activated", cost: { sacrifice: [{ amount: "1", subject: { self: true } }] }, mana: true, steps: [{ op: "add-mana" }], read: { complete: true, unread: [] } }] } as never; return d; };
 /** `base` with the additional cost of `from` printed in place of its own (hand-made). */
 const withCostOf = (base: string, from: string, over: Record<string, unknown> = {}, subject: Record<string, unknown> = {}): DeckCard => {
   const d = real(base, over), pay = structuredClone(real(from).tags!.units![0]!.additional!);
@@ -240,6 +240,80 @@ describe("a sacrifice", () => {
   });
 });
 
+/** A commander that is never cast (mana value 15), of the colours given. */
+const boss = (...colours: string[]): DeckCard => { const v = vanilla(15, "Legendary Creature — Bear", `Boss ${colours.join("")}`); v.card = { ...v.card, colorIdentity: colours } as never; return v; };
+const act = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n] ?? activation[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
+/** Every use of the clause: the life paid for it (the loss right before its first step, 0 when there is none) and our life after the payment. */
+const uses = (ev: readonly Trace[], clause: string): { paid: number; life: number; e: Trace }[] => ev.flatMap((e, i) => {
+  if (e.kind !== "step" || e.clause !== clause) return [];
+  const was = ev[i - 1], before = ev[i - 2];
+  const lost = was !== undefined && was.kind === "emit" && was.event === EV_LOSE_LIFE && was.trial === e.trial ? (before !== undefined && before.trial === e.trial ? before.life : 40) - was.life : 0;
+  return [{ paid: lost, life: e.life, e }];
+});
+
+describe("life", () => {
+  const rooms = (alsoPrice: DeckCard[] | undefined, extra: Partial<LegacyOptions> = {}) => play([...times(10, () => act("War Room")), ...times(14, () => vanilla(9)), ...swamps(16)], { turns: 9, reportUnhandled: true, ...(alsoPrice === undefined ? {} : { alsoPrice }), ...extra });
+  test("War Room pays the number of colours of the commander's identity, once a turn each", () => {
+    const { ev, res } = rooms([boss("W", "U", "B")]), used = uses(ev, "War Room#2");
+    expect(used.length).toBeGreaterThan(60);
+    expect(new Set(used.map((u) => u.paid))).toEqual(new Set([3]));
+    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_LOSE_LIFE)).toHaveLength(used.length);
+    // With one War Room in the deck nothing else can be tapped for a second use.
+    const one = uses(play([act("War Room"), ...times(12, () => vanilla(9)), ...swamps(17)], { turns: 12, trials: 100, alsoPrice: [boss("W", "U", "B")] }).ev, "War Room#2");
+    expect(one.length).toBeGreaterThan(60);
+    expect(new Set(one.map((u) => `${u.e.trial}/${u.e.turn}`)).size).toBe(one.length);
+    expect(res.unhandled!.filter((u) => u.card === "War Room")).toEqual([]);
+  });
+  test("two commanders: every colour once; a colourless one: no life at all (CR 118.3b)", () => {
+    expect(new Set(uses(rooms([boss("W", "U"), boss("U", "B")]).ev, "War Room#2").map((u) => u.paid))).toEqual(new Set([3]));
+    const { ev } = rooms([boss()]);
+    expect(uses(ev, "War Room#2").length).toBeGreaterThan(60);
+    expect(ev.filter((e) => e.kind === "emit" && e.event === EV_LOSE_LIFE)).toEqual([]);
+  });
+  test("with no commander the cost cannot be paid (CR 903.4f), and the list says so", () => {
+    const { ev, res } = rooms(undefined);
+    expect(uses(ev, "War Room#2")).toEqual([]);
+    expect(res.unhandled!.filter((u) => u.card === "War Room").map((u) => [u.clause, u.reason])).toEqual([[2, "cost: no commander to count the colours of"]]);
+  });
+  test("Greed pays down to 10 and stops there", () => {
+    const { ev } = play([...times(8, () => act("Greed", { manaCost: "{0}", manaValue: 0 })), ...swamps(60)], { turns: 14 });
+    const used = uses(ev, "Greed#1");
+    expect(new Set(used.map((u) => u.paid))).toEqual(new Set([2]));
+    expect(Math.min(...used.map((u) => u.life))).toBe(10);
+    const perGame = new Map<number, number>(); for (const u of used) perGame.set(u.e.trial, (perGame.get(u.e.trial) ?? 0) + 1);
+    expect(Math.max(...perGame.values())).toBe(15);
+  });
+  test("the floor is 10 to the point: 30 life is paid once from 40, 31 never", () => {
+    const pays = (life: string): number[] => { const g = act("Greed", { manaCost: "{0}", manaValue: 0 }), t = g.tags as unknown as { units: { cost: { life: string } }[] }; t.units[0]!.cost.life = life; return uses(play([...times(8, () => structuredClone(g)), ...swamps(30)]).ev, "Greed#1").map((u) => u.life); };
+    expect(new Set(pays("30"))).toEqual(new Set([10]));
+    expect(pays("31")).toEqual([]);
+  });
+  test("a payment of 3 stops at 10, 11 or 12, never under", () => {
+    const low = Math.min(...uses(rooms([boss("W", "U", "B")], { turns: 25, trials: 20 }).ev, "War Room#2").map((u) => u.life));
+    expect(low).toBe(10);
+    expect(Math.min(...uses(rooms([boss("W", "U", "B", "R")], { turns: 25, trials: 20 }).ev, "War Room#2").map((u) => u.life))).toBe(12);
+  });
+  test("a minor effect is not worth life: Doom Whisperer never surveils, and the list says why", () => {
+    const { ev, res } = play([...times(12, () => act("Doom Whisperer", { manaCost: "{1}", manaValue: 1 })), ...swamps(24)], { reportUnhandled: true });
+    expect(ev.filter((e) => e.kind === "step")).toEqual([]);
+    expect(res.unhandled!.filter((u) => u.card === "Doom Whisperer").map((u) => u.reason)).toEqual(["declined: pays life for a minor effect"]);
+  });
+  test("the mana comes after the spells: a hand that needs the lands casts first", () => {
+    const { ev } = play([...times(6, () => act("War Room")), ...times(20, () => cheap(4, "Four")), ...swamps(18)], { alsoPrice: [boss("B")], turns: 9 });
+    const cast = casts(ev, "Four"), used = uses(ev, "War Room#2");
+    expect(used.length).toBeGreaterThan(10);
+    for (const u of used) expect(cast.some((c) => c.trial === u.e.trial && c.turn === u.e.turn && ev.indexOf(c) > ev.indexOf(u.e)), `trial ${u.e.trial} T${u.e.turn}`).toBe(false);
+  });
+  test("at the end step before our turn too, with a held instant's mana kept (`memoCheck`)", () => {
+    const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
+    const { ev } = play([...times(8, () => act("Greed", { manaCost: "{1}", manaValue: 1 })), ...times(8, () => answer), ...times(6, () => vanilla(7)), ...swamps(20)], { holdUp: "held", answers: new Set(["Answer"]), turns: 8, trials: 80 });
+    const used = uses(ev, "Greed#1");
+    expect(used.length).toBeGreaterThan(100);
+    expect(new Set(used.map((u) => u.paid))).toEqual(new Set([2]));
+    expect(Math.min(...used.map((u) => u.life))).toBeGreaterThanOrEqual(10);
+  });
+});
+
 describe("a card that waits is no card we can cast, in any choice", () => {
   const islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
   const black = (): DeckCard => { const v = vanilla(1, "Creature — Bear", "Black Bear"); v.card = { ...v.card, manaCost: "{B}", colors: ["B"] } as never; return v; };
@@ -307,5 +381,6 @@ describe("a card that waits", () => {
 
 test("the check itself: it saw every costed cast above", () => {
   expect(extraCheck.casts).toBeGreaterThan(200);
-  expect(extraCheck.paid).toBe(extraCheck.casts);
+  expect(extraCheck.acts).toBeGreaterThan(200);
+  expect(extraCheck.paid).toBe(extraCheck.casts + extraCheck.acts);
 });

@@ -3,12 +3,14 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
+import type { ClauseDef } from "./clauses.js";
 import { deathsOf } from "./half-card.js";
 import { extraCostOf, unpayable } from "./extra-cost.js";
 import { rowsOf } from "./unhandled.js";
 import { noOpponentsOptions } from "../entry.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string): DeckCard => { if (fx[n] === undefined) throw new Error(n); return structuredClone(fx[n]) as DeckCard; };
 const on = (dc: DeckCard): ClausePlan => planCard(dc, false, undefined, undefined, true);
 const off = (dc: DeckCard): ClausePlan => planCard(dc, false);
@@ -75,7 +77,7 @@ describe("a card that waits in the hand, and says why", () => {
   });
   test("an optional cost holds nothing back (CR 118.8b), nor does a card without one", () => {
     expect(on(real("Gorex, the Tombshell")).cost).toBeUndefined();
-    expect(on(real("War Room"))).toEqual(off(real("War Room")));
+    expect(on(real("Sol Ring"))).toEqual(off(real("Sol Ring")));
   });
 });
 
@@ -105,4 +107,25 @@ test("the entry passes the option on, and leaves it out when it is off", () => {
   const o = { answers: new Set<string>(), protection: new Set<string>() };
   expect(noOpponentsOptions({ ...o, extraCosts: true })).toMatchObject({ extraCosts: true });
   expect(noOpponentsOptions(o)).not.toHaveProperty("extraCosts");
+});
+
+/** The one activated clause of the card's plan at `clause`, or undefined when it is not run. */
+const act = (dc: DeckCard, clause: number, extra = true): ClauseDef | undefined => planCard(dc, false, undefined, undefined, extra).run.find((d) => d.clause === clause);
+const WHOLE = { mana: "{B}", tap: false, sacrificeSelf: false, landsPut: 0 };
+describe("an activation that costs life", () => {
+  test("Greed and War Room run with the option on, and only then", () => {
+    const greed = structuredClone(activation["Greed"]) as DeckCard;
+    expect(act(greed, 1)?.activation).toEqual({ ...WHOLE, extra: { life: 2 } });
+    expect(act(real("War Room"), 2)?.activation).toEqual({ mana: "{3}", tap: true, sacrificeSelf: false, landsPut: 0, extra: { life: "commander-colors" } });
+    expect([act(greed, 1, false), act(real("War Room"), 2, false)]).toEqual([undefined, undefined]);
+    expect([rows(greed, false), rows(greed, true)]).toEqual([[[1, "action: pay life", "benefit"]], []]);
+    expect([rows(real("War Room"), false, ["add-mana"]), rows(real("War Room"), true, ["add-mana"])]).toEqual([[[2, "action: pay other", "benefit"]], []]);
+  });
+  test("a cost with a part nobody pays is refused whole, by that part", () => {
+    const greed = structuredClone(activation["Greed"]) as DeckCard, u = greed.tags!.units![0]! as unknown as { cost: object }, tags = greed.tags as unknown as object;
+    greed.tags = { ...tags, units: [{ ...u, cost: { ...u.cost, removeCounter: [{ amount: "1", subject: { self: true }, counter: "charge" }] } }] } as never;
+    expect(rows(greed, true)).toEqual([[1, "action: pay remove-counter, life", "benefit"]]);
+    greed.tags = { ...tags, units: [{ ...u, cost: { mana: "{B}", life: "X" } }] } as never;
+    expect(rows(greed, true)).toEqual([[1, "action: pay life", "benefit"]]);
+  });
 });

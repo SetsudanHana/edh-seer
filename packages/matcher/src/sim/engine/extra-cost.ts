@@ -1,4 +1,4 @@
-/** THE EXTRA COSTS THE ENGINE PAYS (#1993; owner rulings 2026-12-21, 2026-12-22, 2026-12-23): what a spell's additional cost (`Unit.additional`, CR 118.8) asks for, as the pilot pays it, and why a card whose cost cannot be paid stays in the hand.
+/** THE EXTRA COSTS THE ENGINE PAYS (#1993; owner rulings 2026-12-21, 2026-12-22, 2026-12-23): what a spell's additional cost (`Unit.additional`, CR 118.8), or an activation's cost beside its mana, its {T} and its own permanent (`activationExtra`), asks for, as the pilot pays it, and why a card whose cost cannot be paid stays in the hand.
  *  THE RULE: a spell is cast only with its whole cost paid (CR 601.2h: partial payments are not allowed), so a mandatory additional cost that is not read, or that the engine has no payment for yet, keeps the card in the hand, a permanent too. Behind `LegacyOptions.extraCosts` (default off):
  *  with it off the units are read as they were before the form could hold such a cost (`unpaidUnits`), and nothing here is asked. Pure and browser-safe. */
 import { segment } from "@edh-seer/tagger/segment";
@@ -13,7 +13,8 @@ export interface ExtraCost {
   /** `land`: only a land card pays it (Magmatic Insight). */
   discard?: { n: number; land?: true };
   sacrifice?: { n: number; filter: SubjectFilter };
-  life?: number;
+  /** Life, or as much as there are colours in the commanders' colour identity (War Room). */
+  life?: number | "commander-colors";
 }
 /** The mandatory additional cost of the card's front face. */
 export interface SpellCost {
@@ -44,6 +45,16 @@ export function extraCostOf(p: Payment): ExtraCost | undefined {
 const unpaidSacrifice = (c: ExtraCost): string | undefined => (c.sacrifice === undefined ? undefined : landOnly(c.sacrifice.filter) ? "action: pay sacrifice (a land)" : filterGaps(c.sacrifice.filter)[0]);
 /** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. CEILING: a discard and the sacrifice of a creature or an artifact are paid; a land (task 9 of the unit) and a spell's life payment (no deck card asks for one) keep the card in the hand. */
 export const unpayable = (c: ExtraCost): string | undefined => unpaidSacrifice(c) ?? (c.life !== undefined ? "action: pay life" : undefined);
+
+/** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T} AND ITS OWN PERMANENT (CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. CEILING: life alone is paid so far; the sacrifice of another permanent and a discard are task 6 of the unit. */
+export function activationExtra(u: Unit): ExtraCost | undefined {
+  if (u.kind !== "activated" || u.mana === true || u.cost === undefined) return undefined;
+  const { mana: _m, tap: _t, sacrifice, lifeCount, ...rest } = u.cost, others = (sacrifice ?? []).filter((o) => o.subject.self !== true);
+  const asked: Payment = { ...rest, ...(others.length > 0 ? { sacrifice: others } : {}) };
+  if (lifeCount !== undefined) return Object.keys(asked).length === 0 ? { life: lifeCount } : undefined;
+  const x = extraCostOf(asked);
+  return x?.sacrifice !== undefined || x?.discard !== undefined ? undefined : x;
+}
 
 const MANDATORY = /^as an additional cost to cast this spell, (?!you may\b)/i;
 /** The mandatory additional cost the card's front face prints, or undefined when it prints none. An optional one ("you may ...") is never paid, which the rules allow (CR 118.8b), so it holds nothing back.

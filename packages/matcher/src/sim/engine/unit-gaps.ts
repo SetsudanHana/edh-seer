@@ -14,6 +14,7 @@
  *    6. `limits: ...`            a unit that carries a limit the engine does not honour yet (CF3a): `limits: once-per-turn (engine)` for a trigger's own once-a-turn limits and CR 603.2h's "Do this only once each turn", `limits: activation (engine)` for a timing, a per-turn count or a condition
  *    5b, 6b. on the CLAUSE PATH (`clauses`; `activationReasons`) a non-mana activated unit has these in place of 5 and 6: `action: pay <parts>` for a part the engine cannot pay, `cost: free ...`, `limits: timing <when> (engine)`, `limits: if <kind> (engine)`
  *    (then, in `rowsOf`: `engine: no handler (E5b)` for a step on a covered verb the compiled deck has no def for, or a unit with no step.) */
+import type { ExtraCost } from "./extra-cost.js";
 import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import { whoPerforms } from "@edh-seer/tagger/census-shared";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
@@ -98,8 +99,9 @@ function bestModeVerbs(u: Unit, text: string, covered: ReadonlySet<string>): str
   return [...out(u.steps), ...(best ?? [])];
 }
 
-/** THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
-export function engineReasons(u: Unit, text: string, clauses = false): string[] {
+/** `paid`: the part of an activation's cost the run pays beside mana, {T} and its own permanent (`activationExtra`), with extra costs on.
+ *  THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
+export function engineReasons(u: Unit, text: string, clauses = false, paid?: ExtraCost): string[] {
   const out: string[] = [];
   // E5b-F7 T13 (CR 700.2; CR 700.2b): a plain "choose one" is run on the clause path (one mode is chosen), so it is no gap of its own there; "choose two", "choose one or more" and the rest stay `kind: modal`.
   if (u.modes !== undefined && !(clauses && chooseOne(u.modes))) out.push("kind: modal");
@@ -116,7 +118,7 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
   if (ops.length > 0) out.push(`action: ${ops.join(", ")}`);
   if (units.length > 0) out.push(`unit: ${units.join(", ")}`);
   // On the clause path a non-mana activation is asked of what the engine can pay and honour (#1993). The report's join (`clauses` false) asks the paths beside it: a fetchland, whose life and mana the land path does not charge, is no gap there.
-  if (clauses && u.kind === "activated" && u.mana !== true) { out.push(...activationReasons(u)); return out; }
+  if (clauses && u.kind === "activated" && u.mana !== true) { out.push(...activationReasons(u, paid)); return out; }
   const fetch = u.kind === "activated" && u.mana !== true && u.steps.some((x) => x.op === "search");
   const pays = u.mana === true ? costResources(u.cost, false) : fetch ? costResources(u.cost, true) : u.kind === "activated" ? costResources(u.cost, false, true) : [];
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
@@ -128,16 +130,16 @@ export function engineReasons(u: Unit, text: string, clauses = false): string[] 
 const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
 /** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
  *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
- *  CEILING: a cost that holds a part outside the three (life, a discard, a counter, another permanent, {Q}, loyalty) keeps the whole ability off, though life alone could be paid. Measured 2026-12-21 over the 277 decks: an activation that is read complete and costs life beside mana, {T} or itself alone is refused on 35 card slots (31 abilities of the corpus), a fetchland's apart; War Room's life by a count of colours on 33 more. */
-export function activationReasons(u: Unit): string[] {
+ *  CEILING: a cost that holds a part outside the three (life, a discard, a counter, another permanent, {Q}, loyalty) keeps the whole ability off, though life alone could be paid. Measured 2026-12-21 over the 277 decks: an activation that is read complete and costs life beside mana, {T} or itself alone is refused on 35 card slots (31 abilities of the corpus), a fetchland's apart; War Room's life by a count of colours on 33 more. With extra costs on (`paid`) the parts the engine pays are no reason. */
+export function activationReasons(u: Unit, paid?: ExtraCost): string[] {
   const out: string[] = [], c = u.cost;
-  const pays = costResources(c, true, true);
+  const pays = paid === undefined ? costResources(c, true, true) : [];
   if (c?.untap === true) pays.push("untap");
   if (c?.loyalty !== undefined || u.limits?.loyalty === true) pays.push("loyalty");
   const symbols = c?.mana?.match(/\{[^{}]*\}/g) ?? [], odd = [...new Set(symbols.filter((x) => !PAYABLE_SYMBOL.test(x)))];
   if (odd.length > 0) pays.push(`mana ${odd.join("")}`);
   if (pays.length > 0) out.push(`action: pay ${pays.join(", ")}`);
-  else if (!symbols.some((x) => x !== "{0}") && c?.tap !== true && (c?.sacrifice?.length ?? 0) === 0) out.push("cost: free (no mana, no tap, no self-sacrifice)");
+  else if (!symbols.some((x) => x !== "{0}") && c?.tap !== true && (c?.sacrifice?.length ?? 0) === 0 && paid === undefined) out.push("cost: free (no mana, no tap, no self-sacrifice)");
   if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
   const { timing, if: gate } = u.limits ?? {};
   if (timing !== undefined && timing !== "sorcery" && timing !== "your-turn") out.push(`limits: timing ${timing} (engine)`);
