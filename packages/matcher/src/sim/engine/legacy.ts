@@ -145,7 +145,7 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 /** Lands on the battlefield, as a conditional land reads them at the moment it would enter. */
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
-interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef; /** L2: the literal reading of a scaling tap (`scaling.ts`); absent for every other land. */ scale?: ScaleRead }
+interface OnBoardLand { name: string; /** What `boardFor` reads of the type line (`readLine`), read once as the land is made. */ line: number; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef; /** L2: the literal reading of a scaling tap (`scaling.ts`); absent for every other land. */ scale?: ScaleRead }
 
 /** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
  *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
@@ -200,12 +200,12 @@ function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: n
   const types = new Set<string>();
   let basics = 0, seen = 0;
   for (const l of lands) {
-    const v = readLine(l.typeLine);
+    const v = l.line;
     seen |= v & 31;
     if (v & 32) basics++;
   }
   // In the order the types were met before (a land's types in the list's order, the lands in theirs): the set is read by membership and size only, and the order is kept all the same.
-  if (seen !== 0) for (const l of lands) { const v = readLine(l.typeLine); for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
+  if (seen !== 0) for (const l of lands) { const v = l.line; for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
   return { lands: lands.length, basics, types, opponents: opponents(pod) };
 }
 
@@ -1084,7 +1084,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (id === undefined) { id = costIds.size; costIds.set(k, id); }
       if (was !== undefined) { if (was.id !== id || was.pips.join(",") !== payPips(c.total, c.pips).join(",")) throw new Error(`legacy: the kept reading of the cost ${k} is stale`); return was; }
       x = { id, pips: payPips(c.total, c.pips), of: costIds };
-      (c as TaggedCost)[COST_INFO] = x;
+      // Not enumerable: a copy of the cost (a spread, `Object.assign`) or a deep comparison of it never carries the tag.
+      Object.defineProperty(c, COST_INFO, { value: x, writable: true, configurable: true });
     }
     return x;
   };
@@ -1433,7 +1434,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bf = permanent(card, game.turn, tapped);
         if (fetched || def.activated.length === 0) {
           const m = def.manaAbilities[0]!;
-          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
+          bf.land = { name: card.name, line: readLine(card.typeLine), cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
           if (fetched) bf.perm = def.perm ?? FETCHED_LAND; else if (def.perm) bf.perm = def.perm;
         }
         return bf;

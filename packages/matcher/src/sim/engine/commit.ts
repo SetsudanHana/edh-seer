@@ -330,7 +330,27 @@ const sameCosts = (a: HoldCosts | null, b: HoldCosts | null): boolean => {
 };
 const sameBoard = (a: readonly PaySource[], b: readonly PaySource[]): boolean => { if (a === b) return true; if (a.length !== b.length) return false; for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true; };
 /** Drop the cached turn (tests, and a caller that wants nothing retained). */
-export function releaseCommitted(): void { cache = null; }
+export function releaseCommitted(): void { cache = null; l0b = l0t = l0o = l1b = l1t = l1o = null; }
+/** SPEED (#1993): WHAT A BOARD HAS LEFT ONCE THE TURN'S TAPS ARE TAKEN OFF, kept for the last question of each kind (`untapped0`: a step's board, `untapped1`: the hold board). A turn's checks ask the same last step again and again from the same frame (one cost after another on one state), and each made the same array anew.
+ *  The key is the board and the tapped set by identity: a board is never changed once built, and a frame's set is only ever read (a tap copies it first), so the two say what the answer reads. With `pipsCheck` on (`memoCheck`) the array is made again at every hit and a difference throws. */
+let l0b: readonly PaySource[] | null = null, l0t: ReadonlySet<string> | null = null, l0o: readonly PaySource[] | null = null;
+let l1b: readonly PaySource[] | null = null, l1t: ReadonlySet<string> | null = null, l1o: readonly PaySource[] | null = null;
+const restCheck = (board: readonly PaySource[], tapped: ReadonlySet<string>, kept: readonly PaySource[]): void => {
+  const now = board.filter((x) => !tapped.has(x.key));
+  if (now.length !== kept.length || now.some((x, i) => x !== kept[i])) throw new Error("commit: the kept rest of a board is stale: a board or a tapped set was written to after it was asked");
+};
+const untapped0 = (board: readonly PaySource[], tapped: ReadonlySet<string>): readonly PaySource[] => {
+  if (l0b === board && l0t === tapped) { if (pipsCheck.on) restCheck(board, tapped, l0o!); return l0o!; }
+  const out = board.filter((x) => !tapped.has(x.key));
+  l0b = board; l0t = tapped; l0o = out;
+  return out;
+};
+const untapped1 = (board: readonly PaySource[], tapped: ReadonlySet<string>): readonly PaySource[] => {
+  if (l1b === board && l1t === tapped) { if (pipsCheck.on) restCheck(board, tapped, l1o!); return l1o!; }
+  const out = board.filter((x) => !tapped.has(x.key));
+  l1b = board; l1t = tapped; l1o = out;
+  return out;
+};
 
 /** The turn's steps, without the hindsight pre-check (the prefix cache of `Frame`s applies). */
 function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep = true): boolean {
@@ -344,7 +364,9 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
     const f = c.frames;
     const m = Math.min(f.length, steps.length);
     while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.taps === tapsOf(steps[k]!) && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
-    frames = f.slice(0, k);
+    // SPEED (#1993): the kept frames are cut to the shared prefix in place and built on: the cache is this call's from here on (every way out below writes `frames` back), and a probe (`keep` false) never comes here.
+    if (f.length !== k) f.length = k;
+    frames = f;
   }
   // No set is made for "nothing tapped": the set is only ever read, and copied before a key is added.
   let tapped: ReadonlySet<string> = k > 0 ? frames[k - 1]!.tapped : NONE_TAPPED;
@@ -381,9 +403,9 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
       frames.push({ board: st.board, pips: st.pips, taps: fixed, phase, tapped, pool, ok: true });
       continue;
     }
-    const board = tapped.size === 0 ? st.board : st.board.filter((x) => !tapped.has(x.key));
+    const board = tapped.size === 0 ? st.board : untapped0(st.board, tapped);
     // SPEED (#1993): the step's board is often the hold board itself (no floating mana), and then what is left of one is what is left of the other: one array, which `reserveSearch` reads as "every hold source is on the board".
-    const left = tapped.size === 0 ? hold.board : st.board === hold.board ? board : hold.board.filter((x) => !tapped.has(x.key));
+    const left = tapped.size === 0 ? hold.board : st.board === hold.board ? board : untapped1(hold.board, tapped);
     if (i === last) { if (!lastStepPayable(st.pips, board, pool, left, hv)) result = false; lastDone = true; break; }
     const r = commitStep(st.pips, board, pool, left, hv);
     if (r === null) { frames.push({ board: st.board, pips: st.pips, taps: tapsOf(st), phase, tapped, pool, ok: false }); result = false; break; }
