@@ -19,9 +19,9 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
-import { unrunnable } from "./clause-exec.js";
+import { landsPutBy, unrunnable } from "./clause-exec.js";
 import { e4aClause } from "./unit-gaps.js";
-import { engineUnits, type SpellCost } from "./extra-cost.js";
+import { engineUnits, landCost, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
 import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths } from "./half-card.js";
@@ -97,18 +97,21 @@ export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string
 /** THE PLAN OF A CARD WITH A MANDATORY ADDITIONAL COST. Cast only if the cost can be paid and either some clause of the card runs or it is a permanent; otherwise it waits in the hand (`waits`), so none of its clauses is run, a mana line neither, and each is a row. A card that is cast has its cost paid: that clause is run. A ritual and a commander are cast by the plain step, which weighs mana alone and pays no other cost, so they wait. */
 function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost, commander: boolean): ClausePlan {
   const ritual = SPELL_FACE.test(dc.card.typeLine ?? "") && !countsAsLand(dc.card) && [...pl.reasons.values()].includes(MANA_LINE);
-  const waits = cost.waits ?? (commander ? COSTED_COMMANDER : ritual ? COSTED_RITUAL : pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : undefined);
+  const waits = cost.waits ?? (commander ? COSTED_COMMANDER : ritual ? COSTED_RITUAL : pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : cost.extra !== undefined && landCost(cost.extra) && pl.run.reduce((n, d) => n + (d.kind === "spell" ? landsPutBy(d.steps) : 0), 0) < cost.extra.sacrifice!.n ? DECLINED_LAND : undefined);
   if (waits === undefined) return { ...pl, ran: new Set([...pl.ran, cost.clause]) };
   const reasons = new Map(pl.reasons);
   // A card with a land on its back is played as that land (`countsAsLand`), whose mana runs whatever the spell waits for.
   if (!countsAsLand(dc.card)) for (const [c, r] of reasons) if (r === MANA_LINE) reasons.set(c, `${WHOLE_CARD}${waits}`);
   reasons.set(cost.clause, cost.waits ?? `${WHOLE_CARD}${waits}`);
-  return { ...pl, reasons, cost: { ...cost, waits } };
+  for (const d of pl.run) reasons.set(d.clause, `${WHOLE_CARD}${waits}`);
+  return { ...pl, run: [], ran: new Set(), reasons, cost: { ...cost, waits } };
 }
 const MANA_LINE = "mana: mana line";
 /** An instant or a sorcery by its front face. */
 const SPELL_FACE = /^[^/]*\b(?:Instant|Sorcery)\b/;
 const COSTED_RITUAL = "cost: a ritual that costs more than mana is not cast", COSTED_COMMANDER = "cost: a commander that costs more than mana is not cast";
+/** The pilot gives up a land only for at least as many (owner ruling 2026-12-23, item 1). */
+const DECLINED_LAND = "declined: gives up a land and brings back fewer";
 const ONLY_ITS_COST = "cost: nothing of the spell is run but its cost";
 function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined, extra: boolean): ClausePlan {
   const tags = dc.tags;

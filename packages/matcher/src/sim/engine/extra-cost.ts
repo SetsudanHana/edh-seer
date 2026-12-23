@@ -41,10 +41,12 @@ export function extraCostOf(p: Payment): ExtraCost | undefined {
   }
   return Object.keys(out).length === 0 ? undefined : out;
 }
-/** Why the pilot cannot give up what a sacrifice cost asks for: a land (it gives up no mana source), or a class the engine cannot test. */
+/** Does the cost ask for a land? */
+export const landCost = (c: ExtraCost): boolean => c.sacrifice !== undefined && landOnly(c.sacrifice.filter);
+/** Why the pilot cannot give up what an ability's sacrifice cost asks for: a land (it gives up no mana source; the one exception is a spell's, below), or a class the engine cannot test. */
 const unpaidSacrifice = (c: ExtraCost): string | undefined => (c.sacrifice === undefined ? undefined : landOnly(c.sacrifice.filter) ? "action: pay sacrifice (a land)" : filterGaps(c.sacrifice.filter)[0]);
-/** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. CEILING: a discard and the sacrifice of a creature or an artifact are paid; a land (task 9 of the unit) and a spell's life payment (no deck card asks for one) keep the card in the hand. */
-export const unpayable = (c: ExtraCost): string | undefined => unpaidSacrifice(c) ?? (c.life !== undefined ? "action: pay life" : undefined);
+/** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. A LAND is paid by a spell that brings at least as many back (owner ruling 2026-12-23, item 1), which the plan asks of its clauses (`withCost`). CEILING: a discard and a sacrifice are paid; a spell's life payment (no deck card asks for one) keeps the card in the hand. */
+export const unpayable = (c: ExtraCost): string | undefined => (landCost(c) ? undefined : unpaidSacrifice(c)) ?? (c.life !== undefined ? "action: pay life" : undefined);
 
 /** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T} AND ITS OWN PERMANENT (CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. A string is the reason of a sacrifice the pilot cannot make (`unpaidSacrifice`). */
 export function activationExtra(u: Unit): ExtraCost | string | undefined {

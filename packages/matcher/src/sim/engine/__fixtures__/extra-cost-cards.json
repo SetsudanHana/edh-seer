@@ -11597,5 +11597,82 @@
    "segmentHash": "03da36c7911690170a6fdcbc5d839ffea720e3f063bb9ac7f68d267ce44c2773",
    "clauseSource": "grammar"
   }
+ },
+ "Urborg, Tomb of Yawgmoth": {
+  "card": {
+   "name": "Urborg, Tomb of Yawgmoth",
+   "typeLine": "Legendary Land",
+   "oracleText": "Each land is a Swamp in addition to its other land types.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "gameChanger": false,
+   "producedMana": [
+    "B"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a4df6eb344af19353c8",
+   "oracleId": "db6174d7-211d-4817-b8e4-8384594c83f9",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: other",
+       "derive: unclaimed"
+      ]
+     }
+    }
+   ],
+   "staticFixer": {
+    "covers": "lands",
+    "colours": [
+     "B"
+    ]
+   },
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "other",
+     "object": "each land is a Swamp in addition to its other land types"
+    }
+   ],
+   "deriveVersion": 638,
+   "normalizeVersion": 14,
+   "segmentHash": "03b62d736fd45e047f5f4a63e5eb61862258d315be5f7cb6c7504cdf626509cb",
+   "clauseSource": "model"
+  }
  }
 }

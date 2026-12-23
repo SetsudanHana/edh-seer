@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
-import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_SHUFFLE } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type ExtraPayment, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -570,6 +570,84 @@ describe("an ability that discards", () => {
     const { ev, res } = play([...times(8, () => act("Mindless Automaton", { manaCost: "{1}", manaValue: 1 })), ...swamps(22)], { reportUnhandled: true, halfCards: true });
     expect(costs(ev)).toEqual([]);
     expect(res.unhandled!.find((u) => u.card === "Mindless Automaton" && u.clause === 2)?.reason).toBe("declined: discards a card for a minor effect");
+  });
+});
+
+describe("a land is given up for as many lands", () => {
+  /** Harrow as a complete reading of its search gives it (DERIVE 639); the stored row leaves the put unread. */
+  const harrow = (over: Record<string, unknown> = {}): DeckCard => { const d = real("Harrow", over); d.tags = { ...d.tags!, units: d.tags!.units!.map((u) => ({ ...u, read: { complete: true, unread: [] } })) } as never; return d; };
+  const forests = (n: number): DeckCard[] => times(n, () => basic("Forest", "G"));
+  const crop = (over: Record<string, unknown> = {}): DeckCard => real("Crop Rotation", over);
+  /** Lands on the battlefield before each payment and at the end of the turn it was made in. */
+  const net = (ev: Trace[], spell: string): number[] => casts(ev, spell).map((c) => {
+    const at = ev.indexOf(c), field = (to: number): number => ev.slice(0, to).reduce((n, e) => n + (e.trial === c.trial && e.kind === "emit" && /^(Forest|Swamp|Mountain)$/.test(e.card) ? (e.event === EV_ENTERS ? 1 : e.event === EV_LEAVES ? -1 : 0) : 0), 0);
+    // The payment is the sacrifice and the leaving right before the cast; the lands are in when the library is shuffled.
+    let paidAt = at; while (ev[paidAt]!.kind !== "emit" || ev[paidAt]!.event !== EV_SACRIFICE) paidAt--;
+    return field(ev.findIndex((e, i) => i > at && e.kind === "emit" && e.event === EV_SHUFFLE)) - field(paidAt);
+  });
+  test("Harrow: a land that made mana this turn goes and two come, so the board is one land up", () => {
+    const { ev, pays } = payments([...times(8, () => harrow()), ...times(6, () => vanilla(9)), ...forests(26)], { turns: 7, trials: 80 });
+    expect(pays.length).toBeGreaterThan(60);
+    expect(new Set(pays.flatMap((p) => p.sacrificed))).toEqual(new Set(["Forest"]));
+    expect(pays.every((p) => p.sacrificed.length === 1 && p.clause === null)).toBe(true);
+    expect(new Set(net(ev, "Harrow"))).toEqual(new Set([1]));
+  });
+  test("Crop Rotation: one goes and one comes", () => {
+    const { ev } = payments([...times(8, () => crop()), ...times(6, () => vanilla(9)), ...forests(26)], { turns: 6, trials: 80 });
+    expect(casts(ev, "Crop Rotation").length).toBeGreaterThan(60);
+    expect(new Set(net(ev, "Crop Rotation"))).toEqual(new Set([0]));
+  });
+  test("a basic goes before any other tapped land", () => {
+    // War Room makes {C}; with no commander it does nothing else.
+    const tower = (): DeckCard => act("War Room");
+    const { ev } = payments([...times(10, () => harrow()), ...times(12, tower), ...forests(14)], { turns: 7, trials: 150 });
+    const both = sacrifices(ev).filter((s) => s.field.filter((n) => n === "War Room" || n === "Forest").length === 3 && s.field.includes("Forest") && s.field.includes("War Room"));
+    expect(both.length).toBeGreaterThan(20);
+    expect(new Set(both.map((s) => s.victim))).toEqual(new Set(["Forest"]));
+    // With none on the battlefield the other land pays.
+    const other = payments([...times(10, () => harrow({ manaCost: "{3}" })), ...times(22, tower), ...forests(6)], { turns: 7, trials: 150 }).pays;
+    expect(other.some((p) => p.sacrificed[0] === "War Room")).toBe(true);
+  });
+  test("with no land tapped it waits: a free one with nothing cast before it, and one a rock pays for", () => {
+    expect(casts(play([...times(12, () => crop({ manaCost: "{0}", manaValue: 0 })), ...forests(24)], { turns: 5 }).ev, "Crop Rotation")).toEqual([]);
+    const ring = times(8, () => real("Sol Ring", { manaCost: "{0}", manaValue: 0 }));
+    expect(casts(play([...times(12, () => crop({ manaCost: "{2}", manaValue: 2 })), ...ring, ...times(4, () => basic("Forest", "G"))], { turns: 5 }).ev, "Crop Rotation").length).toBeGreaterThan(0);
+  });
+  test("with fewer lands left to find than it gives up it waits", () => {
+    // Every Forest is out or in the hand before long; nothing else is a land.
+    const few = play([...times(20, () => crop()), ...times(3, () => basic("Forest", "G"))], { turns: 12, trials: 80 });
+    expect(casts(few.ev, "Crop Rotation").length).toBeGreaterThan(10);
+    expect(net(few.ev, "Crop Rotation").every((n) => n === 0)).toBe(true);
+  });
+  test("the mana the land made is spent once, and what is left of it still pays: a Harrow and a spell in one turn", () => {
+    const { ev } = play([...times(8, () => harrow()), ...times(12, () => cheap(2, "Two")), ...forests(24)], { turns: 7, trials: 150 });
+    let lands = 0, trial = -1, tight = 0;
+    const turns = new Map<string, { had: number; spent: number }>();
+    for (const e of ev) {
+      if (e.kind !== "emit") continue;
+      if (e.trial !== trial) { trial = e.trial; lands = 0; }
+      const k = `${e.trial}/${e.turn}`, r = turns.get(k) ?? { had: lands, spent: 0 }; turns.set(k, r);
+      if (e.event === EV_ENTERS && e.card === "Forest") { lands++; r.had++; } else if (e.event === EV_LEAVES && e.card === "Forest") lands--;
+      else if (e.event === EV_CAST) r.spent += e.card === "Harrow" ? 3 : 2;
+    }
+    for (const [k, r] of turns) { expect(r.spent, k).toBeLessThanOrEqual(r.had); if (r.spent === 5 && r.had === 5) tight++; }
+    expect(tight, "turns that spent the mana of the fetched lands too").toBeGreaterThan(5);
+  });
+  test.each([[0 as const], ["held" as const]])("the held answer stays payable (holdUp %s; `extraCheck` throws otherwise)", (holdUp) => {
+    const answer = cheap(2, "Answer", "Instant"); answer.card = { ...answer.card, manaCost: "{G}{G}" } as never;
+    const { pays } = payments([...times(8, () => harrow()), ...times(4, () => crop()), ...times(8, () => structuredClone(answer)), ...forests(22)], { holdUp, answers: new Set(["Answer"]), turns: 8, trials: 120 });
+    expect(pays.length).toBeGreaterThan(60);
+  });
+  test("a land the answer's colour hangs on is not given up: Urborg makes the Forests black", () => {
+    const answer = cheap(1, "Answer", "Instant"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
+    const { pays } = payments([...times(10, () => crop({ manaCost: "{1}" })), ...times(2, () => real("Urborg, Tomb of Yawgmoth")), ...times(8, () => structuredClone(answer)), ...forests(20)], { holdUp: "held", answers: new Set(["Answer"]), turns: 6, trials: 400 });
+    expect(pays.length).toBeGreaterThan(60);
+  });
+  test("a card that gives up a land and brings none is never cast, and the list says why", () => {
+    const toll = withCostOf("Village Rites", "Harrow", { name: "Toll", manaCost: "{B}" });
+    const { ev, res } = play([...times(12, () => structuredClone(toll)), ...swamps(24)], { reportUnhandled: true });
+    expect(casts(ev, "Toll")).toEqual([]);
+    expect(res.unhandled!.filter((u) => u.card === "Toll").map((u) => [u.clause, u.reason])).toEqual([[1, "whole-card: declined: gives up a land and brings back fewer"], [2, "whole-card: declined: gives up a land and brings back fewer"]]);
   });
 });
 

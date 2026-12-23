@@ -57,12 +57,21 @@ describe("a card that waits in the hand, and says why", () => {
     expect(p.refusal).toMatch(/create/);
     expect(rows(real("Big Score"), true)).toEqual([[1, `whole-card: ${p.refusal}`, "drawback"], [2, p.refusal, "benefit"]]);
   });
-  test.each([["Harrow", "action: pay sacrifice (a land)"], ["Demand Answers", "later: additional-cost"], ["Toxic Deluge", "later: additional-cost"], ["Skaab Ruinator", "later: additional-cost"]])("%s: %s", (n, waits) => {
+  test.each([["Demand Answers", "later: additional-cost"], ["Toxic Deluge", "later: additional-cost"], ["Skaab Ruinator", "later: additional-cost"]])("%s: %s", (n, waits) => {
     const p = on(real(n));
     expect(p.run).toEqual([]);
     expect(p.cost?.waits).toBe(waits);
     // The row says why the card waits, not the first thing its clause leaves unread (Skaab Ruinator's: `kind: static-effect`).
     expect(rows(real(n), true)[0]!.slice(0, 2)).toEqual([1, waits]);
+  });
+  test("a land for as many lands: Crop Rotation runs, Harrow waits for the reading of its search and says so", () => {
+    const p = on(real("Crop Rotation"));
+    expect(p.run.map((d) => d.steps.map((s) => s.op))).toEqual([["search", "put", "shuffle"]]);
+    expect(p.cost).toEqual({ clause: 1, extra: { sacrifice: { n: 1, filter: { control: "you", token: null, type: "land" } } } });
+    expect(rows(real("Crop Rotation"), true)).toEqual([]);
+    expect(off(real("Crop Rotation")).run).toEqual([]);
+    expect(on(real("Harrow")).cost?.waits).toBe("filter: no object");
+    expect(rows(real("Harrow"), true).map((r) => r[1])).toEqual(["whole-card: filter: no object", "filter: no object"]);
   });
   test("Culling the Weak: a ritual that is never cast makes no mana, so its mana clause is a row", () => {
     expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);
@@ -83,7 +92,7 @@ describe("a card that waits in the hand, and says why", () => {
 
 test("a sacrifice the engine cannot test or will not make, by name", () => {
   const you = { control: "you", token: null } as const;
-  expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: "land" } } })).toBe("action: pay sacrifice (a land)");
+  expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: "land" } } })).toBeUndefined();
   expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: "creature", keyword: ["defender"] } } })).toBe("filter: keyword");
   expect(unpayable({ sacrifice: { n: 1, filter: { ...you, type: ["creature", "land"] } } })).toBeUndefined();
   expect(unpayable({ life: 3 })).toBe("action: pay life");
