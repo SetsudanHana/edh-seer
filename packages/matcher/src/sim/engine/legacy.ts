@@ -33,7 +33,7 @@ import { fire, kindsOf, matchesKinds, mostOverSet, readCastTriggers, type CastTr
 import { accAdd, accCount, countKey, factsOf, raises, readScaling, unitsOn, type PermFacts, type ScaleDef } from "./scaling.js";
 import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, type DrawFx, type FixerDef, type ManaAbility } from "./compile.js";
 import { activateFetch, playLand, type LandRules } from "./land.js";
-import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
+import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, lastStepPayable, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, pipsCheck, unitsMax } from "./pay.js";
 import { landCost, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { castAtInstantSpeed, fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
@@ -310,6 +310,9 @@ interface HeldReserve { costs: HoldCosts; /** The lowest cost total among R (0 w
 type Reserve = number | HeldReserve;
 const holdArg = (board: readonly PaySource[], r: Reserve): HoldSpec => (typeof r === "number" ? { board, mana: r } : { board, costs: r.costs });
 const countOf = (r: Reserve): number => (typeof r === "number" ? r : r.mv);
+/** The costs `askOne` keeps an answer of by place; a cost numbered past it is kept by name. */
+const ASK_COSTS = 1024;
+const NO_FLOAT: readonly number[] = [];
 const NO_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: false };
 const UNDER_RESERVE: HeldReserve = { costs: [], mv: 0, id: 0, under: true };
 /** One main phase of a game under `holdUp: "held"`, handed to `LegacyOptions.holdTrace` once the phase's casts are made: the turn's paid steps, the hold board and R as they stand then, the held instants in hand, and what the turn did. */
@@ -1079,6 +1082,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A COST, ONCE: its pips as the checker reads them (`payPips`) and a small id for the memo keys (equal costs share one, as the keys' `total|pips` text did). A cost that is absent is its mana value as generic, one object per value.
   const costIds = new Map<string, number>();
   // SPEED (#1993): the answer rides on the cost object itself, under a symbol (as a board's number does, `BOARD_ID`), with the run's table beside it: a cost another run tagged is read anew. Under `memoCheck` the tag is made again at every use and compared.
+  // `askOne`'s kept answers: per cost, the state it was last asked in and the answer. `askEra` counts the main phases and end-step looks of the run, so a state of an earlier one is never this one's.
+  const askAt = new Float64Array(ASK_COSTS).fill(-1), askYes = new Uint8Array(ASK_COSTS);
+  let askEra = 0;
   const infoOf = (c: Cost): CostInfo => {
     let x = (c as TaggedCost)[COST_INFO];
     if (x === undefined || x.of !== costIds || opts.memoCheck) {
@@ -2365,7 +2371,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return r;
       };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
-      let asked = new Map<string | number, boolean>();
+      const asked = new Map<string, boolean>();
       /** SPEED (#1993): THE MOST PIPS ONE MORE PAYMENT CAN HAVE on the board and after the steps as they stand, by the count alone (`committedHeadroom`, with its proof; the hold is left out, so it refuses less). A cost of more is a "no", whatever its colours, and is not asked: that is most of the hand on an early turn.
        *  The board's version and the number of steps name the state, as they do for `asked`. Only under committed taps, which the proof is about. */
       let roomVer = -1, roomSteps = -1, room = 0;
@@ -2378,19 +2384,36 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const over = (pips: number): boolean => counts && pips > roomNow();
       /** The count's "no". `yes`: what the check says of the same payment, asked under `memoCheck` only. */
       const refuse = (yes: boolean): false => { if (yes) throw new Error(`legacy: a payment the count refuses is made at T${turn} (at most ${room} pip(s) after ${ledgerSteps.length} step(s))`); return false; };
+      /** SPEED (#1993): THE TURN'S FIRST PAYMENT, asked of the last-step check outright: with no step before it nothing is tapped and the pool is empty, so there is no state to replay and no list of steps to make (`committedPayable` of the one step comes to this call). `boardCheck` asks both. */
+      const payFirst = (pips: readonly (number | "any")[], board: readonly PaySource[], hold: readonly PaySource[], R: Reserve): boolean => {
+        if (!counts || pips.length === 0) return payCheck([{ board, pips }], holdArg(hold, R));
+        const ok = lastStepPayable(pips, board, NO_FLOAT, hold, typeof R === "number" ? R : R.costs);
+        if (boardCheck.on) { boardCheck.checked++; if (payCheck([{ board, pips }], holdArg(hold, R)) !== ok) throw new Error(`legacy: a first payment asked outright at T${turn} is answered ${ok}`); }
+        return ok;
+      };
       /** SPEED (#1993): ONE COST AFTER THE TURN'S STEPS, ON THE BOARD AS IT STANDS, UNDER THE RESERVE `R`: `canAfford`'s question, which the snapshot asks of the same cards as the turn opens (`alone`) and the plain choice of a set of one (`payableSet`), so the three keep one answer.
        *  `R` is the hold-up of the arm or the reserve a decision reads; its number says what it holds (`HeldReserve.id`; 0, nothing). */
       const askOne = (ci: CostInfo, R: Reserve): boolean => {
         const board = ledgerBoard();
+        // SPEED (#1993): one place a cost, holding the last state it was asked in and the answer: the turn's phase (`askEra`), the board's version, the steps and the reserve. A state that does not fit goes by the map below.
+        const at = ledgerSteps.length;
+        if (counts && direct && retainers.size === 0 && ci.id < ASK_COSTS && at < 256 && boardVer < 256 && (typeof R === "number" || R.id < 1024)) {
+          if (ci.pips.length > roomNow()) return false;
+          const state = ((askEra * 256 + boardVer) * 256 + at) * 1024 + (typeof R === "number" ? 0 : R.id);
+          const hit = askAt[ci.id] === state;
+          if (hit && !boardCheck.on) return askYes[ci.id] === 1;
+          const ok = at === 0 ? payFirst(ci.pips, board, heldBoard(board, true), R) : payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R));
+          if (hit) { boardCheck.checked++; if (ok !== (askYes[ci.id] === 1)) throw new Error(`legacy: the kept answer of cost ${ci.id} at T${turn} after ${at} step(s) is stale`); }
+          askAt[ci.id] = state; askYes[ci.id] = ok ? 1 : 0;
+          return ok;
+        }
         if (over(ci.pips.length)) return refuse(opts.memoCheck === true && payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)));
         // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
         // DIRECT: the board's version in this turn stands for its content (a rebuilt board is asked again); a deck with a mana keeper keeps the content key, which carries the keeper's state.
         // THE RESERVE IS PART OF THE KEY under "held" (it moves with the hand and the board inside a phase); a numeric hold-up is one number for the run and is not.
-        const small = direct && retainers.size === 0 && ci.id < 8192 && ledgerSteps.length < 1024, rid = typeof R === "number" ? 0 : R.id;
-        const key: string | number = small && rid < 4096 ? ((boardVer * 1024 + ledgerSteps.length) * 8192 + ci.id) * 4096 + rid
-          : `${small ? `v${boardVer}` : `${keeperKey()}${idOfBoard(board)}`}|${ledgerSteps.length}|${ci.id}|r${rid}`;
+        const key = `${direct && retainers.size === 0 ? `v${boardVer}` : `${keeperKey()}${idOfBoard(board)}`}|${ledgerSteps.length}|${ci.id}|r${typeof R === "number" ? 0 : R.id}`;
         let ok = asked.get(key);
-        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)); if (was !== undefined) stale("asked", String(key), was, ok); asked.set(key, ok); }
+        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)); if (was !== undefined) stale("asked", key, was, ok); asked.set(key, ok); }
         return ok;
       };
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
@@ -2557,7 +2580,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (w < 0) return payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
         const k = `${ci.id}|${onBoard === paoBoard ? 0 : 1}|${w}|${typeof reserve === "number" ? reserve : `r${reserve.id}`}`;
         let v = (paoAloneWith ??= new Map()).get(k);
-        if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); paoAloneWith.set(k, v); }
+        if (v === undefined) { v = payFirst(ci.pips, onBoard, hb, reserve); paoAloneWith.set(k, v); }
         return v;
       };
       const alone = (c: Cost | null | undefined, reserve: Reserve, enters?: Perm | null, on?: readonly PaySource[]): boolean => {
@@ -2581,14 +2604,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             // The reserve is one for the whole snapshot (`aloneNow` is cleared with it), so it is not in the key; which board pays and the cost are.
             const hk = `${ci.id}|${onBoard === paoBoard ? 0 : 1}`;
             let hv = aloneHeld.get(hk);
-            if (hv === undefined) { hv = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve)); aloneHeld.set(hk, hv); }
+            if (hv === undefined) { hv = payFirst(ci.pips, onBoard, hb, reserve); aloneHeld.set(hk, hv); }
             return hv;
           }
           if (holdBoard !== onBoard) return askWith(ci, onBoard, holdBoard, hb, reserve);
           if (!(reserve >= 0 && reserve < 64 && Number.isInteger(reserve))) return payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve });
           const k = (ci.id * 64 + reserve) * 2 + (onBoard === paoBoard ? 0 : 1);
           let v = aloneNow.get(k);
-          if (v === undefined) { v = payCheck([{ board: onBoard, pips: ci.pips }], { board: hb, mana: reserve }); aloneNow.set(k, v); }
+          if (v === undefined) { v = payFirst(ci.pips, onBoard, hb, reserve); aloneNow.set(k, v); }
           return v;
         }
         // The same key as a number where it fits (two board numbers, the reserve, the cost's): it does, for every deck measured.
@@ -3014,7 +3037,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         ledgerSteps = gone.length === 0 ? [] : [{ board: open, pips: [], taps: { tapped: gone, pool: [], hold: [], costs: [] } }];
         if (kept.length > 0) temps = kept;
         // The answers kept for the main phase's steps are not these steps', and a read scaling source is tapped here if the list says so.
-        asked = new Map<string | number, boolean>();
+        if (asked.size !== 0) asked.clear();
+        askEra++;
         roomVer = -1;
         if (scaleOn) scaleTapped = new Set(gone);
         casts = 0;
@@ -3715,7 +3739,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         sgL = 0; sgR = 0; sgD = 0; sgB = 0; sgF = 0; sgS = 0; sgP = 0; sgV = 0; sgN = 0; sgT = 0;
         boardMemo = [];
         resMemo = new Map<string, HeldReserve>();
-        asked = new Map<string | number, boolean>();
+        if (asked.size !== 0) asked.clear();
+        askEra++;
         roomVer = -1;
         shTapped = new Set<string>();
         shPool = [];
