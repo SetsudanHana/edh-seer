@@ -1,12 +1,12 @@
 {
  "format": 1,
- "deriveVersion": 638,
+ "deriveVersion": 639,
  "corpus": {
   "all": {
    "cards": 33133,
-   "cardsComplete": 2315,
+   "cardsComplete": 2322,
    "units": 53203,
-   "complete": 6941
+   "complete": 6949
   },
   "grammar": {
    "cards": 26087,
@@ -16,17 +16,17 @@
   },
   "model": {
    "cards": 7046,
-   "cardsComplete": 72,
+   "cardsComplete": 79,
    "units": 13187,
-   "complete": 789
+   "complete": 797
   }
  },
  "decks": {
   "all": {
    "cards": 23483,
-   "cardsComplete": 3479,
+   "cardsComplete": 3502,
    "units": 41321,
-   "complete": 10581
+   "complete": 10605
   },
   "grammar": {
    "cards": 18442,
@@ -36,9 +36,9 @@
   },
   "model": {
    "cards": 5041,
-   "cardsComplete": 207,
+   "cardsComplete": 230,
    "units": 10319,
-   "complete": 1531
+   "complete": 1555
   }
  },
  "perDeck": {
@@ -506,9 +506,9 @@
   },
   "precon/ArcaneMaelstrom_C20": {
    "cards": 85,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 147,
-   "complete": 45
+   "complete": 46
   },
   "precon/ArcaneWizardry_C17": {
    "cards": 83,
@@ -668,9 +668,9 @@
   },
   "precon/CovenCounters_MIC": {
    "cards": 78,
-   "cardsComplete": 7,
+   "cardsComplete": 8,
    "units": 115,
-   "complete": 23
+   "complete": 24
   },
   "precon/CreativeEnergyCollectorSEdition_M3C": {
    "cards": 83,
@@ -698,9 +698,9 @@
   },
   "precon/DeathToll_DSC": {
    "cards": 88,
-   "cardsComplete": 23,
+   "cardsComplete": 24,
    "units": 157,
-   "complete": 59
+   "complete": 60
   },
   "precon/DeepClueSea_MKC": {
    "cards": 89,
@@ -710,9 +710,9 @@
   },
   "precon/DesertBloom_OTC": {
    "cards": 86,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 163,
-   "complete": 40
+   "complete": 41
   },
   "precon/DevourForPower_CM2": {
    "cards": 76,
@@ -818,9 +818,9 @@
   },
   "precon/EnhancedEvolution_C20": {
    "cards": 85,
-   "cardsComplete": 9,
+   "cardsComplete": 10,
    "units": 151,
-   "complete": 44
+   "complete": 45
   },
   "precon/EntropicUprising_C16": {
    "cards": 84,
@@ -860,9 +860,9 @@
   },
   "precon/ExitFromExile_CLB": {
    "cards": 79,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 140,
-   "complete": 34
+   "complete": 35
   },
   "precon/ExplorersOfTheDeep_LCC": {
    "cards": 82,
@@ -908,9 +908,9 @@
   },
   "precon/FelineFerocity_C17": {
    "cards": 89,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 170,
-   "complete": 42
+   "complete": 43
   },
   "precon/FirstFlight_SCD": {
    "cards": 72,
@@ -986,15 +986,15 @@
   },
   "precon/GuidedByNature_C14": {
    "cards": 76,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 117,
-   "complete": 34
+   "complete": 35
   },
   "precon/GuidedByNature_CMA": {
    "cards": 76,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 117,
-   "complete": 34
+   "complete": 35
   },
   "precon/HailCaesar_PIP": {
    "cards": 89,
@@ -1064,9 +1064,9 @@
   },
   "precon/LandSWrath_ZNC": {
    "cards": 82,
-   "cardsComplete": 12,
+   "cardsComplete": 14,
    "units": 127,
-   "complete": 34
+   "complete": 36
   },
   "precon/LandingPartyCollectorSEdition_TRC": {
    "cards": 95,
@@ -1202,9 +1202,9 @@
   },
   "precon/NatureSVengeance_C18": {
    "cards": 85,
-   "cardsComplete": 13,
+   "cardsComplete": 15,
    "units": 147,
-   "complete": 47
+   "complete": 49
   },
   "precon/NecronDynastiesCollectorSEdition_40K": {
    "cards": 71,
@@ -1334,9 +1334,9 @@
   },
   "precon/QuantumQuandrix_C21": {
    "cards": 81,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 140,
-   "complete": 38
+   "complete": 39
   },
   "precon/QuickDraw_OTC": {
    "cards": 75,
@@ -1352,9 +1352,9 @@
   },
   "precon/ReapTheTides_CMR": {
    "cards": 72,
-   "cardsComplete": 14,
+   "cardsComplete": 15,
    "units": 112,
-   "complete": 35
+   "complete": 36
   },
   "precon/RebellionRising_ONC": {
    "cards": 80,
@@ -1394,9 +1394,9 @@
   },
   "precon/RiveteersRampage_NCC": {
    "cards": 88,
-   "cardsComplete": 17,
+   "cardsComplete": 18,
    "units": 146,
-   "complete": 42
+   "complete": 43
   },
   "precon/RuthlessRegiment_C20": {
    "cards": 87,
@@ -1484,9 +1484,9 @@
   },
   "precon/SultaiArisen_TDC": {
    "cards": 88,
-   "cardsComplete": 12,
+   "cardsComplete": 13,
    "units": 145,
-   "complete": 36
+   "complete": 37
   },
   "precon/SwellTheHost_C15": {
    "cards": 77,
@@ -1502,9 +1502,9 @@
   },
   "precon/SymbioticSwarm_C20": {
    "cards": 85,
-   "cardsComplete": 13,
+   "cardsComplete": 14,
    "units": 138,
-   "complete": 40
+   "complete": 41
   },
   "precon/TemurRoar_TDC": {
    "cards": 89,
@@ -1558,7 +1558,7 @@
    "cards": 80,
    "cardsComplete": 9,
    "units": 138,
-   "complete": 37
+   "complete": 38
   },
   "precon/TokenTriumph_SCD": {
    "cards": 73,
@@ -1592,15 +1592,15 @@
   },
   "precon/TyranidSwarmCollectorSEdition_40K": {
    "cards": 81,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 136,
-   "complete": 36
+   "complete": 37
   },
   "precon/TyranidSwarm_40K": {
    "cards": 81,
-   "cardsComplete": 10,
+   "cardsComplete": 11,
    "units": 136,
-   "complete": 36
+   "complete": 37
   },
   "precon/UndeadUnleashed_MIC": {
    "cards": 75,
@@ -1688,15 +1688,15 @@
   },
   "precon/WitherbloomWitchcraft_C21": {
    "cards": 80,
-   "cardsComplete": 15,
+   "cardsComplete": 16,
    "units": 127,
-   "complete": 42
+   "complete": 43
   },
   "precon/WorldShaper_EOC": {
    "cards": 87,
-   "cardsComplete": 12,
+   "cardsComplete": 14,
    "units": 155,
-   "complete": 34
+   "complete": 36
   },
   "precon/WretchedRanks_FDC": {
    "cards": 68,
@@ -1721,7 +1721,7 @@
    "derive: refused-trigger": 22,
    "derive: unclaimed": 4485,
    "derive: unknownTriggers": 3022,
-   "filter: *": 10026,
+   "filter: *": 10000,
    "keyword: *": 3759,
    "kind: after-level": 206,
    "kind: chapter": 632,
@@ -1783,7 +1783,7 @@
    "derive: refused-trigger": 8,
    "derive: unclaimed": 5547,
    "derive: unknownTriggers": 1762,
-   "filter: *": 7028,
+   "filter: *": 6966,
    "keyword: *": 2304,
    "kind: after-level": 101,
    "kind: chapter": 406,

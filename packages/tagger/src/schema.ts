@@ -2190,7 +2190,11 @@ export interface UnitLimits {
 export interface FaceForm { face: number; keywords: { name: "flash" }[] }
 export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
-export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
+export interface UnitRead {
+  complete: boolean; unread: string[]; source?: "grammar" | "model";
+  /** #1993: a put of the unit repeats the words of the search right before it where the text prints "them", and is read as the put of the cards found (Harrow, Skyshroud Claim). Written only where `filter: no object` would be a reason without that reading. */
+  foundPut?: true;
+}
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {

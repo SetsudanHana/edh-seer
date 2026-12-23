@@ -1,4 +1,4 @@
-/** EXTRA COSTS COMPILED (#1993, option `extraCosts`): what a card's plan says with the option on, and that nothing changes with it off. Real rows from Mongo at DERIVE 638 (`__fixtures__/extra-cost-cards.json`), oracle text as stored. */
+/** EXTRA COSTS COMPILED (#1993, option `extraCosts`): what a card's plan says with the option on, and that nothing changes with it off. Real rows from Mongo at DERIVE 638, Harrow, Blighted Woodland and Skyshroud Claim at 639 (`__fixtures__/extra-cost-cards.json`), oracle text as stored. */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
@@ -64,14 +64,25 @@ describe("a card that waits in the hand, and says why", () => {
     // The row says why the card waits, not the first thing its clause leaves unread (Skaab Ruinator's: `kind: static-effect`).
     expect(rows(real(n), true)[0]!.slice(0, 2)).toEqual([1, waits]);
   });
-  test("a land for as many lands: Crop Rotation runs, Harrow waits for the reading of its search and says so", () => {
+  test("a land for as many lands or more: Crop Rotation and Harrow run", () => {
     const p = on(real("Crop Rotation"));
     expect(p.run.map((d) => d.steps.map((s) => s.op))).toEqual([["search", "put", "shuffle"]]);
     expect(p.cost).toEqual({ clause: 1, extra: { sacrifice: { n: 1, filter: { control: "you", token: null, type: "land" } } } });
     expect(rows(real("Crop Rotation"), true)).toEqual([]);
     expect(off(real("Crop Rotation")).run).toEqual([]);
-    expect(on(real("Harrow")).cost?.waits).toBe("filter: no object");
-    expect(rows(real("Harrow"), true).map((r) => r[1])).toEqual(["whole-card: filter: no object", "filter: no object"]);
+    const h = on(real("Harrow"));
+    expect(h.run.map((d) => d.steps.map((s) => s.op))).toEqual([["search", "put", "shuffle"]]);
+    expect(h.cost).toEqual(p.cost);
+    expect(rows(real("Harrow"), true)).toEqual([]);
+    expect(off(real("Harrow")).run).toEqual([]);
+  });
+  test("the put of the lands a search found (DERIVE 639) is read with the option only; without it the words are today's", () => {
+    for (const [n, clause] of [["Skyshroud Claim", 1], ["Blighted Woodland", 2]] as const) {
+      expect(on(real(n)).run.find((d) => d.clause === clause)?.steps.map((s) => s.op), n).toEqual(["search", "put", "shuffle"]);
+      expect(rows(real(n), true, ["add-mana"]), n).toEqual([]);
+      expect(off(real(n)).run, n).toEqual([]);
+      expect(rows(real(n), false, ["add-mana"]).map((r) => r.slice(0, 2)), n).toEqual([[clause, "filter: no object"]]);
+    }
   });
   test("Culling the Weak: a ritual that is never cast makes no mana, so its mana clause is a row", () => {
     expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);

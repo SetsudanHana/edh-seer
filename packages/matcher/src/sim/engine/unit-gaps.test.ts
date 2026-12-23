@@ -123,6 +123,11 @@ describe("#1993: while no extra cost is paid, a cost the form reads is refused i
     expect(engineReasons(unpaidUnits([left])[0]!, "Draw a card.", true)).toEqual(["action: pay sacrifice"]);
     const plain: Unit[] = [{ clause: 1, kind: "spell", steps: [{ op: "draw" }], read }];
     expect(unpaidUnits(plain)).toBe(plain);
+    // A put that repeats its search's words (DERIVE 639): the reason is back, in derive's order, and the mark is gone.
+    const found = (unread: string[]): unknown => unpaidUnits([{ clause: 1, kind: "spell", steps: [], read: { complete: unread.length === 0, unread, foundPut: true } }])[0]!.read;
+    expect(found([])).toEqual({ complete: false, unread: ["filter: no object"] });
+    expect(found(["cond: if", "filter: counter kind"])).toEqual({ complete: false, unread: ["cond: if", "filter: no object", "filter: counter kind"] });
+    expect(found(["cost: words left over"])).toEqual({ complete: false, unread: ["filter: no object"] });
   });
   test("War Room's life by colours is a cost nobody pays here: `other`, as its words were", () => {
     expect(engineReasons({ clause: 2, kind: "activated", cost: { mana: "{3}", tap: true, lifeCount: "commander-colors" }, steps: [{ op: "draw" }], read }, "Draw a card.", true)).toEqual(["action: pay other"]);

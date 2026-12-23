@@ -224,6 +224,8 @@ export interface ResidueFacts {
   limitReasons?: readonly string[];
   /** CF3a: the unit's trigger carries `firstEachTurn` ("... for the first time each turn" ends its header). */
   firstEachTurn?: boolean;
+  /** Take a put that repeats the words of the search right before it for a put of the cards found (`residue-object.ts`). */
+  foundPuts?: boolean;
   /** The unit's trigger watches the card itself. */
   selfTrigger?: boolean;
   /** The unit's trigger is a union of the card itself and a class of other objects (`Unit.trigger.union`). */
@@ -276,7 +278,7 @@ export function residueOf(f: ResidueFacts): string[] {
   const text = f.parts.map((p) => p.text).join(" ");
   const steps = f.steps.map((s) => s.step);
   if (!f.structured && f.parts.some((p) => p.abilityType === "static") && steps.some((s) => ONE_SHOT.has(s.op))) out.push("kind: static-effect");
-  const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true);
+  const ov = objectVerdict(f.steps, text, f.cardNames, f.selfTrigger === true, f.foundPuts === true);
 
   // 2. links, per token
   const carried: Record<string, number> = { unless: steps.filter((s) => s.when?.kind === "unless-pays").length, "for-each": steps.filter((s) => s.amount !== undefined && "count" in s.amount).length };

@@ -574,8 +574,7 @@ describe("an ability that discards", () => {
 });
 
 describe("a land is given up for as many lands", () => {
-  /** Harrow as a complete reading of its search gives it (DERIVE 639); the stored row leaves the put unread. */
-  const harrow = (over: Record<string, unknown> = {}): DeckCard => { const d = real("Harrow", over); d.tags = { ...d.tags!, units: d.tags!.units!.map((u) => ({ ...u, read: { complete: true, unread: [] } })) } as never; return d; };
+  const harrow = (over: Record<string, unknown> = {}): DeckCard => real("Harrow", over);
   const forests = (n: number): DeckCard[] => times(n, () => basic("Forest", "G"));
   const crop = (over: Record<string, unknown> = {}): DeckCard => real("Crop Rotation", over);
   /** Lands on the battlefield before each payment and at the end of the turn it was made in. */
@@ -591,6 +590,17 @@ describe("a land is given up for as many lands", () => {
     expect(new Set(pays.flatMap((p) => p.sacrificed))).toEqual(new Set(["Forest"]));
     expect(pays.every((p) => p.sacrificed.length === 1 && p.clause === null)).toBe(true);
     expect(new Set(net(ev, "Harrow"))).toEqual(new Set([1]));
+  });
+  test("Skyshroud Claim brings its two Forests once, and Blighted Woodland two for itself", () => {
+    const moves = (ev: Trace[], from: number, trial: number): string[] => { const out: string[] = []; for (const e of ev.slice(from)) { if (e.trial !== trial || (e.kind === "emit" && e.event === EV_SHUFFLE)) break; if (e.kind === "emit" && (e.event === EV_ENTERS || e.event === EV_LEAVES) && /Forest|Woodland/.test(e.card)) out.push(`${e.event === EV_ENTERS ? "+" : "-"}${e.card}`); } return out; };
+    const claim = play([...times(10, () => real("Skyshroud Claim")), ...times(4, () => vanilla(9)), ...forests(26)], { turns: 7, trials: 80 }).ev;
+    const cs = casts(claim, "Skyshroud Claim");
+    expect(cs.length).toBeGreaterThan(60);
+    expect(new Set(cs.map((c) => moves(claim, claim.indexOf(c), c.trial).join()))).toEqual(new Set(["+Forest,+Forest"]));
+    const wood = play([...times(12, () => real("Blighted Woodland")), ...times(6, () => vanilla(9)), ...forests(22)], { turns: 8, trials: 80 }).ev;
+    const gone = wood.filter((e) => e.kind === "emit" && e.event === EV_SACRIFICE && e.card === "Blighted Woodland");
+    expect(gone.length).toBeGreaterThan(20);
+    expect(new Set(gone.map((e) => moves(wood, wood.indexOf(e), e.trial).join()))).toEqual(new Set(["-Blighted Woodland,+Forest,+Forest"]));
   });
   test("Crop Rotation: one goes and one comes", () => {
     const { ev } = payments([...times(8, () => crop()), ...times(6, () => vanilla(9)), ...forests(26)], { turns: 6, trials: 80 });
@@ -790,7 +800,7 @@ describe("a card that waits is no card we can cast, in any choice", () => {
 });
 
 describe("a card that waits", () => {
-  test.each(["Big Score", "Harrow", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; with the option off it is, for its mana alone", (n) => {
+  test.each(["Big Score", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; with the option off it is, for its mana alone", (n) => {
     const deck = (): DeckCard[] => [...times(14, () => real(n, { manaCost: "{1}", manaValue: 1 })), ...times(6, () => vanilla(1, "Instant", "Answer")), ...times(4, () => vanilla(2)), ...mountains(20)];
     const o = { answers: new Set(["Answer"]) };
     for (const holdUp of [0, "held"] as const) expect(casts(play(deck(), { ...o, holdUp }).ev, n), String(holdUp)).toEqual([]);

@@ -827,7 +827,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 636: #1993 -- flavor words carry no rule (owner 2026-12-20)
 // 637: #1993 -- CF3a: activation limits (Unit.limits: timing, perTurn, loyalty, if), trigger limits (trigger.oncePerTurn, firstEachTurn; limits.doOnce) and printed Flash (CardTags.faces); narrower limits: reasons replace later: timing-limit; units and faces only
 // 638: #1993 -- card form reads a spell's additional cost exactly (Unit.additional), War Room's life by colours, and says cost: words left over
-export const DERIVE_VERSION = 638;
+// 639: #1993 -- a put that repeats the words of the search right before it is the put of the cards found (Harrow, Blighted Woodland, Skyshroud Claim); UnitRead.foundPut; units only
+export const DERIVE_VERSION = 639;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
