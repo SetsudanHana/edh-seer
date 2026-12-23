@@ -2,7 +2,7 @@
 import { describe, expect, test } from "vitest";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import * as census from "../clause-census.js";
-import { classOfUnit, E5B_COVERAGE, E5B_TRIGGER_VERBS, engineReasons, e4aClause, stepVerb, unitVerbs } from "./unit-gaps.js";
+import { classOfUnit, E5B_COVERAGE, E5B_TRIGGER_VERBS, engineReasons, e4aClause, stepVerb, unitVerbs, unpaidUnits } from "./unit-gaps.js";
 
 const unit = (steps: Partial<Step>[], over: Partial<Unit> = {}): Unit => ({ clause: 1, kind: "spell", steps: steps as Step[], read: { complete: true, unread: [] }, ...over });
 
@@ -106,5 +106,30 @@ describe("CF3a: a limit the engine does not honour refuses the unit (structural,
     expect(engineReasons(a({ perTurn: 1 }), "x")).toEqual(["limits: activation (engine)"]);
     expect(engineReasons(a({ if: { kind: "initiative", text: "you have the initiative" } }), "x")).toEqual(["limits: activation (engine)"]);
     expect(engineReasons(a({ loyalty: true }), "x")).toEqual([]);
+  });
+});
+
+describe("#1993: while no extra cost is paid, a cost the form reads is refused in the words it always was", () => {
+  const read = { complete: true, unread: [] as string[] }, one = { amount: "1", subject: { control: "you", token: null } } as never;
+  test("a spell's additional cost is its old unread clause, its verbs still steps", () => {
+    const [u] = unpaidUnits([{ clause: 1, kind: "spell", additional: { discard: [one] }, costAbilities: [0], steps: [], read }]);
+    expect(u).toEqual({ clause: 1, kind: "spell", costAbilities: [0], steps: [{ op: "discard" }], read: { complete: false, unread: ["later: additional-cost"] } });
+    expect(unitVerbs(unpaidUnits([{ clause: 1, kind: "static", additional: { life: "3" }, steps: [], read }])[0]!, "x")).toEqual(["lose-life"]);
+    expect(unpaidUnits([{ clause: 1, kind: "static", additional: { life: "3" }, steps: [], read }])[0]!.read.unread).toEqual(["kind: static-effect", "op: pay", "later: additional-cost"]);
+  });
+  test("`cost: words left over` is no reason here, and a list with neither is the same array", () => {
+    const left: Unit = { clause: 2, kind: "activated", cost: { sacrifice: [one] }, steps: [{ op: "draw" }], read: { complete: false, unread: ["cost: words left over"] } };
+    expect(unpaidUnits([left])[0]!.read).toEqual(read);
+    expect(engineReasons(unpaidUnits([left])[0]!, "Draw a card.", true)).toEqual(["action: pay sacrifice"]);
+    const plain: Unit[] = [{ clause: 1, kind: "spell", steps: [{ op: "draw" }], read }];
+    expect(unpaidUnits(plain)).toBe(plain);
+    // A put that repeats its search's words (DERIVE 639): the reason is back, in derive's order, and the mark is gone.
+    const found = (unread: string[]): unknown => unpaidUnits([{ clause: 1, kind: "spell", steps: [], read: { complete: unread.length === 0, unread, foundPut: true } }])[0]!.read;
+    expect(found([])).toEqual({ complete: false, unread: ["filter: no object"] });
+    expect(found(["cond: if", "filter: counter kind"])).toEqual({ complete: false, unread: ["cond: if", "filter: no object", "filter: counter kind"] });
+    expect(found(["cost: words left over"])).toEqual({ complete: false, unread: ["filter: no object"] });
+  });
+  test("War Room's life by colours is a cost nobody pays here: `other`, as its words were", () => {
+    expect(engineReasons({ clause: 2, kind: "activated", cost: { mana: "{3}", tap: true, lifeCount: "commander-colors" }, steps: [{ op: "draw" }], read }, "Draw a card.", true)).toEqual(["action: pay other"]);
   });
 });

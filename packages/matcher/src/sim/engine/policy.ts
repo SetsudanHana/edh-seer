@@ -11,6 +11,7 @@
  *  - what a tutor finds (`tutored`, owner 2026-10-07), reading the creature characteristics of the compiled def (CR 208.1, 702.90);
  *  - which cards to cast of the plain spells (`plainRank`, `choosePlainSpells`: `plain-choice.ts`, frozen, is the search; the policy owns the call and its tie ranks) and which card leaves a hand (`discardIndex`: the mulligan's bottom, CR 103.5, and the cleanup discard, CR 514.1).
  *  What stays in `legacy.ts`: the PAYABILITY the plain choice asks (`payableSet`) and the candidate lists it is given, which read the turn's ledger, boards and cast-trigger state (not state this module can see without the stack, E5). */
+import type { ExtraCost } from "./extra-cost.js";
 import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
@@ -35,6 +36,8 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   manaOf(card: S): ManaAbility;
   /** The pips of everything available to the player now (hand, commanders, priced activations). Set each turn by the caller: it reads the turn's own state. */
   needPips: () => number[];
+  /** The card is never cast (`SlotFx.extra` null), so its colours are wanted by nobody. */
+  waits?(card: S): boolean;
   /** `runStream`: the one-stream scheme (`streams: "run"`), where a tie falls to hand order and a pool is rotated by a random offset. */
   runStream: boolean;
   /** The policy stream's next number. */
@@ -79,7 +82,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       let boardColors = 0;
       for (const l of lands) boardColors |= env.nowColors(l);
       const demandPips: number[] = [];
-      for (const c of game.hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
+      for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) demandPips.push(...c.cost.pips);
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
@@ -148,7 +151,9 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
 
 /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor and its draw (the clause engine's marks only; a def carries neither),
  *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
-export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined }
+export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined;
+  /** EXTRA COSTS (`LegacyOptions.extraCosts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
+  extra?: ExtraCost | null }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
 
 /** The record of every card of the compiled deck: its def's effects and its marks (`marks` is read per slot, a slot absent from it has none). */
@@ -172,6 +177,10 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   defs: ReadonlyMap<S, CardDef<S>>;
   /** The record of a card (`slotFxOf`); a deck with nothing to record shares `PLAIN_FX`. */
   fxOf(s: S): SlotFx<S>;
+  /** Can the additional cost of `c` be paid from the hand and the board now (`SlotFx.extra`)? Asked only of a card that has one. */
+  extraReady?(c: S, extra: ExtraCost | null): boolean;
+  /** ...and is what a held answer needs still payable once it is (a permanent given up may feed a source that counts it)? Asked of a card whose mana the turn can pay. */
+  staysPayable?(c: S, extra: ExtraCost): boolean;
   /** The commanders (priced and cast from the command zone): what a tutor wants to reach. */
   commanders: readonly S[];
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
@@ -196,6 +205,7 @@ export interface ChoicePolicy<S> {
   /** The same for a draw spell or a tutor. */
   chooseDrawOrTutor(canAfford: CanAfford): number;
   /** What a tutor finds among the library cards in `may` (owner 2026-10-07): a land when the hand holds none; an accelerant while the board makes less than the commander costs (no commander: the dearest spell in hand); else the biggest creature the next turn can cast; else the cheapest card it may find.
+   *  A card that waits for its additional cost (`SlotFx.extra` null) is found only when nothing else can be, by the same rule: the search is mandatory when any card fits, and it is still a card to discard.
    *  CEILING: a tutor that puts the card onto the battlefield (Natural Order) is read as one to hand, the slower direction. */
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
@@ -222,9 +232,10 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   };
   // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
   let afford: CanAfford = () => false;
-  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && afford(c.manaValue, c.cost); };
-  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && afford(c.manaValue, c.cost); };
-  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && afford(c.manaValue, c.cost); };
+  const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost) && (f.extra == null || env.staysPayable === undefined || env.staysPayable(c, f.extra));
+  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && payable(c, f); };
+  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && payable(c, f); };
+  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && payable(c, f); };
   /** The first of the cheapest by `key`, the tie by the policy stream (the library's order is the shuffle, so "the first" of equals would be a game-stream pick). */
   const minTies = (xs: S[], key: (s: S) => number): S | undefined => {
     let ties: S[] = [];
@@ -266,11 +277,12 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return cheapestInHand(game.hand, okDraw);
     },
     tutored(may: ReadonlySet<S>, production: () => number): S | undefined {
-      const there = game.library.filter((s) => may.has(s));
+      const fits = game.library.filter((s) => may.has(s)), castable = fits.filter((s) => fxOf(s).extra !== null), there = castable.length > 0 ? castable : fits;
       if (there.length === 0) return undefined;
       const cheapest = (xs: S[]): S | undefined => minTies(xs, (s) => s.manaValue);
       if (!game.hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
-      const wants = env.commanders.length > 0 ? Math.max(...env.commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand).map((c) => c.manaValue));
+      const commanders = env.commanders.filter((e) => fxOf(e).extra !== null);
+      const wants = commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand && fxOf(c).extra !== null).map((c) => c.manaValue));
       if (production() < wants) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
       const next = production() + 1;
       // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.

@@ -93,7 +93,7 @@ const TESTED: Record<string, string> = {
   "115.1": "grammar/filter.test.ts — what a spell targets is `targets` (#896)",
   "205.2": "derive/self-enters-type.test.ts — a named-self enters trigger carries the card's own permanent types, read on the ability's own face (#1698)",
   "205.4c": "grammar/filter.test.ts — nonbasic is `basic: false` (#896)",
-  "118.8": "grammar/clause-record.test.ts — 'behold a Jace or pay {1}' is an additional cost with a choice: the behold is optional and the mana payment records no action (Countersculpt, #1349)",
+  "118.8": "derive/extra-cost.test.ts — a spell's mandatory additional cost, read whole, is `Unit.additional` and no step (#1993); grammar/clause-record.test.ts — 'behold a Jace or pay {1}' is an additional cost with a choice: the behold is optional and the mana payment records no action (Countersculpt, #1349)",
   "701.4a": "grammar/clause-record.test.ts — behold reveals a card or chooses a permanent and pays nothing, so 'as this land enters, you may behold a Jace' reads as an optional behold (Theorist's Sanctum, #1349)",
   "701.71a": "grammar/clause-record.test.ts — the Jace of 'empower Jace N' is the planeswalker type the token has, never the card: a card named Jace keeps it (Jace, Reality Sculptor, #1349)",
   "704.5i": "grammar/clause-record.test.ts — an exemption from the 0-loyalty state-based action is the unclaimed `other` and moves no card to a graveyard (Sanctum Lurker, #1349)",

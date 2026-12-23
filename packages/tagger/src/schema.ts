@@ -1351,6 +1351,8 @@ export interface Payment {
   /** A planeswalker's loyalty cost: "+1", "-2", "0", "-X". */
   loyalty?: string;
   life?: string;
+  /** #1993: life counted by the board, not printed as a number: War Room's "life equal to the number of colors in your commanders' color identity". Written on `Unit.cost` only; `Ability.payment` keeps the words in `other`. */
+  lifeCount?: "commander-colors";
   sacrifice?: CostObject[];
   discard?: CostObject[];
   exile?: CostObject[];
@@ -2188,7 +2190,11 @@ export interface UnitLimits {
 export interface FaceForm { face: number; keywords: { name: "flash" }[] }
 export type UnitKind = "spell" | "activated" | "triggered" | "static" | "replacement";
 /** The residue check's verdict (spec 2.9). CF1 task 2 writes `complete: false` and one reason on every unit; the next tasks replace it with the real check. `source` is omitted: it equals the row's `clauseSource`. */
-export interface UnitRead { complete: boolean; unread: string[]; source?: "grammar" | "model" }
+export interface UnitRead {
+  complete: boolean; unread: string[]; source?: "grammar" | "model";
+  /** #1993: a put of the unit repeats the words of the search right before it where the text prints "them", and is read as the put of the cards found (Harrow, Skyshroud Claim). Written only where `filter: no object` would be a reason without that reading. */
+  foundPut?: true;
+}
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {
@@ -2201,6 +2207,9 @@ export interface Unit {
   functionsIn?: Zone[];
   /** The activation cost, read once (`Ability.payment`, `paymentOf`): its verbs are no step. */
   cost?: Payment & { mana?: string };
+  /** #1993: the MANDATORY additional cost of the spell the clause prints (CR 118.8: "As an additional cost to cast this spell, discard a card."), when its whole phrase is one the reader holds (`additionalCostOf`). The cost is no step: `steps` is empty and its abilities are `costAbilities`.
+   *  Absent = the clause prints none, or one that is not read (`later: additional-cost`): an optional cost, a choice, an X, a part of another kind. */
+  additional?: Payment;
   /** Ability indices of what the unit no longer carries as a step because it is the cost, or the put's own state ("put it onto the battlefield tapped"): attribution only, so no ability is left on no step. Ascending. */
   costAbilities?: number[];
   /** A mana ability (CR 605.1a): no stack. Activated abilities only. */

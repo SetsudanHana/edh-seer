@@ -110,6 +110,18 @@ describe("the state of a card", () => {
     expect(state([cl(1, "b2")], run({ runs: [1] }))).toBe("gone");
     expect(state([cl(1, "a"), cl(2, "b2")], run({ runs: [2] }))).toBe("refused");
   });
+  test("a card that gives up a creature of ours works when that cost is paid and its clause runs, and only then", () => {
+    const pays = (o: Parameters<typeof run>[0] = {}): CardRun => ({ ...run(o), pays: true });
+    expect(state([cl(1, "b1")], run({ runs: [1] })), "no option on: nothing dies").toBe("gone");
+    expect(stateOf([cl(1, "b1")], "draw", pays({ runs: [1] }))).toEqual({ state: "working", readable: true, by: [1] });
+    expect(state([cl(1, "b1")], pays())).toBe("gone");
+    expect(state([cl(1, "b1")], pays({ declined: [1] })), "the deck has nothing to give up").toBe("gone");
+    expect(state([cl(1, "b2")], pays({ runs: [1] })), "a death is still not counted on").toBe("gone");
+    expect(state([cl(1, "b1")], pays({ runs: [1], held: true }))).toBe("held");
+    // Village Rites as the form gives it: the cost on one line, the draw on the other.
+    const rites = card("Rites", "As an additional cost to cast this spell, sacrifice a creature.\nDraw two cards.", [{ clause: 1, kind: "spell", additional: { sacrifice: [{ amount: "1", subject: { type: "creature" } }] }, steps: [], read }, { clause: 2, kind: "spell", steps: [draw()], read }], [], "Instant");
+    expect(stateOf(jobClauses(rites, indexList([])), "draw", pays({ runs: [2] }))).toEqual({ state: "working", readable: true, by: [2] });
+  });
   test("counts add up", () => {
     const c = noCounts();
     for (const s of ["working", "declined", "held", "refused", "unread", "gone", "combat", "opponents"] as const) count(c, { state: s, readable: s === "working" });

@@ -71,14 +71,16 @@ function rederived(source: Record<string, unknown>, doc: CardClausesDoc, records
 /** A COST ability is one the unit carries as `Unit.cost` (read from `payment`), not as a step: it is the same when the clause, kind, cost words, count and payment are. Its emits and amount are edge facts the unit does not read (the grammar types the sacrificed land, the model does not). */
 const sameCostAbility = (a: CardTags["abilities"][number], b: CardTags["abilities"][number]): boolean =>
   a.clause === b.clause && (a.face ?? 0) === (b.face ?? 0) && a.kind === b.kind && a.cost === b.cost && JSON.stringify(a.count) === JSON.stringify(b.count) && JSON.stringify(a.payment) === JSON.stringify(b.payment) && JSON.stringify(a.effect) === JSON.stringify(b.effect);
+/** The unit reads complete, and not only for a put that repeats its search's words (`UnitRead.foundPut`): the grammar's plain reading is taken before that one. */
+const readsAlone = (u: Unit): boolean => u.read.complete && u.read.foundPut !== true;
 export function adoptGrammarUnits(model: CardTags, grammar: CardTags): CardTags {
   if (model.units === undefined || grammar.units === undefined) return model;
   const refs = (u: Unit): number[] => [...(u.costAbilities ?? []), ...(u.headerAbilities ?? []), ...u.steps.flatMap((x) => x.abilities ?? [])].sort((a, b) => a - b);
   let changed = false;
   const units = model.units.map((mu) => {
-    if (mu.read.complete || mu.clause === 0 || mu.modes !== undefined) return mu;
+    if (readsAlone(mu) || mu.clause === 0 || mu.modes !== undefined) return mu;
     const gu = grammar.units!.find((u) => u.clause === mu.clause && u.face === mu.face);
-    if (gu === undefined || !gu.read.complete || gu.modes !== undefined || gu.kind !== mu.kind) return mu;
+    if (gu === undefined || !readsAlone(gu) || gu.modes !== undefined || gu.kind !== mu.kind) return mu;
     const mine = refs(mu), theirs = refs(gu);
     if (JSON.stringify(mine) !== JSON.stringify(theirs)) return mu;
     const costs = new Set([...(gu.costAbilities ?? []), ...(gu.headerAbilities ?? [])]);
@@ -129,7 +131,7 @@ export function deriveRow({ doc, source, isToken }: DeriveItem): DeriveResult {
   }
   const kept = rederived(source, doc, doc.canonical as ClauseRecord[], undefined, tags, isToken);
   // CF1b: a unit the model's reading leaves incomplete may be the grammar's (`adoptGrammarUnits`); the grammar's side is derived only for a row that has one.
-  if (grammarSide !== undefined && kept.units?.some((u) => !u.read.complete && u.clause !== 0)) {
+  if (grammarSide !== undefined && kept.units?.some((u) => !readsAlone(u) && u.clause !== 0)) {
     const grammarKept = rederived(source, doc, grammarSide.records, grammarSide.readings, grammarSide.tags);
     return { tags: adoptGrammarUnits(kept, grammarKept), fromGrammar: false };
   }

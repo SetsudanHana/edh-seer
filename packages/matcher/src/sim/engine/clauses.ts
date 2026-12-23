@@ -19,6 +19,7 @@ import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
+import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
@@ -69,6 +70,8 @@ export interface ActivationFacts {
   sacrificeSelf: boolean;
   /** The most lands its own steps put onto the battlefield. The pilot's fact: a mana source is given up (`sacrificeSelf`) only for at least as many lands (owner ruling 2026-12-21: never sacrifice a mana source to draw). The plan refuses nothing for it. */
   landsPut: number;
+  /** The rest of its cost, all of it paid (`extraCosts`): absent when it is mana, {T} and the permanent itself alone. */
+  extra?: ExtraCost;
   /** At most this many uses a turn. */
   perTurn?: number;
   timing?: "sorcery" | "your-turn";
@@ -100,7 +103,11 @@ export interface ClauseDef {
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
 }
 export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
-export interface Compiled { defs: ClauseDef[]; skipped: Skipped[] }
+export interface Compiled {
+  defs: ClauseDef[]; skipped: Skipped[];
+  /** With `extra`: the mandatory additional cost of the card, read or not (`spellCostOf`). A read one is no clause that runs: it is the `cost` of the card's spell clauses. */
+  cost?: SpellCost;
+}
 
 const reasonOf = (r: string): string => r;
 /** The skip reason of an Adventure half (CR 716.4). */
@@ -212,8 +219,9 @@ function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: tru
 }
 
 /** The facts of an activated unit `activationReasons` refused nothing of. `landsPut` waits for the steps. */
-function activationOf(u: Unit): ActivationFacts {
-  const out: ActivationFacts = { tap: u.cost?.tap === true, sacrificeSelf: (u.cost?.sacrifice?.length ?? 0) > 0, landsPut: 0 };
+function activationOf(u: Unit, extra: ExtraCost | undefined): ActivationFacts {
+  const out: ActivationFacts = { tap: u.cost?.tap === true, sacrificeSelf: (u.cost?.sacrifice ?? []).some((o) => o.subject.self === true), landsPut: 0 };
+  if (extra !== undefined) out.extra = extra;
   if (u.cost?.mana !== undefined) out.mana = u.cost.mana;
   if (u.limits?.perTurn !== undefined) out.perTurn = u.limits.perTurn;
   if (u.limits?.timing === "sorcery" || u.limits?.timing === "your-turn") out.timing = u.limits.timing;
@@ -230,25 +238,28 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
 }
 
 /** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
-export function compileClausesDetailed(dc: DeckCard): Compiled {
+export function compileClausesDetailed(dc: DeckCard, extra = false): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return { defs, skipped };
+  const units = engineUnits(dc, extra), spellCost = extra ? spellCostOf(dc) : undefined;
   const name = dc.card.name;
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
   for (const seg of segs) {
     if (!SEGMENT_RULES.has(seg.kind)) continue;
-    const u = tags.units.find((x) => x.clause === seg.id);
+    const u = units.find((x) => x.clause === seg.id);
     if (u === undefined) continue;
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
+    const paid = extra ? activationExtra(u) : undefined;
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
-      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true)].filter((r, i, a) => a.indexOf(r) === i);
+      const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true, paid)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
     };
     // CR 716.4: an adventurer card has only its normal characteristics everywhere but on the stack as an Adventure, so casting the creature runs none of the Adventure half's clauses (`clause-plan.ts` reads the skip as no refusal of the creature). Omen cards share the `adventure` layout and their rule reads the same, so the skip holds for them too.
     // CEILING: the engine casts a card, never "as an Adventure" (or an Omen), so that half is never run. Measured 2026-12-19 over the 277 decks: 39 cards / 62 slots carry a skipped half (56 Adventure slots, 6 Omen slots on 4 cards); 3 cards / 5 slots ran that half before E5b-F4 and are now lost (Beanstalk Giant 3, Young Blue Dragon 1, Foulmire Knight 1); corpus: 159 adventure-layout cards, 13 of them Omen.
     if (dc.card.layout === "adventure" && (u.face ?? 0) !== 0) { skip(ADVENTURE_FACE); continue; }
+    if (u.additional !== undefined) continue; // the spell's cost (`spellCost`), no clause of its own
     // E5b-F7 T13 (CR 700.2): a plain "choose one" (a trigger's header, or a modal spell's) is carried; every other modal shape stays `kind: modal`.
     // CEILING: a modal unit is READ as a whole (derive's residue is per unit, not per mode), so one unread mode refuses the card even when another mode could run (The Mightstone and Weakstone: the -5/-5 mode is `op: modify-pt`, its draw mode runs). Measured 2026-12-20 over the 277 decks: 1 card / 3 slots.
     const oneOf = u.modes !== undefined && chooseOne(u.modes);
@@ -257,7 +268,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.modes !== undefined && !oneOf) { skip("kind: modal"); continue; }
     if ((u.mana === true || (verbs.length > 0 && verbs.every((v) => v === "add-mana")))) { skip("mana: mana line", "mana"); continue; }
     if (!u.read.complete) { skip(u.read.unread[0] ?? "unit: unread"); continue; }
-    const eng = engineReasons(u, text, true)[0];
+    const eng = engineReasons(u, text, true, paid)[0];
     if (eng !== undefined) { skip(eng); continue; }
     if (u.steps.length === 0 && u.modes === undefined) { skip("unit: no step"); continue; }
     // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
@@ -292,7 +303,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
-    if (u.kind === "activated") def.activation = activationOf(u);
+    if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
@@ -326,23 +337,26 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the
   // effect clause on its own is a FREE spell, not what the card does. Every other clause of such a card is refused too.
-  // CEILING: refuse the whole card rather than carry the cost (the card form has no cost field for a spell yet, CF3). Measured 42 clauses refused over the 31,295 derived cards (2026-12-17).
+  // With `extraCosts` on a cost the form holds is carried (`Compiled.cost`), and only one that is not read comes here.
+  // CEILING: refuse the whole card rather than carry the cost. Measured 42 clauses refused over the 31,295 derived cards (2026-12-17).
   const COST = /^later: (?:additional|alternative)-cost$/;
-  const costly = tags.units.some((u) => u.read.unread.some((r) => COST.test(r)));
+  const costly = units.some((u) => u.read.unread.some((r) => COST.test(r)));
   if (costly && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "later: additional-cost (sibling clause)", all: ["later: additional-cost (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
     defs.length = 0;
   }
+  const paid = spellCost?.extra === undefined ? undefined : units.find((u) => u.clause === spellCost.clause)!.additional;
+  if (paid !== undefined) for (const d of defs) if (d.kind === "spell") d.cost = paid;
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
-  const instead = tags.units.some((u) => u.read.unread.includes("link: instead"));
+  const instead = units.some((u) => u.read.unread.includes("link: instead"));
   if (instead && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
     defs.length = 0;
   }
-  return { defs, skipped };
+  return { defs, skipped, ...(spellCost === undefined ? {} : { cost: spellCost }) };
 }
 
 /** The card's ClauseDefs, in clause order. */

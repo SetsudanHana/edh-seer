@@ -6,6 +6,7 @@
  *   - the player itself ("you");
  *   - an attributed ability whose `effect.subject` or `targets` hold EVERY qualifier word the printed object has (types, subtypes, colours, keywords, states, numbers), with its controller agreeing and no
  *     target slot marked `unread`.
+ *   - the cards a search right before it found, when a put repeats that search's words where the text prints "them" (`foundPuts`, asked for only when the reading fails without it: `UnitRead.foundPut`).
  *  Anything else is `filter: no object` (or `filter: target unread` for a slot the grammar marked partial), and an "it" with no antecedent is `self: unplaced`.
  *  CEILING: coverage is word-for-word over the values and keys of the attributed subjects, not a parse of the object phrase; an uncovered word is a refusal, a covered one is accepted even when the subject uses it for another field. */
 import type { Ability } from "../schema.js";
@@ -66,9 +67,13 @@ const PRONOUN = /^(?:it|them|itself|that [a-z]+|those [a-z]+|its [a-z]+|their [a
 /** "put ONE onto the battlefield tapped and the other into your hand": after a search for several cards, "one" ("one of them", and the model record's "one onto the battlefield tapped") is a back-reference to the cards found, like "them" (E5b-F2). */
 const SPLIT_ONE = /^one(?: of them| of those cards)?(?: onto the battlefield(?: tapped)?| into your hand)?$/i;
 
+/** "Search your library for up to two basic land cards, put THEM onto the battlefield": some stored records write the search's words again for "them".
+ *  CEILING: "put them" is looked for in the whole unit, not at this put: a unit with two puts, one of them "them", would pass a second one that repeats a search's words. No stored record does (38 cards at DERIVE 639). */
+const PUTS_FOUND = /\bputs? (?:it|them|that card|those cards)\b/i;
+
 export interface ObjectVerdict { noObject: boolean; targetUnread: boolean; selfUnplaced: boolean; counterKind: boolean; /** A created token whose attachment, quoted ability or keywords the record does not carry. */ tokenDef: boolean; /** Keywords printed with a value the record does not carry. */ keywordValues: string[] }
 
-export function objectVerdict(steps: readonly StepFact[], text: string, cardNames: readonly string[], selfTrigger: boolean): ObjectVerdict {
+export function objectVerdict(steps: readonly StepFact[], text: string, cardNames: readonly string[], selfTrigger: boolean, foundPuts: boolean): ObjectVerdict {
   const v: ObjectVerdict = { noObject: false, targetUnread: false, selfUnplaced: false, counterKind: false, tokenDef: false, keywordValues: [] };
   let tokenChecked = false;
   const names = cardNames.filter((n) => n !== "").map((n) => n.toLowerCase());
@@ -76,8 +81,11 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
   let antecedent = false;
   /** An earlier search named several cards ("up to two basic land cards"): the found cards are what a later "one" names. */
   let foundSeveral = false;
+  /** The words of the search the step comes right after, or "" (a second search of the unit still says where it looks). */
+  let found = "", next = "";
   for (const sf of steps) {
     const op = sf.step.op;
+    found = next; next = op === "search" && !sf.own ? (sf.action?.object ?? "").toLowerCase().replace(/^your library for /, "").trim() : "";
     if (op === "create" && !sf.own) {
       const made = subjectsOf(sf.made);
       // coverage comes from the ability attributed to THIS step: a target the sentence prints on a sibling step ("Return target ... You create a token") is not this step's
@@ -103,7 +111,7 @@ export function objectVerdict(steps: readonly StepFact[], text: string, cardName
     // the grammar reads a printed "it" as the card's own name ("sacrifice it" -> "this land"): in a unit that watches the card, with nothing earlier for "it" to name, the printed word is what counts
     const printedIt = new RegExp(`\\b(?:${op === "add-counter" || op === "remove-counter" ? "counter" : op}|sacrifices?|exiles?|returns?|puts?|shuffles?|taps?|untaps?|destroys?) it\\b`, "i").test(text);
     let ok = false;
-    const pronoun = PRONOUN.test(phrase) || (foundSeveral && SPLIT_ONE.test(phrase));
+    const pronoun = PRONOUN.test(phrase) || (foundSeveral && SPLIT_ONE.test(phrase)) || (foundPuts && op === "put" && found !== "" && phrase === found && PUTS_FOUND.test(text));
     if (!isSelf && selfTrigger && !antecedent && printedIt) { v.selfUnplaced = true; v.noObject = false; antecedent = true; continue; }
     if (isSelf) ok = true;
     else if (phrase === "") ok = false;

@@ -259,3 +259,28 @@ describe("the discard and the plain choice's ranks are the policy's", () => {
     expect(pick.spells).toEqual([0, 2]);
   });
 });
+
+describe("a card that waits for its additional cost (`SlotFx.extra` null) is no card the pilot can cast", () => {
+  const d = build([], ["Sol Ring", "Glistener Elf", "Serra Angel", "Wurmcoil Engine", "Demonic Tutor", "Lightning Bolt", "Forest"]);
+  const waits = (n: string): void => { d.fx.set(d.at(n), { ...PLAIN_FX, plain: false, extra: null }); };
+  waits("Wurmcoil Engine"); waits("Lightning Bolt");
+  const find = (hand: string[], library: string[], makes: number): string | undefined => policy(d, hand, library).tutored(new Set(library.map((n) => d.at(n))), () => makes)?.name;
+  test("a tutor passes it over, as the biggest creature and as the cheapest card", () => {
+    expect(find(["Forest"], ["Wurmcoil Engine", "Serra Angel"], 9)).toBe("Serra Angel");
+    expect(find(["Forest"], ["Lightning Bolt", "Demonic Tutor"], 0)).toBe("Demonic Tutor");
+  });
+  test("with nothing else to find it is found, by the same rule as any card", () => {
+    expect(find(["Forest"], ["Lightning Bolt", "Wurmcoil Engine"], 9)).toBe("Wurmcoil Engine");
+  });
+  test("one in the hand is not the dearest spell the tutor finds mana for", () => {
+    expect(find(["Forest", "Wurmcoil Engine"], ["Sol Ring", "Glistener Elf"], 1)).toBe("Glistener Elf");
+    expect(find(["Forest", "Serra Angel"], ["Sol Ring", "Glistener Elf"], 1)).toBe("Sol Ring");
+  });
+  test("nor is a commander that waits the spell it finds mana for", () => {
+    const e = build(["Atraxa, Praetors' Voice"], ["Sol Ring", "Glistener Elf", "Forest"]);
+    const found = (): string | undefined => policy(e, ["Forest"], ["Sol Ring", "Glistener Elf"]).tutored(new Set([e.at("Sol Ring"), e.at("Glistener Elf")]), () => 1)?.name;
+    expect(found()).toBe("Sol Ring");
+    e.fx.set(e.cmd[0]!, { ...PLAIN_FX, plain: false, extra: null });
+    expect(found()).toBe("Glistener Elf");
+  });
+});

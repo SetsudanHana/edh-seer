@@ -71,7 +71,7 @@ export function classOfForm(dc: DeckCard, u: Unit, texts: ReadonlyMap<number, st
   // A spell is cast whole: what a sibling line of it costs or aims at, the job line needs too.
   if (u.kind === "spell") for (const o of dc.tags!.units as readonly Unit[]) {
     if (o === u || o.kind !== "spell" || o.modes !== undefined || (o.face ?? 0) !== (u.face ?? 0)) continue;
-    if (o.read.unread.includes("later: additional-cost") && sacrificesOne(o)) return "b1";
+    if (o.additional?.sacrifice?.some((x) => creature(x.subject.self === true ? undefined : (x.subject as SubjectFilter))) === true || (o.read.unread.includes("later: additional-cost") && sacrificesOne(o))) return "b1";
     if (aimedAtOpponent(texts.get(o.clause) ?? "")) return "d";
   }
   return "a";
@@ -158,11 +158,11 @@ export type DeckCounts = Record<Job, JobCounts>;
 export const emptyDeck = (): DeckCounts => Object.fromEntries(JOBS.map((j) => [j, noCounts()])) as DeckCounts;
 
 /** What the run said of the card's clauses: `runs` the clauses that run and whose run steps name the job, `declined` those the pilot never uses. */
-export interface CardRun { held: boolean; runs(clause: number, job: Job): boolean; declined(clause: number): boolean }
+export interface CardRun { held: boolean; /** Extra costs are paid (`--costs`): a clause that gives up a creature of ours (class `b1`) counts as one that can fire when it runs. */ pays?: boolean; runs(clause: number, job: Job): boolean; declined(clause: number): boolean }
 export type State = "working" | "declined" | "held" | "refused" | "unread" | "gone" | "combat" | "opponents";
-/** THE STATE OF ONE CARD FOR ONE JOB, or undefined when it does not have the job. A clause outside class `a` never makes a card work: a death trigger that is read and never fires is not a working draw. */
+/** THE STATE OF ONE CARD FOR ONE JOB, or undefined when it does not have the job. A clause outside class `a` never makes a card work: a death trigger that is read and never fires is not a working draw. With `pays` a clause of class `b1` that runs is one of class `a`. */
 export function stateOf(clauses: readonly JobClause[], job: Job, run: CardRun): { state: State; readable: boolean; /** The clauses that make it work. */ by: number[] } | undefined {
-  const own = clauses.filter((c) => c.job === job);
+  const own = clauses.filter((c) => c.job === job).map((c) => (run.pays === true && c.cls === "b1" && run.runs(c.clause, job) ? { ...c, cls: "a" as const } : c));
   if (own.length === 0) return undefined;
   const best = CLASSES.find((k) => own.some((c) => c.cls === k))!;
   if (best !== "a") return { state: best === "c" ? "combat" : best === "d" ? "opponents" : "gone", readable: false, by: [] };
