@@ -33,6 +33,7 @@ import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, typ
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, pipsCheck, unitsMax } from "./pay.js";
+import type { ExtraCost, SpellCost } from "./extra-cost.js";
 import { castAtInstantSpeed, fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import { loseLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
@@ -55,6 +56,8 @@ export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
+/** TESTS (#1993): with `on`, every cast is asked for its additional cost: a card that has one must have been paid for since the last cast, once and in full, and a card that has none must not have been. `casts`: casts of a card with such a cost. `paid`: payments made. */
+export const extraCheck = { on: false, casts: 0, paid: 0 };
 export const boardCheck = { on: false, checked: 0, /** Turns read as ending with no held card (#2004 round 4), each one counted whole and found to count zero. */ quiet: 0 };
 /** Are two boards the same sources (what `contentOf` writes: key, amount, colours and tap bonuses, in order)? A hypothetical board that is the same as one already built is replaced by it (#2004 round 3), so every check of it is a check of the one board. */
 function sameBoard(a: readonly PaySource[], b: readonly PaySource[]): boolean {
@@ -664,6 +667,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** The activated clauses of a card's plan the pilot never uses, by card name and clause, each with the not-run list's reason (`joinUnhandled`). Written only where `plan` declines one, so the list and the pilot cannot disagree. */
   const declined = new Map<string, Map<number, string>>();
   const decline = (dc: DeckCard, d: ClauseDef, reason: string): void => { const m = declined.get(dc.card.name); if (m === undefined) declined.set(dc.card.name, new Map([[d.clause, reason]])); else m.set(d.clause, reason); };
+  /** The cards with a mandatory additional cost, held ones too (`extraCosts`). */
+  const spellCosts = new Map<DeckSlot, SpellCost>();
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
@@ -677,6 +682,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, half, extraCosts);
+    if (pl?.cost !== undefined) spellCosts.set(slot, pl.cost);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
     // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
@@ -752,12 +758,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const r = slotFx.get(slot)!;
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
   }
+  // EXTRA COSTS: a card that waits for its cost loses every mark, so no step looks at it; one that can be paid keeps the marks that say when it is cast, and is never plain: the plain choice weighs mana alone, and two of its spells could want the same card. A held card keeps its record: it is never cast.
+  // CEILING: a held instant's own additional cost is not asked when it is reserved or counted as held with mana up (Bitter Triumph), and a commander or a ritual with a mandatory cost is never cast, a cost the engine can pay included. Measured 2026-12-23 over the 277 decks: no commander has one, and the rituals that do (Culling the Weak) ask for a sacrifice, which nothing pays yet.
+  for (const [slot, cost] of spellCosts) {
+    const f = slotFx.get(slot)!;
+    if (f.held !== undefined) continue;
+    const extra = cost.waits !== undefined || cost.extra === undefined || f.ritual !== undefined || isExtra(slot) ? null : cost.extra;
+    slotFx.set(slot, extra === null ? { ...PLAIN_FX, plain: false, extra } : { ...f, plain: false, extra });
+  }
+  const anyExtra = slots.some((c) => slotFx.get(c)!.extra !== undefined);
+  /** A card with an additional cost that no earlier step casts: neither ramp, draw, tutor nor fixer. */
+  const costedOther = (f: SlotFx<DeckSlot>): boolean => f.extra != null && f.accel === null && f.draw === undefined && f.tutor === undefined && !f.fixer;
+  const anyCostedOther = anyExtra && slots.some((c) => costedOther(slotFx.get(c)!));
   /** WHAT MAY BE CAST AT THE END STEP BEFORE OUR TURN (`stubPhase`), and in which step of the spend: an instant or a card with flash (`castAtInstantSpeed`) that is not held (H1: never cast), no ritual (owner 2026-12-05: only for the spell it pays for) and no land; as the policy marks it, "ramp", "draw" (it draws or finds a card for the hand) or "plain". A card the engine cannot read is cast as a plain spell with no effect, as it is in the main phase. Empty for every other deck and arm.
-   *  CEILING: a commander with flash waits for our main phase, a card that may be cast "as though it had flash" does too (Leyline of Anticipation's grant and Rout's own are not read), and so does a colour fixer with flash. Measured 2026-12-22 over the 277 decks: 0 commanders have flash, 0 fixers have it, and 24 names print such a permission in 42 slots. */
+   *  CEILING: a permanent with flash and an additional cost waits for our main phase (no deck card is one the engine can pay for), a commander with flash waits for it too, a card that may be cast "as though it had flash" does too (Leyline of Anticipation's grant and Rout's own are not read), and so does a colour fixer with flash. Measured 2026-12-22 over the 277 decks: 0 commanders have flash, 0 fixers have it, and 24 names print such a permission in 42 slots. */
   const late = new Map<DeckSlot, "ramp" | "draw" | "plain">();
   if (heldMode && heldInstants.size > 0) deck.forEach((dc, i) => {
     const sl = slots[i]!, r = slotFx.get(sl)!;
-    if (sl.isLand || sl.cost === null || r.held !== undefined || r.ritual !== undefined || r.fixer || !castAtInstantSpeed(dc)) return;
+    if (sl.isLand || sl.cost === null || r.held !== undefined || r.ritual !== undefined || r.fixer || r.extra === null || costedOther(r) || !castAtInstantSpeed(dc)) return;
     late.set(sl, r.accel !== null ? "ramp" : r.draw !== undefined || r.tutor !== undefined ? "draw" : "plain");
   });
   /** The end-step spend in this run: the arm holds up, and the deck has a held instant and something to spend mana on at the end step. Every other deck and arm asks one boolean. */
@@ -779,7 +797,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const anyHeld = marks.library.some((m) => m.held !== undefined);
   const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => slotFx.get(s)!;
   /** A deck with no fixer, ritual, tutor, draw, accelerant or held card never looks a card up. */
-  const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld ? fxRaw : () => PLAIN_FX;
+  const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld || anyExtra ? fxRaw : () => PLAIN_FX;
   /** Is the card held (E4f, `policy.ts`: an answer or a protection spell, never cast)? A deck with none never looks a card up. */
   const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => slotFx.get(s)!.held : () => undefined;
   /** The commanders that are accelerants (they start in the hand, not the command zone): few, so a commander is asked by identity, with no lookup. */
@@ -822,8 +840,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const sbaOn = deckDefs.sbaMask !== 0;
   sbaStats.exempt = deckDefs.sbaExempt.map((c) => c.name).sort();
   /** THE POLICY'S CHOICES (E4f, `policy.ts`), one for the run: the discard, the accelerant, fixer, draw and tutor picks, the plain choice's call. The stream is read live (`policyRand` is set at the top of each game). */
+  /** CAN THE ADDITIONAL COST OF `c`, A CARD OF THE HAND, BE PAID NOW: enough other cards to discard. A land pays only when the hand still has one for an open land drop. */
+  const extraReady = (c: DeckSlot, extra: ExtraCost | null): boolean => {
+    if (extra === null) return false;
+    const d = extra.discard;
+    if (d === undefined) return false;
+    let n = d.land === true && game.landsPlayed < game.landsAllowed ? -1 : 0;
+    for (const h of game.hand) if (h !== c && !isExtra(h) && (d.land !== true || h.isLand)) n++;
+    return n >= d.n;
+  };
   const choices = makeChoicePolicy<DeckSlot>({
-    game, defs: deckDefs.of, fxOf, commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
+    game, defs: deckDefs.of, fxOf, extraReady, commanders: extras, any: { accel: anyAccel, fixer: anyFixer, drawOrTutor: anyDraw || anyTutor },
     runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick,
   });
   const deckSet = new Set<DeckSlot>(slots);
@@ -1295,7 +1322,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // (Built once per run: they read `game.turn`, so the closure is made once and no per-turn closure is stored.)
     // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
     // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-    const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e));
+    const neverCast: (e: DeckSlot) => boolean = spellCosts.size === 0 ? () => false : (e) => spellCosts.has(e);
+    const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e) && !neverCast(e));
     /** The end-step spend is being made (`stubPhase`). */
     let stubOn = false;
     /** `holdUp: "held"`: THE FIRST TURN OF THIS GAME ON WHICH A HELD INSTANT WAS IN HAND AT ANY POINT OF THE MAIN PHASE THAT READS IT (`firstHeldSeen`): as it opens, at a decision (`reserveNow`, `holdsNow`) or as it ends; 0 while there was none. A phase that opens with one and discards it (Faithless Looting) is one, though `firstHeldTurn` names a later turn or none. Before it the arm is greedy's, so the end-step spend does nothing. */
@@ -1370,6 +1398,38 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const plainLater: (() => void)[] = [];
     /** The facts of a card on the battlefield for an object test; it is `src` itself when the clause is about it ("another", "this"). */
     const factsOnBoard = (c: DeckSlot, src: DeckSlot | null): ObjectFacts => { const f = slotFacts.get(c)!; f.isSelf = c === src; return f; };
+    /** A card of the hand is discarded (CR 701.9a). `event`, for the trace: 1 in the plain step, 4 at random, 8 as a spell's additional cost. */
+    const discardCard = (out: DeckSlot, event: number): void => {
+      if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event, card: out.name, hand: game.hand.length });
+      if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
+      game.graveyard.push(out);
+      if (out.isLand) landsDiscarded++;
+      emit(EV_DISCARD, out);
+    };
+    /** The payment made since the last cast (`extraCheck`). */
+    let extraPaid: { card: DeckSlot; cards: DeckSlot[] } | null = null;
+    /** THE ADDITIONAL COST OF `c` IS PAID, once, after its mana and before it is cast (CR 601.2h, 601.2i), `c` out of the hand already. `extraReady` said it can be. The cards are the cleanup's choice (`discardIndex`), of the lands when only a land pays. What a discard triggers waits for the caller's priority, above the spell (CR 603.3). */
+    const payExtra = (c: DeckSlot): void => {
+      const d = fxOf(c).extra?.discard;
+      if (d === undefined || extraPaid !== null) throw new Error(`legacy: ${c.name} is cast at T${game.turn} with ${d === undefined ? "a cost nothing pays" : "a payment left over"}`);
+      const cards: DeckSlot[] = [];
+      for (let k = 0; k < d.n; k++) {
+        const from = game.hand.filter((x) => !isExtra(x) && (d.land !== true || x.isLand));
+        if (from.length === 0) throw new Error(`legacy: ${c.name} is cast at T${game.turn} and its additional cost cannot be paid (CR 601.2h)`);
+        const out = from[choices.discardIndex(from)]!;
+        cards.push(out);
+        discardCard(out, 8);
+      }
+      extraCheck.paid++;
+      extraPaid = { card: c, cards };
+    };
+    /** `extraCheck`: the cast of `c` is the one its payment was for. */
+    const checkExtra = (c: DeckSlot): void => {
+      const x = fxOf(c).extra, p = extraPaid;
+      if (x === undefined ? p !== null : x === null || p === null || p.card !== c || p.cards.length !== x.discard?.n || (x.discard.land === true && p.cards.some((q) => !q.isLand)))
+        throw new Error(`legacy: ${c.name} is cast at T${game.turn} with ${p === null ? "no payment" : `${p.cards.length} card(s) discarded for ${p.card.name}`}`);
+      if (x !== undefined) extraCheck.casts++;
+    };
     /** E5b T2: THE EXECUTOR'S GAME (`clause-exec.ts`), built once per run. */
     const execEnv: ExecEnv<DeckSlot> = {
       draw: (): void => { drawCards(1); },
@@ -1393,11 +1453,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: "", hand: game.hand.length }); return; }
         // The cleanup's choice (CR 514.1, `discardIndex`), over the cards the hand can spare.
         const out = pool[choices.discardIndex(pool)]!;
-        if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: plainProtect !== null ? 1 : 0, card: out.name, hand: game.hand.length });
-        if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
-        game.graveyard.push(out);
-        if (out.isLand) landsDiscarded++;
-        emit(EV_DISCARD, out);
+        discardCard(out, plainProtect !== null ? 1 : 0);
       },
       // E5b-F6 T9 (CR 701.9a, 701.9b): a discard at random. Same pool as the chosen discard (a card the plain step casts is never taken), but the card is drawn by the GAME stream, the stream of the shuffles and the mulligans; every other draw from it is made before the first turn, so none is moved.
       // CEILING: the pool is the hand without the cards the plain step may cast (`plainProtect`), so a random discard in the plain step never takes a card that step casts, which the rules would allow; and the cards in the pool are drawn from equally whatever they are. Measured 2026-12-19 over the 277 decks (554 runs x 100 games, flag on): 126 random discards run (Desperate Ravings 71, Gamble 55), all in the main phase's draw and tutor casts: 0 in the plain step (so the protected pool is unreached here), 0 found an empty hand.
@@ -1405,11 +1461,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const pool = game.hand.filter((c) => !isExtra(c) && (plainProtect === null || !plainProtect.has(c)) && (plainGone === null || !plainGone.has(c)));
         if (pool.length === 0) { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: "", hand: game.hand.length }); return; }
         const out = pool[Math.floor(gameRand() * pool.length)]!;
-        if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "discard", event: (plainProtect !== null ? 1 : 0) + 4, card: out.name, hand: game.hand.length });
-        if (plainGone !== null) plainGone.add(out); else game.hand.splice(game.hand.indexOf(out), 1);
-        game.graveyard.push(out);
-        if (out.isLand) landsDiscarded++;
-        emit(EV_DISCARD, out);
+        discardCard(out, (plainProtect !== null ? 1 : 0) + 4);
       },
       search: (step) => {
         const sp = searchPools.get(step)!;
@@ -1842,6 +1894,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let casts = 0;
       let fired: CastTrigDef[] = [];
       const onCast = (c: DeckSlot): void => {
+        if (extraCheck.on) checkExtra(c);
+        extraPaid = null;
         emit(EV_CAST, c);
         if (!castOn) return;
         if (castTrigs.length > 0) {
@@ -2287,11 +2341,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (c.isLand || isExtra(c)) continue;
           // ONE LOOKUP A CARD (a deck with no fixer, ritual, tutor or draw looks none up): the card's ritual, tutor, fixer and draw.
           const fx = fxOf(c);
+          if (fx.extra !== undefined && !extraReady(c, fx.extra)) continue;
           const special = !!(fx.accel || fx.draw);
           if (RITUAL_NOT_PAYABLE_ALONE && fx.held === undefined && fx.ritual !== undefined) { handRitual = true; if (alone(c.cost, HR)) ritualPayable = true; continue; }
           if (fx.held !== undefined) { if (alone(c.cost, heldReserve)) { held = true; nCards++; heldBits |= fx.held === "answer" ? 1 : 2; if (alone(c.cost, heldReserve, undefined, standing)) { heldBits |= fx.held === "answer" ? 4 : 8; standingHeld.push(c); } } }
           // A PLAIN spell is asked for its hold-up on the board after it enters (the plain step's `boardAfter`); every other step asks the board as it stands (`canAfford`).
-          else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
+          else if (alone(c.cost, HR, !special && fx.tutor === undefined && !fx.fixer && fx.extra === undefined ? permAt(c) ?? undefined : undefined)) { other.push(c.name); nCards++; }
         }
         for (const x of liveActivations()) {
           if (x.act !== undefined ? canUse(x.act, true) : alone(x.cost, HR)) { other.push(x.label); nActs++; if (waiting && x.act?.spec.waits === true) waits = true; }
@@ -2352,7 +2407,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             for (const c of game.hand) {
               if (c.isLand || isExtra(c)) continue;
               const fx = fxOf(c);
-              if (fx.held !== undefined || fx.ritual !== undefined) continue;
+              if (fx.held !== undefined || fx.ritual !== undefined || (fx.extra !== undefined && !extraReady(c, fx.extra))) continue;
               if (!(fx.accel || fx.draw !== undefined || fx.tutor !== undefined || fx.fixer) || alone(c.cost, HR)) continue;
               const r = reaches(c.cost);
               if (r) { other.push(`${label(r)} -> ${c.name}`); nCards++; }
@@ -2403,6 +2458,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         plays++;
         pool -= cast.manaValue;
         paid(cast);
+        if (anyExtra && fxOf(cast).extra !== undefined) payExtra(cast);
         // THE SPELL IS CAST (CR 601.2i): on the stack, its cast triggers above it, and when all players pass it resolves (CR 405.5).
         putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
         onCast(cast);
@@ -2565,8 +2621,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (opts.memoCheck && canAfford(cost.total, cost)) throw new Error(`legacy: a cost of ${infoOf(cost).pips.length} pips is payable at the end step after T${turn} from ${stubUnits} unit(s)`);
         return true;
       };
-      const lateRamp = (c: DeckSlot): boolean => late.get(c) === "ramp" && !tooDear(c.cost!) && canAfford(c.manaValue, c.cost);
-      const lateDraw = (c: DeckSlot): boolean => late.get(c) === "draw" && !tooDear(c.cost!) && canAfford(c.manaValue, c.cost);
+      const lateReady = (c: DeckSlot): boolean => { if (!anyExtra) return true; const x = fxOf(c).extra; return x === undefined || extraReady(c, x); };
+      const lateRamp = (c: DeckSlot): boolean => late.get(c) === "ramp" && !tooDear(c.cost!) && lateReady(c) && canAfford(c.manaValue, c.cost);
+      const lateDraw = (c: DeckSlot): boolean => late.get(c) === "draw" && !tooDear(c.cost!) && lateReady(c) && canAfford(c.manaValue, c.cost);
+      const okCosted = (c: DeckSlot): boolean => { const f = fxOf(c); return costedOther(f) && c.cost !== null && extraReady(c, f.extra!) && canAfford(c.manaValue, c.cost); };
       const castLateRamp = (): boolean => { const n = plays; castAccelerants(); return plays !== n; };
       /** A SPELL CAST AT THE END STEP BEFORE OUR TURN, the card at `i` of the hand: paid, cast and resolved as the main phase's draw step does it. */
       const castLate = (i: number): void => {
@@ -2575,6 +2633,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A plain spell of this turn's row (`plainCast`), which its main phase has written: the game moves up one.
         if (late.get(c) === "plain") { const row = plainRows[turn - 1]!; row[plainCount]!--; plainCount++; row[plainCount] = (row[plainCount] ?? 0) + 1; }
         paid(c);
+        if (anyExtra && fxOf(c).extra !== undefined) payExtra(c);
         putOnStack(stk, OBJ_SPELL, FX_NONE, c);
         onCast(c);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -3370,6 +3429,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           plays++;
           pool -= cast.manaValue;
           paid(cast);
+          if (anyExtra && fxOf(cast).extra !== undefined) payExtra(cast);
           putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
           onCast(cast);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -3392,6 +3452,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           plays++;
           pool -= cast.manaValue;
           paid(cast);
+          if (anyExtra && fxOf(cast).extra !== undefined) payExtra(cast);
           putOnStack(stk, OBJ_SPELL, FX_NONE, cast);
           onCast(cast);
           if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
@@ -3557,6 +3618,24 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // E5b T2: the cards a clause discarded in the step leave the hand now (they went to the graveyard as they were discarded), the cards it drew stay.
         // E5b-F4: what a spell of the step put off (`plainLater`) is made now, the step's casts and discards out of the hand. Only a clause fills it, and `plainGone` is set as the plain step opens.
         if (plainGone !== null) { if (plainGone.size > 0) { game.hand = game.hand.filter((c) => !plainGoneSet.has(c)); plainGoneSet.clear(); } plainGone = null; plainProtect = null; if (plainLater.length !== 0) for (const f of plainLater.splice(0)) f(); }
+        // THE OTHER SPELLS WITH AN ADDITIONAL COST, after the plain step and one at a time, the cheapest first: each is asked for its cost and its mana as the one before it left them. A plain spell of the turn's row.
+        if (anyCostedOther) for (;;) {
+          const best = choices.chooseCheapest(okCosted);
+          if (best < 0) break;
+          const c = game.hand.splice(best, 1)[0]!;
+          plays++; plainCount++;
+          pool -= c.manaValue;
+          paid(c);
+          payExtra(c);
+          putOnStack(stk, OBJ_SPELL, FX_NONE, c);
+          onCast(c);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+          resolveTop(stk, c);
+          const q = permAt(c);
+          if (q) { const bf = permanent(c, turn, false); bf.perm = q; enter(bf); } else game.graveyard.push(c);
+          runSpell(c);
+          if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+        }
         // WINDOW 2 (owner rulings 2026-12-21): with the spells cast, every other activation from the mana they left. It ends as `useActs` does.
         // CEILING: a spell drawn here waits for the next turn, though mana may be left for it: the turn's spells are chosen once.
         if (acts.length !== 0) useActs(0);

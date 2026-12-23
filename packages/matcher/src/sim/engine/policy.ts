@@ -11,6 +11,7 @@
  *  - what a tutor finds (`tutored`, owner 2026-10-07), reading the creature characteristics of the compiled def (CR 208.1, 702.90);
  *  - which cards to cast of the plain spells (`plainRank`, `choosePlainSpells`: `plain-choice.ts`, frozen, is the search; the policy owns the call and its tie ranks) and which card leaves a hand (`discardIndex`: the mulligan's bottom, CR 103.5, and the cleanup discard, CR 514.1).
  *  What stays in `legacy.ts`: the PAYABILITY the plain choice asks (`payableSet`) and the candidate lists it is given, which read the turn's ledger, boards and cast-trigger state (not state this module can see without the stack, E5). */
+import type { ExtraCost } from "./extra-cost.js";
 import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
@@ -148,7 +149,9 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
 
 /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor and its draw (the clause engine's marks only; a def carries neither),
  *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
-export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined }
+export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined;
+  /** EXTRA COSTS (`LegacyOptions.extraCosts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
+  extra?: ExtraCost | null }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
 
 /** The record of every card of the compiled deck: its def's effects and its marks (`marks` is read per slot, a slot absent from it has none). */
@@ -172,6 +175,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   defs: ReadonlyMap<S, CardDef<S>>;
   /** The record of a card (`slotFxOf`); a deck with nothing to record shares `PLAIN_FX`. */
   fxOf(s: S): SlotFx<S>;
+  /** Can the additional cost of `c` be paid from the hand and the board now (`SlotFx.extra`)? Asked only of a card that has one. */
+  extraReady?(c: S, extra: ExtraCost | null): boolean;
   /** The commanders (priced and cast from the command zone): what a tutor wants to reach. */
   commanders: readonly S[];
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
@@ -222,9 +227,10 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   };
   // The turn's payability is asked of the policy by argument; the `ok` of each step is built once, not per call.
   let afford: CanAfford = () => false;
-  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && afford(c.manaValue, c.cost); };
-  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && afford(c.manaValue, c.cost); };
-  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && afford(c.manaValue, c.cost); };
+  const payable = (c: S, f: SlotFx<S>): boolean => (f.extra === undefined || env.extraReady!(c, f.extra)) && afford(c.manaValue, c.cost);
+  const okAccel = (c: S): boolean => { const f = fxOf(c); return f.accel !== null && f.held === undefined && payable(c, f); };
+  const okFixer = (c: S): boolean => { const f = fxOf(c); return f.accel === null && !c.isLand && f.held === undefined && f.fixer && payable(c, f); };
+  const okDraw = (c: S): boolean => { const f = fxOf(c); if (f.held !== undefined) return false; return (f.draw !== undefined || (!c.isLand && f.tutor !== undefined)) && payable(c, f); };
   /** The first of the cheapest by `key`, the tie by the policy stream (the library's order is the shuffle, so "the first" of equals would be a game-stream pick). */
   const minTies = (xs: S[], key: (s: S) => number): S | undefined => {
     let ties: S[] = [];
