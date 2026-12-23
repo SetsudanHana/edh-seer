@@ -2843,7 +2843,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         ledgerSteps = ledgerSteps.map(stepOf);
         traceSteps = traceSteps.map(stepOf);
         // What is read off the steps' keys is read again.
-        scaleTapped = new Set<string>();
+        if (scaleTapped.size !== 0) scaleTapped.clear();
         shadowSteps = []; shadowAt = 0; shadowOk = !heldMode && holdUp === 0;
         if (heldMode && scaleOn) for (const st of ledgerSteps) if (st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
       };
@@ -2981,15 +2981,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         if (!can) return false;
         // The choice's state, as the plain step sets it.
-        addsOf = new Map();
+        if (addsOf.size !== 0) addsOf.clear();
         helpsAt = []; helpsBf = -1; helpsSteps = -1;
-        hypo = new Map<number | string, PaySource[]>(); hypoBoards = []; hypoVer = -1;
+        if (hypo.size !== 0) hypo.clear(); hypoBoards = []; hypoVer = -1;
         PR = reserveNow();
-        payMemo = new Map<string, boolean>();
+        if (payMemo.size !== 0) payMemo.clear();
         jointOn = false; noJoint = false;
-        witness = new Map<number | string, { i: number; ritual: boolean }[]>();
-        choiceMemo = new Map<number | string, boolean>();
-        noGateMemo = new Map<number, boolean>();
+        if (witness.size !== 0) witness.clear();
+        if (choiceMemo.size !== 0) choiceMemo.clear();
+        if (noGateMemo.size !== 0) noGateMemo.clear();
         kindAt = []; ownAt = []; pipsAt = [];
         trigRoom = undefined; trigLive = undefined;
         overKinds = []; overOwn = []; overAdds = [];
@@ -3064,7 +3064,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let handN = 0;
       const slotAt = (i: number): DeckSlot => (i < handN ? game.hand[i]! : cmdSlots[i - handN]!);
       let ritualsIn: { i: number; adds: number[] }[] = [];
-      let addsOf: Map<number, number[]>;
+      const addsOf = new Map<number, number[]>();
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
       // Kept per candidate index while the battlefield and the turn's steps stand (#2027: the choice asks it of every spell of every set, and with a read scaling source out each ask reads the live sources): the hand is as it is until the picked set is cast, a mark reads the permanents out and the sources the turn's payments tapped, and a cast changes one of the two counts.
       let helpsAt: (boolean | undefined)[] = [];
@@ -3692,6 +3692,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const plainGoneSet = new Set<DeckSlot>();
       const dropEvery = (): void => { while (lateDrop()) { /* every land play the turn still allows */ } };
       const boardStale = (): void => { boardOk = false; lvL = -1; helpsBf = -1; };
+      // SPEED (#1993): the phase's maps and sets are one of each for the run, emptied where a phase used them: most are never written to in most phases. None is handed out of the phase.
+      const cast = new Set<number>(), castRituals = new Set<number>(), memoAt = new Map<number, boolean>();
       mainPhase = (): void => {
         turn = game.turn;
         if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
@@ -3719,12 +3721,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         stampR = null;
         stampHold = null;
         traceSteps = [];
-        scaleTapped = new Set<string>();
+        if (scaleTapped.size !== 0) scaleTapped.clear();
         shadowSteps = [];
         shadowAt = 0; shadowOk = !heldMode && holdUp === 0;
         liveScale = [];
         lvL = -1; lvR = -1; lvD = -1; lvP = -1; lvT = -1;
-        scaleRaiseMemo = new Map<Perm, boolean>();
+        if (scaleRaiseMemo.size !== 0) scaleRaiseMemo.clear();
         scaleRaise = scaleRaiseTurn;
         underTurn = false;
         refunds = [];
@@ -3738,11 +3740,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         boardVer = 0;
         sgL = 0; sgR = 0; sgD = 0; sgB = 0; sgF = 0; sgS = 0; sgP = 0; sgV = 0; sgN = 0; sgT = 0;
         boardMemo = [];
-        resMemo = new Map<string, HeldReserve>();
+        if (resMemo.size !== 0) resMemo.clear();
         if (asked.size !== 0) asked.clear();
         askEra++;
         roomVer = -1;
-        shTapped = new Set<string>();
+        if (shTapped.size !== 0) shTapped.clear();
         shPool = [];
         // The hand as the phase opens is seen whatever the counters asked for read of it (`payableAtOpen` reads the reserve).
         if (heldMode && heldSeen === 0) holdsNow();
@@ -3863,8 +3865,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const burstRituals: DeckSlot[] = [];
         // THE CHOICE (owner 2026-12-05: "you should always maximize value and tempo, not cast the first cheapest spell"): the set of plain spells and rituals in hand that maximises the total mana value of the spells cast, among the
         // sets the turn's ledger pays; a ritual only if it raises that total. `sim/plain-choice.ts` states the tie-break (fewest rituals, then the most commanders cast, then the smallest hand-index list) and the search. THE COMMANDER IN THE COMMAND ZONE joins this same choice (unit 4.5e): `cmdSlots` below.
-        const cast = new Set<number>();
-        const castRituals = new Set<number>();
+        if (cast.size !== 0) cast.clear();
+        if (castRituals.size !== 0) castRituals.clear();
         plain = [];
         cmdSlots = liveCommanders().filter((e) => !game.hand.includes(e) && e.cost !== null);
         ritualsIn = [];
@@ -3885,19 +3887,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         for (let k = 0; k < cmdSlots.length; k++) plain.push(handN + k);
         plainProtect = plainKeeps; if (plainGoneSet.size !== 0) plainGoneSet.clear(); plainGone = plainGoneSet;
-        addsOf = new Map(ritualsIn.map((r) => [r.i, r.adds] as const));
+        if (addsOf.size !== 0) addsOf.clear();
+        for (const r of ritualsIn) addsOf.set(r.i, r.adds);
         helpsAt = [];
         helpsBf = -1; helpsSteps = -1;
-        hypo = new Map<number | string, PaySource[]>();
+        if (hypo.size !== 0) hypo.clear();
         hypoBoards = [];
         hypoVer = -1;
         PR = reserveNow();
-        payMemo = new Map<string, boolean>();
+        if (payMemo.size !== 0) payMemo.clear();
         jointOn = heldMode && typeof PR !== "number" && PR.costs.length > 0;
         noJoint = false;
-        witness = new Map<number | string, { i: number; ritual: boolean }[]>();
-        choiceMemo = new Map<number | string, boolean>();
-        noGateMemo = new Map<number, boolean>();
+        if (witness.size !== 0) witness.clear();
+        if (choiceMemo.size !== 0) choiceMemo.clear();
+        if (noGateMemo.size !== 0) noGateMemo.clear();
         // A SPELL THAT COSTS NOTHING is cast whatever else happens (it takes no mana and adds to the total nothing to weigh).
         const freeFirst = plain.filter((i) => slotAt(i).cost!.total <= 0);
         for (const i of freeFirst) {
@@ -3986,7 +3989,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         plays += cast.size + castRituals.size;
         // A COMMANDER CAST IS A PLAY BUT NOT A PLAIN SPELL OF THE HAND: `plainCount` (the plain-spells-per-game row, `plainCast`) counts hand cards only.
-        const fromHand = [...cast].filter((i) => i < handN).length;
+        let fromHand = 0;
+        for (const i of cast) if (i < handN) fromHand++;
         // A SPELL THAT RESOLVES LEAVES (CR 608.2n): a cast hand card that is no permanent (a ritual, an instant, a sorcery) goes to the graveyard; a permanent entered above.
         // CEILING: the graveyard move is made in one batch after the step's last cast, where the rules make it the final part of each spell's own resolution (CR 608.2n); no cast of the step reads the graveyard, so the batch moves no result.
         if (cast.size > 0 || castRituals.size > 0) { for (let i = 0; i < handN; i++) if ((cast.has(i) || castRituals.has(i)) && !permAt(game.hand[i]!)) game.graveyard.push(game.hand[i]!); game.hand = game.hand.filter((_, i) => i >= handN || (!cast.has(i) && !castRituals.has(i))); plainCount += fromHand; }
@@ -4069,7 +4073,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const stepsKey = direct ? "" : ledgerSteps.map((x) => `${idOfBoard(x.board)}=${x.pips.join(".")}${x.taps === undefined ? "" : `@${x.taps.tapped.join(".")}`}`).join(";");
           const boardKey = direct ? 0 : idOfBoard(board);
           const reserve = HELD_PAYS_FROM_RESERVE ? 0 : holdUp;
-          const memoAt = new Map<number, boolean>();
+          if (memoAt.size !== 0) memoAt.clear();
           let aIn = 0, pIn = 0, aPay = 0, pPay = 0;
           // THE HAND THE TURN ENDS WITH is the one AFTER THE CLEANUP DISCARD (CR 514.1): what you hold up through the opponents' turns. The end-step draw comes first, then the cut to seven in `bottomingIndex`'s order, exactly as the top of the next turn will make them; no card is moved here. THE PEEK DRAWS RANKS (`discardIndex`'s ranks, `policy.ts`, the policy stream) for the cards it considers, and the game stays untouched only because nothing else draws from the policy stream between the peek and the next cleanup, which reads the same ranks; a draw in between would shift every later pick of a game with `heldManaUp` on (pinned in streams.test.ts: heldManaUp on and off give one result).
           const post: DeckSlot[] = [...game.hand, ...game.library.slice(0, pending)];
