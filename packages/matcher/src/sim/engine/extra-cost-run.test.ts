@@ -694,6 +694,18 @@ describe("a land is given up for as many lands", () => {
       expect(new Set(found.map((e) => e.card)), n).toEqual(new Set(["Forest"]));
     }
   });
+  test("nor does the search of an ability with such a cost (Wight of the Reliquary); a land that has a mana ability of its own is found (Flagstones of Trokair)", () => {
+    const found = (land: string, spells: DeckCard[], over: Partial<LegacyOptions> = {}): Record<string, number> => {
+      const { ev } = play([...spells, ...times(10, () => real(land)), ...forests(12)], { turns: 7, trials: 80, ...over });
+      const n: Record<string, number> = {}; let on = false;
+      for (const e of ev) { if (e.kind === "step" && e.card === "search") on = true; else if (e.kind === "emit") { if (e.event === EV_SHUFFLE) on = false; else if (on && e.event === EV_ENTERS) n[e.card!] = (n[e.card!] ?? 0) + 1; } }
+      return n;
+    };
+    const wight = found("Windswept Heath", [...times(8, () => real("Wight of the Reliquary", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => cheap(0, "Memnite"))], { halfCards: true });
+    expect(wight["Forest"]).toBeGreaterThan(20);
+    expect(wight["Windswept Heath"]).toBeUndefined();
+    expect(found("Flagstones of Trokair", times(10, () => crop({ manaCost: "{1}" })))["Flagstones of Trokair"]).toBeGreaterThan(10);
+  });
   test("the mana the land made is spent once, and what is left of it still pays: a Harrow and a spell in one turn", () => {
     const { ev } = play([...times(8, () => harrow()), ...times(12, () => cheap(2, "Two")), ...forests(24)], { turns: 7, trials: 150 });
     let lands = 0, trial = -1, tight = 0;

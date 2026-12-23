@@ -706,7 +706,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let deathWatch: Map<DeckSlot, boolean> | null = null;
   /** A MANA SOURCE: a land, a card with a mana ability, a tap bonus, a landfall or cast trigger that adds mana, a colour fixer. */
   const makesOrFixes = (dc: DeckCard, slot: DeckSlot): boolean => { const cd = deckDefs.of.get(slot)!; return countsAsLand(dc.card) || dc.tags?.units?.some((u) => u.mana === true) === true || cd.triggeredMana.length > 0 || cd.triggers.length > 0 || cd.statics.length > 0 || castDefs.has(slot); };
-  /** THE LANDS THAT CAN MAKE MORE THAN ONE MANA, read off their mana lines as printed and not off what the engine counts (it counts a bounce land for one): a tap that nets two or more (Gruul Turf, Ancient Tomb; Temple of the False God, whatever it makes now), or that counts something (Gaea's Cradle). A filter land nets one. */
+  /** THE LANDS THAT CAN MAKE MORE THAN ONE MANA, read off their mana lines as printed and not off what the engine counts (it counts a bounce land for one): a tap that nets two or more (Gruul Turf, Ancient Tomb; Temple of the False God, whatever it makes now), or that counts something (Gaea's Cradle). A line that makes Treasure counts too (Treasure Vault). A filter land nets one. */
   const bigLands = new Set<DeckSlot>();
   if (extraCosts) deckIn.forEach((dc, i) => { if (countsAsLand(dc.card) && cardLines(dc).some((l) => l.source !== "fetch" && (l.net > 1 || l.amount.scales !== null))) bigLands.add(slots[i]!); });
   /** A CARD THE PILOT NEVER SACRIFICES FOR A COST, whatever its mana value: a mana source (`makesOrFixes`), one with any ability that adds mana, whatever its kind and read or not (Wall of Roots, Servant of the Conduit, Priest of Forgotten Gods), and one whose static ability makes a class of spells you cast cost less (Ruby Medallion, Etherium Sculptor; Helm of Awakening, which does it for everybody), which saves the mana a source would make. Spells aimed at the card itself are none we cast (Spellwild Ouphe). A tax is no such ability, nor is a reduction of what an ability costs (an equip, Biomancer's Familiar). */
@@ -731,10 +731,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const st = d.steps.find((x) => x.op === "search");
       if (st !== undefined) {
         const pool = new Set<DeckSlot>();
-        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search that runs only with extra costs (its spell has one, or its put is read only then: `UnitRead.foundPut`) finds another land.
+        // A LAND A SEARCH FINDS TAPS FOR MANA EVERY TURN (`landRules.make`), and a fetchland makes none: a search that runs only with extra costs (its spell or its ability has one, or its put is read only then: `UnitRead.foundPut`) finds another land. One with a mana ability of its own (Flagstones of Trokair, Shattered Landscape) is found.
         // CEILING: a search that ran before the option finds a fetchland as it did, and it taps for mana every turn.
-        const real = extraCosts && landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
-        deck.forEach((_o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0) && objectSatisfies(st.object as SubjectFilter, slotFacts.get(slots[j]!)!)) pool.add(slots[j]!); });
+        const real = extraCosts && landsPutBy(d.steps) > 0 && (pl!.cost !== undefined || d.activation?.extra !== undefined || dc.tags!.units!.some((u) => u.clause === d.clause && u.read.foundPut === true));
+        deck.forEach((o, j) => { if (j !== i && !(real && deckDefs.of.get(slots[j]!)!.activated.length > 0 && o.tags?.units?.some((u) => u.mana === true) !== true) && objectSatisfies(st.object as SubjectFilter, slotFacts.get(slots[j]!)!)) pool.add(slots[j]!); });
         searchPools.set(st, { pool, names: new Set([...pool].map((x) => x.name)) });
       }
     }
