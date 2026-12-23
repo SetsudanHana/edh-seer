@@ -52,6 +52,12 @@ describe("a card that waits in the hand, and says why", () => {
     expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);
     expect(rows(real("Culling the Weak"), true, ["add-mana"])).toEqual([[1, "action: pay sacrifice", "drawback"], [2, "whole-card: action: pay sacrifice", "benefit"]]);
   });
+  test("Kazuul's Fury is played as its land: the spell waits, the land's mana is no row", () => {
+    const fury = real("Kazuul's Fury // Kazuul's Cliffs");
+    expect(rows(fury, false, ["add-mana"]).map((r) => r[0])).toEqual([1, 2, 3]);
+    expect(rows(fury, true, ["add-mana"]).map((r) => r[0])).toEqual([1, 2, 3]);
+    expect(on(fury).cost?.waits).toBe("action: pay sacrifice");
+  });
   test("an optional cost holds nothing back (CR 118.8b), nor does a card without one", () => {
     expect(on(real("Gorex, the Tombshell")).cost).toBeUndefined();
     expect(on(real("War Room"))).toEqual(off(real("War Room")));

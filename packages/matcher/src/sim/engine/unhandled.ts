@@ -13,6 +13,7 @@ import type { DeckCard } from "../../types.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
 import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnits, type Verdict } from "./unit-gaps.js";
+import { countsAsLand } from "../../typeline.js";
 import { engineUnits } from "./extra-cost.js";
 import type { CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
@@ -80,8 +81,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   const isLand = /\bLand\b/.test(typeLine);
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], typeLine);
   const units = engineUnits(dc, extra);
-  // EXTRA COSTS: a card that is never cast makes no mana either.
-  const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined ? defVerbs : NO_VERBS;
+  // EXTRA COSTS: a card that is never cast makes no mana either, unless it is played as the land on its back.
+  const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined || countsAsLand(dc.card) ? defVerbs : NO_VERBS;
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
   for (const seg of segs) {
     if (!RULES_KINDS.has(seg.kind)) continue;

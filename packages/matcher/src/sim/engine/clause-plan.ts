@@ -99,7 +99,8 @@ function withCost(dc: DeckCard, pl: ClausePlan, cost: SpellCost): ClausePlan {
   const waits = cost.waits ?? (pl.run.length === 0 && SPELL_FACE.test(dc.card.typeLine ?? "") ? pl.refusal ?? ONLY_ITS_COST : undefined);
   if (waits === undefined) return { ...pl, ran: new Set([...pl.ran, cost.clause]) };
   const reasons = new Map(pl.reasons);
-  for (const [c, r] of reasons) if (r === MANA_LINE) reasons.set(c, `${WHOLE_CARD}${waits}`);
+  // A card with a land on its back is played as that land (`countsAsLand`), whose mana runs whatever the spell waits for.
+  if (!countsAsLand(dc.card)) for (const [c, r] of reasons) if (r === MANA_LINE) reasons.set(c, `${WHOLE_CARD}${waits}`);
   reasons.set(cost.clause, cost.waits ?? `${WHOLE_CARD}${waits}`);
   return { ...pl, reasons, cost: { ...cost, waits } };
 }
