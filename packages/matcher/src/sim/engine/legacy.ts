@@ -33,7 +33,7 @@ import { compileDefs, entersTappedBy, landfallTriggerOf, type AddManaEffect, typ
 import { activateFetch, playLand, type LandRules } from "./land.js";
 import { committedHeadroom, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, replayStamped, stampStep, tapStep, type HeldStep, type HoldCosts, type HoldSpec } from "./commit.js";
 import { canPayNow, pipsCheck, unitsMax } from "./pay.js";
-import type { ExtraCost, SpellCost } from "./extra-cost.js";
+import { spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
 import { castAtInstantSpeed, fetchedCards, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type HeldKind, type LandPolicyEnv, type SlotFx } from "./policy.js";
 import { EV_STEP_BEGIN, playRound, Step, STEP_COUNT, type TurnHooks } from "./turn.js";
 import { loseLife, resetSbaStats, SBA_TOUGHNESS, sbaStats } from "./sba.js";
@@ -679,10 +679,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const half = opts.halfCards === true ? deathsOf([...deckIn, ...(opts.alsoPrice ?? [])], extraCosts) : undefined;
   /** HALF CARDS: the cards with a skipped trigger that waits for a death, by whether it watches the card itself; null when none does. A death it would have heard stops the run (`leave`): the proof that let the clause be skipped is then wrong, and a skipped trigger must never be one that fired. */
   let deathWatch: Map<DeckSlot, boolean> | null = null;
-  const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean): void => {
+  const plan = (dc: DeckCard, slot: DeckSlot, i: number, commander: boolean, printed: DeckCard): void => {
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, half, extraCosts);
-    if (pl?.cost !== undefined) spellCosts.set(slot, pl.cost);
+    // A card with no card form has no plan, and its cost is one nobody read: it waits (Main Event Horizon). `dc` is played as a blank (`unreadVanilla`), so its own words are asked.
+    const cost = pl?.cost ?? (extraCosts && dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
+    if (cost !== undefined) spellCosts.set(slot, cost);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
     // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
@@ -735,8 +737,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     }
     if (list.length > 0) actDefs.set(slot, list);
   };
-  deck.forEach((dc, i) => plan(dc, slots[i]!, i, false));
-  (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true));
+  deck.forEach((dc, i) => plan(dc, slots[i]!, i, false, deckIn[i]!));
+  (alsoPrice ?? []).forEach((dc, i) => plan(dc, extras[i]!, -1, true, opts.alsoPrice![i]!));
   // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop, after the plans (it takes what the pilot declines from them): each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
   // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
   const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
@@ -764,9 +766,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const f = slotFx.get(slot)!;
     if (f.held !== undefined) continue;
     const extra = cost.waits !== undefined || cost.extra === undefined || f.ritual !== undefined || isExtra(slot) ? null : cost.extra;
+    // One played as the land on its back (Kazuul's Fury) is no card that waits.
+    if (extra === null && slot.isLand) continue;
     slotFx.set(slot, extra === null ? { ...PLAIN_FX, plain: false, extra } : { ...f, plain: false, extra });
   }
-  const anyExtra = slots.some((c) => slotFx.get(c)!.extra !== undefined);
+  const anyExtra = [...slots, ...extras].some((c) => slotFx.get(c)!.extra !== undefined);
+  /** THE CARD WAITS: it is never cast, so no choice counts it as something we can cast (the keep, the land and the fetch, the tutor, the commander). It is still a card of the hand: a discard may take it, by the rule it takes any card.
+   *  CEILING: what the result says of mana alone still counts it: `byCardCastable` and `neverCastable` ask whether its mana can be paid, `payableShareAt` counts it among the nonlands, the cards seen are split by its mana value, and mana that is good only from value N up is judged against the deck's cheapest nonland, this one included (measured 2026-12-23 over the 277 decks: 87 hold a card that waits, and in none is it the cheapest nonland). */
+  const waiting: (c: DeckSlot) => boolean = anyExtra ? (c) => slotFx.get(c)!.extra === null : () => false;
   /** A card with an additional cost that no earlier step casts: neither ramp, draw, tutor nor fixer. */
   const costedOther = (f: SlotFx<DeckSlot>): boolean => f.extra != null && f.accel === null && f.draw === undefined && f.tutor === undefined && !f.fixer;
   const anyCostedOther = anyExtra && slots.some((c) => costedOther(slotFx.get(c)!));
@@ -810,7 +817,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
   // so a dual land of the two heaviest colours outweighs either basic.
   const colourWeight = Array<number>(COLORS.length).fill(0);
-  for (const sl of priced) for (const pip of sl.cost?.pips ?? []) for (let i = 0; i < COLORS.length; i++) if ((pip & (1 << i)) !== 0) colourWeight[i]!++;
+  for (const sl of priced) if (!waiting(sl)) for (const pip of sl.cost?.pips ?? []) for (let i = 0; i < COLORS.length; i++) if ((pip & (1 << i)) !== 0) colourWeight[i]!++;
   const landWeight = (x: DeckSlot): number => { const colors = manaOf(x).colors; return colourWeight.reduce((n, w, i) => n + ((colors & (1 << i)) !== 0 ? w : 0), 0); };
   // THE BOARD-COUNT GATES IN THIS DECK (owner 2026-10-13: timed turn by turn). The game counts the permanents it puts onto the battlefield -- the lands it plays, the rocks and dorks and draw spells it casts, a fetched land, the plain spells the ledger paid for --
   // and a source's gate holds on a turn when `need` of the permanents the gate names are out. The fork has no proxy for a permanent the model does not cast: under the options the plain step IS the cast.
@@ -840,12 +847,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const sbaOn = deckDefs.sbaMask !== 0;
   sbaStats.exempt = deckDefs.sbaExempt.map((c) => c.name).sort();
   /** THE POLICY'S CHOICES (E4f, `policy.ts`), one for the run: the discard, the accelerant, fixer, draw and tutor picks, the plain choice's call. The stream is read live (`policyRand` is set at the top of each game). */
-  /** CAN THE ADDITIONAL COST OF `c`, A CARD OF THE HAND, BE PAID NOW: enough other cards to discard. A land pays only when the hand still has one for an open land drop. */
+  /** CAN THE ADDITIONAL COST OF `c`, A CARD OF THE HAND, BE PAID NOW: enough other cards to discard. (A land pays only once the turn's land is down, which every place that asks sees to: `castAccelerants` plays a drawn land first. `extraCheck` asks it.) */
   const extraReady = (c: DeckSlot, extra: ExtraCost | null): boolean => {
     if (extra === null) return false;
     const d = extra.discard;
     if (d === undefined) return false;
-    let n = d.land === true && game.landsPlayed < game.landsAllowed ? -1 : 0;
+    let n = 0;
     for (const h of game.hand) if (h !== c && !isExtra(h) && (d.land !== true || h.isLand)) n++;
     return n >= d.n;
   };
@@ -915,7 +922,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ? Math.min(slots.length, 7 + forceTurn + deckDefs.fetchSlots + 1)
     : slots.length;
   // THE CHEAPEST COMMANDER, for the keep rule's "a play by turn 3".
-  const commanderMv = Math.min(Infinity, ...extras.map((e) => e.manaValue));
+  const commanderMv = Math.min(Infinity, ...extras.filter((e) => !waiting(e)).map((e) => e.manaValue));
   const shuffled = (): DeckSlot[] => {
     const library = [...slots];
     if (prefixK >= library.length) {
@@ -944,7 +951,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   };
   const keeps = (h: readonly DeckSlot[]): boolean => keepsHand(
     h.filter((c) => c.isLand).length,
-    Math.min(Infinity, ...h.filter((c) => !c.isLand).map((c) => c.manaValue)),
+    Math.min(Infinity, ...h.filter((c) => !c.isLand && !waiting(c)).map((c) => c.manaValue)),
     commanderMv,
   );
   // AMORTISED STATE (#2004). None of it is read by a decision: each is a cheaper name for something the run already asked for, and the answers are the ones it had.
@@ -1322,8 +1329,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // (Built once per run: they read `game.turn`, so the closure is made once and no per-turn closure is stored.)
     // THE ONE ANSWER TO "WHAT CAN THE PLAYER USE NOW", read by `payableAtOpen` and `needPips` alike so the two cannot drift: the commanders still to cast (an accelerant commander that left the hand is on the battlefield, cast), and the priced activations
     // that can be paid this turn -- an engine's (a delayed one only from the turn after it came), and an investment's (not before its source's turn, and a tapping put not by a dork cast this turn).
-    const neverCast: (e: DeckSlot) => boolean = spellCosts.size === 0 ? () => false : (e) => spellCosts.has(e);
-    const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e) && !neverCast(e));
+    const liveCommanders = (): DeckSlot[] => extras.filter((e) => !(isExtraAccel(e) && !game.hand.includes(e)) && !cmdCast.has(e) && !waiting(e));
     /** The end-step spend is being made (`stubPhase`). */
     let stubOn = false;
     /** `holdUp: "held"`: THE FIRST TURN OF THIS GAME ON WHICH A HELD INSTANT WAS IN HAND AT ANY POINT OF THE MAIN PHASE THAT READS IT (`firstHeldSeen`): as it opens, at a decision (`reserveNow`, `holdsNow`) or as it ends; 0 while there was none. A phase that opens with one and discards it (Faithless Looting) is one, though `firstHeldTurn` names a later turn or none. Before it the arm is greedy's, so the end-step spend does nothing. */
@@ -1360,7 +1366,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     const needPips = (): number[] => {
       const out: number[] = [];
-      for (const c of game.hand) if (!c.isLand && c.cost) out.push(...c.cost.pips);
+      for (const c of game.hand) if (!c.isLand && c.cost && !waiting(c)) out.push(...c.cost.pips);
       for (const e of liveCommanders()) if (!game.hand.includes(e) && e.cost) out.push(...e.cost.pips);
       for (const x of liveActivations()) out.push(...x.cost.pips);
       return out;
@@ -1369,7 +1375,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       game, defs: deckDefs.of, lands, landsBoard,
       // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land knows it -- a land whose colour is not yet there is not the colour it was credited for.
       nowColors: (x) => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors),
-      manaOf, needPips, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
+      manaOf, needPips, waits: waiting, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
     };
     const policy = makeLandPolicy(policyEnv);
 
@@ -1412,6 +1418,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const payExtra = (c: DeckSlot): void => {
       const d = fxOf(c).extra?.discard;
       if (d === undefined || extraPaid !== null) throw new Error(`legacy: ${c.name} is cast at T${game.turn} with ${d === undefined ? "a cost nothing pays" : "a payment left over"}`);
+      if (extraCheck.on && d.land === true && game.landsPlayed < game.landsAllowed) throw new Error(`legacy: ${c.name} discards a land at T${game.turn} with a land drop open`);
       const cards: DeckSlot[] = [];
       for (let k = 0; k < d.n; k++) {
         const from = game.hand.filter((x) => !isExtra(x) && (d.land !== true || x.isLand));

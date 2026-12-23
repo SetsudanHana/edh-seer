@@ -45,14 +45,15 @@ const MANDATORY = /^as an additional cost to cast this spell, (?!you may\b)/i;
 /** The mandatory additional cost the card's front face prints, or undefined when it prints none. An optional one ("you may ...") is never paid, which the rules allow (CR 118.8b), so it holds nothing back.
  *  CEILING: read by its printed opening words, so the costs a keyword or a mode adds (kicker, escalate, spree's "+ {1}") are not seen here: such a card is cast as before. Another face's cost is not asked: the engine casts the front. */
 export function spellCostOf(dc: DeckCard): SpellCost | undefined {
-  const units = dc.tags?.units;
-  if (units === undefined || !/\badditional cost\b/i.test(dc.card.oracleText ?? "")) return undefined;
+  const units = (dc.tags?.units ?? []) as readonly Unit[];
+  if (!/\badditional cost\b/i.test(dc.card.oracleText ?? "")) return undefined;
   let out: SpellCost | undefined;
   for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
     if (g.kind !== "ability" || !MANDATORY.test(g.text)) continue;
     const u = units.find((x) => x.clause === g.id);
-    if (u === undefined || (u.face ?? 0) !== 0) continue;
-    const extra = out !== undefined || u.additional === undefined ? undefined : extraCostOf(u.additional);
+    // A card with no card form at all (no tags row) has a cost nobody read.
+    if (u === undefined ? units.length > 0 : (u.face ?? 0) !== 0) continue;
+    const extra = out !== undefined || u?.additional === undefined ? undefined : extraCostOf(u.additional);
     const waits = extra === undefined ? UNREAD_COST : unpayable(extra);
     out = { clause: g.id, ...(extra === undefined ? {} : { extra }), ...(waits === undefined ? {} : { waits }) };
   }

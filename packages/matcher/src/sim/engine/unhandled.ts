@@ -103,6 +103,8 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
     // Otherwise one row: the reading reason, else the plan's (`unrunnable`, the compile skip, `whole-card: <first refusing clause>`).
     // One the pilot never uses is in the plan and does nothing: its row says why (`declined`, by clause).
     if (plan.ran.has(seg.id)) { const why = declined?.get(seg.id); if (why !== undefined) unhandled.push(row(why, cls)); continue; }
+    // EXTRA COSTS: the cost of a card that is never cast says why it waits (`withCost`), whatever else its clause leaves unread.
+    if (plan.cost?.waits !== undefined && plan.cost.clause === seg.id) { unhandled.push(row(plan.reasons.get(seg.id)!, cls)); continue; }
     // R3 (E5b-F3): an opponent's trigger header is a needs-opponents row whatever else it leaves unread (it never fires in a goldfish), so it is asked before the reading.
     if (plan.opponents.has(seg.id)) { needsOpponents.push(row(`needs opponents: ${[...new Set(u.trigger?.events ?? [])].join(", ")}`, cls)); continue; }
     // HALF CARDS: a clause left out of a card that runs its others says so, whatever it leaves unread.

@@ -36,6 +36,8 @@ export interface LandPolicyEnv<S extends PolicySlot> {
   manaOf(card: S): ManaAbility;
   /** The pips of everything available to the player now (hand, commanders, priced activations). Set each turn by the caller: it reads the turn's own state. */
   needPips: () => number[];
+  /** The card is never cast (`SlotFx.extra` null), so its colours are wanted by nobody. */
+  waits?(card: S): boolean;
   /** `runStream`: the one-stream scheme (`streams: "run"`), where a tie falls to hand order and a pool is rotated by a random offset. */
   runStream: boolean;
   /** The policy stream's next number. */
@@ -80,7 +82,7 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
       let boardColors = 0;
       for (const l of lands) boardColors |= env.nowColors(l);
       const demandPips: number[] = [];
-      for (const c of game.hand) if (!c.isLand && c.cost) demandPips.push(...c.cost.pips);
+      for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) demandPips.push(...c.cost.pips);
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
@@ -201,6 +203,7 @@ export interface ChoicePolicy<S> {
   /** The same for a draw spell or a tutor. */
   chooseDrawOrTutor(canAfford: CanAfford): number;
   /** What a tutor finds among the library cards in `may` (owner 2026-10-07): a land when the hand holds none; an accelerant while the board makes less than the commander costs (no commander: the dearest spell in hand); else the biggest creature the next turn can cast; else the cheapest card it may find.
+   *  A card that waits for its additional cost (`SlotFx.extra` null) is found only when nothing else can be, by the same rule: the search is mandatory when any card fits, and it is still a card to discard.
    *  CEILING: a tutor that puts the card onto the battlefield (Natural Order) is read as one to hand, the slower direction. */
   tutored(may: ReadonlySet<S>, production: () => number): S | undefined;
   /** The tie ranks of the plain choice, asked BEFORE its candidates are built: under a per-game stream a uniformly random rank for every candidate index; none under "run" or when there is nothing to break. */
@@ -272,11 +275,12 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return cheapestInHand(game.hand, okDraw);
     },
     tutored(may: ReadonlySet<S>, production: () => number): S | undefined {
-      const there = game.library.filter((s) => may.has(s));
+      const fits = game.library.filter((s) => may.has(s)), castable = fits.filter((s) => fxOf(s).extra !== null), there = castable.length > 0 ? castable : fits;
       if (there.length === 0) return undefined;
       const cheapest = (xs: S[]): S | undefined => minTies(xs, (s) => s.manaValue);
       if (!game.hand.some((c) => c.isLand)) { const land = minTies(there.filter((s) => s.isLand), () => 0); if (land) return land; }
-      const wants = env.commanders.length > 0 ? Math.max(...env.commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand).map((c) => c.manaValue));
+      const commanders = env.commanders.filter((e) => fxOf(e).extra !== null);
+      const wants = commanders.length > 0 ? Math.max(...commanders.map((e) => e.manaValue)) : Math.max(0, ...game.hand.filter((c) => !c.isLand && fxOf(c).extra !== null).map((c) => c.manaValue));
       if (production() < wants) { const accel = cheapest(there.filter((s) => fxOf(s).accel !== null)); if (accel) return accel; }
       const next = production() + 1;
       // THE BIGGEST CREATURE the next turn can cast: the printed power of the compiled def's creature (CR 208.1). One with no power to attack with (0, or a star the engine does not read, CR 208.2) is never the target by power.

@@ -46,7 +46,8 @@ describe("a card that waits in the hand, and says why", () => {
     const p = on(real(n));
     expect(p.run).toEqual([]);
     expect(p.cost?.waits).toBe(waits);
-    expect(rows(real(n), true).find((r) => r[0] === 1)![1]).toBe(rows(real(n), true)[0]![1]);
+    // The row says why the card waits, not the first thing its clause leaves unread (Skaab Ruinator's: `kind: static-effect`).
+    expect(rows(real(n), true)[0]!.slice(0, 2)).toEqual([1, waits]);
   });
   test("Culling the Weak: a ritual that is never cast makes no mana, so its mana clause is a row", () => {
     expect(rows(real("Culling the Weak"), false, ["add-mana"]).map((r) => r[0])).toEqual([1]);

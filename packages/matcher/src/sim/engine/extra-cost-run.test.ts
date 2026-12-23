@@ -4,10 +4,12 @@ import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
-import { EV_CAST, EV_DISCARD, EV_DRAW } from "./events.js";
+import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY } from "./events.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
 const free = (n: string): DeckCard => real(n, { manaCost: "{0}", manaValue: 0 });
 const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
@@ -71,6 +73,98 @@ describe("a discard", () => {
     const { ev } = play([...times(10, () => real("Thrill of Possibility")), ...times(8, () => answer), ...mountains(22)], { holdUp: "held", answers: new Set(["Answer"]), turns: 7 });
     expect(casts(ev, "Thrill of Possibility").length).toBeGreaterThan(20);
     expect(costs(ev)).toHaveLength(casts(ev, "Thrill of Possibility").length);
+  });
+});
+
+describe("which card pays, and when it may", () => {
+  test("the discard is the cleanup's choice: the dearest nonland of the hand, wherever it stands", () => {
+    // No land and nothing else to cast, so the hand is the opening one, the draws in library order, less what was cast and discarded.
+    const open = new Map<number, { hand: string[]; library: string[] }>();
+    const { ev } = play([...times(14, () => free("Thrill of Possibility")), ...times(13, () => vanilla(9)), ...times(13, () => vanilla(2))], { observeOpen: (g) => open.set(g.trial, { hand: [...g.hand], library: [...g.library] }) });
+    let dear = 0, passed = 0;
+    for (const e of ev) {
+      const g = open.get(e.trial)!, gone = (n: string): void => { g.hand.splice(g.hand.indexOf(n), 1); };
+      if (e.kind === "emit" && e.event === EV_DRAW) g.hand.push(g.library.shift()!);
+      else if (e.kind === "emit" && (e.event === EV_CAST || e.event === EV_DISCARD)) gone(e.card);
+      else if (e.kind === "discard" && (e.event & COST) !== 0) {
+        if (g.hand.includes("Vanilla 9")) { dear++; if (g.hand.find((n) => n.startsWith("Vanilla")) !== "Vanilla 9") passed++; expect(e.card).toBe("Vanilla 9"); }
+      }
+    }
+    expect(dear).toBeGreaterThan(20);
+    expect(passed).toBeGreaterThan(5);
+  });
+  test("at the end step before our turn too: with no other card in the hand it stays there", () => {
+    // 41 cards and each cast takes two and draws two: the last one is left alone when the library is empty, a Thrill, for the Answers are discarded first.
+    const { ev } = play([...times(35, () => free("Thrill of Possibility")), ...times(6, () => vanilla(1, "Instant", "Answer"))], { holdUp: "held", answers: new Set(["Answer"]) });
+    expect(costs(ev)).toHaveLength(casts(ev, "Thrill of Possibility").length);
+  });
+  test("a land pays only when the turn's land is down: a drawn land is played first (`extraCheck` throws otherwise)", () => {
+    const archivist = structuredClone(activation["Archivist"]) as DeckCard;
+    archivist.card = { ...archivist.card, manaCost: "{0}", manaValue: 0, keywords: ["Haste"] } as never;
+    const { ev } = play([...times(12, () => archivist), ...times(16, () => free("Magmatic Insight")), ...mountains(12)], { turns: 8 });
+    expect(casts(ev, "Magmatic Insight").length).toBeGreaterThan(20);
+    expect(costs(ev)).toHaveLength(casts(ev, "Magmatic Insight").length);
+  });
+  /** `base` with Thrill's cost printed above its text (hand-made: no permanent of the corpus that ramps or fixes prints one). */
+  const costed = (base: DeckCard, name: string): DeckCard => {
+    const d = structuredClone(base), t = real("Thrill of Possibility"), { costAbilities: _c, ...pay } = t.tags!.units![0]! as never as Record<string, unknown>;
+    d.card = { ...d.card, name, manaCost: "{1}", manaValue: 1, oracleText: `As an additional cost to cast this spell, discard a card.\n${d.card.oracleText}` } as never;
+    d.tags = { ...d.tags!, units: [pay, ...d.tags!.units!.map((u) => ({ ...u, clause: u.clause + 1 }))], abilities: d.tags!.abilities.map((a) => ({ ...a, clause: (a as { clause: number }).clause + 1 })) } as never;
+    return d;
+  };
+  const omen = structuredClone((rampColour as unknown as Record<string, unknown>)["Prismatic Omen"] ?? (rampColour as unknown as { cards: Record<string, unknown> }).cards["Prismatic Omen"]) as DeckCard;
+  test.each([["the ramp step", costed(real("Sol Ring"), "Toll Ring")], ["the fixer step", costed(omen, "Toll Omen")]])("%s pays: one discard a cast, right before it", (_n, dc) => {
+    const { ev } = play([...times(10, () => structuredClone(dc)), ...times(10, () => vanilla(9)), ...mountains(20)]);
+    const mine = casts(ev, dc.card.name);
+    expect(mine.length).toBeGreaterThan(20);
+    for (const c of mine) { const at = ev.indexOf(c); expect([ev[at - 1]!.event, ev[at - 2]!.kind, ev[at - 2]!.event]).toEqual([EV_DISCARD, "discard", COST]); }
+    expect(costs(ev)).toHaveLength(mine.length);
+  });
+});
+
+describe("a card that waits is no card we can cast, in any choice", () => {
+  const swamps = (n: number): DeckCard[] => times(n, () => basic("Swamp", "B")), islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
+  const black = (): DeckCard => { const v = vanilla(1, "Creature — Bear", "Black Bear"); v.card = { ...v.card, manaCost: "{B}", colors: ["B"] } as never; return v; };
+  const blue = (over: Record<string, unknown> = {}): DeckCard => real("Skaab Ruinator", { manaCost: "{U}{U}{U}", manaValue: 3, ...over });
+  test("the land played is the colour of the spells that can be cast", () => {
+    const open = new Map<number, string[]>();
+    const { ev } = play([...times(16, () => blue()), ...times(8, black), ...swamps(8), ...islands(8)], { trials: 200, turns: 2, observeOpen: (g) => open.set(g.trial, [...g.hand]) });
+    const seen = [...open].filter(([, h]) => ["Swamp", "Island", "Black Bear", "Skaab Ruinator"].every((n) => h.includes(n))).map(([t]) => t);
+    expect(seen.length).toBeGreaterThan(20);
+    for (const t of seen) expect(ev.find((e) => e.trial === t && e.kind === "emit" && e.event === EV_LAND_PLAY)!.card, `trial ${t}`).toBe("Swamp");
+  });
+  test("a fetch finds it too, by the hand's colours and by the deck's", () => {
+    const { ev } = play([...times(14, () => blue()), ...times(3, black), ...times(15, () => structuredClone(activation["Evolving Wilds"]) as DeckCard), ...swamps(4), ...islands(4)], { trials: 200, turns: 1 });
+    const found = ev.filter((e) => e.kind === "emit" && e.event === EV_ENTERS && /^(Swamp|Island)$/.test(e.card)), played = ev.filter((e) => e.kind === "emit" && e.event === EV_LAND_PLAY && e.card === "Evolving Wilds");
+    const first = played.map((p) => found.find((e) => e.trial === p.trial)!.card);
+    expect(first.length).toBeGreaterThan(50);
+    expect(new Set(first)).toEqual(new Set(["Swamp"]));
+  });
+  test("Kazuul's Fury is no such card: it is played as its land, so a tutor in a hand without one finds it", () => {
+    const tutor = structuredClone((JSON.parse(readFileSync(new URL("./__fixtures__/clauses-golden.json", import.meta.url), "utf8")) as Record<string, unknown>)["Demonic Tutor"]) as DeckCard, open = new Map<number, string[]>();
+    tutor.card = { ...tutor.card, manaCost: "{0}", manaValue: 0 } as never;
+    const LAND = "Kazuul's Fury // Kazuul's Cliffs";
+    const { ev } = play([...times(8, () => structuredClone(tutor)), ...times(4, () => real(LAND)), ...times(28, () => vanilla(9))], { turns: 1, trials: 100, observeOpen: (g) => open.set(g.trial, [...g.hand]) });
+    const seen = [...open].filter(([, h]) => h.includes("Demonic Tutor") && !h.includes(LAND)).map(([t]) => t);
+    expect(seen.length).toBeGreaterThan(20);
+    for (const t of seen) expect(ev.some((e) => e.trial === t && e.kind === "emit" && e.event === EV_LAND_PLAY && e.card === LAND), `trial ${t}`).toBe(true);
+  });
+  test("a hand whose only cheap spell waits is no keep: every such game goes to six", () => {
+    const sizes = (extraCosts: boolean): Set<number> => { const s = new Set<number>(); play([...times(12, () => blue({ manaValue: 1, manaCost: "{U}" })), ...times(10, () => vanilla(6)), ...islands(18)], { mulligan: true, turns: 1, extraCosts, observeOpen: (g) => s.add(g.hand.length) }); return s; };
+    expect(sizes(true)).toEqual(new Set([6]));
+    expect(sizes(false).has(7)).toBe(true);
+  });
+  test("nor does a cheap commander that waits make a keep", () => {
+    const boss = blue({ name: "Boss" }), s = new Set<number>();
+    play([...times(20, () => vanilla(6)), ...islands(20)], { mulligan: true, turns: 1, alsoPrice: [boss], observeOpen: (g) => s.add(g.hand.length) });
+    expect(s).toEqual(new Set([6]));
+  });
+  test("a card with no tags waits too: its printed cost is not read (Main Event Horizon)", () => {
+    // Oracle text from Mongo, no tags row there either.
+    const main = (): DeckCard => ({ card: { ...vanilla(1, "Sorcery", "Main Event Horizon").card, oracleText: "As an additional cost to cast this spell, choose A through M or N through Z.\nDestroy each creature whose name begins with a letter in the chosen range." }, tags: null }) as unknown as DeckCard;
+    const n = (extraCosts: boolean): number => casts(play([...times(12, main), ...mountains(28)], { extraCosts }).ev, "Main Event Horizon").length;
+    expect(n(true)).toBe(0);
+    expect(n(false)).toBeGreaterThan(20);
   });
 });
 
