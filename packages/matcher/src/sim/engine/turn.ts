@@ -46,7 +46,9 @@ function runStep(g: Game, h: TurnHooks, step: Step, active: number, body: null |
   const sink = h.sink;
   if (sink !== null) sink(EV_STEP_BEGIN, step, active);
   if (body !== null) body();
-  g.pool.fill(0);
+  // A loop, not `fill`: six slots, at every step of every turn.
+  const pool = g.pool;
+  for (let i = 0; i < pool.length; i++) pool[i] = 0;
   if (sink !== null) sink(EV_STEP_END, step, active);
 }
 

@@ -54,6 +54,10 @@ export { readScaling } from "./scaling.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
+/** What `infoOf` keeps on a cost: its pips as the checker reads them, its small id, and the table of the run that gave the id (`of`). */
+const COST_INFO = Symbol("cost.info");
+interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<string, number> }
+type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
@@ -1070,15 +1074,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // AMORTISED STATE (#2004). None of it is read by a decision: each is a cheaper name for something the run already asked for, and the answers are the ones it had.
   // A COST, ONCE: its pips as the checker reads them (`payPips`) and a small id for the memo keys (equal costs share one, as the keys' `total|pips` text did). A cost that is absent is its mana value as generic, one object per value.
   const costIds = new Map<string, number>();
-  const costInfo = new Map<Cost, { id: number; pips: readonly (number | "any")[] }>();
-  const infoOf = (c: Cost): { id: number; pips: readonly (number | "any")[] } => {
-    let x = costInfo.get(c);
-    if (x === undefined) {
+  // SPEED (#1993): the answer rides on the cost object itself, under a symbol (as a board's number does, `BOARD_ID`), with the run's table beside it: a cost another run tagged is read anew. Under `memoCheck` the tag is made again at every use and compared.
+  const infoOf = (c: Cost): CostInfo => {
+    let x = (c as TaggedCost)[COST_INFO];
+    if (x === undefined || x.of !== costIds || opts.memoCheck) {
+      const was = x !== undefined && x.of === costIds ? x : undefined;
       const k = `${c.total}|${c.pips.join(",")}`;
       let id = costIds.get(k);
       if (id === undefined) { id = costIds.size; costIds.set(k, id); }
-      x = { id, pips: payPips(c.total, c.pips) };
-      costInfo.set(c, x);
+      if (was !== undefined) { if (was.id !== id || was.pips.join(",") !== payPips(c.total, c.pips).join(",")) throw new Error(`legacy: the kept reading of the cost ${k} is stale`); return was; }
+      x = { id, pips: payPips(c.total, c.pips), of: costIds };
+      (c as TaggedCost)[COST_INFO] = x;
     }
     return x;
   };
@@ -3566,7 +3572,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const fires = mayFire(r, sp);
         if (!fires && direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
           // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
-          const canon = sp.slice().sort((a, b) => a - b);
+          // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
+          const canon = sp.slice();
+          for (let k = 1; k < canon.length; k++) if (canon[k - 1]! > canon[k]!) { canon.sort((a, b) => a - b); break; }
           const board = ledgerBoard();
           const steps = ledgerSteps.slice();
           if (jointOn && canon.length > 1 && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });

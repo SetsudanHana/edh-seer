@@ -271,7 +271,13 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   // The same order as `bitsOf(colors)` descending, `unitsMax` ascending, the later source first: the two numbers are read once per source, not once per comparison.
   const cb = SORT_BITS, cu = SORT_UNITS;
   for (let s = 0; s < n; s++) { const x = board[s]!; cb[s] = bitsOf(x.colors); cu[s] = unitsMax(x); }
-  order.sort((a, b) => cb[b]! - cb[a]! || cu[a]! - cu[b]! || b - a);
+  // SPEED (#1993): sorted by insertion (a dozen sources; the order is total, no two sources compare equal, so any sort gives this one order).
+  for (let i = 1; i < n; i++) {
+    const s = order[i]!;
+    let j = i - 1;
+    for (; j >= 0; j--) { const a = order[j]!; if ((cb[s]! - cb[a]! || cu[a]! - cu[s]! || s - a) <= 0) break; order[j + 1] = a; }
+    order[j + 1] = s;
+  }
   // THE WITNESS: the sources the last successful search tapped. A source outside it is never needed (the same plan pays without it, and the search is exact), so it is dropped without a search; only the sources of the witness are tried, and a success gives a new, smaller witness. The kept set is the one the plain loop (one search per source) keeps.
   let witness = gTapped;
   for (const s of order) {
@@ -285,7 +291,17 @@ export function commitTaps(pips: readonly PayPip[], board: readonly PaySource[],
   const taps: number[] = [];
   for (let s = 0; s < board.length; s++) if (on[s] === 1) taps.push(s);
   gBoard = board; gOn = NO_BYTES; gTapped = NO_BYTES; gMore = 0;
-  if (!planWith(taps, 0, pool.slice(), board)) throw new Error("pay: a tap set found payable has no plan");
+  // SPEED (#1993): when every tapped source comes out one way (no tap bonus among them) there is one pool to try, written once: the pool `planWith` reaches by joining them one at a time.
+  let single = true;
+  for (let k = 0; k < taps.length; k++) if (variantsFor(board[taps[k]!]!).length !== 1) { single = false; break; }
+  let planned: boolean;
+  if (single) {
+    const all = pool.slice();
+    for (let k = 0; k < taps.length; k++) { const v = variantsFor(board[taps[k]!]!)[0]!; for (let u = 0; u < v.length; u++) all.push(v[u]!); }
+    gAvail = all;
+    planned = rec(0);
+  } else planned = planWith(taps, 0, pool.slice(), board);
+  if (!planned) throw new Error("pay: a tap set found payable has no plan");
   // The widest units are left, in the order they would be spent (narrowest first): one canonical leftover whatever the order of the inputs.
   const left = gAvail.slice().sort((a, b) => keyOf(a) - keyOf(b));
   release();
