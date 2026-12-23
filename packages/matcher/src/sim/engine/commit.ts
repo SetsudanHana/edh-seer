@@ -357,12 +357,16 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
   const hc: HoldCosts | null = "costs" in hold && hold.costs.length > 0 ? hold.costs : null;
   const hm = "costs" in hold ? 0 : hold.mana;
   const hv: number | HoldCosts = hc !== null ? hc : hm;
+  let last = -1;
+  // A tap step after the last payment is still to be made, so that payment is not the check's last question (`last` stays -1: every payment chooses its taps).
+  for (let i = steps.length - 1; i >= 0; i--) { if (steps[i]!.pips.length > 0) { last = i; break; } const t = tapsOf(steps[i]!); if (t !== undefined && t.tapped.length > 0) break; }
   let frames: Frame[] = [];
   let k = 0;
   const c = keep ? cache : null;
   if (c !== null && c.hm === hm && sameCosts(c.hc, hc) && sameBoard(c.hb, hold.board)) {
     const f = c.frames;
-    const m = Math.min(f.length, steps.length);
+    // The last payment, still to be chosen, is never read from a frame: a frame says what `commitStep` made of it as an earlier step, and under a cost-set hold `lastStepPayable` can answer otherwise (`lastStepAfter`), so the verdict would hang on what was asked before.
+    const m = Math.min(f.length, last >= 0 && tapsOf(steps[last]!) === undefined ? last : steps.length);
     while (k < m && f[k]!.board === steps[k]!.board && f[k]!.pips === steps[k]!.pips && f[k]!.taps === tapsOf(steps[k]!) && f[k]!.phase === (steps[k]!.phase ?? 0)) k++;
     // SPEED (#1993): the kept frames are cut to the shared prefix in place and built on: the cache is this call's from here on (every way out below writes `frames` back), and a probe (`keep` false) never comes here.
     if (f.length !== k) f.length = k;
@@ -375,9 +379,6 @@ function committedPayableFresh(steps: readonly PoolStep[], hold: HoldSpec, keep 
   let phase = steps.length > 0 ? (steps[0]!.phase ?? 0) : 0;
   if (k > 0) phase = frames[k - 1]!.phase;
   if (k > 0 && !frames[k - 1]!.ok) { if (keep) cache = { hb: hold.board, hm, hc, frames }; return false; }
-  let last = -1;
-  // A tap step after the last payment is still to be made, so that payment is not the check's last question (`last` stays -1: every payment chooses its taps).
-  for (let i = steps.length - 1; i >= 0; i--) { if (steps[i]!.pips.length > 0) { last = i; break; } const t = tapsOf(steps[i]!); if (t !== undefined && t.tapped.length > 0) break; }
   let result = true, lastDone = false;
   for (let i = k; i < steps.length; i++) {
     const st = steps[i]!;

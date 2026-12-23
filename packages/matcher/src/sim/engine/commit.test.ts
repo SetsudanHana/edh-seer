@@ -113,3 +113,19 @@ describe("the tap step", () => {
     expect(committedHeadroom([tap], board)).toBe(3);
   });
 });
+
+describe("a check's verdict does not depend on what was asked before it (#1993)", () => {
+  // Two lands and a rock that a gate raises from one mana to three once A is out: the hold board lists the rock with more units than A's own board does. As a step before another, A keeps the taps `commitStep` finds; as the last step it is asked of `lastStepPayable`, which refuses it.
+  const lands = [src("l0", 1, 1), src("l1", 1, 1)];
+  const real = [...lands, src("r0", 1, 32)], after = [...lands, src("r0", 3, 32)];
+  const a = ["any"] as const, b = [1] as const, costs = [["any", "any", "any"] as const];
+  const alone = (): boolean => committedPayable([{ board: real, pips: a }], { board: after, costs });
+  test("the last payment is asked anew, not read from the frame it left as an earlier step", () => {
+    releaseCommitted();
+    const fresh = alone();
+    expect(fresh).toBe(false);
+    releaseCommitted();
+    expect(committedPayable([{ board: real, pips: a }, { board: after, pips: b }], { board: after, costs })).toBe(true);
+    expect(alone()).toBe(fresh);
+  });
+});
