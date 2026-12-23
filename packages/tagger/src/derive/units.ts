@@ -13,6 +13,7 @@ import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
 import { KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
+import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
 import { residueOf, type PartFacts, type StepFact } from "./residue.js";
 
@@ -344,6 +345,8 @@ export function faceKeywords(clauseKinds: Readonly<Record<number, ClauseKind>>, 
   return [...faces].sort((a, b) => a - b).map((face) => ({ face, keywords: [{ name: "flash" as const }] }));
 }
 
+/** What the residue says of a clause that is only an additional cost, all of it about the cost. */
+const COST_CLAUSE_UNREAD: ReadonlySet<string> = new Set(["later: additional-cost", "kind: static-effect", "op: pay", "filter: no object"]);
 export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCounts; faces: FaceForm[] } {
   const { abilities, slotOf, read, clauseKinds, clauseFaces, clauseParents, clauseTwins, clauseTexts, clauseMarkers, clauseCosts } = input;
   const counts = noCounts();
@@ -684,7 +687,8 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const headerAbilities = m ? [...m.headerOwn].flatMap((x) => stepIndices.get(x) ?? []) : [];
     const face = d.clause === 0 ? 0 : faceOf(d.clause);
     // The cost is the payment the unit's abilities were stamped with (`paymentOf`, derive): every ability of an activated clause carries the same one. Activated abilities only.
-    const cost = d.abilities.find((a) => a.kind === "activated" && a.payment !== undefined)?.payment;
+    const payment = d.abilities.find((a) => a.kind === "activated" && a.payment !== undefined)?.payment;
+    const cost = payment === undefined ? undefined : unitCostOf(payment);
     const manaGroup = d.clause !== 0 && input.isManaGroup !== undefined ? d.abilities.filter((a) => a.kind === "activated") : [];
     const mana = manaGroup.length > 0 && kindOf(d) === "activated" && input.isManaGroup!(manaGroup, d.clause);
     if (cost) counts.withCost++;
@@ -731,15 +735,19 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerUnion: trigger?.union === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
       afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && (/^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) || clauseKinds[Number(k)] === "level" || /^level\b/i.test(clauseMarkers?.[Number(k)] ?? "")) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     });
-    if (unread.length === 0) counts.readComplete++;
+    // THE SPELL'S ADDITIONAL COST (#1993, CR 118.8): the clause is a cost and nothing else, so what it records is no step. The residue's words for it (its place, "pay", an object the filter words do not hold) are answered by the exact reading; any other reason keeps it unread.
+    const additional = seg === "ability" && m === undefined && cost === undefined && trigger === undefined && unread.every((r) => COST_CLAUSE_UNREAD.has(r)) ? additionalCostOf(clauseTexts?.[d.clause] ?? "", input.cardName) : undefined;
+    const readAs = additional === undefined ? unread : [];
+    const costOf = additional === undefined ? d.costAbilities : [...new Set([...d.costAbilities, ...steps.flatMap((s) => s.abilities ?? [])])];
+    if (readAs.length === 0) counts.readComplete++;
     units.push({
-      clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}),
-      ...(d.costAbilities.length > 0 ? { costAbilities: [...d.costAbilities].sort((x, y) => x - y) } : {}),
+      clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),
+      ...(costOf.length > 0 ? { costAbilities: [...costOf].sort((x, y) => x - y) } : {}),
       ...(headerAbilities.length > 0 ? { headerAbilities: [...new Set(headerAbilities)].sort((x, y) => x - y) } : {}),
       ...(mana ? { mana: true as const } : {}),
       ...(limits ? { limits } : {}),
-      ...(modes ? { modes } : {}), steps,
-      read: { complete: unread.length === 0, unread },
+      ...(modes ? { modes } : {}), steps: additional === undefined ? steps : [],
+      read: { complete: readAs.length === 0, unread: readAs },
     });
   }
   counts.units = units.length;
@@ -765,7 +773,7 @@ export function reindexUnits(units: readonly Unit[], before: readonly Ability[],
     const cost = u.costAbilities ? map(u.costAbilities) : [], header = u.headerAbilities ? map(u.headerAbilities) : [];
     // the same key order `buildUnits` writes
     return {
-      clause: u.clause, ...(u.face ? { face: u.face } : {}), kind: u.kind, ...(u.functionsIn ? { functionsIn: u.functionsIn } : {}), ...(u.trigger ? { trigger: u.trigger } : {}), ...(u.cost ? { cost: u.cost } : {}),
+      clause: u.clause, ...(u.face ? { face: u.face } : {}), kind: u.kind, ...(u.functionsIn ? { functionsIn: u.functionsIn } : {}), ...(u.trigger ? { trigger: u.trigger } : {}), ...(u.cost ? { cost: u.cost } : {}), ...(u.additional ? { additional: u.additional } : {}),
       ...(cost.length > 0 ? { costAbilities: cost } : {}), ...(header.length > 0 ? { headerAbilities: header } : {}), ...(u.mana ? { mana: u.mana } : {}),
       ...(u.limits ? { limits: u.limits } : {}),
       ...(u.modes ? { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(step)) } } : {}), steps: u.steps.map(step), read: u.read,

@@ -29,10 +29,11 @@ describe("a sacrifice of a class of our permanents", () => {
     expect(u.read.complete).toBe(false);
     expect(u.read.unread).toContain("link: if-did");
   });
-  test("a sacrifice that is a cost of casting (Harrow) keeps its additional-cost reading", () => {
+  test("a sacrifice that is a cost of casting (Harrow) is `additional` and no step (#1993)", () => {
     const u = unitsOfCard("Harrow")[0]!;
-    expect(u.read.complete).toBe(false);
-    expect(u.read.unread).toContain("later: additional-cost");
+    expect(u.read.complete).toBe(true);
+    expect(u.steps).toEqual([]);
+    expect(u.additional).toMatchObject({ sacrifice: [{ amount: "1", subject: { type: "land" } }] });
   });
   test("a sacrifice of the activated ability's cost (Instant Ramen) is no step", () => {
     const u = unitsOfCard("Instant Ramen").find((x) => x.kind === "activated")!;

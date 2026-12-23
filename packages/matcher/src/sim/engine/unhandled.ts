@@ -12,7 +12,7 @@
 import type { DeckCard } from "../../types.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
-import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, type Verdict } from "./unit-gaps.js";
+import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnits, type Verdict } from "./unit-gaps.js";
 import type { CardDef } from "./compile.js";
 import { NO_UNIT, planCard, type ClausePlan } from "./clause-plan.js";
 import type { Deaths } from "./half-card.js";
@@ -78,7 +78,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   const typeLine = dc.card.typeLine ?? "";
   const isLand = /\bLand\b/.test(typeLine);
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], typeLine);
-  const units = (tags.units ?? []) as readonly Unit[];
+  const units = unpaidUnits(tags.units ?? []);
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
   for (const seg of segs) {
     if (!RULES_KINDS.has(seg.kind)) continue;

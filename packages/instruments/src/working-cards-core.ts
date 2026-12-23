@@ -71,7 +71,7 @@ export function classOfForm(dc: DeckCard, u: Unit, texts: ReadonlyMap<number, st
   // A spell is cast whole: what a sibling line of it costs or aims at, the job line needs too.
   if (u.kind === "spell") for (const o of dc.tags!.units as readonly Unit[]) {
     if (o === u || o.kind !== "spell" || o.modes !== undefined || (o.face ?? 0) !== (u.face ?? 0)) continue;
-    if (o.read.unread.includes("later: additional-cost") && sacrificesOne(o)) return "b1";
+    if (o.additional?.sacrifice?.some((x) => creature(x.subject.self === true ? undefined : (x.subject as SubjectFilter))) === true || (o.read.unread.includes("later: additional-cost") && sacrificesOne(o))) return "b1";
     if (aimedAtOpponent(texts.get(o.clause) ?? "")) return "d";
   }
   return "a";

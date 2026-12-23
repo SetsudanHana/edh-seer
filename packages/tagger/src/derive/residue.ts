@@ -7,7 +7,7 @@
  *   3. `order: unverified`   a model-sourced unit of two or more steps whose stored action order the grammar's reading (or the printed words) does not confirm
  *   4. `op: <verb> | energy | note | open | remove-from-combat | set-life | pay | move-counter | mana-unread`   a step with no `Op` (the stored verb; a stored "other" is `op: other`)
  *   5. `unit: no clause record` / `unit: record has no printed clause` / `unit: twin record mapped by content` / `unit: no step` (a stepless unit that is not a bare keyword list), `bundle: unattributed ability` / `bundle: duplicate step`   the bundle half's own reasons
- *   5b. `cost: unsettled | unsplit | energy | exert`   a step shares a verb with the unit's printed cost and no cost item took it by object: kept as a step, not guessed away
+ *   5b. `cost: unsettled | unsplit | energy | exert | words left over`   a step shares a verb with the unit's printed cost and no cost item took it by object: kept as a step, not guessed away. `words left over` (#1993): the printed sacrifice, discard or life says more than `Unit.cost` holds ("at random", "nonblack"; `costWordsLeftOver`), said only when no other cost reason stands
  *   6. `keyword: <name> | splice`   a keyword clause with a parameter (cost, number): the keyword table is CF3's
  *   7. `derive: unclaimed` / `derive: refused-trigger` per clause, `derive: unknownTriggers` on the card-level unit   derive's own refusal channels (the shipped shards drop `unclaimed`, so `read` carries it)
  *   8. `who: another player performs`   an action another player performs (`whoPerforms`, the census's words)
@@ -28,6 +28,7 @@ import { objectVerdict } from "./residue-object.js";
 import type { Action } from "../canonicalize.js";
 import type { Ability, Step } from "../schema.js";
 import { withoutFirstEachTurn } from "./limits.js";
+import { costWordsLeftOver } from "./payment.js";
 import { COUNTED, DURATION, LINK_RES, laterNeedsOf, orderCheck, whoPerforms } from "./census-shared.js";
 
 // ---- the words the CARD FORM refuses on top of the census's tables (precision review of CF1, 2026-12-17). Units-side only: the census (`census-shared.ts`) keeps its own words, so E5c's snapshot does not move.
@@ -342,6 +343,7 @@ export function residueOf(f: ResidueFacts): string[] {
   if (costWording || f.parts.some((p) => p.abilityType === "static" && !ROLL_ROW.test(p.text.trim()) && !p.text.includes("|") && /:/.test(p.text.replace(/"[^"]*"/g, "")))) out.push("cost: unsplit");
   if (EXERT.test(text) || f.parts.some((p) => EXERT.test(p.cost ?? ""))) out.push("cost: exert");
   if (ENERGY_COST.test(text) || f.parts.some((p) => ENERGY_COST.test(p.cost ?? ""))) out.push("cost: energy");
+  if (f.unitCost !== undefined && !out.some((r) => r.startsWith("cost: ")) && f.parts.some((p) => p.cost !== undefined && costWordsLeftOver(p.cost, f.cardNames[0]))) out.push("cost: words left over");
   for (const k of f.keywords) out.push(`keyword: ${k}`);
   if (CLEAVE_BRACKET.test(text) && !out.includes("keyword: cleave")) out.push("keyword: cleave");
   if (SPLICE.test(`${text} ${f.parts.map((p) => `${p.cost ?? ""} ${p.marker ?? ""}`).join(" ")}`)) out.push("keyword: splice");

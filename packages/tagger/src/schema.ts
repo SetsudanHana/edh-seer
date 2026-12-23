@@ -1351,6 +1351,8 @@ export interface Payment {
   /** A planeswalker's loyalty cost: "+1", "-2", "0", "-X". */
   loyalty?: string;
   life?: string;
+  /** #1993: life counted by the board, not printed as a number: War Room's "life equal to the number of colors in your commanders' color identity". Written on `Unit.cost` only; `Ability.payment` keeps the words in `other`. */
+  lifeCount?: "commander-colors";
   sacrifice?: CostObject[];
   discard?: CostObject[];
   exile?: CostObject[];
@@ -2201,6 +2203,9 @@ export interface Unit {
   functionsIn?: Zone[];
   /** The activation cost, read once (`Ability.payment`, `paymentOf`): its verbs are no step. */
   cost?: Payment & { mana?: string };
+  /** #1993: the MANDATORY additional cost of the spell the clause prints (CR 118.8: "As an additional cost to cast this spell, discard a card."), when its whole phrase is one the reader holds (`additionalCostOf`). The cost is no step: `steps` is empty and its abilities are `costAbilities`.
+   *  Absent = the clause prints none, or one that is not read (`later: additional-cost`): an optional cost, a choice, an X, a part of another kind. */
+  additional?: Payment;
   /** Ability indices of what the unit no longer carries as a step because it is the cost, or the put's own state ("put it onto the battlefield tapped"): attribution only, so no ability is left on no step. Ascending. */
   costAbilities?: number[];
   /** A mana ability (CR 605.1a): no stack. Activated abilities only. */

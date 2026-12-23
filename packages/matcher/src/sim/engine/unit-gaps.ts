@@ -64,6 +64,20 @@ export function stepVerb(s: Step, text: string, clauses = false): string | null 
   return v;
 }
 
+/** THE UNITS AS THE ENGINE READS THEM WHILE IT PAYS NO EXTRA COST (#1993): a spell's additional cost (`Unit.additional`) is the unread clause it was before the form could hold it, its cost words still steps and `later: additional-cost` its reason, and an activation's `cost: words left over` is no reason
+ *  of its own (every such cost is one nobody pays here: `costResources` names it). So a run that does not pay them, and its not-run report, say what they said. The same array when nothing is read differently. */
+export function unpaidUnits(units: readonly Unit[]): readonly Unit[] {
+  if (!units.some((u) => u.additional !== undefined || u.read.unread.includes(LEFT_OVER))) return units;
+  return units.map((u): Unit => {
+    if (u.additional === undefined) { if (!u.read.unread.includes(LEFT_OVER)) return u; const unread = u.read.unread.filter((r) => r !== LEFT_OVER); return { ...u, read: { complete: unread.length === 0, unread } }; }
+    const { additional: a, ...rest } = u;
+    const steps: Step[] = [...(a.sacrifice ?? []).map((): Step => ({ op: "sacrifice" })), ...(a.discard ?? []).map((): Step => ({ op: "discard" })), ...(a.life !== undefined ? [{ op: "lose-life" } as Step] : [])];
+    const unread = [...(u.kind === "static" ? ["kind: static-effect"] : []), ...(a.life !== undefined ? ["op: pay"] : []), "later: additional-cost"];
+    return { ...rest, steps, read: { complete: false, unread } };
+  });
+}
+const LEFT_OVER = "cost: words left over";
+
 /** Every step of the unit in printed order, the modes' steps after the header's. */
 export const stepsOf = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [])];
 
@@ -155,7 +169,7 @@ export function costResources(c: Unit["cost"], selfSacrificeOk: boolean, withLif
   if ((c.tapOther?.length ?? 0) > 0) out.push("tap-other");
   if ((c.returnToHand?.length ?? 0) > 0) out.push("return-to-hand");
   if ((c.removeCounter?.length ?? 0) > 0) out.push("remove-counter");
-  if ((c.other?.length ?? 0) > 0) out.push("other");
+  if ((c.other?.length ?? 0) > 0 || c.lifeCount !== undefined) out.push("other");
   if (withLife && c.life !== undefined) out.push("life");
   return out;
 }

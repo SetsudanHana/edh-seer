@@ -134,7 +134,7 @@ const EXPECT: Record<string, { source: "grammar" | "model"; units: Want[] }> = {
   // Landfall's `investigate` is the create op through the alias table; the second trigger's self is task 6.
   "Tireless Tracker": { source: "model", units: [[1, "triggered", undefined, [["create", 0]]], [2, "triggered", undefined, [["add-counter", 1]]]] },
   // The additional cost is clause 1, a discard step for now (task 3 makes it `cost.discard`).
-  "Big Score": { source: "grammar", units: [[1, "spell", undefined, [["discard", 0]]], [2, "spell", undefined, [["draw", 1], ["create", 2]]]] },
+  "Big Score": { source: "grammar", units: [[1, "spell", undefined, []], [2, "spell", undefined, [["draw", 1], ["create", 2]]]] },
   // the precision-fix cards (2026-12-17): their steps are as before; only `read` changed
   "Inalla, Archmage Ritualist": { source: "grammar", units: [[1,"triggered",undefined,[["create",0],["other:grant-ability",1],["exile"]]],[2,"activated",undefined,[["lose-life",3]]]] },
   "Bolas's Citadel": { source: "grammar", units: [[1,"static",undefined,[]],[2,"static",undefined,[["other:play",0],["other:cast",1],["other:cost-modify"],["lose-life",2]]],[3,"activated",undefined,[["lose-life",4]]]] },
@@ -403,10 +403,12 @@ describe("cost, mana, may, unless and amounts", () => {
     expect(u.mana).toBe(true);
     expect(u.steps.map((s) => s.op)).toEqual(["add-mana"]);
   });
-  test("Big Score: the stored record files the additional cost as an ordinary spell clause (discard), so nothing says it is a cost: it stays a step, and no unit has a cost (task 6 names `later: additional-cost`). The amount 1 is the grammar's reading of 'a card', which won for this card", () => {
+  test("Big Score: the clause is the spell's additional cost (#1993, CR 118.8): `additional`, no step, its ability the cost's", () => {
     const u = unit("Big Score");
     expect(u.cost).toBeUndefined();
-    expect(u.steps).toEqual([{ op: "discard", amount: { fixed: 1 }, abilities: [0] }]);
+    expect(u.additional).toEqual({ discard: [{ amount: "1", subject: { control: "you", token: null } }] });
+    expect(u.steps).toEqual([]);
+    expect(u.costAbilities).toEqual([0]);
   });
   test("Sol Ring is a mana ability; a creature spell's trigger and Austere Command are not", () => {
     expect(unit("Sol Ring").mana).toBe(true);
@@ -468,13 +470,13 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
-  const UNIT_KEYS: Record<keyof Unit, true> = { clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, steps: true, read: true };
+  const UNIT_KEYS: Record<keyof Unit, true> = { additional: true, clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, steps: true, read: true };
   const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true };
   const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
     expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
-    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
+    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
@@ -487,7 +489,7 @@ describe("the card-form schema is pinned", () => {
       for (const s of [...u.steps, ...(u.modes?.modes ?? []).flat()]) Object.keys(s).forEach((k) => stepKeys.add(k));
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
-    expect([...unitKeys].sort()).toEqual(["clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
+    expect([...unitKeys].sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "random", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     // CF3a: the trigger's own limits (`oncePerTurn`, `firstEachTurn`) are written by the cards that print them; the unit's `limits` keys are the closed set below.
@@ -602,8 +604,8 @@ const READ: Record<string, ReadWant[]> = {
   "Sol Ring": [[1, true, []]],
   // "a land you control enters": the land is a qualifier Unit.trigger does not hold
   "Tireless Tracker": [[1, false, ["cond: trigger"]], [2, false, ["cond: trigger"]]],
-  // The additional cost is a cost a later step carries (`later: additional-cost`); "this spell" there names what the cost is paid for, not an effect on the card.
-  "Big Score": [[1, false, ["later: additional-cost"]], [2, true, []]],
+  // The additional cost is `Unit.additional` (#1993); "this spell" there names what the cost is paid for, not an effect on the card.
+  "Big Score": [[1, true, []], [2, true, []]],
   "Rhystic Study": [[1, true, []]],
   "Austere Command": [[1, false, ["filter: no object"]]],
   "Jet Medallion": [[1, false, ["op: cost-modify"]]],

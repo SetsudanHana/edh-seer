@@ -19,7 +19,7 @@ import type { SubjectFilter } from "@edh-seer/tagger";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
-import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf, unpaidUnits } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
@@ -234,11 +234,12 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return { defs, skipped };
+  const units = unpaidUnits(tags.units);
   const name = dc.card.name;
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
   for (const seg of segs) {
     if (!SEGMENT_RULES.has(seg.kind)) continue;
-    const u = tags.units.find((x) => x.clause === seg.id);
+    const u = units.find((x) => x.clause === seg.id);
     if (u === undefined) continue;
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
@@ -328,7 +329,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   // effect clause on its own is a FREE spell, not what the card does. Every other clause of such a card is refused too.
   // CEILING: refuse the whole card rather than carry the cost (the card form has no cost field for a spell yet, CF3). Measured 42 clauses refused over the 31,295 derived cards (2026-12-17).
   const COST = /^later: (?:additional|alternative)-cost$/;
-  const costly = tags.units.some((u) => u.read.unread.some((r) => COST.test(r)));
+  const costly = units.some((u) => u.read.unread.some((r) => COST.test(r)));
   if (costly && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "later: additional-cost (sibling clause)", all: ["later: additional-cost (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);
@@ -336,7 +337,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
   }
   // AN "INSTEAD" SIBLING REPLACES THE BASE CLAUSE ("Draw two cards. If you control a Mountain, draw three cards instead."): the sibling unit reads `link: instead` and does not compile, and the base clause alone would play the non-instead branch every time. The whole card is refused, as for a cost.
   // CEILING: refuse the whole card rather than carry the replacement (the form has no `otherwise` link on a clause yet, CF2). Measured 2026-12-17: 4 cards of the 277 decks change class (Far Wanderings kept -> lost; The Eighth Doctor, Aang's Journey, Cleric Class gained -> neither); 32 corpus cards hold a compiled def next to an instead sibling.
-  const instead = tags.units.some((u) => u.read.unread.includes("link: instead"));
+  const instead = units.some((u) => u.read.unread.includes("link: instead"));
   if (instead && defs.length > 0) {
     for (const d of defs) skipped.push({ card: name, clause: d.clause, reason: "link: instead (sibling clause)", all: ["link: instead (sibling clause)"], class: "unhandled", verbs: d.steps.map((x) => x.op) });
     skipped.sort((a, b) => a.clause - b.clause);

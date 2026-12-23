@@ -20,7 +20,7 @@ import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { ADVENTURE_FACE, compileClausesDetailed, type ClauseDef } from "./clauses.js";
 import { unrunnable } from "./clause-exec.js";
-import { e4aClause } from "./unit-gaps.js";
+import { e4aClause, unpaidUnits } from "./unit-gaps.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
 import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths } from "./half-card.js";
@@ -89,7 +89,7 @@ const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), oppon
 export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
-  const units = tags.units as readonly Unit[];
+  const units = unpaidUnits(tags.units);
   const det = compileClausesDetailed(dc);
   const reading = (clause: number): string | undefined => { const u = units.find((x) => x.clause === clause); return u === undefined || u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread"); };
   /** Per clause: the reason it cannot run on its own (the reading reason first, as the report orders it). A mana line has none: the mana path owns it. */
