@@ -53,11 +53,11 @@ export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
-/** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 /** What `infoOf` keeps on a cost: its pips as the checker reads them, its small id, and the table of the run that gave the id (`of`). */
 const COST_INFO = Symbol("cost.info");
 interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<string, number> }
 type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
+/** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
