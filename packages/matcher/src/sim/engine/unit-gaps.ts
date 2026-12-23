@@ -99,9 +99,9 @@ function bestModeVerbs(u: Unit, text: string, covered: ReadonlySet<string>): str
   return [...out(u.steps), ...(best ?? [])];
 }
 
-/** `paid`: the part of an activation's cost the run pays beside mana, {T} and its own permanent (`activationExtra`), with extra costs on.
+/** `paid`: the part of an activation's cost the run pays beside mana, {T} and its own permanent (`activationExtra`), with extra costs on; a string is why it does not.
  *  THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
-export function engineReasons(u: Unit, text: string, clauses = false, paid?: ExtraCost): string[] {
+export function engineReasons(u: Unit, text: string, clauses = false, paid?: ExtraCost | string): string[] {
   const out: string[] = [];
   // E5b-F7 T13 (CR 700.2; CR 700.2b): a plain "choose one" is run on the clause path (one mode is chosen), so it is no gap of its own there; "choose two", "choose one or more" and the rest stay `kind: modal`.
   if (u.modes !== undefined && !(clauses && chooseOne(u.modes))) out.push("kind: modal");
@@ -131,8 +131,9 @@ const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/
 /** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
  *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
  *  CEILING: a cost that holds a part outside the three (life, a discard, a counter, another permanent, {Q}, loyalty) keeps the whole ability off, though life alone could be paid. Measured 2026-12-21 over the 277 decks: an activation that is read complete and costs life beside mana, {T} or itself alone is refused on 35 card slots (31 abilities of the corpus), a fetchland's apart; War Room's life by a count of colours on 33 more. With extra costs on (`paid`) the parts the engine pays are no reason. */
-export function activationReasons(u: Unit, paid?: ExtraCost): string[] {
+export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] {
   const out: string[] = [], c = u.cost;
+  if (typeof paid === "string") out.push(paid);
   const pays = paid === undefined ? costResources(c, true, true) : [];
   if (c?.untap === true) pays.push("untap");
   if (c?.loyalty !== undefined || u.limits?.loyalty === true) pays.push("loyalty");

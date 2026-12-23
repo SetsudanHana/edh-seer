@@ -46,14 +46,14 @@ const unpaidSacrifice = (c: ExtraCost): string | undefined => (c.sacrifice === u
 /** The first part of a spell's read cost the engine has no payment for, as the not-run list says it. CEILING: a discard and the sacrifice of a creature or an artifact are paid; a land (task 9 of the unit) and a spell's life payment (no deck card asks for one) keep the card in the hand. */
 export const unpayable = (c: ExtraCost): string | undefined => unpaidSacrifice(c) ?? (c.life !== undefined ? "action: pay life" : undefined);
 
-/** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T} AND ITS OWN PERMANENT (CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. CEILING: life alone is paid so far; the sacrifice of another permanent and a discard are task 6 of the unit. */
-export function activationExtra(u: Unit): ExtraCost | undefined {
+/** WHAT AN ACTIVATED ABILITY COSTS BESIDE MANA, {T} AND ITS OWN PERMANENT (CR 602.1a), when the engine pays all of it: undefined when there is no such part, or when one of them has no payment, and then `activationReasons` names the parts and the ability is refused whole. A string is the reason of a sacrifice the pilot cannot make (`unpaidSacrifice`). */
+export function activationExtra(u: Unit): ExtraCost | string | undefined {
   if (u.kind !== "activated" || u.mana === true || u.cost === undefined) return undefined;
   const { mana: _m, tap: _t, sacrifice, lifeCount, ...rest } = u.cost, others = (sacrifice ?? []).filter((o) => o.subject.self !== true);
   const asked: Payment = { ...rest, ...(others.length > 0 ? { sacrifice: others } : {}) };
   if (lifeCount !== undefined) return Object.keys(asked).length === 0 ? { life: lifeCount } : undefined;
   const x = extraCostOf(asked);
-  return x?.sacrifice !== undefined || x?.discard !== undefined ? undefined : x;
+  return x === undefined ? undefined : unpaidSacrifice(x) ?? x;
 }
 
 const MANDATORY = /^as an additional cost to cast this spell, (?!you may\b)/i;

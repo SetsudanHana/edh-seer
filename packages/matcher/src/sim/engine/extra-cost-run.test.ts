@@ -6,7 +6,7 @@ import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import rampColour from "../../ramp-colour.fixtures.json" with { type: "json" };
 import { EV_CAST, EV_DIES, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE } from "./events.js";
-import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type ExtraPayment, type LegacyOptions } from "./legacy.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/extra-cost-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
 const activation = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
@@ -311,6 +311,128 @@ describe("life", () => {
     expect(used.length).toBeGreaterThan(100);
     expect(new Set(used.map((u) => u.paid))).toEqual(new Set([2]));
     expect(Math.min(...used.map((u) => u.life))).toBeGreaterThanOrEqual(10);
+  });
+});
+
+/** The payments of a run, as the engine's own check saw them. */
+const payments = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; pays: ExtraPayment[]; res: ReturnType<typeof simulateLegacy> } => {
+  const pays: ExtraPayment[] = [];
+  extraCheck.seen = (p) => pays.push(p);
+  try { return { ...play(deck, extra), pays }; } finally { extraCheck.seen = null; }
+};
+const chef = (over: Record<string, unknown> = {}): DeckCard => act("Dockside Chef", over);
+/** Dockside Chef with another count or another victim in its printed cost (hand-made). */
+const chefAsking = (amount: string, subject: Record<string, unknown>): DeckCard => { const d = chef(), c = (d.tags as unknown as { units: { cost: { sacrifice: { amount: string; subject: Record<string, unknown> }[] } }[] }).units[0]!.cost.sacrifice[0]!; c.amount = amount; Object.assign(c.subject, subject); return d; };
+const steps = (ev: readonly Trace[], clause: string): Trace[] => ev.filter((e) => e.kind === "step" && e.clause === clause);
+
+describe("an ability that sacrifices another permanent", () => {
+  const small = [...times(8, () => cheap(1, "One")), ...times(6, () => cheap(2, "Two"))];
+  test("Dockside Chef eats a small creature only when no nonland card is left in the hand, the cheapest first, never itself", () => {
+    const { ev, pays } = payments([...times(6, () => chef()), ...small, ...times(3, () => cheap(3, "Three")), ...times(3, elf), ...swamps(14)], { turns: 9, trials: 80 });
+    expect(pays.length).toBeGreaterThan(60);
+    expect(pays.every((p) => p.clause === "Dockside Chef#1" && p.sacrificed.length === 1 && p.hand === 0)).toBe(true);
+    expect(new Set(pays.map((p) => p.sacrificed[0]))).toEqual(new Set(["One", "Two", "Dockside Chef"]));
+    for (const s of sacrifices(ev)) {
+      // Another Chef is a small creature too; with one on the battlefield it is never the victim.
+      if (s.victim === "Dockside Chef") expect(s.field.filter((n) => n === "Dockside Chef").length).toBeGreaterThan(1);
+      if (s.victim === "Two") expect(s.field, `trial ${s.e.trial} T${s.e.turn}`).not.toContain("One");
+    }
+    expect(steps(ev, "Dockside Chef#1").filter((e) => e.card === "draw")).toHaveLength(pays.length);
+    // Lands in the hand do not count.
+    expect(steps(ev, "Dockside Chef#1").some((e) => e.hand > 0)).toBe(true);
+    for (const n of ["Three", "Llanowar Elves"]) expect(sacrifices(ev).some((s) => s.field.includes(n)), n).toBe(true);
+  });
+  test("with a card in the hand it waits: one that costs too much, and a held answer too", () => {
+    const used = (keep: () => DeckCard, extra: Partial<LegacyOptions> = {}): ExtraPayment[] => payments([...times(4, () => chef()), ...times(8, () => cheap(1, "One")), ...times(24, keep), ...swamps(14)], { turns: 8, trials: 80, ...extra }).pays;
+    expect(used(() => vanilla(9))).toEqual([]);
+    const answer = (): DeckCard => { const v = vanilla(1, "Instant", "Answer"); v.card = { ...v.card, manaCost: "{B}" } as never; return v; };
+    expect(used(answer, { answers: new Set(["Answer"]) })).toEqual([]);
+    expect(used(answer, { answers: new Set(["Answer"]), holdUp: "held" })).toEqual([]);
+    expect(used(() => basic("Swamp", "B")).length).toBeGreaterThan(20);
+  });
+  test("two victims a use, or none at all; another's word and its colour hold", () => {
+    const run = (d: () => DeckCard): ExtraPayment[] => payments([...times(6, d), ...small, ...swamps(16)], { turns: 9, trials: 80 }).pays;
+    const two = run(() => chefAsking("2", {}));
+    expect(two.length).toBeGreaterThan(10);
+    expect(new Set(two.map((p) => p.sacrificed.length))).toEqual(new Set([2]));
+    const black = cheap(1, "Night"); black.card = { ...black.card, colors: ["B"] } as never;
+    const dark = payments([...times(6, () => chefAsking("1", { other: true, colors: ["B"], type: "creature" })), ...times(5, () => structuredClone(black)), ...small, ...swamps(16)], { turns: 9, trials: 80 }).pays;
+    expect(new Set(dark.map((p) => p.sacrificed[0]))).toEqual(new Set(["Night", "Dockside Chef"]));
+  });
+  test("Ayara takes another black creature, never herself, with nothing but her {T}", () => {
+    const black = cheap(1, "Night"); black.card = { ...black.card, colors: ["B"] } as never;
+    // Her first ability is not read yet and would refuse the whole card: only the second is printed here.
+    const ayara = act("Ayara, First of Locthwain", { manaCost: "{1}", manaValue: 1, oracleText: "{T}, Sacrifice another black creature: Draw a card." });
+    ayara.tags = { ...ayara.tags!, units: ayara.tags!.units!.filter((u) => u.clause === 2).map((u) => ({ ...u, clause: 1 })) } as never;
+    const { pays, ev } = payments([ayara, ...times(10, () => structuredClone(black)), ...small, ...swamps(16)], { turns: 9, trials: 120 });
+    expect(pays.length).toBeGreaterThan(20);
+    expect(new Set(pays.flatMap((p) => p.sacrificed))).toEqual(new Set(["Night"]));
+    expect(new Set(pays.map((p) => `${p.trial}/${p.turn}`)).size).toBe(pays.length);
+    expect(steps(ev, "Ayara, First of Locthwain#1")).toHaveLength(pays.length);
+  });
+  test("a use that costs no permanent comes first: Greed before Dockside Chef, though its mana is dearer", () => {
+    const greed = act("Greed", { manaCost: "{0}", manaValue: 0 }); (greed.tags as unknown as { units: { cost: { mana: string } }[] }).units[0]!.cost.mana = "{2}{B}";
+    const { pays } = payments([...times(6, () => structuredClone(greed)), ...times(6, () => chef()), ...small, ...swamps(16)], { turns: 8, trials: 80 });
+    // A turn whose first use is the Chef's had no mana for Greed's or no Greed out; one with both has Greed's first.
+    const turns = new Map<string, string[]>(); for (const p of pays) { const k = `${p.trial}/${p.turn}`; turns.set(k, [...(turns.get(k) ?? []), p.card]); }
+    const both = [...turns.values()].filter((t) => t.includes("Greed") && t.includes("Dockside Chef"));
+    expect(both.length).toBeGreaterThan(5);
+    for (const t of both) expect(t.lastIndexOf("Greed")).toBeLessThan(t.indexOf("Dockside Chef"));
+  });
+  test("what the pilot declines, by its reason", () => {
+    const row = (deck: DeckCard[], card: string, clause: number): string | undefined => play([...deck, ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true }).res.unhandled!.find((u) => u.card === card && u.clause === clause)?.reason;
+    const MINOR = "declined: sacrifices another permanent for a minor effect";
+    expect(row([real("High Market"), cheap(1, "One")], "High Market", 2)).toBe(MINOR);
+    expect(row([real("Viscera Seer"), cheap(1, "One")], "Viscera Seer", 1)).toBe(MINOR);
+    expect(row([chef(), cheap(1, "One")], "Dockside Chef", 1)).toBeUndefined();
+    expect(row([chef(), cheap(3, "Three"), elf()], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
+    expect(row([chefAsking("2", {}), cheap(1, "One")], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
+    expect(row([chefAsking("1", { token: true }), cheap(1, "One")], "Dockside Chef", 1)).toBe("declined: the deck holds nothing the pilot would sacrifice for it");
+  });
+  test("a minor effect never eats a creature: High Market and Viscera Seer sit still", () => {
+    const { ev } = play([...times(6, () => real("High Market")), ...times(6, () => real("Viscera Seer")), ...small, ...swamps(12)], { turns: 8 });
+    expect(sacrifices(ev)).toEqual([]);
+  });
+  test("a land for a creature is ramp, and waits for the empty hand all the same (Wight of the Reliquary)", () => {
+    const { pays, ev } = payments([...times(4, () => act("Wight of the Reliquary", { manaCost: "{1}", manaValue: 3 })), ...small, ...swamps(20)], { turns: 8, trials: 100, halfCards: true });
+    expect(pays.length).toBeGreaterThan(10);
+    expect(new Set(pays.map((p) => p.hand))).toEqual(new Set([0]));
+    expect(steps(ev, "Wight of the Reliquary#3").filter((e) => e.card === "search")).toHaveLength(pays.length);
+  });
+  test("at the end step before our turn too, and no turn uses more than its mana (`memoCheck`)", () => {
+    const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
+    extraCheck.most = 0;
+    const { pays } = payments([...times(6, () => chef()), ...small, ...times(3, () => answer), ...swamps(17)], { holdUp: "held", answers: new Set(["Answer"]), turns: 9, trials: 100 });
+    expect(pays.length).toBeGreaterThan(40);
+    expect(extraCheck.most).toBeGreaterThan(1);
+    expect(extraCheck.most).toBeLessThan(8);
+  });
+});
+
+describe("an ability that discards", () => {
+  test("Trade Routes discards a land for a card, after the spells and the land drop", () => {
+    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(6, () => vanilla(9)), ...swamps(28)], { halfCards: true, turns: 7 });
+    expect(pays.length).toBeGreaterThan(40);
+    expect(new Set(pays.flatMap((p) => p.discarded))).toEqual(new Set(["Swamp"]));
+    expect(pays.every((p) => p.discarded.length === 1)).toBe(true);
+    expect(steps(ev, "Trade Routes#2")).toHaveLength(pays.length);
+    expect(costs(ev)).toHaveLength(pays.length);
+    // The turn's land was played before the first of them.
+    for (const c of costs(ev)) expect(ev.some((e) => e.trial === c.trial && e.turn === c.turn && e.kind === "emit" && e.event === EV_LAND_PLAY && ev.indexOf(e) < ev.indexOf(c)), `trial ${c.trial} T${c.turn}`).toBe(true);
+  });
+  test("{T} and a discard for a card is looting: before the spells, once a turn, with any other card", () => {
+    const looter = act("Anje Falkenrath", { manaCost: "{0}", manaValue: 0 }); looter.tags = { ...looter.tags!, units: looter.tags!.units!.filter((u) => u.clause === 2) } as never; looter.card = { ...looter.card, oracleText: "Haste\n{T}, Discard a card: Draw a card.", keywords: ["Haste"] } as never;
+    const { pays, ev } = payments([looter, ...times(18, () => cheap(3, "Three")), ...swamps(21)], { turns: 8, trials: 100 });
+    expect(pays.length).toBeGreaterThan(60);
+    expect(new Set(pays.map((p) => `${p.trial}/${p.turn}`)).size).toBe(pays.length);
+    let both = 0;
+    for (const c of costs(ev)) { const cast = casts(ev, "Three").find((e) => e.trial === c.trial && e.turn === c.turn); if (cast === undefined) continue; both++; expect(ev.indexOf(c)).toBeLessThan(ev.indexOf(cast)); }
+    expect(both).toBeGreaterThan(20);
+  });
+  test("a card is not discarded for a minor effect, and the list says why", () => {
+    const { ev, res } = play([...times(8, () => act("Mindless Automaton", { manaCost: "{1}", manaValue: 1 })), ...swamps(22)], { reportUnhandled: true, halfCards: true });
+    expect(costs(ev)).toEqual([]);
+    expect(res.unhandled!.find((u) => u.card === "Mindless Automaton" && u.clause === 2)?.reason).toBe("declined: discards a card for a minor effect");
   });
 });
 

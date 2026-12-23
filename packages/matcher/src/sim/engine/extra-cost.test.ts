@@ -129,3 +129,27 @@ describe("an activation that costs life", () => {
     expect(rows(greed, true)).toEqual([[1, "action: pay life", "benefit"]]);
   });
 });
+
+describe("an activation that costs another permanent or a card", () => {
+  const creature = { control: "you", token: null, type: "creature" };
+  test("the sacrifice and the discard are carried with what they ask for; off, today's words", () => {
+    expect(act(real("Dockside Chef"), 1)?.activation).toEqual({ mana: "{1}{B}", tap: false, sacrificeSelf: false, landsPut: 0, extra: { sacrifice: { n: 1, filter: { ...creature, type: ["creature", "artifact"] } } } });
+    expect(act(real("Vampiric Rites"), 1)?.activation?.extra).toEqual({ sacrifice: { n: 1, filter: creature } });
+    expect(rows(real("Dockside Chef"), false)).toEqual([[1, "action: pay sacrifice", "benefit"]]);
+    expect(rows(real("Dockside Chef"), true)).toEqual([]);
+    const half = { any: false, creature: false };
+    expect(planCard(real("Trade Routes"), false, undefined, half, true).run.map((d) => [d.clause, d.activation?.extra])).toEqual([[2, { discard: { n: 1, land: true } }]]);
+    expect(planCard(real("Trade Routes"), false, undefined, half).run).toEqual([]);
+  });
+  test("a cost of nothing but a sacrifice is no free ability (Viscera Seer)", () => {
+    expect(rows(real("Viscera Seer"), false)).toEqual([[1, "action: pay sacrifice", "benefit"]]);
+    expect(act(real("Viscera Seer"), 1)?.activation).toEqual({ tap: false, sacrificeSelf: false, landsPut: 0, extra: { sacrifice: { n: 1, filter: creature } } });
+  });
+  test("a land is no payment, nor is a class the engine cannot test, by name", () => {
+    expect(rows(real("Zuran Orb"), true).map((r) => r[1])).toEqual(["action: pay sacrifice (a land)"]);
+    expect(rows(real("Portcullis Vine"), true).filter((r) => r[0] === 2).map((r) => r[1])).toEqual(["filter: keyword"]);
+  });
+  test("a permanent of ours can die in a deck with such an ability, used or not, with the option on alone", () => {
+    for (const n of ["Dockside Chef", "High Market"]) expect([deathsOf([real(n)], true).any, deathsOf([real(n)]).any], n).toEqual([true, false]);
+  });
+});

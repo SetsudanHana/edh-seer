@@ -303,7 +303,7 @@ export function compileClausesDetailed(dc: DeckCard, extra = false): Compiled {
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
-    if (u.kind === "activated") def.activation = activationOf(u, paid);
+    if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if (u.modes === undefined) {
       const r = compileSteps(u.steps);
       if (typeof r === "string") { skip(r); continue; }
