@@ -292,7 +292,10 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
     },
     plainRank(nSpells: number, nRituals: number, nCandidates: number): ((i: number) => number) | undefined {
       if (env.runStream || nSpells === 0 || nSpells + nRituals <= 1) return undefined;
-      const perm = env.shuffled(Array.from({ length: nCandidates }, (_, i) => i));
+      // SPEED (#1993): the indices are written by a loop (`Array.from` with a mapper went through the iterator machinery at every plain step).
+      const idx: number[] = [];
+      for (let i = 0; i < nCandidates; i++) idx.push(i);
+      const perm = env.shuffled(idx);
       const r = new Array<number>(perm.length);
       perm.forEach((v, k) => { r[v] = k; });
       return (i: number): number => r[i]!;

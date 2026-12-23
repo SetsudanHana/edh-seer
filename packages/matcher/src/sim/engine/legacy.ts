@@ -53,6 +53,10 @@ export { readCastTriggers } from "./cast-trigger.js";
 export { readScaling } from "./scaling.js";
 export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 
+/** What `infoOf` keeps on a cost: its pips as the checker reads them, its small id, and the table of the run that gave the id (`of`). */
+const COST_INFO = Symbol("cost.info");
+interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<string, number> }
+type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
@@ -141,7 +145,7 @@ const FETCHED_LAND: Perm = { name: "", types: new Set(["land"]), subtypes: new S
 /** Lands on the battlefield, as a conditional land reads them at the moment it would enter. */
 // `basic`: the FRONT face's supertype, read once when the land enters -- the colour credit asks it every turn of every trial (#1213: per-turn
 // it cost the two whole-simulation tests ~20%).
-interface OnBoardLand { name: string; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef; /** L2: the literal reading of a scaling tap (`scaling.ts`); absent for every other land. */ scale?: ScaleRead }
+interface OnBoardLand { name: string; /** What `boardFor` reads of the type line (`readLine`), read once as the land is made. */ line: number; /** Read by nothing: the frozen `produced`'s row type asks for it. The compiled replacement (`compile.ts`) is what decides how a land enters. */ cond: LandCondition; enteredTurn: number; enteredTapped: boolean; typeLine: string; basic: boolean; output: ManaOutput; everyLandType: boolean; colors: number; baseColors?: number; colourGate?: BoardGate; fixer?: FixerDef; /** L2: the literal reading of a scaling tap (`scaling.ts`); absent for every other land. */ scale?: ScaleRead }
 
 /** The board entries a permanent can carry (the row types the ledger reads): the turn each landed, the last turn it pays (a walker's minus ability runs out), what it taps for, and in which colours; a source with a board-count gate carries its
  *  output and is priced again every turn (`out`), the colours it has before the gate in `baseColors`. */
@@ -196,12 +200,12 @@ function boardFor(lands: OnBoardLand[], pod: number): { lands: number; basics: n
   const types = new Set<string>();
   let basics = 0, seen = 0;
   for (const l of lands) {
-    const v = readLine(l.typeLine);
+    const v = l.line;
     seen |= v & 31;
     if (v & 32) basics++;
   }
   // In the order the types were met before (a land's types in the list's order, the lands in theirs): the set is read by membership and size only, and the order is kept all the same.
-  if (seen !== 0) for (const l of lands) { const v = readLine(l.typeLine); for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
+  if (seen !== 0) for (const l of lands) { const v = l.line; for (let i = 0; i < 5; i++) if (v & (1 << i)) types.add(LAND_TYPES[i]!); if (types.size === 5) break; }
   return { lands: lands.length, basics, types, opponents: opponents(pod) };
 }
 
@@ -844,7 +848,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const anyExtra = [...slots, ...extras].some((c) => slotFx.get(c)!.extra !== undefined);
   /** THE CARD WAITS: it is never cast, so no choice counts it as something we can cast (the keep, the land and the fetch, the tutor, the commander). It is still a card of the hand: a discard may take it, by the rule it takes any card.
    *  CEILING: what the result says of mana alone still counts it: `byCardCastable` and `neverCastable` ask whether its mana can be paid, `payableShareAt` counts it among the nonlands, the cards seen are split by its mana value, and mana that is good only from value N up is judged against the deck's cheapest nonland, this one included (measured 2026-12-23 over the 277 decks: 87 hold a card that waits, and in none is it the cheapest nonland). */
-  const waiting: (c: DeckSlot) => boolean = anyExtra ? (c) => slotFx.get(c)!.extra === null : () => false;
+  // SPEED (#1993): most decks with a cost that is paid hold no card that waits, and then nothing is looked up (the land choice asks it of every hand card). `slotFx` is not changed after this line.
+  const anyWaiting = anyExtra && [...slots, ...extras].some((c) => slotFx.get(c)!.extra === null);
+  const waiting: (c: DeckSlot) => boolean = anyWaiting ? (c) => slotFx.get(c)!.extra === null : () => false;
   /** A card with an additional cost that no earlier step casts: neither ramp, draw, tutor nor fixer. */
   const costedOther = (f: SlotFx<DeckSlot>): boolean => f.extra != null && f.accel === null && f.draw === undefined && f.tutor === undefined && !f.fixer;
   const anyCostedOther = anyExtra && slots.some((c) => costedOther(slotFx.get(c)!));
@@ -934,7 +940,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     } else if (s !== undefined) {
       let n = 0;
       const real = src === null || handEmpty();
-      for (const p of game.battlefield) if (mayGiveUp(p, s.filter, src, real)) n++;
+      if (real || anyToken) for (const p of game.battlefield) if (mayGiveUp(p, s.filter, src, real)) n++;
       if (n < s.n) return false;
     }
     const life = lifeOf(extra);
@@ -950,10 +956,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     return n + left;
   }, 0);
   /** AN EMPTY HAND (owner rulings 2026-12-22, item 2, and 2026-12-23, item 2; what it means is a session reading): no nonland card is left in it. A held answer is a card, and so is one that waits for its cost; a land is not, nor a commander the engine keeps there for the command zone. */
-  const handEmpty = (): boolean => !game.hand.some((h) => !h.isLand && !isExtra(h));
+  const handEmpty = (): boolean => { for (const h of game.hand) if (!h.isLand && !isExtra(h)) return false; return true; };
   /** May the pilot sacrifice `p` for a cost that asks for `f`: a token, or with `real` a card of `fodder`, that the printed words admit. `src`: the permanent whose ability it pays for; `real` is then the empty hand, for an ability can be used again (owner ruling 2026-12-23, item 2), where a spell is cast once.
    *  CEILING: an ability never sacrifices its own permanent for a word that would admit it (Dockside Chef is a creature): it keeps the ability, an under-claim of one card. */
-  const mayGiveUp = (p: Bf, f: SubjectFilter, src: Bf | null, real: boolean): boolean => p.card !== null && p !== src && (slotFacts.get(p.card)!.token || (real && fodder.has(p.card))) && objectSatisfies(f, factsAs(p.card, null));
+  const mayGiveUp = (p: Bf, f: SubjectFilter, src: Bf | null, real: boolean): boolean => {
+    if (p.card === null || p === src) return false;
+    const facts = slotFacts.get(p.card)!;
+    if (!facts.token && !(real && fodder.has(p.card))) return false;
+    facts.isSelf = false;
+    return objectSatisfies(f, facts);
+  };
+  /** SPEED (#1993): does any card of the run carry the token fact? With none, and no real card allowed, nothing can be given up and the battlefield is not walked. */
+  const anyToken = [...slotFacts.values()].some((x) => x.token);
   /** THE HELD ANSWER AND A VICTIM THE MANA COUNTS, set by each main phase (`holdAfter` there): is the reserve still payable once the cost is paid? `reserveKept` (`extraCheck`): is it, now that it has been? */
   let staysPayable: (c: DeckSlot, extra: ExtraCost) => boolean = () => true;
   let reserveKept: () => boolean = () => true;
@@ -1060,15 +1074,18 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // AMORTISED STATE (#2004). None of it is read by a decision: each is a cheaper name for something the run already asked for, and the answers are the ones it had.
   // A COST, ONCE: its pips as the checker reads them (`payPips`) and a small id for the memo keys (equal costs share one, as the keys' `total|pips` text did). A cost that is absent is its mana value as generic, one object per value.
   const costIds = new Map<string, number>();
-  const costInfo = new Map<Cost, { id: number; pips: readonly (number | "any")[] }>();
-  const infoOf = (c: Cost): { id: number; pips: readonly (number | "any")[] } => {
-    let x = costInfo.get(c);
-    if (x === undefined) {
+  // SPEED (#1993): the answer rides on the cost object itself, under a symbol (as a board's number does, `BOARD_ID`), with the run's table beside it: a cost another run tagged is read anew. Under `memoCheck` the tag is made again at every use and compared.
+  const infoOf = (c: Cost): CostInfo => {
+    let x = (c as TaggedCost)[COST_INFO];
+    if (x === undefined || x.of !== costIds || opts.memoCheck) {
+      const was = x !== undefined && x.of === costIds ? x : undefined;
       const k = `${c.total}|${c.pips.join(",")}`;
       let id = costIds.get(k);
       if (id === undefined) { id = costIds.size; costIds.set(k, id); }
-      x = { id, pips: payPips(c.total, c.pips) };
-      costInfo.set(c, x);
+      if (was !== undefined) { if (was.id !== id || was.pips.join(",") !== payPips(c.total, c.pips).join(",")) throw new Error(`legacy: the kept reading of the cost ${k} is stale`); return was; }
+      x = { id, pips: payPips(c.total, c.pips), of: costIds };
+      // Not enumerable: a copy of the cost (a spread, `Object.assign`) or a deep comparison of it never carries the tag.
+      Object.defineProperty(c, COST_INFO, { value: x, writable: true, configurable: true });
     }
     return x;
   };
@@ -1417,7 +1434,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const bf = permanent(card, game.turn, tapped);
         if (fetched || def.activated.length === 0) {
           const m = def.manaAbilities[0]!;
-          bf.land = { name: card.name, cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
+          bf.land = { name: card.name, line: readLine(card.typeLine), cond: NO_COND, enteredTurn: game.turn, enteredTapped: tapped, typeLine: card.typeLine, basic: isBasicLine(card.typeLine), output: m.output, everyLandType: m.everyLandType, colors: m.colors, baseColors: m.baseColors, colourGate: m.colourGate, fixer: def.statics[0], scale: scaleDefs.get(card) };
           if (fetched) bf.perm = def.perm ?? FETCHED_LAND; else if (def.perm) bf.perm = def.perm;
         }
         return bf;
@@ -1480,7 +1497,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       game, defs: deckDefs.of, lands, landsBoard,
       // THE COLOURS A SOURCE MAKES WITH THE BOARD AS IT STANDS: a gated source (Thornspire Verge's green) makes its gated colours only once its gate holds, and the player choosing a land knows it -- a land whose colour is not yet there is not the colour it was credited for.
       nowColors: (x) => (x.colourGate && x.baseColors !== undefined && !holds(x.colourGate, perms) ? x.baseColors : x.colors),
-      manaOf, needPips, waits: waiting, runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
+      manaOf, needPips, ...(anyWaiting ? { waits: waiting } : {}), runStream: runRand !== undefined, rand: () => policyRand(), shuffled: policyShuffled, tiePick, landWeight,
     };
     const policy = makeLandPolicy(policyEnv);
 
@@ -3089,8 +3106,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const units = (x: PaySource): number => x.mana + (x.bonus?.length ?? 0), board = boardAfter(plain.filter(helpsOf));
         let n = board.reduce((k, x) => k + units(x), 0) - countOf(PR) + trigBound();
         if (extraCosts && ledgerSteps.length > 0) {
-          const most = new Map(board.map((x) => [x.key, units(x)] as const));
-          for (const b of new Set(ledgerSteps.map((st) => st.board))) if (b !== board) for (const x of b) { const had = most.get(x.key) ?? 0; if (units(x) > had) { n += units(x) - had; most.set(x.key, units(x)); } }
+          // SPEED (#1993): most turns have no such source, and then nothing is added: every source of every step's board is on `board` (looked for at its own place first) making no less there. Only a turn that has one builds the table. Under `memoCheck` the table is built all the same, and a sum the quick look missed throws.
+          let more = false;
+          let prev: readonly PaySource[] = board;
+          for (let k = 0; k < ledgerSteps.length && !more; k++) {
+            const b = ledgerSteps[k]!.board;
+            if (b === board || b === prev) continue;
+            prev = b;
+            for (let i = 0; i < b.length; i++) {
+              const x = b[i]!;
+              let y: PaySource | undefined = board[i];
+              if (y === undefined || y.key !== x.key) { y = undefined; for (let j = 0; j < board.length; j++) if (board[j]!.key === x.key) { y = board[j]; break; } }
+              if (units(x) > (y === undefined ? 0 : units(y))) { more = true; break; }
+            }
+          }
+          if (more || opts.memoCheck) {
+            const was = n, most = new Map(board.map((x) => [x.key, units(x)] as const));
+            for (const b of new Set(ledgerSteps.map((st) => st.board))) if (b !== board) for (const x of b) { const had = most.get(x.key) ?? 0; if (units(x) > had) { n += units(x) - had; most.set(x.key, units(x)); } }
+            if (!more && n !== was) throw new Error(`legacy: the plain step's bound at T${turn} is ${n} with the sources the payments stood on and ${was} without, and the quick look found none`);
+          }
         }
         return n;
       };
@@ -3539,7 +3573,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const fires = mayFire(r, sp);
         if (!fires && direct && r.length === 0 && (noGates || turnsNoGate(sp))) {
           // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
-          const canon = sp.slice().sort((a, b) => a - b);
+          // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
+          const canon = sp.slice();
+          for (let k = 1; k < canon.length; k++) if (canon[k - 1]! > canon[k]!) { canon.sort((a, b) => a - b); break; }
           const board = ledgerBoard();
           const steps = ledgerSteps.slice();
           if (jointOn && canon.length > 1 && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
