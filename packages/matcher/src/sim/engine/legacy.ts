@@ -4228,7 +4228,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       everPaid.fill(0);
       for (let k = 0; k < turns; k++) {
         for (const s of kinds) seenSum[s][k] += next();
-        if (liOn) { const nLands = next(), nCast = next(); add(liLands[k]!, nLands); add(liCast[k]!, nCast); add((liJoint[k]![nLands] ??= []), nCast); }
+        // `| 0`: a count, and said to be one: it picks the row that is written to (CodeQL's prototype-pollution rule reads an unnamed index as any string).
+        if (liOn) { const nLands = next() | 0, nCast = next() | 0; add(liLands[k]!, nLands); add(liCast[k]!, nCast); add((liJoint[k]![nLands] ??= []), nCast); }
         add(plainRows[k]!, next());
         if (dnOn) { const code = next(); if (code === 1) dnRows.a[k]!++; else if (code === 2) dnRows.b[k]!++; else if (code >= 3) { dnRows.c[k]!++; if (code === 4) dnRows.cmd[k]!++; } }
         if (hmOn) { const a = next(), q = next(); if (a > 0) hmRows.answer[k]!++; if (q > 0) hmRows.protection[k]!++; add(hmRows.answerCount[k]!, a); add(hmRows.protectionCount[k]!, q); }
