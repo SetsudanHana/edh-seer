@@ -16,6 +16,7 @@ import type { BoardGate } from "../../gate.js";
 import type { LandBoard } from "../../land-conditions.js";
 import type { DeckCard } from "../../types.js";
 import { classifyAccelerant, frontTypeLine, pickLand, type Accelerant, type Cost } from "../../goldfish.js";
+import { choosePlainFast } from "./plain-choice-fast.js";
 import { choosePlain, type Choice, type ChoiceRitual, type ChoiceSpell, type Payable } from "../plain-choice.js";
 import { entersTappedBy, fetchOf, ritualOf, type AddManaEffect, type CardDef, type DrawFx, type FetchActivation, type ManaAbility } from "./compile.js";
 import { bottomingIndex, isUnreadCard } from "./legacy-support.js";
@@ -186,6 +187,8 @@ export interface ChoiceEnv<S extends ChoiceSlot> {
   /** Does the deck hold a card of each kind (a library card or, for `accel`, a commander)? A deck with none asks no card (the loops are hot). */
   any: { accel: boolean; fixer: boolean; drawOrTutor: boolean };
   runStream: boolean;
+  /** `memoCheck`: the plain choice is made by the frozen search too, and compared. */
+  check?: boolean;
   rand(): number;
   shuffled<T>(xs: readonly T[]): T[];
   tiePick<T>(xs: readonly T[]): T;
@@ -301,7 +304,13 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
       return (i: number): number => r[i]!;
     },
     choosePlainSpells(spells, rituals, mana, payable, rankOf): Choice {
-      return choosePlain(spells, rituals, mana, payable, rankOf);
+      if (rituals.length > 0) return choosePlain(spells, rituals, mana, payable, rankOf);
+      const pick = choosePlainFast(spells, mana, payable, rankOf);
+      if (env.check === true) {
+        const ref = choosePlain(spells, rituals, mana, payable, rankOf);
+        if (JSON.stringify(ref) !== JSON.stringify(pick)) throw new Error(`policy: the plain choice is ${JSON.stringify(ref)} and the fast one says ${JSON.stringify(pick)}`);
+      }
+      return pick;
     },
   };
 }
