@@ -12278,5 +12278,1300 @@
    "segmentHash": "e7fea2af8ca886eab4132982ac363e939849c138cfb8547e28ce5f0825a7212e",
    "clauseSource": "model"
   }
+ },
+ "Crypt Ghast": {
+  "card": {
+   "name": "Crypt Ghast",
+   "typeLine": "Creature — Spirit",
+   "oracleText": "Extort (Whenever you cast a spell, you may pay {W/B}. If you do, each opponent loses 1 life and you gain that much life.)\nWhenever you tap a Swamp for mana, add an additional {B}.",
+   "keywords": [
+    "Extort"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{3}{B}",
+   "producedMana": [
+    "B"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12225eb",
+   "oracleId": "a3c8d817-7949-4dae-b9f5-f9d952479270",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "spirit"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "extort"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "clause": 2,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "trigger",
+     "repeats": null,
+     "cost": {
+      "mana": 0,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "B"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "on-trigger",
+     "producesToken": null,
+     "trigger": {
+      "event": "tapped-for-mana",
+      "text": "a Swamp",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "subtype": "swamp"
+      }
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "taps-for-mana"
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 12,
+   "segmentHash": "7384fc0e718e6d32a7227f809770cc4dc9ccc55f28c00b0d572ff2cb17815413",
+   "clauseSource": "model"
+  }
+ },
+ "Ancient Tomb": {
+  "card": {
+   "name": "Ancient Tomb",
+   "typeLine": "Land",
+   "oracleText": "{T}: Add {C}{C}. This land deals 2 damage to you.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "gameChanger": true,
+   "producedMana": [
+    "C"
+   ]
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193df98",
+   "oracleId": "23467047-6dba-4498-b783-1ebc4f74b8c2",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "2",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "damage",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "non-combat-damage",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "dealer": {
+        "control": "you",
+        "token": null,
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "tap": true
+     },
+     "claimsNothing": "mana-rider"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "damage",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "self: unplaced"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 2,
+     "anyColour": null,
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "unread": false,
+     "net": 2,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 14,
+   "segmentHash": "daea3d124952aa6f1cefe22486d7a807a5a82e1b80ff675fc1efa7142e826970",
+   "clauseSource": "grammar"
+  }
+ },
+ "Gruul Turf": {
+  "card": {
+   "name": "Gruul Turf",
+   "typeLine": "Land",
+   "oracleText": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {R}{G}.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [
+    "G",
+    "R"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "producedMana": [
+    "G",
+    "R"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122238b",
+   "oracleId": "657243dd-e479-4f4b-99d2-09b55d833a35",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [
+     "G",
+     "R"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "bounce",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "zone": "battlefield"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land",
+       "self": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "leaves",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "fromZone": "battlefield"
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "2",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "unit: no step",
+       "derive: unclaimed",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "return",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "unread": false,
+     "net": 2,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "tap",
+     "object": "This land"
+    }
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 12,
+   "segmentHash": "3231e7a55f40ad2acc73bf16d2ec60e70a8337cee02ba9317730659fe5870d9d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Windswept Heath": {
+  "card": {
+   "name": "Windswept Heath",
+   "typeLine": "Land",
+   "oracleText": "{T}, Pay 1 life, Sacrifice this land: Search your library for a Forest or Plains card, put it onto the battlefield, then shuffle.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 0,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221c8e",
+   "oracleId": "29737a60-3ebd-40d9-b935-c4f54b90d45d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{T}, Pay 1 life, Sacrifice this land",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{T}, Pay 1 life, Sacrifice this land",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": [
+        "forest",
+        "plains"
+       ]
+      }
+     },
+     "cost": "{T}, Pay 1 life, Sacrifice this land",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": [
+         "forest",
+         "plains"
+        ],
+        "fromZone": "library",
+        "type": "land"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{T}, Pay 1 life, Sacrifice this land",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": [
+         "forest",
+         "plains"
+        ],
+        "fromZone": "library",
+        "type": "land",
+        "owner": "you"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{T}, Pay 1 life, Sacrifice this land",
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "payment": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true,
+      "life": "1",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      0,
+      1
+     ],
+     "steps": [
+      {
+       "op": "search",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "put",
+       "abilities": [
+        3
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        4
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "fetch",
+     "repeats": "once",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": true,
+      "sacrificeOther": false,
+      "life": 1,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "unread": false,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "landFetch": {
+    "kind": "permanent",
+    "tapped": false,
+    "reach": [
+     "W",
+     "G"
+    ]
+   },
+   "deriveVersion": 639,
+   "normalizeVersion": 12,
+   "segmentHash": "7b285086ff41ed1320137e5fecd1d2705f82fd0c8407d5f51d2cc1bfb3a5f0a2",
+   "clauseSource": "grammar"
+  }
+ },
+ "Helm of Awakening": {
+  "card": {
+   "name": "Helm of Awakening",
+   "typeLine": "Artifact",
+   "oracleText": "Spells cost {1} less to cast.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af19356b8",
+   "oracleId": "f2fcef65-4873-4b1f-a257-b8648097c990",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "cost-reduction",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "spell",
+       "scope": "all"
+      }
+     },
+     "amount": "-1",
+     "clause": 1,
+     "repeats": "continuous",
+     "reduces": {
+      "mana": "{1}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cost-modify"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 14,
+   "segmentHash": "a5cab6db1520985baef926f8df0543e020d8853cf36fe1d80f5caa3e6e09fab6",
+   "clauseSource": "grammar"
+  }
+ },
+ "Spellwild Ouphe": {
+  "card": {
+   "name": "Spellwild Ouphe",
+   "typeLine": "Creature — Ouphe",
+   "oracleText": "Spells that target this creature cost {2} less to cast.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{1}{G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a51f6eb344af19399c4",
+   "oracleId": "13979fb6-91ba-4dd2-9bb9-8dbc7307d433",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "ouphe"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "cost-reduction",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "spell",
+       "scope": "all",
+       "targets": {
+        "self": true,
+        "type": "creature"
+       }
+      }
+     },
+     "amount": "-2",
+     "clause": 1,
+     "targets": [
+      {
+       "type": "creature",
+       "unread": true
+      }
+     ],
+     "repeats": "continuous",
+     "reduces": {
+      "mana": "{2}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "cost-modify",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: cost-modify",
+       "self: unplaced",
+       "filter: targets",
+       "filter: target unread"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 14,
+   "segmentHash": "be6e4b44dbdb9a0a277e23de4865c86127d711b70f48c53407560e008df4bf87",
+   "clauseSource": "grammar"
+  }
+ },
+ "Reshape the Earth": {
+  "card": {
+   "name": "Reshape the Earth",
+   "typeLine": "Sorcery",
+   "oracleText": "Search your library for up to ten land cards, put them onto the battlefield tapped, then shuffle.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 9,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{6}{G}{G}{G}",
+   "gameChanger": false
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193f0f2",
+   "oracleId": "edc15ea8-d321-4884-bdcf-ae6198aab78b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 9,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "land"
+      }
+     },
+     "amount": "10",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "fromZone": "library"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 10,
+      "ceiling": 10
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "10",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "land",
+        "entersTapped": true,
+        "fromZone": "library",
+        "owner": "you"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 10,
+      "ceiling": 10
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "upTo": true,
+       "amount": {
+        "fixed": 10
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "state": {
+        "tapped": true
+       },
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": [],
+      "foundPut": true
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "fetch",
+     "repeats": "once",
+     "cost": {
+      "mana": 9,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "unread": false,
+     "amount": {
+      "fixed": 10,
+      "scales": null
+     },
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "landFetch": {
+    "kind": "spell",
+    "tapped": true,
+    "reach": [
+     "W",
+     "U",
+     "B",
+     "R",
+     "G"
+    ]
+   },
+   "unclaimed": [
+    {
+     "clause": 1,
+     "verb": "tap",
+     "object": "up to ten land cards"
+    }
+   ],
+   "deriveVersion": 639,
+   "normalizeVersion": 14,
+   "segmentHash": "b79021c9ff3644a0d36620b419db7fe2bab0943bccb57941e595b965c7f9a05f",
+   "clauseSource": "model"
+  }
  }
 }

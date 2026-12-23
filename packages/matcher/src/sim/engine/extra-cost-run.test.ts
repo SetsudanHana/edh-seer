@@ -272,6 +272,24 @@ describe("what a sacrifice cost never takes", () => {
   test.each(["Ghostfire Blade", "Biomancer's Familiar"])("%s makes only an ability cheaper: it goes, and first, for it is the cheaper one", (n) => {
     expect(eaten(n).victims.has(n)).toBe(true);
   });
+  test("Helm of Awakening makes everybody's spells cheaper, ours too", () => {
+    const { victims, stood } = eaten("Helm of Awakening");
+    expect(victims).toEqual(new Set(["Two"]));
+    expect(stood).toBeGreaterThan(10);
+  });
+  test("a reducer that is none for us goes: spells aimed at itself (Spellwild Ouphe), an opponent's spells", () => {
+    expect(eaten("Spellwild Ouphe").victims.has("Spellwild Ouphe")).toBe(true);
+    const theirs = real("Ruby Medallion", { name: "Theirs", manaCost: "{0}", manaValue: 0 });
+    (theirs.tags as unknown as { abilities: { effect: { subject: { control: string } } }[] }).abilities[0]!.effect.subject.control = "opp";
+    const { ev } = play([...times(12, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => structuredClone(theirs)), ...swamps(20)]);
+    expect(new Set(sacrifices(ev).map((s) => s.victim))).toEqual(new Set(["Theirs"]));
+  });
+  test("a tax goes whatever its text says beside it", () => {
+    const tax = real("Ruby Medallion", { name: "Toll", manaCost: "{0}", manaValue: 0 });
+    (tax.tags as unknown as { abilities: { effect: { kind: string } }[] }).abilities[0]!.effect.kind = "tax";
+    const { ev } = play([...times(12, () => withCostOf("Village Rites", "Deadly Dispute", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => structuredClone(tax)), ...swamps(20)]);
+    expect(new Set(sacrifices(ev).map((s) => s.victim))).toEqual(new Set(["Toll"]));
+  });
   test("nor does a tax: a card that makes every spell dearer goes", () => {
     const d = eaten("Ruby Medallion"); expect(d.victims.has("Ruby Medallion")).toBe(false);
     const tax = real("Ruby Medallion", { name: "Tax", manaCost: "{0}", manaValue: 0, oracleText: "Spells you cast cost {1} more to cast." });
@@ -318,6 +336,15 @@ describe("a victim that feeds a source the held answer needs", () => {
     // Two lands could pay for this one, and only the Forest can stand in for what the Cradle loses: the Swamp is tapped.
     const either = play([...times(6, () => real("Gaea's Cradle")), ...times(6, () => real("Village Rites", { manaCost: "{1}" })), ...times(10, () => cheap(0, "Memnite")), ...times(8, green), ...times(8, () => basic("Forest", "G")), ...swamps(6)], { ...held, trials: 400 });
     expect(names(either.ev).length).toBeGreaterThan(20);
+  });
+  test("a permanent cast for its body waits too: Vile Mutilator eats no creature the Cradle's answer needs", () => {
+    const { ev } = play([...times(6, () => real("Gaea's Cradle")), ...times(6, () => real("Vile Mutilator", { manaCost: "{B}", manaValue: 1 })), ...times(10, () => cheap(0, "Memnite")), ...times(8, green), ...swamps(10)], held);
+    expect(casts(ev, "Vile Mutilator").length).toBeGreaterThan(20);
+  });
+  test("nor is such a spell payable as the turn opens: no turn could cast something of its own and does nothing", () => {
+    const { res, ev } = play([...times(6, () => real("Gaea's Cradle")), ...times(6, () => real("Village Rites")), ...times(10, () => cheap(0, "Memnite")), ...times(8, green), ...swamps(10)], held);
+    expect(casts(ev, "Village Rites").length).toBeGreaterThan(20);
+    expect(res.doNothing!.residual.reduce((n, x) => n + x, 0)).toBe(0);
   });
   test("a gate too: Mox Opal and the third artifact", () => {
     const answer = green(); answer.card = { ...answer.card, manaCost: "{G}", manaValue: 1 } as never;
@@ -505,6 +532,12 @@ describe("an ability that discards", () => {
     // The turn's land was played before the first of them.
     for (const c of costs(ev)) expect(ev.some((e) => e.trial === c.trial && e.turn === c.turn && e.kind === "emit" && e.event === EV_LAND_PLAY && ev.indexOf(e) < ev.indexOf(c)), `trial ${c.trial} T${c.turn}`).toBe(true);
   });
+  test("a land drawn at the end step before our turn may be discarded with the turn's land play unused: no land is played there (CR 305.3)", () => {
+    const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
+    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => real("Village Rites", { manaCost: "{1}" })), ...times(8, () => cheap(1, "One")), ...times(6, () => structuredClone(answer)), ...swamps(16)], { holdUp: "held", answers: new Set(["Answer"]), halfCards: true, turns: 9, trials: 300 });
+    expect(pays.filter((p) => p.clause === "Trade Routes#2").length).toBeGreaterThan(40);
+    expect(casts(ev, "Village Rites").length).toBeGreaterThan(40);
+  });
   test("{T} and a discard for a card is looting: before the spells, once a turn, with any other card", () => {
     const looter = act("Anje Falkenrath", { manaCost: "{0}", manaValue: 0 }); looter.tags = { ...looter.tags!, units: looter.tags!.units!.filter((u) => u.clause === 2) } as never; looter.card = { ...looter.card, oracleText: "Haste\n{T}, Discard a card: Draw a card.", keywords: ["Haste"] } as never;
     const { pays, ev } = payments([looter, ...times(18, () => cheap(3, "Three")), ...swamps(21)], { turns: 8, trials: 100 });
@@ -629,6 +662,38 @@ describe("a land is given up for as many lands", () => {
     expect(casts(few.ev, "Crop Rotation").length).toBeGreaterThan(10);
     expect(net(few.ev, "Crop Rotation").every((n) => n === 0)).toBe(true);
   });
+  /** Crypt Ghast makes every Swamp tap for two, so a Swamp given up can leave mana in the pool; the deck is a curve of small spells, so many a turn can spend all of it. */
+  const ghast = (over: Partial<LegacyOptions> = {}) => payments([...times(8, () => harrow({ manaCost: "{3}" })), ...times(6, () => crop({ manaCost: "{1}" })), ...times(6, () => real("Crypt Ghast", { manaCost: "{1}", manaValue: 1 })), ...times(5, () => vanilla(1)), ...times(5, () => vanilla(2)), ...times(4, () => vanilla(3)), ...swamps(20)], { turns: 7, trials: 150, ...over });
+  test.each([[0 as const], ["held" as const]])("the mana a land left over when it was given up is in the plain spells' choice (holdUp %s)", (holdUp) => {
+    // `extraCheck` makes each choice again under a bound no turn reaches, and throws when that finds more; too low a bound can also leave the choice with no answer at all.
+    const { ev, pays } = ghast({ holdUp });
+    expect(pays.length).toBeGreaterThan(100);
+    const plain = casts(ev, "Vanilla 1").length + casts(ev, "Vanilla 2").length + casts(ev, "Vanilla 3").length;
+    expect(plain).toBeGreaterThan(100);
+  });
+  test("nor does the choice lose the mana a source made while it counted more: Gaea's Cradle, and a creature given up after it was tapped", () => {
+    // Two creatures for a free spell, so the Cradle that paid for the draw before it is worth two less than it made.
+    const rites = (): DeckCard => { const d = real("Village Rites", { manaCost: "{0}", manaValue: 0 }); (d.tags as unknown as { units: { additional: { sacrifice: { amount: string }[] } }[] }).units[0]!.additional.sacrifice[0]!.amount = "2"; return d; };
+    const { pays } = payments([...times(8, () => real("Gaea's Cradle")), ...times(12, () => cheap(0, "Memnite")), ...times(8, rites), ...times(4, () => real("Night's Whisper", { manaCost: "{1}", manaValue: 1 })), ...times(5, () => vanilla(1)), ...times(5, () => vanilla(2)), ...times(8, () => vanilla(3))], { turns: 5, trials: 300, scalingLiteral: true });
+    expect(pays.length).toBeGreaterThan(100);
+  }, 20_000);
+  test("a land that can make more than one mana is never given up, though it alone was tapped: Ancient Tomb, Gruul Turf, Gaea's Cradle", () => {
+    for (const n of ["Ancient Tomb", "Gruul Turf", "Gaea's Cradle"]) {
+      const { pays, ev } = payments([...times(10, () => crop({ manaCost: "{1}" })), ...times(12, () => real(n)), ...times(8, () => cheap(0, "Memnite")), ...forests(10)], { turns: 6, trials: 150, scalingLiteral: true });
+      expect(new Set(pays.flatMap((p) => p.sacrificed)), n).toEqual(new Set(["Forest"]));
+      expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === n), n).toBe(true);
+    }
+  });
+  test("a search that runs only with extra costs finds no fetchland: one put there would tap for mana every turn", () => {
+    for (const [n, over] of [["Crop Rotation", { manaCost: "{1}" }], ["Reshape the Earth", { manaCost: "{1}", manaValue: 1 }]] as const) {
+      const { ev } = play([...times(10, () => real(n, over)), ...times(16, () => real("Windswept Heath")), ...forests(14)], { turns: 6, trials: 80 });
+      // What enters between the search and the shuffle that ends it.
+      const found: Trace[] = []; let on = false;
+      for (const e of ev) { if (e.kind === "step") on = e.card === "search" ? e.clause!.startsWith(n) : on; else if (e.kind === "emit") { if (e.event === EV_SHUFFLE) on = false; else if (on && e.event === EV_ENTERS) found.push(e); } }
+      expect(found.length, n).toBeGreaterThan(20);
+      expect(new Set(found.map((e) => e.card)), n).toEqual(new Set(["Forest"]));
+    }
+  });
   test("the mana the land made is spent once, and what is left of it still pays: a Harrow and a spell in one turn", () => {
     const { ev } = play([...times(8, () => harrow()), ...times(12, () => cheap(2, "Two")), ...forests(24)], { turns: 7, trials: 150 });
     let lands = 0, trial = -1, tight = 0;
@@ -647,6 +712,11 @@ describe("a land is given up for as many lands", () => {
     const answer = cheap(2, "Answer", "Instant"); answer.card = { ...answer.card, manaCost: "{G}{G}" } as never;
     const { pays } = payments([...times(8, () => harrow()), ...times(4, () => crop()), ...times(8, () => structuredClone(answer)), ...forests(22)], { holdUp, answers: new Set(["Answer"]), turns: 8, trials: 120 });
     expect(pays.length).toBeGreaterThan(60);
+  });
+  test("at the end step before our turn too: Crop Rotation waits for a land that made mana there", () => {
+    const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{G}" } as never;
+    const { pays } = payments([...times(10, () => crop()), ...times(10, () => structuredClone(answer)), ...times(4, () => vanilla(9)), ...forests(22)], { holdUp: "held", answers: new Set(["Answer"]), turns: 7, trials: 120 });
+    expect(pays.length).toBeGreaterThan(40);
   });
   test("a land the answer's colour hangs on is not given up: Urborg makes the Forests black", () => {
     const answer = cheap(1, "Answer", "Instant"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
@@ -816,6 +886,26 @@ describe("a card that waits", () => {
     const run = (extraCosts: boolean): number => casts(play([...times(10, () => vanilla(2)), ...mountains(30)], { alsoPrice: [boss], extraCosts }).ev, "Boss").length;
     expect([run(true), run(false) > 0]).toEqual([0, true]);
   });
+});
+
+/** THE GUARD OF THE LAND COSTS: random decks that mix them with a sacrifice, lands of several mana, a tap bonus, a curve of small spells and held answers, played with every check on (`play`'s `memoCheck`; `extraCheck` makes the plain step's choice again under a bound no turn reaches). A crash, a payment that is not the printed one or a choice cut short throws. */
+const basicAnswer = (cost: string) => (): DeckCard => { const v = vanilla(cost.length / 3, "Instant", `Answer ${cost}`); v.card = { ...v.card, manaCost: cost } as never; return v; };
+describe("random decks of land costs, a sacrifice and lands of several mana", () => {
+  const green = basicAnswer("{G}"), two = basicAnswer("{1}{G}");
+  const parts: [string, () => DeckCard, number, number][] = [
+    ["Harrow", () => real("Harrow"), 2, 7], ["Harrow {2}", () => real("Harrow", { manaCost: "{1}{G}", manaValue: 2 }), 2, 6], ["Crop Rotation", () => real("Crop Rotation"), 2, 7], ["Village Rites", () => real("Village Rites", { manaCost: "{1}" }), 1, 4], ["Village Rites {0}", () => real("Village Rites", { manaCost: "{0}", manaValue: 0 }), 0, 5],
+    ["Gaea's Cradle", () => real("Gaea's Cradle"), 0, 3], ["Ancient Tomb", () => real("Ancient Tomb"), 0, 3], ["Gruul Turf", () => real("Gruul Turf"), 0, 3], ["Windswept Heath", () => real("Windswept Heath"), 0, 2], ["Crypt Ghast", () => real("Crypt Ghast", { manaCost: "{1}", manaValue: 1 }), 3, 8],
+    ["Memnite", () => cheap(0, "Memnite"), 0, 8], ["Vanilla 1", () => vanilla(1), 3, 6], ["Vanilla 2", () => vanilla(2), 3, 6], ["Vanilla 3", () => vanilla(3), 2, 5], ["Vanilla 5", () => vanilla(5), 0, 3],
+    ["Skyshroud Claim", () => real("Skyshroud Claim"), 0, 2], ["Commander's Sphere", () => act("Commander's Sphere"), 0, 3], ["Answer", green, 0, 3], ["Answer 2", two, 0, 2], ["Forest", () => basic("Forest", "G"), 5, 9], ["Swamp", () => basic("Swamp", "B"), 10, 16],
+  ];
+  test.each([1, 2, 3, 4, 5, 6])("deck %i", (seed) => {
+    let x = seed * 7919; const next = (n: number): number => { x = (x * 48271) % 2147483647; return x % n; };
+    const deck = parts.flatMap(([, f, lo, hi]) => times(lo + next(hi - lo + 1), f));
+    for (const holdUp of [0, "held"] as const) {
+      const { pays } = payments(deck, { holdUp, answers: new Set(["Answer {G}", "Answer {1}{G}"]), turns: 9, trials: 200, seed, scalingLiteral: true, halfCards: seed % 2 === 0 });
+      expect(pays.filter((p) => p.card === "Harrow" || p.card === "Crop Rotation").length).toBeGreaterThan(50);
+    }
+  }, 20_000);
 });
 
 test("the check itself: it saw every costed cast above", () => {
