@@ -19,6 +19,7 @@ import { payPips, turnPayable, variantsOf, type PaySource, type PayStep } from "
 import { poolPayable, type Plan, type PoolStep } from "../pay-pool.js";
 import { sepPayable } from "../pay-sep.js";
 import { stableBoard } from "../pay-pool-fast.js";
+import type { SharedGames } from "./shared-games.js";
 import { replayPlan } from "../pay-replay.js";
 import { orderedPayable } from "../plain-choice.js";
 import {
@@ -417,6 +418,8 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
+  /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
+  share?: SharedGames;
   /** TEST HOOK (E1b): replaces `gameStreams` under `streams: "perGame"`, so a test can hold the game stream fixed and vary only the policy stream (or count the draws of each). Never set by a product call. */
   streamsFor?: (seed: number, game: number) => { game: () => number; policy: () => number; opponent: () => number };
 };
@@ -614,7 +617,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   slots.forEach((sl, i) => marksOf.set(sl, marks.library[i]!));
   // H1: THE HELD INSTANTS under `holdUp: "held"` (the slots of held cards whose front face is an Instant, as `held` reads it): the cards that reserve mana. A held sorcery, or a held protection spell that is not an instant, reserves nothing. Empty otherwise.
   const heldInstants = new Set<DeckSlot>();
-  if (heldMode) deck.forEach((dc, i) => { if (marksOf.get(slots[i]!)!.held !== undefined && /\binstant\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) heldInstants.add(slots[i]!); });
+  const share = opts.share;
+  if (heldMode || share !== undefined) deck.forEach((dc, i) => { if (marksOf.get(slots[i]!)!.held !== undefined && /\binstant\b/i.test(frontTypeLine(dc.card.typeLine, dc.card.layout, dc.card.keywords))) heldInstants.add(slots[i]!); });
   const nonlands = slots.filter((s) => !s.isLand);
   // THE MARKING (unit 4.5d): under `castPlainSpells`, the names of the unread cards (the commanders too) and of the unread lands that were read by type line (they tap off their basic land types). Absent when no card is unread, so every earlier result is what it was. Code-unit order.
   const unreadCards = vanillaUnread ? [...new Set([...deck, ...(alsoPrice ?? [])].filter(isUnreadCard).map((dc) => dc.card.name))].sort() : [];
@@ -1174,6 +1178,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
     // Counted per COPY, not per name: forty Mountains share a name.
     let seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
+    /** THE GAME IS BEING WRITTEN DOWN for the other arm (`SharedGames`): the greedy arm of a pair, until a held instant reaches the hand. `note` appends one number. */
+    let noting = false;
+    const log = share === undefined ? [] : share.log;
+    let logN = 0;
+    const note = (n: number): void => { log[logN++] = n; };
     // Every copy that has reached the hand: the kept hand here, then each `take` (the commander in the hand for its mana is added after this line and never counted).
     let avail: number;
     // THE LAND LEDGER (`landsInHand`, falsifier F2): every land that has reached the hand (kept hand, draws, tutors, land-to-hand spells), the land drops, and the lands the cleanup cut. Counting only.
@@ -1185,7 +1194,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
-    const take = (c: DeckSlot): void => { if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (noting && heldInstants.has(c)) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -3631,6 +3640,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       mainPhase = (): void => {
         turn = game.turn;
         if (turn <= turns) for (const k of kinds) seenSum[k][turn - 1] += seenNow[k];
+        if (noting) for (const k of kinds) note(seenNow[k]);
         if (rec) e2.turn = turn;
         if (rec && !e2.offPhase && (game.hand.some((c) => offNames.has(c.name)) || extras.some((c) => offNames.has(c.name)))) e2.offPhase = true;
 
@@ -3691,6 +3701,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           (liCast[turn - 1]![nCast] = (liCast[turn - 1]![nCast] ?? 0) + 1);
           const jr = (liJoint[turn - 1]![nLands] ??= []);
           jr[nCast] = (jr[nCast] ?? 0) + 1;
+          if (noting) { note(nLands); note(nCast); }
           if (opts.landsInHand === "perGame") {
             liGames.lands[turn - 1]!.push(nLands); liGames.castable[turn - 1]!.push(nCast); liGames.activations[turn - 1]!.push(openSnap.activations);
             liGames.seen[turn - 1]!.push(landsSeen); liGames.played[turn - 1]!.push(landsPlayed); liGames.discarded[turn - 1]!.push(landsDiscarded);
@@ -3943,6 +3954,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (spendOn) { if (heldSeen !== 0 && (acts.length !== 0 || late.size !== 0)) noteTapped(); }
         if (rec && turn <= turns) e2.plainTurns[turn - 1] = plainCount;
         if (turn <= turns) { const row = plainRows[turn - 1]!; row[plainCount] = (row[plainCount] ?? 0) + 1; }
+        if (noting) note(plainCount);
         if (heldMode && turn <= turns) {
           // H1: the phase's decisions found a held instant in hand and none payable. Counted per turn; per game with `doNothing: "perGame"`.
           if (underTurn) urRows[turn - 1]!++;
@@ -3967,6 +3979,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (dnSnap.other.length === 0) dnRows.cmd[turn - 1]!++;
             else if (opts.doNothing === "perGame") dnOther.push({ trial: t, turn, cards: dnSnap.other });
           }
+          if (noting) note(code === 3 && dnSnap.other.length === 0 ? 4 : code);
           if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
         }
         if (hmOn) {
@@ -3984,6 +3997,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (quiet && !rec && !boardCheck.on && !heldUpCheck.on && opts.heldManaUp !== "perGame") {
             hmRows.answerCount[turn - 1]![0] = (hmRows.answerCount[turn - 1]![0] ?? 0) + 1;
             hmRows.protectionCount[turn - 1]![0] = (hmRows.protectionCount[turn - 1]![0] ?? 0) + 1;
+            if (noting) { note(0); note(0); }
           } else {
           // FLOATING MANA IS GONE (`isFloating`): the answer's board is the turn's board less the ritual mana, the investment refunds and the landfall mana. The ledger's own hold-up board keeps a refund (4.2); the answer's does not, since it is paid after the turn's steps, not within one.
           const whole = ledgerBoard();
@@ -4055,6 +4069,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (pPay > 0) hmRows.protection[turn - 1]!++;
           hmRows.answerCount[turn - 1]![aPay] = (hmRows.answerCount[turn - 1]![aPay] ?? 0) + 1;
           hmRows.protectionCount[turn - 1]![pPay] = (hmRows.protectionCount[turn - 1]![pPay] ?? 0) + 1;
+          if (noting) { note(aPay); note(pPay); }
           if (opts.heldManaUp === "perGame") {
             hmGames.answer[turn - 1]!.push(aPay > 0 ? 1 : 0); hmGames.protection[turn - 1]!.push(pPay > 0 ? 1 : 0);
             hmGames.answerCount[turn - 1]!.push(aPay); hmGames.protectionCount[turn - 1]!.push(pPay);
@@ -4073,9 +4088,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           const v = avail + pending;
           const row = availRows[turn - 1]!;
           row[v] = (row[v] ?? 0) + 1;
+          if (noting) note(v);
           if (opts.cardsAvailable === "perGame") availGames[turn - 1]!.push(v);
         }
         manaAt[turn - 1].push(made);
+        if (noting) note(made);
         // ONE TURN'S BURST, IN COLOUR (owner 2026-10-06: "we can not be colorblind regarding rituals"): the first turn the commander's own cost fits is that trial's start. It is the turn's own ledger, below.
         if (fastFirst.size > 0 && opts.forceName === undefined) {
           // UNDER THE OPTIONS the burst is the turn's own ledger: the payments the turn made before the plain step, then SOME of the rituals in hand and the commander as one more step each, against the board of the plain step's start,
@@ -4092,9 +4109,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
             if (!fits) continue;
             startedAt.add(e.name);
             fastFirst.get(e.name)![turn - 1]++;
+            if (noting) note(extras.indexOf(e));
             if (rec) e2.fastTurns[turn - 1] = hashOf(e2.fastTurns[turn - 1] ?? 0, e.name);
           }
         }
+        if (noting) note(-1);
         // COLOUR IS ASKED OF THE BOARD, ONCE PER DISTINCT COST. A cost the board cannot pay is not a
         // second probability to multiply in -- it is this trial answering no.
         let affordable = 0;
@@ -4116,21 +4135,62 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         // THE CELLS, by index (#2004). Every priced slot is its own class, so a class holds one member or none: the cells of the game's held slots (`heldIdx`, ascending: the order the whole list was walked in) each take one sample of this board, and `affordable` counts every non-extra copy as before.
         { let lo = 0, hi = shareCosts.length; while (lo < hi) { const mid = (lo + hi) >> 1; if (shareCosts[mid]! <= made) lo = mid + 1; else hi = mid; } affordable = lo; }
+        if (noting) { note(affordable); note(heldIdx.length); }
         castableNow.fill(0);
         for (const i of heldIdx) {
           heldRow[i]![turn - 1]!++;
+          if (noting) note(i * 2);
           if (priceOf[i]! > made) continue;
           hitRow[i]![turn - 1]!++;
           const s = priced[i]!;
           if (s.cost === null) continue;
           let ok = castableNow[costKeyOf[i]!]!;
           if (ok === 0) { ok = payable(untapped, s.cost) ? 1 : 2; castableNow[costKeyOf[i]!] = ok; }
-          if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
+          if (ok === 1) { castRow[i]![turn - 1]!++; everPaid[i] = 1; if (noting) log[logN - 1] = i * 2 + 1; if (rec) e2.castableTurns[turn - 1] = hashOf(e2.castableTurns[turn - 1] ?? 0, `${s.name}*1`); }
         }
         payableShareAt[turn - 1]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
         if (psbOn) { const n = nonlands.length, a20 = 20 * affordable; psBins[turn - 1]![n > 0 ? (a20 - (a20 % n)) / n : 0]!++; }
       };
     }
+    /** ONE GAME OF THE OTHER ARM, COUNTED AGAIN FROM WHAT IT WROTE DOWN: every row `mainPhase` and `tallyNever` write, in the order they write them. A row added there is noted and read here too; `SharedGames.check` plays the game all the same and throws on a difference. */
+    const replay = (from: number): void => {
+      let p = from;
+      const next = (): number => log[p++]!;
+      const add = (row: number[], v: number): void => { row[v] = (row[v] ?? 0) + 1; };
+      everPaid.fill(0);
+      for (let k = 0; k < turns; k++) {
+        for (const s of kinds) seenSum[s][k] += next();
+        if (liOn) { const nLands = next(), nCast = next(); add(liLands[k]!, nLands); add(liCast[k]!, nCast); add((liJoint[k]![nLands] ??= []), nCast); }
+        add(plainRows[k]!, next());
+        if (dnOn) { const code = next(); if (code === 1) dnRows.a[k]!++; else if (code === 2) dnRows.b[k]!++; else if (code >= 3) { dnRows.c[k]!++; if (code === 4) dnRows.cmd[k]!++; } }
+        if (hmOn) { const a = next(), q = next(); if (a > 0) hmRows.answer[k]!++; if (q > 0) hmRows.protection[k]!++; add(hmRows.answerCount[k]!, a); add(hmRows.protectionCount[k]!, q); }
+        if (opts.cardsAvailable !== undefined) add(availRows[k]!, next());
+        const made = next();
+        manaAt[k]!.push(made);
+        for (let e = next(); e >= 0; e = next()) fastFirst.get(extras[e]!.name)![k]!++;
+        const affordable = next();
+        heldIdx = [];
+        for (let n = next(); n > 0; n--) {
+          const x = next(), i = x >> 1;
+          heldIdx.push(i);
+          heldRow[i]![k]!++;
+          if (priceOf[i]! <= made) hitRow[i]![k]!++;
+          if ((x & 1) === 1) { castRow[i]![k]!++; everPaid[i] = 1; }
+        }
+        payableShareAt[k]!.push(nonlands.length > 0 ? affordable / nonlands.length : 0);
+        if (psbOn) { const n = nonlands.length, a20 = 20 * affordable; psBins[k]![n > 0 ? (a20 - (a20 % n)) / n : 0]!++; }
+      }
+      if (ncOn) tallyNever();
+    };
+    /** The game ends its last main phase, after which nothing of it is counted: it is kept for the other arm if no held instant has reached the hand. Under `check` the hold-up arm holds its own notes to the greedy arm's. */
+    const noteEnd = (): void => {
+      if (!heldMode) { if (noting) share!.at[t] = noteFrom; else logN = noteFrom; noting = false; return; }
+      const at = share!.at[t]!;
+      if ((at >= 0) !== noting) throw new Error(`legacy: a held instant reached the hand in one arm of game ${t} and not in the other`);
+      if (noting) for (let k = noteFrom; k < logN; k++) if (log[k] !== log[at + k - noteFrom]) throw new Error(`legacy: game ${t} holds no held instant and the arms count it differently (note ${k - noteFrom}: greedy ${log[at + k - noteFrom]}, hold-up ${log[k]})`);
+      logN = noteFrom; noting = false;
+    };
+    let noteFrom = 0;
     // TEST HOOK (`zoneCheck`): the sink is made once and set for each game that starts with the check on (the trial loop).
     let zoneSink: TurnHooks["sink"] = null;
     {
@@ -4163,9 +4223,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; putLand = NO_FN1; extraLandAsked = false; boardChanged = NO_FN; if (ncOn && game.turn === turns) tallyNever(); };
+    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; putLand = NO_FN1; extraLandAsked = false; boardChanged = NO_FN; if (ncOn && game.turn === turns) tallyNever(); if (share !== undefined && game.turn === turns) noteEnd(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
+    if (heldMode && share !== undefined) logN = share.end;
     for (t = 0; t < trials; t++) {
+      // The greedy arm's own game (`SharedGames`): counted from its notes, not played.
+      if (heldMode && share !== undefined && !share.check && share.at[t]! >= 0) { replay(share.at[t]!); continue; }
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
       if (ccOn) { if (t > 0) flushCc(t - 1); dnMemo.clear(); hmMemo.clear(); }
       if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
@@ -4240,6 +4303,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       castTrigs = [];
       acts = [];
       heldSeen = 0;
+      if (share !== undefined && (!heldMode || share.check)) { noteFrom = logN; noting = !game.hand.some((c) => heldInstants.has(c)); }
       castMana = NO_CAST_MANA;
       lfResolved = 0;
       lfGoneTurn = -1;
@@ -4250,6 +4314,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (let turn = 1; turn <= turns; turn++) playRound(game, hooks, turn);
       if (game.life < sbaStats.lowestLife) sbaStats.lowestLife = game.life;
     }
+    if (share !== undefined && !heldMode) share.end = logN;
   }
 
   if (trials > 0) flushE2(trials - 1);
