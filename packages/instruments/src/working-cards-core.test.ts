@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
-import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, sumDecks, textHash, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, clausesOf, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, noCounts, snapshotProblems, stateOf, sumDecks, textHash, unlisted, type CardRun, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 import { movedChange } from "./sim-engine-move-core.js";
 
 const snap = JSON.parse(readFileSync(new URL("../working-cards.json", import.meta.url), "utf8")) as WorkingSnapshot;
@@ -46,7 +46,7 @@ describe("which card has a job, and what it waits for", () => {
   });
   test("a clause that does not read: the list decides, and 'none' is no job", () => {
     const dc = card("Riddle", "When you feel like it, draw a card.", [{ clause: 1, kind: "triggered", steps: [draw()], read: unread("cond: trigger") }]);
-    const h = textHash(clausesOf(dc)[0]!.text);
+    const h = textHash(clausesOf(dc)[0]!.key);
     expect(jobsOf(dc)).toEqual([]);
     expect(jobsOf(dc, [["Riddle", 1, "draw", "c", h]])).toEqual([["draw", 1, "c", false]]);
     expect(jobsOf(dc, [["Riddle", 1, "draw", "none", h]])).toEqual([]);
@@ -60,7 +60,7 @@ describe("which card has a job, and what it waits for", () => {
 describe("planted faults in the list", () => {
   const riddle = card("Riddle", "Whenever it rains, draw a card.", [{ clause: 1, kind: "triggered", steps: [draw()], read: unread("cond: trigger") }]);
   const cards = new Map([["Test Tome", drawer], ["Riddle", riddle]]);
-  const hash = (dc: DeckCard): string => textHash(clausesOf(dc)[0]!.text);
+  const hash = (dc: DeckCard): string => textHash(clausesOf(dc)[0]!.key);
   const good: ListRow = ["Riddle", 1, "draw", "a", hash(riddle)];
   test("a good list has no problem", () => { expect(listProblems(cards, [good])).toEqual([]); });
   test.each<[string, ListRow[], string]>([
@@ -71,6 +71,20 @@ describe("planted faults in the list", () => {
     ["a row for a card in no deck", [good, ["Nobody", 1, "draw", "a", "00000000"]], "no deck holds"],
     ["a row twice", [good, good], "listed twice"],
   ])("%s", (_n, rows, say) => { const p = listProblems(cards, rows); expect(p).toHaveLength(1); expect(p[0]).toContain(say); });
+  test("the hash covers the cost, and a spell's other lines: either change makes the row stale", () => {
+    const act = (cost: string) => card("Engine", `${cost}: Draw a card.`, [{ clause: 1, kind: "activated", steps: [draw()], read: unread("later: counted amount") }]);
+    const row: ListRow = ["Engine", 1, "draw", "a", hash(act("{2}"))];
+    expect(listProblems(new Map([["Engine", act("{2}")]]), [row])).toEqual([]);
+    expect(listProblems(new Map([["Engine", act("Sacrifice a creature")]]), [row])[0]).toContain("text changed");
+    const spell = (first: string) => card("Lines", `${first}\nDraw a card.`, [{ clause: 1, kind: "spell", steps: [], read: unread("op: other") }, { clause: 2, kind: "spell", steps: [draw()], read: unread("later: counted amount") }], [], "Instant");
+    const second: ListRow = ["Lines", 2, "draw", "a", textHash(clausesOf(spell("You gain 1 life."))[1]!.key)];
+    expect(listProblems(new Map([["Lines", spell("You gain 1 life.")]]), [second])).toEqual([]);
+    expect(listProblems(new Map([["Lines", spell("Counter target spell.")]]), [second])[0]).toContain("text changed");
+  });
+  test("an unread clause with no row and no job is named, not hidden", () => {
+    const dull = card("Dull", "Whenever it snows, wave.", [{ clause: 1, kind: "triggered", steps: [], read: unread("unit: no step") }]);
+    expect(unlisted(new Map([...cards, ["Dull", dull]]), [good])).toEqual([{ card: "Dull", clause: 1, text: "Whenever it snows, wave." }]);
+  });
   test("the banked list: sorted, no doubles, known jobs and classes", () => {
     const keys = banked.map((r) => `${r[0]}#${r[1]} ${r[2]}`);
     expect(new Set(keys).size).toBe(keys.length);

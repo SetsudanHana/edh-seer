@@ -2,7 +2,7 @@
  *
  *  WHICH CARD HAS A JOB. The card form says so for a clause that reads completely (`formJobs`: a draw of ours; a search or a hand put of a land onto the battlefield; a create whose token is a Treasure, a creature, a Clue or a Food; a token that is a COPY is a row of its own, `copies`, and no such clause reads yet). A clause that does not read completely is decided by the REVIEWED LIST (`working-cards-list.json`), whose rows carry the class too:
  *  once such a clause reads, the form decides and its row is an error (`listProblems`), and an unread clause whose half-read form names a job must have a row (class `none` when the job is somebody else's: "its controller draws a card"). Cycling and typecycling are read off the printed keywords.
- *  HOW THE LIST WAS REVIEWED (2026-12-23, 2,232 rows): seeded by a text classifier that agreed with the form on every job of every clause that reads. Read by eye: the rows where only the half-read form saw a job (about 90), the rows seeded `b1`, `b2` or `d` (323), and the `a` rows whose text names an attack, a death, a sacrifice, an opponent or another player (355); 129 rows were corrected. NOT read one by one: the ordinary attack and combat-damage rows (about 340) and the other `a` rows (about 1,100), which stand as the classifier left them.
+ *  HOW THE LIST WAS REVIEWED (2026-12-23, 2,232 rows): seeded by a text classifier that agreed with the form on every job of every clause that reads. Read by eye: the rows where only the half-read form saw a job (about 90), the rows seeded `b1`, `b2` or `d` (323), and the `a` rows whose text names an attack, a death, a sacrifice, an opponent or another player (355); 129 rows were corrected, and 10 more after a review: a job made from an object we do not control is `d`, one that waits for the monarch only combat gives us is `c`, and a spell or ability whose pay-off goes to the controller of the creature it kills or damages, and grows with or copies that creature or an X, is `b1` (Nin, Saw in Half); a fixed consolation for a removed permanent (Path to Exile, Pongify) stays `none`. NOT read one by one: the ordinary attack and combat-damage rows (about 340) and the other `a` rows (about 1,100), which stand as the classifier left them.
  *  THE CLASS (`JobClass`) says what the clause waits for in a game with inert opponents: `a` nothing, it can fire; `b1` a creature of ours to sacrifice; `b2` a death or a leave caused elsewhere; `c` combat; `d` an opponent's action, permanent or target. A card's class for a job is the best of its clauses' (a, b1, b2, c, d).
  *  THE STATES of a can-fire card, one of: held (an answer or a protection spell is never cast), declined (the engine can run it, a ruling says the pilot does not), working (the clause runs), refused (a job clause reads, the engine does not run it) or unread. `readable` counts the can-fire cards with a job clause that reads, whatever became of them. */
 import { segment } from "@edh-seer/tagger/segment";
@@ -16,7 +16,7 @@ export const JOBS = ["draw", "ramp", "treasure", "tokens", "clueFood", "copies",
 export type Job = (typeof JOBS)[number];
 export const CLASSES = ["a", "b1", "b2", "c", "d"] as const;
 export type JobClass = (typeof CLASSES)[number];
-/** One reviewed row: card, clause id, job, class (`none`: the half-read form names the job and the card does not do it for us), and the hash of the clause's text, so a changed printing or a moved clause id is seen. */
+/** One reviewed row: card, clause id, job, class (`none`: the half-read form names the job and the card does not do it for us), and the hash of the clause's cost and text (of the whole card for a spell, whose other lines are part of its class), so a changed printing or a moved clause id is seen. */
 export type ListRow = [card: string, clause: number, job: Job, cls: JobClass | "none", text: string];
 export const textHash = (text: string): string => fnv1a32Utf8(text).toString(16).padStart(8, "0");
 
@@ -78,16 +78,17 @@ export function classOfForm(dc: DeckCard, u: Unit, texts: ReadonlyMap<number, st
 }
 
 const RULES: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
-export interface ClauseText { clause: number; /** The clause's own text, a parsed modal header's with its modes'. */ text: string; keyword: boolean }
+export interface ClauseText { clause: number; /** The clause's own text, a parsed modal header's with its modes'. */ text: string; /** What a list row's hash covers: the cost and the text, the whole oracle text of an instant or sorcery. */ key: string; keyword: boolean }
 /** The card's rules and keyword clauses; a mode with no unit of its own is its header's. */
 export function clausesOf(dc: DeckCard): ClauseText[] {
   const units = (dc.tags?.units ?? []) as readonly Unit[];
-  const out: ClauseText[] = [];
+  const out: ClauseText[] = [], whole = /\b(?:Instant|Sorcery)\b/.test(dc.card.typeLine ?? "") ? dc.card.oracleText ?? "" : undefined;
   for (const g of segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "")) {
-    if (g.kind === "keyword") { out.push({ clause: g.id, text: g.text, keyword: true }); continue; }
+    if (g.kind === "keyword") { out.push({ clause: g.id, text: g.text, key: g.text, keyword: true }); continue; }
     if (!RULES.has(g.kind)) continue;
     const head = g.kind === "mode" && !units.some((u) => u.clause === g.id) ? out.find((x) => x.clause === g.parentId) : undefined;
-    if (head !== undefined) head.text += `\n${g.text}`; else out.push({ clause: g.id, text: g.text, keyword: false });
+    if (head !== undefined) { head.text += `\n${g.text}`; if (whole === undefined) head.key += `\n${g.text}`; }
+    else out.push({ clause: g.id, text: g.text, key: whole ?? (g.cost === undefined ? g.text : `${g.cost}: ${g.text}`), keyword: false });
   }
   return out;
 }
@@ -125,7 +126,7 @@ export function listProblems(cards: ReadonlyMap<string, DeckCard>, rows: readonl
     let t = texts.get(card); if (t === undefined) { t = clausesOf(dc); texts.set(card, t); }
     const c = t.find((x) => x.clause === clause);
     if (c === undefined || c.keyword) { out.push(`${key}: the card has no such rules clause`); continue; }
-    if (textHash(c.text) !== hash) { out.push(`${key}: the clause's text changed (${textHash(c.text)}): review the row again`); continue; }
+    if (textHash(c.key) !== hash) { out.push(`${key}: the clause's text changed (${textHash(c.key)}): review the row again`); continue; }
     if (((dc.tags.units ?? []) as readonly Unit[]).find((x) => x.clause === clause)?.read.complete === true) out.push(`${key}: the clause reads now, so the form decides: delete the row`);
   }
   for (const [name, dc] of cards) {
@@ -136,6 +137,20 @@ export function listProblems(cards: ReadonlyMap<string, DeckCard>, rows: readonl
 }
 
 /** One deck's counts for one job, in card slots (copies counted). `canFire` = working + declined + held + refused + unread. */
+/** The rules clauses that do not read, that no row lists and whose half-read form names no job: the instrument takes them for clauses without a job, on the word of the classifier that seeded the list. Counted at every run, so what was never looked at is no silent zero. */
+export function unlisted(cards: ReadonlyMap<string, DeckCard>, rows: readonly ListRow[]): { card: string; clause: number; text: string }[] {
+  const listed = new Set(rows.map((r) => `${r[0]}#${r[1]}`)), out: { card: string; clause: number; text: string }[] = [];
+  for (const [name, dc] of cards) {
+    if (dc.tags === null || isBasic(dc)) continue;
+    const units = (dc.tags.units ?? []) as readonly Unit[];
+    for (const c of clausesOf(dc)) {
+      const u = units.find((x) => x.clause === c.clause);
+      if (!c.keyword && u?.read.complete !== true && !listed.has(`${name}#${c.clause}`) && (u === undefined || formJobs(dc, u).size === 0)) out.push({ card: name, clause: c.clause, text: c.text });
+    }
+  }
+  return out;
+}
+
 export interface JobCounts { all: number; canFire: number; readable: number; working: number; declined: number; held: number; gone: number; combat: number; opponents: number }
 export const COUNT_KEYS = ["all", "canFire", "readable", "working", "declined", "held", "gone", "combat", "opponents"] as const;
 export const noCounts = (): JobCounts => ({ all: 0, canFire: 0, readable: 0, working: 0, declined: 0, held: 0, gone: 0, combat: 0, opponents: 0 });

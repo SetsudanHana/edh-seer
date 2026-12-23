@@ -3,7 +3,8 @@
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran, for a fetchland it was cracked), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
- *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--half]
+ *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--half] [--unlisted]
+ *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
  *  `--half` plays with `halfCards` on (the option is off in the product until its gate) and prints the same table: nothing is compared with the snapshot, and it cannot be banked. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -24,10 +25,10 @@ import { markDeck } from "@edh-seer/matcher/sim-policy";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
-import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
+import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 
 const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
-const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, half: { type: "boolean", default: false } }, strict: true });
+const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, half: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
 const trials = Number(values.trials);
 if (values.half && values.bank) throw new Error("--half is an option the product does not have on: it is not banked");
 
@@ -51,6 +52,8 @@ const rows = JSON.parse(readFileSync(LIST, "utf8")) as ListRow[];
 const byName = new Map(loaded.flatMap((d) => [...d.commanders, ...d.library]).map((dc) => [dc.card.name, dc]));
 const wrong = listProblems(byName, rows);
 if (wrong.length > 0) { console.error(`working-cards: ${wrong.length} problem(s) with ${LIST}\n${wrong.join("\n")}`); process.exit(1); }
+const silent = unlisted(byName, rows);
+if (values.unlisted) for (const x of silent) console.log(`${x.card}#${x.clause} | ${x.text.replace(/\n/g, " / ")}`);
 const index = indexList(rows);
 const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(dc, index)]));
 
@@ -111,6 +114,7 @@ const bad = snapshotProblems(now);
 if (bad.length > 0) { console.error(bad.join("\n")); process.exit(1); }
 const n = Object.keys(decks).length;
 console.log(`working-cards: DERIVE_VERSION ${DERIVE_VERSION}; ${n} decks; card slots per deck (gone = needs a creature of ours to die or leave)`);
+console.log(`${silent.length} unread clause(s) of ${new Set(silent.map((x) => x.card)).size} cards have no row in the list and name no job (--unlisted lists them)`);
 const line = (label: string, c: DeckCounts[Job], by: number): string => `${label.padEnd(13)}${COUNT_KEYS.map((k) => (c[k] / by).toFixed(by === 1 ? 0 : 2).padStart(10)).join("")}`;
 console.log(`${"job".padEnd(13)}${COUNT_KEYS.map((k) => k.padStart(10)).join("")}`);
 for (const j of JOBS) console.log(line(j, now.overall[j], n));

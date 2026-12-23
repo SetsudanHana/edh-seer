@@ -2,6 +2,8 @@
  *  Real rows from Mongo at DERIVE 637 (`__fixtures__/half-cards.json`), oracle text as stored; the drawbacks are synthetic lines beside Staff of Nin's real upkeep draw. */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import { deriveGrammarOnly } from "@edh-seer/tagger/derive-worker";
+import { grammarClauseRecords } from "@edh-seer/tagger/clause-record";
 import type { DeckCard } from "../../types.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
@@ -70,11 +72,9 @@ describe("a cost or a drawback is never skipped, whatever the unit says", () => 
     ["an additional life cost", "As an additional cost to cast this spell, pay 3 life."],
     ["enters tapped", "This artifact enters tapped."],
     ["our own sacrifice", "At the beginning of your upkeep, sacrifice this artifact."],
-    ["our own sacrifice, optional", "When this artifact enters, you may sacrifice a creature. If you do, draw two cards."],
     ["our own discard", "When this artifact enters, draw two cards, then discard a card."],
     ["our own life loss", "When this artifact enters, draw a card and you lose 1 life."],
     ["our own life loss beside theirs", "When this artifact enters, each opponent loses 1 life and you lose 1 life."],
-    ["our own life paid", "When this artifact enters, you may pay 2 life. If you do, draw a card."],
     ["damage to us", "When this artifact enters, it deals 2 damage to you."],
     ["our own exile", "At the beginning of your end step, exile the top card of your library."],
     ["skip your", "Skip your draw step."],
@@ -176,5 +176,66 @@ describe("the option", () => {
     const o = { answers: new Set<string>(), protection: new Set<string>() };
     expect(noOpponentsOptions(o as never)).not.toHaveProperty("halfCards");
     expect(noOpponentsOptions({ ...o, halfCards: true } as never)).toHaveProperty("halfCards", true);
+  });
+});
+
+/** A card whose first line is the upkeep draw, read by the REAL grammar and derive, so the gaps of the second line are derive's own. */
+const read = (line: string, typeLine = "Artifact"): DeckCard => {
+  const card: any = { name: "Zyx Test", typeLine, oracleText: `At the beginning of your upkeep, draw a card.\n${line}`, keywords: [], colors: [], colorIdentity: [], manaValue: 3, manaCost: "{3}", layout: "normal", ...(typeLine.startsWith("Creature") ? { power: "2", toughness: "2" } : {}) };
+  return { card, tags: deriveGrammarOnly(card, "x", card.name, grammarClauseRecords(card)) } as unknown as DeckCard;
+};
+const DECLINE = "optional: we may decline";
+
+describe("read by the real grammar", () => {
+  test("the harness: a harmless line runs", () => { expect(skips(half(read("Whenever you draw a card, target opponent mills two cards.")))).toEqual([HELPS]); });
+  test.each([
+    "When this artifact enters, you and target opponent each draw a card.",
+    "When this artifact enters, you and target opponent each create a Treasure token.",
+    "When this artifact enters, the player to your left draws two cards.",
+    "When this artifact enters, defending player draws a card.",
+    "When this artifact enters, target opponent searches their library for a card.",
+  ])("somebody else acts, so a step with no player is not ours: %s", (l) => { expect(half(read(l)).run).toEqual([]); });
+  test.each([
+    "{T}: Draw a card. Any player may activate this ability.",
+    "{2}: This artifact deals 1 damage to any target. Only your opponents may activate this ability.",
+    "{1}: Each player draws a card. Any opponent may activate this ability.",
+  ])("an ability somebody else may activate is not ours to leave alone: %s", (l) => { expect(half(read(l)).run).toEqual([]); });
+  test("an opponent's turn comes round: a drawback on it refuses, a hit on them does not", () => {
+    expect(half(read("At the beginning of each opponent's upkeep, you lose 1 life.")).run).toEqual([]);
+    expect(half(read("At the beginning of each opponent's upkeep, sacrifice a creature.")).run).toEqual([]);
+    expect(skips(half(read("At the beginning of each opponent's upkeep, you gain 1 life.")))).toEqual(["cannot fire yet: an opponent's turn"]);
+  });
+});
+
+describe("a clause we may always decline", () => {
+  test.each([
+    "When this artifact enters, you may sacrifice a creature. If you do, draw two cards.",
+    "When this artifact enters, you may pay 2 life. If you do, draw a card.",
+    "Whenever you draw a card, you may discard a card. If you do, you lose 1 life.",
+    "At the beginning of your upkeep, you may exile a card from your hand. If you do, draw a card.",
+    "At the beginning of your end step, if you control a creature, you may pay {2}. If you do, sacrifice it.",
+    "Whenever you draw a card, you may exile that card. This ability triggers only once each turn.",
+    "At the beginning of your upkeep, you may sacrifice a creature.",
+  ])("%s", (l) => { expect(skips(half(beside(l)))).toEqual([DECLINE]); });
+  test.each([
+    ["something happens when we decline", "When this artifact enters, you may sacrifice a creature. If you don't, you lose 2 life."],
+    ["the same, one sentence on", "When this artifact enters, you may pay {2}. If you do, draw a card. If you don't, sacrifice this artifact."],
+    ["otherwise", "When this artifact enters, you may discard a card. If you do, draw a card. Otherwise, you lose 1 life."],
+    ["unless", "At the beginning of your upkeep, sacrifice this artifact unless you pay {2}."],
+    ["a sentence outside the choice", "When this artifact enters, you may sacrifice a creature. You lose 1 life."],
+    ["a sentence before it", "When this artifact enters, you lose 1 life. You may sacrifice a creature."],
+    ["a second subject in the sentence", "When this artifact enters, you may sacrifice a creature and you lose 1 life."],
+    ["a sequel with its own subject", "When this artifact enters, you may draw a card, then each player discards a card."],
+    ["another player's choice", "When this artifact enters, each player may discard a card. If you do, you lose 1 life."],
+    ["an opponent's choice", "When this artifact enters, target opponent may sacrifice a creature. If they do, you lose 1 life."],
+    ["as it enters", "As this artifact enters, you may pay 2 life. If you don't, it enters tapped."],
+    ["as it enters, nothing else said", "You may have this artifact enter as a copy of any artifact."],
+    ["a limit on the permission", "You may cast this card from your graveyard, but not from anywhere else."],
+  ])("not when %s", (_n, l) => { expect(half(beside(l)).run).toEqual([]); });
+  test("never a spell's line", () => {
+    const dc = beside("You may sacrifice a creature. If you do, you gain 4 life.", { kind: "spell" }, "Sorcery"), t = dc.tags as any;
+    dc.card = { ...dc.card, oracleText: "Draw a card.\nYou may sacrifice a creature. If you do, you gain 4 life." } as never;
+    t.units[0] = { clause: 1, kind: "spell", steps: [{ op: "draw", amount: { fixed: 1 } }], read: { complete: true, unread: [] } };
+    expect(half(dc).run).toEqual([]);
   });
 });
