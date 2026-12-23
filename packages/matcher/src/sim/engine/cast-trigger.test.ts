@@ -1,8 +1,11 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { manaTags, ritualLine, tapFor, triggerLine } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { fire, kindsOf, mostOverSet, readCastTriggers, type CastTrigDef, type LiveTrig } from "./cast-trigger.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+
+// Games played with the engine's checks on make every kept answer again: seconds on a shared CI machine, near the 5 s default (#1993).
+vi.setConfig({ testTimeout: 30_000 });
 
 /** L1 (#1993): cast-trigger mana. The trigger resolves above the spell (CR 603.3), so its mana pays only LATER payments; it empties with the phase (CR 106.4) unless a keeper of mana holds it. */
 const card = (name: string, typeLine: string, manaValue: number, manaCost?: string, tags: DeckCard["tags"] = null, oracleText = ""): DeckCard => ({
