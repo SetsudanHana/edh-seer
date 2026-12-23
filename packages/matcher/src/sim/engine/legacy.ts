@@ -2366,21 +2366,38 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
       let asked = new Map<string | number, boolean>();
+      /** SPEED (#1993): THE MOST PIPS ONE MORE PAYMENT CAN HAVE on the board and after the steps as they stand, by the count alone (`committedHeadroom`, with its proof; the hold is left out, so it refuses less). A cost of more is a "no", whatever its colours, and is not asked: that is most of the hand on an early turn.
+       *  The board's version and the number of steps name the state, as they do for `asked`. Only under committed taps, which the proof is about. */
+      let roomVer = -1, roomSteps = -1, room = 0;
+      const counts = committedTaps && !rec && !ccOn;
+      const roomNow = (): number => {
+        const board = ledgerBoard();
+        if (roomVer !== boardVer || roomSteps !== ledgerSteps.length) { room = committedHeadroom(ledgerSteps, board); roomVer = boardVer; roomSteps = ledgerSteps.length; }
+        return room;
+      };
+      const over = (pips: number): boolean => counts && pips > roomNow();
+      /** The count's "no". `yes`: what the check says of the same payment, asked under `memoCheck` only. */
+      const refuse = (yes: boolean): false => { if (yes) throw new Error(`legacy: a payment the count refuses is made at T${turn} (at most ${room} pip(s) after ${ledgerSteps.length} step(s))`); return false; };
+      /** SPEED (#1993): ONE COST AFTER THE TURN'S STEPS, ON THE BOARD AS IT STANDS, UNDER THE RESERVE `R`: `canAfford`'s question, which the snapshot asks of the same cards as the turn opens (`alone`) and the plain choice of a set of one (`payableSet`), so the three keep one answer.
+       *  `R` is the hold-up of the arm or the reserve a decision reads; its number says what it holds (`HeldReserve.id`; 0, nothing). */
+      const askOne = (ci: CostInfo, R: Reserve): boolean => {
+        const board = ledgerBoard();
+        if (over(ci.pips.length)) return refuse(opts.memoCheck === true && payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)));
+        // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
+        // DIRECT: the board's version in this turn stands for its content (a rebuilt board is asked again); a deck with a mana keeper keeps the content key, which carries the keeper's state.
+        // THE RESERVE IS PART OF THE KEY under "held" (it moves with the hand and the board inside a phase); a numeric hold-up is one number for the run and is not.
+        const small = direct && retainers.size === 0 && ci.id < 8192 && ledgerSteps.length < 1024, rid = typeof R === "number" ? 0 : R.id;
+        const key: string | number = small && rid < 4096 ? ((boardVer * 1024 + ledgerSteps.length) * 8192 + ci.id) * 4096 + rid
+          : `${small ? `v${boardVer}` : `${keeperKey()}${idOfBoard(board)}`}|${ledgerSteps.length}|${ci.id}|r${rid}`;
+        let ok = asked.get(key);
+        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)); if (was !== undefined) stale("asked", String(key), was, ok); asked.set(key, ok); }
+        return ok;
+      };
       const canAfford = (mv: number, cost?: Cost | null): boolean => {
         const c = costOf(mv, cost);
         // A COST OF NOTHING SPENDS NO MANA, so the hold-up cannot stop it (owner 2026-12-05; the plain step's `freeFirst` casts it the same way). Under the options only: `castPlain` returned above for the frozen path.
         if (c.total <= 0 && c.pips.length === 0) return true;
-        const board = ledgerBoard();
-        // Keyed on the board's CONTENT, not its lengths: the steps before are append-only, so their count identifies them.
-        const ci = infoOf(c);
-        // DIRECT: the board's version in this turn stands for its content (a rebuilt board is asked again); a deck with a mana keeper keeps the content key, which carries the keeper's state.
-        // THE RESERVE IS PART OF THE KEY under "held" (it moves with the hand and the board inside a phase); a numeric hold-up is one number for the run and is not.
-        const R = reserveNow();
-        const key0: string | number = direct && retainers.size === 0 && ci.id < 8192 && ledgerSteps.length < 1024 ? (boardVer * 1024 + ledgerSteps.length) * 8192 + ci.id : `${keeperKey()}${idOfBoard(board)}|${ledgerSteps.length}|${ci.id}`;
-        const key: string | number = typeof R === "number" ? key0 : `${key0}|r${R.id}`;
-        let ok = asked.get(key);
-        if (ok === undefined || opts.memoCheck) { const was = ok; ok = payCheck([...ledgerSteps, { board, pips: ci.pips }], holdArg(heldBoard(board, true), R)); if (was !== undefined) stale("asked", String(key), was, ok); asked.set(key, ok); }
-        return ok;
+        return askOne(infoOf(c), reserveNow());
       };
       // THE COMMIT COUNTER'S SHADOW (`LegacyOptions.commitCounter`): the turn's payments again, made by committed taps. `shTapped` the sources tapped so far, `shPool` the colours of the units they made that no payment has used. Nothing here is read by the game.
       const commitOn = rec && opts.commitCounter === true;
@@ -2548,10 +2565,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // A COST OF NOTHING spends nothing, so the reserve is not touched: payable whatever the board (the plain step casts it the same way, `freeFirst`; the ledger would ask the board for the hold-up even so).
         if (c.total <= 0 && c.pips.length === 0) return true;
         const onBoard = on ?? paoBoard;
+        const ci = infoOf(c);
+        // The snapshot opens before any payment, so on its own board the count is the one of the state (`roomNow`), whatever the hold board.
+        if (direct && onBoard === paoBoard && over(ci.pips.length)) return false;
         const holdBoard = enters ? boardWith(enters) : onBoard;
+        // THE BOARD AS IT STANDS, WITH THE ARM'S OWN HOLD: the question `canAfford` asks a moment later (no ritual mana is out as the turn opens, so the hold board is the same).
+        const asOne = onBoard === paoBoard && holdBoard === onBoard && (typeof reserve !== "number" || reserve === holdUp);
+        if (direct && asOne) return askOne(ci, reserve);
         // THE KEY IS WHAT THE VERDICT READS: the board paid from, the hold board AFTER `holdOf` took the floating mana off it (which sources float depends on the game, `isFloating` reads the dork and rock tables), the reserve and the cost.
         const hb = heldBoard(holdBoard, false);
-        const ci = infoOf(c);
         if (direct) {
           // Within this snapshot the board, the standing board and the hold boards are fixed, so the cost, the reserve and which of the two boards pays say it all; a hold board a permanent changed is asked outright.
           if (typeof reserve !== "number") {
@@ -2579,6 +2601,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           ok = payCheck([{ board: onBoard, pips: ci.pips }], holdArg(hb, reserve));
           if (was !== undefined) stale("do-nothing", String(key), was, ok);
           dnMemo.set(key, ok);
+          if (opts.memoCheck && ((asOne && askOne(ci, reserve) !== ok) || (ok && onBoard === paoBoard && over(ci.pips.length)))) throw new Error(`legacy: the snapshot at T${turn} says ${ok} of a cost and the turn's own question says otherwise`);
         }
         return ok;
       };
@@ -2812,6 +2835,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const s = a.spec, key = actKey(a);
         if (key === null) return s.cost === null || canAfford(s.cost.total, s.cost);
         const board = ledgerBoard(), hold = holdArg(heldBoard(board, true), reserveNow());
+        if (!opts.memoCheck && s.cost !== null && over(infoOf(s.cost).pips.length)) return false;
         return payCheck(s.cost === null ? [...ledgerSteps, tapStep(board, key)] : [...ledgerSteps, tapStep(board, key), { board, pips: infoOf(s.cost).pips }], hold);
       };
       /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
@@ -2991,6 +3015,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (kept.length > 0) temps = kept;
         // The answers kept for the main phase's steps are not these steps', and a read scaling source is tapped here if the list says so.
         asked = new Map<string | number, boolean>();
+        roomVer = -1;
         if (scaleOn) scaleTapped = new Set(gone);
         casts = 0;
         for (const e of castTrigs) e.nTurn = -1;
@@ -3585,11 +3610,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
           const canon = sp.slice();
           for (let k = 1; k < canon.length; k++) if (canon[k - 1]! > canon[k]!) { canon.sort((a, b) => a - b); break; }
-          const board = ledgerBoard();
-          const steps = ledgerSteps.slice();
-          if (jointOn && canon.length > 1 && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
-          else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
-          const ok = payCheck(steps, holdArg(heldBoard(board, true), PR));
+          let ok: boolean;
+          if (canon.length === 1) ok = askOne(infoOf(slotAt(canon[0]!).cost!), PR);
+          else {
+            const board = ledgerBoard();
+            const steps = ledgerSteps.slice();
+            if (jointOn && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
+            else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
+            ok = payCheck(steps, holdArg(heldBoard(board, true), PR));
+          }
           if (boardCheck.on && !noGates) { boardCheck.checked++; if ((orderedPayable(kindOf(r, sp), orderPays, relaxedPays) !== null) !== ok) throw new Error(`legacy: a set whose permanents turn no gate is answered ${ok} at T${turn} and the orders say otherwise`); }
           choiceMemo.set(key, ok);
           return ok;
@@ -3597,6 +3626,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const over = fires && trigOver(r, sp);
         if (over && opts.memoCheck && trigOrdered(kindOf(r, sp)) !== null) throw new Error(`legacy: a set the count refuses before the order search is paid by an order at T${turn} (rituals ${r.join(",")}; spells ${sp.join(",")})`);
         const found = over ? null : fires ? trigOrdered(kindOf(r, sp)) : scaleOn && scaleLive > 0 ? (scaleAsk ??= scaleMake())(r, sp) : orderedPayable(kindOf(r, sp), orderPays, relaxedPays);
+        // The answer a direct call takes for a set of one (above) is `askOne`'s.
+        if (opts.memoCheck && !fires && r.length === 0 && sp.length === 1 && (noGates || turnsNoGate(sp)) && askOne(infoOf(slotAt(sp[0]!).cost!), PR) !== (found !== null)) throw new Error(`legacy: the plain step at T${turn} says ${found !== null} of a set of one and the turn's own question says otherwise`);
         if (found) witness.set(key, found);
         if (known !== undefined) stale("choice", String(key), known, found !== null);
         choiceMemo.set(key, found !== null);
@@ -3685,6 +3716,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         boardMemo = [];
         resMemo = new Map<string, HeldReserve>();
         asked = new Map<string | number, boolean>();
+        roomVer = -1;
         shTapped = new Set<string>();
         shPool = [];
         // The hand as the phase opens is seen whatever the counters asked for read of it (`payableAtOpen` reads the reserve).
