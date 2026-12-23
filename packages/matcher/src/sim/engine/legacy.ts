@@ -56,9 +56,9 @@ export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
 /** TEST HOOK (#2004 round 2): when `on`, what the fork keeps beside a board is recomputed at every use and a difference throws: the board the one-pass builder makes against the reference builder's (`untappedSources` with its meta, as it was), and a board's floating flag against `isFloating` asked of every source. `checked` counts the comparisons. Off in every product call. */
-/** TESTS (#1993): with `on`, every cast is asked for its additional cost: a card that has one must have been paid for since the last cast, once and in full, and a card that has none must not have been; every activation the same. `casts`: casts of a card with such a cost, `acts`: activations with one. `paid`: payments made. `most`: the most activations of one turn. `seen`: called with each payment once its cast or activation has asked for it (`clause`: the activated clause's id). */
+/** TESTS (#1993): with `on`, every cast is asked for its additional cost: a card that has one must have been paid for since the last cast, once and in full, and a card that has none must not have been; every activation the same. `casts`: casts of a card with such a cost, `acts`: activations with one. `rocks`: mana rocks given up for a card, whose cost is themselves. `paid`: payments made. `most`: the most activations of one turn. `seen`: called with each payment once its cast or activation has asked for it (`clause`: the activated clause's id). */
 export interface ExtraPayment { trial: number; turn: number; card: string; clause: string | null; discarded: string[]; sacrificed: string[]; life: number; /** Our life after it, and the nonland cards then in hand. */ left: number; hand: number }
-export const extraCheck = { on: false, casts: 0, acts: 0, paid: 0, most: 0, seen: null as null | ((p: ExtraPayment) => void) };
+export const extraCheck = { on: false, casts: 0, acts: 0, rocks: 0, paid: 0, most: 0, seen: null as null | ((p: ExtraPayment) => void) };
 export const boardCheck = { on: false, checked: 0, /** Turns read as ending with no held card (#2004 round 4), each one counted whole and found to count zero. */ quiet: 0 };
 /** Are two boards the same sources (what `contentOf` writes: key, amount, colours and tap bonuses, in order)? A hypothetical board that is the same as one already built is replaced by it (#2004 round 3), so every check of it is a check of the one board. */
 function sameBoard(a: readonly PaySource[], b: readonly PaySource[]): boolean {
@@ -327,8 +327,10 @@ interface ActSpec {
   waits: boolean;
   /** ...and its mana is kept for it: it gives up no mana source (a Panorama trades a land for a land: owner 2026-12-22, session reading 2). */
   saves: boolean;
-  /** The order of use, the lowest first: a minor effect after everything else, one that gives up another permanent after those that do not, then the mana it costs, then ramp, a draw, a tutor. */
+  /** The order of use, the lowest first: a minor effect after everything else, one that gives up another permanent after those that do not and a mana rock after both, then the mana it costs, then ramp, a draw, a tutor. */
   rank: number;
+  /** A mana rock given up for a card (`extraCosts`): used only with an empty hand (`handEmpty`). */
+  last: boolean;
   /** The cards its steps draw. */
   draws: number;
   /** The library cards its search may find, or null when it has none. */
@@ -736,8 +738,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (a === undefined) continue;
       const c = a.mana === undefined ? null : parseCost(a.mana), cost = c === null || c.total === 0 ? null : c, search = d.steps.find((x) => x.op === "search");
       const draws = d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0);
-      // NEVER GIVE UP A MANA SOURCE for less than a land (owner ruling 2026-12-21: Mind Stone and Commander's Sphere are not sacrificed to draw, for now).
-      if (source && a.sacrificeSelf && a.landsPut < 1) { decline(dc, d, DECLINED_SOURCE); continue; }
+      // NEVER GIVE UP A MANA SOURCE for less than a land, but for A MANA ROCK THAT DRAWS (Mind Stone, Commander's Sphere), WITH AN EMPTY HAND (owner rulings 2026-12-21, item 2, and 2026-12-22, item 2). The ruling names rocks: a land that would draw (Fiery Islet) is kept, and so is a commander.
+      const last = extraCosts && source && a.sacrificeSelf && draws > 0 && !commander && !countsAsLand(dc.card);
+      if (source && a.sacrificeSelf && a.landsPut < 1 && !last) { decline(dc, d, DECLINED_SOURCE); continue; }
       // AN INVESTING SOURCE'S PUT IS THE INVESTMENT STEP'S (`ManaOutput.estimated.invest`), never an activation as well. It is played there, so it is not declined.
       if (cd.manaAbilities[0]!.output.estimated?.invest !== undefined && d.steps.some((x) => x.op === "add-counter")) continue;
       let cls: ActClass = a.landsPut > 0 ? "ramp" : draws > 0 ? "draw" : search !== undefined ? "tutor" : "minor";
@@ -754,10 +757,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const ramp = cls === "ramp";
       // The {T} of a mana source takes the mana the spells may want, so a source's own abilities wait for window 2. A discard for a card is looting, before the spells when it costs no mana; a permanent or life is paid after them.
       const window = source ? 0 : ramp ? 1 : draws > 0 && cost === null && (a.extra === undefined || (a.extra.sacrifice === undefined && a.extra.life === undefined)) ? 2 : 0;
-      const rank = (cls === "minor" ? MINOR_RANK : 0) + (a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
+      const rank = (cls === "minor" ? MINOR_RANK : 0) + (last ? 2 * GIVES_UP_RANK : a.extra?.sacrifice !== undefined ? GIVES_UP_RANK : 0) + (cost?.total ?? 0) * 4 + (ramp ? 0 : cls === "draw" ? 1 : 2);
       // A use whose every step may find nothing to act on is asked of the board each time (`idle`).
       const board = d.steps.every((x) => x.op === "proliferate" || (x.op === "add-counter" && x.object !== "self"));
-      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
+      list.push({ def: d, board, cost, creature: permAt(slot)?.types.has("creature") === true, window, cls, waits: ramp && a.timing === undefined, saves: ramp && a.timing === undefined && !source, rank, last, draws, finds: search === undefined ? null : searchPools.get(search)!.pool });
     }
     if (list.length > 0) actDefs.set(slot, list);
   };
@@ -1410,6 +1413,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** IS THIS ACTIVATION THERE TO BE USED NOW, its mana aside? What it asks of the permanent (untapped, no summoning sickness: CR 107.5, 302.6; its uses this turn; its board gate) and of the library (something to find, enough to draw: a use for nothing, or a draw from an empty library, is declined), and of the board where the effect needs something on it (`idle`). */
     const ready = (a: Act): boolean => {
       const s = a.spec, p = a.bf, d = s.def.activation!, turn = game.turn;
+      if (s.last && !handEmpty()) return false;
       // The end-step spend is on another player's turn: a use there does not count against this turn's, but it is still our turn `turn` for summoning sickness (CR 302.6: since OUR most recent turn began).
       if (d.tap && (p.tapped || (s.creature && p.enteredTurn >= turn))) return false;
       if (d.perTurn !== undefined && a.usedTurn === (stubOn ? turn + 0.5 : turn) && a.used >= d.perTurn) return false;
@@ -1418,7 +1422,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (d.extra !== undefined && !extraReady(p.card!, d.extra, p)) return false;
       return s.finds === null || game.library.some((c) => s.finds!.has(c));
     };
-    /** `act`: the entry is an activation of `acts` (whose mana is asked with its own tap, `canUse`); absent on an investment. `name` and `kind` label it where a ritual would pay it. An activation the pilot always declines (Mind Stone's draw) is on no list. */
+    /** `act`: the entry is an activation of `acts` (whose mana is asked with its own tap, `canUse`); absent on an investment. `name` and `kind` label it where a ritual would pay it. An activation the pilot always declines (Fiery Islet's draw) is on no list. */
     const liveActivations = (): { label: string; name: string; kind: string; cost: Cost; act?: Act }[] => {
       const out: { label: string; name: string; kind: string; cost: Cost; act?: Act }[] = [];
       for (const r of [...rocks, ...dorks]) {
@@ -1535,6 +1539,14 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const c = d.cost, x = d.activation!.extra;
       if ((c?.life !== undefined || c?.lifeCount !== undefined || (c?.discard?.length ?? 0) > 0 || (c?.sacrifice ?? []).some((o) => o.subject.self !== true)) !== (x !== undefined)) throw new Error(`legacy: ${d.id} is used and its printed cost is not the one that is paid`);
       return x;
+    };
+    /** `extraCheck`: `p` has been given up for its own ability `d`. It is gone, and when it was a source of mana and brought no land the hand was empty. */
+    const checkRock = (p: Bf, d: ClauseDef): void => {
+      const source = p.land !== undefined || p.rock !== undefined || p.dork !== undefined;
+      if (game.battlefield.includes(p) || (source && d.activation!.landsPut < 1 && (p.land !== undefined || !handEmpty()))) throw new Error(`legacy: ${d.id} is used at T${game.turn} with ${game.hand.filter((h) => !h.isLand).map((h) => h.name).join(", ") || "no card"} in the hand, and its permanent ${game.battlefield.includes(p) ? "stays" : "is gone"}`);
+      if (!source || d.activation!.landsPut > 0) return;
+      extraCheck.rocks++;
+      extraCheck.seen?.({ trial: t, turn: game.turn, card: p.card!.name, clause: d.id, discarded: [], sacrificed: [p.card!.name], life: 0, left: game.life, hand: game.hand.reduce((n, h) => n + (h.isLand || isExtra(h) ? 0 : 1), 0) });
     };
     /** `extraCheck`: the cast of `c`, or its activated clause `d`, is the one the payment was for. */
     const checkExtra = (c: DeckSlot, d?: ClauseDef): void => {
@@ -2624,7 +2636,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
         if (stubOn) break;
       } };
-      /** The key of a permanent's mana on the board as it stands, or null when it is no source there. A source that is sacrificed without {T} is asked for the same way (its mana is not used for its own ability, and the hold-up must not count on it): no card that runs has that shape. */
+      /** The key of a permanent's mana on the board as it stands, or null when it is no source there. A source that is sacrificed without {T} is asked for the same way (its mana is not used for its own ability, and the hold-up must not count on it): no card that runs has that shape but a mana rock, which `actKey` leaves out. */
       const sourceKey = (p: Bf): string | null => {
         let i: number;
         const key = p.land !== undefined ? ((i = lands.indexOf(p.land)) < 0 ? null : landKey(i)) : p.rock !== undefined ? ((i = rocks.indexOf(p.rock)) < 0 ? null : rockKey(i)) : p.dork !== undefined ? ((i = dorks.indexOf(p.dork)) < 0 ? null : dorkKey(i)) : null;
@@ -2647,7 +2659,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         shadowSteps = []; shadowAt = 0; shadowOk = !heldMode && holdUp === 0;
         if (heldMode && scaleOn) for (const st of ledgerSteps) if (st.taps !== undefined) for (const k of st.taps.tapped) scaleTapped.add(k);
       };
-      const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || a.spec.def.activation!.sacrificeSelf ? sourceKey(a.bf) : null);
+      /** The source an activation taps, or null when it taps none. A mana rock given up without {T} (Commander's Sphere) need not be untapped (CR 701.21a asks for a permanent we control, no more): what it made for a payment of this turn is spent or in the pool, and it only leaves the board (`renameGone`); with an empty hand no reserve counts on it. */
+      const actKey = (a: Act): string | null => (a.spec.def.activation!.tap || (a.spec.def.activation!.sacrificeSelf && !a.spec.last) ? sourceKey(a.bf) : null);
       /** MAY THE PILOT USE THIS ACTIVATION NOW? It is there to be used (`ready`), and the turn can pay its mana, through `canAfford`, so the colours and the hold-up are the ones every payment meets.
        *  A PERMANENT THAT IS A SOURCE ON THE BOARD is asked for with its {T} as a step of its own before the mana (`tapStep`), under the reserve as it stands BEFORE the tap: asked after it, the reserve would be only what the tap leaves payable, and the ability could take the last land a held instant needs. One that makes no mana, or none now, is on no board and its {T} is `Permanent.tapped` alone.
        *  CEILING: a payment taps the least flexible source first, so a land that makes only {C} (Bonders' Enclave) is often tapped for an earlier spell and its ability refused, where a player would have paid with another land; and of sources equally flexible the first to enter is tapped, so a first {3}{U} may tap both Islands of eight lands and leave no blue for a second. An under-claim. */
@@ -2680,7 +2693,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         stampR = null;
         if (d.extra !== undefined) payExtra(p.card!, d.extra, p);
         if (d.sacrificeSelf) { renameGone(p); leave(p, true); }
-        if (extraCheck.on) { checkExtra(p.card!, s.def); if (actN > extraCheck.most) extraCheck.most = actN; }
+        if (extraCheck.on) { checkExtra(p.card!, s.def); if (d.sacrificeSelf) checkRock(p, s.def); if (actN > extraCheck.most) extraCheck.most = actN; }
         extraPaid = null;
         putOnStack(stk, OBJ_ABILITY, FX_NONE, p);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);

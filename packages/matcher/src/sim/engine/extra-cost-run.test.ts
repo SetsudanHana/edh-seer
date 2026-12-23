@@ -436,6 +436,98 @@ describe("an ability that discards", () => {
   });
 });
 
+describe("a mana rock is cracked for a card only with an empty hand", () => {
+  const stone = (over: Record<string, unknown> = {}): DeckCard => act("Mind Stone", over), sphere = (over: Record<string, unknown> = {}): DeckCard => act("Commander's Sphere", over);
+  const cracks = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}) => { const r = payments(deck, extra); return { ...r, stones: r.pays.filter((p) => p.sacrificed[0] === p.card) }; };
+  test.each([["Mind Stone", stone], ["Commander's Sphere", sphere]] as const)("%s: with lands alone in the hand it draws, once, and is gone", (n, rock) => {
+    const { ev, stones } = cracks([...times(6, () => rock()), ...times(5, () => cheap(2, "Two")), ...swamps(22)], { turns: 8, trials: 80 });
+    expect(stones.length).toBeGreaterThan(60);
+    expect(new Set(stones.map((p) => p.hand))).toEqual(new Set([0]));
+    expect(steps(ev, `${n}#2`)).toHaveLength(stones.length);
+    expect(steps(ev, `${n}#2`).some((e) => e.hand > 0), "a land in the hand is no card").toBe(true);
+    expect(sacrifices(ev).filter((s) => s.victim === n)).toHaveLength(stones.length);
+    expect(sacrifices(ev).every((s) => s.field.includes(n))).toBe(true);
+  });
+  test("not with a spell in the hand, one too dear included, nor with a held answer", () => {
+    const answer = (): DeckCard => { const v = vanilla(1, "Instant", "Answer"); v.card = { ...v.card, manaCost: "{B}" } as never; return v; };
+    const run = (keep: () => DeckCard, extra: Partial<LegacyOptions> = {}): number => cracks([...times(5, () => stone()), ...times(5, () => sphere()), ...times(26, keep), ...swamps(14)], { turns: 8, trials: 80, ...extra }).stones.length;
+    expect(run(() => vanilla(9))).toBe(0);
+    expect(run(answer, { answers: new Set(["Answer"]) })).toBe(0);
+    expect(run(answer, { answers: new Set(["Answer"]), holdUp: "held" })).toBe(0);
+    expect(run(() => basic("Swamp", "B"))).toBeGreaterThan(20);
+  });
+  test("a rock tapped for this turn's spell is cracked all the same when its ability asks for no {T}", () => {
+    // Two lands and a Sphere pay for a 3-drop, the last card of the hand: the Sphere is tapped, and goes for a card in that turn.
+    const { ev, stones } = cracks([...times(8, () => sphere({ manaCost: "{0}", manaValue: 0 })), ...times(8, () => cheap(3, "Three")), ...swamps(16)], { turns: 6, trials: 200 });
+    let tapped = 0;
+    for (const s of stones) {
+      const turn = ev.filter((e) => e.trial === s.trial && e.turn === s.turn), at = turn.findIndex((e) => e.kind === "emit" && e.event === EV_SACRIFICE);
+      const spent = casts(turn.slice(0, at), "Three").length * 3; if (spent === 0) continue;
+      const field: string[] = []; for (const e of ev) { if (e === turn[at]) break; if (e.trial !== s.trial || e.kind !== "emit") continue; if (e.event === EV_ENTERS) field.push(e.card); else if (e.event === EV_LEAVES) field.splice(field.indexOf(e.card), 1); }
+      if (field.filter((n) => n !== "Three").length === spent) tapped++;
+    }
+    expect(tapped).toBeGreaterThan(5);
+  });
+  test.each([[0 as const], ["held" as const]])("no source pays twice after a rock is gone (holdUp %s)", (holdUp) => {
+    const greed = (): DeckCard => act("Greed", { manaCost: "{0}", manaValue: 0 });
+    const { ev, stones } = cracks([...times(6, () => stone()), ...times(6, () => sphere()), ...times(4, greed), ...times(6, () => cheap(2, "Two")), ...times(3, () => act("Sol Ring")), ...swamps(18)], { turns: 9, trials: 150, holdUp });
+    expect(stones.length).toBeGreaterThan(100);
+    const makes: Record<string, number> = { Swamp: 1, "Mind Stone": 1, "Commander's Sphere": 1, "Sol Ring": 2 }, costs: Record<string, number> = { "Mind Stone": 2, "Commander's Sphere": 3, "Sol Ring": 1, Two: 2 };
+    let field = 0, seen = 0, spent = 0, at = "", trial = -1, tight = 0;
+    const close = (): void => { expect(spent, at).toBeLessThanOrEqual(seen); if (spent === seen && spent > 0) tight++; };
+    for (const e of ev) {
+      const k = `trial ${e.trial} T${e.turn}`;
+      if (k !== at) { if (at !== "") close(); if (e.trial !== trial) { trial = e.trial; field = 0; } at = k; seen = field; spent = 0; }
+      if (e.kind === "emit" && e.event === EV_ENTERS) { field += makes[e.card] ?? 0; seen += makes[e.card] ?? 0; }
+      else if (e.kind === "emit" && e.event === EV_LEAVES) field -= makes[e.card] ?? 0;
+      else if (e.kind === "emit" && e.event === EV_CAST) spent += costs[e.card] ?? 0;
+      // {1} and the Stone's own {T}, which makes nothing for it.
+      else if (e.kind === "step" && e.clause === "Mind Stone#2") spent += 2;
+      else if (e.kind === "step" && e.clause === "Greed#1") spent += 1;
+    }
+    close();
+    expect(tight, "turns that spent every unit").toBeGreaterThan(50);
+  });
+  test("two Stones out as the last spell is cast: both go in that turn, the second read from the place the first left", () => {
+    // Two Stones, one red card and lands: the red card keeps the hand from being empty until a Mountain comes.
+    const red = cheap(1, "Red"); red.card = { ...red.card, manaCost: "{R}" } as never;
+    const { ev, stones } = cracks([...times(2, () => stone({ manaCost: "{0}", manaValue: 0 })), red, ...swamps(17), ...mountains(3)], { turns: 9, trials: 1500 });
+    let both = 0;
+    for (const c of casts(ev, "Red")) {
+      const before = ev.slice(0, ev.indexOf(c)).filter((e) => e.trial === c.trial && e.kind === "emit"), n = (event: number, re: RegExp): number => before.filter((e) => e.event === event && re.test(e.card)).length;
+      if (n(EV_ENTERS, /Stone/) - n(EV_LEAVES, /Stone/) < 2 || n(EV_ENTERS, /Swamp|Mountain/) < 3) continue;
+      both++;
+      expect(stones.filter((p) => p.trial === c.trial && p.turn === c.turn).length, `trial ${c.trial} T${c.turn}`).toBe(2);
+    }
+    expect(both).toBeGreaterThan(5);
+  });
+  test("a small creature goes before the rock, and the rock pays no other cost", () => {
+    const { pays } = payments([...times(6, () => chef()), ...times(8, () => cheap(1, "One")), ...times(6, () => stone()), ...swamps(16)], { turns: 9, trials: 120 });
+    expect(pays.filter((p) => p.card === "Dockside Chef").flatMap((p) => p.sacrificed)).not.toContain("Mind Stone");
+    const turns = new Map<string, string[]>(); for (const p of pays) { const k = `${p.trial}/${p.turn}`; turns.set(k, [...(turns.get(k) ?? []), p.card]); }
+    // The Stone is asked last each time, so where both were used the Chef is mostly first: only what the Stone drew, or the mana it was cheaper by, puts it before.
+    const both = [...turns.values()].filter((t) => t.includes("Dockside Chef") && t.includes("Mind Stone"));
+    expect(both.length).toBeGreaterThan(5);
+    expect(both.filter((t) => t[0] === "Dockside Chef").length).toBeGreaterThan(both.length / 2);
+  });
+  test("the not-run list: no row with the option on, today's with it off; a land that would draw keeps its own", () => {
+    const SOURCE = "declined: gives up a mana source";
+    const row = (n: string, extraCosts: boolean): string[] => play([act(n), ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true, extraCosts }).res.unhandled!.filter((u) => u.card === n).map((u) => u.reason);
+    for (const n of ["Mind Stone", "Commander's Sphere"]) expect([row(n, true), row(n, false)], n).toEqual([[], [SOURCE]]);
+    expect(row("Fiery Islet", true)).toEqual([SOURCE]);
+  });
+  test("a commander is never given up, a rock or not", () => {
+    const { ev, res } = play(swamps(30), { alsoPrice: [stone()], turns: 7, reportUnhandled: true });
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Mind Stone")).toBe(true);
+    expect(sacrifices(ev)).toEqual([]);
+    expect(res.unhandled!.map((u) => u.reason)).toEqual(["declined: gives up a mana source"]);
+  });
+  test("with the option off no rock is ever cracked", () => {
+    const { ev } = play([...times(8, () => stone()), ...times(8, () => sphere()), ...swamps(20)], { extraCosts: false, turns: 8 });
+    expect(sacrifices(ev)).toEqual([]);
+  });
+});
+
 describe("a card that waits is no card we can cast, in any choice", () => {
   const islands = (n: number): DeckCard[] => times(n, () => basic("Island", "U"));
   const black = (): DeckCard => { const v = vanilla(1, "Creature — Bear", "Black Bear"); v.card = { ...v.card, manaCost: "{B}", colors: ["B"] } as never; return v; };
@@ -504,5 +596,6 @@ describe("a card that waits", () => {
 test("the check itself: it saw every costed cast above", () => {
   expect(extraCheck.casts).toBeGreaterThan(200);
   expect(extraCheck.acts).toBeGreaterThan(200);
+  expect(extraCheck.rocks).toBeGreaterThan(200);
   expect(extraCheck.paid).toBe(extraCheck.casts + extraCheck.acts);
 });
