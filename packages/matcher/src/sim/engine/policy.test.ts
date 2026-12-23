@@ -4,7 +4,7 @@ import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { answerNames } from "../held-answers.js";
 import { compileDefs, type CardDef } from "./compile.js";
-import { castAtInstantSpeed, makeChoicePolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
+import { castAtInstantSpeed, makeChoicePolicy, makeLandPolicy, markDeck, PLAIN_FX, slotFxOf, type CardMarks, type ChoicePolicy, type SlotFx } from "./policy.js";
 
 /** THE POLICY'S PREDICATES AND CHOICES, on real cards (E4f). The fixture is STORED rows, whole, read from the corpus (Mongo `cards` + `cardTagsDerived`, through `buildDeckCards`): Sol Ring "{T}: Add {C}{C}.", Llanowar Elves "{T}: Add {G}.", Swords to Plowshares (Instant, an answer: targeted removal),
  *  Heroic Intervention (Instant, protection), Glistener Elf (Creature, 1/1, keyword Infect), Serra Angel (Creature, 4/4), Wurmcoil Engine (Artifact Creature, 6/6), Wall of Roots (Creature, 0/5), Tarmogoyf (Creature, power a star, toughness 1 plus a star), Demonic Tutor (Sorcery, "Search your library for a card, put that card into your hand, then shuffle."), Lightning Bolt (Instant, burn: no answer kind),
@@ -143,6 +143,28 @@ function policy(d: ReturnType<typeof build>, hand: string[], library: string[], 
     runStream: opts.runStream ?? true, rand: () => rands.shift() ?? 0, shuffled: (xs) => xs.slice(), tiePick: (xs) => (xs.length < 2 || (opts.runStream ?? true) ? xs[0]! : xs[Math.floor((rands.shift() ?? 0) * xs.length)]!),
   });
 }
+
+describe("the land drop asks nothing of a hand with nothing to choose between", () => {
+  const setup = (names: string[]) => {
+    const d = build([], ["Forest", "Island", "Sol Ring", "Serra Angel"]);
+    let drawn = 0, weighed = 0;
+    const p = makeLandPolicy<Slot>({
+      game: { hand: names.map((n) => d.at(n)), library: [] } as never, defs: d.defs, lands: [], landsBoard: () => { weighed++; return { lands: [] } as never; }, nowColors: (x) => x.colors,
+      manaOf: () => ({ output: { colors: 1, mana: 1 } }) as never, needPips: () => [], runStream: false, rand: () => { drawn++; return 0; }, shuffled: (xs) => { if (xs.length > 1) drawn++; return xs.slice(); }, tiePick: (xs) => { if (xs.length > 1) drawn++; return xs[0]!; }, landWeight: () => 0,
+    });
+    return { p, drawn: () => drawn, weighed: () => weighed };
+  };
+  test("no land is none, and a lone land is it, with no draw from the policy stream", () => {
+    const none = setup(["Sol Ring", "Serra Angel"]), one = setup(["Sol Ring", "Forest"]);
+    expect([none.p.chooseLand(), one.p.chooseLand()]).toEqual([-1, 1]);
+    expect([none.drawn(), one.drawn(), none.weighed(), one.weighed()]).toEqual([0, 0, 0, 0]);
+  });
+  test("two lands are weighed, and draw as before: the shuffle and the two fallbacks, whatever the first answers", () => {
+    const two = setup(["Forest", "Sol Ring", "Island"]);
+    expect(two.p.chooseLand()).toBe(0);
+    expect([two.drawn(), two.weighed()]).toEqual([3, 1]);
+  });
+});
 
 describe("the accelerant is the cheapest first, a held card never", () => {
   const d = build();

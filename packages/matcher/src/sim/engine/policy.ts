@@ -73,6 +73,10 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
   const anyOf = (ok: (c: S) => boolean): number => { const at: number[] = []; for (let i = 0; i < game.hand.length; i++) if (ok(game.hand[i]!)) at.push(i); return at.length === 0 ? -1 : env.tiePick(at); };
   return {
     chooseLand(): number {
+      // SPEED (#1993): with no land in the hand there is none to play, and a lone one is the answer of all three questions below; none of them draws from the policy stream for fewer than two candidates.
+      let only = -1, nLands = 0;
+      for (let i = 0; i < game.hand.length && nLands < 2; i++) if (game.hand[i]!.isLand) { only = i; nLands++; }
+      if (nLands < 2) return only;
       const board = env.landsBoard();
       const lands = env.lands;
       // COLOUR IS ASKED OF THE HAND BEFORE THE SHUFFLE IS. Among the lands that enter untapped and whose own gate is met, the one that covers the most colours the hand wants and the board cannot make wins; an exact tie is broken at random from the policy stream (`streams: "run"`: hand order, as it was).
@@ -81,9 +85,12 @@ export function makeLandPolicy<S extends PolicySlot>(env: LandPolicyEnv<S>): Lan
         if (live(game.hand[i]!) && !entersTappedBy(defs.get(game.hand[i]!)!, board)) untappedIdx.push(i);
       }
       let boardColors = 0;
-      for (const l of lands) boardColors |= env.nowColors(l);
       const demandPips: number[] = [];
-      for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) demandPips.push(...c.cost.pips);
+      // What the lands are weighed by, asked only when there are two to weigh (`pickLand` of one is that one).
+      if (untappedIdx.length > 1) {
+        for (const l of lands) boardColors |= env.nowColors(l);
+        for (const c of game.hand) if (!c.isLand && c.cost && env.waits?.(c) !== true) for (const p of c.cost.pips) demandPips.push(p);
+      }
       // THE TIE (E1b): `pickLand` keeps the first of an exact tie, so the candidates go in a random policy order; the fallbacks, every candidate equal, a random one of them.
       const untappedOrder = env.shuffled(untappedIdx);
       // All three are asked, in this order, whatever the first answers: each draws from the policy stream.
