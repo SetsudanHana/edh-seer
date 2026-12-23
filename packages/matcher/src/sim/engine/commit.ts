@@ -74,7 +74,7 @@ export function commitStep(pips: readonly PayPip[], board: readonly PaySource[],
   return dfs(0, off);
 }
 
-/** One cost of a hold. `also` (H2, the saving of `endStepSpend`): a second cost the SAME untapped sources must be able to pay, asked apart and never added to the first, so the two overlap ({1} and {2} need two sources, not three). Absent on every cost but a saving's, and then nothing is asked that was not before. */
+/** One cost of a hold. `also` (H2, the mana saved for ramp that waits: `reserveNow`, legacy.ts): a second cost the SAME untapped sources must be able to pay, asked apart and never added to the first, so the two overlap ({1} and {2} need two sources, not three). Absent on every cost but a saving's, and then nothing is asked that was not before. */
 export type HoldCost = readonly PayPip[] & { readonly also?: readonly PayPip[] };
 /** A hold given as a set of costs (H1): the hold is kept when the untapped whole hold sources can pay at least one of them (and what that one names in `also`). */
 export type HoldCosts = readonly HoldCost[];

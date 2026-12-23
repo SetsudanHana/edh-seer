@@ -44,7 +44,7 @@ describe("F5: the mana figures show both arms", () => {
 
   test("the rule is stated under the figures in plain words", () => {
     render(<ManaPair pair={pair} read={READ} />);
-    expect(screen.getByText(MANA_PAIR_RULE).textContent).toMatch(/Greedy spends everything it can pay for, so it is a ceiling\. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, and nothing when you hold none or cannot pay for one\. The truth is between the two\./);
+    expect(screen.getByText(MANA_PAIR_RULE).textContent).toMatch(/Greedy spends everything it can pay for on your own turn, so it is usually the higher number\. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, and nothing when you hold none or cannot pay for one\. While it holds one, ramp it can use at instant speed waits\. Once it has held one, it also spends its untapped mana at the end of the turn just before yours: on that ramp, on other abilities, and on instants and cards with flash that it is not holding\. A real game usually falls between the two\./);
   });
 
   test("whole percents only, and a cell beyond the interval is marked", () => {

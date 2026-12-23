@@ -46,7 +46,7 @@ export interface OptionsOnOptions {
 
 /** The fields the fork adds to the frozen result. */
 export interface OptionsOnResult {
-  /** PRESENT IN EVERY RESULT OF THE FORK (it always plays plain spells). Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative): `[k]` is the number of games in which exactly k had been cast, so the row sums to
+  /** PRESENT IN EVERY RESULT OF THE FORK (it always plays plain spells). Per turn (`[turn - 1]`), the distribution over games of the plain spells cast BY THAT TURN (cumulative), the ones the `"held"` arm casts at the end step between that turn and our next among them: `[k]` is the number of games in which exactly k had been cast, so the row sums to
    *  `trials`, the last entry is the most any game had cast by then (its count is never zero) and P(at least k by T) is the tail sum over `trials`. JSON-safe. */
   plainCast?: number[][];
   /** PRESENT ONLY UNDER `holdUp: "held"` (H1). Per priced turn (`[turn - 1]`), the number of games whose main phase was UNDER-RESERVED: a held instant was in hand at a decision and the untapped whole sources could pay none of them, so the reserve was empty. */

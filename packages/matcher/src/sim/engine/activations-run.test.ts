@@ -190,10 +190,12 @@ describe("window 2: after the spells, everything else, cheapest first, the minor
     }
     expect(late).toBeGreaterThan(5);
   });
+  // The ramp is limited to sorcery timing (hand-made), so the hold-up arm uses it in the main phase; ramp with no such limit waits for the end step before our turn, where nothing is kept back (`end-step-spend.test.ts`).
   test("the hold-up arm pays only from above its reserve: a {1} instant in hand keeps a land up through a Bauble and a Panorama, and greedy keeps none", () => {
     const answer = { card: { name: "Answer", typeLine: "Instant", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 1, manaCost: "{1}", layout: "normal" }, tags: manaTags([]) } as unknown as DeckCard;
     const first = (name: string, clause: string, holdUp: 0 | "held"): number[] => {
-      const s = play([answer, ...times(20, () => real(name)), ...forests(19)], { forceName: "Answer", answers: new Set(["Answer"]), holdUp, trials: 80 } as Partial<LegacyOptions>);
+      const slow = (): DeckCard => { const c = real(name); c.tags!.units = c.tags!.units!.map((u) => (`${name}#${u.clause}` === clause ? { ...u, limits: { timing: "sorcery" } } : u)) as never; return c; };
+      const s = play([answer, ...times(20, slow), ...forests(19)], { forceName: "Answer", answers: new Set(["Answer"]), holdUp, trials: 80 } as Partial<LegacyOptions>);
       return [...new Set(everyTurn(s).filter((x) => x.l.includes(`search ${clause}`)).map((x) => x.lands))].sort((a, b) => a - b);
     };
     // The lands in play as the window opens. A Bauble needs two and keeps one more; a Panorama's crack takes itself and one other, and keeps one more. (Window 1's Bauble is counted after its land has entered.)

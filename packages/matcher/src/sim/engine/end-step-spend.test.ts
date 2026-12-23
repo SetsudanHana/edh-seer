@@ -1,4 +1,4 @@
-/** THE END-STEP SPEND (H2, #1993; owner rulings 2026-12-22): `LegacyOptions.endStepSpend` under `holdUp: "held"`. While an answer instant is in hand the arm cracks no ramp in its main phase that can wait for the end step before its next turn, and keeps the mana of the ramp that gives up no mana source; at that end step it uses its abilities and casts its instants and cards with flash.
+/** THE END-STEP SPEND (H2, #1993; owner rulings 2026-12-22): `holdUp: "held"`. While an answer instant is in hand the arm cracks no ramp in its main phase that can wait for the end step before its next turn, and keeps the mana of the ramp that gives up no mana source; at that end step it uses its abilities and casts its instants and cards with flash.
  *  Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`: Wayfarer's Bauble "{2}, {T}, Sacrifice this artifact: Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle."; Naya Panorama "{1}, {T}, Sacrifice this land: ..."); the basics, the vanilla creatures, the answer and the edited cards are hand-made and say so. The engine's own checks are on in every game: zones, boards, memos. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -40,7 +40,7 @@ const arm = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { turns: Tur
     if (e.kind === "emit" && e.event === EV_LAND_PLAY) lateLands.push(e.card);
   };
   const res = simulateLegacy(deck, {
-    answers: new Set(["Answer"]), protection: new Set<string>(), trials: 60, turns: 7, seed: 5, mulligan: false, memoCheck: true, holdUp: "held", endStepSpend: true, doNothing: "perGame",
+    answers: new Set(["Answer"]), protection: new Set<string>(), trials: 60, turns: 7, seed: 5, mulligan: false, memoCheck: true, holdUp: "held", doNothing: "perGame",
     clauseTrace: note,
     // Called as the main phase ends: what was traced so far this turn is the main phase's, what comes after is the stub's.
     holdTrace: (g: HoldTurn) => {
@@ -84,14 +84,13 @@ afterAll(() => { zoneCheck.on = false; boardCheck.on = false; });
 
 describe("the main phase, while an answer instant is in hand", () => {
   const deck = (): DeckCard[] => [real("Wayfarer's Bauble"), ...times(12, () => answer()), ...times(9, () => vanilla(2)), ...forests(18)];
-  test("Wayfarer's Bauble is never cracked in the main phase with an answer in hand; greedy, and the hold-up arm without the option, still crack it there", () => {
+  test("Wayfarer's Bauble is never cracked in the main phase with an answer in hand; greedy and a numeric hold-up still crack it there", () => {
     const mains = (extra: Partial<LegacyOptions>): Turn[] => arm(deck(), { forceName: "Wayfarer's Bauble", forceTurn: 1, ...extra }).turns.filter((t) => t.main.includes(BAUBLE));
     const on = mains({});
     // With no answer in hand it is cracked on our own turn, as greedy does.
     expect(on.length).toBeGreaterThan(0);
     expect(on.filter((t) => t.held && t.openHeld)).toEqual([]);
-    expect(mains({ endStepSpend: false }).filter((t) => t.held && t.openHeld).length).toBeGreaterThan(20);
-    expect(arm(deck(), { holdUp: 0 }).events.filter((e) => e.kind === "step" && e.card === "search").length).toBeGreaterThan(20);
+    for (const holdUp of [0, 1]) expect(arm(deck(), { forceName: "Wayfarer's Bauble", forceTurn: 1, holdUp }).events.filter((e) => e.kind === "step" && e.card === "search").length, `holdUp ${holdUp}`).toBeGreaterThan(20);
   });
   test("the reserve and the saving overlap: an answer at {1} and a Bauble ({2}) keep two lands of the turn's, not three and not one", () => {
     // Vanilla 1 to 4 fill whatever is allowed, so what the phase leaves untapped is what it kept.
@@ -105,8 +104,8 @@ describe("the main phase, while an answer instant is in hand", () => {
     const four = out.filter((t) => t.lands === 4);
     expect(four.filter((t) => t.main.includes("cast Vanilla 3"))).toEqual([]);
     expect(four.some((t) => t.main.includes("cast Vanilla 2"))).toBe(true);
-    const off = arm(d, { forceName: "Wayfarer's Bauble", forceTurn: 1, trials: 200, endStepSpend: false });
-    expect(off.turns.some((t) => t.openHeld && t.lands === 4 && t.main.includes("cast Vanilla 3"))).toBe(true);
+    // Not for want of one in hand: with the Bauble cracked or not yet out, four lands beside an answer at {1} cast it.
+    expect(s.turns.some((t) => t.openHeld && t.lands === 4 && !out.includes(t) && t.main.includes("cast Vanilla 3"))).toBe(true);
   });
   test("two Baubles are saved for together where the untapped lands pay both, one where they pay only one", () => {
     const d = [...times(12, () => real("Wayfarer's Bauble")), ...times(6, () => answer()), ...times(6, () => vanilla(1)), ...times(2, () => vanilla(2)), ...forests(20)];
@@ -147,8 +146,8 @@ describe("the main phase, while an answer instant is in hand", () => {
     expect(s.turns.some((t) => t.openHeld && t.lands === 2 && t.main.includes("cast Vanilla 1"))).toBe(true);
     // Only the reserve is kept: some turn ends with one untapped source.
     expect(s.turns.some((t) => t.openHeld && t.untapped === 1)).toBe(true);
-    const off = arm(d, { forceName: "Naya Panorama", forceTurn: 1, trials: 200, endStepSpend: false });
-    expect(off.turns.some((t) => t.held && t.openHeld && t.main.includes(PANORAMA))).toBe(true);
+    // It is cracked at the end step instead.
+    expect(s.turns.some((t) => t.held && t.openHeld && t.stub.includes(PANORAMA))).toBe(true);
   });
   test("SYNTHETIC: ramp limited to sorcery timing, or to our turn, is still cracked in the main phase with an answer in hand", () => {
     for (const timing of ["sorcery", "your-turn"]) {
@@ -158,18 +157,10 @@ describe("the main phase, while an answer instant is in hand", () => {
       expect(s.turns.filter((t) => t.stub.length > 0), timing).toEqual([]);
     }
   });
-  test("no answer in the deck: the hold-up arm with the option is the one without it, and both are greedy, in the whole result", () => {
+  test("no answer in the deck: the hold-up arm is greedy, in the whole result", () => {
     const d = [...times(6, () => real("Wayfarer's Bauble")), ...times(4, () => real("Naya Panorama")), ...times(12, () => vanilla(2)), ...forests(18)];
     const at = (extra: Partial<LegacyOptions>): string => { const { underReserved: _u, underReservedGames: _g, firstHeldTurn: _f, firstHeldSeen: _s, ...r } = arm(d, { landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame", ...extra }).res as Record<string, any>; return JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v)); };
-    const on = at({});
-    expect(at({ endStepSpend: false })).toBe(on);
-    expect(at({ holdUp: 0 })).toBe(on);
-  });
-  test("the option without `held` changes nothing: greedy and the numeric hold-up", () => {
-    for (const holdUp of [0, 2]) {
-      const at = (endStepSpend: boolean): string => JSON.stringify(arm(deck(), { holdUp, endStepSpend }).res, (_k, v) => (v instanceof Map ? [...v] : v));
-      expect(at(true)).toBe(at(false));
-    }
+    expect(at({ holdUp: 0 })).toBe(at({}));
   });
 });
 
@@ -206,16 +197,14 @@ describe("a turn that waits to crack ramp, in the do-nothing series", () => {
     const d = [...times(8, () => structuredClone(runFx["Faithless Looting"]) as DeckCard), answer("{4}", 4), ...times(6, () => vanilla(1)), ...times(25, () => basic("Mountain", "R"))];
     const o: Partial<LegacyOptions> = { trials: 400, turns: 6, forceName: "Answer", forceTurn: 1, landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame" };
     const greedy = arm(d, { ...o, holdUp: 0 }).res;
-    for (const endStepSpend of [false, true]) {
-      const s = arm(d, { ...o, endStepSpend });
-      const gone = s.turns.filter((t) => t.openHeld && !t.held && t.turn < 4);
-      expect(gone.length).toBeGreaterThan(20);
-      const r = holdIdentityViolations(greedy, s.res, 400, 6);
-      expect([r.violations, r.first], `endStepSpend ${endStepSpend}`).toEqual([0, undefined]);
-      // The turn the marker names is the one the answer was there on, not a later one or none.
-      for (const t of gone) expect(s.res.firstHeldSeen![t.trial], `trial ${t.trial} T${t.turn}`).toBeLessThanOrEqual(t.turn);
-      expect(s.res.firstHeldSeen!.every((f, k) => { const e = s.res.firstHeldTurn![k]!; return e === 0 || (f > 0 && f <= e); })).toBe(true);
-    }
+    const s = arm(d, o);
+    const gone = s.turns.filter((t) => t.openHeld && !t.held && t.turn < 4);
+    expect(gone.length).toBeGreaterThan(20);
+    const r = holdIdentityViolations(greedy, s.res, 400, 6);
+    expect([r.violations, r.first]).toEqual([0, undefined]);
+    // The turn the marker names is the one the answer was there on, not a later one or none.
+    for (const t of gone) expect(s.res.firstHeldSeen![t.trial], `trial ${t.trial} T${t.turn}`).toBeLessThanOrEqual(t.turn);
+    expect(s.res.firstHeldSeen!.every((f, k) => { const e = s.res.firstHeldTurn![k]!; return e === 0 || (f > 0 && f <= e); })).toBe(true);
   });
 });
 
@@ -426,8 +415,6 @@ describe("instants and cards with flash are cast at that end step", () => {
     const slow = at.filter((t) => !t.hand.includes("Flash Bear 2") && t.hand.includes("Vanilla 2"));
     expect(slow.length).toBeGreaterThan(20);
     for (const t of slow) expect(t.stub).toEqual([]);
-    // Without the option nothing is.
-    expect(run(d, { trials: 200, endStepSpend: false }).filter((t) => t.stub.length > 0)).toEqual([]);
   });
   test("a creature cast there was ours when our next turn began: its {T} ability is used in that main phase (Merfolk Looter with flash, hand-made), and a mana creature's mana is there", () => {
     const LOOT = `draw Merfolk Looter#${real("Merfolk Looter").tags!.units![0]!.clause}`;
@@ -528,12 +515,25 @@ describe("instants and cards with flash are cast at that end step", () => {
     expect(at.length).toBeGreaterThan(50);
     expect([...new Set(at.map((t) => t.code))]).toEqual([2]);
   });
-  test("greedy and the numeric hold-up are byte-equal with the option on, in a deck of flash cards", () => {
-    const d = [...times(6, () => answer()), ...times(4, () => bear(2)), ...times(4, () => spell("Opt")), ...times(3, () => real("Spectral Sailor")), spell("Misleading Signpost"), ...times(2, () => real("Wayfarer's Bauble")), ...islands(18)];
-    for (const holdUp of [0, 2]) {
-      const at = (endStepSpend: boolean): string => JSON.stringify(arm(d, { holdUp, endStepSpend, landsInHand: "perGame", heldManaUp: "perGame", cardsAvailable: "perGame" }).res, (_k, v) => (v instanceof Map ? [...v] : v));
-      expect(at(true)).toBe(at(false));
+  test("the plain spells cast by a turn (`plainCast`) count those of the end step after it, and a draw or ramp spell is in the count of neither", () => {
+    const d = [...times(8, () => answer("{2}", 2)), ...times(5, () => bear(2)), ...times(4, () => vanilla(2)), ...times(4, () => spell("Opt")), ...times(2, () => spell("Misleading Signpost")), ...islands(17)];
+    const s = arm(d, { trials: 300 }), plainly = (l: readonly string[]): number => l.filter((x) => /^cast (?:Flash Bear|Vanilla)/.test(x)).length;
+    expect(s.turns.filter((t) => plainly(t.stub) > 0).length).toBeGreaterThan(100);
+    expect(s.turns.some((t) => t.stub.includes("cast Opt"))).toBe(true);
+    const by = Array.from({ length: 300 }, () => 0);
+    for (let T = 1; T <= 7; T++) {
+      for (const t of s.turns) if (t.turn === T) by[t.trial]! += plainly(t.main) + plainly(t.stub);
+      const want: number[] = [];
+      for (const n of by) want[n] = (want[n] ?? 0) + 1;
+      expect(s.res.plainCast![T - 1], `T${T}`).toEqual(Array.from(want, (x) => x ?? 0));
     }
+    // The last turn has no end step before another of ours: nothing is cast there, so its row is its main phase's.
+    expect(s.turns.filter((t) => t.turn === 7 && t.stub.length > 0)).toEqual([]);
+  });
+  test("greedy and the numeric hold-up do nothing at that end step, in a deck of flash cards, abilities and ramp", () => {
+    const d = [...times(6, () => answer()), ...times(4, () => bear(2)), ...times(4, () => spell("Opt")), ...times(3, () => real("Spectral Sailor")), spell("Misleading Signpost"), ...times(2, () => real("Wayfarer's Bauble")), ...islands(18)];
+    for (const holdUp of [0, 2]) expect(arm(d, { holdUp }).turns.filter((t) => t.stub.length > 0 || t.stubLands.length > 0), `holdUp ${holdUp}`).toEqual([]);
+    expect(arm(d).turns.some((t) => t.stub.length > 0)).toBe(true);
   });
   // Hand-made cast triggers ("Whenever you cast a spell, add {C}." and its "first spell each turn" kind), out for nothing on turn 1.
   const engine = (text: string, subject: string, amount: number, over: Parameters<typeof triggerLine>[4] = {}): DeckCard => { const c = made("Engine", "Enchantment", 0); c.card = { ...c.card, oracleText: text } as never; c.tags = manaTags([triggerLine("cast", subject, ["C"], amount, over)]); return c; };
@@ -572,9 +572,9 @@ describe("instants and cards with flash are cast at that end step", () => {
     const ts = run([...times(8, () => spell("Opt")), ...times(8, () => made("Free Trick", "Instant", 0)), ...times(10, () => answer("{U}", 1)), ...islands(14)], { trials: 300 });
     expect(ts.filter((t) => t.stub.includes("cast Free Trick")).length).toBeGreaterThan(20);
   });
-  test("a game in which nothing is payable there is the game without the option, ties and all: the choice draws no random number for a spell it cannot cast", () => {
-    const d = [...times(3, () => bear(9)), ...times(3, () => made("Flash Wall 9", "Creature — Wall", 9, true)), ...times(8, () => answer()), ...times(8, () => vanilla(2)), ...times(8, () => made("Other 2", "Creature — Wall", 2)), ...forests(14)];
-    const at = (endStepSpend: boolean): unknown => { const s = arm(d, { endStepSpend, trials: 200, cardsAvailable: "perGame", heldManaUp: "perGame" }); return s.turns.map((t) => [t.main, t.stub]); };
+  test("nothing payable there draws no random number: a game with dear flash cards in hand is the game in which they have no flash, ties and all", () => {
+    const deckOf = (flash: boolean): DeckCard[] => [...times(3, () => made("Bear 9", "Creature — Bear", 9, flash)), ...times(3, () => made("Wall 9", "Creature — Wall", 9, flash)), ...times(8, () => answer()), ...times(8, () => vanilla(2)), ...times(8, () => made("Other 2", "Creature — Wall", 2)), ...forests(14)];
+    const at = (flash: boolean): unknown => { const s = arm(deckOf(flash), { trials: 200, cardsAvailable: "perGame", heldManaUp: "perGame" }); return s.turns.map((t) => [t.main, t.stub]); };
     expect(at(true)).toEqual(at(false));
   });
   test("SPEED (#1993): a cost of more pips than the end step's untapped sources make is refused by the count, and the game is the one in which every such cost is asked of the payment check (`memoCheck` asks it and throws on a yes)", () => {
