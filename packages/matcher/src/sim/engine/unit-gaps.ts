@@ -122,7 +122,7 @@ export function engineReasons(u: Unit, text: string, clauses = false, paid?: Ext
 }
 
 /** The mana symbols an activation may cost: a number, a colour or {C}, a hybrid or a Phyrexian one, each read as `parseCost` (goldfish.ts) reads it in a spell's cost (a Phyrexian symbol is its colour, never life). {X}, {S} and energy are not. */
-const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
+export const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
 /** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
  *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
  *  CEILING: beside the three the engine pays life, a discard and the sacrifice of another permanent (`paid`, `activationExtra`); a cost that holds any other part (a counter, {Q}, loyalty, an exile, a permanent tapped or returned) keeps the whole ability off. Measured 2026-12-24 over the 277 decks: it is the reason given for 142 card slots (83 abilities), loyalty for 58 of them, a counter for 43. */

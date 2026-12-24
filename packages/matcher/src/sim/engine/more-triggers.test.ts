@@ -231,7 +231,7 @@ test("a card object whose tags or card were replaced is read again", () => {
 });
 
 describe("what stays refused", () => {
-  test.each([["Kindred Discovery", "derive: unclaimed|op: other|cond: trigger"], ["Vanquisher's Banner", "cond: trigger"], ["Sunstar Lightsmith", "cond: trigger"], ["The Lost and the Damned", "cond: trigger"], ["Welcoming Vampire", "cond: trigger"], ["Venat, Heart of Hydaelyn // Hydaelyn, the Mothercrystal", "cond: trigger"], ["Mentor of the Meek", "link: if-did"], ["Danny Pink", "kind: granted"]])("%s", (name, why) => {
+  test.each([["Kindred Discovery", "derive: unclaimed|op: other|cond: trigger"], ["Vanquisher's Banner", "cond: trigger"], ["Sunstar Lightsmith", "cond: trigger"], ["The Lost and the Damned", "cond: trigger"], ["Welcoming Vampire", "cond: trigger"], ["Venat, Heart of Hydaelyn // Hydaelyn, the Mothercrystal", "cond: trigger"], ["Danny Pink", "kind: granted"]])("%s", (name, why) => {
     const p = plan(real(name));
     expect(p.run).toEqual([]);
     expect([...p.reasons.values()].some((r) => new RegExp(why).test(r))).toBe(true);

@@ -99,6 +99,8 @@ export interface ClauseDef {
   activation?: ActivationFacts;
   /** Some step is optional ("you may"). */
   may: boolean;
+  /** A TRIGGERED clause that asks for a payment as it resolves (`more-triggers.ts`: "you may pay {1}. If you do, ...", "you may discard a card. If you do, ..."): `steps` are what the payment buys, and none of them runs without it. One of the two. */
+  pay?: { mana: string } | { discard: 1 };
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
 }
@@ -302,6 +304,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (tr.filter !== undefined) def.filter = tr.filter;
     if (u.functionsIn !== undefined) def.functionsIn = [...u.functionsIn];
     if (u.cost !== undefined) def.cost = u.cost;
+    // Only `trustedCard` writes a cost on a trigger: no stored triggered unit has one.
+    if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : { discard: 1 };
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if (u.modes === undefined) {

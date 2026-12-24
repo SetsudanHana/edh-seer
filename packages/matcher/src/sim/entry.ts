@@ -84,7 +84,7 @@ export interface SimEntryOptions {
   castTriggerTrace?: LegacyOptions["castTriggerTrace"];
   /** L2 (#1993): `LegacyOptions.scalingLiteral`, a scaling mana tap adds the count on the sim's battlefield (Gaea's Cradle with no creature adds 0). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
   scalingLiteral?: boolean;
-  /** MORE TRIGGERS (#1993): `LegacyOptions.moreTriggers`, a trigger header that is read whole is run. Default false, in the product too. */
+  /** MORE TRIGGERS (#1993): `LegacyOptions.moreTriggers`, a trigger header that is read whole is run, and one that asks for mana or a discard ("If you do") is paid when it can be spared. Default false, in the product too. */
   moreTriggers?: boolean;
   /** `LegacyOptions.scalingTrace` (counting only): the payments a literally read scaling source could make with units other than the old value, for the move instrument's attribution. */
   scalingTrace?: LegacyOptions["scalingTrace"];

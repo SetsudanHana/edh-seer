@@ -139,6 +139,7 @@ const TESTED: Record<string, string> = {
   "802.2": "deck-math.test.ts — attackers split across opponents, so three opponents' 40 is a floor for the board's combat speed (#1056)",
   "702.9c": "edges.test.ts — a redundant keyword (flying) the card already prints is not granted again; dethrone stacks",
   "702.108a": "edges.test.ts — prowess reads as the creature getting +1/+1, and only a noncreature spell feeds it",
+  "118.12": "sim/engine/trigger-pay.test.ts — a trigger's \"you may pay {1}. If you do, ...\" and \"you may discard a card. If you do, ...\" are costs paid as it resolves: the effect runs once for each payment made and never without one (T2, #1993)",
   "118.12a": "rate.test.ts — the payment that stops an effect is the rate's fallback, floor 0 (Rhystic Study)",
   "606.5": "rate.test.ts — a loyalty cost is not mana; the ability has no rate (Teferi, Temporal Pilgrim)",
   "702.40a": "sim/engine/clause-cast-copy.test.ts — storm copies the spell for each spell cast before it, so a Storm card is refused whole, not run once (Radstorm, Sprouting Vines, Weather the Storm)",
