@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
-import { EV_CAST, EV_DISCARD, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
-import { NOTHING_DIES } from "./half-card.js";
+import { EV_CAST, EV_DISCARD, EV_ENTERS } from "./events.js";
+import { NOTHING_DIES, TOKENS_ONLY } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { permanentFacts, trustedCard } from "./more-triggers.js";
 import { FX_CLAUSE, newStack, priority, queueTrigger, TRIGGER_BOUND } from "./stack.js";
@@ -140,13 +140,9 @@ describe("what a card is on the battlefield", () => {
 });
 
 describe("a stated token or nontoken stays in the filter", () => {
-  test.each([["Wildwood Mentor", 1], ["Nadier, Agent of the Duskenel", 1], ["Eloise, Nephalia Sleuth", 2]] as const)("%s#%i asks for a token: a deck that makes none never fires it", (name, clause) => {
-    const def = plan(real(name)).run.find((d) => d.clause === clause)!;
-    expect(def.filter).toMatchObject({ token: true });
-    const { ev } = play([...times(8, () => cheap(name, { typeLine: "Creature — Elf" })), ...times(10, () => cheap("Wayfarer's Bauble")), ...times(6, big), ...times(20, forest)], { trials: 80 });
-    // It was there, and cards entered, were sacrificed and left beside it.
-    for (const [event, card] of [[EV_ENTERS, name], [EV_ENTERS, "Forest"], [EV_SACRIFICE, "Wayfarer's Bauble"], [EV_LEAVES, "Wayfarer's Bauble"]] as const) expect(ev.some((e) => e.kind === "emit" && e.event === event && e.card === card), `${event} ${card}`).toBe(true);
-    expect(fires(ev, `${name}#${clause}`)).toBe(0);
+  test.each([["Wildwood Mentor", 1], ["Nadier, Agent of the Duskenel", 1], ["Eloise, Nephalia Sleuth", 2]] as const)("%s#%i asks for a token, which the engine never makes: it is refused, and says so", (name, clause) => {
+    const p = plan(real(name));
+    expect([p.run.some((d) => d.clause === clause), p.reasons.get(clause)]).toEqual([false, TOKENS_ONLY]);
   });
   test("nontoken with nothing else beside it, too; the owner's seat alone is no filter", () => {
     expect(plan(drawsOn("enters", { token: false })).run[0]!.filter).toMatchObject({ token: false });

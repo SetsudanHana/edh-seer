@@ -148,6 +148,8 @@ export function skipReason(card: DeckCard["card"], seg: Clause, u: Unit | undefi
   }
   return undefined;
 }
+/** MORE TRIGGERS: a trigger that hears tokens and nothing else ("whenever one or more tokens you control enter") cannot fire while the engine makes none, so it is no clause that works. The unit that makes tokens takes this reason away. */
+export const TOKENS_ONLY = "trigger: hears only tokens, and the engine makes none";
 export const SKIPPED_DEATH = "skipped, cannot fire yet: nothing of ours it watches can die";
 
 function onlyHelps(effect: string, u: Unit, seg: Clause): boolean {

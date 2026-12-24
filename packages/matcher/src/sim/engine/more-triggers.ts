@@ -14,6 +14,7 @@ import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
 import { isEveryCreatureType } from "@edh-seer/tagger/characteristics";
 import { parseCost } from "../../goldfish.js";
 import { UPKEEP_KEYWORDS } from "./clause-plan.js";
+import { TOKENS_ONLY } from "./half-card.js";
 import type { ClauseDef } from "./clauses.js";
 import { factsOfCard, namesType, type Heard } from "./dispatch.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD } from "./events.js";
@@ -135,8 +136,9 @@ export function trustedCard(dc: DeckCard): DeckCard {
         const a = abilities[i]!, was = a.trigger?.subject, subject = askable(events, says ?? was!);
         if (subject !== was) { abilities[i] = { ...a, trigger: says !== undefined ? { verbs: events, subject } as typeof a.trigger & object : { ...a.trigger!, subject } }; asks = true; }
       }
-      const unread = read.read.unread.filter((r) => r !== HEADER_READ);
-      if (read === u && unread.length === u.read.unread.length && !asks) return u;
+      const unread = read.read.unread.filter((r) => r !== HEADER_READ), tokens = !events.includes("cast") && mine.length > 0 && (says !== undefined ? says.token === true : own.length > 0 && own.every((i) => abilities[i]!.trigger!.subject.token === true));
+      if (tokens && unread.length === 0) unread.push(TOKENS_ONLY);
+      if (read === u && unread.length === u.read.unread.length && !asks && !tokens) return u;
       changed = true;
       if (u.trigger === undefined) { const at = unknown.findIndex((x) => refusedAs(events).includes(x)); if (at >= 0) unknown.splice(at, 1); }
       return { ...read, read: { ...read.read, complete: unread.length === 0, unread } };
@@ -197,9 +199,9 @@ export function spellFacts(dc: DeckCard, onStack = true): ObjectFacts[] {
 const standsAs = (dc: DeckCard): ObjectFacts[] => (dc.card.layout === "split" ? spellFacts(dc, false) : [permanentFacts(dc) ?? cardFacts(dc)]);
 /** WHAT A CLAUSE'S COUNT AND CONDITION ASK OF EACH CARD, worked out once per run like `hearing`.
  *  `unsure`: the spells that may or may not be of the kind a clause counts ("your first instant spell": a split card of an instant and a sorcery half). With one of them cast the count of that turn is not known, and the clause triggers no more in it.
- *  `cond`: for "you control ...", the permanents that count and the power each prints (`Infinity` where no power is asked); for "you've cast ... this turn", the spells that surely are of the kind. */
+ *  `cond`: for "you control ...", the permanents that count (none of `leavers`: they may be gone by their own text, `own-text.ts`) and the power each prints (`Infinity` where no power is asked); for "you've cast ... this turn", the spells that surely are of the kind. */
 export interface Asked<S> { unsure?: ReadonlySet<S>; cond?: ReadonlyMap<S, number> }
-export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard])[]): Asked<S> {
+export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard])[], leavers: ReadonlySet<S>): Asked<S> {
   const out: Asked<S> = {}, on = d.asks?.if;
   if (d.asks?.nth !== undefined && d.filter !== undefined && d.listen[0] === "cast") {
     const f = d.filter;
@@ -208,7 +210,7 @@ export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard]
   if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => spellFacts(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
   if (on?.kind === "control") {
     const is = (f: ObjectFacts): boolean => on.nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n)) && (on.minPower === undefined || f.power !== undefined);
-    out.cond = new Map(cards.flatMap(([s, dc]) => { const fs = standsAs(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
+    out.cond = new Map(cards.filter(([s]) => !leavers.has(s)).flatMap(([s, dc]) => { const fs = standsAs(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
   }
   return out;
 }
@@ -229,7 +231,7 @@ export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly 
   return out;
 }
 /** THE CARD AS A PERMANENT, where that is not the card as it is elsewhere (`cardFacts`); undefined when it is. A card with a land on its back is played as that land (`countsAsLand`; CR 712.9), that face up, so it is no creature. A creature that is one only while something holds (a devotion) is asked as none. One that its own text makes smaller than it prints (`shrinksItself`) has no power or toughness to test; its mana value stays the printed one (CR 202.3).
- *  CEILING: power and toughness are the printed ones, so "with power 4 or greater" misses a 3 that a counter, an anthem or a pump raises (a missing card), and hears a printed 4 that ANOTHER permanent's effect shrinks as it enters ("Creatures you control get -1/-1", Heartless Summoning), which is a wrong draw. Measured 2026-12-24 over the corpus: 43 trusted clauses test a number, 17 of them on cards of the 277 decks; 51 creatures shrink themselves and are refused (34 enter with -1/-1 counters, 3 of those in the decks; 17 by a static, none in them); a text search finds 31 cards at most whose effect could shrink another creature of ours, none in them. */
+ *  CEILING: power and toughness are the printed ones, so "with power 4 or greater" misses a 3 that a counter, an anthem or a pump raises (a missing card). ANOTHER permanent of ours that makes creatures smaller ("Creatures you control get -1/-1", Heartless Summoning) is no matter of the card's: the engine keeps every such trigger silent while one is out (`lowersOurs`, `bigOnly` in `legacy.ts`). Measured 2026-12-24 over the corpus: 43 trusted clauses test a number, 17 of them on cards of the 277 decks; 51 creatures shrink themselves and are refused (34 enter with -1/-1 counters, 3 of those in the decks; 17 by a static, none in them); 46 permanents make others smaller, 12 of them in the decks (Heartless Summoning and Bello, Bard of the Brambles in three each). */
 export function permanentFacts(dc: DeckCard): ObjectFacts | undefined {
   const text = dc.card.oracleText ?? "", line = dc.card.typeLine ?? "";
   const face = faceInPlay(dc.card);

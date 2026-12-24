@@ -79,6 +79,7 @@
   "packages/matcher/src/sim/engine/legacy.ts": 45,
   "packages/matcher/src/sim/engine/more-triggers.ts": 3,
   "packages/matcher/src/sim/engine/object.ts": 1,
+  "packages/matcher/src/sim/engine/own-text.ts": 3,
   "packages/matcher/src/sim/engine/policy.ts": 1,
   "packages/matcher/src/sim/engine/sba.ts": 1,
   "packages/matcher/src/sim/engine/scaling.ts": 5,

@@ -44,6 +44,7 @@ import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
+import { leavesByItself, lowersOurs, type Lowered } from "./own-text.js";
 import { askedOf, growsItself, hearing, raisesOthers, trustedCard, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
@@ -710,6 +711,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
   // A card object the deck holds at two slots is planned afresh for the second: the plan's step objects key `searchPools`, whose pool is per slot (it leaves the searching slot out), so two slots must not share one plan.
   const plannedHere = new Set<DeckCard>();
+  /** MORE TRIGGERS: the clauses the engine runs of each card (`own-text.ts` reads the others). */
+  const ranOf = new Map<DeckSlot, ReadonlySet<number>>();
   /** The colours of the commanders' colour identity, together (CR 903.4), or undefined with no commander. */
   const commanderColours = alsoPrice === undefined || alsoPrice.length === 0 ? undefined : new Set(alsoPrice.flatMap((dc) => dc.card.colorIdentity ?? [])).size;
   /** The life a cost asks for. */
@@ -730,6 +733,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     const again = plannedHere.has(dc); plannedHere.add(dc);
     const pl = dc.tags === null ? undefined : (again ? planCard : planKept)(dc, commander, deckDefs.of.get(slot)!.replacements.find((r) => r.kind === "enters-tapped")?.cond.template, deaths);
     // A card with no card form has no plan, and its cost is one nobody read: it waits (Main Event Horizon). `dc` is played as a blank (`unreadVanilla`), so its own words are asked.
+    if (opts.moreTriggers === true && pl !== undefined) ranOf.set(slot, pl.ran);
     const cost = pl?.cost ?? (dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
@@ -840,6 +844,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const growers = new Set<DeckSlot>(), raisers = new Set<DeckSlot>();
   // The printed cards (`readIn`): one with no card form is played as a blank, and its words may still make it bigger.
   if (smallOnly.size > 0) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { if (growsItself(dc.card)) growers.add(of[i]!); if (raisesOthers(dc.card)) raisers.add(of[i]!); });
+  /** WHAT OF OURS DOES NOT STAY, OR NOT AS BIG, BY WORDS THE ENGINE DOES NOT PLAY (`own-text.ts`): the permanents that may leave by their own text, which are never what "if you control ..." asks for; and, for a trigger that asks for a creature of so much power or toughness or more (`bigOnly`) and a condition that asks for a power, the ones that make our creatures smaller. Asked only for a deck with such a trigger. */
+  const triggers = opts.moreTriggers !== true ? [] : [...new Set([...trigDefs.values()].flat())];
+  const bigOnly = new Map<ClauseDef, Lowered>(triggers.flatMap((d) => { const least = (m: string): number => Math.max(-Infinity, ...(d.filter?.stats ?? []).filter((p) => p.metric === m && p.op !== "lte" && p.op !== "lt").map((p) => (p.value ?? Infinity) + (p.op === "gt" ? 1 : 0))), x = { power: least("power"), toughness: least("toughness") }; return x.power > -Infinity || x.toughness > -Infinity ? [[d, x] as const] : []; }));
+  const leavers = new Set<DeckSlot>(), lowerers = new Map<DeckSlot, Lowered>();
+  if (bigOnly.size > 0 || triggers.some((d) => d.asks?.if !== undefined && d.asks.if.kind !== "cast")) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => {
+    const slot = of[i]!, ran = ranOf.get(slot) ?? new Set<number>(), low = lowersOurs(dc.card, ran);
+    if (leavesByItself(dc.card, ran)) leavers.add(slot);
+    if (low.power < Infinity || low.toughness < Infinity) lowerers.set(slot, low);
+  });
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
   const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
@@ -896,7 +909,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const heardBy = opts.moreTriggers !== true || trigDefs.size === 0 ? undefined : hearing(new Set([...trigDefs.values()].flat()), [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
   /** WHAT THE TRIGGERS ASK BESIDE THEIR EVENT (`ClauseDef.asks`): per clause, the cards its count and its condition need. A deck with none asks `asksOn` and keeps no count. */
   const asked = new Map<ClauseDef, Asked<DeckSlot>>();
-  if (opts.moreTriggers === true) for (const d of new Set([...trigDefs.values()].flat())) if (d.asks !== undefined) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]));
+  if (opts.moreTriggers === true) for (const d of new Set([...trigDefs.values()].flat())) if (d.asks !== undefined) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)], leavers));
   const asksOn = asked.size > 0;
   /** Does a clause of the deck trigger at this step? The engine emits a step's event only then. */
   const listensAt = (verb: string): boolean => opts.moreTriggers === true && [...trigDefs.values()].some((ds) => ds.some((d) => d.listen.includes(verb)));
@@ -1244,16 +1257,23 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let turnNo = 0, drawsNow = 0, gainsNow = 0;
     let castNow: DeckSlot[] = [];
     const newTurn = (): void => { turnNo++; drawsNow = 0; gainsNow = 0; castNow = []; };
-    /** The batch an event belongs to, and how many `together`s are open. */
+    /** The batch an event belongs to (CR 603.2c: one trigger for what happens at the same time), and how many `together`s are open. An event outside one is a batch of its own.
+     *  Of the brackets, one is reached by triggers that run today: a cost of several cards or permanents (`payExtra`; Bankrupt in Blood gives up two creatures, which Vengeful Townsfolk hears once). The others (the lands of one search, a step or a cleanup that discards several, a step that sacrifices several) have a side that does not run yet, and are kept because that side is only an unread effect away: without the bracket it would trigger once a card, silently. The engine makes no tokens; the unit that does opens its own. */
     let batchNo = 0, batchDepth = 0;
     const together = (on: boolean): void => { if (!asksOn) return; if (on) { if (batchDepth++ === 0) batchNo++; } else batchDepth--; };
     /** The kind of counter being put; null as proliferate puts one of every kind the permanent has. */
     let counterPut: string | null = null;
+    /** Is a permanent of ours out that may make a creature smaller than this? `gone`: the card of the event, which counts too as it dies (Exemplar of Strength may have shrunk itself). */
+    const lowered = (power: number, toughness: number, gone: DeckSlot | null = null): boolean => {
+      const by = (c: DeckSlot | null): boolean => { const low = c === null ? undefined : lowerers.get(c); return low !== undefined && (low.power < power || low.toughness < toughness); };
+      return lowerers.size > 0 && (by(gone) || game.battlefield.some((p) => by(p.card)));
+    };
     /** IS THE CONDITION TRUE NOW (`TriggerAsks.if`, CR 603.4)? Asked of the battlefield and the turn as they are.
-     *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, and a creature another permanent shrinks keeps its own, so "power 4 or greater" is mostly said too seldom (a missing card) and, with a shrinking effect of ours, may be said wrongly. Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
+     *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, so "power 4 or greater" is said too seldom (a missing card). Beside a permanent of ours that makes our creatures smaller (`lowerers`) it is false, whichever creature that one reaches, and one that may leave by its own text (`leavers`) never counts; a creature such an effect would kill still does where no power is asked ("if you control a creature"). Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
     const condHolds = (d: ClauseDef): boolean => {
       const on = d.asks!.if!;
-      if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card));
+      if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card) && !leavers.has(p.card));
+      if (on.kind === "control" && on.minPower !== undefined && lowered(on.minPower, -Infinity)) return false;
       const which = asked.get(d)!.cond!;
       let n = 0;
       if (on.kind === "cast") { for (const c of castNow) if (which.has(c)) n++; return n >= on.need; }
@@ -1300,6 +1320,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     };
     fireHook = (sub, kind, card): void => {
       if (smallOnly.size > 0 && smallOnly.has(sub.def) && card !== null && (growers.has(card) || game.battlefield.some((p) => p.card !== null && p.card !== card && raisers.has(p.card)))) return;
+      if (lowerers.size > 0 && kind !== EV_CAST && kind !== EV_DISCARD) { const big = bigOnly.get(sub.def); if (big !== undefined && lowered(big.power, big.toughness, card)) return; }
       if (asksOn && sub.def.asks !== undefined && !answers(sub, kind)) return;
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
       if (payOn && sub.def.pay !== undefined) { stk.paying = true; queueTrigger(stk, FX_CLAUSE_PAID, sub); } else queueTrigger(stk, FX_CLAUSE, sub);
@@ -1504,11 +1525,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       resync(p);
       if (c === null) return;
       if (deathWatch !== null) for (const [w, own] of deathWatch) if (w === c || (!own && /\bCreature\b/.test(c.typeLine) && game.battlefield.some((b) => b.card === w))) throw new Error(`legacy: ${c.name} left the battlefield, and ${w.name}'s trigger on that was skipped as one that cannot fire`);
-      together(true);
       if (sacrificed) emit(EV_SACRIFICE, c);
       emit(EV_LEAVES, c);
       emit(EV_DIES, c);
-      together(false);
       disp.unsubscribe(c);
       const tl = trigDefs.get(c);
       if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
@@ -1788,9 +1807,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const f = step.object as SubjectFilter | "self";
         const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
         counterPut = step.counter!;
-        together(true);
         for (const q of to) { const cs = (q.counters ??= {}); cs[step.counter!] = (cs[step.counter!] ?? 0) + n; emit(EV_COUNTER_ADDED, q.card); }
-        together(false);
       },
       // E5b-F6 T8 (CR 701.34a): proliferate. The permanents of ours that carry counters, none of them a kind that hurts the holder, each get one more of every kind they have. The set is taken before any counter is added, so an event cannot change what is chosen.
       proliferate: (): void => {
@@ -1804,9 +1821,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else if (any && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 2, card: q.card.name, clause: Object.keys(cs).join("|"), hand: game.hand.length });
         }
         counterPut = null;
-        together(true);
         for (const q of chosen) { const cs = q.counters!; for (const k in cs) if (cs[k]! > 0) cs[k]!++; if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 0, card: q.card!.name, clause: Object.keys(cs).join("|"), hand: game.hand.length }); emit(EV_COUNTER_ADDED, q.card); }
-        together(false);
         if (chosen.length === 0 && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 1, card: "", hand: game.hand.length });
       },
       life: (delta, src): void => {

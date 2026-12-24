@@ -1,0 +1,410 @@
+{
+ "Ball Lightning": {
+  "name": "Ball Lightning",
+  "layout": "normal",
+  "typeLine": "Creature — Elemental",
+  "keywords": [
+   "Haste",
+   "Trample"
+  ],
+  "oracleText": "Trample (This creature can deal excess combat damage to the player or planeswalker it's attacking.)\nHaste (This creature can attack and {T} as soon as it comes under your control.)\nAt the beginning of the end step, sacrifice this creature.",
+  "power": "6",
+  "toughness": "1"
+ },
+ "Phyrexian Dreadnought": {
+  "name": "Phyrexian Dreadnought",
+  "layout": "normal",
+  "typeLine": "Artifact Creature — Phyrexian Dreadnought",
+  "keywords": [
+   "Trample"
+  ],
+  "oracleText": "Trample\nWhen this creature enters, sacrifice it unless you sacrifice any number of creatures with total power 12 or greater.",
+  "power": "12",
+  "toughness": "12"
+ },
+ "Deranged Hermit": {
+  "name": "Deranged Hermit",
+  "layout": "normal",
+  "typeLine": "Creature — Elf",
+  "keywords": [
+   "Echo"
+  ],
+  "oracleText": "Echo {3}{G}{G} (At the beginning of your upkeep, if this came under your control since the beginning of your last upkeep, sacrifice it unless you pay its echo cost.)\nWhen this creature enters, create four 1/1 green Squirrel creature tokens.\nSquirrel creatures get +1/+1.",
+  "power": "1",
+  "toughness": "1"
+ },
+ "Mystic Remora": {
+  "name": "Mystic Remora",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [
+   "Cumulative upkeep"
+  ],
+  "oracleText": "Cumulative upkeep {1} (At the beginning of your upkeep, put an age counter on this permanent, then sacrifice it unless you pay its upkeep cost for each age counter on it.)\nWhenever an opponent casts a noncreature spell, you may draw a card unless that player pays {4}."
+ },
+ "Urza's Saga": {
+  "name": "Urza's Saga",
+  "layout": "saga",
+  "typeLine": "Enchantment Land — Urza's Saga",
+  "keywords": [],
+  "oracleText": "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — This Saga gains \"{T}: Add {C}.\"\nII — This Saga gains \"{2}, {T}: Create a 0/0 colorless Construct artifact creature token with 'This token gets +1/+1 for each artifact you control.'\"\nIII — Search your library for an artifact card with mana cost {0} or {1}, put it onto the battlefield, then shuffle."
+ },
+ "Phantasmal Bear": {
+  "name": "Phantasmal Bear",
+  "layout": "normal",
+  "typeLine": "Creature — Bear Illusion",
+  "keywords": [],
+  "oracleText": "When this creature becomes the target of a spell or ability, sacrifice it.",
+  "power": "2",
+  "toughness": "2"
+ },
+ "Braids, Cabal Minion": {
+  "name": "Braids, Cabal Minion",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Human Minion",
+  "keywords": [],
+  "oracleText": "At the beginning of each player's upkeep, that player sacrifices an artifact, creature, or land of their choice.",
+  "power": "2",
+  "toughness": "2"
+ },
+ "Abhorrent Overlord": {
+  "name": "Abhorrent Overlord",
+  "layout": "normal",
+  "typeLine": "Creature — Demon",
+  "keywords": [
+   "Flying"
+  ],
+  "oracleText": "Flying\nWhen this creature enters, create a number of 1/1 black Harpy creature tokens with flying equal to your devotion to black. (Each {B} in the mana costs of permanents you control counts toward your devotion to black.)\nAt the beginning of your upkeep, sacrifice a creature.",
+  "power": "6",
+  "toughness": "6"
+ },
+ "Mazemind Tome": {
+  "name": "Mazemind Tome",
+  "layout": "normal",
+  "typeLine": "Artifact — Book",
+  "keywords": [
+   "Scry"
+  ],
+  "oracleText": "{T}, Put a page counter on this artifact: Scry 1. (Look at the top card of your library. You may put that card on the bottom.)\n{2}, {T}, Put a page counter on this artifact: Draw a card.\nWhen there are four or more page counters on this artifact, exile it. If you do, you gain 4 life."
+ },
+ "Khârn the Betrayer": {
+  "name": "Khârn the Betrayer",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Astartes Berserker",
+  "keywords": [
+   "Berzerker",
+   "Sigil of Corruption",
+   "The Betrayer"
+  ],
+  "oracleText": "Berzerker — Khârn the Betrayer attacks or blocks each combat if able.\nSigil of Corruption — When you lose control of Khârn the Betrayer, draw two cards.\nThe Betrayer — If damage would be dealt to Khârn the Betrayer, prevent that damage and an opponent of your choice gains control of it.",
+  "power": "5",
+  "toughness": "1"
+ },
+ "Uro, Titan of Nature's Wrath": {
+  "name": "Uro, Titan of Nature's Wrath",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Elder Giant",
+  "keywords": [
+   "Escape"
+  ],
+  "oracleText": "When Uro enters, sacrifice it unless it escaped.\nWhenever Uro enters or attacks, you gain 3 life and draw a card, then you may put a land card from your hand onto the battlefield.\nEscape—{G}{G}{U}{U}, Exile five other cards from your graveyard. (You may cast this card from your graveyard for its escape cost.)",
+  "power": "6",
+  "toughness": "6"
+ },
+ "Phyrexian Negator": {
+  "name": "Phyrexian Negator",
+  "layout": "normal",
+  "typeLine": "Creature — Phyrexian Horror",
+  "keywords": [
+   "Trample"
+  ],
+  "oracleText": "Trample\nWhenever this creature is dealt damage, sacrifice that many permanents.",
+  "power": "5",
+  "toughness": "5"
+ },
+ "Skittering Horror": {
+  "name": "Skittering Horror",
+  "layout": "normal",
+  "typeLine": "Creature — Phyrexian Horror",
+  "keywords": [],
+  "oracleText": "When you cast a creature spell, sacrifice this creature.",
+  "power": "4",
+  "toughness": "3"
+ },
+ "Changeling Hero": {
+  "name": "Changeling Hero",
+  "layout": "normal",
+  "typeLine": "Creature — Shapeshifter",
+  "keywords": [
+   "Lifelink",
+   "Champion",
+   "Changeling"
+  ],
+  "oracleText": "Changeling (This card is every creature type.)\nChampion a creature (When this enters, sacrifice it unless you exile another creature you control. When this leaves the battlefield, that card returns to the battlefield.)\nLifelink (Damage dealt by this creature also causes you to gain that much life.)",
+  "power": "4",
+  "toughness": "4"
+ },
+ "Lotus Petal": {
+  "name": "Lotus Petal",
+  "layout": "normal",
+  "typeLine": "Artifact",
+  "keywords": [],
+  "oracleText": "{T}, Sacrifice this artifact: Add one mana of any color."
+ },
+ "Mind Stone": {
+  "name": "Mind Stone",
+  "layout": "normal",
+  "typeLine": "Artifact",
+  "keywords": [],
+  "oracleText": "{T}: Add {C}.\n{1}, {T}, Sacrifice this artifact: Draw a card."
+ },
+ "Leashling": {
+  "name": "Leashling",
+  "layout": "normal",
+  "typeLine": "Artifact Creature — Dog",
+  "keywords": [],
+  "oracleText": "Put a card from your hand on top of your library: Return this creature to its owner's hand.",
+  "power": "3",
+  "toughness": "3"
+ },
+ "Kuon, Ogre Ascendant // Kuon's Essence": {
+  "name": "Kuon, Ogre Ascendant // Kuon's Essence",
+  "layout": "flip",
+  "typeLine": "Legendary Creature — Ogre Monk // Legendary Enchantment",
+  "keywords": [],
+  "oracleText": "At the beginning of the end step, if three or more creatures died this turn, flip Kuon.\n//\nAt the beginning of each player's upkeep, that player sacrifices a creature of their choice.",
+  "power": "2",
+  "toughness": "4"
+ },
+ "Emperor of Bones": {
+  "name": "Emperor of Bones",
+  "layout": "normal",
+  "typeLine": "Creature — Skeleton Noble",
+  "keywords": [
+   "Adapt"
+  ],
+  "oracleText": "At the beginning of combat on your turn, exile up to one target card from a graveyard.\n{1}{B}: Adapt 2.\nWhenever one or more +1/+1 counters are put on this creature, put a creature card exiled with this creature onto the battlefield under your control with a finality counter on it. It gains haste. Sacrifice it at the beginning of the next end step.",
+  "power": "2",
+  "toughness": "2"
+ },
+ "Mishra, Eminent One": {
+  "name": "Mishra, Eminent One",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Human Artificer",
+  "keywords": [],
+  "oracleText": "At the beginning of combat on your turn, create a token that's a copy of target noncreature artifact you control, except its name is Mishra's Warform and it's a 4/4 Construct artifact creature in addition to its other types. It gains haste until end of turn. Sacrifice it at the beginning of the next end step.",
+  "power": "5",
+  "toughness": "4"
+ },
+ "Sheoldred, Whispering One": {
+  "name": "Sheoldred, Whispering One",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Phyrexian Praetor",
+  "keywords": [
+   "Landwalk",
+   "Swampwalk"
+  ],
+  "oracleText": "Swampwalk (This creature can't be blocked as long as defending player controls a Swamp.)\nAt the beginning of your upkeep, return target creature card from your graveyard to the battlefield.\nAt the beginning of each opponent's upkeep, that player sacrifices a creature of their choice.",
+  "power": "6",
+  "toughness": "6"
+ },
+ "Preferred Selection": {
+  "name": "Preferred Selection",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [],
+  "oracleText": "At the beginning of your upkeep, look at the top two cards of your library. You may sacrifice this enchantment and pay {2}{G}{G}. If you do, put one of those cards into your hand. If you don't, put one of those cards on the bottom of your library."
+ },
+ "Kjeldoran Guard": {
+  "name": "Kjeldoran Guard",
+  "layout": "normal",
+  "typeLine": "Creature — Human Soldier",
+  "keywords": [],
+  "oracleText": "{T}: Target creature gets +1/+1 until end of turn. When that creature leaves the battlefield this turn, sacrifice this creature. Activate only during combat and only if defending player controls no snow lands.",
+  "power": "1",
+  "toughness": "1"
+ },
+ "Exquisite Archangel": {
+  "name": "Exquisite Archangel",
+  "layout": "normal",
+  "typeLine": "Creature — Angel",
+  "keywords": [
+   "Flying"
+  ],
+  "oracleText": "Flying\nIf you would lose the game, instead exile this creature and your life total becomes equal to your starting life total.",
+  "power": "5",
+  "toughness": "5"
+ },
+ "Minion of Leshrac": {
+  "name": "Minion of Leshrac",
+  "layout": "normal",
+  "typeLine": "Creature — Demon Minion",
+  "keywords": [
+   "Protection"
+  ],
+  "oracleText": "Protection from black\nAt the beginning of your upkeep, this creature deals 5 damage to you unless you sacrifice a creature other than this creature. If this creature deals damage to you this way, tap it.\n{T}: Destroy target creature or land.",
+  "power": "5",
+  "toughness": "5"
+ },
+ "Xathrid Demon": {
+  "name": "Xathrid Demon",
+  "layout": "normal",
+  "typeLine": "Creature — Demon",
+  "keywords": [
+   "Flying",
+   "Trample"
+  ],
+  "oracleText": "Flying, trample\nAt the beginning of your upkeep, sacrifice a creature other than this creature, then each opponent loses life equal to the sacrificed creature's power. If you can't sacrifice a creature, tap this creature and you lose 7 life.",
+  "power": "7",
+  "toughness": "7"
+ },
+ "Juri, Master of the Revue": {
+  "name": "Juri, Master of the Revue",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Human Shaman",
+  "keywords": [],
+  "oracleText": "Whenever you sacrifice a permanent, put a +1/+1 counter on Juri.\nWhen Juri dies, it deals damage equal to its power to any target.",
+  "power": "1",
+  "toughness": "1"
+ },
+ "Kataki, War's Wage": {
+  "name": "Kataki, War's Wage",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Spirit",
+  "keywords": [],
+  "oracleText": "All artifacts have \"At the beginning of your upkeep, sacrifice this artifact unless you pay {1}.\"",
+  "power": "2",
+  "toughness": "1"
+ },
+ "Heartless Summoning": {
+  "name": "Heartless Summoning",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [],
+  "oracleText": "Creature spells you cast cost {2} less to cast.\nCreatures you control get -1/-1."
+ },
+ "Humility": {
+  "name": "Humility",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [],
+  "oracleText": "All creatures lose all abilities and have base power and toughness 1/1."
+ },
+ "Graaz, Unstoppable Juggernaut": {
+  "name": "Graaz, Unstoppable Juggernaut",
+  "layout": "normal",
+  "typeLine": "Legendary Artifact Creature — Juggernaut",
+  "keywords": [],
+  "oracleText": "Juggernauts you control attack each combat if able.\nJuggernauts you control can't be blocked by Walls.\nOther creatures you control have base power and toughness 5/3 and are Juggernauts in addition to their other creature types.",
+  "power": "7",
+  "toughness": "5"
+ },
+ "Bello, Bard of the Brambles": {
+  "name": "Bello, Bard of the Brambles",
+  "layout": "normal",
+  "typeLine": "Legendary Creature — Raccoon Bard",
+  "keywords": [],
+  "oracleText": "During your turn, each non-Equipment artifact and non-Aura enchantment you control with mana value 4 or greater is a 4/4 Elemental creature in addition to its other types and has indestructible, haste, and \"Whenever this creature deals combat damage to a player, draw a card.\"",
+  "power": "3",
+  "toughness": "3"
+ },
+ "Gravitational Shift": {
+  "name": "Gravitational Shift",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [],
+  "oracleText": "Creatures with flying get +2/+0.\nCreatures without flying get -2/-0."
+ },
+ "Sulfur Elemental": {
+  "name": "Sulfur Elemental",
+  "layout": "normal",
+  "typeLine": "Creature — Elemental",
+  "keywords": [
+   "Flash",
+   "Split second"
+  ],
+  "oracleText": "Flash\nSplit second (As long as this spell is on the stack, players can't cast spells or activate abilities that aren't mana abilities.)\nWhite creatures get +1/-1.",
+  "power": "3",
+  "toughness": "2"
+ },
+ "Night of Souls' Betrayal": {
+  "name": "Night of Souls' Betrayal",
+  "layout": "normal",
+  "typeLine": "Legendary Enchantment",
+  "keywords": [],
+  "oracleText": "All creatures get -1/-1."
+ },
+ "Harbinger of Night": {
+  "name": "Harbinger of Night",
+  "layout": "normal",
+  "typeLine": "Creature — Spirit",
+  "keywords": [],
+  "oracleText": "At the beginning of your upkeep, put a -1/-1 counter on each creature.",
+  "power": "2",
+  "toughness": "3"
+ },
+ "Meishin, the Mind Cage": {
+  "name": "Meishin, the Mind Cage",
+  "layout": "normal",
+  "typeLine": "Legendary Enchantment",
+  "keywords": [],
+  "oracleText": "All creatures get -X/-0, where X is the number of cards in your hand."
+ },
+ "Archfiend of Ifnir": {
+  "name": "Archfiend of Ifnir",
+  "layout": "normal",
+  "typeLine": "Creature — Demon",
+  "keywords": [
+   "Flying",
+   "Cycling"
+  ],
+  "oracleText": "Flying\nWhenever you cycle or discard another card, put a -1/-1 counter on each creature your opponents control.\nCycling {2} ({2}, Discard this card: Draw a card.)",
+  "power": "5",
+  "toughness": "4"
+ },
+ "Rusted Relic": {
+  "name": "Rusted Relic",
+  "layout": "normal",
+  "typeLine": "Artifact",
+  "keywords": [
+   "Metalcraft"
+  ],
+  "oracleText": "Metalcraft — This artifact is a 5/5 Golem artifact creature as long as you control three or more artifacts."
+ },
+ "Greater Werewolf": {
+  "name": "Greater Werewolf",
+  "layout": "normal",
+  "typeLine": "Creature — Werewolf",
+  "keywords": [],
+  "oracleText": "At end of combat, put a -0/-2 counter on each creature blocking or blocked by this creature.",
+  "power": "2",
+  "toughness": "4"
+ },
+ "Lockjaw Snapper": {
+  "name": "Lockjaw Snapper",
+  "layout": "normal",
+  "typeLine": "Artifact Creature — Scarecrow",
+  "keywords": [
+   "Wither"
+  ],
+  "oracleText": "Wither (This deals damage to creatures in the form of -1/-1 counters.)\nWhen this creature dies, put a -1/-1 counter on each creature with a -1/-1 counter on it.",
+  "power": "2",
+  "toughness": "2"
+ },
+ "Dead Weight": {
+  "name": "Dead Weight",
+  "layout": "normal",
+  "typeLine": "Enchantment — Aura",
+  "keywords": [
+   "Enchant"
+  ],
+  "oracleText": "Enchant creature\nEnchanted creature gets -2/-2."
+ },
+ "Glorious Anthem": {
+  "name": "Glorious Anthem",
+  "layout": "normal",
+  "typeLine": "Enchantment",
+  "keywords": [],
+  "oracleText": "Creatures you control get +1/+1."
+ }
+}
