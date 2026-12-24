@@ -1,11 +1,12 @@
 /** ONE DECK OF `sim-engine-move.ts --mode triggers` (#1993; what is touched, a fault and a figure are `sim-engine-move-triggers-core.ts`'s): the two arms played through the product call's own options with the engine's hooks on, the games compared one by one, the ON arm's trace held to what the cards ask, and the same results asked of `simulatePair` with no hook. Runs in a worker; pure but for `node:crypto`. */
 import { createHash } from "node:crypto";
 import { extraCheck, simulateLegacy, type CardReading, type LegacyOptions, type TriggerReading } from "@edh-seer/matcher/sim-engine-legacy";
-import { EV_BEGIN_COMBAT, EV_CAST, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_SECOND_MAIN } from "@edh-seer/matcher/sim-events";
+import { EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_GAIN_LIFE, EV_LAND_PLAY, EV_LEAVES, EV_SECOND_MAIN } from "@edh-seer/matcher/sim-events";
 import { legacyCallOf, pairArmOptions, simResultJson, simulatePair, type SimPairOptions } from "@edh-seer/matcher/sim-entry";
+import type { DeckCard } from "@edh-seer/matcher/types";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addGame, broke, KINDS, MEASURES, noFaults, noReasons, PLAY, touchedOf, type Broken, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
+import { addGame, broke, KINDS, MEASURES, noChecked, noFaults, noReasons, PLAY, touchedOf, type Broken, type Checked, type Did, type Figures, type Kind, type Measure, type Play, type Reason, type Touched, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
 
 type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 type Spend = Parameters<NonNullable<LegacyOptions["spendTrace"]>>[0];
@@ -14,16 +15,23 @@ type Use = Parameters<NonNullable<LegacyOptions["actTrace"]>>[0];
 export interface Planted { blind?: Kind; unseen?: boolean; still?: boolean; deaf?: boolean; throws?: string; tell?: (e: Trace) => Trace[] }
 
 // --- the watch over the ON arm
-export interface Watch { clause(e: Trace): void; spend(e: Spend): void; act(e: Use): void; /** The last game is over. */ end(): void; faults: Broken; did: Map<string, Did>; /** Games in which a payment was made. */ paid: Set<number>; /** The payments made. */ made: number }
+export interface Watch { clause(e: Trace): void; spend(e: Spend): void; act(e: Use): void; /** The last game is over. */ end(): void; faults: Broken; did: Map<string, Did>; /** Games in which a payment was made. */ paid: Set<number>; /** The payments made. */ made: number; checked: Checked }
 const bump = <K>(m: Map<K, number>, k: K, n = 1): number => { const x = (m.get(k) ?? 0) + n; m.set(k, x); return x; };
-/** THE ON ARM'S TRACE HELD TO WHAT THE CARDS ASK. It keeps its own board, casts, draws and life gains of each turn from the events, and asks nothing of the engine.
+/** What a card prints that a condition can ask: the words of the type line of each face, and the highest power a face prints (none, or one that is no number: -Infinity). */
+export interface Print { faces: ReadonlySet<string>[]; power: number }
+export function printOf({ card }: DeckCard): Print {
+  const powers = [card.power, ...((card as { faces?: { power?: string | null }[] }).faces ?? []).map((f) => f.power)].map((x) => Number.parseInt(x ?? "", 10)).filter((x) => !Number.isNaN(x));
+  return { faces: (card.typeLine ?? "").toLowerCase().split("//").map((f) => new Set(f.split(/[^a-z0-9'-]+/).filter((w) => w !== ""))), power: Math.max(-Infinity, ...powers) };
+}
+/** THE ON ARM'S TRACE HELD TO WHAT THE CARDS ASK. It keeps its own board, casts, draws and life gains of each turn from the events. What a card asks it takes from the engine's reading (`CardReading`: the limits, uses a turn, cards heard, condition and payment).
  *   - limit: a clause that triggers (or is done, or is used) more often in a turn, or for one batch, than its permanents may: one each for every copy that stood as the turn began or entered in it (CR 400.7: a new object); one that triggers on another spell, card or gain of the turn than the Nth;
  *   - unpaid: a step of a clause that asks for a payment with none made since the last resolution; a payment made without so much mana spent, or one card discarded, right before it;
  *   - planned: the spells the turn's plan still had to cast as a payment was made, and spells of less mana in all cast from then to our next turn, each by its mana value or what was paid for it, the larger (one with X in its cost may take a planned one's place), with no card drawn since cast, nor an instant drawn since that the pilot holds mana for: a card just drawn is a choice the plan did not have;
  *   - spare: the card discarded was one the plan casts (one of a name the deck holds twice: and the turn then casts too few of it, `many`), a land before the turn's land was played, or an instant the hold-up arm holds.
- *  CEILING: "spare" and "planned" take the plan from the engine (`pay`), so a spell the engine wrongly left out of the plan is not missed here, a turn in which a card drawn since the payment is cast or held is not judged by "planned", and a batch is the engine's own number (`batchNo`); the plan is held to the payment solver by `extraCheck`, which is on. */
-export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<string>, many: ReadonlySet<string>, kindsOf: (card: string, clause: number) => Kind[] | undefined): Watch {
-  const faults = noFaults(), did = new Map<string, Did>(), paid = new Set<number>();
+ *   - condition: a clause with a condition that triggers, or does what it says, while the board or the casts of the turn say it is false: the types and powers are those printed (`Print`), any face counting, and a power condition that only a creature with counters could meet is not judged, for the trace does not tell how many it has.
+ *  CEILING: what a card asks is the engine's reading and not the printed text, so a card read wrongly passes; no check asks whether a clause heard the right card (headers and filters), nor whether one that should have triggered did not; "spare" and "planned" take the plan from the engine (`pay`), so a spell the engine wrongly left out of the plan is not missed here, a turn in which a card drawn since the payment is cast or held is not judged by "planned", and a batch is the engine's own number (`batchNo`); the plan is held to the payment solver by `extraCheck`, which is on. */
+export function makeWatch(readings: readonly CardReading[], { held, many, print }: { held: ReadonlySet<string>; many: ReadonlySet<string>; print: ReadonlyMap<string, Print> }, kindsOf: (card: string, clause: number) => Kind[] | undefined): Watch {
+  const faults = noFaults(), checked = noChecked(), raised = new Set<string>(), did = new Map<string, Did>(), paid = new Set<number>();
   const triggers = new Map<string, TriggerReading & { card: string }>(), acts = new Map<string, number>(), mv = new Map(readings.map((r) => [r.name, r.manaValue])), lands = new Set(readings.filter((r) => r.land).map((r) => r.name));
   for (const r of readings) { for (const t of r.triggers) triggers.set(`${r.name}#${t.clause}`, { ...t, card: r.name }); for (const a of r.acts) if (a.perTurn !== undefined) acts.set(`${r.name}#${a.clause}`, a.perTurn); }
   const of = (id: string): Did | undefined => {
@@ -37,17 +45,41 @@ export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<st
   /** What was paid since the last thing that is no payment, the payment made in the resolution that runs, and the plans still open. */
   let spent: number[] = [], out: string[] = [], pay: string | null = null, plans: { id: string; at: string; want: number; got: number; plan: string[]; gone: string[]; casts: string[]; drawn: string[]; other: boolean }[] = [];
   const newTurn = (): void => { had.clear(); for (const [c, n] of board) had.set(c, n); fired.clear(); done.clear(); used.clear(); batch.clear(); casts = []; draws = 0; gains = 0; landPlayed = false; };
+  const commanders = readings.filter((r) => r.commander).map((r) => r.name);
+  /** Is the condition of a clause true, as the board and the casts of the turn stand? Undefined: it can not be told. */
+  const holds = (on: NonNullable<NonNullable<TriggerReading["asks"]>["if"]>): boolean | undefined => {
+    if (on.kind === "commander") return commanders.some((c) => (board.get(c) ?? 0) > 0);
+    if (on.kind === "cast") {
+      const { type, notType, control: _c, token: _t, ...rest } = on.subject, is = (f: ReadonlySet<string>): boolean => (type === undefined || [type].flat().some((x) => f.has(x))) && !(notType ?? []).some((x) => f.has(x));
+      return Object.keys(rest).length > 0 ? undefined : casts.filter((c) => print.get(c)?.faces.some(is) === true).length >= on.need;
+    }
+    let sure = 0, may = 0;
+    for (const [c, n] of board) {
+      const p = print.get(c);
+      if (p === undefined || !p.faces.some((f) => on.nouns.some((x) => x === "permanent" || f.has(x)))) continue;
+      if (on.minPower === undefined || p.power >= on.minPower) sure += n; else if (raised.has(c)) may += n;
+    }
+    return sure >= on.need ? true : sure + may >= on.need ? undefined : false;
+  };
+  const condition = (id: string, t: TriggerReading, what: string): void => {
+    if (t.asks?.if === undefined) return;
+    const is = holds(t.asks.if);
+    if (is === undefined) { checked.condition.unknown++; return; }
+    checked.condition.judged++;
+    if (!is) broke(faults, "condition", `${where} ${id}: ${what}, and "${t.asks.if.text}" is false`);
+  };
   const close = (): void => {
+    for (const p of plans) checked.planned[p.other ? "exempt" : "judged"]++;
     for (const p of plans) if (p.got < p.want && !p.other) broke(faults, "planned", `${p.at} ${p.id}: planned ${p.plan.join(", ")}, and spells for ${p.got} mana were cast after it`);
     for (const p of plans) for (const c of p.gone) if (many.has(c) && !p.other && p.plan.includes(c) && p.casts.filter((x) => x === c).length < p.plan.filter((x) => x === c).length) broke(faults, "spare", `${p.at} ${p.id}: ${c} is discarded, which the turn casts`);
     plans = [];
   };
   const none = (): void => { if (spent.length > 0) spent = []; if (out.length > 0) out = []; };
-  const start = (trial: number): void => { close(); game = trial; board.clear(); newTurn(); none(); pay = null; };
+  const start = (trial: number): void => { close(); game = trial; board.clear(); raised.clear(); newTurn(); none(); pay = null; };
   const at = (e: { trial: number; turn: number }): void => { if (e.trial !== game) start(e.trial); turn = e.turn; where = `game ${game} T${turn}`; };
   const nth = (t: TriggerReading): number => (t.events[0] === "cast" ? casts.filter((c) => t.hears.includes(`cast ${c}`)).length : t.events[0] === "draw" ? draws : gains);
   const w: Watch = {
-    faults, did, paid, made: 0, end: () => start(-1),
+    faults, did, paid, checked, made: 0, end: () => start(-1),
     spend(e): void { at(e); spent.push(e.mana); },
     act(e): void {
       at(e); none();
@@ -63,7 +95,8 @@ export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<st
         const mana = spent.at(-1) ?? 0;
         if (e.event !== EV_DISCARD) none();
         if (e.event === EV_ENTERS) { bump(board, e.card); bump(had, e.card); }
-        else if (e.event === EV_LEAVES) bump(board, e.card, -1);
+        else if (e.event === EV_LEAVES) { if (bump(board, e.card, -1) <= 0) raised.delete(e.card); }
+        else if (e.event === EV_COUNTER_ADDED) raised.add(e.card);
         else if (e.event === EV_CAST) { casts.push(e.card); for (const p of plans) { p.got += Math.max(mv.get(e.card) ?? 0, mana); p.casts.push(e.card); if (p.drawn.includes(e.card) && !p.plan.includes(e.card)) p.other = true; } }
         else if (e.event === EV_DRAW) { draws++; for (const p of plans) { p.drawn.push(e.card); if (held.has(e.card)) p.other = true; } }
         else if (e.event === EV_GAIN_LIFE) gains++;
@@ -73,6 +106,7 @@ export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<st
         const d = of(id), a = t?.asks;
         if (d !== undefined) d.fires++;
         if (t === undefined || a === undefined) return;
+        condition(id, t, "it triggered");
         const copies = had.get(t.card) ?? 0;
         if ((a.oncePerTurn === true || a.nth !== undefined) && bump(fired, id) > copies) broke(faults, "limit", `${where} ${id}: triggered ${fired.get(id)} times in the turn`);
         if (a.nth !== undefined && nth(t) !== a.nth) broke(faults, "limit", `${where} ${id}: triggered on number ${nth(t)} of the turn, not ${a.nth}`);
@@ -88,7 +122,7 @@ export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<st
         const plan = e.card === "" ? [] : e.card.split(" | "), p = t?.pay;
         if (p === undefined || ("mana" in p ? spent.length !== 1 || spent[0] !== p.mana || out.length > 0 : out.length !== 1 || spent.length > 0)) broke(faults, "unpaid", `${where} ${id}: a payment is told, and what was given up is ${spent.map((n) => `${n} mana`).concat(out).join(", ") || "nothing"}`);
         if (p !== undefined && "discard" in p) for (const c of out) if ((plan.includes(c) && !many.has(c)) || (lands.has(c) && !landPlayed) || held.has(c)) broke(faults, "spare", `${where} ${id}: ${c} is discarded, ${plan.includes(c) ? "which the turn casts" : lands.has(c) ? "before the turn's land" : "which is held"}`);
-        if (plan.length > 0) plans.push({ id, at: where, want: plan.reduce((n, c) => n + (mv.get(c) ?? 0), 0), got: 0, plan, gone: out, casts: [], drawn: [], other: false });
+        if (plan.length > 0) plans.push({ id, at: where, want: plan.reduce((n, c) => n + (mv.get(c) ?? 0), 0), got: 0, plan, gone: out, casts: [], drawn: [], other: false }); else checked.planned.nothing++;
         none();
       } else if (e.kind === "step") {
         none();
@@ -96,6 +130,7 @@ export function makeWatch(readings: readonly CardReading[], held: ReadonlySet<st
       } else if (e.kind === "resolve-end") {
         const d = of(id);
         if (d !== undefined) { d.resolved++; if (e.event === 1) d.falseThen++; else if (e.event === 2) d.already++; }
+        if (t !== undefined && e.event === 0) condition(id, t, "it did what it says");
         if (t?.pay !== undefined && e.event === 0 && pay !== id) broke(faults, "unpaid", `${where} ${id}: it did what it says and nothing was paid`);
         if (t?.asks?.doOnce === true && e.event === 0 && bump(done, id) > (had.get(t.card) ?? 0)) broke(faults, "limit", `${where} ${id}: done ${done.get(id)} times in the turn`);
         pay = null; none();
@@ -256,11 +291,11 @@ function describe(p: Played, g: number, at: number, names: Names): string {
 const KEEP = 5;
 /** ONE DECK: the two arms, greedy then hold-up, ON against OFF. `measure`: the figures too; without it none is worked out. */
 export function triggersRun(deck: PortDeck, trials: number, measure: boolean, planted: Planted = {}): Omit<TriggersDeck, "deck"> {
-  const t0 = performance.now(), out: Omit<TriggersDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), ms: 0 };
+  const t0 = performance.now(), out: Omit<TriggersDeck, "deck"> = { seed: legacyCallOf(deck.commanders, deck.library, pairArmOptions(productOptions(deck, 1, "off"), 0)).seed, touched: [], commanders: [], rows: [], did: [], faults: noFaults(), checked: noChecked(), ms: 0 };
   const into = (b: Broken, play: string): void => { for (const k of Object.keys(b) as (keyof Broken)[]) { out.faults[k].n += b[k].n; for (const x of b[k].first) if (out.faults[k].first.length < KEEP) out.faults[k].first.push(`${play} ${x}`); } };
   // The names of the instants the hold-up arm keeps mana for.
   const instants = new Set([...deck.library, ...deck.commanders].filter((d) => /\bInstant\b/.test(d.card.typeLine ?? "")).map((d) => d.card.name));
-  const names = [...deck.library, ...deck.commanders].map((d) => d.card.name), many = new Set(names.filter((n, i) => names.indexOf(n) !== i));
+  const names = [...deck.library, ...deck.commanders].map((d) => d.card.name), many = new Set(names.filter((n, i) => names.indexOf(n) !== i)), print = new Map([...deck.library, ...deck.commanders].map((d) => [d.card.name, printOf(d)]));
   let at = "";
   try {
     const products: Record<string, string> = {};
@@ -272,13 +307,15 @@ export function triggersRun(deck: PortDeck, trials: number, measure: boolean, pl
       let T: ReturnType<typeof touchedOf> = { touched: new Map(), outside: [] };
       const b = arm("on", (readings) => {
         T = touchedOf(a.readings, readings, planted.blind);
-        return makeWatch(readings, play === "greedy" ? new Set() : new Set(readings.filter((r) => r.held && instants.has(r.name)).map((r) => r.name)), many, (card, clause) => T.touched.get(card)?.clauses.find((x) => x.clause === clause)?.kinds);
+        return makeWatch(readings, { many, print, held: play === "greedy" ? new Set() : new Set(readings.filter((r) => r.held && instants.has(r.name)).map((r) => r.name)) }, (card, clause) => T.touched.get(card)?.clauses.find((x) => x.clause === clause)?.kinds);
       });
       at = play;
       const touched = [...T.touched.values()];
       if (play === "greedy") { out.touched = touched; for (const x of T.outside) broke(out.faults, "outside", x); out.commanders = deck.commanders.map((d) => d.card.name).filter((n) => T.touched.has(n)); }
       else if (JSON.stringify(out.touched) !== JSON.stringify(touched)) throw new Error("the hold-up arm reads the cards otherwise than the greedy one");
       into(b.watch!.faults, play);
+      const { planned: q, condition: c } = b.watch!.checked, to = out.checked;
+      to.planned.nothing += q.nothing; to.planned.exempt += q.exempt; to.planned.judged += q.judged; to.condition.judged += c.judged; to.condition.unknown += c.unknown;
       for (const d of b.watch!.did.values()) out.did.push({ ...d, play });
       out.rows.push(compare(deck, play, a, b, { touched: T.touched, movers: planted.still === true ? new Set() : tutorMovers(a.readings, b.readings, T.touched), names, trials, seed: out.seed, commanders: out.commanders, measure, unseen: planted.unseen === true }));
       const row = out.rows.at(-1)!;

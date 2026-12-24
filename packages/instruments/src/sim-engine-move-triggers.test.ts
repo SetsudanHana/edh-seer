@@ -4,8 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { CardReading } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, changeOf, draftRules, dryData, dryMarkdown, FAULTS, figuresOf, kindsOf, KINDS, measuresMarkdown, MEASURES, noSums, refusal, REGISTERED, RULES_SHA, shortOf, soundness, touchedList, touchedOf, traceOf, type Fault, type Kind, type Measure, type Sums, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
-import { figuresAt, isTutor, makeWatch, playArm, triggersRun, tutorMovers, type Planted } from "./sim-engine-move-triggers-run.js";
+import { addTo, attribution, changeOf, dryData, dryMarkdown, FAULTS, figuresOf, kindsOf, KINDS, measuresMarkdown, MEASURES, MOST, mostMoved, noChecked, noReasons, noSums, paidOnly, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_GAMES, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, traceOf, type Fault, type Group, type Kind, type Play, type Reason, type Measure, type Sums, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
+import { figuresAt, isTutor, makeWatch, playArm, printOf, triggersRun, tutorMovers, type Planted } from "./sim-engine-move-triggers-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`../../matcher/src/sim/engine/__fixtures__/${n}-cards.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -96,16 +96,21 @@ describe("decks played", () => {
 // --- the watch, on a trace told by hand
 type Told = Parameters<ReturnType<typeof makeWatch>["clause"]>[0];
 describe("the watch", () => {
-  const E = { land: 2, enters: 3, leaves: 5, cast: 6, draw: 7, discard: 8, life: 15 };
+  const E = { land: 2, enters: 3, leaves: 5, cast: 6, draw: 7, discard: 8, counter: 14, life: 15 };
   const card = (name: string, manaValue: number, over: object = {}): CardReading => ({ name, commander: false, land: false, permanent: true, held: false, manaValue, run: [1], acts: [], half: false, marks: "plain", triggers: [], trusted: [], ...over });
   const asks = (name: string, over: object): CardReading => card(name, 2, { triggers: [{ clause: 1, events: ["enters"], hears: ["enters Bear"], silencedBy: [], ...over }] });
   const read = [asks("Once", { asks: { oncePerTurn: true } }), asks("Do", { asks: { doOnce: true } }), asks("Batch", { asks: { batch: true } }), asks("Second", { events: ["cast"], hears: ["cast Bear", "cast Second"], asks: { nth: 2 } }), asks("Drawn", { events: ["draw"], asks: { nth: 2 } }), asks("Pays", { pay: { mana: 2 } }), asks("Gives", { pay: { discard: 1 } }),
-    card("Used", 2, { acts: [{ clause: 2, cls: "draw", perTurn: 1 }] }), card("Bear", 3), card("Twice", 3), card("Trick", 1, { held: true }), card("Forest", 0, { land: true })];
+    card("Used", 2, { acts: [{ clause: 2, cls: "draw", perTurn: 1 }] }), card("Bear", 3), card("Twice", 3), card("Trick", 1, { held: true }), card("Forest", 0, { land: true }), card("Boss", 4, { commander: true }),
+    asks("Big", { asks: { if: { kind: "control", need: 1, nouns: ["creature"], minPower: 4, text: "you control a creature with power 4 or greater" } } }), asks("Lands", { asks: { if: { kind: "control", need: 2, nouns: ["land"], text: "you control two or more lands" } } }),
+    asks("Leads", { asks: { if: { kind: "commander", text: "you control your commander" } } }), asks("Noncreature", { asks: { if: { kind: "cast", need: 1, subject: { control: "you", type: ["artifact", "instant"], notType: ["creature"] }, text: "you've cast a noncreature spell this turn" } } })];
+  /** What is printed on them: Bear a 2/2, Giant a 4/4, Trick an instant, Relic an artifact creature. */
+  const print = new Map([["Bear", "2"], ["Giant", "4"]].map(([n, power]) => [n!, printOf({ card: { ...blank(3, n).card, power } } as DeckCard)] as const).concat([["Forest", printOf(forest)], ["Trick", printOf(blank(1, "Trick", "Instant"))], ["Relic", printOf(blank(1, "Relic", "Artifact Creature — Golem"))], ["Boss", printOf(blank(4, "Boss", "Legendary Creature — Bear"))]]));
   type W = ReturnType<typeof makeWatch>;
   const ev = (kind: Told["kind"], event: number, name = "", clause?: string, batch?: number) => (w: W): void => w.clause({ trial: 0, turn: 3, kind, event, card: name, hand: 0, life: 40, lib: 50, gy: 0, ...(clause === undefined ? {} : { clause }), ...(batch === undefined ? {} : { batch }) });
   const emit = (event: number, name = "") => ev("emit", event, name), turn = ev("turn", 0), fire = (n: string, batch?: number) => ev("fire", 3, "Bear", `${n}#1`, batch), end = (n: string, how = 0) => ev("resolve-end", how, n, `${n}#1`), step = (n: string) => ev("step", 0, "draw", `${n}#1`), pay = (n: string, plan = "", made = 1) => ev("pay", made, plan, `${n}#1`), out = (n: string) => ev("discard", 0, n);
   const mana = (n: number) => (w: W): void => w.spend({ trial: 0, turn: 3, mana: n }), use = (w: W): void => w.act({ trial: 0, turn: 3, card: "Used", clause: 2, cls: "draw" });
-  const faults = (...told: ((w: W) => void)[]): Partial<Record<Fault, number>> => { const w = makeWatch(read, new Set(["Trick"]), new Set(["Twice"]), () => ["header"]); for (const x of told) x(w); w.end(); return Object.fromEntries(Object.entries(w.faults).filter(([, f]) => f.n > 0).map(([k, f]) => [k, f.n])); };
+  const watched = (...told: ((w: W) => void)[]): W => { const w = makeWatch(read, { held: new Set(["Trick"]), many: new Set(["Twice"]), print }, () => ["header"]); for (const x of told) x(w); w.end(); return w; };
+  const faults = (...told: ((w: W) => void)[]): Partial<Record<Fault, number>> => { const w = watched(...told); return Object.fromEntries(Object.entries(w.faults).filter(([, f]) => f.n > 0).map(([k, f]) => [k, f.n])); };
   const has = (n: string) => emit(E.enters, n);
   test("a limit: once a turn for each copy, and again in the next turn", () => {
     expect(faults(has("Once"), turn, fire("Once"), turn, fire("Once"))).toEqual({});
@@ -174,6 +179,31 @@ describe("the watch", () => {
     expect(faults(turn, ...give("Bear", "Bear"), mana(3), emit(E.cast, "Trick"))).toEqual({ spare: 1 });
     expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Twice"))).toEqual({});
     expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Bear"))).toEqual({ spare: 1 });
+  });
+  test("a condition is held to our own board and casts, with the types and powers printed, as it triggers and as it resolves", () => {
+    const enters = (n: string) => emit(E.enters, n), leaves = (n: string) => emit(E.leaves, n);
+    expect(faults(enters("Giant"), turn, fire("Big"), end("Big"))).toEqual({});
+    expect(faults(enters("Bear"), turn, fire("Big"))).toEqual({ condition: 1 });
+    // It died with the trigger waiting: it does nothing, and a clause that does is a fault.
+    expect(faults(enters("Giant"), turn, fire("Big"), leaves("Giant"), end("Big", 1))).toEqual({});
+    expect(faults(enters("Giant"), turn, fire("Big"), leaves("Giant"), end("Big"))).toEqual({ condition: 1 });
+    expect(faults(enters("Forest"), enters("Forest"), turn, fire("Lands"))).toEqual({});
+    expect(faults(enters("Forest"), enters("Bear"), turn, fire("Lands"))).toEqual({ condition: 1 });
+    expect(faults(enters("Boss"), turn, fire("Leads"))).toEqual({});
+    expect(faults(turn, fire("Leads"))).toEqual({ condition: 1 });
+    expect(faults(turn, emit(E.cast, "Trick"), fire("Noncreature"))).toEqual({});
+    expect(faults(turn, emit(E.cast, "Relic"), fire("Noncreature"))).toEqual({ condition: 1 });
+    expect(faults(turn, emit(E.cast, "Trick"), turn, fire("Noncreature"))).toEqual({ condition: 1 });
+  });
+  test("a creature with counters, whose number is not told, leaves a condition of power not judged, and is judged again when it has left", () => {
+    const grown = [emit(E.enters, "Bear"), emit(E.counter, "Bear"), turn, fire("Big")];
+    expect([faults(...grown), watched(...grown).checked.condition]).toEqual([{}, { judged: 0, unknown: 1 }]);
+    expect(faults(...grown, emit(E.leaves, "Bear"), emit(E.enters, "Bear"), fire("Big"))).toEqual({ condition: 1 });
+  });
+  test("the payments are counted by whether a planned spell could be judged", () => {
+    const once = (plan: string) => [mana(2), pay("Pays", plan), step("Pays"), end("Pays")];
+    const w = watched(turn, ...once(""), turn, ...once("Bear"), emit(E.draw, "Trick"), turn, ...once("Bear"), mana(3), emit(E.cast, "Bear"), turn);
+    expect([w.checked.planned, w.made]).toEqual([{ nothing: 1, exempt: 1, judged: 1 }, 3]);
   });
   test("a fault told in a real game is found", () => {
     const twice = (kind: Told["kind"], clause: string) => (e: Told): Told[] => (e.kind === kind && e.clause === clause ? [e, e] : [e]);
@@ -263,18 +293,96 @@ describe("the figures", () => {
     expect(changeOf([of([0, 0]), of([2, 2])]).clustered).toBeCloseTo(1, 12);
     expect(changeOf([])).toMatchObject({ n: 0, mean: 0, se: 0 });
   });
-  const planted = (group: "moved" | "a payment made", m: Measure, d: number): TriggersDeck => {
-    const s = noSums();
-    for (let i = 0; i < 400; i++) addTo(s, 10, 10 + d + (i % 2 === 0 ? 1 : -1));
-    const row: TriggersRow = { deck: "p", play: "hold-up", games: 400, moved: 400, counterOnly: 0, reasons: { "it triggered": 400, "it was in play": 0, "it was in hand": 0, "it was in the command zone": 0, "a tutor's choice": 0 }, unexplained: 0, firstUnexplained: [], identical: false, figures: { [group]: { ...Object.fromEntries(MEASURES.map((x) => [x, noSums()])), [m]: s } as Record<Measure, Sums> } };
-    return { ...runOf(plain), deck: "p", rows: [row] };
-  };
-  test("the draft rules fail on a fall of more than two standard errors, in either play, and not inside them", () => {
-    const pass = (d: TriggersDeck): boolean[] => draftRules([d]).map((g) => g.pass);
-    expect(pass(planted("moved", "cards seen by T8", -0.5))).toEqual([false, true]);
-    expect(pass(planted("moved", "cards seen by T8", -0.05))).toEqual([true, true]);
-    expect(pass(planted("a payment made", "spells cast by T10", -0.5))).toEqual([true, false]);
-    expect(pass(planted("a payment made", "spells cast by T10", 0.5))).toEqual([true, true]);
+});
+
+/** Made-up rows: `games` differences of a figure, [mean, spread], in a group. */
+type Made = Partial<Record<Group, Partial<Record<Measure, readonly [number, number]>>>>;
+const madeUp = (deck: string, kinds: Kind[][], made: Made, plays: readonly Play[] = ["greedy", "hold-up"], games = 400): TriggersDeck => {
+  const sums = (d: number, spread: number): Sums => { const s = noSums(); for (let i = 0; i < games; i++) addTo(s, 10, 10 + d + (i % 2 === 0 ? spread : -spread)); return s; };
+  const rows = (["greedy", "hold-up"] as const).map((play): TriggersRow => ({ deck, play, games, moved: games, counterOnly: 0, reasons: { ...noReasons(), "it triggered": games }, unexplained: 0, firstUnexplained: [], identical: false,
+    figures: Object.fromEntries((["pooled", "moved"] as const).map((g) => [g, Object.fromEntries(MEASURES.map((m) => { const [d, spread] = (plays.includes(play) ? made[g]?.[m] : undefined) ?? [0, 1]; return [m, sums(d, spread)]; })) as Record<Measure, Sums>])) }));
+  return { deck, seed: 1, touched: kinds.map((k, i) => ({ name: `card ${i}`, kinds: k, clauses: [] })), commanders: [], rows, did: [], faults: runOf(plain).faults, checked: noChecked(), ms: 0 };
+};
+describe("the rules, on made-up rows", () => {
+  const T8: Measure = "cards seen by T8", cast: Measure = "spells cast by T10", hand: Measure = "hand at T8", PAID: Kind[][] = [["paid"]];
+  const gates = (...decks: TriggersDeck[]): boolean[] => rulesGates(decks).map((g) => g.pass);
+  test("the three rules are R4, R5a and R5b, and hold where nothing falls", () => {
+    expect(rulesGates([madeUp("a", PAID, {})]).map((g) => [g.rule.split(" ")[0], g.pass])).toEqual([["R4", true], ["R5a", true], ["R5b", true]]);
+  });
+  test("R4: cards seen by T8 within the moved games, in either play", () => {
+    for (const p of ["greedy", "hold-up"] as const) expect(gates(madeUp("a", PAID, { moved: { [T8]: [-0.5, 1] } }, [p]))).toEqual([false, true, true]);
+    expect(gates(madeUp("a", PAID, { moved: { [T8]: [-0.05, 1] } }))).toEqual([true, true, true]);
+    // The same fall over all games, and not within the moved ones, is not what it asks.
+    expect(gates(madeUp("a", PAID, { pooled: { [T8]: [-0.5, 1] } }))).toEqual([true, true, true]);
+  });
+  test("R5a: spells cast over ALL games of the decks with a paid card, and of no other", () => {
+    expect(gates(madeUp("a", PAID, { pooled: { [cast]: [-0.5, 1] } }))).toEqual([true, false, true]);
+    expect(gates(madeUp("a", [["header"], ["paid", "limit"]], { pooled: { [cast]: [-0.5, 1] } }))).toEqual([true, false, true]);
+    expect(gates(madeUp("a", PAID, { moved: { [cast]: [-0.5, 1] } }))).toEqual([true, true, true]);
+    expect(gates(madeUp("a", PAID, {}), madeUp("b", [["header"]], { pooled: { [cast]: [-0.5, 1] } }))).toEqual([true, true, true]);
+  });
+  test("R5b: a fall of the hand is accepted only with a rise of the cards seen beyond two standard errors", () => {
+    const of = (h: number, c: number): boolean => rulesGates([madeUp("a", PAID, { moved: { [hand]: [h, 1], [T8]: [c, 1] } })])[2]!.pass;
+    // One deck of 400 games: a standard error of 0.05.
+    expect([of(-0.5, 0.5), of(-0.5, 0.05), of(-0.5, 0), of(-0.05, 0), of(0.5, -0.05)]).toEqual([true, false, false, true, true]);
+  });
+  test("R5b is asked of each play by itself: a rise in one does not cover a fall in the other", () => {
+    const g = madeUp("a", PAID, { moved: { [hand]: [-0.5, 1] } }, ["greedy"]), h = madeUp("a", PAID, { moved: { [T8]: [0.5, 1] } }, ["hold-up"]);
+    expect(gates({ ...g, rows: [g.rows[0]!, h.rows[1]!] })).toEqual([true, true, false]);
+  });
+  test("the smaller standard error decides a fall and the larger one a rise; with fewer than two decks, the plain one", () => {
+    // Two decks that say the same, each game far from it: plain 0.35, by deck 0. The fall of 0.1 counts.
+    const same = (m: Measure, d: number): TriggersDeck[] => ["a", "b"].map((n) => madeUp(n, PAID, { moved: { [m]: [d, 10] } }));
+    expect(gates(...same(T8, -0.1))[0]).toBe(false);
+    expect(gates(same(T8, -0.1)[0]!)[0]).toBe(true);
+    // Two decks far apart, each game close: plain about 0.035, by deck 1. The fall of the mean counts by the plain one, and a rise as large is none by the larger.
+    const apart = (h: number, c: number): boolean => rulesGates([madeUp("a", PAID, { moved: { [hand]: [h - 1, 0.1], [T8]: [c + 1, 0.1] } }), madeUp("b", PAID, { moved: { [hand]: [h + 1, 0.1], [T8]: [c - 1, 0.1] } })])[2]!.pass;
+    expect([apart(-0.5, 0.5), apart(-0.5, 2.5)]).toEqual([false, true]);
+  });
+  test("a rule with no game to ask it of fails", () => {
+    const d = madeUp("a", [["header"]], {});
+    expect(gates(d)).toEqual([true, false, true]);
+    expect(gates({ ...d, rows: [] })).toEqual([false, false, false]);
+  });
+  test("the decks whose touched cards are all paid ones: a card of two kinds, or one of another, puts a deck out", () => {
+    expect([madeUp("a", PAID, {}), madeUp("b", [["paid"], ["paid"]], {}), madeUp("c", [["paid", "limit"]], {}), madeUp("d", [["paid"], ["header"]], {}), madeUp("e", [], {})].filter(paidOnly).map((d) => d.deck)).toEqual(["a", "b"]);
+  });
+  test("the ten decks that move a figure most each way, largest first, and none that does not move it", () => {
+    const decks = Array.from({ length: 30 }, (_, i) => madeUp(`d${i}`, PAID, { pooled: { [T8]: [(i - 15) / 10, 1] } })), m = mostMoved(decks, "greedy", T8);
+    expect([m.up.length, m.down.length, MOST]).toEqual([10, 10, 10]);
+    expect([m.up[0]!.deck, m.up[9]!.deck, m.down[0]!.deck, m.down[9]!.deck]).toEqual(["d29", "d20", "d0", "d9"]);
+    expect(mostMoved(decks.slice(14, 17), "greedy", T8)).toMatchObject({ up: [{ deck: "d16" }], down: [{ deck: "d14" }] });
+  });
+});
+
+describe("how many games moved is not told", () => {
+  const rows = (games: number, counts: number[], unexplained = 0): TriggersDeck[] => { const d = madeUp("a", [["paid"]], {}); return [{ ...d, rows: d.rows.map((r) => ({ ...r, games, moved: counts.reduce((a, b) => a + b, 0) + unexplained, unexplained, reasons: Object.fromEntries(REASONS.map((k, i) => [k, counts[i] ?? 0])) as Record<Reason, number> })) }]; };
+  const shares = (games: number, counts: number[], unexplained = 0): unknown => attribution(rows(games, counts, unexplained))[0]!.shares;
+  test("the shares are whole percents of the explained games, in the JSON and in the tables", () => {
+    expect(shares(27_700, [4_111, 545, 233])).toEqual({ "it triggered": 84, "it was in play": 11, "it was in hand": 5, "it was in the command zone": 0, "a tutor's choice": 0 });
+    const d = rows(27_700, [4_111, 545, 233]);
+    expect(dryMarkdown(d, false).join("\n")).toContain("| greedy | 84% | 11% | 5% | 0% | 0% | 0 |");
+    expect(JSON.stringify(dryData(d, false))).not.toMatch(/\d\.\d{3}/);
+    // Taken of all moved games, the shares beside an exact count of unexplained ones would give the number.
+    expect(shares(27_700, [500, 0, 0], 500)).toMatchObject({ "it triggered": 100 });
+  });
+  test("a small run writes none, by its games or by those that moved, and does not say which", () => {
+    expect([SHARES_GAMES, SHARES_MOVED]).toEqual([10_000, 200]);
+    expect([shares(9_999, [4_111, 545, 233]), shares(27_700, [150, 30, 19]), shares(27_700, [150, 30, 20])]).toEqual([undefined, undefined, expect.anything()]);
+    const text = (d: TriggersDeck[]): string => dryMarkdown(d, false).find((l) => l.startsWith("| greedy |"))!;
+    expect(text(rows(9_999, [4_111, 545, 233]))).toBe(text(rows(27_700, [150, 30, 19])));
+  });
+  test("the count can not be got back: nearly every number of moved games the run could have gives the same shares", () => {
+    for (const counts of [[4_111, 545, 233], [150, 30, 20], [201, 0, 0], [101, 100, 0], [97, 41, 37, 17, 13], [8_000, 7_000, 6_000, 5_000, 1_700]]) {
+      const told = Object.values(shares(27_700, counts) as Record<string, number>);
+      let fit = 0;
+      for (let n = SHARES_MOVED; n <= 27_700; n++) {
+        // Whole counts k with round(100 k / n) = p for each share, that can add up to n.
+        const lo = told.map((p) => Math.max(0, Math.ceil(((p - 0.5) * n) / 100))), hi = told.map((p) => Math.ceil(((p + 0.5) * n) / 100) - 1);
+        if (lo.every((x, i) => x <= hi[i]!) && lo.reduce((a, b) => a + b, 0) <= n && hi.reduce((a, b) => a + b, 0) >= n) fit++;
+      }
+      expect(fit / (27_700 - SHARES_MOVED + 1), counts.join()).toBeGreaterThan(0.98);
+    }
   });
 });
 
@@ -299,7 +407,7 @@ describe("nothing is measured without the rules", () => {
   test("the tables of measures throw without them", () => {
     const r = [runOf(mixed, {}, true)];
     for (const [given, f] of [[undefined, undefined], [undefined, frozen], ["0", frozen], [frozen, undefined]] as const) expect(() => measuresMarkdown(r, [], given, f)).toThrow(/without the frozen rules/);
-    expect(measuresMarkdown(r, draftRules(r), frozen, frozen).join("\n")).toMatch(/\| greedy \| moved \| cards seen by T8 \|/);
+    expect(measuresMarkdown(r, rulesGates(r), frozen, frozen).join("\n")).toMatch(/\| greedy \| moved \| cards seen by T8 \|/);
   });
   test("a dry run works no figure out, and writes none, nor how many games moved", () => {
     const r = [runOf(mixed)], text = `${dryMarkdown(r, false).join("\n")}\n${JSON.stringify(dryData(r, false))}`;
@@ -309,6 +417,45 @@ describe("nothing is measured without the rules", () => {
     expect(text).not.toMatch(/"moved":|"figures":|"rows":|"games":/);
     expect(text).toContain("Mentor of the Meek");
     expect(touchedList(r).map((t) => t.name).sort()).toEqual(["Alphinaud Leveilleur", "Hazoret's Monument", "Mentor of the Meek", "Welcoming Vampire"]);
+  });
+  const of = (decks: TriggersDeck[], over: object = {}, f: string | undefined = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, rules: frozen, commit: "abc1234", derive: 641, ...over }, f);
+  const good = [madeUp("a", [["paid"]], {}), madeUp("b", [["header"]], {})], HAS = /cards seen by T8|spells cast by T10|Games moved|"figures"|"rows"|"moved":|"measured"/;
+  test("a sound run writes the rules, the figures, the commit, the DERIVE version, and that PASS is not the whole verdict", () => {
+    const r = of(good), md = r.markdown.join("\n");
+    expect([r.pass, HAS.test(md), HAS.test(JSON.stringify(r.json))]).toEqual([true, true, true]);
+    expect(md).toContain("commit abc1234, DERIVE 641");
+    expect(r.json).toMatchObject({ commit: "abc1234", derive: 641, rules: frozen });
+    for (const x of [/R6 .*other tools?/, /R7/, /not the whole verdict/, /R5a again, over the 1 decks whose touched cards are all paid ones/, /move it most/, /falls by definition/]) expect(md).toMatch(x);
+  });
+  test("a rule that fails fails the run, with the figures written", () => {
+    const r = of([madeUp("a", [["paid"]], { moved: { "cards seen by T8": [-0.5, 1] } })]);
+    expect([r.pass, HAS.test(r.markdown.join("\n"))]).toEqual([false, true]);
+  });
+  test("a fault, or one unexplained game: no figure is written anywhere, it is said why, and the run fails", () => {
+    const fault = structuredClone(good), un = structuredClone(good);
+    fault[0]!.faults.limit = { n: 1, first: ["greedy game 3 T4 X#1: triggered 2 times in the turn"] };
+    un[1]!.rows[1]!.unexplained = 1;
+    for (const [d, why] of [[fault, /a limit broken/], [un, /every moved game is explained/]] as const) {
+      const r = of(d), md = r.markdown.join("\n");
+      expect(r.pass).toBe(false);
+      expect([HAS.test(md), HAS.test(JSON.stringify(r.json))]).toEqual([false, false]);
+      expect(md).toMatch(/NO FIGURE WAS WRITTEN/);
+      expect((r.json as { withheld: string }).withheld).toMatch(why);
+    }
+  });
+  test("a dry report holds no figure though the rows do, and without the rules a report of figures throws", () => {
+    const r = of(good, { dry: true, rules: undefined });
+    expect([r.pass, HAS.test(r.markdown.join("\n")), HAS.test(JSON.stringify(r.json))]).toEqual([true, false, false]);
+    expect(() => of(good, { rules: undefined })).toThrow(/without the frozen rules/);
+    expect(() => reportOf({ decks: good, trials: 400, dry: false, full: false, rules: frozen, commit: "x", derive: 1 })).toThrow(/without the frozen rules/);
+  });
+  test("what is checked and what is not is said beside the faults", () => {
+    const d = structuredClone(good);
+    d[0]!.checked = { planned: { nothing: 5, exempt: 2, judged: 3 }, condition: { judged: 7, unknown: 1 } };
+    const md = of(d, { dry: true, rules: undefined }).markdown.join("\n");
+    expect(md).toContain("0 (payments made 10: nothing planned 5, not judged 2, judged 3)");
+    expect(md).toContain("0 (times asked 8: judged 7, not judged 1)");
+    expect(md).toMatch(/Headers and filters have no check of their own/);
   });
   test("over every deck a kind no deck holds fails: its reader is broken", () => {
     const r = [runOf(OF_KIND["header"]!.d)];

@@ -74,12 +74,13 @@ export function touchedOf(off: readonly CardReading[], on: readonly CardReading[
 }
 
 // --- what a run is held to
-/** THE FAULTS, each its own check, all of them 0 in a sound run. The first five are read off the trace by `makeWatch`, with nothing taken from the engine but what it did and what the card asks. */
+/** THE FAULTS, each its own check, all of them 0 in a sound run. The first six are read off the trace by `makeWatch`. WHAT A CARD ASKS IS THE ENGINE'S OWN READING OF IT (which cards it hears, its limits, uses a turn, condition and payment: `CardReading`), so a card read wrongly is not found here: these hold what the engine did to what it read. */
 export const FAULTS = {
   limit: "a limit broken",
   unpaid: "a paid effect without its payment",
   planned: "a payment that a planned spell needed",
   spare: "a card discarded for a card that was not spare",
+  condition: "a trigger whose condition was false",
   bound: "a bound reached",
   same: "a deck without a touched card that is not the same, byte for byte",
   check: "a check of the engine that threw",
@@ -91,6 +92,10 @@ export type Broken = Record<Fault, { n: number; first: string[] }>;
 export const noFaults = (): Broken => Object.fromEntries(Object.keys(FAULTS).map((k) => [k, { n: 0, first: [] }])) as unknown as Broken;
 export function broke(b: Broken, k: Fault, what: string): void { b[k].n++; if (b[k].first.length < 5) b[k].first.push(what); }
 
+/** How much of the ON arm two of the checks could judge. `planned`: the payments made with nothing planned after them, those not judged (a card drawn since was cast or held up), and those judged. `condition`: the times a trigger with a condition triggered or did what it says, judged or not (`makeWatch`). */
+export interface Checked { planned: { nothing: number; exempt: number; judged: number }; condition: { judged: number; unknown: number } }
+export const noChecked = (): Checked => ({ planned: { nothing: 0, exempt: 0, judged: 0 }, condition: { judged: 0, unknown: 0 } });
+
 /** What one clause of a touched card did in the ON arm. `uses`: of an activated one. */
 export interface Did { card: string; clause: number; kinds: Kind[]; fires: number; resolved: number; offered: number; made: number; refused: Record<string, number>; /** The condition was false as it resolved. */ falseThen: number; /** Done already this turn as it resolved. */ already: number; uses: number }
 
@@ -101,7 +106,7 @@ export type Measure = (typeof MEASURES)[number];
 export interface Sums { n: number; old: number; now: number; d: number; d2: number }
 export const noSums = (): Sums => ({ n: 0, old: 0, now: 0, d: 0, d2: 0 });
 export function addTo(s: Sums, old: number, now: number): void { const d = now - old; s.n++; s.old += old; s.now += now; s.d += d; s.d2 += d * d; }
-export interface Change { n: number; old: number; now: number; mean: number; se: number; clustered: number }
+export interface Change { /** Those that have a game. */ decks: number; n: number; old: number; now: number; mean: number; se: number; clustered: number }
 /** The change over the games of every deck: the plain standard error (each game its own draw, as `pairedStats`) and the one that takes the games of a deck together (a ratio estimate over decks), which the games of one deck, sharing its cards, ask for. */
 export function changeOf(decks: readonly Sums[]): Change {
   let n = 0, old = 0, now = 0, d = 0, d2 = 0;
@@ -109,7 +114,7 @@ export function changeOf(decks: readonly Sums[]): Change {
   const mean = n === 0 ? 0 : d / n, held = decks.filter((s) => s.n > 0);
   let q = 0;
   for (const s of held) q += (s.d - mean * s.n) ** 2;
-  return { n, old: n === 0 ? 0 : old / n, now: n === 0 ? 0 : now / n, mean, se: n < 2 ? 0 : Math.sqrt(Math.max(0, d2 - n * mean * mean) / (n - 1) / n), clustered: held.length < 2 ? 0 : Math.sqrt((q * held.length) / (held.length - 1)) / n };
+  return { decks: held.length, n, old: n === 0 ? 0 : old / n, now: n === 0 ? 0 : now / n, mean, se: n < 2 ? 0 : Math.sqrt(Math.max(0, d2 - n * mean * mean) / (n - 1) / n), clustered: held.length < 2 ? 0 : Math.sqrt((q * held.length) / (held.length - 1)) / n };
 }
 /** The games a figure is taken over: all; those that moved; those in which the ON arm made a payment; those that moved with a touched card of a kind seen at or before the first difference; and those with no other kind seen. */
 export const GROUPS = ["pooled", "moved", "a payment made", ...KINDS.flatMap((k) => [`${k}` as const, `${k}, alone` as const])] as const;
@@ -129,30 +134,45 @@ export const noReasons = (): Record<Reason, number> => Object.fromEntries(REASON
 export interface Unexplained { deck: string; play: Play; seed: number; trial: number; turn: number; off: string; on: string }
 /** One deck, greedy or hold-up, ON against OFF. `moved` and `reasons` are for the attribution; a dry run writes neither count. */
 export interface TriggersRow { deck: string; play: Play; games: number; moved: number; counterOnly: number; reasons: Record<Reason, number>; unexplained: number; firstUnexplained: Unexplained[]; identical: boolean; /** Absent in a dry run: it is not worked out. */ figures?: Figures }
-export interface TriggersDeck { deck: string; seed: number; touched: Touched[]; commanders: string[]; rows: TriggersRow[]; did: (Did & { play: Play })[]; faults: Broken; ms: number }
+export interface TriggersDeck { deck: string; seed: number; touched: Touched[]; commanders: string[]; rows: TriggersRow[]; did: (Did & { play: Play })[]; faults: Broken; checked: Checked; ms: number }
 
 // --- the verdict
 export interface Gate { rule: string; pass: boolean; detail: string }
 const sg = (x: number, k = 4): string => (x >= 0 ? "+" : "") + x.toFixed(k);
 const say = (c: Change): string => `${sg(c.mean)} (se ${c.se.toFixed(4)}, by deck ${c.clustered.toFixed(4)}, ${c.n} games)`;
-export const down = (c: Pick<Change, "mean" | "se">): boolean => c.mean < 0 && -c.mean > 2 * c.se;
+/** The standard error that decides a fall is the smaller of the two, so one is caught sooner, and the one that decides a rise the larger; with games of fewer than two decks there is only the plain one. */
+export const fell = (c: Change): boolean => -c.mean > 2 * (c.decks < 2 ? c.se : Math.min(c.se, c.clustered));
+export const rose = (c: Change): boolean => c.mean > 2 * (c.decks < 2 ? c.se : Math.max(c.se, c.clustered));
 export const overDecks = (decks: readonly TriggersDeck[], p: Play, g: Group, m: Measure): Change => changeOf(decks.flatMap((d) => d.rows.filter((r) => r.play === p).map((r) => r.figures?.[g]?.[m] ?? noSums())));
 /** The faults and the attribution, which a dry run asks too; `full`: every deck of the registered run was played, so every kind must be found in some deck (the engine names none "another card" today, so that one need not be). */
 export function soundness(decks: readonly TriggersDeck[], full: boolean): Gate[] {
-  const gates = (Object.keys(FAULTS) as Fault[]).map((k): Gate => { const n = decks.reduce((x, d) => x + d.faults[k].n, 0); return { rule: `none: ${FAULTS[k]}`, pass: n === 0, detail: `${n}${n === 0 ? "" : `: ${decks.flatMap((d) => d.faults[k].first.map((x) => `${d.deck} ${x}`)).slice(0, 10).join("; ")}`}` }; });
+  const sum = (f: (c: Checked) => number): number => decks.reduce((n, d) => n + f(d.checked), 0), nothing = sum((c) => c.planned.nothing), exempt = sum((c) => c.planned.exempt), of = sum((c) => c.planned.judged), asked = sum((c) => c.condition.judged), unknown = sum((c) => c.condition.unknown);
+  const judged: Partial<Record<Fault, string>> = { planned: ` (payments made ${nothing + exempt + of}: nothing planned ${nothing}, not judged ${exempt}, judged ${of})`, condition: ` (times asked ${asked + unknown}: judged ${asked}, not judged ${unknown})` };
+  const gates = (Object.keys(FAULTS) as Fault[]).map((k): Gate => { const n = decks.reduce((x, d) => x + d.faults[k].n, 0); return { rule: `none: ${FAULTS[k]}`, pass: n === 0, detail: `${n}${judged[k] ?? ""}${n === 0 ? "" : `: ${decks.flatMap((d) => d.faults[k].first.map((x) => `${d.deck} ${x}`)).slice(0, 10).join("; ")}`}` }; });
   const un = decks.flatMap((d) => d.rows).reduce((n, r) => n + r.unexplained, 0), missing = decks.filter((d) => d.faults.check.n + d.faults.bound.n === 0 && d.rows.length !== PLAY.length).map((d) => d.deck);
   const none = KINDS.filter((k) => k !== "another card" && !decks.some((d) => d.touched.some((t) => t.kinds.includes(k))));
   gates.push({ rule: "every moved game is explained", pass: un === 0 && missing.length === 0, detail: `${un} unexplained${missing.length === 0 ? "" : `; no games of ${missing.join(", ")}`}` });
   if (full) gates.push({ rule: "every kind of touched card is in some deck", pass: none.length === 0, detail: none.length === 0 ? "yes" : `NO CARD READ as ${none.join(", ")}` });
   return gates;
 }
-/** THE DRAFT RULES of the plan (section 7), to be made the frozen ones or replaced by them as `RULES_SHA` is set. */
-export function draftRules(decks: readonly TriggersDeck[]): Gate[] {
-  const ask = (rule: string, g: Group, m: Measure): Gate => { const c = PLAY.map((p) => ({ p, c: overDecks(decks, p, g, m) })); return { rule, pass: c.every((x) => !down(x.c)), detail: c.map((x) => `${x.p} ${say(x.c)}`).join("; ") }; };
+export const paidDeck = (d: TriggersDeck): boolean => d.touched.some((t) => t.kinds.includes("paid"));
+/** Every touched card of the deck is a paid one and nothing else. */
+export const paidOnly = (d: TriggersDeck): boolean => d.touched.length > 0 && d.touched.every((t) => t.kinds.length === 1 && t.kinds[0] === "paid");
+/** THE RULES THAT ASK A FIGURE (R4, R5a, R5b of the rules file, draft 2 of 2026-12-24), each in both plays; R1 to R3 are `soundness`. A rule with no game to ask it of fails: it was not kept, it was not asked. */
+export function rulesGates(decks: readonly TriggersDeck[]): Gate[] {
+  const ask = (rule: string, of: (p: Play) => Change[], holds: (c: Change[]) => boolean): Gate => { const c = PLAY.map((p) => ({ p, c: of(p) })); return { rule, pass: c.every((x) => x.c[0]!.n > 0 && holds(x.c)), detail: c.map((x) => `${x.p} ${x.c[0]!.n === 0 ? "NO GAME TO ASK IT OF" : x.c.map(say).join(", cards seen ")}`).join("; ") }; };
+  const paid = decks.filter(paidDeck);
   return [
-    ask("DRAFT cards seen by T8, within the moved games, not down by more than 2 standard errors", "moved", "cards seen by T8"),
-    ask("DRAFT spells cast by T10, in the games in which a payment was made, not down by more than 2 standard errors", "a payment made", "spells cast by T10"),
+    ask("R4 cards seen by T8, within the moved games: not down by more than 2 standard errors", (p) => [overDecks(decks, p, "moved", "cards seen by T8")], ([c]) => !fell(c!)),
+    ask(`R5a spells cast by T10, over all games of the ${paid.length} decks with a paid card: not down by more than 2 standard errors`, (p) => [overDecks(paid, p, "pooled", "spells cast by T10")], ([c]) => !fell(c!)),
+    ask("R5b hand at T8, within the moved games: a fall of more than 2 standard errors only with cards seen by T8 up by more than 2", (p) => [overDecks(decks, p, "moved", "hand at T8"), overDecks(decks, p, "moved", "cards seen by T8")], ([h, c]) => !fell(h!) || rose(c!)),
   ];
+}
+export const MOST = 10;
+/** The decks that move a figure most each way, by the mean change over all their games. */
+export function mostMoved(decks: readonly TriggersDeck[], play: Play, m: Measure): Record<"up" | "down", { deck: string; change: Change }[]> {
+  const all = decks.map((d) => ({ deck: d.deck, change: overDecks([d], play, "pooled", m) })).sort((a, b) => b.change.mean - a.change.mean || (a.deck < b.deck ? -1 : 1));
+  return { up: all.filter((x) => x.change.mean > 0).slice(0, MOST), down: all.filter((x) => x.change.mean < 0).reverse().slice(0, MOST) };
 }
 
 // --- what is written
@@ -184,9 +204,15 @@ export function traceOf(decks: readonly TriggersDeck[]): { cards: Did[]; kinds: 
 const refusals = (r: Record<string, number>): string => Object.entries(r).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join("; ") || "-";
 const didRow = (x: Did, first: string): string => `| ${first} | ${x.fires} | ${x.resolved} | ${x.falseThen} | ${x.already} | ${x.offered} | ${x.made} | ${refusals(x.refused)} | ${x.uses} |`;
 const DID = ["fires", "resolved", "condition false then", "done already", "payments asked for", "made", "refused, and why", "uses"], heads = (xs: readonly string[]): string[] => [`| ${xs.join(" | ")} |`, `|${"---|".repeat(xs.length)}`];
-/** How the moved games are explained, as shares of them: how many moved is a measure and stands with the figures. */
-export function attribution(decks: readonly TriggersDeck[]): { play: Play; shares: Record<Reason, number>; unexplained: number }[] {
-  return PLAY.map((play) => { const rows = decks.flatMap((d) => d.rows.filter((r) => r.play === play)), moved = Math.max(1, rows.reduce((n, r) => n + r.moved, 0)); return { play, shares: Object.fromEntries(REASONS.map((x) => [x, rows.reduce((n, r) => n + r.reasons[x], 0) / moved])) as Record<Reason, number>, unexplained: rows.reduce((n, r) => n + r.unexplained, 0) }; });
+/** Below so many games in a play, or so many moved ones, no share is written. */
+export const SHARES_GAMES = 10_000, SHARES_MOVED = 200;
+/** HOW THE MOVED GAMES ARE EXPLAINED, as whole percents of the explained ones. How many games moved is a measure, and must not be got back from these: exact shares of one count give the count, and so does a share of all moved games beside an exact number of unexplained ones.
+ *  Rounded, a share allows a hundredth of the count, so above 200 moved games every share leaves two or more whole numbers open and nearly every count from there on gives the same percents (tested); below it few do. A share that is written says that much: at least 200 of the 10,000 or more games played moved, two in a hundred. A smaller run writes none, whatever moved, or a deck at a time would be asked. */
+export function attribution(decks: readonly TriggersDeck[]): { play: Play; /** In percent. Absent in a small run. */ shares?: Record<Reason, number>; unexplained: number }[] {
+  return PLAY.map((play) => {
+    const rows = decks.flatMap((d) => d.rows.filter((r) => r.play === play)), sum = (f: (r: TriggersRow) => number): number => rows.reduce((n, r) => n + f(r), 0), told = REASONS.map((x) => sum((r) => r.reasons[x])), all = told.reduce((a, b) => a + b, 0);
+    return { play, ...(sum((r) => r.games) < SHARES_GAMES || all < SHARES_MOVED ? {} : { shares: Object.fromEntries(REASONS.map((x, i) => [x, Math.round((100 * told[i]!) / all)])) as Record<Reason, number> }), unexplained: sum((r) => r.unexplained) };
+  });
 }
 /** Everything that may be written without the rules. No figure, and no count of moved games. */
 export function dryData(decks: readonly TriggersDeck[], full: boolean): { gates: Gate[]; touched: ReturnType<typeof touchedList>; trace: ReturnType<typeof traceOf>; attribution: ReturnType<typeof attribution>; commanders: { deck: string; cards: string[] }[]; unexplained: Unexplained[]; decks: { deck: string; seed: number; touched: Touched[]; ms: number }[] } {
@@ -195,10 +221,11 @@ export function dryData(decks: readonly TriggersDeck[], full: boolean): { gates:
 export function dryMarkdown(decks: readonly TriggersDeck[], full: boolean): string[] {
   const d = dryData(decks, full), byKind = KINDS.map((k) => { const t = d.touched.filter((x) => x.kinds.includes(k)); return { k, cards: t.length, slots: t.reduce((n, x) => n + x.decks, 0), decks: decks.filter((x) => x.touched.some((y) => y.kinds.includes(k))).length }; });
   return ["## Faults and attribution", "", ...d.gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "",
-    "The moved games by the first thing that explains them:", "", ...heads(["play", ...REASONS, "unexplained games"]), ...d.attribution.map((a) => `| ${a.play} | ${REASONS.map((r) => `${(100 * a.shares[r]).toFixed(2)}%`).join(" | ")} | ${a.unexplained} |`), "",
+    "Limits, payments and conditions are held to the engine's own reading of the card, not to its printed text. A condition is judged on the watch's own board, with printed types and powers, and only for a trigger that did happen, not for one that should have. Headers and filters have no check of their own: a trigger that hears the wrong card is not found here.", "",
+    `The explained games by the first thing that explains them, in whole percents (none for a run of fewer than ${SHARES_GAMES} games a play, or with too few to round):`, "", ...heads(["play", ...REASONS, "unexplained games"]), ...d.attribution.map((a) => `| ${a.play} | ${REASONS.map((r) => (a.shares === undefined ? "-" : `${a.shares[r]}%`)).join(" | ")} | ${a.unexplained} |`), "",
     `Decks with a touched commander, where no game can be unexplained (${d.commanders.length}): ${d.commanders.map((x) => `${x.deck} (${x.cards.join(", ")})`).join("; ") || "none"}.`,
     ...(d.unexplained.length === 0 ? [] : ["", "## Unexplained games (the first of each deck)", "", ...heads(["deck", "play", "seed", "game", "turn", "off", "on"]), ...d.unexplained.map((u) => `| ${u.deck} | ${u.play} | ${u.seed} | ${u.trial} | ${u.turn} | ${u.off} | ${u.on} |`)]), "",
-    `## Touched cards: ${d.touched.length} in ${decks.filter((x) => x.touched.length > 0).length} of ${decks.length} decks`, "", ...heads(["kind", "cards", "slots", "decks"]), ...byKind.map((x) => `| ${x.k} | ${x.cards} | ${x.slots} | ${x.decks} |`), "",
+    `## Touched cards: ${d.touched.length} in ${decks.filter((x) => x.touched.length > 0).length} of ${decks.length} decks`, "", `Decks with a paid card: ${decks.filter(paidDeck).length}, of them with no touched card of another kind: ${decks.filter(paidOnly).length}.`, "", ...heads(["kind", "cards", "slots", "decks"]), ...byKind.map((x) => `| ${x.k} | ${x.cards} | ${x.slots} | ${x.decks} |`), "",
     "## The trace of the ON arm, both plays", "", ...heads(["kind", ...DID]), ...d.trace.kinds.map((x) => didRow(x, x.card)), didRow(d.trace.all, "all, each clause once"), "",
     ...heads(["clause", "kinds", ...DID]), ...d.trace.cards.map((x) => didRow(x, `${x.card} #${x.clause} | ${x.kinds.join(", ")}`)), "",
     ...heads(["card", "decks", "why"]), ...d.touched.map((t) => `| ${t.name} | ${t.decks} | ${t.why.join("; ")} |`), ""];
@@ -209,7 +236,22 @@ export function figuresOf(decks: readonly TriggersDeck[]): Figure[] { return PLA
 export function measuresMarkdown(decks: readonly TriggersDeck[], gates: readonly Gate[], rules: string | undefined, frozen: string | undefined = RULES_SHA): string[] {
   if (frozen === undefined || rules !== frozen) throw new Error("triggers: a measure was asked for without the frozen rules");
   const share = PLAY.map((p) => { const r = decks.flatMap((d) => d.rows.filter((x) => x.play === p)), n = r.reduce((k, x) => k + x.games, 0), m = r.reduce((k, x) => k + x.moved, 0); return `${p} ${m} of ${n} (${((100 * m) / Math.max(1, n)).toFixed(2)}%), ${r.reduce((k, x) => k + x.counterOnly, 0)} by a counter alone`; });
-  return ["## Rules", "", ...gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "", `Games moved: ${share.join("; ")}.`, "",
-    "\"se\" takes every game as its own draw, \"by deck\" the games of a deck together. A game counts for every kind seen in it at or before its first difference; \"alone\": no other kind was.", "",
-    ...heads(["play", "games", "figure", "n", "off", "on", "change", "se", "by deck"]), ...figuresOf(decks).map(({ play, group, measure, change: c }) => `| ${play} | ${group} | ${measure} | ${c.n} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.mean)} | ${c.se.toFixed(4)} | ${c.clustered.toFixed(4)} |`), ""];
+  const row = (c: Change): string => `${c.n} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.mean)} | ${c.se.toFixed(4)} | ${c.clustered.toFixed(4)} |`, only = decks.filter(paidOnly);
+  return ["## Rules", "", ...gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "", "R1, R2 and R3 are under \"Faults and attribution\".", "",
+    `R5a again, over the ${only.length} decks whose touched cards are all paid ones (no pass or fail): ${PLAY.map((p) => `${p} ${say(overDecks(only, p, "pooled", "spells cast by T10"))}`).join("; ")}.`, "", `Games moved: ${share.join("; ")}.`, "",
+    "\"se\" takes every game as its own draw, \"by deck\" the games of a deck together. A game counts for every kind seen in it at or before its first difference; \"alone\": no other kind was. The games \"a payment made\" are picked by what only the ON arm does, so they are no neutral sample. A payment counts as a play, so \"turns with nothing to do\" falls by definition when one is made. Mana and spells by T10 take in the end step before our next turn; the hand is read at our end step, before the discard to seven.", "",
+    ...heads(["play", "games", "figure", "n", "off", "on", "change", "se", "by deck"]), ...figuresOf(decks).map(({ play, group, measure, change: c }) => `| ${play} | ${group} | ${measure} | ${row(c)}`), "",
+    `## The decks that move it most (${MOST} each way, by the mean change over all their games)`, "", ...heads(["play", "figure", "way", "deck", "n", "off", "on", "change", "se", "by deck"]), ...PLAY.flatMap((p) => MEASURES.flatMap((m) => Object.entries(mostMoved(decks, p, m)).flatMap(([way, xs]) => xs.map((x) => `| ${p} | ${m} | ${way} | ${x.deck} | ${row(x.change)}`)))), ""];
+}
+export interface Run { decks: readonly TriggersDeck[]; trials: number; dry: boolean; full: boolean; /** The sha256 of the rules file given. */ rules: string | undefined; commit: string; derive: number }
+/** ALL A RUN WRITES. A run whose faults or attribution fail (R1, R2, R3) writes what a dry one does and says why there is no figure, so the run after the repair is still blind. */
+export function reportOf(run: Run, frozen: string | undefined = RULES_SHA): { markdown: string[]; json: object; pass: boolean } {
+  const { decks, dry, full, rules, commit, derive, trials } = run, unsound = soundness(decks, full).filter((g) => !g.pass), measured = !dry && unsound.length === 0;
+  if (!dry && (frozen === undefined || rules !== frozen)) throw new Error("triggers: a comparison was asked for without the frozen rules");
+  const withheld = dry || measured ? undefined : unsound.map((g) => g.rule).join("; "), gates = measured ? rulesGates(decks) : [];
+  const head = [`# More triggers, ${dry ? "a dry run: nothing is compared" : "on against off"} (commit ${commit}, DERIVE ${derive})`, "", `${decks.length} decks, ${trials} games an arm, T10, paired by game.${dry ? "" : ` Rules sha256 ${rules}.`}`, "",
+    ...(dry ? [] : ["R6 (option off against the bank) and R7 (speed) come from other tools: a PASS here is of R1 to R5b, and not the whole verdict. A failed R6 also means that no figure may be written, and this tool can not see it: R6 is run first.", ""]),
+    ...(withheld === undefined ? [] : [`NO FIGURE WAS WRITTEN. What failed: ${withheld}. The run after the repair is still blind.`, ""])];
+  return { pass: unsound.length === 0 && gates.every((g) => g.pass), markdown: [...head, ...(measured ? measuresMarkdown(decks, gates, rules, frozen) : []), ...dryMarkdown(decks, full)],
+    json: { derive, commit, trials, dry, ...(dry ? {} : { rules }), ...(withheld === undefined ? {} : { withheld }), ...dryData(decks, full), ...(measured ? { measured: gates, figures: figuresOf(decks), paidOnly: decks.filter(paidOnly).map((d) => d.deck), most: PLAY.flatMap((play) => MEASURES.map((measure) => ({ play, measure, ...mostMoved(decks, play, measure) }))), rows: decks } : {}) } };
 }

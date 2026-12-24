@@ -13,7 +13,7 @@
  *
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
- *  `--mode triggers --prereg FILE` (#1993): the option `moreTriggers`, off and on, each greedy and hold-up through the product call's own options, paired by game. It asks the faults, whether every moved game is explained, and the frozen rules (`sim-engine-move-triggers-core.ts`; the checks of a game: `sim-engine-move-triggers-run.ts`); exit 1 when one fails. `--json` holds every row, `--md` the tables. NOTHING IS COMPARED (exit 2) without the frozen rules, by their sha256, nor in any run but the whole registered one (`--only`, `--skip`, `--trials`, a dirty tree).
+ *  `--mode triggers --prereg FILE` (#1993): the option `moreTriggers`, off and on, each greedy and hold-up through the product call's own options, paired by game. It asks the faults, whether every moved game is explained, and the frozen rules but R6 and R7, which other tools ask (`sim-engine-move-triggers-core.ts`; the checks of a game: `sim-engine-move-triggers-run.ts`); exit 1 when one fails, and with no figure written when it is a fault or an unexplained game. `--json` holds every row, `--md` the tables. NOTHING IS COMPARED (exit 2) without the frozen rules, by their sha256, nor in any run but the whole registered one (`--only`, `--skip`, `--trials`, a dirty tree).
  *  `--mode triggers --dry` plays the same games with no rules and works no figure out: the touched cards, the trace of the ON arm, the faults and whether every moved game is explained, never a figure of one arm against the other nor how many games moved. It may be run on any decks and any number of games.
  *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
@@ -38,7 +38,7 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
-import { draftRules, dryData, dryMarkdown, figuresOf, measuresMarkdown, REGISTERED, refusal, shortOf, soundness, type TriggersDeck } from "./sim-engine-move-triggers-core.js";
+import { REGISTERED, refusal, reportOf, shortOf, type TriggersDeck } from "./sim-engine-move-triggers-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
 const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" }, prereg: { type: "string" }, dry: { type: "boolean" } }, strict: true });
@@ -334,12 +334,11 @@ if (values.mode === "triggers") {
   try { await poolX.broadcast(decks); repX = await poolX.map(itemsX); } finally { await poolX.close(); }
   const byId = new Map(repX.filter((r): r is Extract<Reply, { kind: "triggers" }> => r.kind === "triggers").map((r) => [r.deck, r]));
   const rowsX: TriggersDeck[] = chosen.map((i) => { const { kind: _k, ...r } = byId.get(decks[i]!.id)!; return r; });
-  const everyDeck = real.length === REGISTERED.decks, said = dryData(rowsX, everyDeck), gates = dry ? [] : draftRules(rowsX), pass = [...soundness(rowsX, everyDeck), ...gates].every((g) => g.pass);
-  const mdX = [`# More triggers, ${dry ? "a dry run: nothing is compared" : "on against off"} (commit ${describe}, DERIVE ${DERIVE_VERSION})`, "", `${rowsX.length} decks, ${trials} games an arm, T10, paired by game.${dry ? "" : ` Rules sha256 ${rules}.`}`, "", ...(dry ? [] : measuresMarkdown(rowsX, gates, rules)), ...dryMarkdown(rowsX, everyDeck)];
-  for (const line of mdX) console.log(line);
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, dry, ...said, ...(dry ? {} : { rules, measured: gates, figures: figuresOf(rowsX), rows: rowsX }) }, null, 1));
-  if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
-  console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; worker time ${(rowsX.reduce((n, r) => n + r.ms, 0) / 1000).toFixed(1)} s; ${pass ? "PASS" : "FAIL"}${dry ? " (a dry run)" : ""}`);
+  const { markdown, json, pass } = reportOf({ decks: rowsX, trials, dry, full: real.length === REGISTERED.decks, rules, commit: describe, derive: DERIVE_VERSION });
+  for (const line of markdown) console.log(line);
+  if (values.json) writeFileSync(values.json, JSON.stringify(json, null, 1));
+  if (values.md) writeFileSync(values.md, `${markdown.join("\n")}\n`);
+  console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; worker time ${(rowsX.reduce((n, r) => n + r.ms, 0) / 1000).toFixed(1)} s; ${pass ? "PASS" : "FAIL"}${dry ? " (a dry run)" : " (of R1 to R5b; R6 and R7 are not asked here)"}`);
   process.exit(pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
