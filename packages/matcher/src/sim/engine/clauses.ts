@@ -70,7 +70,7 @@ export interface ActivationFacts {
   sacrificeSelf: boolean;
   /** The most lands its own steps put onto the battlefield. The pilot's fact: a mana source is given up (`sacrificeSelf`) only for at least as many lands (owner ruling 2026-12-21: never sacrifice a mana source to draw). The plan refuses nothing for it. */
   landsPut: number;
-  /** The rest of its cost, all of it paid (`extraCosts`): absent when it is mana, {T} and the permanent itself alone. */
+  /** The rest of its cost, all of it paid (`activationExtra`): absent when it is mana, {T} and the permanent itself alone. */
   extra?: ExtraCost;
   /** At most this many uses a turn. */
   perTurn?: number;
@@ -105,7 +105,7 @@ export interface ClauseDef {
 export interface Skipped { card: string; clause: number; /** The first reason, in the module's order. */ reason: string; /** Every reason the unit has (`read.unread`, then the engine's), `reason` first: what a fix has to clear for the unit to compile. */ all: string[]; /** `mana`: the mana-line path's, no gap. */ class: "unhandled" | "mana"; verbs: string[] }
 export interface Compiled {
   defs: ClauseDef[]; skipped: Skipped[];
-  /** With `extra`: the mandatory additional cost of the card, read or not (`spellCostOf`). A read one is no clause that runs: it is the `cost` of the card's spell clauses. */
+  /** The mandatory additional cost of the card, read or not (`spellCostOf`). A read one is no clause that runs: it is the `cost` of the card's spell clauses. */
   cost?: SpellCost;
 }
 
@@ -238,11 +238,11 @@ export function subtypesOffered(subtypes: readonly string[], text: string): bool
 }
 
 /** Compile one card's units (an activated clause the engine can pay and limit carries its `ActivationFacts`): the ClauseDefs, and why each other unit did not become one. Rules clauses only; a keyword or reminder clause and the card-level unit (clause 0) are neither. */
-export function compileClausesDetailed(dc: DeckCard, extra = false): Compiled {
+export function compileClausesDetailed(dc: DeckCard): Compiled {
   const defs: ClauseDef[] = [], skipped: Skipped[] = [];
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return { defs, skipped };
-  const units = engineUnits(dc, extra), spellCost = extra ? spellCostOf(dc) : undefined;
+  const units = engineUnits(dc), spellCost = spellCostOf(dc);
   const name = dc.card.name;
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "");
   for (const seg of segs) {
@@ -251,7 +251,7 @@ export function compileClausesDetailed(dc: DeckCard, extra = false): Compiled {
     if (u === undefined) continue;
     const text = seg.text;
     const verbs = stepsOf(u).map((s) => stepVerb(s, text, true)).filter((v): v is string => v !== null);
-    const paid = extra ? activationExtra(u) : undefined;
+    const paid = activationExtra(u);
     const skip = (reason: string, cls: "unhandled" | "mana" = "unhandled"): void => {
       const all = [reasonOf(reason), ...u.read.unread, ...engineReasons(u, text, true, paid)].filter((r, i, a) => a.indexOf(r) === i);
       skipped.push({ card: name, clause: seg.id, reason: reasonOf(reason), all, class: cls, verbs });
@@ -337,7 +337,7 @@ export function compileClausesDetailed(dc: DeckCard, extra = false): Compiled {
   }
   // AN ADDITIONAL OR ALTERNATIVE COST IS A SIBLING CLAUSE ("As an additional cost to cast this spell, discard a card." is clause 1, the effect clause 2): the unit that prints the cost cannot compile (`later: additional-cost`), and the
   // effect clause on its own is a FREE spell, not what the card does. Every other clause of such a card is refused too.
-  // With `extraCosts` on a cost the form holds is carried (`Compiled.cost`), and only one that is not read comes here.
+  // A cost the form holds is carried (`Compiled.cost`), so only one that is not read comes here.
   // CEILING: refuse the whole card rather than carry the cost. Measured 42 clauses refused over the 31,295 derived cards (2026-12-17).
   const COST = /^later: (?:additional|alternative)-cost$/;
   const costly = units.some((u) => u.read.unread.some((r) => COST.test(r)));

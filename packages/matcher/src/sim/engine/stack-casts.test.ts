@@ -41,7 +41,7 @@ test("every spell cast and every activation is put on the stack and resolves, la
   expect(events.length % 2).toBe(0);
 });
 
-test("each kind of cast site is on the stack: accelerant, ritual, land-fetch spell, free spell, plain permanent, fetchland activation", () => {
+test("each kind of cast site is on the stack: accelerant, ritual, land-fetch spell, free spell, plain permanent, fetchland activation, a rock given up for a card", () => {
   const { events } = run();
   const spells = new Set(events.filter((e) => e.ev === EV_PUT && e.kind === OBJ_SPELL && e.fx === FX_NONE).map((e) => e.name));
   for (const n of ["Sol Ring", "Llanowar Elves", "Kodama's Reach", "Dark Ritual", "Prophetic Prism", "Free Charm"]) expect(spells.has(n), n).toBe(true);
@@ -50,7 +50,7 @@ test("each kind of cast site is on the stack: accelerant, ritual, land-fetch spe
   // A fetchland is an activated ability, not a spell (CR 602.2), and a land play is not on the stack at all (CR 116.2a).
   const abilities = events.filter((e) => e.ev === EV_PUT && e.kind === OBJ_ABILITY);
   expect(abilities.length).toBeGreaterThan(0);
-  expect(new Set(abilities.map((e) => e.name))).toEqual(new Set(["Polluted Delta"]));
+  expect(new Set(abilities.map((e) => e.name))).toEqual(new Set(["Polluted Delta", "Mind Stone"]));
   expect(spells.has("Forest")).toBe(false);
   expect(spells.has("Polluted Delta")).toBe(false);
 });

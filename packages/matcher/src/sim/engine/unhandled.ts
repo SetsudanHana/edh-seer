@@ -12,7 +12,7 @@
 import type { DeckCard } from "../../types.js";
 import { segment } from "@edh-seer/tagger/segment";
 import type { Unit } from "@edh-seer/tagger/schema";
-import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnits, type Verdict } from "./unit-gaps.js";
+import { classOfUnit, e4aClause, engineReasons, pureEntersTapped, sentenceCount, stepsOf, unitVerbs, unpaidUnit, type Verdict } from "./unit-gaps.js";
 import { countsAsLand } from "../../typeline.js";
 import { engineUnits } from "./extra-cost.js";
 import type { CardDef } from "./compile.js";
@@ -72,7 +72,7 @@ export function clauseTotal(dc: DeckCard): number {
  *  The choice (against overriding CF1's reasons for that shape in derive) keeps the exemption where the engine's own path is, and leaves a land clause with another effect on the normal path (`pureEntersTapped`).
  *  A mode clause with no unit of its own is its header's (`Unit.modes`). A rules clause with no unit, and a card with tags but no `units` at all, are rows (`unit: no unit`, `unit: no card form`): never a silent handled.
  *  The card-level unit (clause 0) is no printed clause: each `derive:` reason it holds (`unknownTriggers`, `unclaimed` naming no rules clause) is ONE card-level row (clause -1, empty sentence, class unknown). */
-export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>, extra = false): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
+export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate: string | undefined, plan: ClausePlan, declined?: ReadonlyMap<number, string>): { unhandled: UnhandledRow[]; needsOpponents: UnhandledRow[] } {
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   const tags = dc.tags;
   if (tags === null) return { unhandled, needsOpponents };
@@ -80,7 +80,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
   const typeLine = dc.card.typeLine ?? "";
   const isLand = /\bLand\b/.test(typeLine);
   const segs = segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], typeLine);
-  const units = engineUnits(dc, extra);
+  const units = engineUnits(dc);
   // EXTRA COSTS: a card that is never cast makes no mana either, unless it is played as the land on its back.
   const keptVerbs: ReadonlySet<string> = plan.cost?.waits === undefined || countsAsLand(dc.card) ? defVerbs : NO_VERBS;
   const abilities = (tags.abilities ?? []) as readonly { clause?: number; claimsNothing?: string }[];
@@ -95,7 +95,7 @@ export function rowsOf(dc: DeckCard, defVerbs: ReadonlySet<string>, landTemplate
       continue;
     }
     const riders = abilities.filter((a) => a.clause === seg.id && (a.claimsNothing === "mana-rider" || a.claimsNothing === "self-loss")).length;
-    const cls = classOfUnit(u.additional === undefined ? u : unpaidUnits([u])[0]!, sentence, seg.abilityType, riders);
+    const cls = classOfUnit(unpaidUnit(u), sentence, seg.abilityType, riders);
     if (landTemplate !== undefined && landTemplate !== "unclassified" && e4aClause(isLand, seg.abilityType, sentence)) continue; // E4a runs it
     const reading = u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread");
     const engine = engineReasons(u, sentence)[0];
@@ -131,10 +131,9 @@ const byCardThenClause = (a: UnhandledRow, b: UnhandledRow): number => (a.card <
 
 /** THE JOIN, once per run. `cards` are the deck's and the priced commanders' cards, each with its compiled def. A card without tags is UNREAD (its own list) and is skipped.
  *  `declined`: by card name, the activated clauses of its plan the pilot never uses and why, as the pilot itself decided (`legacy.ts` `plan`; Mind Stone's draw gives up a mana source). Any other activation in the plan is handled, whether or not a game comes to use it.
- *  `half`: the half-card facts the engine planned with (`legacy.ts`), so the list and the game cannot disagree.
- *  `extra`: the run pays extra costs (`LegacyOptions.extraCosts`), so a card that waits for its cost is named so.
+ *  `deaths`: the half-card facts the engine planned with (`legacy.ts`), so the list and the game cannot disagree.
  *  The defs of copies of one name are one set of verbs (their defs are equal but for the deck's slots). */
-export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined?: ReadonlyMap<string, ReadonlyMap<number, string>>, half?: Deaths, extra = false): UnhandledFields {
+export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** Does the engine make mana from this card in this call (`legacy.ts` `makesMana`)? */ mana: boolean; /** A priced commander (its spell clauses do not apply). */ commander?: boolean }[], declined: ReadonlyMap<string, ReadonlyMap<number, string>> | undefined, deaths: Deaths): UnhandledFields {
   const verbsOf = new Map<string, { dc: DeckCard; verbs: Set<string>; land?: string; commander: boolean }>();
   for (const { dc, def, mana, commander } of cards) {
     if (dc.tags === null) continue;
@@ -146,7 +145,7 @@ export function joinUnhandled(cards: readonly { dc: DeckCard; def: CardDef; /** 
   }
   const unhandled: UnhandledRow[] = [], needsOpponents: UnhandledRow[] = [];
   for (const { dc, verbs, land, commander } of verbsOf.values()) {
-    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, half, extra), declined?.get(dc.card.name), extra);
+    const r = rowsOf(dc, verbs, land, planCard(dc, commander, land, deaths), declined?.get(dc.card.name));
     unhandled.push(...r.unhandled); needsOpponents.push(...r.needsOpponents);
   }
   return { unhandled: unhandled.sort(byCardThenClause), needsOpponents: needsOpponents.sort(byCardThenClause) };

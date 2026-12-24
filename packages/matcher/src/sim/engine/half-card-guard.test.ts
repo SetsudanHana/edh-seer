@@ -17,7 +17,7 @@ const forest = (): DeckCard => ({ card: { name: "Forest", typeLine: "Basic Land 
 
 test("a death that a skipped trigger watches stops the run; without the watcher the same deck plays on", () => {
   const elders = Array.from({ length: 15 }, (_, i) => copy("Sakura-Tribe Elder", `Elder ${i}`, {})), forests = Array.from({ length: 30 }, forest);
-  const run = (cards: DeckCard[]) => simulateLegacy(cards, { trials: 20, turns: 6, seed: 5, holdUp: 0, answers: new Set(), protection: new Set(), halfCards: true } as LegacyOptions);
+  const run = (cards: DeckCard[]) => simulateLegacy(cards, { trials: 20, turns: 6, seed: 5, holdUp: 0, answers: new Set(), protection: new Set() } as LegacyOptions);
   expect(() => run([...elders, ...Array.from({ length: 15 }, (_, i) => watcher(i)), ...forests])).toThrow(/was skipped as one that cannot fire/);
   expect(() => run([...elders, ...forests])).not.toThrow();
 });

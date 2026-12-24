@@ -1,10 +1,11 @@
 /** ACTIVATED CLAUSES IN THE PLAN (the "activations run" unit, T1, #1993). Real rows from Mongo at DERIVE 637 (`__fixtures__/activation-cards.json`, 2026-12-21), oracle text as stored. A read-complete activated unit is in the plan when the engine can pay every part of its cost
- *  (mana, {T}, the sacrifice of itself), can honour every limit and can run every step; each other unit keeps a reason of its own. */
+ *  (mana, {T}, the sacrifice of itself; what it pays beside them is `extra-cost.test.ts`'s), can honour every limit and can run every step; each other unit keeps a reason of its own. */
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { FETCHLAND_KEPT, planCard, type ClausePlan } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { compileClausesDetailed } from "./clauses.js";
 import { compileDefs } from "./compile.js";
 
@@ -12,7 +13,7 @@ const fx = JSON.parse(readFileSync(new URL("./__fixtures__/activation-cards.json
 const real = (n: string): DeckCard => structuredClone(fx[n]) as DeckCard;
 /** The card with one unit changed: SYNTHETIC, for a shape no card of the fixture prints. */
 const edited = (n: string, clause: number, edit: (u: Unit) => Unit): DeckCard => { const d = real(n); return { ...d, tags: { ...d.tags!, units: d.tags!.units!.map((u) => (u.clause === clause ? edit(u) : u)) } }; };
-const plan = (dc: DeckCard): ClausePlan => planCard(dc, false);
+const plan = (dc: DeckCard): ClausePlan => planCard(dc, false, undefined, NOTHING_DIES);
 const ids = (p: ClausePlan): number[] => p.run.map((d) => d.clause);
 
 describe("an activation the engine can pay, limit and run is in the plan", () => {
@@ -27,6 +28,8 @@ describe("an activation the engine can pay, limit and run is in the plan", () =>
     ["Spectral Sailor", 3, { mana: "{3}{U}", tap: false, sacrificeSelf: false, landsPut: 0 }],
     ["Merfolk Looter", 1, { tap: true, sacrificeSelf: false, landsPut: 0 }],
     ["Intrepid Tenderfoot", 1, { mana: "{3}", tap: false, sacrificeSelf: false, landsPut: 0, timing: "sorcery" }],
+    ["Greed", 1, { mana: "{B}", tap: false, sacrificeSelf: false, landsPut: 0, extra: { life: 2 } }],
+    ["Doom Whisperer", 2, { tap: false, sacrificeSelf: false, landsPut: 0, extra: { life: 2 } }],
   ])("%s: clause %i", (n, clause, activation) => {
     const p = plan(real(n));
     expect(ids(p)).toEqual([clause]);
@@ -54,10 +57,8 @@ describe("an activation the engine can pay, limit and run is in the plan", () =>
 describe("everything else is refused, each with its own reason", () => {
   test.each([
     ["War Room", 2, "action: pay other"],
-    ["Greed", 1, "action: pay life"],
     ["Endless Atlas", 1, "limits: if same-name (engine)"],
     ["Augur il-Vec", 2, "limits: timing upkeep (engine)"],
-    ["Doom Whisperer", 2, "action: pay life"],
   ])("%s clause %i: %s", (n, clause, reason) => {
     const p = plan(real(n));
     expect(p.run).toEqual([]);
@@ -78,7 +79,7 @@ describe("everything else is refused, each with its own reason", () => {
     expect(with_((u) => ({ ...u, cost: { mana: "{S}" } }))).toBe("action: pay mana {S}");
     expect(with_((u) => ({ ...u, cost: { mana: "{1}", untap: true } }))).toBe("action: pay untap");
     expect(with_((u) => ({ ...u, cost: { loyalty: "+1" }, limits: { loyalty: true } }))).toBe("action: pay loyalty");
-    expect(with_((u) => ({ ...u, cost: { mana: "{1}", sacrifice: other } }))).toBe("action: pay sacrifice");
+    expect(with_((u) => ({ ...u, cost: { mana: "{1}", sacrifice: [{ ...other[0]!, amount: "X" }] } }))).toBe("action: pay sacrifice");
     expect(with_((u) => ({ ...u, cost: { mana: "{1}", sacrifice: self, discard: other } }))).toBe("action: pay discard");
     expect(with_((u) => ({ ...u, cost: { mana: "{1}", removeCounter: self } }))).toBe("action: pay remove-counter");
   });
@@ -93,7 +94,7 @@ describe("everything else is refused, each with its own reason", () => {
   test("SYNTHETIC: vanishing is refused like fading; the keyword alone, on a card with no activation in the plan, says nothing", () => {
     const keyed = (n: string): DeckCard => { const d = real(n); return { ...d, card: { ...d.card, keywords: ["Vanishing"] } } as DeckCard; };
     expect(plan(keyed("Merfolk Looter")).refusal).toBe("keyword: vanishing");
-    expect([...plan(keyed("Greed")).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
+    expect([...plan(keyed("Endless Atlas")).reasons.values()].some((r) => r.startsWith("keyword:"))).toBe(false);
   });
   test("Radioactive Spider: 'a Spider Hero card' is one card with both subtypes, and the filter reads its list as either; refused. A Panorama's list is joined with commas and 'or', and runs", () => {
     const p = plan(real("Radioactive Spider"));

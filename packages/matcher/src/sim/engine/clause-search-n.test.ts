@@ -9,12 +9,13 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-search-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 
 /** An env whose library holds `lib`: a search of up to N finds the first N (the policy's choice is a fixed order here), a put records where each went. */
 function env(lib: string[]): { e: ExecEnv<string>; log: string[]; asked: number[] } {
@@ -30,8 +31,8 @@ function env(lib: string[]): { e: ExecEnv<string>; log: string[]; asked: number[
 
 describe("up-to-N land searches are run", () => {
   test.each(["Explosive Vegetation", "Migration Path", "Nissa's Renewal", "Nissa's Expedition"])("%s: the clause is run, not refused", (n) => {
-    expect(planCard(real(n), false).run.length).toBe(1);
-    expect(planCard(real(n), false).run[0]!.steps[0]).toMatchObject({ op: "search", upTo: true });
+    expect(planCard(real(n), false, undefined, NOTHING_DIES).run.length).toBe(1);
+    expect(planCard(real(n), false, undefined, NOTHING_DIES).run[0]!.steps[0]).toMatchObject({ op: "search", upTo: true });
   });
   test("Explosive Vegetation: up to 2 are found and BOTH go onto the battlefield tapped", () => {
     const { e, log, asked } = env(["Forest", "Island", "Swamp"]);

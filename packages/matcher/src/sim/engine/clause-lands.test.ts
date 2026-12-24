@@ -9,13 +9,14 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { EV_ENTERS, EV_LAND_PLAY } from "./events.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-lands-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 
 function env(): { e: ExecEnv<string>; log: string[] } {
   const log: string[] = [];
@@ -25,7 +26,7 @@ function env(): { e: ExecEnv<string>; log: string[] } {
 
 describe("the clause is read and run", () => {
   test.each(["Explore", "Urban Evolution"])("%s: the card is whole and its land-play step compiles", (n) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.refusal, n).toBeUndefined();
     expect(p.run.length).toBeGreaterThan(0);
     const step = p.run.flatMap((d) => d.steps).find((s) => s.op === "land-play")!;
@@ -85,13 +86,13 @@ describe("in a simulated game", () => {
 /** CR 716.4: an adventurer card has only its normal characteristics except on the stack as an Adventure. The engine casts a card, never "as an Adventure", so casting the creature runs none of the Adventure half's clauses. */
 describe("an Adventure half is not run when the creature is cast (CR 716.4)", () => {
   test.each(["Beanstalk Wurm // Plant Beans", "Beorn, Reluctant Host // Till and Tend"])("%s: no clause is run, the card is not refused, the Adventure's clause says why", (n) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.run).toEqual([]);
     expect(p.refusal).toBeUndefined();
     expect(p.reasons.get(2)).toBe("face: adventure");
   });
   test("Sagu Wildling // Roost Seek: the creature's own trigger runs, the Adventure's search does not", () => {
-    const p = planCard(real("Sagu Wildling // Roost Seek"), false);
+    const p = planCard(real("Sagu Wildling // Roost Seek"), false, undefined, NOTHING_DIES);
     expect(p.run.map((d) => d.id)).toEqual(["Sagu Wildling // Roost Seek#2"]);
     expect(p.refusal).toBeUndefined();
     expect(p.reasons.get(3)).toBe("face: adventure");
@@ -117,7 +118,7 @@ describe("an extra land play from a plain-step spell (a land-play-only spell)", 
     const spell = real("Explore");
     spell.card = { ...spell.card, name: "Land Play Only", oracleText: "You may play an additional land this turn.", manaCost: "{G}", manaValue: 1 } as never;
     spell.tags = { ...spell.tags!, units: spell.tags!.units!.filter((u) => u.clause === 1) } as never;
-    expect(planCard(spell, false).run.length).toBe(1);
+    expect(planCard(spell, false, undefined, NOTHING_DIES).run.length).toBe(1);
     const deck = [spell, ...Array.from({ length: 39 }, f)];
     const plays: number[] = [];
     simulateLegacy(deck, { ...answerNames(deck), trials: 20, turns: 2, seed: 5, holdUp: 0, mulligan: false, forceName: "Land Play Only", forceTurn: 1, cardsAvailable: "perGame",

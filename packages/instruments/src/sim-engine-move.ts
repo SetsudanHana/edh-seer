@@ -13,8 +13,6 @@
  *
  *  `--mode scaling` (L2, #1993): OLD = `scalingLiteral` off, NEW = on (cast-trigger mana on in both), both arms (greedy, held) through the product call, per game. Gates: decks holding no literally read scaling source identical per game (G1); every moved game of an in-scope deck has, at or before its first differing turn, a payment TAPPED a read scaling source with units other than the old value (strict), or such a source stood on the battlefield with no traced use (helper only), or was in hand or the command zone (loose; the three counts reported apart) (G2); direction is EITHER (a fall of more than 2 se is reported by name, no gate); speed as cast-trigger (`--no-time` skips it). `--json`, `--md`.
  *
- *  `--mode costs --prereg FILE` (#1993): `halfCards` and `extraCosts`, off and on. Three arms, each greedy and hold-up through the product call's own options, paired by game: 0 = neither, A = half cards, AB = both; the decision is AB against 0. Gates: the frozen rules R1 to R6 (`sim-engine-move-costs-core.ts`; how a game is explained: `sim-engine-move-costs-run.ts`); exit 1 when one fails. `--json` holds every row, `--md` the tables, T with a reason per card among them. A REAL DECK IS REFUSED (exit 2) without the pre-registration, by its sha256, and in any run but the whole registered one (`--only`, `--skip`, `--trials`, a dirty tree); `--only S-FIX` runs without it. S-FIX is left out of a run on real decks.
- *
  *  Usage: npx tsx packages/instruments/src/sim-engine-move.ts [--only <deck id substring>]... [--skip <substring>]... [--trials N] [--workers N] [--json FILE] [--no-time] [--no-memo-check]
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
@@ -37,10 +35,9 @@ import type { DeckCard } from "@edh-seer/matcher/types";
 import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { ARMS, PORT_TRIALS, portDeck, provenanceLine, sFix, type PortDeck } from "./sim-engine-port-core.js";
 import { commitRowOf, evaluateMove, evaluateTaps, evaluateTimings, tapsMarkdown, timingsMarkdown, type TapsRow, type TimingsRow, summariseCommit, type CommitRow, formatClasses, formatRows, speedLines, type MoveRow, type SpeedRow, evaluateCastTrigger, castMarkdown, evaluateScaling, scalingMarkdown, type ScaleRow, castSpeedLines, type CastRow, type CastSpeedRow, evaluateHeld, heldMarkdown, heldSpeedLines, type HeldRow, type HeldSpeedRow } from "./sim-engine-move-core.js";
-import { costsMarkdown, evaluateCosts, figuresOf, refusal, shortOf, touchedList, type CostsDeck } from "./sim-engine-move-costs-core.js";
 import type { Item, Reply } from "./sim-engine-move-worker.js";
 
-const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" }, prereg: { type: "string" } }, strict: true });
+const { values } = parseArgs({ options: { trials: { type: "string" }, only: { type: "string", multiple: true }, skip: { type: "string", multiple: true }, workers: { type: "string" }, json: { type: "string" }, "no-time": { type: "boolean" }, "allow-dirty": { type: "boolean" }, "no-memo-check": { type: "boolean" }, mode: { type: "string" }, old: { type: "string" }, fork: { type: "boolean" }, "fork-per-game": { type: "boolean" }, bank: { type: "string" }, "default-taps": { type: "boolean" }, against: { type: "string" }, caps: { type: "string" }, md: { type: "string" }, "e2-json": { type: "string" }, "verify-digest": { type: "boolean" } }, strict: true });
 const trials = values.trials ? Number(values.trials) : PORT_TRIALS;
 const workers = values.workers ? Number(values.workers) : 4;
 const skip = values.skip ?? [], only = values.only ?? [];
@@ -55,19 +52,11 @@ console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts"
 const graph = await build({ entryPoints: ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"], bundle: true, write: false, outdir: "out", metafile: true, platform: "node", format: "esm", logLevel: "silent", absWorkingDir: process.cwd() });
 const inputs = Object.keys(graph.metafile.inputs).sort();
 const graphHash = createHash("sha256");
-for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts", "packages/instruments/src/sim-engine-move-costs-core.ts", "packages/instruments/src/sim-engine-move-costs-run.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
-console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 5 instrument files, sha256 ${graphHash.digest("hex")}`);
+for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
+console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 3 instrument files, sha256 ${graphHash.digest("hex")}`);
 const dirty = describe.endsWith("-dirty");
 if (dirty && !values["allow-dirty"]) { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
 
-const picked = (id: string): boolean => only.length === 0 || only.some((s) => id.includes(s));
-const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
-const all = [...calibrationDecks(), ...preconDecks(precons)].filter((d) => picked(d.id));
-const skipped = all.filter((d) => skip.some((s) => d.id.includes(s))).map((d) => d.id);
-if (values.mode === "costs") {
-  const realDecks = all.length - skipped.length, no = refusal(realDecks, values.prereg === undefined ? undefined : sha(values.prereg), shortOf({ realDecks, trials, only, skip, dirty }));
-  if (no !== undefined) { console.log(`--mode costs: REFUSED, ${no}`); process.exit(2); }
-}
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
 const tagsLookup = createTagsLookup(store.db);
@@ -82,6 +71,10 @@ async function load(id: string, decklist: string, commanderBox?: string): Promis
   return portDeck({ id, commanders: cards.filter((dc) => cmd.has(dc.card.name)), library: cards.filter((dc) => !cmd.has(dc.card.name)) });
 }
 
+const precons = JSON.parse(readFileSync("packages/data/precons.json", "utf8")) as Precon[];
+const picked = (id: string): boolean => only.length === 0 || only.some((s) => id.includes(s));
+const all = [...calibrationDecks(), ...preconDecks(precons)].filter((d) => picked(d.id));
+const skipped = all.filter((d) => skip.some((s) => d.id.includes(s))).map((d) => d.id);
 const decks: PortDeck[] = [];
 if (picked("S-FIX") && !skip.some((s) => "S-FIX".includes(s))) decks.push(portDeck(sFix(JSON.parse(readFileSync("packages/matcher/src/fixtures/goldfish-cards.json", "utf8")) as DeckCard[])));
 for (const d of all) if (!skipped.includes(d.id)) decks.push(await load(d.id, d.decklist, d.commanders));
@@ -320,24 +313,6 @@ if (values.mode === "scaling") {
   if (values.md) writeFileSync(values.md, `${mdS.join("\n")}\n`);
   console.log(`wall ${Math.round(performance.now() - wS)} ms on ${workers} workers; ${vS.pass ? "PASS" : "MISS"}${shrunk ? " (NOT the full run)" : ""}`);
   process.exit(vS.pass ? 0 : 1);
-}
-if (values.mode === "costs") {
-  const real = decks.map((_, i) => i).filter((i) => decks[i]!.id !== "S-FIX"), chosen = real.length > 0 ? real : decks.map((_, i) => i);
-  const itemsX: Item[] = [...chosen].sort((a, b) => Number(decks[b]!.id.includes("Eldrazi")) - Number(decks[a]!.id.includes("Eldrazi")) || a - b).map((deck): Item => ({ deck, arm: 0, kind: "costs", trials }));
-  setFlagsFromString("--max-old-space-size=2560");
-  const poolX = createPool<Item, Reply>(new URL("./sim-engine-move-worker.ts", import.meta.url), { workers });
-  const wX = performance.now();
-  let repX: Reply[];
-  try { await poolX.broadcast(decks); repX = await poolX.map(itemsX); } finally { await poolX.close(); }
-  const byId = new Map(repX.filter((r): r is Extract<Reply, { kind: "costs" }> => r.kind === "costs").map((r) => [r.deck, r]));
-  const rowsX: CostsDeck[] = chosen.map((i) => { const { kind: _k, ...r } = byId.get(decks[i]!.id)!; return r; });
-  const full = shortOf({ realDecks: real.length, trials, only, skip, dirty }).length === 0;
-  const vX = evaluateCosts(rowsX, full), mdX = costsMarkdown(rowsX, vX, { commit: describe, trials, full, derive: DERIVE_VERSION });
-  for (const line of mdX) console.log(line);
-  if (values.json) writeFileSync(values.json, JSON.stringify({ derive: DERIVE_VERSION, describe, trials, full, verdict: vX, touched: touchedList(rowsX), figures: figuresOf(rowsX), decks: rowsX }, null, 1));
-  if (values.md) writeFileSync(values.md, `${mdX.join("\n")}\n`);
-  console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; worker time ${(rowsX.reduce((n, r) => n + r.ms, 0) / 1000).toFixed(1)} s; ${vX.pass ? "PASS" : "FAIL"}${full ? "" : " (NOT the registered run)"}`);
-  process.exit(vX.pass ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

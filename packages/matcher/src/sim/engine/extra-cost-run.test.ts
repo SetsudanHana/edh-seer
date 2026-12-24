@@ -1,4 +1,4 @@
-/** EXTRA COSTS PAID (#1993, option `extraCosts`; owner rulings 2026-12-21 to 2026-12-23): a spell's additional cost is checked before the cast and paid exactly once, between the mana and the cast (CR 601.2h, 601.2i); a card whose cost cannot be paid, or of which nothing would run but the cost, waits in the hand.
+/** EXTRA COSTS PAID (#1993; owner rulings 2026-12-21 to 2026-12-23): a spell's additional cost is checked before the cast and paid exactly once, between the mana and the cast (CR 601.2h, 601.2i); a card whose cost cannot be paid, or of which nothing would run but the cost, waits in the hand.
  *  Real rows from Mongo at DERIVE 638 (`__fixtures__/extra-cost-cards.json`), some with their mana cost changed so the games reach them. `extraCheck` is on in every game: it throws on a costed cast with no payment, a second one or one of the wrong size. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
@@ -26,7 +26,7 @@ type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
 const COST = 8;
 const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): { ev: Trace[]; res: ReturnType<typeof simulateLegacy> } => {
   const ev: Trace[] = [];
-  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, doNothing: "perGame", extraCosts: true, clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
+  const res = simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 40, turns: 6, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, doNothing: "perGame", clauseTrace: (e) => ev.push(e), ...extra } as LegacyOptions);
   return { ev, res };
 };
 const casts = (ev: Trace[], card: string): Trace[] => ev.filter((e) => e.kind === "emit" && e.event === EV_CAST && e.card === card);
@@ -225,7 +225,7 @@ describe("a sacrifice", () => {
       return d;
     };
     const deck = [...times(12, () => real("Village Rites")), ...times(12, watcher), ...swamps(16)];
-    const { ev, res } = play(deck, { halfCards: true, reportUnhandled: true });
+    const { ev, res } = play(deck, { reportUnhandled: true });
     expect(sacrifices(ev).length).toBeGreaterThan(20);
     expect(new Set(res.unhandled!.filter((u) => u.card === "Watcher").map((u) => u.clause))).toEqual(new Set([1, 2]));
   });
@@ -509,7 +509,7 @@ describe("an ability that sacrifices another permanent", () => {
     expect(sacrifices(ev)).toEqual([]);
   });
   test("a land for a creature is ramp, and waits for the empty hand all the same (Wight of the Reliquary)", () => {
-    const { pays, ev } = payments([...times(4, () => act("Wight of the Reliquary", { manaCost: "{1}", manaValue: 3 })), ...small, ...swamps(20)], { turns: 8, trials: 100, halfCards: true });
+    const { pays, ev } = payments([...times(4, () => act("Wight of the Reliquary", { manaCost: "{1}", manaValue: 3 })), ...small, ...swamps(20)], { turns: 8, trials: 100 });
     expect(pays.length).toBeGreaterThan(10);
     expect(new Set(pays.map((p) => p.hand))).toEqual(new Set([0]));
     expect(steps(ev, "Wight of the Reliquary#3").filter((e) => e.card === "search")).toHaveLength(pays.length);
@@ -526,7 +526,7 @@ describe("an ability that sacrifices another permanent", () => {
 
 describe("an ability that discards", () => {
   test("Trade Routes discards a land for a card, after the spells and the land drop", () => {
-    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(6, () => vanilla(9)), ...swamps(28)], { halfCards: true, turns: 7 });
+    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(6, () => vanilla(9)), ...swamps(28)], { turns: 7 });
     expect(pays.length).toBeGreaterThan(40);
     expect(new Set(pays.flatMap((p) => p.discarded))).toEqual(new Set(["Swamp"]));
     expect(pays.every((p) => p.discarded.length === 1)).toBe(true);
@@ -537,7 +537,7 @@ describe("an ability that discards", () => {
   });
   test("a land drawn at the end step before our turn may be discarded with the turn's land play unused: no land is played there (CR 305.3)", () => {
     const answer = vanilla(1, "Instant", "Answer"); answer.card = { ...answer.card, manaCost: "{B}" } as never;
-    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => real("Village Rites", { manaCost: "{1}" })), ...times(8, () => cheap(1, "One")), ...times(6, () => structuredClone(answer)), ...swamps(16)], { holdUp: "held", answers: new Set(["Answer"]), halfCards: true, turns: 9, trials: 300 });
+    const { pays, ev } = payments([...times(6, () => real("Trade Routes", { manaCost: "{0}", manaValue: 0 })), ...times(8, () => real("Village Rites", { manaCost: "{1}" })), ...times(8, () => cheap(1, "One")), ...times(6, () => structuredClone(answer)), ...swamps(16)], { holdUp: "held", answers: new Set(["Answer"]), turns: 9, trials: 300 });
     expect(pays.filter((p) => p.clause === "Trade Routes#2").length).toBeGreaterThan(40);
     expect(casts(ev, "Village Rites").length).toBeGreaterThan(40);
   });
@@ -562,7 +562,7 @@ describe("an ability that discards", () => {
     return { both, before };
   };
   test("without {T} it waits for the spells: Thunderhead Gunner", () => {
-    const { ev, pays } = payments([...times(4, () => real("Thunderhead Gunner", { manaCost: "{0}", manaValue: 0 })), ...times(14, () => cheap(3, "Three")), ...swamps(20)], { turns: 7, trials: 100, halfCards: true });
+    const { ev, pays } = payments([...times(4, () => real("Thunderhead Gunner", { manaCost: "{0}", manaValue: 0 })), ...times(14, () => cheap(3, "Three")), ...swamps(20)], { turns: 7, trials: 100 });
     const { both, before } = beforeSpells(ev, pays, "Thunderhead Gunner#2", "Three");
     expect(both).toBeGreaterThan(20);
     expect(before).toBe(0);
@@ -603,7 +603,7 @@ describe("an ability that discards", () => {
     expect(eats.pays.length).toBeGreaterThan(20);
   });
   test("a card is not discarded for a minor effect, and the list says why", () => {
-    const { ev, res } = play([...times(8, () => act("Mindless Automaton", { manaCost: "{1}", manaValue: 1 })), ...swamps(22)], { reportUnhandled: true, halfCards: true });
+    const { ev, res } = play([...times(8, () => act("Mindless Automaton", { manaCost: "{1}", manaValue: 1 })), ...swamps(22)], { reportUnhandled: true });
     expect(costs(ev)).toEqual([]);
     expect(res.unhandled!.find((u) => u.card === "Mindless Automaton" && u.clause === 2)?.reason).toBe("declined: discards a card for a minor effect");
   });
@@ -704,7 +704,7 @@ describe("a land is given up for as many lands", () => {
       for (const e of ev) { if (e.kind === "step" && e.card === "search") on = true; else if (e.kind === "emit") { if (e.event === EV_SHUFFLE) on = false; else if (on && e.event === EV_ENTERS) n[e.card!] = (n[e.card!] ?? 0) + 1; } }
       return n;
     };
-    const wight = found("Windswept Heath", [...times(8, () => real("Wight of the Reliquary", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => cheap(0, "Memnite"))], { halfCards: true });
+    const wight = found("Windswept Heath", [...times(8, () => real("Wight of the Reliquary", { manaCost: "{1}", manaValue: 1 })), ...times(12, () => cheap(0, "Memnite"))]);
     expect(wight["Forest"]).toBeGreaterThan(20);
     expect(wight["Windswept Heath"]).toBeUndefined();
     expect(found("Flagstones of Trokair", times(10, () => crop({ manaCost: "{1}" })))["Flagstones of Trokair"]).toBeGreaterThan(10);
@@ -820,21 +820,17 @@ describe("a mana rock is cracked for a card only with an empty hand", () => {
     expect(both.length).toBeGreaterThan(5);
     expect(both.filter((t) => t[0] === "Dockside Chef").length).toBeGreaterThan(both.length / 2);
   });
-  test("the not-run list: no row with the option on, today's with it off; a land that would draw keeps its own", () => {
+  test("the not-run list: no row for a rock; a land that would draw keeps its own", () => {
     const SOURCE = "declined: gives up a mana source";
-    const row = (n: string, extraCosts: boolean): string[] => play([act(n), ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true, extraCosts }).res.unhandled!.filter((u) => u.card === n).map((u) => u.reason);
-    for (const n of ["Mind Stone", "Commander's Sphere"]) expect([row(n, true), row(n, false)], n).toEqual([[], [SOURCE]]);
-    expect(row("Fiery Islet", true)).toEqual([SOURCE]);
+    const row = (n: string): string[] => play([act(n), ...swamps(20)], { trials: 1, turns: 1, reportUnhandled: true }).res.unhandled!.filter((u) => u.card === n).map((u) => u.reason);
+    for (const n of ["Mind Stone", "Commander's Sphere"]) expect(row(n), n).toEqual([]);
+    expect(row("Fiery Islet")).toEqual([SOURCE]);
   });
   test("a commander is never given up, a rock or not", () => {
     const { ev, res } = play(swamps(30), { alsoPrice: [stone()], turns: 7, reportUnhandled: true });
     expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === "Mind Stone")).toBe(true);
     expect(sacrifices(ev)).toEqual([]);
     expect(res.unhandled!.map((u) => u.reason)).toEqual(["declined: gives up a mana source"]);
-  });
-  test("with the option off no rock is ever cracked", () => {
-    const { ev } = play([...times(8, () => stone()), ...times(8, () => sphere()), ...swamps(20)], { extraCosts: false, turns: 8 });
-    expect(sacrifices(ev)).toEqual([]);
   });
 });
 
@@ -865,41 +861,42 @@ describe("a card that waits is no card we can cast, in any choice", () => {
     expect(seen.length).toBeGreaterThan(20);
     for (const t of seen) expect(ev.some((e) => e.trial === t && e.kind === "emit" && e.event === EV_LAND_PLAY && e.card === LAND), `trial ${t}`).toBe(true);
   });
-  test("a hand whose only cheap spell waits is no keep: every such game goes to six", () => {
-    const sizes = (extraCosts: boolean): Set<number> => { const s = new Set<number>(); play([...times(12, () => blue({ manaValue: 1, manaCost: "{U}" })), ...times(10, () => vanilla(6)), ...islands(18)], { mulligan: true, turns: 1, extraCosts, observeOpen: (g) => s.add(g.hand.length) }); return s; };
-    expect(sizes(true)).toEqual(new Set([6]));
-    expect(sizes(false).has(7)).toBe(true);
+  test("a hand whose only cheap spell waits is no keep: every such game goes to six, and one with a spell of the same cost that does not wait keeps seven", () => {
+    const sizes = (cheapest: () => DeckCard): Set<number> => { const s = new Set<number>(); play([...times(12, cheapest), ...times(10, () => vanilla(6)), ...islands(18)], { mulligan: true, turns: 1, observeOpen: (g) => s.add(g.hand.length) }); return s; };
+    expect(sizes(() => blue({ manaValue: 1, manaCost: "{U}" }))).toEqual(new Set([6]));
+    expect(sizes(() => vanilla(1)).has(7)).toBe(true);
   });
   test("nor does a cheap commander that waits make a keep", () => {
     const boss = blue({ name: "Boss" }), s = new Set<number>();
     play([...times(20, () => vanilla(6)), ...islands(20)], { mulligan: true, turns: 1, alsoPrice: [boss], observeOpen: (g) => s.add(g.hand.length) });
     expect(s).toEqual(new Set([6]));
   });
-  test("a card with no tags waits too: its printed cost is not read (Main Event Horizon)", () => {
+  test("a card with no tags waits too: its printed cost is not read (Main Event Horizon), and without that line it is cast", () => {
     // Oracle text from Mongo, no tags row there either.
-    const main = (): DeckCard => ({ card: { ...vanilla(1, "Sorcery", "Main Event Horizon").card, oracleText: "As an additional cost to cast this spell, choose A through M or N through Z.\nDestroy each creature whose name begins with a letter in the chosen range." }, tags: null }) as unknown as DeckCard;
-    const n = (extraCosts: boolean): number => casts(play([...times(12, main), ...mountains(28)], { extraCosts }).ev, "Main Event Horizon").length;
-    expect(n(true)).toBe(0);
-    expect(n(false)).toBeGreaterThan(20);
+    const COST_LINE = "As an additional cost to cast this spell, choose A through M or N through Z.\n";
+    const main = (line: string) => (): DeckCard => ({ card: { ...vanilla(1, "Sorcery", "Main Event Horizon").card, oracleText: `${line}Destroy each creature whose name begins with a letter in the chosen range.` }, tags: null }) as unknown as DeckCard;
+    const n = (line: string): number => casts(play([...times(12, main(line)), ...mountains(28)]).ev, "Main Event Horizon").length;
+    expect(n(COST_LINE)).toBe(0);
+    expect(n("")).toBeGreaterThan(20);
   });
 });
 
 describe("a card that waits", () => {
-  test.each(["Big Score", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; with the option off it is, for its mana alone", (n) => {
-    const deck = (): DeckCard[] => [...times(14, () => real(n, { manaCost: "{1}", manaValue: 1 })), ...times(6, () => vanilla(1, "Instant", "Answer")), ...times(4, () => vanilla(2)), ...mountains(20)];
+  test.each(["Big Score", "Deadly Dispute", "Demand Answers", "Toxic Deluge", "Culling the Weak", "Skaab Ruinator"])("%s is never cast, in either arm; a card of the same cost that asks for nothing more is", (n) => {
+    const deck = (card: () => DeckCard): DeckCard[] => [...times(14, card), ...times(6, () => vanilla(1, "Instant", "Answer")), ...times(4, () => vanilla(2)), ...mountains(20)];
     const o = { answers: new Set(["Answer"]) };
-    for (const holdUp of [0, "held"] as const) expect(casts(play(deck(), { ...o, holdUp }).ev, n), String(holdUp)).toEqual([]);
-    if (n !== "Culling the Weak") expect(casts(play(deck(), { ...o, extraCosts: false }).ev, n).length).toBeGreaterThan(0);
+    for (const holdUp of [0, "held"] as const) expect(casts(play(deck(() => real(n, { manaCost: "{1}", manaValue: 1 })), { ...o, holdUp }).ev, n), String(holdUp)).toEqual([]);
+    expect(casts(play(deck(() => vanilla(1, "Sorcery", n)), o).ev, n).length).toBeGreaterThan(0);
   });
   test("it is not payable either: a hand of nothing but such cards is a turn with nothing to do", () => {
-    const r = play([...times(20, () => real("Big Score", { manaCost: "{1}", manaValue: 1 })), ...mountains(20)]).res, was = play([...times(20, () => real("Big Score", { manaCost: "{1}", manaValue: 1 })), ...mountains(20)], { extraCosts: false }).res;
+    const r = play([...times(20, () => real("Big Score", { manaCost: "{1}", manaValue: 1 })), ...mountains(20)]).res, other = play([...times(20, () => vanilla(1)), ...mountains(20)]).res;
     expect(r.doNothing!.nothingPayable.at(-1)).toBe(40);
-    expect(was.doNothing!.nothingPayable.at(-1)).toBeLessThan(40);
+    expect(other.doNothing!.nothingPayable.at(-1)).toBeLessThan(40);
   });
-  test("a commander whose cost is not read stays in the command zone", () => {
-    const boss = real("Skaab Ruinator", { name: "Boss", manaCost: "{1}", manaValue: 1 });
-    const run = (extraCosts: boolean): number => casts(play([...times(10, () => vanilla(2)), ...mountains(30)], { alsoPrice: [boss], extraCosts }).ev, "Boss").length;
-    expect([run(true), run(false) > 0]).toEqual([0, true]);
+  test("a commander whose cost is not read stays in the command zone, and one with none is cast", () => {
+    const run = (boss: DeckCard): number => casts(play([...times(10, () => vanilla(2)), ...mountains(30)], { alsoPrice: [boss] }).ev, "Boss").length;
+    expect(run(real("Skaab Ruinator", { name: "Boss", manaCost: "{1}", manaValue: 1 }))).toBe(0);
+    expect(run(vanilla(1, "Legendary Creature — Bear", "Boss"))).toBeGreaterThan(0);
   });
 });
 
@@ -917,7 +914,7 @@ describe("random decks of land costs, a sacrifice and lands of several mana", ()
     let x = seed * 7919; const next = (n: number): number => { x = (x * 48271) % 2147483647; return x % n; };
     const deck = parts.flatMap(([, f, lo, hi]) => times(lo + next(hi - lo + 1), f));
     for (const holdUp of [0, "held"] as const) {
-      const { pays } = payments(deck, { holdUp, answers: new Set(["Answer {G}", "Answer {1}{G}"]), turns: 9, trials: 200, seed, scalingLiteral: true, halfCards: seed % 2 === 0 });
+      const { pays } = payments(deck, { holdUp, answers: new Set(["Answer {G}", "Answer {1}{G}"]), turns: 9, trials: 200, seed, scalingLiteral: true });
       expect(pays.filter((p) => p.card === "Harrow" || p.card === "Crop Rotation").length).toBeGreaterThan(50);
     }
   }, 20_000);

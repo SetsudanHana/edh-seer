@@ -9,13 +9,14 @@ import { drawOf } from "../../goldfish.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { unrunnable } from "./clause-exec.js";
 import type { ClauseDef } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-modal-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
 const AC = "Aether Channeler";
-const planOf = (dc: DeckCard): ReturnType<typeof planCard> => planCard(dc, false);
+const planOf = (dc: DeckCard): ReturnType<typeof planCard> => planCard(dc, false, undefined, NOTHING_DIES);
 /** Aether Channeler with its three modes replaced (each a list of steps). */
 const withModes = (modes: Record<string, unknown>[][], extra: Record<string, unknown> = {}): DeckCard => { const dc = real(AC); const u = dc.tags!.units![0] as any; u.modes = { ...u.modes, ...extra, modes }; return dc; };
 const create = { op: "create", amount: { fixed: 1 }, abilities: [1] }, bounce = { op: "return", abilities: [2] }, draw = { op: "draw", amount: { fixed: 1 }, abilities: [3] };

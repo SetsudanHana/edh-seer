@@ -11,13 +11,14 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { EV_DRAW, EV_SHUFFLE } from "./events.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-library-top-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 
 function env(may = true): { e: ExecEnv<string>; log: string[] } {
   const log: string[] = [];
@@ -27,7 +28,7 @@ function env(may = true): { e: ExecEnv<string>; log: string[] } {
 
 describe("the clauses are read and run", () => {
   test.each(["Ponder", "Mystical Tutor", "Worldly Tutor", "Vampiric Tutor", "Enlightened Tutor"])("%s: the card is whole", (n) => {
-    expect(planCard(real(n), false).refusal, n).toBeUndefined();
+    expect(planCard(real(n), false, undefined, NOTHING_DIES).refusal, n).toBeUndefined();
   });
   test("Ponder: the three cards put back change nothing, the may-shuffle is taken, then the draw", () => {
     const { e, log } = env();

@@ -4,7 +4,7 @@
  *   S3  something that only helps us, or only hits opponents.
  *   Two more optional parts (ruling item 1, "optional"): a clause whose WHOLE effect is a "you may", which we may always decline (`declinable`); and an activated ability counts as S1 only when nobody but us may activate it.
  *  "Costs and drawbacks are NEVER skipped, and every skipped part stays named in the report. A card may look weaker than it is, never stronger." So the question is asked the other way round: the class must be PROVEN from the printed words and the card form together, and a clause with no proof refuses the card, as every sibling did before.
- *  Behind `LegacyOptions.halfCards` (default off). Pure and browser-safe. */
+ *  Pure and browser-safe. */
 import type { Clause } from "@edh-seer/tagger/segment";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
@@ -18,6 +18,8 @@ export interface Deaths {
   /** A creature card of the deck can sacrifice itself: another card's "whenever a creature you control dies" can fire. */
   creature: boolean;
 }
+/** A deck in which nothing of ours can die: the facts under which the most clauses may be left out, so under which a card runs the most. */
+export const NOTHING_DIES: Deaths = { any: false, creature: false };
 /** What one card's clauses sacrifice: the card itself, or a permanent of a class. Reads the cost as well as the steps, so a unit that makes a sacrifice cost payable (Deadly Dispute, Ashnod's Altar) turns the proof off by compiling it. */
 export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other: boolean } {
   let self = false, other = false;
@@ -29,12 +31,12 @@ export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other
   }
   return { self, other };
 }
-/** `extra`: extra costs are on, so a spell's sacrifice cost counts, paid yet or not (`Compiled.cost`). */
-export function deathsOf(cards: readonly DeckCard[], extra = false): Deaths {
+/** What of ours can die in a deck of these cards. A spell's sacrifice cost counts, paid yet or not (`Compiled.cost`). */
+export function deathsOf(cards: readonly DeckCard[]): Deaths {
   const out: Deaths = { any: false, creature: false };
   for (const dc of cards) {
     if (dc.tags === null || dc.tags.units === undefined) continue;
-    const c = compileClausesDetailed(dc, extra), s = sacrificesOf(c.defs);
+    const c = compileClausesDetailed(dc), s = sacrificesOf(c.defs);
     if (s.other || c.cost?.extra?.sacrifice !== undefined) out.any = true;
     if (s.self && /\bCreature\b/.test(dc.card.typeLine ?? "")) out.creature = true;
   }

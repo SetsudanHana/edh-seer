@@ -1,5 +1,5 @@
 /** THE NOT-RUN LIST BY CLAUSE ID, A STRICT FLAG-ON PATH, AND COMMANDERS' CLAUSES (E5b T4, #1993). Real rows from Mongo at DERIVE 622 (`__fixtures__/clause-notrun-cards.json`), oracle text as stored:
- *    Staff of Nin        "At the beginning of your upkeep, draw a card. / {T}: This artifact deals 1 damage to any target."  (its second clause does not read: the card is not whole)
+ *    Staff of Nin        "At the beginning of your upkeep, draw a card. / {T}: This artifact deals 1 damage to any target."  (its second clause does not read; it is a half card, `half-card.test.ts`)
  *    Phyrexian Arena     "At the beginning of your upkeep, you draw a card and lose 1 life."
  *    Farseek             "Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle."
  *    Gallifrey Council Chamber  "When Gallifrey Council Chamber enters, surveil 1. / {T}: Add {C}. / {T}: Add one mana of any color. Spend this mana only to cast a Time Lord or Alien spell ..."  (two add-mana clauses)
@@ -16,6 +16,7 @@ import { answerNames } from "../held-answers.js";
 import { canonicalDeck, simulatePair } from "../entry.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard, WHOLE_CARD } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { joinUnhandled, keptVerbsOf } from "./unhandled.js";
 import { compileDefs } from "./compile.js";
 import { EV_CAST, EV_ENTERS, EV_LEAVES, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
@@ -63,9 +64,10 @@ const report = (card: DeckCard, extra: Partial<LegacyOptions> = {}): { unhandled
 };
 
 describe("STRICT: under the flag a card's draw, search and put happen only through the clause engine", () => {
-  test("Staff of Nin (real row, {0}) is not run whole (its {T} damage clause does not read): it draws nothing", () => {
+  test("SYNTHETIC, Staff of Nin ({0}) with a drawback that does not read for its second line: it is not run, and draws nothing", () => {
     const staff = free(real("Staff of Nin"));
-    expect(planCard(staff, false).run, "the card is not whole").toEqual([]);
+    Object.assign(staff.card, { oracleText: "At the beginning of your upkeep, draw a card.\nAt the beginning of your end step, sacrifice a creature." }); (staff.tags as any).units.find((u: { clause: number }) => u.clause === 2).kind = "triggered";
+    expect(planCard(staff, false, undefined, NOTHING_DIES).run, "the card is not whole").toEqual([]);
     const d = [staff, ...forests(59)];
     const on = run(d, "Staff of Nin");
     expect(on.rows.filter((r) => r.ev === "fire")).toEqual([]);
@@ -108,13 +110,13 @@ describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
     const on = report(j);
     expect(on.unhandled).toEqual([]);
     expect(on.needsOpponents.map((r) => r.clause)).toEqual([3]);
-    expect(planCard(j, false).run.map((d) => d.id)).toEqual(["Coveted Jewel#1"]);
+    expect(planCard(j, false, undefined, NOTHING_DIES).run.map((d) => d.id)).toEqual(["Coveted Jewel#1"]);
   });
 
   test("the whole-card reason: Benefactor's Draught (real): the runnable 'Draw a card.' is refused for its sibling, and the sibling shows its own reason", () => {
     const b = real("Benefactor's Draught");
     const own = (b.tags as any).units.find((u: any) => u.clause === 1).read.unread[0];
-    const p = planCard(b, false);
+    const p = planCard(b, false, undefined, NOTHING_DIES);
     expect(p.reasons.get(2)).toBe(`${WHOLE_CARD}${own}`);
     expect(report(b).unhandled).toEqual([{ clause: 1, reason: own }, { clause: 2, reason: `${WHOLE_CARD}${own}` }]);
   });
@@ -124,19 +126,20 @@ describe("THE NOT-RUN LIST BY CLAUSE ID", () => {
   });
 
   test("the reason order: the reading reason comes before the plan's, the plan's `unrunnable` before the compile skip before `whole-card`", () => {
-    expect(planCard(real("Instant Ramen"), false).run.map((d) => d.clause), "the real card pays its own sacrifice, so it runs whole").toEqual([2, 3]);
-    // SYNTHETIC: its last ability costs a creature instead. Clause 3 is skipped (a cost the engine does not pay); clause 2 runs alone but its sibling does not.
+    expect(planCard(real("Instant Ramen"), false, undefined, NOTHING_DIES).run.map((d) => d.clause), "the real card pays its own sacrifice, so it runs whole").toEqual([2, 3]);
+    // SYNTHETIC: a drawback the engine cannot run instead of its last ability. Clause 3 is skipped by the compile (an action it does not run); clause 2 runs alone but its sibling does not, and a drawback is never left out.
     const ramen = real("Instant Ramen");
-    (ramen.tags as any).units.find((u: any) => u.clause === 3).cost.sacrifice = [{ amount: "1", subject: { control: "you", token: null, type: "creature" } }];
-    const p = planCard(ramen, false);
-    expect([...p.reasons]).toEqual(expect.arrayContaining([[3, "action: pay sacrifice"], [2, `${WHOLE_CARD}action: pay sacrifice`]]));
+    ramen.card = { ...ramen.card, oracleText: "Flash\nWhen this artifact enters, draw a card.\nAt the beginning of your end step, exile a card from your graveyard." } as never;
+    (ramen.tags as any).units = (ramen.tags as any).units.map((u: any) => (u.clause === 3 ? { clause: 3, kind: "triggered", trigger: { events: ["end-step"], actor: "you" }, steps: [{ op: "exile" }], read: { complete: true, unread: [] } } : u));
+    const p = planCard(ramen, false, undefined, NOTHING_DIES);
+    expect([...p.reasons]).toEqual(expect.arrayContaining([[3, "action: exile"], [2, `${WHOLE_CARD}action: exile`]]));
     expect(p.run).toEqual([]);
   });
 
   test("kept paths stay handled: a fetchland's activation, Sol Ring's mana and a land's own enters-tapped clause are no row under the flag", () => {
     for (const n of ["Evolving Wilds", "Sol Ring"]) expect(report(gold(n)).unhandled, n).toEqual([]);
     // Temple of Deceit (real): "This land enters tapped." is E4a's (CF1 reads it `unit: no step`), so it refuses nothing and its scry runs (whole card).
-    expect(planCard(real("Temple of Deceit"), false, "tapped").run.map((d) => d.id)).toEqual(["Temple of Deceit#2"]);
+    expect(planCard(real("Temple of Deceit"), false, "tapped", NOTHING_DIES).run.map((d) => d.id)).toEqual(["Temple of Deceit#2"]);
     expect(report(real("Temple of Deceit")).unhandled).toEqual([]);
     const def = (verbs: string[]): ReadonlySet<string> => new Set(verbs);
     expect(def([...keptVerbsOf({ manaAbilities: [], triggers: [], triggeredMana: [], statics: [], replacements: [], activated: [], onResolve: [{ kind: "draw", amount: 1 }], perm: null, creature: null, startsInCommand: false, sba: 0, sbaExempt: false } as never, false)]).size, "a draw is not a kept verb").toBe(0);
@@ -167,7 +170,7 @@ describe("COMMANDERS' CLAUSES (#1985)", () => {
   test("each of the ten commanders of #1985 (stored rows): the plan runs nothing, and the clause that refuses it carries the expected reason", () => {
     expect(CMD_1985.length).toBe(10);
     for (const n of CMD_1985) {
-      const p = planCard(real(n), true);
+      const p = planCard(real(n), true, undefined, NOTHING_DIES);
       expect(p.run, n).toEqual([]);
       expect(p.reasons.get(WHY[n]![0]), n).toBe(WHY[n]![1]);
     }
@@ -175,7 +178,7 @@ describe("COMMANDERS' CLAUSES (#1985)", () => {
 
   test("SYN-CMD-DRAW: a commander with an ETB draw draws after it is cast and not before; its spell clauses do not apply", () => {
     const cmd = cmdEtb();
-    expect(planCard(cmd, true).run.map((d) => d.id)).toEqual(["Cmd Etb Drawer#1"]);
+    expect(planCard(cmd, true, undefined, NOTHING_DIES).run.map((d) => d.id)).toEqual(["Cmd Etb Drawer#1"]);
     const d = [...forests(60)];
     const { rows } = run(d, undefined, { trials: 60, turns: 6, alsoPrice: [cmd] });
     const cast = new Map<number, number>();
@@ -239,7 +242,7 @@ describe("a CONDITIONAL draw is refused, not run unconditionally (E5b T8-3)", ()
     const u = (dc.tags as any).units[0];
     expect(u.steps.some((st: any) => st.op === "draw"), "the unit holds the draw step").toBe(true);
     expect(u.read.complete, "its condition is unread").toBe(false);
-    const p = planCard(dc, false);
+    const p = planCard(dc, false, undefined, NOTHING_DIES);
     expect(p.run, "the conditional clause is not run").toEqual([]);
     expect(p.reasons.get(1)).toBe(reason);
     const { res, rows } = run([dc, ...forests(59)], name);
@@ -258,18 +261,18 @@ describe("FIX ROUND 1", () => {
 
   test("1. Search for Tomorrow (real row; its Suspend clause does not read, so the plan does not run it): it has no land-fetch accelerant mark (it waits for the plain step)", () => {
     const sft = real("Search for Tomorrow");
-    expect(planCard(sft, false).run).toEqual([]);
+    expect(planCard(sft, false, undefined, NOTHING_DIES).run).toEqual([]);
     const d = [sft, ...forests(59)];
     expect(stillInHand(d, "Search for Tomorrow", 3, {}), "flag on: left for the plain step").toBeGreaterThan(0);
     // The control: a whole fetch (Farseek, real row, {0}) keeps its mark flag on: the clause engine does the search.
     const seek = free(real("Farseek"));
-    expect(planCard(seek, false).run.length).toBeGreaterThan(0);
+    expect(planCard(seek, false, undefined, NOTHING_DIES).run.length).toBeGreaterThan(0);
     expect(stillInHand([seek, ...Array.from({ length: 20 }, () => gold("Island")), ...forests(39)], "Farseek", 0, {}), "a run fetch is still an accelerant").toBe(0);
   });
 
   test("2. the draw marker follows drawOf's net: Faithless Looting (real row, {0}, a net-zero loot) is a plain spell; a pure draw ({0} Divination) is a draw card, cast before the plain step", () => {
     const loot = free(real("Faithless Looting")), div = free(real("Divination"));
-    expect(planCard(loot, false).run.length, "Faithless Looting runs whole").toBeGreaterThan(0);
+    expect(planCard(loot, false, undefined, NOTHING_DIES).run.length, "Faithless Looting runs whole").toBeGreaterThan(0);
     const d = [...Array.from({ length: 8 }, () => structuredClone(loot)), ...Array.from({ length: 8 }, () => structuredClone(div)), ...forests(44)];
     expect(stillInHand(d, "Faithless Looting", 0, {}), "flag on: so does it").toBeGreaterThan(0);
     expect(stillInHand(d, "Divination", 0, {}), "a pure draw is cast first").toBe(0);
@@ -278,7 +281,7 @@ describe("FIX ROUND 1", () => {
   test("4. a card with a complete draw clause and a segment that has no unit runs nothing; the segment has its own reason and the draw clause says `whole-card:`; a card-level `derive:` row refuses the card too", () => {
     const arena = free(real("Phyrexian Arena"));
     arena.card = { ...arena.card, oracleText: `${arena.card.oracleText}\nThis spell does something no unit reads.` } as never;
-    const p = planCard(arena, false);
+    const p = planCard(arena, false, undefined, NOTHING_DIES);
     expect(p.run).toEqual([]);
     expect(p.reasons.get(2)).toBe("unit: no unit");
     expect(p.reasons.get(1)).toBe(`${WHOLE_CARD}unit: no unit`);
@@ -287,7 +290,7 @@ describe("FIX ROUND 1", () => {
     expect(report(arena).unhandled).toEqual([{ clause: 1, reason: `${WHOLE_CARD}unit: no unit` }, { clause: 2, reason: "unit: no unit" }]);
     const card = free(real("Phyrexian Arena"));
     (card.tags as any).units = [{ clause: 0, kind: "static", steps: [], read: { complete: false, unread: ["derive: unknownTriggers"] } }, ...(card.tags as any).units];
-    const q = planCard(card, false);
+    const q = planCard(card, false, undefined, NOTHING_DIES);
     expect(q.run).toEqual([]);
     expect(q.reasons.get(1)).toBe(`${WHOLE_CARD}derive: unknownTriggers`);
   });

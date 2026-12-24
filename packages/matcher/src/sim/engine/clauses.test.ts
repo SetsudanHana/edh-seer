@@ -5,7 +5,8 @@ import type { DeckCard } from "../../types.js";
 import { compileClauses, compileClausesDetailed } from "./clauses.js";
 import { drawOf } from "../../goldfish.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
-import { planCard } from "./clause-plan.js";
+import { FETCHLAND_KEPT, planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { rowsOf } from "./unhandled.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clauses-golden.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, unknown> }>;
@@ -41,7 +42,7 @@ describe("compiled clauses: golden cards", () => {
   test("Rhystic Study: an opponent's trigger is not compiled, and is in needsOpponents", () => {
     expect(compileClauses(dc("Rhystic Study"))).toEqual([]);
     expect(reasons("Rhystic Study")).toEqual(["1: trigger: actor each-opponent"]);
-    expect(rowsOf(dc("Rhystic Study"), new Set(), undefined, planCard(dc("Rhystic Study"), false)).needsOpponents.map((r) => r.clause)).toEqual([1]);
+    expect(rowsOf(dc("Rhystic Study"), new Set(), undefined, planCard(dc("Rhystic Study"), false, undefined, NOTHING_DIES)).needsOpponents.map((r) => r.clause)).toEqual([1]);
   });
   test("Tireless Tracker: neither clause compiles (the trigger header says more than the unit holds: `cond: trigger`); the Clue is `create`, E7a's", () => {
     expect(compileClauses(dc("Tireless Tracker"))).toEqual([]);
@@ -94,8 +95,9 @@ describe("compiled clauses: golden cards", () => {
   test("CF1b: Terramorphic Expanse (MODEL-sourced row, the grammar's unit adopted), Scalding Tarn (the order check without the cost's verbs) and Polluted Delta (the life payment settled) read complete, like Evolving Wilds", () => {
     for (const n of ["Terramorphic Expanse", "Scalding Tarn", "Polluted Delta", "Evolving Wilds"]) {
       expect((fx[n]!.tags.units as { read: unknown }[])[0]!.read, n).toEqual({ complete: true, unread: [] });
-      // The life is a cost no activated clause pays (the land path cracks the land and charges none), so that alone keeps the two that print it from compiling.
-      expect(reasons(n), n).toEqual(n === "Scalding Tarn" || n === "Polluted Delta" ? ["1: action: pay life"] : []);
+      // The life is a cost the engine pays, so all four compile; the plan leaves each to the land path (`FETCHLAND_KEPT`), which cracks the land and charges none.
+      expect(reasons(n), n).toEqual([]);
+      expect([...planCard(dc(n), false, undefined, NOTHING_DIES).reasons], n).toEqual([[1, FETCHLAND_KEPT]]);
     }
   });
   test("CF1b: a fetchland compiles: a search of the basic land, the put to the battlefield, the shuffle", () => {

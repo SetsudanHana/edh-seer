@@ -1,13 +1,12 @@
 /** THE EXTRA COSTS THE ENGINE PAYS (#1993; owner rulings 2026-12-21, 2026-12-22, 2026-12-23): what a spell's additional cost (`Unit.additional`, CR 118.8), or an activation's cost beside its mana, its {T} and its own permanent (`activationExtra`), asks for, as the pilot pays it, and why a card whose cost cannot be paid stays in the hand.
- *  THE RULE: a spell is cast only with its whole cost paid (CR 601.2h: partial payments are not allowed), so a mandatory additional cost that is not read, or that the engine has no payment for yet, keeps the card in the hand, a permanent too. Behind `LegacyOptions.extraCosts` (default off):
- *  with it off the units are read as they were before the form could hold such a cost (`unpaidUnits`), and nothing here is asked. Pure and browser-safe. */
+ *  THE RULE: a spell is cast only with its whole cost paid (CR 601.2h: partial payments are not allowed), so a mandatory additional cost that is not read, or that the engine has no payment for yet, keeps the card in the hand, a permanent too. Pure and browser-safe. */
 import { segment } from "@edh-seer/tagger/segment";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { Payment, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { landOnly } from "./clause-exec.js";
 import { filterGaps } from "./object.js";
-import { unpaidUnits } from "./unit-gaps.js";
+import { unpaidUnit } from "./unit-gaps.js";
 
 export interface ExtraCost {
   /** `land`: only a land card pays it (Magmatic Insight). */
@@ -78,10 +77,9 @@ export function spellCostOf(dc: DeckCard): SpellCost | undefined {
 }
 export const UNREAD_COST = "later: additional-cost";
 
-/** The card's units as this run reads them. With extra costs off every one is what it was (`unpaidUnits`); with them on, only the front face's own read cost is kept as a cost. */
-export function engineUnits(dc: DeckCard, extra: boolean): readonly Unit[] {
+/** The card's units as the engine reads them: only the front face's own read cost is kept as a cost, any other additional cost is an unread clause (`unpaidUnit`). */
+export function engineUnits(dc: DeckCard): readonly Unit[] {
   const units = (dc.tags?.units ?? []) as readonly Unit[];
-  if (!extra) return unpaidUnits(units);
   const keep = spellCostOf(dc);
-  return units.map((u) => (u.additional === undefined || (keep?.extra !== undefined && u.clause === keep.clause) ? u : unpaidUnits([u])[0]!));
+  return units.map((u) => (keep?.extra !== undefined && u.clause === keep.clause ? u : unpaidUnit(u)));
 }

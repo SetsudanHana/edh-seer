@@ -9,13 +9,14 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { EV_ENTERS, EV_LAND_PLAY } from "./events.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-hand-put-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 
 function env(may = true): { e: ExecEnv<string>; log: string[] } {
   const log: string[] = [];
@@ -25,7 +26,7 @@ function env(may = true): { e: ExecEnv<string>; log: string[] } {
 
 describe("the clause is read and run", () => {
   test.each(["Growth Spiral", "Eureka Moment", "Lessons from Life"])("%s: the card is whole and its put compiles as a land from the hand", (n) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.refusal, n).toBeUndefined();
     const put = p.run.flatMap((d) => d.steps).find((s) => s.op === "put")!;
     expect(put).toMatchObject({ op: "put", from: "hand", to: "battlefield", may: true, object: { type: "land" } });
@@ -92,7 +93,7 @@ describe("in a simulated game", () => {
     const put = free("Growth Spiral");
     put.card = { ...put.card, name: "Put Only", oracleText: "You may put a land card from your hand onto the battlefield." } as never;
     put.tags = { ...put.tags!, units: [{ ...put.tags!.units![0]!, steps: [put.tags!.units![0]!.steps[1]!] }] } as never;
-    expect(planCard(put, false).run.length).toBe(1);
+    expect(planCard(put, false, undefined, NOTHING_DIES).run.length).toBe(1);
     const deck = [put, ...Array.from({ length: 6 }, () => land("Forest", "G")), ...Array.from({ length: 6 }, () => land("Island", "U")), ...Array.from({ length: 27 }, boulder)];
     const plays: number[] = [], enters: number[] = [], inHand: number[] = [];
     simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 11, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame",
@@ -122,8 +123,8 @@ describe("in a simulated game", () => {
     const loot = free("Growth Spiral");
     loot.card = { ...loot.card, name: "Loot Only", oracleText: "Draw a card, then discard a card." } as never;
     loot.tags = { ...loot.tags!, units: [{ ...loot.tags!.units![0]!, steps: [loot.tags!.units![0]!.steps[0]!, { op: "discard", amount: { fixed: 1 } }] }] } as never;
-    expect(planCard(put, false).run.length).toBe(1);
-    expect(planCard(loot, false).run.length).toBe(1);
+    expect(planCard(put, false, undefined, NOTHING_DIES).run.length).toBe(1);
+    expect(planCard(loot, false, undefined, NOTHING_DIES).run.length).toBe(1);
     // A seven-card deck is the whole opening hand: the put spell, the loot, two Forests, three Boulders. The opening drop plays one Forest, so the other is in the hand when the put resolves, whichever of the two spells the plain step casts first.
     const deck = [put, loot, land(), land(), ...Array.from({ length: 3 }, boulder)];
     const plays: number[] = [], enters: number[] = [], order: Record<number, string> = {}, discarded = new Set<number>();

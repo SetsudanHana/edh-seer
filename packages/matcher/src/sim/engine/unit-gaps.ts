@@ -65,25 +65,14 @@ export function stepVerb(s: Step, text: string, clauses = false): string | null 
   return v;
 }
 
-/** THE UNITS AS THE ENGINE READS THEM WHILE IT PAYS NO EXTRA COST (#1993): a spell's additional cost (`Unit.additional`) is the unread clause it was before the form could hold it, its cost words still steps and `later: additional-cost` its reason, and an activation's `cost: words left over` is no reason
- *  of its own (every such cost is one nobody pays here: `costResources` names it). So a run that does not pay them, and its not-run report, say what they said.
- *  THE READING HARROW NEEDS GOES WITH THEM (DERIVE 639): a put that repeats its search's words (`UnitRead.foundPut`) also makes cards with no unpaid cost read (Blighted Woodland, Skyshroud Claim), and a run without extra costs still says `filter: no object` of it, so the product moves once, when the option does. The same array when nothing is read differently. */
-export function unpaidUnits(units: readonly Unit[]): readonly Unit[] {
-  if (!units.some((u) => u.additional !== undefined || u.read.foundPut === true || u.read.unread.includes(LEFT_OVER))) return units;
-  return units.map((u): Unit => {
-    if (u.read.foundPut === true) {
-      // Derive's own order: only `filter: counter kind` comes after it.
-      const at = u.read.unread.indexOf(COUNTER_KIND), had = u.read.unread.filter((r) => r !== LEFT_OVER);
-      return { ...u, read: { complete: false, unread: at < 0 ? [...had, NO_OBJECT] : [...had.slice(0, -1), NO_OBJECT, COUNTER_KIND] } };
-    }
-    if (u.additional === undefined) { if (!u.read.unread.includes(LEFT_OVER)) return u; const unread = u.read.unread.filter((r) => r !== LEFT_OVER); return { ...u, read: { complete: unread.length === 0, unread } }; }
-    const { additional: a, ...rest } = u;
-    const steps: Step[] = [...(a.sacrifice ?? []).map((): Step => ({ op: "sacrifice" })), ...(a.discard ?? []).map((): Step => ({ op: "discard" })), ...(a.life !== undefined ? [{ op: "lose-life" } as Step] : [])];
-    const unread = [...(u.kind === "static" ? ["kind: static-effect"] : []), ...(a.life !== undefined ? ["op: pay"] : []), "later: additional-cost"];
-    return { ...rest, steps, read: { complete: false, unread } };
-  });
+/** A UNIT WHOSE ADDITIONAL COST THE ENGINE DOES NOT PAY (another face's, an unread one; #1993): the unread clause it was before the form could hold such a cost, its cost words still steps and `later: additional-cost` its reason. The class of a clause that prints one is read the same way (`classOfUnit`, in `rowsOf`). Any other unit is itself. */
+export function unpaidUnit(u: Unit): Unit {
+  if (u.additional === undefined) return u;
+  const { additional: a, ...rest } = u;
+  const steps: Step[] = [...(a.sacrifice ?? []).map((): Step => ({ op: "sacrifice" })), ...(a.discard ?? []).map((): Step => ({ op: "discard" })), ...(a.life !== undefined ? [{ op: "lose-life" } as Step] : [])];
+  const unread = [...(u.kind === "static" ? ["kind: static-effect"] : []), ...(a.life !== undefined ? ["op: pay"] : []), "later: additional-cost"];
+  return { ...rest, steps, read: { complete: false, unread } };
 }
-const LEFT_OVER = "cost: words left over", NO_OBJECT = "filter: no object", COUNTER_KIND = "filter: counter kind";
 
 /** Every step of the unit in printed order, the modes' steps after the header's. */
 export const stepsOf = (u: Unit): Step[] => [...u.steps, ...(u.modes?.modes.flat() ?? [])];
@@ -105,7 +94,7 @@ function bestModeVerbs(u: Unit, text: string, covered: ReadonlySet<string>): str
   return [...out(u.steps), ...(best ?? [])];
 }
 
-/** `paid`: the part of an activation's cost the run pays beside mana, {T} and its own permanent (`activationExtra`), with extra costs on; a string is why it does not.
+/** `paid`: the part of an activation's cost the run pays beside mana, {T} and its own permanent (`activationExtra`); a string is why it does not.
  *  THE ENGINE REASONS of one unit (module header: order), or `[]` when nothing in it is outside the handled sets. `defVerbs` is NOT consulted here: whether a compiled def exists is `rowsOf`'s join. */
 export function engineReasons(u: Unit, text: string, clauses = false, paid?: ExtraCost | string): string[] {
   const out: string[] = [];
@@ -136,7 +125,7 @@ export function engineReasons(u: Unit, text: string, clauses = false, paid?: Ext
 const PAYABLE_SYMBOL = /^\{(?:\d+|[WUBRGC](?:\/[WUBRG])?(?:\/P)?|2\/[WUBRG])\}$/;
 /** WHY A NON-MANA ACTIVATED UNIT CANNOT BE USED, or `[]` (the "activations run" unit, #1993; CR 602.1a the cost is what stands before the colon, CR 602.5 a limit on the activation). The engine pays mana, {T} and the sacrifice of the permanent itself, whole or not at all: any other part is `action: pay <part>`, never dropped.
  *  A cost with none of the three (or only {0}) is refused: nothing would stop the pilot using it for ever. The limits it honours are `sorcery` and `your-turn` (both hold in our own main phase with an empty stack), a count a turn, and a condition that is a board count (`boardGateOf`); any other is refused by name.
- *  CEILING: a cost that holds a part outside the three (life, a discard, a counter, another permanent, {Q}, loyalty) keeps the whole ability off, though life alone could be paid. Measured 2026-12-21 over the 277 decks: an activation that is read complete and costs life beside mana, {T} or itself alone is refused on 35 card slots (31 abilities of the corpus), a fetchland's apart; War Room's life by a count of colours on 33 more. With extra costs on (`paid`) the parts the engine pays are no reason. */
+ *  CEILING: beside the three the engine pays life, a discard and the sacrifice of another permanent (`paid`, `activationExtra`); a cost that holds any other part (a counter, {Q}, loyalty, an exile, a permanent tapped or returned) keeps the whole ability off. Measured 2026-12-24 over the 277 decks: it is the reason given for 142 card slots (83 abilities), loyalty for 58 of them, a counter for 43. */
 export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] {
   const out: string[] = [], c = u.cost;
   if (typeof paid === "string") out.push(paid);

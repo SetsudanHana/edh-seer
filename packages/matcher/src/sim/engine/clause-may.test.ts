@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
@@ -23,11 +24,11 @@ function env(may?: boolean): { e: ExecEnv<string>; log: string[] } {
 
 describe("a run of may steps is one choice (CR 603.5, 608.2d)", () => {
   test("Solemn Simulacrum: both clauses are run", () => {
-    const p = planCard(solemn(), false);
+    const p = planCard(solemn(), false, undefined, NOTHING_DIES);
     expect(p.run.map((d) => d.id)).toEqual(["Solemn Simulacrum#1", "Solemn Simulacrum#2"]);
   });
   test("enters: search, onto the battlefield tapped, shuffle; dies: draw", () => {
-    const [enters, dies] = planCard(solemn(), false).run as [ClauseDef, ClauseDef];
+    const [enters, dies] = planCard(solemn(), false, undefined, NOTHING_DIES).run as [ClauseDef, ClauseDef];
     const a = env();
     runClause(enters, a.e, "Solemn");
     expect(a.log.slice(0, 2)).toEqual(["search", "put Forest tapped"]);
@@ -37,7 +38,7 @@ describe("a run of may steps is one choice (CR 603.5, 608.2d)", () => {
     expect(b.log).toEqual(["draw"]);
   });
   test("a NO skips the whole run; the steps after it still run", () => {
-    const [enters] = planCard(solemn(), false).run as [ClauseDef];
+    const [enters] = planCard(solemn(), false, undefined, NOTHING_DIES).run as [ClauseDef];
     const after: ClauseDef = { ...enters, steps: [...enters.steps, { op: "draw", amount: { fixed: 1 } } as ClauseStep] };
     const a = env(false);
     runClause(after, a.e, "Solemn");
@@ -46,17 +47,18 @@ describe("a run of may steps is one choice (CR 603.5, 608.2d)", () => {
     runClause(after, b.e, "Solemn");
     expect(b.log.length).toBe(4);
   });
-  test("a drawback run stays refused: \"you may discard\"", () => {
+  test("a drawback run is never run: \"you may discard\" is declined, and the card's other clause runs", () => {
     const dc = solemn();
     const u = (dc.tags as any).units[1];
     u.steps = [{ op: "discard", may: true, amount: { fixed: 1 }, abilities: [3] }];
-    const p = planCard(dc, false);
-    expect(p.run, "a card with a refused clause is run by no clause (whole-card)").toEqual([]);
-    const def = { ...planCard(solemn(), false).run[1]!, steps: u.steps } as ClauseDef;
+    const p = planCard(dc, false, undefined, NOTHING_DIES);
+    expect(p.run.map((d) => d.clause)).toEqual([1]);
+    expect(p.skipped!.get(2)).toBe("skipped, optional: we may decline");
+    const def = { ...planCard(solemn(), false, undefined, NOTHING_DIES).run[1]!, steps: u.steps } as ClauseDef;
     expect(unrunnable(def)).toBe("step: may");
   });
   test("a run with one drawback verb among benefits is refused whole", () => {
-    const [enters] = planCard(solemn(), false).run as [ClauseDef];
+    const [enters] = planCard(solemn(), false, undefined, NOTHING_DIES).run as [ClauseDef];
     expect(unrunnable({ ...enters, steps: [...enters.steps, { op: "sacrifice", may: true, object: "self" } as ClauseStep] })).toBe("step: may");
   });
 });

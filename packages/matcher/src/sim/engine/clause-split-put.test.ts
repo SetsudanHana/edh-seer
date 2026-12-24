@@ -6,6 +6,7 @@ import { describe, expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
@@ -27,9 +28,9 @@ function env(found: string[]): { e: ExecEnv<string>; log: string[] } {
 }
 
 describe.each(NAMES)("%s", (name) => {
-  const def = (): ClauseDef => planCard(real(name), false).run[0] as ClauseDef;
+  const def = (): ClauseDef => planCard(real(name), false, undefined, NOTHING_DIES).run[0] as ClauseDef;
   test("the clause is run: search 2, reveal, put tapped, put to hand, shuffle", () => {
-    expect(planCard(real(name), false).run.length).toBe(1);
+    expect(planCard(real(name), false, undefined, NOTHING_DIES).run.length).toBe(1);
     expect(def().steps.map((s) => [s.op, s.to ?? null, s.state?.tapped ?? null])).toEqual([["search", "battlefield", null], ["reveal", null, null], ["put", "battlefield", true], ["put", "hand", null], ["shuffle", null, null]]);
   });
   test("two found: the policy's first card goes to the hand, its last to the battlefield tapped, each by the put that asks for it", () => {
@@ -48,7 +49,7 @@ describe.each(NAMES)("%s", (name) => {
 });
 
 describe("what is still refused", () => {
-  const base = (): ClauseDef => planCard(real("Cultivate"), false).run[0] as ClauseDef;
+  const base = (): ClauseDef => planCard(real("Cultivate"), false, undefined, NOTHING_DIES).run[0] as ClauseDef;
   test("two puts to the same place, three puts, and a split that is not a search for two", () => {
     const d = base();
     const putAt = d.steps.findIndex((s) => s.op === "put");
@@ -75,7 +76,7 @@ describe("equals the old extractor", () => {
       const p = policyOver(pool);
       const log: { to: string; card: string }[] = [];
       const e = { emit: () => {}, step: () => {}, search: () => undefined, searchN: (_s: ClauseStep, n: number) => fetchedCards(p, new Set(pool), n), put: (c: string, s: ClauseStep) => log.push({ to: s.to!, card: c }) } as unknown as ExecEnv<string>;
-      runClause(planCard(real(name), false).run[0] as ClauseDef, e, name);
+      runClause(planCard(real(name), false, undefined, NOTHING_DIES).run[0] as ClauseDef, e, name);
       expect(p.calls, "one call, one card for the hand: the old branch's own").toEqual([1]);
       expect(log.filter((l) => l.to === "battlefield").map((l) => l.card)).toEqual(old.bf === undefined ? [] : [old.bf]);
       expect(log.filter((l) => l.to === "hand").map((l) => l.card)).toEqual(old.hand);

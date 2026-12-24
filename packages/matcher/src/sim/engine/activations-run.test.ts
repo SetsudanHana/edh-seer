@@ -153,10 +153,18 @@ describe("window 2: after the spells, everything else, cheapest first, the minor
     expect(drew).toBeGreaterThan(20);
     expect(play(deck(3), { forceName: "Bonders' Enclave", turns: 9, trials: 60 }).events.some((e) => e.clause === "Bonders' Enclave#2")).toBe(false);
   });
-  test("Mind Stone and Commander's Sphere are never sacrificed: a mana source is not given up for a card", () => {
-    const s = play([...times(6, () => real("Mind Stone")), ...times(6, () => real("Commander's Sphere")), ...forests(28)], { turns: 8 });
+  test("Mind Stone and Commander's Sphere are kept while a card is in the hand, and given up for one when it is empty", () => {
+    const titan = { card: { name: "Titan", typeLine: "Creature — Giant", oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: 20, manaCost: "{20}", power: "9", toughness: "9", layout: "normal" }, tags: null } as unknown as DeckCard;
+    const rocks = [...times(6, () => real("Mind Stone")), ...times(6, () => real("Commander's Sphere"))];
+    const gone = (s: ReturnType<typeof play>): boolean => s.events.some((e) => e.kind === "emit" && e.event === EV_SACRIFICE);
+    const s = play([titan, ...rocks, ...forests(27)], { forceName: "Titan", turns: 8 });
+    // A hand of eight discards the Titan at the cleanup: those games hold no card from then on.
+    const lost = new Set(s.events.filter((e) => e.card === "Titan").map((e) => e.trial));
+    s.events = s.events.filter((e) => !lost.has(e.trial));
+    expect(lost.size).toBeLessThan(20);
     expect(s.events.some((e) => e.kind === "emit" && e.event === EV_CAST && e.card === "Mind Stone")).toBe(true);
-    expect(s.events.some((e) => e.kind === "step" || (e.kind === "emit" && e.event === EV_SACRIFICE))).toBe(false);
+    expect(s.events.some((e) => e.kind === "step") || gone(s)).toBe(false);
+    expect(gone(play([...rocks, ...forests(28)], { turns: 8 }))).toBe(true);
   });
   test("a scry runs, and last: Crystal Ball ({1}) waits for the dearer draw of a Spectral Sailor", () => {
     const s = play([real("Crystal Ball"), ...times(12, () => real("Spectral Sailor")), ...islands(27)], { forceName: "Crystal Ball", turns: 9 });

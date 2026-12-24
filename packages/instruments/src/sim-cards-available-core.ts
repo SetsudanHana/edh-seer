@@ -9,6 +9,7 @@ import { classifyLand } from "@edh-seer/matcher/land-conditions";
 import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import type { ClauseDef } from "@edh-seer/matcher/sim-clauses";
+import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import { noOpponentsOptions, simulateCanonical, canonicalDeck, type SimEntryResult } from "@edh-seer/matcher/sim-entry";
 import { answerNames, type HeldKinds } from "@edh-seer/matcher/sim-held-answers";
@@ -57,8 +58,8 @@ export function f1Check(deck: DeckInputs, arm: Arm, trials = F1_TRIALS, turns = 
 
 // ---- F2 ------------------------------------------------------------------------------------------------------------------------------------------------
 
-/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. */
-const planOf = (dc: DeckCard, commander: boolean): ReturnType<typeof planCard> => planCard(dc, commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined);
+/** THE CLAUSE ENGINE'S OWN READING OF A MOVER (E5b T8-2). The plan is `planCard` as `legacy.ts` calls it: the land template is the one of the compiled enters-tapped replacement (a land only, `compile.ts`), the commander flag says its spell clauses do not apply. A half card is read as in a deck where nothing dies, which runs every clause any deck runs of it: a mover that this deck does not run is swapped as well, and its swap changes nothing. */
+const planOf = (dc: DeckCard, commander: boolean): ReturnType<typeof planCard> => planCard(dc, commander, countsAsLand(dc.card) ? classifyLand(dc.card, dc.tags).template : undefined, NOTHING_DIES);
 const stepsOf = (d: ClauseDef): ClauseDef["steps"] => [...d.steps, ...(d.modes?.modes.flat() ?? [])];
 /** A clause the engine runs MOVES A CARD TO THE HAND when it has a draw step of more than nothing, or a search whose card (or one of its cards: the split fetch) is put into the hand. The same reading `legacy.ts` takes for `MARK_DRAW` and `MARK_TUTOR`, less its net-of-discard rule: a loot is a mover here too. */
 const movesHand = (d: ClauseDef): boolean => {

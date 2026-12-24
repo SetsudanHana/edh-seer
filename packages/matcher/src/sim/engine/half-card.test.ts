@@ -6,14 +6,12 @@ import { deriveGrammarOnly } from "@edh-seer/tagger/derive-worker";
 import { grammarClauseRecords } from "@edh-seer/tagger/clause-record";
 import type { DeckCard } from "../../types.js";
 import { planCard, type ClausePlan } from "./clause-plan.js";
-import { deathsOf, type Deaths } from "./half-card.js";
+import { deathsOf, NOTHING_DIES } from "./half-card.js";
 import { rowsOf } from "./unhandled.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
-import { noOpponentsOptions } from "../entry.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/half-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => { if (fx[n] === undefined) throw new Error(n); return structuredClone(fx[n]) as unknown as DeckCard; };
-const NOTHING_DIES: Deaths = { any: false, creature: false };
 const half = (dc: DeckCard, deaths = NOTHING_DIES): ClausePlan => planCard(dc, false, undefined, deaths);
 const skips = (p: ClausePlan): string[] => [...(p.skipped ?? new Map<number, string>()).values()].map((r) => r.replace(/^skipped, /, ""));
 const ACTIVATED = "optional: an activated ability", HELPS = "only helps us or hits opponents", COMBAT = "cannot fire yet: combat", DEATH = "cannot fire yet: nothing of ours it watches can die";
@@ -28,7 +26,6 @@ describe("the parts that may be left out, on real cards", () => {
     ["The Locust God", [["draw", "discard"]], [HELPS, DEATH]],
     ["Crystalline Crawler", [["add-counter"]], [HELPS]],
   ])("%s runs what it understands", (n, ops, why) => {
-    expect(planCard(real(n), false).run, "off: whole or not at all").toEqual([]);
     const p = half(real(n));
     expect(p.run.map((d) => d.steps.map((s) => s.op))).toEqual(ops);
     expect(skips(p)).toEqual(why);
@@ -155,15 +152,18 @@ describe("a trigger that cannot fire", () => {
   });
 });
 
-describe("the option", () => {
+describe("in a game", () => {
   const island = (): DeckCard => ({ card: { name: "Island", typeLine: "Basic Land — Island", oracleText: "({T}: Add {U}.)", keywords: [], colors: [], colorIdentity: ["U"], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
-  const deck = [...Array.from({ length: 20 }, (_, i) => { const d = real("Staff of Nin"); d.card = { ...d.card, name: `Staff ${i}`, manaCost: "{1}", manaValue: 1 } as never; return d; }), ...Array.from({ length: 40 }, island)];
-  const play = (halfCards?: boolean) => { let drawn = 0; const r = simulateLegacy(deck, { trials: 20, turns: 6, seed: 3, holdUp: 0, answers: new Set(), protection: new Set(), reportUnhandled: true, ...(halfCards === undefined ? {} : { halfCards }), clauseTrace: (e) => { if (e.kind === "step" && e.card === "draw") drawn++; } } as LegacyOptions); return { drawn, r }; };
-  test("on, the upkeep draw runs and the skipped clause is named in the report; off, nothing moves", () => {
-    const off = play(), no = play(false), on = play(true);
-    expect(off.drawn).toBe(0);
-    expect(JSON.stringify(no.r)).toBe(JSON.stringify(off.r));
+  const play = (make: () => DeckCard) => {
+    let drawn = 0;
+    const deck = [...Array.from({ length: 20 }, (_, i) => { const d = make(); d.card = { ...d.card, name: `Staff ${i}`, manaCost: "{1}", manaValue: 1 } as never; return d; }), ...Array.from({ length: 40 }, island)];
+    const r = simulateLegacy(deck, { trials: 20, turns: 6, seed: 3, holdUp: 0, answers: new Set(), protection: new Set(), reportUnhandled: true, clauseTrace: (e) => { if (e.kind === "step" && e.card === "draw") drawn++; } } as LegacyOptions);
+    return { drawn, r };
+  };
+  test("the upkeep draw runs and the skipped clause is named in the report; beside a drawback it does not run", () => {
+    const on = play(() => real("Staff of Nin"));
     expect(on.drawn).toBeGreaterThan(0);
+    expect(play(() => beside("At the beginning of your upkeep, you lose 1 life.")).drawn).toBe(0);
     const rows = on.r.unhandled!.filter((u) => u.card === "Staff 0");
     expect(rows.map((u) => [u.clause, u.reason])).toEqual([[2, "skipped, optional: an activated ability"]]);
     expect(rows[0]!.sentence).toContain("1 damage");
@@ -171,11 +171,6 @@ describe("the option", () => {
   test("a skipped clause is a row with its own reason, and the clauses that run are not", () => {
     const dc = real("The Locust God"), p = half(dc);
     expect(rowsOf(dc, new Set(), undefined, p).unhandled.map((u) => u.reason.replace(/^skipped, /, ""))).toEqual([HELPS, DEATH]);
-  });
-  test("the entry carries it only when asked", () => {
-    const o = { answers: new Set<string>(), protection: new Set<string>() };
-    expect(noOpponentsOptions(o as never)).not.toHaveProperty("halfCards");
-    expect(noOpponentsOptions({ ...o, halfCards: true } as never)).toHaveProperty("halfCards", true);
   });
 });
 

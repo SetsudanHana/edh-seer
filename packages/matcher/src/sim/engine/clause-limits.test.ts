@@ -6,6 +6,7 @@ import type { CardTags } from "@edh-seer/tagger";
 import type { DeckCard } from "../../types.js";
 import { compileClausesDetailed } from "./clauses.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import fixtures from "./__fixtures__/limits-cards.json" with { type: "json" };
 
 type Fx = { source: Record<string, unknown>; canonical: unknown[]; segmentHash?: string };
@@ -52,7 +53,7 @@ describe("a unit with a limit the engine does not honour is refused by the claus
     const tags = tagsOf("Mindful Biomancer");
     const pump = tags.units!.find((u) => u.limits?.perTurn === 1)!;
     expect(pump.read.unread.every((r) => !r.startsWith("limits:"))).toBe(true);
-    const plan = planCard(dc("Mindful Biomancer"), false);
+    const plan = planCard(dc("Mindful Biomancer"), false, undefined, NOTHING_DIES);
     expect(plan.refusal).toBeUndefined();
     expect(plan.run.map((d) => [d.kind, d.steps.map((s) => s.op)])).toEqual([["triggered", ["gain-life"]]]);
     // The pump itself is not run, and the report keeps its reason.
