@@ -3,8 +3,9 @@
  *  THE FIRED SHARE, printed and not banked (any change of the pilot moves it): of the games that saw a working card, the share in which it did its job (the step ran, for a fetchland it was cracked), and the working cards that never did.
  *  The snapshot is `packages/instruments/working-cards.json`, stamped with DERIVE_VERSION. Exit 1 when a job's working total FALLS, and when it RISES (or any count moves) and is not banked, as `engine-handled.ts` does. `--bank` rewrites it. About half a minute.
  *
- *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--unlisted]
+ *  Usage: npx tsx packages/instruments/src/working-cards.ts [--bank] [--trials N] [--decks] [--triggers] [--unlisted]
  *  Every run prints how many clauses do not read, have no row and name no job; `--unlisted` lists them.
+ *  `--triggers` plays with `moreTriggers` on (off in the product until its gate) and prints the same table: nothing is compared with the snapshot, and it cannot be banked.
  *  A card that needs a creature of ours to give up counts as one that can fire where its clause runs (`stateOf`), and stays under `gone` where it does not. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
@@ -17,6 +18,7 @@ import { isFetchSource } from "@edh-seer/matcher/mana-lines";
 import { resolveDeck } from "@edh-seer/matcher/orchestrate";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
 import { deathsOf } from "@edh-seer/matcher/sim-half-card";
+import { trustedCard } from "@edh-seer/matcher/sim-more-triggers";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { legacyCallOf, pairArmOptions } from "@edh-seer/matcher/sim-entry";
 import { EV_SACRIFICE } from "@edh-seer/matcher/sim-events";
@@ -28,8 +30,9 @@ import { calibrationDecks, preconDecks } from "./frozen-snapshot-decks.js";
 import { COUNT_KEYS, JOBS, compareToSnapshot, count, emptyDeck, firedSummary, indexList, jobClauses, listProblems, snapshotProblems, stateOf, sumDecks, unlisted, type CardRun, type DeckCounts, type Fired, type Job, type JobClause, type ListRow, type WorkingSnapshot } from "./working-cards-core.js";
 
 const SNAPSHOT = "packages/instruments/working-cards.json", LIST = "packages/instruments/working-cards-list.json", TURNS = 10;
-const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
+const { values } = parseArgs({ options: { bank: { type: "boolean", default: false }, trials: { type: "string", default: "40" }, decks: { type: "boolean", default: false }, triggers: { type: "boolean", default: false }, unlisted: { type: "boolean", default: false } }, strict: true });
 const trials = Number(values.trials);
+if (values.triggers && values.bank) throw new Error("--triggers is an option the product does not have on: it is not banked");
 
 const store = await connect(loadConfig());
 // The decks share most of their cards, and no deck here asks for combos: each card and its tags are fetched once.
@@ -54,7 +57,9 @@ if (wrong.length > 0) { console.error(`working-cards: ${wrong.length} problem(s)
 const silent = unlisted(byName, rows);
 if (values.unlisted) for (const x of silent) console.log(`${x.card}#${x.clause} | ${x.text.replace(/\n/g, " / ")}`);
 const index = indexList(rows);
-const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(dc, index)]));
+/** The card as this run reads it. */
+const asRead = values.triggers ? trustedCard : (dc: DeckCard): DeckCard => dc;
+const clausesOfCard = new Map<string, JobClause[]>([...byName].map(([n, dc]) => [n, jobClauses(asRead(dc), index)]));
 
 /** The step that does the job, by the op of the run step. */
 const DOES: Readonly<Record<string, readonly Job[]>> = { draw: ["draw"], put: ["ramp"], return: ["ramp"], create: ["treasure", "tokens", "clueFood", "copies"] };
@@ -62,8 +67,8 @@ const decks: Record<string, DeckCounts> = {};
 const fired = new Map<Job, Map<string, Fired>>(JOBS.map((j) => [j, new Map()]));
 for (const d of loaded) {
   const all = [...d.commanders, ...d.library], held = answerNames(all);
-  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true }, 0));
-  const deaths = deathsOf(all);
+  const call = legacyCallOf(d.commanders, d.library, pairArmOptions({ trials, turns: TURNS, answers: held.answers, protection: held.protection, reportUnhandled: true, moreTriggers: values.triggers }, 0));
+  const deaths = deathsOf(all.map(asRead));
   const did = new Set<string>(), seen: ReadonlySet<string>[] = [];
   const result = simulateLegacy(call.library, { ...call.options,
     clauseTrace: (e) => {
@@ -83,7 +88,7 @@ for (const d of loaded) {
     // A fetchland's activation is the land path's, so no clause of the plan holds it: it runs (owner: a fetchland is working ramp).
     const fetch = countsAsLand(dc.card) && isFetchSource(dc);
     // Read for the mode a "choose one" takes; whether the clause runs is the result's to say. (The template of a land's own enters-tapped clause only has to be one that was read.)
-    const defs = planCard(dc, commander.has(name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run;
+    const defs = planCard(asRead(dc), commander.has(name), countsAsLand(dc.card) ? "tapped" : undefined, deaths).run;
     const run: CardRun = {
       held: isHeld.has(name),
       declined: (c) => reason(c)?.startsWith("declined:") === true,
@@ -121,7 +126,8 @@ if (values.decks) for (const [id, d] of Object.entries(decks)) { console.log(id)
 console.log(`fired share (greedy arm, ${trials} games a deck, T${TURNS}): of the games that saw a working card, it did its job in`);
 for (const j of JOBS) { const f = firedSummary(fired.get(j)!); if (f.seen > 0) console.log(`  ${j.padEnd(11)} ${(100 * f.share).toFixed(1)}% (${f.did} of ${f.seen}); working cards seen in 20 games or more that never did: ${f.never.length}${f.never.length > 0 ? ` (${f.never.join("; ")})` : ""}`); }
 
-if (values.bank) {
+if (values.triggers) console.log("working-cards: more triggers on, not compared with the snapshot");
+else if (values.bank) {
   // One deck a line, so a moved deck is one line of the diff.
   const body = Object.entries(decks).map(([id, d]) => `  ${JSON.stringify(id)}: ${JSON.stringify(d)}`).join(",\n");
   writeFileSync(SNAPSHOT, `{\n "format": 1,\n "deriveVersion": ${DERIVE_VERSION},\n "decks": {\n${body}\n },\n "overall": ${JSON.stringify(now.overall)}\n}\n`);

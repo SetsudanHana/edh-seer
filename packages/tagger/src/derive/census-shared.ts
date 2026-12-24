@@ -2,6 +2,9 @@
  *  (`matcher/src/sim/clause-census.ts`); `Unit.read` is judged in derive from the SAME words, so the two cannot disagree about what a printed clause says. Moved, not copied: the census imports them from here. */
 import { VERB_ALIAS } from "./action-verbs.js";
 
+/** What a unit's residue says of a trigger header that is not plain but is held WHOLE by the unit's own trigger (`trigger-header.ts`; #1993), in the place of `cond: trigger`. It is a reason still: a reader that does not ask for it refuses the unit as before. */
+export const HEADER_READ = "cond: trigger (header read whole)";
+
 /** The closed LINK lexicon (spec 2.4). `then` is order only and never gates. */
 export const LINK_NAMES = ["may", "if-did", "then", "for-each", "unless", "otherwise", "instead"] as const;
 export type LinkName = (typeof LINK_NAMES)[number];

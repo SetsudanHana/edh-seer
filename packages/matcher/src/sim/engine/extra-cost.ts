@@ -2,6 +2,7 @@
  *  THE RULE: a spell is cast only with its whole cost paid (CR 601.2h: partial payments are not allowed), so a mandatory additional cost that is not read, or that the engine has no payment for yet, keeps the card in the hand, a permanent too. Pure and browser-safe. */
 import { segment } from "@edh-seer/tagger/segment";
 import type { SubjectFilter } from "@edh-seer/tagger";
+import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { Payment, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { landOnly } from "./clause-exec.js";
@@ -77,9 +78,11 @@ export function spellCostOf(dc: DeckCard): SpellCost | undefined {
 }
 export const UNREAD_COST = "later: additional-cost";
 
+/** A trigger header that is read but not trusted (`more-triggers.ts` takes the reason away where it is) is an unread one, by the name it always had. */
+const plainHeader = (u: Unit): Unit => (u.read.unread.includes(HEADER_READ) ? { ...u, read: { ...u.read, unread: u.read.unread.map((r) => (r === HEADER_READ ? "cond: trigger" : r)) } } : u);
 /** The card's units as the engine reads them: only the front face's own read cost is kept as a cost, any other additional cost is an unread clause (`unpaidUnit`). */
 export function engineUnits(dc: DeckCard): readonly Unit[] {
-  const units = (dc.tags?.units ?? []) as readonly Unit[];
+  const units = ((dc.tags?.units ?? []) as readonly Unit[]).map(plainHeader);
   const keep = spellCostOf(dc);
   return units.map((u) => (keep?.extra !== undefined && u.clause === keep.clause ? u : unpaidUnit(u)));
 }

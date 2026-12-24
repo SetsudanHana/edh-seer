@@ -24,7 +24,7 @@ import { e4aClause } from "./unit-gaps.js";
 import { engineUnits, landCost, type SpellCost } from "./extra-cost.js";
 import { isFetchSource } from "../../mana-lines.js";
 import { countsAsLand } from "../../typeline.js";
-import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths } from "./half-card.js";
+import { SKIPPED_DEATH, sacrificesOf, skipReason, type Deaths, TOKENS_ONLY } from "./half-card.js";
 
 export const WHOLE_CARD = "whole-card: ";
 export const OPPONENT_ACTOR = "trigger: actor each-opponent";
@@ -81,7 +81,7 @@ export interface ClausePlan {
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
 /** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
-const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
+export const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 
@@ -188,7 +188,7 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
     const skipped = new Map<number, string>(), deathSkips: { clause: number; own: boolean }[] = [];
     for (const [c] of refusing) {
       const seg = segs.find((g) => g.id === c), u = units.find((x) => x.clause === c);
-      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : skipReason(dc.card, seg, u, deaths, mayGo);
+      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : own.get(c) === TOKENS_ONLY ? TOKENS_ONLY : skipReason(dc.card, seg, u, deaths, mayGo);
       if (why === undefined) return undefined;
       skipped.set(c, why);
       if (why === SKIPPED_DEATH) deathSkips.push({ clause: c, own: u!.trigger?.self === true });

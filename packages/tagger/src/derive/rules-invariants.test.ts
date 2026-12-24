@@ -171,6 +171,8 @@ const TESTED: Record<string, string> = {
   "706.1": "emits — roll-dice emits dice-rolled (706.1 defines the roll)",
   "705.1": "emits — a coin is flipped by the ability's controller; flip-coin joins CONTROLLER_DEFAULT (AC11 batch 4)",
   "706": "verb-accounting.test.ts / emits — roll-dice emits dice-rolled",
+  "505.1a": "derive/trigger-form.test.ts — \"your first main phase\" and \"your precombat main phase\" are the first main phase, every other the second (#1993)",
+  "903.3d": "derive/trigger-form.test.ts — \"if you control your commander\" is a permanent of ours that is a commander (#1993)",
   "603.2h": "grammar/restriction.test.ts — 'Do this only once each turn' is a restriction sentence the action grammar absorbs; derive reads it off the printed clause (#1349); units.test.ts (CF3a) — it is `limits.doOnce` on the triggered unit (Terrasymbiosis, Donal, Herald of Wings)",
   "602.5b": "units.test.ts (CF3a) — 'Activate only once each turn' / 'no more than twice each turn' is `limits.perTurn` (Steel Hellkite, Fire-Belly Changeling, Manaforge Cinder)",
   "602.5d": "units.test.ts (CF3a) — 'Activate only as a sorcery' is `limits.timing: sorcery` (Lazotep Quarry, Detention Vortex)",

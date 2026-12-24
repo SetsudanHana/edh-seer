@@ -24,6 +24,8 @@ export const FX_LANDFALL = 5;
 export const FX_CAST_MANA = 6;
 /** A TRIGGERED CLAUSE (E5b T2): `src` is the dispatcher's subscription (`dispatch.ts`), the clause's steps run when it resolves. */
 export const FX_CLAUSE = 7;
+/** The same, of a clause that asks for a payment as it resolves ("you may pay {1}. If you do, ..."): of the triggers that wait together it is put lowest, so it resolves after the others (owner ruling 2026-12-24; the order is ours, CR 603.3b). Whoever queues one sets `Stack.paying`. */
+export const FX_CLAUSE_PAID = 8;
 
 /** What asks for a state-based action check (CR 704.3): a permanent that a check could act on has entered; a player tried to draw from an empty library (CR 704.5b). */
 export const SBA_BOARD = 1;
@@ -50,6 +52,8 @@ export interface Stack {
   pendFx: Int32Array;
   pendSrc: unknown[];
   pendN: number;
+  /** One of the waiting triggers is `FX_CLAUSE_PAID`. */
+  paying: boolean;
   /** `SBA_*` bits: what has happened since the last check that a check must read. Zero when nothing has. */
   sbaDirty: number;
   sink: StackSink;
@@ -64,13 +68,14 @@ export interface StackHooks {
 }
 
 export function newStack(): Stack {
-  return { kind: new Int32Array(CAPACITY), fx: new Int32Array(CAPACITY), src: new Array<unknown>(CAPACITY).fill(null), depth: 0, pendFx: new Int32Array(CAPACITY), pendSrc: new Array<unknown>(CAPACITY).fill(null), pendN: 0, sbaDirty: 0, sink: null };
+  return { kind: new Int32Array(CAPACITY), fx: new Int32Array(CAPACITY), src: new Array<unknown>(CAPACITY).fill(null), depth: 0, pendFx: new Int32Array(CAPACITY), pendSrc: new Array<unknown>(CAPACITY).fill(null), pendN: 0, paying: false, sbaDirty: 0, sink: null };
 }
 
 /** Back to an empty stack with nothing waiting, in place (per trial). The sink stays. */
 export function resetStack(s: Stack): void {
   s.depth = 0;
   s.pendN = 0;
+  s.paying = false;
   s.sbaDirty = 0;
 }
 
@@ -108,9 +113,12 @@ export function priority(s: Stack, h: StackHooks): void {
   if ((s.pendN | s.sbaDirty) !== 0) runPriority(s, h);
 }
 
+/** The most triggers one priority resolves: more is a trigger that causes itself, and it throws (as `legacy.ts` ACT_BOUND does for activations), never a silent cut. The widest priority of the 277 decks is far below it. */
+export const TRIGGER_BOUND = 1000;
 /** CR 117.5: the state-based actions as a single event, repeated until none is performed; then the triggers go on the stack; then the top resolves and the player gets priority again. Objects below the one the caller has on the stack (a spell with its cast triggers above it) are left alone. */
 function runPriority(s: Stack, h: StackHooks): void {
   const floor = s.depth;
+  let resolved = 0;
   for (;;) {
     while (s.sbaDirty !== 0) {
       const bits = s.sbaDirty;
@@ -121,7 +129,11 @@ function runPriority(s: Stack, h: StackHooks): void {
     const n = s.pendN;
     if (n > 0) {
       // CR 603.3b: the controller orders them; the first queued is put on last, so it resolves first.
-      for (let i = n - 1; i >= 0; i--) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
+      if (s.paying) {
+        s.paying = false;
+        for (let i = n - 1; i >= 0; i--) if (s.pendFx[i] === FX_CLAUSE_PAID) putOnStack(s, OBJ_TRIGGER, FX_CLAUSE_PAID, s.pendSrc[i]);
+        for (let i = n - 1; i >= 0; i--) if (s.pendFx[i] !== FX_CLAUSE_PAID) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
+      } else for (let i = n - 1; i >= 0; i--) putOnStack(s, OBJ_TRIGGER, s.pendFx[i]!, s.pendSrc[i]);
       s.pendN = 0;
     }
     const d = s.depth - 1;
@@ -129,6 +141,7 @@ function runPriority(s: Stack, h: StackHooks): void {
     const fx = s.fx[d]!;
     const src = s.src[d];
     s.depth = d;
+    if (++resolved > TRIGGER_BOUND) throw new Error(`stack: more than ${TRIGGER_BOUND} triggers resolved in one priority`);
     if (s.sink !== null) s.sink(EV_RESOLVE, OBJ_TRIGGER, fx, src);
     h.trigger(fx, src);
   }

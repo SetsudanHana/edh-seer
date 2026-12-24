@@ -470,13 +470,13 @@ describe("reindexUnits: the keyword-grant fold runs after the units are built", 
 
 /** THE SCHEMA, ENUMERATED. A key added to `Unit`, `Step` or `Cond` is a type error here until it is named, and a runtime key not listed fails the second test: the card form ships in every row, so a field is a decision. */
 describe("the card-form schema is pinned", () => {
-  const UNIT_KEYS: Record<keyof Unit, true> = { additional: true, clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, steps: true, read: true };
+  const UNIT_KEYS: Record<keyof Unit, true> = { additional: true, clause: true, face: true, kind: true, functionsIn: true, cost: true, costAbilities: true, mana: true, modes: true, headerAbilities: true, trigger: true, limits: true, header: true, steps: true, read: true };
   const LIMIT_KEYS: Record<keyof UnitLimits, true> = { timing: true, perTurn: true, loyalty: true, if: true, doOnce: true };
   const STEP_KEYS: Record<keyof Step, true> = { op: true, verb: true, unread: true, who: true, chooser: true, object: true, target: true, upTo: true, amount: true, from: true, to: true, position: true, random: true, state: true, duration: true, may: true, when: true, abilities: true };
   const COND_KINDS: Record<Cond["kind"], true> = { "if-did": true, "unless-pays": true, otherwise: true, "when-you-do": true };
   test("the declared keys", () => {
     expect(Object.keys(LIMIT_KEYS).sort()).toEqual(["doOnce", "if", "loyalty", "perTurn", "timing"]);
-    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
+    expect(Object.keys(UNIT_KEYS).sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "header", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect(Object.keys(STEP_KEYS).sort()).toEqual(["abilities", "amount", "chooser", "duration", "from", "may", "object", "op", "position", "random", "state", "target", "to", "unread", "upTo", "verb", "when", "who"]);
     expect(Object.keys(COND_KINDS).sort()).toEqual(["if-did", "otherwise", "unless-pays", "when-you-do"]);
   });
@@ -489,7 +489,7 @@ describe("the card-form schema is pinned", () => {
       for (const s of [...u.steps, ...(u.modes?.modes ?? []).flat()]) Object.keys(s).forEach((k) => stepKeys.add(k));
       Object.keys(u.modes ?? {}).forEach((k) => modesKeys.add(k)); Object.keys(u.trigger ?? {}).forEach((k) => triggerKeys.add(k));
     }
-    expect([...unitKeys].sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
+    expect([...unitKeys].sort()).toEqual(["additional", "clause", "cost", "costAbilities", "face", "functionsIn", "header", "headerAbilities", "kind", "limits", "mana", "modes", "read", "steps", "trigger"]);
     expect([...stepKeys].sort()).toEqual(["abilities", "amount", "from", "may", "object", "op", "position", "random", "state", "to", "unread", "upTo", "verb", "when"]);
     expect([...modesKeys].sort()).toEqual(["choose", "min", "modes", "upTo"]);
     // CF3a: the trigger's own limits (`oncePerTurn`, `firstEachTurn`) are written by the cards that print them; the unit's `limits` keys are the closed set below.
@@ -603,7 +603,7 @@ const READ: Record<string, ReadWant[]> = {
   "Evolving Wilds": [[1, true, []]],
   "Sol Ring": [[1, true, []]],
   // "a land you control enters": the land is a qualifier Unit.trigger does not hold
-  "Tireless Tracker": [[1, false, ["cond: trigger"]], [2, false, ["cond: trigger"]]],
+  "Tireless Tracker": [[1, false, ["cond: trigger (header read whole)"]], [2, false, ["cond: trigger (header read whole)"]]],
   // The additional cost is `Unit.additional` (#1993); "this spell" there names what the cost is paid for, not an effect on the card.
   "Big Score": [[1, true, []], [2, true, []]],
   "Rhystic Study": [[1, true, []]],
@@ -788,7 +788,7 @@ describe("precision fixes: an absent field is never read as its default", () => 
         ["Aerial Doombot", 2, ["later: timing-limit"]],
     ["Dissipation Field", 1, ["cond: trigger"]],
     ["Devoted Grafkeeper // Departed Soulkeeper", 2, ["cond: trigger"]],
-    ["Spark Elemental", 2, ["cond: trigger"]],
+    ["Spark Elemental", 2, ["cond: trigger (header read whole)"]],
     ["Aeon Chronicler", 3, ["cond: trigger"]],
     // the fourth sample (seed 619): the trigger header is now an ALLOW-list (a plain self event, "you cast a spell", "at the beginning of your upkeep"); anything else is unread
     ["Zndrsplt, Eye of Wisdom", 3, ["cond: trigger"]],

@@ -28,6 +28,9 @@ export interface ObjectFacts {
   tapped: boolean;
 }
 
+/** A filter as the engine itself writes it (`more-triggers.ts` `askable`): `among` is satisfied by an object that satisfies ONE of its filters. No derived card holds the key, so nothing else can ask it. */
+export type EngineFilter = SubjectFilter & { among?: readonly Partial<SubjectFilter>[] };
+
 export type FilterClass = "evaluated" | "unhandled";
 
 /** EVERY key of `SubjectFilter`, classed. `unhandled` keys are the matcher's edge vocabulary and the shapes no object test reads yet; a clause whose filter uses one is `unhandled: filter <key>`. */
@@ -66,6 +69,7 @@ export function filterGaps(f: SubjectFilter | null | undefined): string[] {
   for (const [k, v] of Object.entries(f)) {
     if (!used(k, v)) continue;
     if (k === "ref" && v === "sentence") continue;
+    if (k === "among") { for (const part of v as SubjectFilter[]) out.push(...filterGaps(part).filter((g) => !out.includes(g))); continue; }
     const cls = FILTER_CLASS[k as keyof SubjectFilter];
     if (cls !== "evaluated") out.push(`filter: ${k}`);
     else if (k === "stats" && !(v as NonNullable<SubjectFilter["stats"]>).every(statReadable)) out.push("filter: stats");
@@ -133,5 +137,7 @@ export function objectSatisfies(f: SubjectFilter, o: ObjectFacts): boolean {
     if (f.notColors !== undefined && f.notColors.map(colourName).some((c) => cols.includes(c))) return false;
   }
   for (const p of f.stats ?? []) if (!statHolds(p, o)) return false;
+  const among = (f as EngineFilter).among;
+  if (among !== undefined && !among.some((part) => objectSatisfies(part as SubjectFilter, o))) return false;
   return true;
 }
