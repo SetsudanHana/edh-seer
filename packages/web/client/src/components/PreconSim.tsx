@@ -1,5 +1,5 @@
 import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
-import { preconSimView, SIM_ARM_LABEL, SIM_GLOSSARY, SIM_HEADING, SIM_INERT_NOTE, SIM_PAYABLE_NOTE, SIM_RULE } from "../lib/precon-sim.js";
+import { preconSimView, SIM_ARM_LABEL, SIM_GLOSSARY, SIM_HEADING, SIM_INERT_NOTE, SIM_PAYABLE_NOTE, SIM_PLAY_NOTE, SIM_RULE } from "../lib/precon-sim.js";
 
 const TH = "px-2 py-1 text-left font-normal text-(--muted)";
 const TD = "px-2 py-1 font-mono tabular-nums";
@@ -35,6 +35,7 @@ export function PreconSim({ sim }: { sim: SimJsonV1 }): React.JSX.Element {
         </table>
       </div>
       <p className="text-sm">{SIM_RULE}</p>
+      <p className="text-sm">{SIM_PLAY_NOTE}</p>
       <p className="text-sm text-(--muted)">{SIM_PAYABLE_NOTE}</p>
       {v.notRun && <p className="text-sm text-(--muted)" data-unhandled-share>{v.notRun}</p>}
       <p className="text-sm text-(--muted)" data-unread-share>{v.unread}</p>

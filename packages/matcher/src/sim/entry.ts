@@ -84,10 +84,6 @@ export interface SimEntryOptions {
   castTriggerTrace?: LegacyOptions["castTriggerTrace"];
   /** L2 (#1993): `LegacyOptions.scalingLiteral`, a scaling mana tap adds the count on the sim's battlefield (Gaea's Cradle with no creature adds 0). Default false, so every frozen-parity and banked figure is what it was; the product turns it on. */
   scalingLiteral?: boolean;
-  /** `LegacyOptions.halfCards` (#1993, owner ruling 2026-12-22): a card may run the clauses the engine understands beside ones that are proven safe to leave out. Default false, the pair's too, until its gate. */
-  halfCards?: boolean;
-  /** `LegacyOptions.extraCosts` (#1993, owner rulings 2026-12-21 to 2026-12-23): a spell's mandatory additional cost is paid, or the card waits. Default false, the pair's too, until its gate. */
-  extraCosts?: boolean;
   /** `LegacyOptions.scalingTrace` (counting only): the payments a literally read scaling source could make with units other than the old value, for the move instrument's attribution. */
   scalingTrace?: LegacyOptions["scalingTrace"];
   /** `LegacyOptions.observe`, for the falsifiers that read the board of each game-turn (unit 4.5d, SYN-U): it changes nothing in the game. */
@@ -95,7 +91,7 @@ export interface SimEntryOptions {
 }
 
 /** THE NO-OPPONENTS PRESET (unit 4.2) plus the cards-available counter (unit 4.3) the do-nothing counter (unit 4.4) the held-with-mana-up counter (unit 4.5) and the lands-in-hand and never-castable counters (unit 4.5c), the one place they are named: the instruments that must run the entry's own options call this rather than copy it. */
-export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace" | "halfCards" | "extraCosts">): LegacyOptions {
+export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protection" | "cardsAvailable" | "doNothing" | "heldManaUp" | "landsInHand" | "neverCastable" | "payableShareBins" | "unreadAsPrinted" | "reportUnhandled" | "castTriggerMana" | "castTriggerTrace" | "scalingLiteral" | "scalingTrace">): LegacyOptions {
   return {
     // plain spells cast, {X} at 1 and the hand cut to seven at cleanup are the fork's own (`engine/legacy.ts`); answers are held.
     answers: o.answers, protection: o.protection,
@@ -114,8 +110,6 @@ export function noOpponentsOptions(o: Pick<SimEntryOptions, "answers" | "protect
     ...(o.castTriggerMana ? { castTriggerMana: true } : {}),
     ...(o.castTriggerTrace ? { castTriggerTrace: o.castTriggerTrace } : {}),
     ...(o.scalingLiteral ? { scalingLiteral: true } : {}),
-    ...(o.halfCards ? { halfCards: true } : {}),
-    ...(o.extraCosts ? { extraCosts: true } : {}),
     ...(o.scalingTrace ? { scalingTrace: o.scalingTrace } : {}),
   };
 }

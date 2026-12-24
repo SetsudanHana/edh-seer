@@ -10,6 +10,7 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { PROLIFERATE_KINDS, runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import type { ClauseDef } from "./clauses.js";
 
@@ -18,7 +19,7 @@ const zx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-zones-cards.js
 const real = (n: string): DeckCard => structuredClone({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
 const zone = (n: string): DeckCard => structuredClone({ card: zx[n]!.card, tags: zx[n]!.tags }) as unknown as DeckCard;
 const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => zone("Forest"));
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 const subj = { control: "you", token: null };
 /** The real row renamed and made a {0} spell (a Forest deck pays nothing else). */
 const free = (n: string): DeckCard => { const dc = real(n); dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0 } as never; return dc; };
@@ -33,7 +34,7 @@ function pet(name: string, kind: string): DeckCard {
 
 describe("the clause is read and run", () => {
   test.each([["Tezzeret's Gambit", ["draw", "proliferate"]], ["Contentious Plan", ["proliferate", "draw"]], ["Kiora's Dambreaker", ["proliferate"]]])("%s: the card is whole and its proliferate compiles", (n, ops) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.refusal, n).toBeUndefined();
     expect(p.run.flatMap((d) => d.steps.map((s) => s.op))).toEqual(ops);
     for (const d of p.run as ClauseDef[]) expect(unrunnable(d), d.id).toBeUndefined();

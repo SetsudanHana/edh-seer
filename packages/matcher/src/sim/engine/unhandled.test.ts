@@ -11,6 +11,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import { sentenceCount } from "./unit-gaps.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { searchRow } from "./__fixtures__/clause-rows.js";
 import { NO_CARD_FORM, pureEntersTapped, rowsOf } from "./unhandled.js";
 
@@ -69,7 +70,7 @@ describe("E5c: unhandled and needsOpponents", () => {
   test("CF1b round 2: a tutor's printed reveal is no verb the engine must run: the clause is handled by search, put and shuffle alone", () => {
     // Cultivate's real row (`__fixtures__/clause-search-cards.json`): search, reveal, put, put, shuffle, complete; the clause engine runs it whole, so the reveal asks nothing of it.
     const tutor = searchRow("Cultivate");
-    expect(rowsOf(tutor, new Set(), undefined, planCard(tutor, false)).unhandled).toEqual([]);
+    expect(rowsOf(tutor, new Set(), undefined, planCard(tutor, false, undefined, NOTHING_DIES)).unhandled).toEqual([]);
   });
 
   test("needsOpponents: a read.complete clause whose trigger waits for an opponent (unit.trigger.actor each-opponent) and that has no other gap is listed there, not as unhandled (Rhystic Study, with the verb given)", () => {
@@ -77,7 +78,7 @@ describe("E5c: unhandled and needsOpponents", () => {
     const u = rs.tags!.units!.find((x) => x.clause === 1)!;
     expect(u.trigger?.actor).toBe("each-opponent");
     expect(u.read.complete).toBe(true);
-    const r = rowsOf(rs, new Set(), undefined, planCard(rs, false));
+    const r = rowsOf(rs, new Set(), undefined, planCard(rs, false, undefined, NOTHING_DIES));
     expect(r.unhandled).toEqual([]);
     expect(r.needsOpponents.map((x) => x.sentence)).toEqual([rs.card.oracleText]);
     expect(r.needsOpponents[0]!.reason).toBe("needs opponents: cast");
@@ -86,7 +87,7 @@ describe("E5c: unhandled and needsOpponents", () => {
   test("a card with tags but no units at all is named, never silently handled", () => {
     const dc = real("Sol Ring");
     const bare = { ...dc, tags: { ...dc.tags!, units: undefined } } as DeckCard;
-    expect(rowsOf(bare, new Set(["add-mana"]), undefined, planCard(bare, false)).unhandled.map((x) => [x.clause, x.reason])).toEqual([[1, NO_CARD_FORM]]);
+    expect(rowsOf(bare, new Set(["add-mana"]), undefined, planCard(bare, false, undefined, NOTHING_DIES)).unhandled.map((x) => [x.clause, x.reason])).toEqual([[1, NO_CARD_FORM]]);
   });
 
   test("no reportUnhandled: neither field is on the result", () => {

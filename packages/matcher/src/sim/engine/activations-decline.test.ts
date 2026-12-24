@@ -5,6 +5,7 @@ import { withTap } from "../../mana-test-support.js";
 import type { DeckCard } from "../../types.js";
 import { divinationRow } from "./__fixtures__/clause-rows.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { EV_CAST, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_SACRIFICE } from "./events.js";
 import { boardCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 
@@ -55,7 +56,11 @@ describe("an ability the pilot always declines is a not-run row, by its own reas
   const rows = (deck: DeckCard[], card: string, extra: Partial<LegacyOptions> = {}): [number, string][] =>
     (simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 1, turns: 1, seed: 5, reportUnhandled: true, ...extra } as LegacyOptions) as unknown as Rows).unhandled!.filter((r) => r.card === card).map((r) => [r.clause, r.reason]);
   const SOURCE = "declined: gives up a mana source", MINOR = "declined: gives up the permanent for a minor effect";
-  test.each([["Mind Stone", 2, SOURCE], ["Commander's Sphere", 2, SOURCE], ["Bottle Gnomes", 1, MINOR]])("%s: clause %i is one row, in the library, as two copies and as a commander", (name, clause, reason) => {
+  test.each([["Mind Stone", 2], ["Commander's Sphere", 2]])("%s: given up for its card with an empty hand, so clause %i is no row; as a commander it is kept, and is one", (name, clause) => {
+    expect(rows([real(name), ...forests(39)], name)).toEqual([]);
+    expect(rows(forests(39), name, { alsoPrice: [real(name)] })).toEqual([[clause, SOURCE]]);
+  });
+  test.each([["Bottle Gnomes", 1, MINOR]])("%s: clause %i is one row, in the library, as two copies and as a commander", (name, clause, reason) => {
     expect(rows([real(name), ...forests(39)], name)).toEqual([[clause, reason]]);
     expect(rows([real(name), real(name), ...forests(38)], name)).toEqual([[clause, reason]]);
     expect(rows(forests(39), name, { alsoPrice: [real(name)] })).toEqual([[clause, reason]]);
@@ -95,8 +100,8 @@ describe("an activation that would do nothing is declined", () => {
 
 describe("a loot that discards more than it draws is refused", () => {
   test("Bazaar of Baghdad and Magus of the Bazaar (draw two, discard three): their own reason; Merfolk Looter (one and one) runs", () => {
-    for (const n of ["Bazaar of Baghdad", "Magus of the Bazaar"]) { const p = planCard(real(n), false); expect(p.run, n).toEqual([]); expect(p.reasons.get(1), n).toBe("step: discards more than it draws"); }
-    expect(planCard(real("Merfolk Looter"), false).run).toHaveLength(1);
+    for (const n of ["Bazaar of Baghdad", "Magus of the Bazaar"]) { const p = planCard(real(n), false, undefined, NOTHING_DIES); expect(p.run, n).toEqual([]); expect(p.reasons.get(1), n).toBe("step: discards more than it draws"); }
+    expect(planCard(real("Merfolk Looter"), false, undefined, NOTHING_DIES).run).toHaveLength(1);
   });
 });
 

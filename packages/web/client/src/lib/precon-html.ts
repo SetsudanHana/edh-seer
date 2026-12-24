@@ -4,7 +4,7 @@ import { PRECON_GLOSSARY } from "./precon-glossary.js";
 import { SUGGEST_GLOSSARY, SUGGEST_HEADING, SUGGEST_NOTE, suggestionViews, type SuggestRowView } from "./precon-suggestions.js";
 import type { PreconPage } from "./precon-page.js";
 import type { SimJsonV1 } from "@edh-seer/matcher/sim-json";
-import { preconSimView, SIM_ARM_LABEL, SIM_GLOSSARY, SIM_HEADING, SIM_INERT_NOTE, SIM_PAYABLE_NOTE, SIM_RULE } from "./precon-sim.js";
+import { preconSimView, SIM_ARM_LABEL, SIM_GLOSSARY, SIM_HEADING, SIM_INERT_NOTE, SIM_PAYABLE_NOTE, SIM_PLAY_NOTE, SIM_RULE } from "./precon-sim.js";
 
 /** THE PRECON PAGES AS A CRAWLER READS THEM (and a reader, for the moment before the app boots):
  *  the same facts the React page draws, as plain HTML inside `.prerendered`, which the app hides
@@ -36,7 +36,7 @@ export function preconSimHtml(sim: SimJsonV1): string[] {
   const lines = [`    <h2>${esc(SIM_HEADING)}</h2>`, `    <p>${esc(SIM_GLOSSARY)}</p>`, `    <p>${esc(SIM_INERT_NOTE)} ${v.trials.toLocaleString("en-US")} games for each way of spending the mana.</p>`];
   lines.push(`    <table><thead><tr><th>Measure</th><th>Turn</th><th>${SIM_ARM_LABEL.greedy}</th><th>${SIM_ARM_LABEL.holdUp}</th></tr></thead><tbody>`);
   for (const r of v.rows) lines.push(`    <tr><th>${esc(r.label)}</th><td>${r.turn}</td><td>${esc(r.greedy)}</td><td>${esc(r.holdUp)}</td></tr>`);
-  lines.push(`    </tbody></table>`, `    <p>${esc(SIM_RULE)}</p>`, `    <p>${esc(SIM_PAYABLE_NOTE)}</p>`);
+  lines.push(`    </tbody></table>`, `    <p>${esc(SIM_RULE)}</p>`, `    <p>${esc(SIM_PLAY_NOTE)}</p>`, `    <p>${esc(SIM_PAYABLE_NOTE)}</p>`);
   if (v.notRun) lines.push(`    <p>${esc(v.notRun)}</p>`);
   lines.push(`    <p>${esc(v.unread)}</p>`);
   return lines;

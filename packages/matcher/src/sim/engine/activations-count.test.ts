@@ -35,9 +35,12 @@ describe("do-nothing turns", () => {
     for (const t of [4, 5, 6, 7]) { expect(on(r.doNothingGames!, t), `T${t}`).toEqual([0]); expect(on(r.doNothingPayable!, t)).toEqual([1]); expect(on(r.landsInHandGames!.activations, t)).toEqual([1]); }
     for (const t of [2, 3]) { expect(on(r.doNothingGames!, t), `T${t}`).toEqual([1]); expect(on(r.doNothingPayable!, t)).toEqual([0]); expect(on(r.landsInHandGames!.activations, t)).toEqual([0]); }
   });
-  test("a board of Mind Stone alone is a do-nothing turn: a use the pilot always declines is neither a play nor payable", () => {
-    const { r } = play([real("Mind Stone"), ...forests(39)], { forceName: "Mind Stone" });
-    for (const t of [3, 4, 5, 6, 7]) { expect(on(r.doNothingGames!, t), `T${t}`).toEqual([1]); expect(on(r.landsInHandGames!.activations, t)).toEqual([0]); }
+  test("a board of Bottle Gnomes alone is a do-nothing turn: a use the pilot always declines is neither a play nor payable; Mind Stone given up for its card is a play, once", () => {
+    const stone = play([real("Mind Stone"), ...forests(39)], { forceName: "Mind Stone" }).r;
+    expect([3, 4, 5, 6, 7].map((t) => on(stone.landsInHandGames!.activations, t))).toEqual([[1], [0], [0], [0], [0]]);
+    expect([3, 4, 5, 6, 7].map((t) => on(stone.doNothingGames!, t))).toEqual([[0], [1], [1], [1], [1]]);
+    const { r } = play([real("Bottle Gnomes"), ...forests(39)], { forceName: "Bottle Gnomes" });
+    for (const t of [4, 5, 6, 7]) { expect(on(r.doNothingGames!, t), `T${t}`).toEqual([1]); expect(on(r.landsInHandGames!.activations, t)).toEqual([0]); }
   });
   test("what cannot be used yet is not payable: Merfolk Looter on the turn after it enters is, Bonders' Enclave on three lands is not (its own mana does not pay for it)", () => {
     const loot = play([real("Merfolk Looter"), ...islands(39)], { forceName: "Merfolk Looter" }).r;
@@ -133,16 +136,16 @@ describe("the same list elsewhere", () => {
     const names = ["Wayfarer's Bauble", "Sakura-Tribe Elder", "Spectral Sailor", "Bonders' Enclave", "Evolving Wilds", "War Room", "Greed", "Endless Atlas", "Augur il-Vec", "Urza's Blueprints"];
     const { r } = play([...names.map(real), ...forests(30)], { reportUnhandled: true, trials: 1, turns: 1 });
     const rows = r.unhandled!.map((u) => [u.card, u.reason]);
-    for (const n of names.slice(0, 5)) expect(rows.filter((x) => x[0] === n), n).toEqual([]);
-    expect(rows.filter((x) => names.includes(x[0]!))).toEqual(expect.arrayContaining([["War Room", "action: pay other"], ["Greed", "action: pay life"], ["Endless Atlas", "limits: if same-name (engine)"], ["Augur il-Vec", "limits: timing upkeep (engine)"]]));
+    for (const n of [...names.slice(0, 5), "Greed"]) expect(rows.filter((x) => x[0] === n), n).toEqual([]);
+    expect(rows.filter((x) => names.includes(x[0]!))).toEqual(expect.arrayContaining([["War Room", "action: pay other"], ["Endless Atlas", "limits: if same-name (engine)"], ["Augur il-Vec", "limits: timing upkeep (engine)"]]));
     expect(rows.some((x) => x[0] === "Urza's Blueprints")).toBe(true);
   });
-  test("an activation the engine can run no longer refuses the card's other clauses, though the pilot always declines it: SYNTHETIC, Mind Stone with an enters trigger", () => {
-    const stone = real("Mind Stone"); stone.card = { ...stone.card, name: "Stone That Gains", oracleText: `${stone.card.oracleText}\nWhen this artifact enters, you gain 1 life.` } as never;
-    stone.tags!.units = [...stone.tags!.units!, { clause: 3, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "gain-life", amount: { fixed: 1 } }], read: { complete: true, unread: [] } }] as never;
-    stone.tags!.abilities = [...stone.tags!.abilities, { kind: "triggered", clause: 3, repeats: "once", count: { floor: 1, ceiling: 1 }, amount: "1", trigger: { verbs: ["enters"], subject: { control: "you", token: null, self: true } }, effect: { kind: "" }, emits: [] }] as never;
-    const { events } = play([stone, ...forests(39)], { forceName: "Stone That Gains" });
-    expect(new Set(events.filter((e) => e.kind === "step").map((e) => e.clause))).toEqual(new Set(["Stone That Gains#3"]));
+  test("an activation the engine can run no longer refuses the card's other clauses, though the pilot always declines it: SYNTHETIC, Bottle Gnomes with an enters trigger", () => {
+    const gnomes = real("Bottle Gnomes"); gnomes.card = { ...gnomes.card, name: "Gnomes That Gain", oracleText: `${gnomes.card.oracleText}\nWhen this creature enters, you gain 1 life.` } as never;
+    gnomes.tags!.units = [...gnomes.tags!.units!, { clause: 2, kind: "triggered", trigger: { events: ["enters"], self: true, actor: "you" }, steps: [{ op: "gain-life", amount: { fixed: 1 } }], read: { complete: true, unread: [] } }] as never;
+    gnomes.tags!.abilities = [...gnomes.tags!.abilities, { kind: "triggered", clause: 2, repeats: "once", count: { floor: 1, ceiling: 1 }, amount: "1", trigger: { verbs: ["enters"], subject: { control: "you", token: null, self: true } }, effect: { kind: "" }, emits: [] }] as never;
+    const { events } = play([gnomes, ...forests(39)], { forceName: "Gnomes That Gain" });
+    expect(new Set(events.filter((e) => e.kind === "step").map((e) => e.clause))).toEqual(new Set(["Gnomes That Gain#2"]));
     expect(events.filter((e) => e.kind === "step" && e.card === "gain-life")).toHaveLength(40);
   });
 });

@@ -319,8 +319,9 @@ describe("a filtered non-self clause meets a commander's events (facts exist for
   });
 });
 describe("a card with any clause that is not run runs NONE of them through the clause engine, and today's extractors are off (E5b T4: strict)", () => {
-  test("Staff of Nin (real row, {0}): its upkeep draw compiles, its {6} damage clause does not read: it draws nothing and no clause fires", () => {
+  test("SYNTHETIC, Staff of Nin ({0}) with a drawback that does not read for its second line: its upkeep draw compiles, it draws nothing and no clause fires", () => {
     const staff = real("Staff of Nin"); staff.card = { ...staff.card, manaCost: "{0}", manaValue: 0 } as never;
+    Object.assign(staff.card, { oracleText: "At the beginning of your upkeep, draw a card.\nAt the beginning of your end step, sacrifice a creature." }); (staff.tags as any).units.find((u: { clause: number }) => u.clause === 2).kind = "triggered";
     const d = [staff, ...forests(59)];
     const on = run(d, "Staff of Nin");
     expect(on.rows.filter((r) => r.src === "clause" && r.ev === "fire")).toEqual([]);

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { readFileSync } from "node:fs";
 import { simulateLegacy } from "@edh-seer/matcher/sim-engine-legacy";
 import { planCard } from "@edh-seer/matcher/sim-clause-plan";
+import { NOTHING_DIES } from "@edh-seer/matcher/sim-half-card";
 import { answerNames } from "@edh-seer/matcher/sim-held-answers";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { ARMS, bonferroniBound, f1Check, f2Cells, failsF2, isMover, moverIndexes, swapViolations, normalQuantileUpper, normalSf, pairedStats, summariseF2, vanillaDeck, vanillaOf, type DeckInputs, type F2Cell } from "./sim-cards-available-core.js";
@@ -96,7 +97,7 @@ describe("the swap", () => {
     const c = cultivate(), v = vanillaOf(c);
     expect(v.tags!.units![0]!.steps.map((x: any) => [x.op, x.to, x.amount?.fixed])).toEqual([["search", undefined, 1], ["reveal", undefined, undefined], ["put", undefined, undefined], ["shuffle", undefined, undefined]]);
     expect(isMover(v)).toBe(false);
-    expect(planCard(v, false).run).toHaveLength(1);
+    expect(planCard(v, false, undefined, NOTHING_DIES).run).toHaveLength(1);
     const d = withLib([cultivate("Cultivate A"), cultivate("Cultivate B"), cultivate("Cultivate C")]);
     avail(vanillaDeck(d)).forEach((g, t) => g.forEach((n) => expect(n).toBe(7 + t + 1)));
     expect(avail(d)[7]!.some((n) => n > 15)).toBe(true);
@@ -104,7 +105,7 @@ describe("the swap", () => {
   test("a pure tutor finds nothing: its search, put and shuffle become a draw of nothing, and it still runs", () => {
     const t = tutor(), v = vanillaOf(t);
     expect(v.tags!.units![0]!.steps.map((x: any) => x.op)).toEqual(["draw"]);
-    expect(planCard(v, false).run).toHaveLength(1);
+    expect(planCard(v, false, undefined, NOTHING_DIES).run).toHaveLength(1);
     const d = withLib([tutor("Tutor A"), tutor("Tutor B"), tutor("Tutor C")]);
     avail(vanillaDeck(d)).forEach((g, t2) => g.forEach((n) => expect(n).toBe(7 + t2 + 1)));
     expect(avail(d)[7]!.some((n) => n > 15)).toBe(true);

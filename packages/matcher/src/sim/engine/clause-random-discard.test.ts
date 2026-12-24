@@ -8,13 +8,14 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { gameStreams, simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { EV_DRAW } from "./events.js";
 import type { ClauseDef } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-random-discard-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 /** The real row made a {0} spell, so the plain step casts it for nothing. */
 const free = (n: string): DeckCard => { const dc = real(n); dc.card = { ...dc.card, manaCost: "{0}", manaValue: 0, name: n } as never; return dc; };
 /** Every card has its own name, so which card was discarded can be told apart. */
@@ -23,7 +24,7 @@ const woods = (n: number): DeckCard[] => Array.from({ length: n }, (_, i) => woo
 
 describe("the clause is read and run", () => {
   test.each([["Desperate Ravings", ["draw", "discard"]], ["Gamble", ["search", "put", "discard", "shuffle"]]])("%s: the card is whole and its discard is random", (n, ops) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.refusal, n).toBeUndefined();
     expect(p.run.flatMap((d) => d.steps.map((s) => s.op))).toEqual(ops);
     expect(p.run.flatMap((d) => d.steps).find((s) => s.op === "discard")).toMatchObject({ op: "discard", random: true, amount: { fixed: 1 } });

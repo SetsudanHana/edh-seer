@@ -8,6 +8,7 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { unrunnable } from "./clause-exec.js";
 import { createDispatcher } from "./dispatch.js";
 import { EV_DIES, EV_ENTERS } from "./events.js";
@@ -16,7 +17,7 @@ import type { ObjectFacts } from "./object.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-union-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone({ card: fx[n]!.card, tags: fx[n]!.tags }) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 /** The real row made a {0} permanent, so the plain step casts it for nothing; renamed so each copy tells apart. */
 const free = (n: string, name: string): DeckCard => { const dc = real(n); dc.card = { ...dc.card, name, manaCost: "{0}", manaValue: 0 } as never; return dc; };
 /** A {0} permanent with no clause of its own: the only thing it does is enter. */
@@ -25,7 +26,7 @@ const forests = (n: number): DeckCard[] => Array.from({ length: n }, () => real(
 
 describe("the real row is read and compiled", () => {
   test("Eidolon of Blossoms: the card is whole, one clause that listens to enters on the card itself AND on an enchantment we control", () => {
-    const p = planCard(real("Eidolon of Blossoms"), false);
+    const p = planCard(real("Eidolon of Blossoms"), false, undefined, NOTHING_DIES);
     expect(p.refusal).toBeUndefined();
     expect(p.run).toHaveLength(1);
     const d = p.run[0]! as ClauseDef;
@@ -41,7 +42,7 @@ describe("the real row is read and compiled", () => {
   test("a unit whose trigger is not marked a union is not a union: the second subject refuses it", () => {
     const dc = real("Eidolon of Blossoms");
     delete (dc.tags!.units![0]!.trigger as { union?: true }).union;
-    expect(planCard(dc, false).run).toEqual([]);
+    expect(planCard(dc, false, undefined, NOTHING_DIES).run).toEqual([]);
   });
 });
 

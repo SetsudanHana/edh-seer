@@ -160,7 +160,7 @@ export function markDeck(deck: readonly DeckCard[], isLand: (i: number) => boole
 /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, one record a card, built once per deck (`slotFxOf`; speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields): its static fixer, its ritual (E4c), its tutor and its draw (the clause engine's marks only; a def carries neither),
  *  and the policy's marks (E4f): `accel` and `held`. `plain` is a card with none of the first four. Every card with none of the six shares `PLAIN_FX`. */
 export interface SlotFx<S> { fixer: boolean; ritual: AddManaEffect | undefined; tutor: ReadonlySet<S> | undefined; draw: DrawFx | undefined; plain: boolean; accel: Accelerant | null; held: HeldKind | undefined;
-  /** EXTRA COSTS (`LegacyOptions.extraCosts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
+  /** EXTRA COSTS (`extra-cost.ts`): the additional cost paid as the card is cast, asked before its mana; null: the card is never cast (`SpellCost.waits`). Such a card is never `plain`. */
   extra?: ExtraCost | null }
 export const PLAIN_FX: SlotFx<never> = { fixer: false, ritual: undefined, tutor: undefined, draw: undefined, plain: true, accel: null, held: undefined };
 

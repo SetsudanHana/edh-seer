@@ -5,6 +5,8 @@
  *    Phyrexian Arena "At the beginning of your upkeep, you draw a card and lose 1 life."   Thragtusk "...gain 5 life. / When this creature leaves the battlefield, create a 3/3 green Beast creature token."
  *  and Polluted Delta (`fixtures/goldfish-cards.json`). A "sacrifice a creature" / "sacrifice a land" row with a read-complete card form does not exist in the corpus (66 sacrifice units read `filter: no object`, 2026-12-18), so those are SYNTHETIC cards shaped like the real rows
  *  (named after what they do, spec 6.4). */
+import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import goldfishCards from "../../fixtures/goldfish-cards.json" with { type: "json" };
@@ -432,12 +434,11 @@ describe("the rest of E5b's list stays unrunnable, each with its own reason", ()
     expect(unrunnable(step("untap"))).toBe("action: untap");
     expect(unrunnable(step("create"))).toBe("action: create (E7a)");
   });
-  test("a rock's add-mana clause and a 'create a token' clause refuse the card whole under the flag", () => {
-    const tk = real("Thragtusk");
-    const d = [free("Thragtusk", "Token Maker"), ...forests(59)];
-    void tk;
-    const { rows } = run(d, "Token Maker", { trials: 5, turns: 3 });
-    expect(rows.filter((r) => r.ev === "fire" || (r.ev === "emit" && r.kind === EV_GAIN_LIFE))).toEqual([]);
+  test("a 'create a token' clause is not run: Thragtusk gains its life as it enters and its token is left out, by name", () => {
+    const { rows } = run([free("Thragtusk", "Token Maker"), ...forests(59)], "Token Maker", { trials: 5, turns: 3 });
+    expect(new Set(rows.filter((r) => r.ev === "fire").map((r) => r.clause))).toEqual(new Set(["Token Maker#1"]));
+    expect(rows.filter((r) => r.ev === "emit" && r.kind === EV_GAIN_LIFE)).toHaveLength(5);
+    expect([...planCard(real("Thragtusk"), false, undefined, NOTHING_DIES).skipped!]).toEqual([[2, "skipped, only helps us or hits opponents"]]);
   });
 });
 

@@ -12,23 +12,23 @@ const fixture = goldfishCards as unknown as DeckCard[];
 const real = (n: string): DeckCard => { const c = fixture.find((x) => x.card.name === n); if (!c) throw new Error(`fixture has no ${n}`); return structuredClone(c); };
 const json = (r: unknown): string => JSON.stringify(r, (_k, v) => (v instanceof Map ? [...v] : v instanceof Set ? [...v] : v));
 const COMMANDERS = ["Llanowar Elves", "Sol Ring", "Mox Jasper", "Muerra, Trash Tactician", "Lotus Cobra", "Omnath, Locus of the Void", "Forsaken Monument", "Leyline of Abundance", "Crypt Ghast", "Chromatic Lantern", "Wood Elves", "Thran Dynamo", "Chandra, Torch of Defiance", "Nissa, Who Shakes the World", "Hulking Raptor"];
-// REBANKED at the activations T7 (#1993): the old fetch-at-cast branch is gone, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. All 15 moved; with the Elder out of the fixture all 15 equal the digests before. Regenerate with PRINT_DIGEST=1.
+// RE-PINNED twice (#1993). With the activated abilities: the old fetch-at-cast branch went, and this arm (hindsight taps) uses no activated ability, so the library's Sakura-Tribe Elder fetches nothing. With the extra costs: Culling the Weak is a ritual with an additional cost, which is not cast. All 15 moved each time; with that one card out of the fixture all 15 are the same before and after. Regenerate with PRINT_DIGEST=1.
 const GOLDEN: Record<string, string> = {
-  "Llanowar Elves": "0c74ec5a909b1c16fada28cda1d653dddae99ecc69e0732a8e7afac4d4082666",
-  "Sol Ring": "c24abbc38c362f12084671dff580274ed5e872737b018aece9808fb175ef6a0d",
-  "Mox Jasper": "c64d4a1f18b03e31a27fc61095750c544c907e2ba86516ad58ecaf44073fa60a",
-  "Muerra, Trash Tactician": "cb6379c62df57ca84b890ac646b8e25583eb9254f5701cf3a84c16dba15d12ce",
-  "Lotus Cobra": "8d165d43469be7cce3e95925af793c61ec9daa2008ee4ded28c013a4a026e9d0",
-  "Omnath, Locus of the Void": "2e85943eaa8539e9a0c9f70f6efc8345436f314c4f9b9fe8ddf31f49f8dd62fe",
-  "Forsaken Monument": "71a6775f545e5892c535b5d5e1c41d1e2830e9d275dd746ff0775a6aef58f119",
-  "Leyline of Abundance": "c6aa9f6a73035ecd4aa3c50ec08fc1d10fdda978dd27bfbe0252ee6f668e3050",
-  "Crypt Ghast": "70592b9c49f54d546b0076ec2e004ee88fad1f9f71a277303812cca5183ce9a0",
-  "Chromatic Lantern": "7a61c899c738eb2864f7600a8b9d70cd7500d4934ad708e0b375fce67562b227",
-  "Wood Elves": "5ee04b1f5c09d903e1e6e4ef9ab904278006d6a9bc3bc5b309a5955516896614",
-  "Thran Dynamo": "78e16d8968b1767b1910f6848209b7fe0e5b2b4c44a280e84b06b719cca38513",
-  "Chandra, Torch of Defiance": "c6db157fc19f49194b3dfa1c3d0a6ae5b7161c6cf597276f5a64edc055b6fa5a",
-  "Nissa, Who Shakes the World": "e2805a5359e35cffdca04184606abbe5c90649673830a715d0c8e00fba0af413",
-  "Hulking Raptor": "ce85d0c276d27ebb0503eb949890e4016f4622a88259c3b45bd660eda84b71fd",
+  "Llanowar Elves": "ca2aca943c779e01cdd450de30baae0e55bd182e3e79ce6c32bcc1c8e22b4976",
+  "Sol Ring": "f5d77618abc3ea0a5c9eb052dafc8eec77e654f9aa6d771e7fcd3fe31f49d41f",
+  "Mox Jasper": "f3b4592f0d5de191edccfcd4b8ba387d8da9e47002ed06f699a2c333b126be47",
+  "Muerra, Trash Tactician": "f67b054d196d8ea21e98afdfda08dacfc88d26a20abca8af80aec88c953acfa6",
+  "Lotus Cobra": "55ffbe3c8e954d09f942921be9568195dbad550f6191bc79a747451ccf2b973c",
+  "Omnath, Locus of the Void": "3bd61cb7ef3e182acf263a4231b84054ac2f7998b4dc3d665def899cde29b1f7",
+  "Forsaken Monument": "f237a81198afdba7b293f24330e98c38f19d089c647abfd00e931f7da92106e9",
+  "Leyline of Abundance": "9d963f823e9b826fae594b829cb8ceec83f634bed2d4d27bccbc147de6a3f269",
+  "Crypt Ghast": "23681716ee80bf5b9cfe3b9d1a607053c111379aff1f1ed8b2f65c44fbb75fd1",
+  "Chromatic Lantern": "7d4dad2440d90294b2f170ed9769310ad826f4485b47ff48db06803077cd2c20",
+  "Wood Elves": "85a649093d70f2b65061cd5a99100765a2804f83d8f1ffa7b2624a2a37a1d7ed",
+  "Thran Dynamo": "65e59be478ef2b65d4d4bbea577e408e8a8a2339922fc2b45e1488085832ba90",
+  "Chandra, Torch of Defiance": "ef989dfd8e50d0a458aeb9ea0bcb85e642e35ac1e4397abc3603202bcb54d9eb",
+  "Nissa, Who Shakes the World": "529172d8f4da7c80a86b13e4f316c8f6312fa4f0e1ff4f59473b9351aba4d225",
+  "Hulking Raptor": "eb53d45736c182eb37742df66d7cfd6ad8e2bb83b47e60793381b2d52232a289",
 };
 const run = (cmd: string): string => {
   const d = fixture.filter((x) => x.card.name !== cmd);

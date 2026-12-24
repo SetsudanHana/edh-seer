@@ -10,13 +10,14 @@ import type { DeckCard } from "../../types.js";
 import { answerNames } from "../held-answers.js";
 import { simulateLegacy, type LegacyOptions } from "./legacy.js";
 import { planCard } from "./clause-plan.js";
+import { NOTHING_DIES } from "./half-card.js";
 import { runClause, unrunnable, type ExecEnv } from "./clause-exec.js";
 import { EV_DRAW } from "./events.js";
 import type { ClauseDef, ClauseStep } from "./clauses.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/clause-library-put-cards.json", import.meta.url), "utf8")) as Record<string, { card: Record<string, unknown>; tags: Record<string, any> }>;
 const real = (n: string): DeckCard => structuredClone(fx[n]) as unknown as DeckCard;
-const runOf = (n: string): ClauseDef[] => planCard(real(n), false).run as ClauseDef[];
+const runOf = (n: string): ClauseDef[] => planCard(real(n), false, undefined, NOTHING_DIES).run as ClauseDef[];
 
 function env(): { e: ExecEnv<string>; log: string[] } {
   const log: string[] = [];
@@ -26,7 +27,7 @@ function env(): { e: ExecEnv<string>; log: string[] } {
 
 describe("the clause is read and run", () => {
   test.each([["Brainstorm", 3, "top"], ["Brainsurge", 4, "top"], ["Riverwise Augur", 3, "top"], ["Dream Cache", 3, "either"]])("%s: the card is whole and its put compiles to the library", (n, draws, position) => {
-    const p = planCard(real(n), false);
+    const p = planCard(real(n), false, undefined, NOTHING_DIES);
     expect(p.refusal, n).toBeUndefined();
     const put = p.run.flatMap((d) => d.steps).find((s) => s.op === "put")!;
     expect(put).toMatchObject({ op: "put", from: "hand", to: "library", position, amount: { fixed: 2 } });
@@ -111,7 +112,7 @@ describe("in a simulated game", () => {
     const put = free("Brainstorm");
     put.card = { ...put.card, name: "Put Only", oracleText: "Put two cards from your hand on top of your library." } as never;
     put.tags = { ...put.tags!, units: [{ ...put.tags!.units![0]!, steps: [put.tags!.units![0]!.steps[1]!] }] } as never;
-    expect(planCard(put, false).run.length).toBe(1);
+    expect(planCard(put, false, undefined, NOTHING_DIES).run.length).toBe(1);
     const deck = [put, ...Array.from({ length: 8 }, (_, i) => cheap(i)), ...Array.from({ length: 31 }, (_, i) => wood(i))];
     const puts: string[][] = [], plain: boolean[] = [], first2: string[] = [], cheapInHand = new Set<number>();
     simulateLegacy(deck, { ...answerNames(deck), trials: 80, turns: 2, seed: 4, holdUp: 0, mulligan: false, forceName: "Put Only", forceTurn: 1, cardsAvailable: "perGame",

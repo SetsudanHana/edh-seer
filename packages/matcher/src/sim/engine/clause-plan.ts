@@ -1,10 +1,10 @@
 /** THE CLAUSE PLAN OF A CARD (spec 2.4 "Unread, unhandled, needs opponents", 2.9; E5b T4, #1993): which of a card's clauses the clause engine runs, and why each other clause is not. ONE function, read by both the engine (`legacy.ts`
  *  subscribes and resolves exactly `run`) and the report (`unhandled.ts`'s flag-on join), so the list of what is not run and the game cannot disagree. Pure and browser-safe: it reads the card's own `CardTags.units` (the DeckCard), never Mongo.
  *
- *  A CARD IS RUN WHOLE OR NOT AT ALL (T2): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation the engine cannot pay) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
+ *  A CARD IS RUN WHOLE OR NOT AT ALL (T2), but for a half card (below): a sibling clause that is not run (it did not read completely, holds an op the executor does not run, is a static or an activation the engine cannot pay) may be the drawback or the limit of the clause that is (Song of Creation's discard, Moderation's cast limit),
  *  and the old extractors that kept such a card going are off under the flag, so a card that is not whole runs NOTHING through the clause engine. A mana line (`class: "mana"`) is no sibling: the mana path runs it whatever else the card does.
  *
- *  HALF CARDS (`LegacyOptions.halfCards`, default off; owner ruling 2026-12-22; `half-card.ts`): with `half` given, a card that is not whole runs the clauses that would run alone when EVERY other clause is proven to be one that may be left out (an activated ability, a trigger that cannot fire yet, something that only helps us or only hits opponents). Those clauses are `skipped`, each a row of the report with that reason.
+ *  HALF CARDS (owner ruling 2026-12-22; `half-card.ts`): a card that is not whole runs the clauses that would run alone when EVERY other clause is proven to be one that may be left out (an activated ability, a trigger that cannot fire yet, something that only helps us or only hits opponents). Those clauses are `skipped`, each a row of the report with that reason.
  *
  *  THE REASON a clause is not run, in order (the report's `reason`, after the reading reason `unhandled.ts` puts first): (1) `unrunnable(def)`, a compiled clause the executor cannot run; (2) the compile's skip reason; (3) `whole-card: <first refusing clause's reason>`, for a clause that
  *  would run alone and is refused only because a sibling is not run.
@@ -75,7 +75,7 @@ export interface ClausePlan {
   skipped?: ReadonlyMap<number, string>;
   /** HALF CARDS: the skipped clauses that wait for a death nothing in the deck can cause (`legacy.ts` refuses to go on if one happens). `own`: the clause watches the card itself; otherwise any creature of ours. */
   deathSkips?: readonly { clause: number; own: boolean }[];
-  /** EXTRA COSTS (`extraCosts`): the card's mandatory additional cost; with `waits` the card is never cast, and that is why. */
+  /** EXTRA COSTS (`extra-cost.ts`): the card's mandatory additional cost; with `waits` the card is never cast, and that is why. */
   cost?: SpellCost;
 }
 
@@ -87,11 +87,11 @@ const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), oppon
 
 /** The plan of one card. `commander`: the card is a priced commander (its spell clauses do not apply). `landTemplate`: the template of the card's compiled enters-tapped replacement (E4a), or undefined when it has none: a land's OWN enters-tapped clause is E4a's, run by the land path
  *  whatever its unit says (CF1 reads it `unit: no step`), so it is no sibling that refuses the card (`unhandled.ts` handles it the same way). A card with no tags or no units has none.
- *  `half`: half cards are on, and what can die in this deck (`deathsOf`); undefined is the whole-card rule.
- *  `extra`: extra costs are on (`extra-cost.ts`): a spell's additional cost the form reads is its cost (`ClausePlan.cost`), no clause that refuses the card.
+ *  `deaths`: what of ours can die in this deck (`deathsOf`), which the proof of a half card rests on.
+ *  A spell's additional cost the form reads is its cost (`ClausePlan.cost`), no clause that refuses the card.
  *  An activated clause the engine can pay, limit and run is in the plan like any other clause (`ClauseDef.activation`, #1993). What the pilot then uses is its own choice, not the plan's. */
-export function planCard(dc: DeckCard, commander: boolean, landTemplate?: string, half?: Deaths, extra = false): ClausePlan {
-  const pl = planOf(dc, commander, landTemplate, half, extra);
+export function planCard(dc: DeckCard, commander: boolean, landTemplate: string | undefined, deaths: Deaths): ClausePlan {
+  const pl = planOf(dc, commander, landTemplate, deaths);
   return pl.cost === undefined ? pl : withCost(dc, pl, pl.cost, commander);
 }
 /** THE PLAN OF A CARD WITH A MANDATORY ADDITIONAL COST. Cast only if the cost can be paid and either some clause of the card runs or it is a permanent; otherwise it waits in the hand (`waits`), so none of its clauses is run, a mana line neither, and each is a row. A card that is cast has its cost paid: that clause is run. A ritual and a commander are cast by the plain step, which weighs mana alone and pays no other cost, so they wait. */
@@ -113,11 +113,11 @@ const COSTED_RITUAL = "cost: a ritual that costs more than mana is not cast", CO
 /** The pilot gives up a land only for at least as many (owner ruling 2026-12-23, item 1). */
 const DECLINED_LAND = "declined: gives up a land and brings back fewer";
 const ONLY_ITS_COST = "cost: nothing of the spell is run but its cost";
-function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefined, half: Deaths | undefined, extra: boolean): ClausePlan {
+function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefined, deaths: Deaths): ClausePlan {
   const tags = dc.tags;
   if (tags === null || tags.units === undefined) return NO_PLAN;
-  const units = engineUnits(dc, extra);
-  const det = compileClausesDetailed(dc, extra);
+  const units = engineUnits(dc);
+  const det = compileClausesDetailed(dc);
   const reading = (clause: number): string | undefined => { const u = units.find((x) => x.clause === clause); return u === undefined || u.read.complete ? undefined : (u.read.unread[0] ?? "unit: unread"); };
   /** Per clause: the reason it cannot run on its own (the reading reason first, as the report orders it). A mana line has none: the mana path owns it. */
   const own = new Map<number, string>();
@@ -172,7 +172,7 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
   const reasons = new Map<number, string>(manaSkip);
   const flags = { ...costed, ...(explained ? { unknownTriggersExplained: true as const } : {}) };
   if (refusing.length === 0) { for (const c of inert) reasons.set(c, own.get(c)!); return { run: det.defs, ran: new Set(det.defs.map((d) => d.clause)), reasons, opponents, refusal: undefined, ...flags }; }
-  const halfPlan = half === undefined ? undefined : halfOf();
+  const halfPlan = halfOf();
   if (halfPlan !== undefined) return halfPlan;
   const first = refusing[0]![1];
   for (const [c, r] of own) if (!opponents.has(c)) reasons.set(c, r);
@@ -188,7 +188,7 @@ function planOf(dc: DeckCard, commander: boolean, landTemplate: string | undefin
     const skipped = new Map<number, string>(), deathSkips: { clause: number; own: boolean }[] = [];
     for (const [c] of refusing) {
       const seg = segs.find((g) => g.id === c), u = units.find((x) => x.clause === c);
-      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : skipReason(dc.card, seg, u, half!, mayGo);
+      const why = seg === undefined || own.get(c) === COMMANDER_SPELL ? undefined : skipReason(dc.card, seg, u, deaths, mayGo);
       if (why === undefined) return undefined;
       skipped.set(c, why);
       if (why === SKIPPED_DEATH) deathSkips.push({ clause: c, own: u!.trigger?.self === true });

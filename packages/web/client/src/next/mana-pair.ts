@@ -36,6 +36,9 @@ export function manaCellOf(count: number, trials: number): ManaCell { return { c
 /** A whole percent, except at the ends: a share of at least one game that rounds to 0 reads "<1%" and one short of every game that rounds to 100 reads ">99%", so "0%" means no game and "100%" means every game. */
 export const shareText = (c: ManaCell, trials: number): string => (c.pct === 0 && c.count > 0 ? "<1%" : c.pct === 100 && c.count < trials ? ">99%" : `${c.pct}%`);
 
+/** WHAT THE SIMULATED PLAYER DOES WITH A CARD THE ENGINE CANNOT PLAY WHOLE, OR THAT COSTS MORE THAN MANA (#1993), one text for the mana figure and the precon page's table. */
+export const SIM_PLAY_NOTE = "Extra costs are paid by discarding, by sacrificing a creature or artifact of mana value 2 or less, or with life, never going below 10 (life your lands cost you is not counted). A card with an extra cost stays in hand while that cost cannot be paid, and for the whole game if these games cannot handle the cost or what the card does. When only part of a card can be played here, that part is played, unless skipping the rest would make the card look better than it is. A mana rock like Mind Stone is sacrificed for its card only when you hold no other nonland card.";
+
 /** The 95% half-width in z of a binomial proportion. */
 export const Z95 = 1.96;
 /** The largest m a figure has a column for. A figure this wide fits a page; a column per mana up to the most any game made would not. The last column is P(at least 10), CUMULATIVE: it holds every game with 10 or more, so nothing above 10 is dropped, it is only not split out.
