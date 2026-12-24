@@ -9,8 +9,8 @@ import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
 import { addTo, CAUSES, isBlank, KINDS, landDeck, MEASURES, noCauses, noKinds, noNotes, NOTES, noSums, PLAY, printedSize, touchedOf, VERSUS, type Cause, type CostsDeck, type CostsPaid, type CostsRow, type Kind, type Measure, type Play, type Sums, type Touched, type Versus } from "./sim-engine-move-costs-core.js";
 
-/** A fault planted by a test: `blind`, a kind of touched card is not read; `unseen`, no sighting is recorded; `ready`, no card is read as waiting; `pay`, what the engine's payments are taken to be; `deaf`, one arm's hooks change its result; `throws`, an arm throws as a check of the engine does. */
-export interface Faults { blind?: Kind; unseen?: boolean; ready?: boolean; pay?: "drop" | "twice" | "size" | "floor"; deaf?: boolean; throws?: string }
+/** A fault planted by a test: `blind`, a kind of touched card is not read; `unseen`, no sighting is recorded; `ready`, no card is read as waiting; `still`, no card is read as one that moves a tutor's choice; `pay`, what the engine's payments are taken to be; `deaf`, one arm's hooks change its result; `throws`, an arm throws as a check of the engine does. */
+export interface Faults { blind?: Kind; unseen?: boolean; ready?: boolean; still?: boolean; pay?: "drop" | "twice" | "size" | "floor"; deaf?: boolean; throws?: string }
 type Arm = "0" | Versus;
 const OPTIONS: Record<Arm, Pick<SimPairOptions, "halfCards" | "extraCosts">> = { 0: {}, A: { halfCards: true }, AB: { halfCards: true, extraCosts: true } };
 
@@ -25,8 +25,10 @@ const TURNS = 16, HANDS = 128, LIBS = 128, GRAVES = 256, LIFE0 = 2 ** 12;
 const turnOf = (state: number): number => state % TURNS, handOf = (state: number): number => Math.floor(state / TURNS) % HANDS, lifeOf = (state: number): number => Math.floor(state / (TURNS * HANDS * LIBS * GRAVES)) - LIFE0;
 class Names { readonly ids = new Map<string, number>(); readonly names: string[] = []; of(n: string): number { let i = this.ids.get(n); if (i === undefined) { i = this.names.length; this.ids.set(n, i); this.names.push(n); } return i; } }
 interface Pay extends ExtraPayment { rock: boolean }
+/** A tutor's choice: its place in the log (the event that comes next), the stream before and after it, the cards of the library it could find and the one it found. */
+interface Choice { at: number; before: number; after: number; pool: string[]; card: string | undefined }
 interface Played {
-  codes: number[][]; states: number[][]; readings: readonly CardReading[]; pays: Pay[]; plays: number[][]; lands: number[][]; plain: number[][];
+  codes: number[][]; states: number[][]; /** How many numbers the game had drawn from its policy stream at each event of the log. */ drawn: number[][]; tutors: Choice[][]; readings: readonly CardReading[]; pays: Pay[]; plays: number[][]; lands: number[][]; plain: number[][];
   r: PerGame; digest: string; /** The result without its per-game columns, as the product call returns it. */ product: string; rec(g: number): GameRecord;
 }
 type Per = number[][];
@@ -40,8 +42,9 @@ const productOptions = (deck: PortDeck, trials: number, arm: Arm): SimPairOption
 export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, names = new Names(), faults: Faults = {}): Played {
   const codes: number[][] = Array.from({ length: trials }, () => []), states: number[][] = Array.from({ length: trials }, () => []), pays: Pay[] = [];
   const row = (): number[][] => Array.from({ length: trials }, () => Array<number>(PORT_TURNS).fill(0)), plays = row(), lands = row(), plain = row();
+  const drawn: number[][] = Array.from({ length: trials }, () => []), tutors: Choice[][] = Array.from({ length: trials }, () => []), stream = Array<number>(trials).fill(0);
   let readings: readonly CardReading[] = [], rocks = 0;
-  const put = (g: number, kind: number, event: number, card: string, clause: string, state: number): void => { codes[g]!.push(kind + 16 * event + CARDS * names.of(card) + CLAUSES * names.of(clause)); states[g]!.push(state); };
+  const put = (g: number, kind: number, event: number, card: string, clause: string, state: number): void => { codes[g]!.push(kind + 16 * event + CARDS * names.of(card) + CLAUSES * names.of(clause)); states[g]!.push(state); drawn[g]!.push(stream[g]!); };
   names.of("");
   const call = legacyCallOf(deck.commanders, deck.library, pairArmOptions({ ...productOptions(deck, trials, arm), cardsAvailable: "perGame", doNothing: "perGame", heldManaUp: "perGame", landsInHand: "perGame", neverCastable: "perGame" }, play === "greedy" ? 0 : "held"));
   const was = { on: extraCheck.on, seen: extraCheck.seen };
@@ -52,6 +55,12 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
     if (faults.throws !== undefined && arm === "AB") throw new Error(faults.throws);
     result = simulateLegacy(call.library, { ...call.options,
       readTrace: (cards) => { readings = cards; },
+      policyTrace: (g) => { stream[g]!++; },
+      tutorTrace: (e) => {
+        const l = tutors[e.trial]!;
+        if (e.when === "asked") l.push({ at: codes[e.trial]!.length, before: stream[e.trial]!, after: 0, pool: e.pool, card: undefined });
+        else { const c = l.at(-1)!; c.after = stream[e.trial]!; c.card = e.card; }
+      },
       sightTrace: (e) => { if (faults.unseen !== true) put(e.trial, KIND[e.how], 0, e.card, "", e.turn); },
       actTrace: (e) => { put(e.trial, KIND.act, CLASSES.indexOf(e.cls), e.card, `#${e.clause}`, e.turn); },
       clauseTrace: (e) => { put(e.trial, KIND[e.kind], e.event, e.card, e.clause ?? "", e.turn + TURNS * (e.hand + HANDS * (e.lib + LIBS * (e.gy + GRAVES * (e.life + LIFE0))))); },
@@ -67,7 +76,7 @@ export function playArm(deck: PortDeck, trials: number, play: Play, arm: Arm, na
     for (const [k, p] of Object.entries(r.landsInHandGames)) out[`landsInHand.${k}`] = col(p);
     return out;
   };
-  return { codes, states, readings, pays, plays, lands, plain, r, rec, digest: createHash("sha256").update(JSON.stringify(json)).digest("hex"), product: withoutGames(json) + (faults.deaf === true && arm === "AB" ? "!" : "") };
+  return { codes, states, drawn, tutors, readings, pays, plays, lands, plain, r, rec, digest: createHash("sha256").update(JSON.stringify(json)).digest("hex"), product: withoutGames(json) + (faults.deaf === true && arm === "AB" ? "!" : "") };
 }
 
 // --- one game against its twin
@@ -96,7 +105,7 @@ export function sightedBy(a: Played, b: Played, g: number, at: number, bits: Rea
   let seen = start;
   const x = a.codes[g]!, y = b.codes[g]!;
   for (let i = 0; i <= at && i < x.length; i++) if (isSight(x[i]!)) seen |= bits.get(cardOf(x[i]!)) ?? 0;
-  if (at < y.length && isSight(y[at]!)) seen |= bits.get(cardOf(y[at]!)) ?? 0;
+  if (at >= 0 && at < y.length && isSight(y[at]!)) seen |= bits.get(cardOf(y[at]!)) ?? 0;
   return seen;
 }
 /** IS THE FIRST DIFFERENCE A FETCHED LAND: at one place, each arm's search finds a land and the two are not the same one? "battlefield", or "hand" for the half of a split search that goes to the hand (Cultivate), chosen by the same weight as the one the same search puts onto the battlefield right after; a tutor's land is chosen by no weight and is none. */
@@ -108,11 +117,28 @@ export function fetchedLand(a: Played, b: Played, g: number, at: number, land: (
   return kindOf(x[at]!) === KIND["found-hand"] && split(x) && split(y) ? "hand" : undefined;
 }
 
-interface Facts { names: Names; blanks: ReadonlySet<number>; rocks: ReadonlySet<string> }
+const accelOf = (r: CardReading): string => r.marks.split(" ").filter((m) => !["draw", "tutor", "fixer", "ritual", "plain"].includes(m)).join(" ");
+/** The cards that move a tutor's choice from the library: one that waits in the new arm, and one whose accelerant mark is not the same in the two. */
+export function tutorMovers(off: readonly CardReading[], now: readonly CardReading[]): Set<string> {
+  const was = new Map(off.map((r) => [r.name, r]));
+  return new Set(now.filter((r) => (r.extra === null && !r.held) || accelOf(r) !== accelOf(was.get(r.name)!)).map((r) => r.name));
+}
+/** IS IT THE TUTOR CASE: up to the first difference `at`, the FIRST place where the two arms part, in the card a tutor finds or in how far the policy stream has been drawn, is a tutor's choice, and the pool of that choice holds, in the library, a card that moves it (`movers`). A stream that parts anywhere else first, a pool with no such card, or a tutor that merely was cast before, is not. */
+export function isTutor(a: Pick<Played, "drawn" | "tutors">, b: Pick<Played, "drawn" | "tutors">, g: number, at: number, movers: ReadonlySet<string>): boolean {
+  const x = a.tutors[g]!, y = b.tutors[g]!, p = a.drawn[g]!, q = b.drawn[g]!;
+  const k = x.findIndex((c, i) => { const o = y[i]; return o === undefined || c.at !== o.at || c.before !== o.before || c.after !== o.after || c.card !== o.card; });
+  if (k < 0) return false;
+  const c = x[k]!, o = y[k];
+  if (o === undefined || c.at !== o.at || c.before !== o.before || c.at > at) return false;
+  for (let i = 0; i < c.at; i++) if (p[i] !== q[i]) return false;
+  return c.pool.some((n) => movers.has(n));
+}
+
+interface Facts { names: Names; blanks: ReadonlySet<number>; rocks: ReadonlySet<string>; /** The abilities by which a nonbasic land gives itself up. */ lands: ReadonlySet<string> }
 /** The figures of one game, and what it gave up by T6. */
-function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number>; hands: number; rock: boolean } {
+function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number>; hands: number; rock: boolean; land: boolean } {
   const codes = p.codes[g]!, states = p.states[g]!;
-  let casts = 0, blanks = 0, hand = 0, life = 0, sevens = 0, minor = 0, done = 0, rock = false, nothing = 0, nothingMinor = 0;
+  let casts = 0, blanks = 0, hand = 0, life = 0, sevens = 0, minor = 0, done = 0, rock = false, land = false, nothing = 0, nothingMinor = 0;
   for (let i = 0; i < codes.length; i++) {
     const c = codes[i]!, k = kindOf(c), s = states[i]!;
     if (k <= KIND.proliferate) life = lifeOf(s);
@@ -120,7 +146,7 @@ function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number
     else if (k === KIND.act) {
       // A use after the turn's main phase (the end step before our next turn) is no part of what the turn did (`HoldTurn.plays`).
       if (turnOf(s) > done && eventOf(c) === CLASSES.indexOf("minor")) minor++;
-      if (turnOf(s) <= 6 && f.rocks.has(`${f.names.names[cardOf(c)]}${f.names.names[Math.floor(c / CLAUSES)]}`)) rock = true;
+      if (turnOf(s) <= 6) { const key = `${f.names.names[cardOf(c)]}${f.names.names[Math.floor(c / CLAUSES)]}`; if (f.rocks.has(key)) rock = true; else if (f.lands.has(key)) land = true; }
     } else if (k === KIND.main) {
       done = turnOf(s);
       const code = p.r.doNothingGames[done - 1]![g]!;
@@ -130,7 +156,7 @@ function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number
     } else if (emitted(c, EV_CAST)) { casts++; if (f.blanks.has(cardOf(c))) blanks++; }
     else if (emitted(c, EV_END_STEP) && turnOf(s) === 8) hand = handOf(s);
   }
-  return { hands: sevens / 7, rock, of: {
+  return { hands: sevens / 7, rock, land, of: {
     "cards seen by T8": p.r.cardsAvailableGames[7]![g]!, "hand at T8": hand, "lands on the battlefield at T8": p.lands[g]![7]!, "spells cast by T10": casts, "spells cast by T10, blanks left out": casts - blanks,
     "do-nothing turns": nothing, "do-nothing turns, minor uses counted as nothing": nothingMinor, "P(6 or more mana at T6)": p.r.manaAt[5]![g]! >= 6 ? 1 : 0, "held with mana up at T8": p.r.heldManaUpGames.answer![7]![g]! > 0 ? 1 : 0, "life at T10": life, mulligans: sevens / 7 - 1 } };
 }
@@ -179,7 +205,7 @@ const KEEP = 5;
 /** ONE DECK: the three arms, greedy then hold-up; A and AB against 0. */
 export function costsRun(deck: PortDeck, trials: number, faults: Faults = {}): Omit<CostsDeck, "deck"> {
   const t0 = performance.now(), paid: CostsPaid = { spells: 0, abilities: 0, rocks: 0, unread: [], bad: [] };
-  const out: Omit<CostsDeck, "deck"> = { touched: [], outside: [], waits: [], blanks: [], landDeck: false, rows: [], paid, notProduct: [], ms: 0 };
+  const out: Omit<CostsDeck, "deck"> = { touched: { A: [], AB: [] }, outside: [], waits: [], blanks: [], landDeck: false, rows: [], paid, notProduct: [], ms: 0 };
   let at = "";
   try {
     const products: Record<string, string> = {};
@@ -188,29 +214,30 @@ export function costsRun(deck: PortDeck, trials: number, faults: Faults = {}): O
       const names = new Names(), arms = {} as Record<Arm, Played>;
       for (const arm of ["0", ...VERSUS] as const) { at = `${play} ${arm}`; arms[arm] = playArm(deck, trials, play, arm, names, faults); if (arms[arm].product !== products[at]) out.notProduct.push(at); }
       at = play;
-      const { touched, outside } = touchedOf(arms["0"].readings, arms.A.readings, arms.AB.readings, faults.blind), inA = touchedOf(arms["0"].readings, arms.A.readings, arms.A.readings).touched;
+      const T = Object.fromEntries(VERSUS.map((v) => [v, touchedOf(arms["0"].readings, arms.A.readings, arms.AB.readings, v, faults.blind)])) as Record<Versus, ReturnType<typeof touchedOf>>, touched = { A: [...T.A.touched.values()], AB: [...T.AB.touched.values()] };
       const waits = arms.AB.readings.filter((r) => r.extra === null && !r.held), off = new Map(arms["0"].readings.map((r) => [r.name, r])), blanks = waits.filter((r) => isBlank(off.get(r.name)!, r)).map((r) => r.name);
-      if (play === "greedy") Object.assign(out, { touched: [...touched.values()], outside, waits: waits.map((r) => r.name), blanks, landDeck: landDeck(arms.AB.readings) });
-      else if (JSON.stringify(out.touched) !== JSON.stringify([...touched.values()])) throw new Error("the hold-up arm reads the cards otherwise than the greedy one");
+      if (play === "greedy") Object.assign(out, { touched, outside: [...new Set(VERSUS.flatMap((v) => T[v].outside))], waits: waits.map((r) => r.name), blanks, landDeck: landDeck(touched.AB, arms.AB.readings) });
+      else if (JSON.stringify(out.touched) !== JSON.stringify(touched)) throw new Error("the hold-up arm reads the cards otherwise than the greedy one");
       countPayments(deck, arms.AB, names, paid, faults);
-      const facts: Facts = { names, blanks: new Set(blanks.map((n) => names.of(n))), rocks: new Set(arms.AB.readings.flatMap((r) => r.acts.filter((a) => a.source && a.sacrificeSelf && a.cls !== "ramp").map((a) => `${r.name}#${a.clause}`))) };
+      const givesUp = (is: (r: CardReading, x: CardReading["acts"][number]) => boolean): Set<string> => new Set(arms.AB.readings.flatMap((r) => r.acts.filter((x) => x.sacrificeSelf && is(r, x)).map((x) => `${r.name}#${x.clause}`)));
+      const facts: Facts = { names, blanks: new Set(blanks.map((n) => names.of(n))), rocks: givesUp((r, x) => !r.land && x.source && x.cls !== "ramp"), lands: givesUp((r) => r.land && !r.basic) };
       const landNames = new Set([...deck.library, ...deck.commanders].filter((d) => countsAsLand(d.card)).map((d) => d.card.name)), basics = new Set(arms.AB.readings.filter((r) => r.basic).map((r) => r.name));
       const base = Array.from({ length: trials }, (_, g) => figuresAt(arms["0"], g, facts));
-      for (const versus of VERSUS) out.rows.push(compare(deck, play, versus, arms["0"], arms[versus], { touched, inA, facts, base, trials, landNames, basics, waits: faults.ready !== true && arms[versus].readings.some((r) => r.extra === null && !r.held) }));
+      for (const versus of VERSUS) out.rows.push(compare(deck, play, versus, arms["0"], arms[versus], { touched: T[versus].touched, movers: faults.still === true ? new Set() : tutorMovers(arms["0"].readings, arms[versus].readings), facts, base, trials, landNames, basics, waits: faults.ready !== true && arms[versus].readings.some((r) => r.extra === null && !r.held) }));
     }
   } catch (e) { out.threw = `${at}: ${(e as Error).message.slice(0, 300)}`; out.rows = []; }
   out.ms = performance.now() - t0;
   return out;
 }
-interface Ctx { touched: ReadonlyMap<string, Touched>; inA: ReadonlyMap<string, Touched>; facts: Facts; base: ReturnType<typeof figuresAt>[]; trials: number; landNames: ReadonlySet<string>; basics: ReadonlySet<string>; waits: boolean }
+interface Ctx { touched: ReadonlyMap<string, Touched>; movers: ReadonlySet<string>; facts: Facts; base: ReturnType<typeof figuresAt>[]; trials: number; landNames: ReadonlySet<string>; basics: ReadonlySet<string>; waits: boolean }
 function compare(deck: PortDeck, play: Play, versus: Versus, a: Played, b: Played, c: Ctx): CostsRow {
   const { names } = c.facts, bitsOf = (t: Touched): number => t.kinds.reduce((n, k) => n | (1 << KINDS.indexOf(k)), 0);
-  const bits = new Map([...c.touched.values()].map((t) => [names.of(t.name), bitsOf(t)])), aBits = new Map([...c.inA.values()].map((t) => [names.of(t.name), 1]));
-  const start = (m: ReadonlyMap<number, number>): number => deck.commanders.reduce((n, d) => n | (m.get(names.of(d.card.name)) ?? 0), 0), startAll = start(bits), startA = start(aBits);
+  const bits = new Map([...c.touched.values()].map((t) => [names.of(t.name), bitsOf(t)]));
+  const heads = deck.commanders.map((d) => d.card.name).filter((n) => c.touched.has(n)), start = heads.reduce((n, h) => n | bits.get(names.of(h))!, 0);
   const land = (card: number): boolean => c.landNames.has(names.names[card]!);
   const gaveLand = new Set(b.pays.filter((x) => x.turn <= 6 && x.sacrificed.some((n) => c.landNames.has(n) && !c.basics.has(n))).map((x) => x.trial));
   const measures = MEASURES.filter((m) => play === "hold-up" || m !== "held with mana up at T8"), sums = (): Partial<Record<Measure, Sums>> => Object.fromEntries(measures.map((m) => [m, noSums()]));
-  const row: CostsRow = { deck: deck.id, play, versus, games: c.trials, moved: 0, counterOnly: 0, countersMoved: 0, weighed: 0, weighedToHand: 0, unexplained: 0, firstUnexplained: [], notes: noNotes(), otherArm: 0, identical: a.digest === b.digest, pooled: sums(), within: sums(), kinds: noKinds(), p6: noCauses() };
+  const row: CostsRow = { deck: deck.id, play, versus, games: c.trials, moved: 0, counterOnly: 0, countersMoved: 0, weighed: 0, weighedToHand: 0, unexplained: 0, firstUnexplained: [], notes: noNotes(), atFirst: 0, cardsOfT: c.touched.size, commandersOfT: heads, identical: a.digest === b.digest, pooled: sums(), within: sums(), kinds: noKinds(), p6: noCauses() };
   for (let g = 0; g < c.trials; g++) {
     const old = c.base[g]!, now = figuresAt(b, g, c.facts), diff = firstDifference(a, b, g);
     for (const m of measures) addTo(row.pooled[m]!, old.of[m], now.of[m]);
@@ -224,7 +251,7 @@ function compare(deck: PortDeck, play: Play, versus: Versus, a: Played, b: Playe
     if (!diff.log) row.counterOnly++;
     if (diff.record) row.countersMoved++;
     for (const m of measures) addTo(row.within[m]!, old.of[m], now.of[m]);
-    const seen = sightedBy(a, b, g, diff.at, bits, startAll);
+    const seen = sightedBy(a, b, g, diff.at, bits, start);
     for (const [i, k] of KINDS.entries()) if ((seen & (1 << i)) !== 0) {
       const r = row.kinds[k], m = "cards seen by T8";
       r.games++; addTo(r.cards, old.of[m], now.of[m]);
@@ -236,15 +263,15 @@ function compare(deck: PortDeck, play: Play, versus: Versus, a: Played, b: Playe
       else {
         row.unexplained++;
         const x = a.codes[g]!, found = (code: number | undefined): boolean => code !== undefined && kindOf(code) >= KIND["found-hand"] && kindOf(code) <= KIND["found-library"];
-        const note = NOTES[diff.counter === undefined && found(x[diff.at]) && found(b.codes[g]![diff.at]) ? 0 : x.slice(0, diff.at).some(found) ? 1 : 2];
+        const note = isTutor(a, b, g, diff.at, c.movers) ? NOTES[0] : NOTES[diff.counter === undefined && found(x[diff.at]) && found(b.codes[g]![diff.at]) ? 1 : x.slice(0, diff.at).some(found) ? 2 : 3];
         const what = (p: Played): string => (diff.counter === undefined ? describe(p, g, diff.at, names) : `${diff.counter} differs after: ${describe(p, g, diff.at, names)}`);
         row.notes[note]++;
         if (row.firstUnexplained.length < KEEP) row.firstUnexplained.push({ deck: deck.id, play, versus, trial: g, turn: turnOf(a.states[g]![diff.at] ?? b.states[g]![diff.at] ?? 0), old: what(a), now: what(b), note });
       }
-    } else if (versus === "A" && sightedBy(a, b, g, diff.at, aBits, startA) === 0) row.otherArm++;
+    } else if (diff.counter === undefined && sightedBy(a, b, g, diff.at - 1, bits, start) === 0) row.atFirst++;
     const was6 = old.of["P(6 or more mana at T6)"], is6 = now.of["P(6 or more mana at T6)"];
     if (was6 !== is6) {
-      const why = ([[now.rock, CAUSES[0]], [gaveLand.has(g), CAUSES[1]], [old.hands !== now.hands, CAUSES[2]]] as [boolean, Cause][]).filter(([x]) => x).map(([, k]) => k);
+      const why = ([[now.rock, CAUSES[0]], [gaveLand.has(g) || (now.land && !old.land), CAUSES[1]], [old.hands !== now.hands, CAUSES[2]]] as [boolean, Cause][]).filter(([x]) => x).map(([, k]) => k);
       row.p6[why.length === 0 ? CAUSES[4] : why.length > 1 ? CAUSES[3] : why[0]!][was6 > is6 ? "lost" : "won"]++;
     }
   }

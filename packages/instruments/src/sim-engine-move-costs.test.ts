@@ -4,12 +4,12 @@ import { describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { movedChange } from "./sim-engine-move-core.js";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, changeOf, evaluateCosts, KINDS, noCauses, noKinds, noNotes, noSums, PREREG_SHA, printedSize, refusal, touchedList, costsMarkdown, type CostsDeck, type CostsRow, type Kind } from "./sim-engine-move-costs-core.js";
-import { costsRun, playArm, type Faults } from "./sim-engine-move-costs-run.js";
+import { addTo, changeOf, evaluateCosts, KINDS, noCauses, noKinds, noNotes, noSums, PREREG_SHA, printedSize, TUTOR_EXPLAINED, refusal, shortOf, touchedList, touchedOf, landDeck, costsMarkdown, type CostsDeck, type CostsRow, type Kind } from "./sim-engine-move-costs-core.js";
+import { costsRun, isTutor, playArm, tutorMovers, type Faults } from "./sim-engine-move-costs-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`../../matcher/src/sim/engine/__fixtures__/${n}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
-const extra = file("extra-cost-cards"), half = file("half-cards");
+const extra = file("extra-cost-cards"), half = file("half-cards"), top = file("clause-library-top-cards");
 const basic = (name: string, c: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${c}}.)`, keywords: [], colors: [], colorIdentity: [c], producedMana: [c], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const vanilla = (mv: number, name = `Vanilla ${mv}`, typeLine = "Creature — Bear"): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power: "1", toughness: "1", layout: "normal" }, tags: null }) as unknown as DeckCard;
 const lands = [basic("Forest", "G"), basic("Swamp", "B"), basic("Mountain", "R")];
@@ -34,18 +34,18 @@ const mixed = deck("mixed", ["Thrill of Possibility", "Harrow", "Crop Rotation",
 describe("decks played", () => {
   test("a deck that holds none is the same in every arm, and every gate holds", () => {
     const r = runOf(none), v = evaluateCosts([r], false);
-    expect([r.touched, r.outside, r.rows.length]).toEqual([[], [], 4]);
+    expect([r.touched, r.outside, r.rows.length]).toEqual([{ A: [], AB: [] }, [], 4]);
     expect(r.rows.every((x) => x.identical && x.moved === 0)).toBe(true);
     expect(v.gates.filter((g) => !g.pass)).toEqual([]);
   });
   for (const k of KINDS) test(`${k}: its deck is read, moves and is explained; with that kind not read, R1 and R2 fail`, () => {
     const r = runOf(OF_KIND[k]);
-    expect(new Set(r.touched.flatMap((t) => t.kinds))).toEqual(new Set([k]));
+    expect(new Set(r.touched.AB.flatMap((t) => t.kinds))).toEqual(new Set([k]));
     expect([r.threw, r.outside]).toEqual([undefined, []]);
     expect(r.rows.find((x) => x.play === "greedy" && x.versus === "AB")!.moved).toBeGreaterThan(5);
     expect([gate([r], "R1").pass, gate([r], "R2").pass, gate([r], "R3").pass]).toEqual([true, true, true]);
     const blind = runOf(OF_KIND[k], { blind: k });
-    expect(blind.touched).toEqual([]);
+    expect(blind.touched.AB).toEqual([]);
     expect([gate([blind], "R1").pass, gate([blind], "R2").pass]).toEqual([false, false]);
     expect(blind.outside.length).toBeGreaterThan(0);
   });
@@ -72,6 +72,31 @@ describe("decks played", () => {
     expect(gate([r], "R2").pass).toBe(true);
     // The same games with the card that waits not read as one.
     expect(gate([{ deck: d.id, ...costsRun(d, 400, { ready: true }) }], "R2").pass).toBe(false);
+  });
+  test("the touched cards are those of the comparison: one that only arm A reads otherwise explains no game of AB, and the other way round", () => {
+    const reading = (over: object) => ({ name: "Locust", commander: false, land: false, basic: false, permanent: true, held: false, run: [1], acts: [], half: false, foundPut: [], marks: "plain", ...over }) as unknown as Parameters<typeof touchedOf>[0][number];
+    const off = [reading({})], a = [reading({ run: [1, 2], half: true })], both = [reading({})];
+    expect([[...touchedOf(off, a, both, "A").touched.keys()], [...touchedOf(off, a, both, "AB").touched.keys()]]).toEqual([["Locust"], []]);
+    // Thrill of Possibility is paid for in AB alone: A against 0 has no card of T, and is the same, where AB is not.
+    const r = runOf(OF_KIND["extra cost of a spell"]);
+    expect([r.touched.A, r.touched.AB.length > 0]).toEqual([[], true]);
+    expect(r.rows.map((x) => [x.versus, x.cardsOfT > 0])).toEqual([["A", false], ["AB", true], ["A", false], ["AB", true]]);
+    // A comparison with none that moved fails R1, though the deck's other comparison holds some.
+    expect(gate([r], "R1").pass).toBe(true);
+    expect(gate([{ ...r, rows: r.rows.map((x) => (x.versus === "A" ? { ...x, moved: 1, identical: false } : x)) }], "R1").pass).toBe(false);
+  });
+  test("a nonbasic land that gives itself up for lands is a nonbasic land given up", () => {
+    // Nothing to cast before turn 7: the mana goes into the land's ability, which puts two lands for the one given up.
+    const d = portDeck({ id: "woodland", commanders: [vanilla(7, "Chief", "Legendary Creature — Bear")], library: [...Array.from({ length: 10 }, () => extra["Blighted Woodland"]!), ...Array.from({ length: 26 }, () => vanilla(8)), ...Array.from({ length: 24 }, () => lands[0]!)] });
+    const row = runOf(d).rows.find((x) => x.play === "greedy" && x.versus === "AB")!;
+    expect(row.p6["a nonbasic land given up"].won).toBeGreaterThan(0);
+    expect(row.p6["none of these"].won).toBe(0);
+  });
+  test("a touched commander is named beside R2, and a card seen only at the first difference is counted", () => {
+    const d = OF_KIND["half card"], staff = structuredClone(half["Staff of Nin"]!), r = runOf({ ...d, id: "head", commanders: [staff], library: d.library.filter((x) => x.card.name !== "Staff of Nin") });
+    expect(r.rows.every((x) => x.commandersOfT.includes("Staff of Nin") && x.unexplained === 0)).toBe(true);
+    expect(gate([r], "R2").detail).toContain("head (Staff of Nin; A)");
+    expect(runOf(d).rows.every((x) => x.atFirst < x.moved)).toBe(true);
   });
   test("R3: every payment is counted against the casts and the printed words, and one lost, doubled, of another size or below the floor fails", () => {
     const r = runOf(mixed);
@@ -103,14 +128,58 @@ describe("decks played", () => {
   });
 });
 
+describe("the tutor case", () => {
+  const island = basic("Island", "U"), instant = (i: number): DeckCard => ({ card: { ...vanilla(1, `Trick ${i}`, "Instant").card }, tags: null }) as unknown as DeckCard;
+  /** Mystical Tutor among instants of one mana value, one of which waits. */
+  const tutors = portDeck({ id: "tutors", commanders: [vanilla(4, "Chief", "Legendary Creature — Bear")], library: [...Array.from({ length: 8 }, () => top["Mystical Tutor"]!), extra["Culling the Weak"]!, ...Array.from({ length: 4 }, (_, i) => instant(i)), ...Array.from({ length: 30 }, (_, i) => vanilla(2 + (i % 5))), ...Array.from({ length: 30 }, () => island)] });
+  const played = { deck: "tutors", ...costsRun(tutors, 400) };
+  test("a pick moved by a card that waits in the library is labelled, and fails R2 until the ruling, which is one constant", () => {
+    const ab = played.rows.filter((r) => r.versus === "AB"), n = ab.reduce((k, r) => k + r.notes.TUTOR, 0);
+    expect(n).toBeGreaterThan(0);
+    expect(ab.every((r) => r.unexplained === r.notes.TUTOR)).toBe(true);
+    expect(TUTOR_EXPLAINED).toBe(false);
+    expect(gate([played], "R2")).toMatchObject({ pass: false, detail: expect.stringContaining(`of them TUTOR ${n} and other 0`) as string });
+    const ruled = (d: CostsDeck[]): boolean => evaluateCosts(d, false, true).gates.find((g) => g.rule.startsWith("R2"))!.pass;
+    expect(ruled([played])).toBe(true);
+    expect(ruled([{ ...played, rows: played.rows.map((r, i) => (i === 1 ? { ...r, unexplained: r.unexplained + 1 } : r)) }])).toBe(false);
+  });
+  test("with the pool's waiting card not read as one that moves the choice, the same games are not the tutor case", () => {
+    const r = costsRun(tutors, 400, { still: true });
+    expect(r.rows.reduce((n, x) => n + x.notes.TUTOR, 0)).toBe(0);
+    expect(r.rows.reduce((n, x) => n + x.unexplained, 0)).toBe(played.rows.reduce((n, x) => n + x.unexplained, 0));
+  });
+  test("only the FIRST place the arms part counts, and only a choice whose pool holds a mover", () => {
+    type P = Parameters<typeof isTutor>[0];
+    const p = (drawn: number[], ...tutors: P["tutors"][number]): P => ({ drawn: [drawn], tutors: [tutors] }), c = (over: object = {}): P["tutors"][number][number] => ({ at: 2, before: 1, after: 2, pool: ["w", "x"], card: "x", ...over }), movers = new Set(["w"]);
+    const a = p([0, 1, 2, 2], c());
+    expect(isTutor(a, p([0, 1, 2, 2], c({ card: "w" })), 0, 2, movers)).toBe(true);
+    // The same card found after another number of draws: a later tie is where the logs part.
+    expect(isTutor(a, p([0, 1, 1, 1], c({ after: 1 })), 0, 3, movers)).toBe(true);
+    expect(isTutor(a, p([0, 1, 1, 1], c({ after: 1 })), 0, 3, new Set(["z"]))).toBe(false);
+    // The streams had parted before the tutor was cast.
+    expect(isTutor(a, p([0, 2, 3, 3], c({ before: 2, after: 3, card: "w" })), 0, 3, movers)).toBe(false);
+    expect(isTutor(a, p([1, 1, 2, 2], c({ card: "w" })), 0, 3, movers)).toBe(false);
+    // A tutor was cast and did the same in both; one that parts after the first difference; one that only one arm casts.
+    expect(isTutor(a, p([0, 1, 2, 2], c()), 0, 3, movers)).toBe(false);
+    expect(isTutor(a, p([0, 1, 2, 2], c({ card: "w" })), 0, 1, movers)).toBe(false);
+    expect(isTutor(a, p([0, 1, 2, 2]), 0, 3, movers)).toBe(false);
+    // The first of two is the one that counts.
+    expect(isTutor(p([0, 1, 2, 2], c({ pool: ["x"] }), c({ at: 3 })), p([0, 1, 2, 2], c({ pool: ["x"], card: "y" }), c({ at: 3, card: "w" })), 0, 3, movers)).toBe(false);
+  });
+  test("the cards that move a choice: one that waits, one whose ramp mark differs, and no other", () => {
+    const r = (name: string, over: object) => ({ name, held: false, marks: "plain", ...over }) as unknown as Parameters<typeof tutorMovers>[0][number];
+    expect([...tutorMovers([r("waits", {}), r("ramp", {}), r("draws", {}), r("held", {})], [r("waits", { extra: null }), r("ramp", { marks: "land-fetch plain" }), r("draws", { marks: "draw" }), r("held", { extra: null, held: true })])]).toEqual(["waits", "ramp"]);
+  });
+});
+
 /** A row of planted games: each `[old, new]` of one figure, all of them moved. */
 const planted = (over: Partial<Record<"cards seen by T8" | "hand at T8" | "lands on the battlefield at T8", [number, number][]>>, play: "greedy" | "hold-up" = "greedy"): CostsRow => {
   const within: CostsRow["within"] = {};
   for (const [m, gs] of Object.entries(over)) { const s = noSums(); for (const [o, n] of gs) addTo(s, o, n); within[m as keyof typeof over] = s; }
-  return { deck: "p", play, versus: "AB", games: 100, moved: 50, counterOnly: 0, countersMoved: 50, weighed: 0, weighedToHand: 0, unexplained: 0, firstUnexplained: [], notes: noNotes(), otherArm: 0, identical: false, pooled: within, within, kinds: noKinds(), p6: noCauses() };
+  return { deck: "p", play, versus: "AB", games: 100, moved: 50, counterOnly: 0, countersMoved: 50, weighed: 0, weighedToHand: 0, unexplained: 0, firstUnexplained: [], notes: noNotes(), atFirst: 0, cardsOfT: 1, commandersOfT: [], identical: false, pooled: within, within, kinds: noKinds(), p6: noCauses() };
 };
 const flat = (n: number, d: number): [number, number][] => Array.from({ length: n }, (_, i) => [10, 10 + d + (i % 2 === 0 ? 1 : -1)]);
-const plantedDeck = (rows: CostsRow[], over: Partial<CostsDeck> = {}): CostsDeck => ({ deck: "p", touched: [{ name: "x", kinds: ["half card"], why: ["half card: planted"] }], outside: [], waits: [], blanks: [], landDeck: true, rows, paid: { spells: 0, abilities: 0, rocks: 0, unread: [], bad: [] }, notProduct: [], ms: 0, ...over });
+const plantedDeck = (rows: CostsRow[], over: Partial<CostsDeck> = {}): CostsDeck => ({ deck: "p", touched: { A: [], AB: [{ name: "x", kinds: ["half card"], why: ["half card: planted"] }] }, outside: [], waits: [], blanks: [], landDeck: true, rows, paid: { spells: 0, abilities: 0, rocks: 0, unread: [], bad: [] }, notProduct: [], ms: 0, ...over });
 describe("the gates on planted figures", () => {
   const of = (cards: number, hand: number, landsAt: number, play: "greedy" | "hold-up" = "greedy"): CostsDeck => plantedDeck([planted({ "cards seen by T8": flat(400, cards), "hand at T8": flat(400, hand), "lands on the battlefield at T8": flat(400, landsAt) }, play)]);
   const passes = (d: CostsDeck): boolean[] => ["R4", "R5", "R6"].map((r) => gate([d], r).pass);
@@ -120,10 +189,24 @@ describe("the gates on planted figures", () => {
     expect(passes(of(-0.05, 0, 0))[0]).toBe(true);
     expect(passes(of(0.5, 0, 0))[0]).toBe(true);
   });
-  test("a fall of the hand passes R5 only with cards seen up", () => {
+  test("R5 is read by the sign of the two means: any fall of the hand needs any rise of the cards seen", () => {
     expect(passes(of(0.5, -0.5, 0))[1]).toBe(true);
     expect(passes(of(0, -0.5, 0))[1]).toBe(false);
     expect(passes(of(-0.5, -0.5, 0))[1]).toBe(false);
+    // Both far inside two standard errors (0.05 each).
+    expect(passes(of(0, -0.01, 0))[1]).toBe(false);
+    expect(passes(of(0.01, -0.5, 0))[1]).toBe(true);
+    expect(passes(of(-0.5, 0.01, 0))[1]).toBe(true);
+    expect(gate([of(0.01, -0.5, 0)], "R5").detail).toMatch(/hand at T8 -0\.5000 \(se .*cards seen \+0\.0100 \(se /);
+  });
+  test("R6: a loss in the decks the rule names is not hidden by the decks that only print such a clause", () => {
+    const named = Array.from({ length: 20 }, (_, i) => ({ ...of(0, 0, -0.2), deck: `n${i}`, rows: of(0, 0, -0.2).rows.map((r) => ({ ...r, deck: `n${i}` })) }));
+    const others = (landDeckToo: boolean): CostsDeck[] => Array.from({ length: 43 }, (_, i) => ({ ...of(0, 0, 0.1), deck: `o${i}`, landDeck: landDeckToo, rows: of(0, 0, 0.1).rows.map((r) => ({ ...r, deck: `o${i}` })) }));
+    expect(gate([...named, ...others(false)], "R6")).toMatchObject({ pass: false, detail: expect.stringMatching(/^20 decks/) as string });
+    // Asked of all 63, the same loss passes.
+    expect(gate([...named, ...others(true)], "R6").pass).toBe(true);
+    const t = (kinds: Kind[]): Parameters<typeof landDeck>[0] => [{ name: "x", kinds, why: [] }], card = (name: string, foundPut: number[]) => ({ name, foundPut }) as unknown as Parameters<typeof landDeck>[1][number];
+    expect([landDeck(t(["DERIVE 639"]), []), landDeck(t(["half card"]), [card("Demolition Field", [2])]), landDeck([], [card("Crop Rotation", [])])]).toEqual([true, false, true]);
   });
   test("lands down fails R6, and is asked only of the decks that hold such a card", () => {
     expect(passes(of(0, 0, -0.5))[2]).toBe(false);
@@ -131,8 +214,8 @@ describe("the gates on planted figures", () => {
   });
   test("a deck of no touched card that moved, or whose result differs, fails R1; a result that differs with no moved game fails R2", () => {
     const row = planted({ "cards seen by T8": flat(10, 0) });
-    expect(gate([plantedDeck([row], { touched: [] })], "R1").pass).toBe(false);
-    expect(gate([plantedDeck([{ ...row, moved: 0, identical: true }], { touched: [] })], "R1").pass).toBe(true);
+    expect(gate([plantedDeck([{ ...row, cardsOfT: 0 }])], "R1").pass).toBe(false);
+    expect(gate([plantedDeck([{ ...row, cardsOfT: 0, moved: 0, identical: true }])], "R1").pass).toBe(true);
     expect(gate([plantedDeck([{ ...row, moved: 0 }])], "R2").pass).toBe(false);
     expect(gate([plantedDeck([{ ...row, unexplained: 1 }])], "R2").pass).toBe(false);
   });
@@ -168,7 +251,12 @@ describe("the frozen rules", () => {
     expect(refusal(1, undefined)).toBeDefined();
     expect(refusal(277, "0".repeat(64))).toContain(PREREG_SHA);
     expect(refusal(0, "0".repeat(64))).toBeDefined();
-    expect([refusal(277, PREREG_SHA), refusal(0, undefined)]).toEqual([undefined, undefined]);
+    expect([refusal(277, PREREG_SHA), refusal(0, undefined), refusal(0, undefined, ["--only S-FIX"])]).toEqual([undefined, undefined, undefined]);
+  });
+  test("a part of the registered run on real decks is refused, the file given or not", () => {
+    const whole = { realDecks: 277, trials: 2000, only: [], skip: [], dirty: false };
+    expect(shortOf(whole)).toEqual([]);
+    for (const over of [{ only: ["precon/"] }, { realDecks: 1, only: ["x"] }, { trials: 10 }, { trials: 4000 }, { skip: ["Eldrazi"] }, { dirty: true }, { realDecks: 276 }]) expect(refusal(277, PREREG_SHA, shortOf({ ...whole, ...over })), JSON.stringify(over)).toContain("only in the registered run");
   });
   test("what is written: every rule, every touched card with its reason, and R7 and R8 as measured elsewhere", () => {
     const r = runOf(mixed), v = evaluateCosts([r], false), text = costsMarkdown([r], v, { commit: "x", trials: GAMES, full: false, derive: 0 }).join("\n");
@@ -176,6 +264,6 @@ describe("the frozen rules", () => {
     expect(text).toContain("NOT THE REGISTERED RUN");
     expect(v.elsewhere).toHaveLength(2);
     expect(touchedList([r]).map((t) => t.name).sort()).toEqual(["Crop Rotation", "Culling the Weak", "Harrow", "Mind Stone", "Thrill of Possibility", "War Room"]);
-    for (const t of r.touched) for (const w of t.why) expect(text).toContain(w);
+    for (const t of [...r.touched.A, ...r.touched.AB]) for (const w of t.why) expect(text).toContain(w);
   });
 });
