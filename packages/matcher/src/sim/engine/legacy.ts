@@ -758,10 +758,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (opts.readTrace !== undefined && pl?.skipped !== undefined) halved.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
-    // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
-    // (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
-    const mk = marksOf.get(slot);
-    if (mk !== undefined && mk.accel !== null && mk.accel.kind === "land-fetch" && runnable.length === 0) mk.accel = null;
     if (runnable.length === 0) return;
     for (const d of runnable) {
       // A search's pool is the deck's cards its filter admits (`objectSatisfies`); a search that puts onto the battlefield is land-only by its filter (`unrunnable`).
@@ -847,6 +843,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (left.length === 0) actDefs.delete(slot); else if (left.length < l.length) actDefs.set(slot, left);
     }
   }
+  // A LAND-FETCH ACCELERANT IS ONE ONLY IF SOMETHING OF IT THAT RUNS FINDS A LAND: a spell or triggered clause, or an ability the pilot may use, so it is asked after the declines and after the costs no card of the deck can pay. A card with none would be cast ahead of the plain spells, paid for, and fetch nothing (Heaped Harvest, whose life gain runs and whose search does not).
+  // It loses the mark and falls to the plain step. (A mana accelerant, a rock or a dork, keeps its mark: E2 owns the pool.) The mark objects are one per card and shared with `marks`, so `anyAccel` below sees the change.
+  const findsLand = (d: ClauseDef): boolean => landsPutBy(d.steps) > 0;
+  for (const [slot, m] of marksOf) if (m.accel !== null && m.accel.kind === "land-fetch" && !(spellDefs.get(slot)?.some(findsLand) || trigDefs.get(slot)?.some(findsLand) || actDefs.get(slot)?.some((x) => findsLand(x.def)))) m.accel = null;
   // E5c: THE UNHANDLED JOIN, once per run, outside the trial loop, after the plans (it takes what the pilot declines from them): each card's own units (`CardTags.units`) against the verbs `compileDefs` compiled for it. Only with `reportUnhandled`; nothing per game.
   // WHAT MAKES MANA IN THIS CALL (not what `manaOutput` defaults to: every def carries `{amount: 1}`): a land that taps for mana; a nonland the engine marks a rock or a dork (`marksOf(...).accel`; a `land-fetch` mark runs only its fetch); a nonland with a cast-trigger line when `castTriggerMana` is on for THIS call (`castDefs`, filled only then).
   const makesMana = (sl: DeckSlot): boolean => (sl.isLand ? defMakesMana(deckDefs.of.get(sl)!) : ((a) => a !== null && a.kind !== "land-fetch")(marksOf.get(sl)!.accel) || castDefs.has(sl));
