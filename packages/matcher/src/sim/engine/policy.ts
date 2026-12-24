@@ -9,7 +9,7 @@
  *  - the PREDICATES, computed once per deck (`markDeck`) and kept in the one per-card record the turn's loops read (`SlotFx`, built by `slotFxOf`), so a site is still ONE read of a card: whether a card is an accelerant (`classifyAccelerant`) and whether it is held, an answer or a protection spell, never cast until O3b (owner 2026-11-29, D1 P5, P6). Neither is a field of the card;
  *  - which spell to cast from the hand, cheapest first, 10-07 order, equal mana value by a policy-stream tie (`chooseAccelerant`, `chooseFixer`, `chooseDrawOrTutor`);
  *  - what a tutor finds (`tutored`, owner 2026-10-07), reading the creature characteristics of the compiled def (CR 208.1, 702.90);
- *  - which cards to cast of the plain spells (`plainRank`, `choosePlainSpells`: `plain-choice.ts`, frozen, is the search; the policy owns the call and its tie ranks) and which card leaves a hand (`discardIndex`: the mulligan's bottom, CR 103.5, and the cleanup discard, CR 514.1).
+ *  - which cards to cast of the plain spells (`plainRank`, `choosePlainSpells`: `plain-choice.ts`, frozen, is the search; the policy owns the call and its tie ranks) and which card leaves a hand (`discardIndex`: the mulligan's bottom, CR 103.5, and the cleanup discard, CR 514.1; `tradeIndex`: a trigger's discard for a draw).
  *  What stays in `legacy.ts`: the PAYABILITY the plain choice asks (`payableSet`) and the candidate lists it is given, which read the turn's ledger, boards and cast-trigger state (not state this module can see without the stack, E5). */
 import type { ExtraCost } from "./extra-cost.js";
 import type { BoardGate } from "../../gate.js";
@@ -206,6 +206,8 @@ export interface ChoicePolicy<S> {
   newGame(): void;
   /** The index in `hand` of the card that leaves it, in the mulligan's bottoming order (a land when the hand holds five or more, else the costliest nonland), the first of equals under "run" and a per-game random rank otherwise. */
   discardIndex(hand: readonly S[]): number;
+  /** The index in `spare` of the card a trigger trades for a draw ("you may discard a card. If you do, draw": owner 2026-12-24, extra land first), or -1 for none: a land while another of the hand's `lands` stays in it, else the costliest nonland, never the last land. Equals by the ranks of `discardIndex`. */
+  tradeIndex(spare: readonly S[], lands: number): number;
   /** The index in the hand of the accelerant to cast, cheapest first (equal mana value by a tie-break), a held card never, or -1. */
   chooseAccelerant(canAfford: CanAfford): number;
   /** The same for a fixer that makes no mana of its own (Prismatic Omen). */
@@ -229,6 +231,11 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
   // THE DISCARD'S TIES: a per-game RANK on every card, one number from the policy stream drawn the first time the card is a candidate and kept for the rest of the game; the end-of-turn peek and the next cleanup read the same ranks, so they cut the same cards.
   const rank = new Map<S, number>();
   const rankOfSlot = (c: S): number => { let r = rank.get(c); if (r === undefined) { r = env.rand(); rank.set(c, r); } return r; };
+  const firstRanked = (h: readonly S[], ties: readonly number[]): number => {
+    let best = ties[0]!;
+    for (const i of ties) if (rankOfSlot(h[i]!) < rankOfSlot(h[best]!)) best = i;
+    return best;
+  };
   /** The index of the cheapest card of the hand that passes `ok` (by mana value; ties by `tiePick`), or -1. `ok` is asked in hand order, once per card. */
   const cheapestInHand = (hand: readonly S[], ok: (c: S) => boolean): number => {
     let ties: number[] = [];
@@ -266,9 +273,12 @@ export function makeChoicePolicy<S extends ChoiceSlot>(env: ChoiceEnv<S>): Choic
         }
       }
       if (ties.length === 0) return bottomingIndex(h);
-      let best = ties[0]!;
-      for (const i of ties) if (rankOfSlot(h[i]!) < rankOfSlot(h[best]!)) best = i;
-      return best;
+      return firstRanked(h, ties);
+    },
+    tradeIndex(spare: readonly S[], lands: number): number {
+      const land = lands > 1 && spare.some((c) => c.isLand), top = Math.max(...spare.map((c) => (c.isLand ? -1 : c.manaValue)));
+      const ties = spare.flatMap((c, i) => ((land ? c.isLand : !c.isLand && c.manaValue === top) ? [i] : []));
+      return ties.length === 0 ? -1 : env.runStream ? ties[0]! : firstRanked(spare, ties);
     },
     chooseAccelerant(canAfford: CanAfford): number {
       if (!env.any.accel) return -1;
