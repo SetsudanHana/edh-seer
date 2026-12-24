@@ -44,7 +44,7 @@ import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
-import { growsItself, permanentFacts, raisesOthers, trustedCard } from "./more-triggers.js";
+import { growsItself, hearing, raisesOthers, trustedCard } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
 import { type ActionEventKind, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
@@ -708,9 +708,6 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   deck.forEach((dc, i) => slotFacts.set(slots[i]!, factsOfCard(dc)));
   // The commanders emit cast and enters events too, so a filtered clause of the library meets them: they need facts as well.
   (alsoPrice ?? []).forEach((dc, i) => slotFacts.set(extras[i]!, factsOfCard(dc)));
-  /** MORE TRIGGERS: the cards that are something else as a permanent than as a card (`permanentFacts`), as an event of a permanent reads them. */
-  const factsOut = new Map<DeckSlot, ObjectFacts>();
-  if (opts.moreTriggers === true) for (const [cards, of] of [[deck, slots], [alsoPrice ?? [], extras]] as const) cards.forEach((dc, i) => { const f = permanentFacts(dc); if (f !== undefined) factsOut.set(of[i]!, f); });
   // A card object the deck holds at two slots is planned afresh for the second: the plan's step objects key `searchPools`, whose pool is per slot (it leaves the searching slot out), so two slots must not share one plan.
   const plannedHere = new Set<DeckCard>();
   /** The colours of the commanders' colour identity, together (CR 903.4), or undefined with no commander. */
@@ -839,9 +836,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const payOn = payCosts.size > 0;
   /** The ones that ask for a creature of a small power or toughness, and the cards that may break what it prints: a creature that may enter bigger, a permanent that may make it so. A trigger is not heard where one of them says so.
    *  CEILING: any such permanent of ours out silences the trigger for every creature, the ones it does not reach or leaves small included. Measured 2026-12-24: over the 7 decks with Mentor of the Meek (200 games, both arms) it asks for its payment 393 times, 588 without this. */
-  const smallOnly = new Set<ClauseDef>([...payCosts.keys()].filter((d) => d.filter?.stats?.some((p) => p.op === "lte" && p.metric !== "mana-value") === true));
+  const smallOnly = new Set<ClauseDef>(opts.moreTriggers !== true ? [] : [...trigDefs.values()].flat().filter((d) => d.filter?.stats?.some((p) => p.op === "lte" && p.metric !== "mana-value") === true));
   const growers = new Set<DeckSlot>(), raisers = new Set<DeckSlot>();
-  if (smallOnly.size > 0) for (const [cards, of] of [[deck, slots], [alsoPrice ?? [], extras]] as const) cards.forEach((dc, i) => { if (growsItself(dc.card)) growers.add(of[i]!); if (raisesOthers(dc.card)) raisers.add(of[i]!); });
+  // The printed cards (`readIn`): one with no card form is played as a blank, and its words may still make it bigger.
+  if (smallOnly.size > 0) for (const [cards, of] of [[readIn, slots], [pricedIn ?? [], extras]] as const) cards.forEach((dc, i) => { if (growsItself(dc.card)) growers.add(of[i]!); if (raisesOthers(dc.card)) raisers.add(of[i]!); });
   /** Does the deck hold an activation the pilot may use? A deck with none asks nothing more. */
   const actOn = actDefs.size > 0;
   /** WHAT THE TURN'S HAND LOOPS ASK OF A CARD, read off its def once per deck (speed: the loops run for every hand card of every turn, so a site takes ONE lookup and reads fields, never a lookup per question): its static fixer, its ritual (E4c, `compile.ts`: what it adds as it resolves),
@@ -894,8 +892,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE DISPATCHER: one per run (a match queues the clause's trigger, CR 603.2; it goes on the stack at the next priority, CR 603.3). */
   const clauseTraceOn = opts.clauseTrace !== undefined;
   let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
+  /** MORE TRIGGERS: which cards each filtered clause hears, asked of every card once, before the first game. */
+  const heardBy = opts.moreTriggers !== true || trigDefs.size === 0 ? undefined : hearing(new Set([...trigDefs.values()].flat()), [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
-    facts: (c, isSelf, kind) => { const f = (kind === EV_CAST || kind === EV_DISCARD ? undefined : factsOut.get(c)) ?? slotFacts.get(c)!; f.isSelf = isSelf; return f; },
+    facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
+    heard: heardBy === undefined ? undefined : (d) => heardBy.get(d),
     fire: (sub, kind, card) => fireHook(sub, kind, card),
   });
   /** E4f: the marks. A commander may be an accelerant (it is cast from the hand it starts in then, `extras`); none is ever held. */
@@ -1236,7 +1237,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
     };
     fireHook = (sub, kind, card): void => {
-      if (payOn && smallOnly.has(sub.def) && card !== null && (growers.has(card) || game.battlefield.some((p) => p.card !== null && p.card !== card && raisers.has(p.card)))) return;
+      if (smallOnly.size > 0 && smallOnly.has(sub.def) && card !== null && (growers.has(card) || game.battlefield.some((p) => p.card !== null && p.card !== card && raisers.has(p.card)))) return;
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
       if (payOn && sub.def.pay !== undefined) { stk.paying = true; queueTrigger(stk, FX_CLAUSE_PAID, sub); } else queueTrigger(stk, FX_CLAUSE, sub);
     };

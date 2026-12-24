@@ -248,15 +248,17 @@ describe("what stays refused", () => {
     const golem = real("Soultether Golem");
     expect(trustedCard(golem).tags!.units!.some((u) => u.read.unread.some((r) => r.startsWith("cond: trigger")))).toBe(true);
   });
-  test("a test the printed card can pass and the object fail: power 2 or less, a spell's mana value 3 or less, a noncreature permanent", () => {
+  test("a test the printed card can pass and the object fail: power 2 or less of one that dies, a noncreature permanent", () => {
     const ask = (event: string, s: object): number => plan(drawsOn(event, s)).run.length;
     const stat = (metric: string, op: string, value: number) => ({ type: "creature", stats: [{ metric, op, value }] });
     expect(ask("enters", stat("power", "gte", 3))).toBe(1);
-    expect(ask("enters", stat("power", "lte", 2))).toBe(0);
-    expect(ask("enters", stat("toughness", "lte", 2))).toBe(0);
+    // One that enters is asked for what makes it bigger (trigger-filter.test.ts).
+    expect(ask("enters", stat("power", "lte", 2))).toBe(1);
+    for (const event of ["dies", "leaves", "sacrifice"]) for (const metric of ["power", "toughness"]) expect(ask(event, stat(metric, "lte", 2))).toBe(0);
+    expect(ask("enters", { ...stat("power", "lte", 2), type: "permanent" })).toBe(0);
     expect(ask("cast", stat("mana-value", "gte", 5))).toBe(1);
-    expect(ask("cast", stat("mana-value", "lte", 3))).toBe(0);
-    expect(ask("cast", { ...stat("mana-value", "gte", 5), type: ["instant", "sorcery"] })).toBe(0);
+    // Of a spell each card is asked: {X} and the halves of a split card (trigger-filter.test.ts).
+    expect(ask("cast", stat("mana-value", "lte", 3))).toBe(1);
     expect(ask("enters", stat("mana-value", "lte", 3))).toBe(1);
     expect(ask("enters", { type: "artifact", notType: ["creature"] })).toBe(0);
     expect(ask("cast", { type: "artifact", notType: ["creature"] })).toBe(1);
