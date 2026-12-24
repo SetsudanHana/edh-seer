@@ -48,9 +48,13 @@ export const hallCheck = { on: false, checked: 0, /** The noes `overCap` gave (#
 let gen = 1;
 const keyIds = new Map<string, number>();
 const MAX_KEYS = 1 << 18;
-/** Where a registered board carries its compiled form: on the array itself (a symbol, so no listing, copy or JSON of the board shows it). A WeakMap did the same at several times the cost per check. */
-const COMPILED = Symbol("pool.compiled");
-type Registered = readonly PaySource[] & { [COMPILED]?: Compiled };
+/** What is kept of a registered board: its compiled form, made when it is first asked for (many boards never reach the pool's check), and what its sources make (`BoardSupply`, `engine/pay.ts`). */
+interface Kept { compiled: Compiled | undefined; supply: BoardSupply | undefined }
+/** What a board makes, tapped whole: `units` the largest outputs added up; per source its colours and its largest output (`cols[i]`, `cnts[i]`, `n` of them; sources of the same colours may be one entry); `bonus`: a source has a tap bonus. */
+export interface BoardSupply { units: number; bonus: boolean; n: number; cols: number[]; cnts: number[] }
+/** Where a registered board carries what is kept of it: on the array itself (a symbol, so no listing, copy or JSON of the board shows it). A WeakMap did the same at several times the cost per check. */
+const KEPT = Symbol("pool.kept");
+type Registered = readonly PaySource[] & { [KEPT]?: Kept };
 
 // Scratch, indexed by interned key id (grown with the key table).
 let srcStamp = new Int32Array(256);
@@ -85,7 +89,8 @@ const idOf = (key: string): number => {
       const q = new Int32Array(qStamp.length * 2); q.set(qStamp); qStamp = q;
       qSlot = new Int32Array(qStamp.length);
       const e = new Int32Array(capStamp.length * 2); e.set(capStamp); capStamp = e;
-      capBest = new Int32Array(capStamp.length);
+      // Copied: a board may be compiled in the middle of `overCap`, which has written counts of the boards before it.
+      const f = new Int32Array(capStamp.length); f.set(capBest); capBest = f;
     }
   }
   return id;
@@ -139,17 +144,27 @@ const sameCompiled = (a: Compiled, b: Compiled): boolean => {
   return true;
 };
 
-/** Register a board that will not change again (the array and its sources): its compiled form is kept and every later check of it reads that. Returns the board. */
+/** Register a board that will not change again (the array and its sources): what is read of it is kept, and every later check of it reads that. Returns the board.
+ *  SPEED (#1993): the compiled form waits for the first check that wants it. With `stableCheck` on it is made here, so a change between the two is caught as well. */
 export function stableBoard<T extends readonly PaySource[]>(board: T): T {
   const b = board as Registered;
-  if (b[COMPILED] === undefined && Object.isExtensible(board)) b[COMPILED] = compile(board);
+  if (b[KEPT] === undefined && Object.isExtensible(board)) b[KEPT] = { compiled: stableCheck.on ? compile(board) : undefined, supply: undefined };
   return board;
+}
+/** The supply of a registered board, made once by `make`; undefined for a board that is not registered. With `stableCheck` on it is made again on every hit and compared. */
+export function keptSupply(board: readonly PaySource[], make: (board: readonly PaySource[]) => BoardSupply): BoardSupply | undefined {
+  const k = (board as Registered)[KEPT];
+  if (k === undefined) return undefined;
+  if (k.supply === undefined) k.supply = make(board);
+  else if (stableCheck.on) { stableCheck.checked++; if (JSON.stringify(k.supply) !== JSON.stringify(make(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered (its supply)"); }
+  return k.supply;
 }
 
 function compiledOf(board: readonly PaySource[]): Compiled {
-  let c = (board as Registered)[COMPILED];
-  if (c === undefined) return compile(board);
-  if (c.gen !== gen) { c = compile(board); (board as Registered)[COMPILED] = c; return c; }
+  const k = (board as Registered)[KEPT];
+  if (k === undefined) return compile(board);
+  const c = k.compiled;
+  if (c === undefined || c.gen !== gen) return (k.compiled = compile(board));
   if (stableCheck.on) {
     stableCheck.checked++;
     if (!sameCompiled(c, compile(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered");
@@ -352,8 +367,11 @@ function pairOf(c: Compiled, h: Hall, hc: Compiled): Pair {
 }
 /** A registered board's compiled form of this generation, or undefined (an unregistered board is the matching's). */
 function registeredOf(board: readonly PaySource[]): Compiled | undefined {
-  const c = (board as Registered)[COMPILED];
-  if (c === undefined || c.gen !== gen) return undefined;
+  const k = (board as Registered)[KEPT];
+  if (k === undefined) return undefined;
+  const c = k.compiled;
+  if (c === undefined) return (k.compiled = compile(board));
+  if (c.gen !== gen) return undefined;
   if (stableCheck.on) {
     stableCheck.checked++;
     if (!sameCompiled(c, compile(board))) throw new Error("pay-pool-fast: a registered board changed after it was registered");
