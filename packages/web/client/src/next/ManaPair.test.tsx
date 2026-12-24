@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { ManaPair, MANA_PAIR_RULE, SCROLL_HINT, shareText } from "./ManaPair.js";
-import { manaPairOf, widestDifference } from "./mana-pair.js";
+import { manaPairOf, widestDifference, SIM_PLAY_NOTE } from "./mana-pair.js";
 import { MANA_PAIR_FIXTURE } from "./mana-pair-fixture.js";
 import { MANA_PAIR_FIXTURE_READ as READ } from "./mana-pair-fixture-read.js";
 
@@ -44,6 +44,7 @@ describe("F5: the mana figures show both arms", () => {
 
   test("the rule is stated under the figures in plain words", () => {
     render(<ManaPair pair={pair} read={READ} />);
+    expect(screen.getByText(SIM_PLAY_NOTE)).toBeTruthy();
     expect(screen.getByText(MANA_PAIR_RULE).textContent).toMatch(/Greedy spends everything it can pay for on your own turn, so it usually makes more mana\. Hold-up keeps back the mana for the cheapest answer or protection instant in your hand, if it can pay for one\. While it holds one, payable or not, it also saves mana for ramp abilities it can use at instant speed, such as an artifact you sacrifice to find a land\. Once it has held one, it spends its untapped mana at the end of the turn just before yours: on those abilities, on other abilities, and on instants and cards with flash that it is not holding\. A real game usually falls between the two\./);
   });
 
@@ -160,7 +161,7 @@ describe("F5: the mana figures show both arms", () => {
     expect(withCounts.unhandledShare).toEqual({ unhandled: 7, cardLevel: 2, needsOpponents: 1 });
     const { container } = render(<ManaPair pair={withCounts} read={READ} />);
     expect(readShareShown(container)).toBe(true);
-    expect(unhandledShown(container)).toMatch(/7 abilities .*does not run yet, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
+    expect(unhandledShown(container)).toMatch(/7 abilities .*does not use in these games, and 1 that waits for an opponent.*2 cards have triggers or text the tagger could not read/);
     cleanup();
     // ONE card with both card-level reasons is one card, not two
     const one = manaPairOf({ ...MANA_PAIR_FIXTURE, greedy: { ...MANA_PAIR_FIXTURE.greedy, unhandled: [{ clause: -1, card: "Dungeon Crawler" }, { clause: -1, card: "Dungeon Crawler" }], needsOpponents: [] } });

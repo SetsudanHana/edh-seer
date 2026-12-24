@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { armsDiffer, halfWidth, MAX_MANA_SHOWN, shareText, type ArmName, type ManaPair as ManaPairModel } from "./mana-pair.js";
+import { armsDiffer, halfWidth, MAX_MANA_SHOWN, shareText, SIM_PLAY_NOTE, type ArmName, type ManaPair as ManaPairModel } from "./mana-pair.js";
 import type { DeckRead } from "./deck-read.js";
 import { NextSection } from "./NextSection.js";
 import { ReadShare } from "./ReadShare.js";
@@ -48,7 +48,7 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
       id="mana-pair" title="Mana per turn" glossary={MANA_PAIR_GLOSSARY} wide
       readShare={<>
         <ReadShare read={read} idPrefix="mana-read-names" />
-        {pair.unhandledShare && <p className="text-sm text-(--muted)" data-unhandled-share>Not run: {pair.unhandledShare.unhandled} {pair.unhandledShare.unhandled === 1 ? "ability" : "abilities"} the engine reads but does not run yet, and {pair.unhandledShare.needsOpponents} that {pair.unhandledShare.needsOpponents === 1 ? "waits" : "wait"} for an opponent's action.{pair.unhandledShare.cardLevel > 0 && <> {pair.unhandledShare.cardLevel} {pair.unhandledShare.cardLevel === 1 ? "card has" : "cards have"} triggers or text the tagger could not read.</>}</p>}
+        {pair.unhandledShare && <p className="text-sm text-(--muted)" data-unhandled-share>Not run: {pair.unhandledShare.unhandled} {pair.unhandledShare.unhandled === 1 ? "ability" : "abilities"} the engine reads but does not use in these games, and {pair.unhandledShare.needsOpponents} that {pair.unhandledShare.needsOpponents === 1 ? "waits" : "wait"} for an opponent's action.{pair.unhandledShare.cardLevel > 0 && <> {pair.unhandledShare.cardLevel} {pair.unhandledShare.cardLevel === 1 ? "card has" : "cards have"} triggers or text the tagger could not read.</>}</p>}
       </>}
     >
       <p className="text-sm text-(--muted)">{n.toLocaleString("en-US")} games for each way of spending the mana, from one shuffle seed. {fixture && "These are sample figures, not this deck's."}</p>
@@ -105,6 +105,7 @@ export function ManaPair({ pair, read, fixture = false }: { pair: ManaPairModel;
         </div>
       </figure>
       <p className="text-sm">{MANA_PAIR_RULE}</p>
+      <p className="text-sm">{SIM_PLAY_NOTE}</p>
       <p className="text-sm text-(--muted)">
         {MARK} The two ways differ by more than the 95% interval at this cell. The interval is 1.96 standard errors of a share at {n.toLocaleString("en-US")} games, at most {(100 * widest).toFixed(1)} points either side.
         Shares are whole percents; {'"<1%"'} is some games but under one in a hundred, {'"0%"'} is none, {'">99%"'} is all but a few games, and {'"100%"'} is every game.

@@ -5,7 +5,7 @@ import { countBannedWords } from "@edh-seer/data/banned-words";
 import type { PreconPage as Page } from "../lib/precon-page.js";
 import { preconPageHtml } from "../lib/precon-html.js";
 import { SIM_FIXTURE } from "../lib/precon-sim-fixture.js";
-import { SIM_HEADING } from "../lib/precon-sim.js";
+import { SIM_HEADING, SIM_PLAY_NOTE } from "../lib/precon-sim.js";
 
 const PAGE: Page = {
   slug: "deck-set", name: "Deck", setCode: "TST", setName: "Test Set", releaseDate: "2026-01-01", commanders: ["Cmdr"], identity: ["W"], theme: null, commanderLinks: 0,
@@ -58,6 +58,9 @@ test("the crawler's table has the same cells as the React one", async () => {
   const doc = new DOMParser().parseFromString(preconPageHtml(PAGE, [], SIM_FIXTURE), "text/html");
   const crawler = [...doc.querySelectorAll("tbody tr")].map((r) => [...r.children].map((c) => c.textContent).join("|"));
   expect(react).toEqual(crawler);
+  // What the simulated player does with extra costs and half-read cards is said by both.
+  expect(sec.textContent).toContain(SIM_PLAY_NOTE);
+  expect(doc.body.textContent).toContain(SIM_PLAY_NOTE);
 });
 
 test("the crawler block without a sim is what it was: no table, no heading", () => {

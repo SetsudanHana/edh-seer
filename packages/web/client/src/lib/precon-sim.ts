@@ -1,5 +1,6 @@
 import type { SimArmV1, SimJsonV1 } from "@edh-seer/matcher/sim-json";
 import { manaCellOf, shareText } from "../next/mana-pair.js";
+export { SIM_PLAY_NOTE } from "../next/mana-pair.js";
 
 /** THE PRECON PAGE'S SIM TABLE, AS A MODEL (unit 4.8b). From one `<slug>.sim.json` (`edh-seer.sim/1`): the headline cells, per arm, for both arms, small on purpose; the whole distributions stay in the file and in the report.
  *
@@ -20,7 +21,7 @@ export interface SimView {
   rows: SimRowView[];
   /** "Not run: ..." as ManaPair prints it, with the abilities split by class. */
   notRun: string | null;
-  /** The cards the sim played as plain cards with no abilities (`read.unread`: distinct names). */
+  /** The cards the sim played as plain cards with no abilities, or kept in hand for a cost nobody read (`read.unread`: distinct names). */
   unread: string;
 }
 
@@ -57,10 +58,10 @@ export function preconSimView(sim: SimJsonV1): SimView {
   const byClass = (c: string): number => un.filter((u) => u.class === c).length;
   const abilities = (k: number): string => (k === 1 ? "ability" : "abilities");
   const notRun = un.length + waits + cardLevel === 0 ? null
-    : `Not run: ${un.length} ${abilities(un.length)} the engine reads but does not run yet (${byClass("benefit")} benefit, ${byClass("drawback")} drawback, ${un.length - byClass("benefit") - byClass("drawback")} unknown), and ${waits} that ${waits === 1 ? "waits" : "wait"} for an opponent's action.`
+    : `Not run: ${un.length} ${abilities(un.length)} the engine reads but does not use in these games (${byClass("benefit")} benefit, ${byClass("drawback")} drawback, ${un.length - byClass("benefit") - byClass("drawback")} unknown), and ${waits} that ${waits === 1 ? "waits" : "wait"} for an opponent's action.`
       + (cardLevel > 0 ? ` ${cardLevel} ${cardLevel === 1 ? "card has" : "cards have"} triggers or text the tagger could not read.` : "");
   const k = sim.read.unread.length;
-  const unread = k === 0 ? "Every card in the deck was read." : `${k} ${k === 1 ? "card is" : "cards are"} unread and played as plain cards with no abilities: ${sim.read.unread.join(", ")}.`;
+  const unread = k === 0 ? "Every card in the deck was read." : `${k} ${k === 1 ? "card is" : "cards are"} unread and played as plain cards with no abilities (one with a required extra cost stays in hand): ${sim.read.unread.join(", ")}.`;
   return { trials: n, rows, notRun, unread };
 }
 
