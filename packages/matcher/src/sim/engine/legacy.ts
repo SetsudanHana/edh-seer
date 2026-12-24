@@ -60,6 +60,10 @@ export type { LegacyTurnView, LegacyResult } from "./legacy-types.js";
 const COST_INFO = Symbol("cost.info");
 interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<string, number> }
 type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
+/** What the turn's loops ask of a card, kept ON its slot (SPEED, #1993: a read of the slot where a Map was asked millions of times a run): its permanent and its mana ability, as compiled; its record (`slotFx`); is it an instant the arm holds up (`heldInstants`)? The slots are the run's own, made with it, so what is kept is never another run's. */
+const SLOT_READ = Symbol("slot.read");
+interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined }
+const readOf = (s: DeckSlot): SlotRead => (s as DeckSlot & { [SLOT_READ]: SlotRead })[SLOT_READ];
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
 type Tagged = readonly PaySource[] & { [BOARD_ID]?: number; [BOARD_EPOCH]?: number; [BOARD_HOLD]?: { perms: number; noTemps?: readonly PaySource[]; whole?: readonly PaySource[] }; /** Set where the board is built: does it hold a source whose mana floats (`isFloating`)? */ [BOARD_FLOAT]?: boolean };
@@ -674,14 +678,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // THE COMPILED DECK (E4a, E4b; compile.ts), once per deck: the mana ability of every card and commander, the enters-tapped replacement of every land, the activation of every fetchland, the pool of every fetch spell and the effects a spell has as it resolves (E4c: a ritual's mana, a tutor's search, the lands a fetch spell puts into the hand).
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
-  const manaOf = (s: DeckSlot): ManaAbility => deckDefs.of.get(s)!.manaAbilities[0]!;
+  // `fx` is written when the records are done (`slotFx`, below); nothing asks for it before.
+  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined }; Object.defineProperty(s, SLOT_READ, { value: read }); }
+  const manaOf = (s: DeckSlot): ManaAbility => readOf(s).mana;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
     deck.forEach((dc, i) => { const p = deckDefs.of.get(slots[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
     (alsoPrice ?? []).forEach((dc, i) => { const p = deckDefs.of.get(extras[i]!)!.perm; if (p !== null) permFacts.set(p, factsOf(dc)); });
   }
   /** THE PERMANENT A CARD IS ONCE IT ENTERS (E4e, the def's `perm`: CR 110.1), for a site that has no def of the card in hand already. */
-  const permAt = (s: DeckSlot): Perm | null => deckDefs.of.get(s)!.perm;
+  const permAt = (s: DeckSlot): Perm | null => readOf(s).perm;
   /** DOES THE CARD START IN THE COMMAND ZONE (E4e, the def's `startsInCommand`: CR 408.3, 903.6)? The commanders are few (one, or two partners), so a card is asked by identity, with no lookup; a deck with no commander asks nothing. */
   const commanders: DeckSlot[] = [];
   for (const [s, def] of deckDefs.of) if (def.startsInCommand) commanders.push(s);
@@ -882,8 +888,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** THE CARD WAITS: it is never cast, so no choice counts it as something we can cast (the keep, the land and the fetch, the tutor, the commander). It is still a card of the hand: a discard may take it, by the rule it takes any card.
    *  CEILING: what the result says of mana alone still counts it: `byCardCastable` and `neverCastable` ask whether its mana can be paid, `payableShareAt` counts it among the nonlands, the cards seen are split by its mana value, and mana that is good only from value N up is judged against the deck's cheapest nonland, this one included (measured 2026-12-23 over the 277 decks: 87 hold a card that waits, and in none is it the cheapest nonland). */
   // SPEED (#1993): most decks with a cost that is paid hold no card that waits, and then nothing is looked up (the land choice asks it of every hand card). `slotFx` is not changed after this line.
+  for (const [s, fx] of slotFx) readOf(s).fx = fx;
   const anyWaiting = anyExtra && [...slots, ...extras].some((c) => slotFx.get(c)!.extra === null);
-  const waiting: (c: DeckSlot) => boolean = anyWaiting ? (c) => slotFx.get(c)!.extra === null : () => false;
+  const waiting: (c: DeckSlot) => boolean = anyWaiting ? (c) => readOf(c).fx.extra === null : () => false;
   /** A card with an additional cost that no earlier step casts: neither ramp, draw, tutor nor fixer. */
   const costedOther = (f: SlotFx<DeckSlot>): boolean => f.extra != null && f.accel === null && f.draw === undefined && f.tutor === undefined && !f.fixer;
   const anyCostedOther = anyExtra && slots.some((c) => costedOther(slotFx.get(c)!));
@@ -916,7 +923,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const firstMainOn = listensAt("first-main"), drawStepOn = listensAt("draw-step"), combatOn = listensAt("begin-combat"), secondMainOn = listensAt("second-main");
   /** The clauses that may draw after our first main phase and are not in `endDrawN`: at combat, at the second main phase, and at the end step under a condition. */
   const laterDraw = (d: ClauseDef): boolean => d.pay === undefined && (d.listen.includes("begin-combat") || d.listen.includes("second-main") || (d.listen.includes("end-step") && d.asks !== undefined)) && d.steps.some((x) => x.op === "draw");
-  const laterDrawOn = opts.moreTriggers === true && [...trigDefs.values()].some((ds) => ds.some(laterDraw));
+  let laterDrawOn = false;
+  if (opts.moreTriggers === true) for (const [s, ds] of trigDefs) {
+    const later = ds.filter(laterDraw).map((def) => ({ def, n: def.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : 0), 0) }));
+    if (later.length > 0) { readOf(s).later = later; laterDrawOn = true; }
+  }
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
     facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
     heard: heardBy === undefined ? undefined : (d) => heardBy.get(d),
@@ -925,16 +936,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   /** E4f: the marks. A commander may be an accelerant (it is cast from the hand it starts in then, `extras`); none is ever held. */
   const anyAccel = marks.library.some((m) => m.accel !== null) || marks.commanders.some((m) => m.accel !== null);
   const anyHeld = marks.library.some((m) => m.held !== undefined);
-  const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => slotFx.get(s)!;
+  const fxRaw = (s: DeckSlot): SlotFx<DeckSlot> => readOf(s).fx;
   /** A deck with no fixer, ritual, tutor, draw, accelerant or held card never looks a card up. */
   const fxOf: (s: DeckSlot) => SlotFx<DeckSlot> = anyRitual || anyTutor || anyFixer || anyDraw || anyAccel || anyHeld || anyExtra ? fxRaw : () => PLAIN_FX;
   /** Is the card held (E4f, `policy.ts`: an answer or a protection spell, never cast)? A deck with none never looks a card up. */
-  const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => slotFx.get(s)!.held : () => undefined;
+  const heldOf: (s: DeckSlot) => HeldKind | undefined = anyHeld ? (s) => readOf(s).fx.held : () => undefined;
   /** The commanders that are accelerants (they start in the hand, not the command zone): few, so a commander is asked by identity, with no lookup. */
   const accelExtras = extras.filter((e) => marksOf.get(e)!.accel !== null);
   const isExtraAccel: (s: DeckSlot) => boolean = accelExtras.length === 0 ? () => false : accelExtras.length === 1 ? ((a0) => (s) => s === a0)(accelExtras[0]!) : (s) => accelExtras.includes(s);
-  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => slotFx.get(s)!.ritual : () => undefined;
-  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => slotFx.get(s)!.tutor : () => undefined;
+  const ritualAt: (s: DeckSlot) => AddManaEffect | undefined = anyRitual ? (s) => readOf(s).fx.ritual : () => undefined;
+  const tutorAt: (s: DeckSlot) => ReadonlySet<DeckSlot> | undefined = anyTutor ? (s) => readOf(s).fx.tutor : () => undefined;
   /** The colour mask of each mana a ritual adds on turn `turn`: its printed units, or one of the colour per card in an opponent's assumed hand. */
   const addsOfRitual = (r: AddManaEffect, turn: number): number[] => r.units ?? Array<number>(opponentHandSize(turn)).fill(r.perOppCard!);
   // THE DECK'S COLOUR WEIGHT (owner 2026-12-06; used by a fetch's choice, under `castPlainSpells` only): per colour, the number of coloured pips across every nonland card's cost and the commander's (a hybrid pip counts for each of its colours), computed once per deck. A land's weight is the sum over its colours,
@@ -1306,7 +1317,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
      *  CEILING: the conditions are read as the board stands then, and a draw that only another trigger of the later steps sets off (a +1/+1 counter put at combat, on Exemplar of Light or on the creature an end step asks a power of) is not seen, so `cardsAvailable` and `heldManaUp` of that turn may miss it; the game itself draws it. Measured 2026-12-24 over the same 62 decks and games, with `heldUpCheck` on: the hand counted was the hand of the cleanup every time; in random decks of odd cards it was not in 6 of 390. */
     const laterDraws = (): number => {
       let n = 0;
-      for (const p of game.battlefield) for (const d of (p.card === null ? undefined : trigDefs.get(p.card)) ?? []) if (laterDraw(d) && (d.asks?.if === undefined || condHolds(d))) for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+      for (const p of game.battlefield) {
+        const later = p.card === null ? undefined : readOf(p.card).later;
+        if (later !== undefined) for (const { def, n: k } of later) if (def.asks?.if === undefined || condHolds(def)) n += k;
+      }
       return n;
     };
     /** A DRAW: one `draw` event per card drawn (CR 121.2: cards are drawn one at a time), emitted as each is taken so a trigger it sets off is queued at that moment (CR 603.2). */
@@ -2444,7 +2458,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let resMemo = new Map<string, HeldReserve>();
       /** What was payable as the turn opened is asked of the reserve alone, the saving left out (`payableAtOpen`): the saving is a choice of what to spend on, not mana the arm lacks. */
       let saveOff = false;
-      const holdsNow = (): boolean => { for (const c of game.hand) if (heldInstants.has(c)) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
+      const holdsNow = (): boolean => { for (const c of game.hand) if (readOf(c).inst) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
       const reserveNow = (): Reserve => {
         if (!heldMode) return holdUp;
         // At the end step before our turn nothing is kept back: every untapped source may be spent (owner 2026-12-07), and our untap follows.
@@ -2452,7 +2466,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let key = "";
         // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question).
         let holds = false;
-        for (const c of game.hand) if (heldInstants.has(c)) { holds = true; if (!isExtra(c) && c.cost !== null) key += `${infoOf(c.cost).id},`; }
+        for (const c of game.hand) if (readOf(c).inst) { holds = true; if (!isExtra(c) && c.cost !== null) key += `${infoOf(c.cost).id},`; }
         let saves: Act[] | undefined;
         if (spendOn && acts.length !== 0 && !saveOff && holds) { if (heldSeen === 0) heldSeen = turn; for (const a of acts) if (a.spec.saves && a.spec.cost !== null && ready(a)) (saves ??= []).push(a); }
         if (key === "" && saves === undefined) return NO_RESERVE;
@@ -4423,13 +4437,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (noting) note(code === 3 && dnSnap.other.length === 0 ? 4 : code);
           if (opts.doNothing === "perGame") { dnGames[turn - 1]!.push(code); dnPay[turn - 1]!.push(anyPayable ? 1 : 0); dnHeld[turn - 1]!.push(dnSnap.heldBits); }
         }
+        // Asked once for both counters below: neither changes the game.
+        const laterN = laterDrawOn && (hmOn || opts.cardsAvailable !== undefined) ? laterDraws() : 0;
         if (hmOn) {
           // THE END OF YOUR OWN TURN: after every cast of the turn, with the END-STEP DRAW in the hand (CR 513) and then the CLEANUP DISCARD (CR 514.1, below): peeked, never drawn or discarded, so the game is untouched.
           // Counted after the cleanup because what you hold up through the opponents' turns is the hand it leaves, with the untapped permanents still untapped; the speed-blind question is asked of that hand.
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
-          if (laterDrawOn) carry += laterDraws();
+          carry += laterN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
           // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
@@ -4526,7 +4542,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
-          if (laterDrawOn) carry += laterDraws();
+          carry += laterN;
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           const v = avail + pending;
           const row = availRows[turn - 1]!;
