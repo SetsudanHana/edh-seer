@@ -2021,7 +2021,8 @@
      ],
      "manaCost": "{2}{W}{W}",
      "power": "4",
-     "toughness": "4"
+     "toughness": "4",
+     "artCrop": "https://cards.scryfall.io/art_crop/front/9/7/97502411-5c93-434c-b77b-ceb2c32feae7.jpg?1783928291"
     },
     {
      "name": "Sword of the Realms",
@@ -2030,7 +2031,8 @@
      "colors": [
       "W"
      ],
-     "manaCost": "{1}{W}"
+     "manaCost": "{1}{W}",
+     "artCrop": "https://cards.scryfall.io/art_crop/back/9/7/97502411-5c93-434c-b77b-ceb2c32feae7.jpg?1783928291"
     }
    ]
   },
@@ -5185,7 +5187,8 @@
      ],
      "manaCost": "{1}{W}{B}{B}",
      "power": "2",
-     "toughness": "4"
+     "toughness": "4",
+     "artCrop": "https://cards.scryfall.io/art_crop/front/b/a/ba09360a-067e-48a5-bdc5-a19fd066a785.jpg?1783927337"
     },
     {
      "name": "Awaken the Blood Avatar",
@@ -5195,7 +5198,8 @@
       "B",
       "R"
      ],
-     "manaCost": "{6}{B}{R}"
+     "manaCost": "{6}{B}{R}",
+     "artCrop": "https://cards.scryfall.io/art_crop/back/b/a/ba09360a-067e-48a5-bdc5-a19fd066a785.jpg?1783927337"
     }
    ]
   },
@@ -7104,6 +7108,711 @@
    "normalizeVersion": 14,
    "segmentHash": "817e4d184545f7a2ae9c9d2b17cd17614219706e902dca372806296076d8df39",
    "clauseSource": "grammar"
+  }
+ },
+ "Westvale Abbey // Ormendahl, Profane Prince": {
+  "card": {
+   "name": "Westvale Abbey // Ormendahl, Profane Prince",
+   "typeLine": "Land // Legendary Creature — Demon",
+   "oracleText": "{T}: Add {C}.\n{5}, {T}, Pay 1 life: Create a 1/1 white and black Human Cleric creature token.\n{5}, {T}, Sacrifice five creatures: Transform this land, then untap it.\n//\nFlying, lifelink, indestructible, haste",
+   "keywords": [
+    "Flying",
+    "Lifelink",
+    "Indestructible",
+    "Transform",
+    "Haste"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 0,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "transform",
+   "producedMana": [
+    "C"
+   ],
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Westvale Abbey // Ormendahl, Profane Prince",
+     "typeLine": "Land // Legendary Creature — Demon",
+     "printingId": "677b1405-a667-4a29-94ba-a821b10223b1"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Shadows Over Innistrad Checklist 2",
+     "typeLine": "Card",
+     "printingId": "4825c59d-9e27-4a12-ba84-642b8540e573"
+    },
+    {
+     "component": "token",
+     "name": "Human Cleric",
+     "typeLine": "Token Creature — Human Cleric",
+     "printingId": "7081602e-84a3-45b0-87f6-f0f236a5264e"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal",
+   "faces": [
+    {
+     "name": "Westvale Abbey",
+     "typeLine": "Land",
+     "oracleText": "{T}: Add {C}.\n{5}, {T}, Pay 1 life: Create a 1/1 white and black Human Cleric creature token.\n{5}, {T}, Sacrifice five creatures: Transform this land, then untap it.",
+     "colors": [],
+     "manaCost": "",
+     "artCrop": "https://cards.scryfall.io/art_crop/front/5/f/5fbc6091-a161-45b0-9932-543b569caaee.jpg?1783908059"
+    },
+    {
+     "name": "Ormendahl, Profane Prince",
+     "typeLine": "Legendary Creature — Demon",
+     "oracleText": "Flying, lifelink, indestructible, haste",
+     "colors": [
+      "B"
+     ],
+     "manaCost": "",
+     "power": "9",
+     "toughness": "7",
+     "colorIndicator": [
+      "B"
+     ],
+     "artCrop": "https://cards.scryfall.io/art_crop/back/5/f/5fbc6091-a161-45b0-9932-543b569caaee.jpg?1783908059"
+    }
+   ]
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193ef52",
+   "oracleId": "04eeb9ad-5c59-411b-8809-db8349838588",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "land",
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "demon"
+    ],
+    "faces": [
+     {
+      "types": [
+       "land"
+      ],
+      "subtypes": []
+     }
+    ],
+    "layout": "transform",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 0,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "flying",
+     "lifelink",
+     "indestructible",
+     "transform",
+     "haste"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{5}, {T}, Pay 1 life",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "lose-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{5}",
+      "tap": true,
+      "life": "1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "human",
+        "cleric"
+       ],
+       "colors": [
+        "W",
+        "B"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 1
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 1
+        }
+       ]
+      }
+     },
+     "cost": "{5}, {T}, Pay 1 life",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W",
+         "B"
+        ],
+        "type": "creature",
+        "subtype": [
+         "human",
+         "cleric"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "colors": [
+         "W",
+         "B"
+        ],
+        "type": "creature",
+        "subtype": [
+         "human",
+         "cleric"
+        ],
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 1
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 1
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{5}",
+      "tap": true,
+      "life": "1"
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{5}, {T}, Sacrifice five creatures",
+     "amount": "5",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "selection": "counted",
+        "type": "creature",
+        "scope": "all"
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "selection": "counted",
+        "type": "creature",
+        "scope": "all"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 5,
+      "ceiling": 5
+     },
+     "payment": {
+      "mana": "{5}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "5",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{5}, {T}, Sacrifice five creatures",
+     "emits": [
+      {
+       "verb": "transform",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "land",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{5}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "5",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "untap",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{5}, {T}, Sacrifice five creatures",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "untaps",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "type": "permanent",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{5}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "5",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{5}",
+      "tap": true,
+      "life": "1"
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{5}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "5",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "type": "creature"
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      3
+     ],
+     "steps": [
+      {
+       "op": "other",
+       "verb": "transform",
+       "object": "self",
+       "abilities": [
+        4
+       ]
+      },
+      {
+       "op": "untap",
+       "abilities": [
+        5
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: transform"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 640,
+   "normalizeVersion": 14,
+   "segmentHash": "072d24354c506a4f180db69935492bbcfac5dd1e118a5f48ddf86dd066cbe55d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Stonework Packbeast": {
+  "card": {
+   "name": "Stonework Packbeast",
+   "typeLine": "Artifact Creature — Beast",
+   "oracleText": "Stonework Packbeast is also a Cleric, Rogue, Warrior, and Wizard.\n{2}: Add one mana of any color.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": "2",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{2}",
+   "producedMana": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ff6eb344af1936d88",
+   "oracleId": "782c47c5-b108-415c-9b70-a033ac52956f",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact",
+     "creature"
+    ],
+    "subtypes": [
+     "beast",
+     "cleric",
+     "rogue",
+     "warrior",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "type-grant"
+     },
+     "clause": 1,
+     "repeats": "continuous"
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{2}",
+     "amount": "1",
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}"
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "repeatable",
+     "cost": {
+      "mana": 2,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": "any",
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": -1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "deriveVersion": 640,
+   "normalizeVersion": 14,
+   "segmentHash": "00fc51012145a1a7ea850aa06afab25a70dc9929c23a92d05a322ca43f366ddd",
+   "clauseSource": "model"
   }
  }
 }

@@ -90,6 +90,17 @@ describe("a colour, a subtype", () => {
     expect(cardFacts(halvar)).toMatchObject({ types: ["creature"], subtypes: ["god"], supertypes: ["legendary"] });
     expect(cardFacts(real("Bonecrusher Giant // Stomp"))).toMatchObject({ types: ["creature"], manaValue: 3 });
   });
+  test("a double-faced card whose front is a land has no colour, whatever its back is (Westvale Abbey, CR 202.2)", () => {
+    const abbey = real("Westvale Abbey // Ormendahl, Profane Prince");
+    expect(abbey.card.colors).toEqual(["B"]);
+    expect(cardFacts(abbey)).toMatchObject({ types: ["land"], colors: [] });
+    expect(hears(defOf(asks("discard", { colors: ["B"] })), [abbey, vanilla("Black", "Artifact", { colors: ["B"] })])).toEqual(["Black"]);
+  });
+  test("Relic Amulet hears Stonework Packbeast: the types a card's own text adds to its line are its types", () => {
+    const beast = real("Stonework Packbeast");
+    expect(beast.card.typeLine).toBe("Artifact Creature — Beast");
+    expect(hears(defOf(real("Relic Amulet")), [beast, bear(), vanilla("Rite", "Sorcery")])).toEqual(["Rite", "Stonework Packbeast"]);
+  });
   test("Jarvis hears a Hero spell, and a changeling is one, a creature or not", () => {
     const d = defOf(real("Jarvis, Earth's Mightiest Butler"));
     expect(hears(d, [vanilla("Hero", "Creature — Human Hero"), bear(), real("Taurean Mauler"), real("Crib Swap"), vanilla("Rock", "Artifact")])).toEqual(["Crib Swap", "Hero", "Taurean Mauler"]);
