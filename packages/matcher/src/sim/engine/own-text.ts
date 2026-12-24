@@ -5,6 +5,7 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { DeckCard } from "../../types.js";
 import { UPKEEP_KEYWORDS } from "./clause-plan.js";
 import { plainWords } from "./half-card.js";
+import { perCard } from "./per-card.js";
 
 type Card = DeckCard["card"];
 /** One clause of the face in play that is no activated ability (nobody has to activate it) and is not run: `head` the trigger's event, "" for a static; `says` what it does. Reminder text and quoted abilities are out. */
@@ -96,4 +97,12 @@ export function lowersOurs(card: Card, ran: ReadonlySet<number>): Lowered {
     if (base !== null && !/(?:~|\bthis [a-z]+|\bit) (?:is|has)\b/.test(s)) down(Number(base[1] ?? base[3] ?? -Infinity), Number(base[2] ?? base[4] ?? -Infinity));
   }
   return out;
+}
+const kept = perCard(() => new Map<string, { leaves: boolean; low: Lowered }>());
+/** Both answers for a card whose run clauses are `ran`, each kept by the card and by those clauses. */
+export function ownText(dc: DeckCard, ran: ReadonlySet<number>): { leaves: boolean; low: Lowered } {
+  const m = kept(dc), key = [...ran].join(",");
+  let x = m.get(key);
+  if (x === undefined) { x = { leaves: leavesByItself(dc.card, ran), low: lowersOurs(dc.card, ran) }; m.set(key, x); }
+  return x;
 }

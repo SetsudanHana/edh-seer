@@ -5,6 +5,7 @@
  *   Two more optional parts (ruling item 1, "optional"): a clause whose WHOLE effect is a "you may", which we may always decline (`declinable`); and an activated ability counts as S1 only when nobody but us may activate it.
  *  "Costs and drawbacks are NEVER skipped, and every skipped part stays named in the report. A card may look weaker than it is, never stronger." So the question is asked the other way round: the class must be PROVEN from the printed words and the card form together, and a clause with no proof refuses the card, as every sibling did before.
  *  Pure and browser-safe. */
+import { perCard } from "./per-card.js";
 import type { Clause } from "@edh-seer/tagger/segment";
 import type { Step, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
@@ -31,14 +32,18 @@ export function sacrificesOf(defs: readonly ClauseDef[]): { self: boolean; other
   }
   return { self, other };
 }
+const deathOf = perCard((dc): Deaths => {
+  if (dc.tags === null || dc.tags.units === undefined) return { any: false, creature: false };
+  const c = compileClausesDetailed(dc), s = sacrificesOf(c.defs);
+  return { any: s.other || c.cost?.extra?.sacrifice !== undefined, creature: s.self && /\bCreature\b/.test(dc.card.typeLine ?? "") };
+});
 /** What of ours can die in a deck of these cards. A spell's sacrifice cost counts, paid yet or not (`Compiled.cost`). */
 export function deathsOf(cards: readonly DeckCard[]): Deaths {
   const out: Deaths = { any: false, creature: false };
   for (const dc of cards) {
-    if (dc.tags === null || dc.tags.units === undefined) continue;
-    const c = compileClausesDetailed(dc), s = sacrificesOf(c.defs);
-    if (s.other || c.cost?.extra?.sacrifice !== undefined) out.any = true;
-    if (s.self && /\bCreature\b/.test(dc.card.typeLine ?? "")) out.creature = true;
+    const d = deathOf(dc);
+    if (d.any) out.any = true;
+    if (d.creature) out.creature = true;
   }
   return out;
 }

@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import type { DeckCard } from "../../types.js";
-import { leavesByItself, lowersOurs } from "./own-text.js";
+import { leavesByItself, lowersOurs, ownText } from "./own-text.js";
 
 const fx = JSON.parse(readFileSync(new URL("./__fixtures__/own-text-cards.json", import.meta.url), "utf8")) as Record<string, DeckCard["card"]>;
 const NONE: ReadonlySet<number> = new Set();
@@ -35,3 +35,11 @@ test.each<[string, number, number]>([
   // An opponent's creatures, itself, blockers, on its own death, what it is attached to, and an anthem.
   ["Archfiend of Ifnir", NO, NO], ["Rusted Relic", NO, NO], ["Greater Werewolf", NO, NO], ["Lockjaw Snapper", NO, NO], ["Dead Weight", NO, NO], ["Glorious Anthem", NO, NO],
 ])("%s: our creatures may be down to %d/%d", (name, power, toughness) => { expect(lowersOurs(fx[name]!, NONE)).toEqual({ power, toughness }); });
+
+test("what is kept of a card is kept by the clauses the engine runs too, and goes with the card's text", () => {
+  const dc = { card: fx["Skittering Horror"]!, tags: null }, run = new Set([1]);
+  expect([ownText(dc, NONE).leaves, ownText(dc, run).leaves, ownText(dc, NONE).leaves]).toEqual([true, false, true]);
+  expect(ownText(dc, NONE)).toEqual({ leaves: leavesByItself(dc.card, NONE), low: lowersOurs(dc.card, NONE) });
+  dc.card = { ...dc.card, oracleText: "" };
+  expect(ownText(dc, NONE).leaves).toBe(false);
+});
