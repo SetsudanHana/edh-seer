@@ -10,10 +10,14 @@ import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { refSym } from "@edh-seer/matcher/sim-pay-reference-board";
 import { ARMS, PORT_TURNS, frozenRun, type PortDeck } from "./sim-engine-port-core.js";
 import { cellsOf, fingerprint, type Cell } from "./sim-redraw-compare-core.js";
+import type { CostsDeck } from "./sim-engine-move-costs-core.js";
+import { costsRun } from "./sim-engine-move-costs-run.js";
 import { castAttributed, scaleAttributed, type ScaleRow, type CastRow, attributeMoved, strictAttribution, compareRecords, heldClassOf, pairedStats, reserveKind, type HeldRow, type ReserveKind, extrasOf, noRef, summariseArm, type ArmSummary, type TapsUnflagged, type E2Flag, type Extras, type GameOutcome, type GameRecord, type Identity, type RefSample } from "./sim-engine-move-core.js";
 
-export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
+export interface Item { deck: number; arm: 0 | 1; kind: "game" | "time" | "commit" | "taps" | "taps-time" | "taps-digest" | "timings" | "held" | "held-time" | "cast-trigger" | "cast-trigger-time" | "scaling" | "scaling-time" | "costs"; trials: number; /** `commit` kind: also run the deck-arm with the counter off and compare the sha256 of the full result. */ verify?: boolean; /** `taps-digest` kind: leave `taps` out, so the run takes the option's default (the flip, E4b task 10). */ defaultTaps?: boolean; /** `timings` kind: the fork (pay "ledger", streams "run") instead of the product path. */ fork?: boolean; /** `timings` kind with `fork`: keep the fork's per-game streams (a diagnostic: the fork's own `"run"` stream is one stream shared by every game, so a changed draw in one game shifts the games after it). */ forkPerGame?: boolean; /** Run `memoCheck` (default on). */ memoCheck?: boolean }
 export type Reply =
+  /** `deck` is its name: the row is what is written. */
+  | ({ kind: "costs" } & CostsDeck)
   | { kind: "cast-trigger"; deck: number; rows: Omit<CastRow, "deck">[] }
   | { kind: "cast-trigger-time"; deck: number; off: number; on: number }
   | { kind: "scaling"; deck: number; rows: Omit<ScaleRow, "deck">[] }
@@ -378,6 +382,7 @@ function scaleTime(deck: PortDeck, trials: number): Extract<Reply, { kind: "scal
 
 export function run(item: Item): Reply {
   const deck = decks[item.deck]!;
+  if (item.kind === "costs") return { kind: "costs", deck: deck.id, ...costsRun(deck, item.trials) };
   if (item.kind === "scaling") return { ...scaleRun(deck, item.trials), deck: item.deck };
   if (item.kind === "scaling-time") return { ...scaleTime(deck, item.trials), deck: item.deck };
   if (item.kind === "cast-trigger") return { ...castRun(deck, item.trials), deck: item.deck };
