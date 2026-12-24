@@ -7,7 +7,7 @@ import { countsAsLand } from "@edh-seer/matcher/typeline";
 import { segment } from "@edh-seer/tagger/segment";
 import { PORT_TURNS, type PortDeck } from "./sim-engine-port-core.js";
 import { compareRecords, type GameRecord } from "./sim-engine-move-core.js";
-import { addTo, CAUSES, isBlank, KINDS, landDeck, MEASURES, noCauses, noKinds, noNotes, NOTES, noSums, PLAY, printedSize, touchedOf, VERSUS, type Cause, type CostsDeck, type CostsPaid, type CostsRow, type Kind, type Measure, type Play, type Sums, type Touched, type Versus } from "./sim-engine-move-costs-core.js";
+import { addTo, CAUSES, isBlank, KINDS, landDeck, MEASURES, noCauses, noKinds, noNotes, NOTES, noSums, PLAY, printedSize, touchedOf, VERSUS, type Cause, type CostsDeck, type CostsPaid, type CostsRow, type Kind, type Measure, type Play, type Sums, type Unexplained, type Touched, type Versus } from "./sim-engine-move-costs-core.js";
 
 /** A fault planted by a test: `blind`, a kind of touched card is not read; `unseen`, no sighting is recorded; `ready`, no card is read as waiting; `still`, no card is read as one that moves a tutor's choice; `pay`, what the engine's payments are taken to be; `deaf`, one arm's hooks change its result; `throws`, an arm throws as a check of the engine does. */
 export interface Faults { blind?: Kind; unseen?: boolean; ready?: boolean; still?: boolean; pay?: "drop" | "twice" | "size" | "floor"; deaf?: boolean; throws?: string }
@@ -136,9 +136,9 @@ export function isTutor(a: Pick<Played, "drawn" | "tutors">, b: Pick<Played, "dr
 
 interface Facts { names: Names; blanks: ReadonlySet<number>; rocks: ReadonlySet<string>; /** The abilities by which a nonbasic land gives itself up. */ lands: ReadonlySet<string> }
 /** The figures of one game, and what it gave up by T6. */
-function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number>; hands: number; rock: boolean; land: boolean } {
-  const codes = p.codes[g]!, states = p.states[g]!;
-  let casts = 0, blanks = 0, hand = 0, life = 0, sevens = 0, minor = 0, done = 0, rock = false, land = false, nothing = 0, nothingMinor = 0;
+function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number>; hands: number; rock: boolean; /** Uses by T6 of each ability of `Facts.lands`. */ lands: ReadonlyMap<string, number> } {
+  const codes = p.codes[g]!, states = p.states[g]!, lands = new Map<string, number>();
+  let casts = 0, blanks = 0, hand = 0, life = 0, sevens = 0, minor = 0, done = 0, rock = false, nothing = 0, nothingMinor = 0;
   for (let i = 0; i < codes.length; i++) {
     const c = codes[i]!, k = kindOf(c), s = states[i]!;
     if (k <= KIND.proliferate) life = lifeOf(s);
@@ -146,7 +146,7 @@ function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number
     else if (k === KIND.act) {
       // A use after the turn's main phase (the end step before our next turn) is no part of what the turn did (`HoldTurn.plays`).
       if (turnOf(s) > done && eventOf(c) === CLASSES.indexOf("minor")) minor++;
-      if (turnOf(s) <= 6) { const key = `${f.names.names[cardOf(c)]}${f.names.names[Math.floor(c / CLAUSES)]}`; if (f.rocks.has(key)) rock = true; else if (f.lands.has(key)) land = true; }
+      if (turnOf(s) <= 6) { const key = `${f.names.names[cardOf(c)]}${f.names.names[Math.floor(c / CLAUSES)]}`; if (f.rocks.has(key)) rock = true; else if (f.lands.has(key)) lands.set(key, (lands.get(key) ?? 0) + 1); }
     } else if (k === KIND.main) {
       done = turnOf(s);
       const code = p.r.doNothingGames[done - 1]![g]!;
@@ -156,7 +156,7 @@ function figuresAt(p: Played, g: number, f: Facts): { of: Record<Measure, number
     } else if (emitted(c, EV_CAST)) { casts++; if (f.blanks.has(cardOf(c))) blanks++; }
     else if (emitted(c, EV_END_STEP) && turnOf(s) === 8) hand = handOf(s);
   }
-  return { hands: sevens / 7, rock, land, of: {
+  return { hands: sevens / 7, rock, lands, of: {
     "cards seen by T8": p.r.cardsAvailableGames[7]![g]!, "hand at T8": hand, "lands on the battlefield at T8": p.lands[g]![7]!, "spells cast by T10": casts, "spells cast by T10, blanks left out": casts - blanks,
     "do-nothing turns": nothing, "do-nothing turns, minor uses counted as nothing": nothingMinor, "P(6 or more mana at T6)": p.r.manaAt[5]![g]! >= 6 ? 1 : 0, "held with mana up at T8": p.r.heldManaUpGames.answer![7]![g]! > 0 ? 1 : 0, "life at T10": life, mulligans: sevens / 7 - 1 } };
 }
@@ -202,6 +202,14 @@ function countPayments(deck: PortDeck, p: Played, names: Names, into: CostsPaid,
 }
 
 const KEEP = 5;
+/** The first unexplained games of a row, those that are not the tutor case before those that are: when the owner takes the tutor case as explained, the game that still fails R2 is one of the named. */
+export function keepUnexplained(kept: Unexplained[], u: Unexplained): void {
+  const others = kept.findIndex((x) => x.note === "TUTOR"), at = u.note === "TUTOR" || others < 0 ? kept.length : others;
+  kept.splice(at, 0, u);
+  if (kept.length > KEEP) kept.pop();
+}
+/** Was some ability used more often in the new arm? Counted per ability: a land that both arms give up (a Panorama) hides no other. */
+const moreUsed = (old: ReadonlyMap<string, number>, now: ReadonlyMap<string, number>): boolean => [...now].some(([k, n]) => n > (old.get(k) ?? 0));
 /** ONE DECK: the three arms, greedy then hold-up; A and AB against 0. */
 export function costsRun(deck: PortDeck, trials: number, faults: Faults = {}): Omit<CostsDeck, "deck"> {
   const t0 = performance.now(), paid: CostsPaid = { spells: 0, abilities: 0, rocks: 0, unread: [], bad: [] };
@@ -266,12 +274,12 @@ function compare(deck: PortDeck, play: Play, versus: Versus, a: Played, b: Playe
         const note = isTutor(a, b, g, diff.at, c.movers) ? NOTES[0] : NOTES[diff.counter === undefined && found(x[diff.at]) && found(b.codes[g]![diff.at]) ? 1 : x.slice(0, diff.at).some(found) ? 2 : 3];
         const what = (p: Played): string => (diff.counter === undefined ? describe(p, g, diff.at, names) : `${diff.counter} differs after: ${describe(p, g, diff.at, names)}`);
         row.notes[note]++;
-        if (row.firstUnexplained.length < KEEP) row.firstUnexplained.push({ deck: deck.id, play, versus, trial: g, turn: turnOf(a.states[g]![diff.at] ?? b.states[g]![diff.at] ?? 0), old: what(a), now: what(b), note });
+        keepUnexplained(row.firstUnexplained, { deck: deck.id, play, versus, trial: g, turn: turnOf(a.states[g]![diff.at] ?? b.states[g]![diff.at] ?? 0), old: what(a), now: what(b), note });
       }
     } else if (diff.counter === undefined && sightedBy(a, b, g, diff.at - 1, bits, start) === 0) row.atFirst++;
     const was6 = old.of["P(6 or more mana at T6)"], is6 = now.of["P(6 or more mana at T6)"];
     if (was6 !== is6) {
-      const why = ([[now.rock, CAUSES[0]], [gaveLand.has(g) || (now.land && !old.land), CAUSES[1]], [old.hands !== now.hands, CAUSES[2]]] as [boolean, Cause][]).filter(([x]) => x).map(([, k]) => k);
+      const why = ([[now.rock, CAUSES[0]], [gaveLand.has(g) || moreUsed(old.lands, now.lands), CAUSES[1]], [old.hands !== now.hands, CAUSES[2]]] as [boolean, Cause][]).filter(([x]) => x).map(([, k]) => k);
       row.p6[why.length === 0 ? CAUSES[4] : why.length > 1 ? CAUSES[3] : why[0]!][was6 > is6 ? "lost" : "won"]++;
     }
   }

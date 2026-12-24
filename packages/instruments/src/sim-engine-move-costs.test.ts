@@ -4,8 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { movedChange } from "./sim-engine-move-core.js";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, changeOf, evaluateCosts, KINDS, noCauses, noKinds, noNotes, noSums, PREREG_SHA, printedSize, TUTOR_EXPLAINED, refusal, shortOf, touchedList, touchedOf, landDeck, costsMarkdown, type CostsDeck, type CostsRow, type Kind } from "./sim-engine-move-costs-core.js";
-import { costsRun, isTutor, playArm, tutorMovers, type Faults } from "./sim-engine-move-costs-run.js";
+import { addTo, changeOf, evaluateCosts, KINDS, noCauses, noKinds, noNotes, noSums, PREREG_SHA, printedSize, refusal, shortOf, touchedList, touchedOf, landDeck, costsMarkdown, type CostsDeck, type CostsRow, type Kind } from "./sim-engine-move-costs-core.js";
+import { costsRun, isTutor, keepUnexplained, playArm, tutorMovers, type Faults } from "./sim-engine-move-costs-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 const file = (n: string): Record<string, DeckCard> => JSON.parse(readFileSync(new URL(`../../matcher/src/sim/engine/__fixtures__/${n}.json`, import.meta.url), "utf8")) as Record<string, DeckCard>;
@@ -85,6 +85,13 @@ describe("decks played", () => {
     expect(gate([r], "R1").pass).toBe(true);
     expect(gate([{ ...r, rows: r.rows.map((x) => (x.versus === "A" ? { ...x, moved: 1, identical: false } : x)) }], "R1").pass).toBe(false);
   });
+  test("a second kind of land given up is seen beside one that both arms use: Blighted Woodland beside Naya Panorama", () => {
+    const panorama = file("activation-cards")["Naya Panorama"]!;
+    const of = (n: number): CostsRow => { const d = portDeck({ id: "both", commanders: [vanilla(7, "Chief", "Legendary Creature — Bear")], library: [...Array.from({ length: 10 }, () => extra["Blighted Woodland"]!), ...Array.from({ length: n }, () => panorama), ...Array.from({ length: 26 }, () => vanilla(8)), ...Array.from({ length: 24 - n }, () => lands[0]!)] }); return costsRun(d, 600).rows.find((r) => r.play === "greedy" && r.versus === "AB")!; };
+    const p6 = of(8).p6;
+    expect(p6["a nonbasic land given up"].won + p6["a nonbasic land given up"].lost).toBeGreaterThan(0);
+    expect(p6["none of these"]).toEqual({ lost: 0, won: 0 });
+  });
   test("a nonbasic land that gives itself up for lands is a nonbasic land given up", () => {
     // Nothing to cast before turn 7: the mana goes into the land's ability, which puts two lands for the one given up.
     const d = portDeck({ id: "woodland", commanders: [vanilla(7, "Chief", "Legendary Creature — Bear")], library: [...Array.from({ length: 10 }, () => extra["Blighted Woodland"]!), ...Array.from({ length: 26 }, () => vanilla(8)), ...Array.from({ length: 24 }, () => lands[0]!)] });
@@ -133,15 +140,23 @@ describe("the tutor case", () => {
   /** Mystical Tutor among instants of one mana value, one of which waits. */
   const tutors = portDeck({ id: "tutors", commanders: [vanilla(4, "Chief", "Legendary Creature — Bear")], library: [...Array.from({ length: 8 }, () => top["Mystical Tutor"]!), extra["Culling the Weak"]!, ...Array.from({ length: 4 }, (_, i) => instant(i)), ...Array.from({ length: 30 }, (_, i) => vanilla(2 + (i % 5))), ...Array.from({ length: 30 }, () => island)] });
   const played = { deck: "tutors", ...costsRun(tutors, 400) };
-  test("a pick moved by a card that waits in the library is labelled, and fails R2 until the ruling, which is one constant", () => {
+  test("a pick moved by a card that waits in the library is labelled, and fails R2 or not as the owner rules", () => {
     const ab = played.rows.filter((r) => r.versus === "AB"), n = ab.reduce((k, r) => k + r.notes.TUTOR, 0);
     expect(n).toBeGreaterThan(0);
     expect(ab.every((r) => r.unexplained === r.notes.TUTOR)).toBe(true);
-    expect(TUTOR_EXPLAINED).toBe(false);
-    expect(gate([played], "R2")).toMatchObject({ pass: false, detail: expect.stringContaining(`of them TUTOR ${n} and other 0`) as string });
+    // Both answers to the ruling are asked by name, so the constant can be set to either.
+    const strict = (d: CostsDeck[]) => evaluateCosts(d, false, false).gates.find((g) => g.rule.startsWith("R2"))!;
+    expect(strict([played])).toMatchObject({ pass: false, detail: expect.stringContaining(`of them TUTOR ${n} and other 0`) as string });
     const ruled = (d: CostsDeck[]): boolean => evaluateCosts(d, false, true).gates.find((g) => g.rule.startsWith("R2"))!.pass;
     expect(ruled([played])).toBe(true);
     expect(ruled([{ ...played, rows: played.rows.map((r, i) => (i === 1 ? { ...r, unexplained: r.unexplained + 1 } : r)) }])).toBe(false);
+  });
+  test("a game that is not the tutor case is named before one that is", () => {
+    const u = (note: "TUTOR" | "other", trial: number) => ({ ...played.rows.flatMap((r) => r.firstUnexplained)[0]!, note, trial }) as CostsRow["firstUnexplained"][number];
+    const kept: CostsRow["firstUnexplained"] = [];
+    for (let i = 0; i < 9; i++) keepUnexplained(kept, u("TUTOR", i));
+    keepUnexplained(kept, u("other", 77));
+    expect([kept.length, kept[0]!.trial]).toEqual([5, 77]);
   });
   test("with the pool's waiting card not read as one that moves the choice, the same games are not the tutor case", () => {
     const r = costsRun(tutors, 400, { still: true });
