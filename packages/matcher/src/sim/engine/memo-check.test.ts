@@ -91,7 +91,7 @@ describe("registered boards: the compiled form the checker keeps is the board, o
 // MAINTAINED == RECOMPUTED, ROUND 2 (#2004). Three more things are kept beside a board, and each is recomputed here at every use: the board itself, made in one pass (`boardCheck`: the reference builder makes it again and the two are compared; a board's floating flag against its sources);
 // the counting check of the pool checker (`hallCheck`: every answer it gives is asked of the matching too); and the compiled boards (`stableCheck`, as above). The decks include one with board gates; both hold-ups; the result must be the plain run's.
 describe("what the fork keeps beside a board is what a recomputation gives, at every use", () => {
-  for (const [name, deck] of DECKS) for (const holdUp of [0, 2]) {
+  for (const [name, deck] of DECKS) for (const holdUp of [0, 2, "held"] as const) {
     test(`${name}; hold-up ${holdUp}`, () => {
       const o = { ...answerNames(deck), answers: new Set(["Counter"]), trials: 300, turns: 8, seed: 7, mulligan: false, holdUp, ...PER_GAME } as LegacyOptions;
       const plain = json(simulateLegacy(deck, o));

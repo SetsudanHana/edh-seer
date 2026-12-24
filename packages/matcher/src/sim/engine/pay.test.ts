@@ -37,6 +37,21 @@ describe("the pips memo (speed, #1993): a cost's sorted pips are kept per array"
   });
 });
 
+describe("what is read of a cost is kept on its array", () => {
+  test("nothing that lists, copies or prints the cost shows it, a copy is read for itself, and a frozen cost is answered the same", () => {
+    const board = [src("plains", 1, W)], cost: PayPip[] = [W], plain: PayPip[] = [W];
+    expect(canPayNow(cost, board)).toBe(true);
+    expect(cost).toEqual(plain);
+    expect(Object.keys(cost)).toEqual(["0"]);
+    expect(JSON.stringify(cost)).toBe(JSON.stringify(plain));
+    const other = cost.slice();
+    other[0] = B;
+    expect(canPayNow(other, board)).toBe(false);
+    const frozen = Object.freeze([B] as PayPip[]);
+    for (let k = 0; k < 2; k++) expect(canPayNow(frozen, board)).toBe(false);
+  });
+});
+
 describe("hand cases", () => {
   test("a Sol Ring-like two-{C} source pays two generic, and one tap", () => {
     const board = [src("a", 2, C), src("f", 1, G)];

@@ -139,12 +139,12 @@ function rec(k: number): boolean {
 }
 
 /** Sort the pips narrowest first (the fewest colours are the hardest to place), generic last.
- *  SPEED (#1993): the sorted pips and their unions are a function of the cost alone, and a cost is one array for a run (a card's, a reserve's), asked many thousands of times: they are kept per array (`pipsMemo`), and the search only reads them.
+ *  SPEED (#1993): the sorted pips and their unions are a function of the cost alone, and a cost is one array for a run (a card's, a reserve's), asked many thousands of times: they are kept on the array (`READ_PIPS`), and the search only reads them.
  *  The memo is by IDENTITY, so it rests on a cost array never being written to after it is first asked; `pipsCheck` (on under `memoCheck`) makes them again on every hit and throws on a difference. */
 function setPips(pips: readonly PayPip[]): void { const e = readPips(pips); gPips = e.g; gUnions = e.u; gNeeds = e.need; }
 interface ReadPips { /** The pips, narrowest first, generic last. */ g: number[]; /** The unions of their colour sets. */ u: number[]; /** Per union, the coloured pips inside it. */ need: number[]; /** This cost and another as one (`bothOf`). */ both?: Map<readonly PayPip[], readonly PayPip[]> }
 function readPips(pips: readonly PayPip[]): ReadPips {
-  const e = pipsMemo.get(pips);
+  const e = (pips as KeptPips)[READ_PIPS];
   if (e !== undefined && !pipsCheck.on) return e;
   // Narrowest first (insertion sort: a cost has a handful of pips), generic last.
   const g: number[] = [];
@@ -170,10 +170,12 @@ function readPips(pips: readonly PayPip[]): ReadPips {
   }
   const need = u.map((S) => { let n = 0; for (const p of g) if (p !== ANY && (p & ~S) === 0) n++; return n; });
   const made: ReadPips = { g, u, need };
-  pipsMemo.set(pips, made);
+  // On the array itself: a WeakMap did the same at several times the cost per ask. An array that takes no more properties is read each time.
+  if (Object.isExtensible(pips)) Object.defineProperty(pips, READ_PIPS, { value: made });
   return made;
 }
-const pipsMemo = new WeakMap<readonly PayPip[], ReadPips>();
+const READ_PIPS = Symbol("pay.pips");
+type KeptPips = readonly PayPip[] & { [READ_PIPS]?: ReadPips };
 /** TESTS AND `memoCheck`: every hit of the pips memo is made again and compared (`setPips`). */
 export const pipsCheck = { on: false, checked: 0 };
 const rankOf = (p: number): number => (p === ANY ? 1 << 20 : bitsOf(p));

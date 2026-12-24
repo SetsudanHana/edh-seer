@@ -2477,20 +2477,32 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let resMemo = new Map<string, HeldReserve>();
       /** What was payable as the turn opened is asked of the reserve alone, the saving left out (`payableAtOpen`): the saving is a choice of what to spend on, not mana the arm lacks. */
       let saveOff = false;
+      /** The last reading of `reserveNow` with no saving in it, and what it was read of; `resBoard` null: none is kept. */
+      const resIds: number[] = [];
+      let resN = 0, resBoard: readonly PaySource[] | null = null, resSteps: readonly PayStep[] = [], resAt = 0, resLast: PayStep | undefined, resKept: HeldReserve = NO_RESERVE;
       const holdsNow = (): boolean => { for (const c of game.hand) if (readOf(c).inst) { if (heldSeen === 0) heldSeen = turn; return true; } return false; };
       const reserveNow = (): Reserve => {
         if (!heldMode) return holdUp;
         // At the end step before our turn nothing is kept back: every untapped source may be spent (owner 2026-12-07), and our untap follows.
         if (stubOn) return NO_RESERVE;
-        let key = "";
-        // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question).
-        let holds = false;
-        for (const c of game.hand) if (readOf(c).inst) { holds = true; if (!isExtra(c) && c.cost !== null) key += `${infoOf(c.cost).id},`; }
+        // One pass over the hand says both what R is made of and whether a held instant is there at all (`holdsNow`'s question): the costs of the held instants (`resIds`), and whether they are those of the last reading.
+        let holds = false, nIds = 0, asLast = true;
+        for (const c of game.hand) if (readOf(c).inst) { holds = true; if (!isExtra(c) && c.cost !== null) { const id = infoOf(c.cost).id; if (resIds[nIds] !== id) { asLast = false; resIds[nIds] = id; } nIds++; } }
+        if (nIds !== resN) { asLast = false; resN = nIds; }
         let saves: Act[] | undefined;
         if (spendOn && acts.length !== 0 && !saveOff && holds) { if (heldSeen === 0) heldSeen = turn; for (const a of acts) if (a.spec.saves && a.spec.cost !== null && ready(a)) (saves ??= []).push(a); }
-        if (key === "" && saves === undefined) return NO_RESERVE;
+        if (nIds === 0 && saves === undefined) { resBoard = null; return NO_RESERVE; }
         if (heldSeen === 0) heldSeen = turn;
-        const board = ledgerBoard();
+        const board = ledgerBoard(), at = ledgerSteps.length;
+        // `again`: what it says, compared below under the checks.
+        let again: HeldReserve | undefined;
+        // SPEED (#1993): THE LAST READING AGAIN, when nothing it reads has moved: the same costs in the hand, no saving then or now, the same board (a board is one object while it stands), and the same steps (the list, its length and its last step: a list only grows).
+        if (asLast && saves === undefined && board === resBoard && ledgerSteps === resSteps && at === resAt && (at === 0 || ledgerSteps[at - 1] === resLast)) {
+          if (!opts.memoCheck && !boardCheck.on) { if (resKept.under) underTurn = true; return resKept; }
+          again = resKept;
+        }
+        let key = "";
+        for (let i = 0; i < nIds; i++) key += `${resIds[i]},`;
         let k = `${boardVer}|${ledgerSteps.length}|${key}`;
         if (saves !== undefined) for (const a of saves) k += `+${infoOf(a.spec.cost!).id}`;
         let r = resMemo.get(k);
@@ -2536,6 +2548,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (opts.memoCheck) { const bad = replayStamped(ledgerSteps); if (bad !== -1) throw new Error(`legacy: step ${bad} of the committed steps does not replay under the reserve it was decided under, at T${turn}`); }
         if (opts.memoCheck && !committedProbe(ledgerSteps, { board: heldBoard(board, true), costs: r.costs })) throw new Error(`legacy: the committed steps do not replay under the reserve at T${turn} (under ${r.under}, costs ${JSON.stringify(r.costs)}, ${ledgerSteps.length} steps)`);
         if (r.under) underTurn = true;
+        if (again !== undefined && again !== r) throw new Error(`legacy: the last reserve read is not the one there is at T${turn}`);
+        if (saves !== undefined) resBoard = null; else { resBoard = board; resSteps = ledgerSteps; resAt = at; resLast = ledgerSteps[at - 1]; resKept = r; }
         return r;
       };
       // The same question is asked again after every cast that left the board and the steps as they were (a card too dear stays too dear), so the answer is kept for the board, the steps and the cost it was asked of.
@@ -2544,8 +2558,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
        *  The board's version and the number of steps name the state, as they do for `asked`. Only under committed taps, which the proof is about. */
       let roomVer = -1, roomSteps = -1, room = 0;
       const counts = committedTaps && !rec && !ccOn;
-      const roomNow = (): number => {
-        const board = ledgerBoard();
+      const roomNow = (): number => roomOf(ledgerBoard());
+      /** The same, for a caller that has just read the board as it stands. */
+      const roomOf = (board: PaySource[]): number => {
         if (roomVer !== boardVer || roomSteps !== ledgerSteps.length) { room = committedHeadroom(ledgerSteps, board); roomVer = boardVer; roomSteps = ledgerSteps.length; }
         return room;
       };
@@ -2568,7 +2583,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // SPEED (#1993): one place a cost, holding the last state it was asked in and the answer: the turn's phase (`askEra`), the board's version, the steps and the reserve. A state that does not fit goes by the map below.
         const at = ledgerSteps.length;
         if (counts && direct && retainers.size === 0 && ci.id < ASK_COSTS && at < 256 && boardVer < 256 && (typeof R === "number" || R.id < 1024)) {
-          if (ci.pips.length > roomNow()) return false;
+          if (ci.pips.length > roomOf(board)) return false;
           const state = ((askEra * 256 + boardVer) * 256 + at) * 1024 + (typeof R === "number" ? 0 : R.id);
           const hit = askAt[ci.id] === state;
           if (hit && !boardCheck.on) return askYes[ci.id] === 1;
@@ -2763,7 +2778,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const onBoard = on ?? paoBoard;
         const ci = infoOf(c);
         // The snapshot opens before any payment but those of the land drop's triggers, which `roomNow` counts, so on its own board the count is the one of the state (`roomNow`), whatever the hold board.
-        if (direct && onBoard === paoBoard && over(ci.pips.length)) return false;
+        if (direct && counts && onBoard === paoBoard && ci.pips.length > roomOf(paoBoard)) return false;
         const holdBoard = enters ? boardWith(enters) : onBoard;
         // THE BOARD AS IT STANDS, WITH THE ARM'S OWN HOLD: the question `canAfford` asks a moment later (no ritual mana is out as the turn opens, so the hold board is the same).
         const asOne = onBoard === paoBoard && holdBoard === onBoard && (typeof reserve !== "number" || reserve === holdUp);
@@ -3825,7 +3840,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           else {
             const board = ledgerBoard();
             const steps = ledgerSteps.slice();
-            if (jointOn && !canon.some(helpsOf)) steps.push({ board, pips: runPips(canon.map((i) => ({ i }))) });
+            if (jointOn && !canon.some(helpsOf)) { const pips: (number | "any")[] = []; for (const i of canon) for (const p of infoOf(slotAt(i).cost!).pips) pips.push(p); steps.push({ board, pips }); }
             else for (const i of canon) steps.push({ board, pips: infoOf(slotAt(i).cost!).pips });
             ok = payCheck(steps, holdArg(heldBoard(board, true), PR));
           }
