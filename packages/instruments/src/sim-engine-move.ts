@@ -20,6 +20,7 @@
  *  `--only` (repeatable; an `--only` run leaves S-FIX out unless it is named), `--skip`, `--trials` shrink the run and are printed. */
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { cannotWrite, writeEach } from "./sim-engine-move-output.js";
 import { createHash } from "node:crypto";
 import { build } from "esbuild";
 import { parseArgs } from "node:util";
@@ -56,8 +57,8 @@ console.log(`sim/pay-pool.ts sha256 ${sha("packages/matcher/src/sim/pay-pool.ts"
 const graph = await build({ entryPoints: ["packages/matcher/src/sim/entry.ts", "packages/matcher/src/sim/held-answers.ts"], bundle: true, write: false, outdir: "out", metafile: true, platform: "node", format: "esm", logLevel: "silent", absWorkingDir: process.cwd() });
 const inputs = Object.keys(graph.metafile.inputs).sort();
 const graphHash = createHash("sha256");
-for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts", "packages/instruments/src/sim-engine-move-triggers-core.ts", "packages/instruments/src/sim-engine-move-triggers-run.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
-console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 5 instrument files, sha256 ${graphHash.digest("hex")}`);
+for (const f of [...inputs, "packages/matcher/src/sim/pay-reference-board.ts", "packages/instruments/src/sim-engine-move.ts", "packages/instruments/src/sim-engine-move-core.ts", "packages/instruments/src/sim-engine-move-worker.ts", "packages/instruments/src/sim-engine-move-triggers-core.ts", "packages/instruments/src/sim-engine-move-triggers-run.ts", "packages/instruments/src/sim-engine-move-output.ts"]) graphHash.update(f).update("\0").update(readFileSync(f)).update("\0");
+console.log(`sim import graph: ${inputs.length} modules + the board-level reference and 6 instrument files, sha256 ${graphHash.digest("hex")}`);
 const dirty = describe.endsWith("-dirty");
 if (dirty && !values["allow-dirty"]) { console.log("G-MOVE E2 gate: REFUSED, the working tree is dirty (the hashes above are not a commit). Commit first, or pass --allow-dirty for a smoke (it will say NOT THE GATE)."); process.exit(2); }
 
@@ -81,6 +82,8 @@ const rules = values.prereg === undefined ? undefined : sha(values.prereg), trig
 if (values.mode === "triggers") {
   const no = refusal(values.dry === true, rules, triggersShort);
   if (no !== undefined) { console.log(`--mode triggers: REFUSED, ${no}`); process.exit(2); }
+  const closed = cannotWrite([values.json, values.md]);
+  if (closed.length > 0) { console.log(`--mode triggers: REFUSED, a file asked for can not be written: ${closed.join("; ")}`); process.exit(2); }
 } else if (values.dry === true || values.prereg !== undefined) { console.error("--dry and --prereg are for --mode triggers"); process.exit(2); }
 const store = await connect(loadConfig());
 const lookup = mongoLookup(store);
@@ -334,12 +337,12 @@ if (values.mode === "triggers") {
   try { await poolX.broadcast(decks); repX = await poolX.map(itemsX); } finally { await poolX.close(); }
   const byId = new Map(repX.filter((r): r is Extract<Reply, { kind: "triggers" }> => r.kind === "triggers").map((r) => [r.deck, r]));
   const rowsX: TriggersDeck[] = chosen.map((i) => { const { kind: _k, ...r } = byId.get(decks[i]!.id)!; return r; });
-  const { markdown, json, pass } = reportOf({ decks: rowsX, trials, dry, full: real.length === REGISTERED.decks, rules, commit: describe, derive: DERIVE_VERSION });
+  const { markdown, json, pass } = reportOf({ decks: rowsX, trials, dry, full: real.length === REGISTERED.decks, registered: shortOf({ realDecks: real.length, trials, only, skip, dirty: false }).length === 0, rules, commit: describe, derive: DERIVE_VERSION });
   for (const line of markdown) console.log(line);
-  if (values.json) writeFileSync(values.json, JSON.stringify(json, null, 1));
-  if (values.md) writeFileSync(values.md, `${markdown.join("\n")}\n`);
+  const lost = writeEach([[values.json, () => JSON.stringify(json, null, 1)], [values.md, () => `${markdown.join("\n")}\n`]]);
+  for (const x of lost) console.error(`NOT WRITTEN: ${x}`);
   console.log(`wall ${Math.round(performance.now() - wX)} ms on ${workers} workers; worker time ${(rowsX.reduce((n, r) => n + r.ms, 0) / 1000).toFixed(1)} s; ${pass ? "PASS" : "FAIL"}${dry ? " (a dry run)" : " (of R1 to R5b; R6 and R7 are not asked here)"}`);
-  process.exit(pass ? 0 : 1);
+  process.exit(pass && lost.length === 0 ? 0 : 1);
 }
 // `--mode commit-time`: per-game cost of the product call, hindsight vs committed taps, alternating, over the decks picked (`--only calibration/` = OWN-71, `--only precon/` = PRE-206). Report only.
 if (values.mode === "commit-time") {

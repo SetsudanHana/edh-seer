@@ -4,7 +4,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { CardReading } from "@edh-seer/matcher/sim-engine-legacy";
 import type { DeckCard } from "@edh-seer/matcher/types";
 import { portDeck, type PortDeck } from "./sim-engine-port-core.js";
-import { addTo, attribution, changeOf, dryData, dryMarkdown, FAULTS, figuresOf, kindsOf, KINDS, measuresMarkdown, MEASURES, MOST, mostMoved, noChecked, noReasons, noSums, paidOnly, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_GAMES, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, traceOf, type Fault, type Group, type Kind, type Play, type Reason, type Measure, type Sums, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
+import { addTo, attribution, changeOf, dryData, dryMarkdown, FAULTS, figuresOf, kindsOf, KINDS, measuresMarkdown, MEASURES, MOST, mostMoved, noChecked, noReasons, noSums, paidOnly, REASONS, refusal, REGISTERED, reportOf, RULES_SHA, rulesGates, SHARES_MOVED, shortOf, soundness, touchedList, touchedOf, traceOf, type Fault, type Group, type Kind, type Play, type Reason, type Measure, type Sums, type TriggersDeck, type TriggersRow } from "./sim-engine-move-triggers-core.js";
 import { figuresAt, isTutor, makeWatch, playArm, printOf, triggersRun, tutorMovers, type Planted } from "./sim-engine-move-triggers-run.js";
 
 vi.setConfig({ testTimeout: 60_000 });
@@ -175,10 +175,10 @@ describe("the watch", () => {
     expect(faults(turn, ...give("Trick"))).toEqual({ spare: 1 });
     expect(faults(turn, ...give("Forest"))).toEqual({ spare: 1 });
     expect(faults(turn, emit(E.land, "Forest"), ...give("Forest"))).toEqual({});
-    // The planned one, with another as large cast in its place; and one of two of a name.
+    // The planned one, with another as large cast in its place. Of a name the deck holds twice, with the hand not known, it can not be said.
     expect(faults(turn, ...give("Bear", "Bear"), mana(3), emit(E.cast, "Trick"))).toEqual({ spare: 1 });
-    expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Twice"))).toEqual({});
-    expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Bear"))).toEqual({ spare: 1 });
+    const twice = watched(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Bear"));
+    expect([twice.faults.spare.n, twice.checked.spare]).toEqual([0, { judged: 0, unknown: 1 }]);
   });
   describe("the card given up is the one the rule names (extra land first), by the watch's own hand", () => {
     const seven = (...names: string[]) => (w: W): void => { for (const n of [...names, ...Array.from({ length: 7 - names.length }, () => "Relic")]) w.sight({ trial: 0, turn: 0, how: "seven", card: n }); };
@@ -192,6 +192,12 @@ describe("the watch", () => {
       expect(spare(...gives([F, F, "Bear"], "Bear"))).toEqual([1, { judged: 1, unknown: 0 }]);
       expect(spare(...gives([F, "Bear"], "Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
       expect(spare(...gives([F, "Bear"], F))).toEqual([1, { judged: 1, unknown: 0 }]);
+    });
+    test("of a planned name the hand holds twice, one is spare, whatever a card drawn makes of the turn; the only one, or one of two that are both planned, is not", () => {
+      // The one kept is planned; a Forest is drawn and played, and the commander is cast in its place.
+      expect(spare(seven(F, "Twice", "Twice"), begins(7), drop, ...give("Twice", "Twice"), emit(E.draw, F), drop, mana(4), emit(E.cast, "Boss"))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(seven(F, "Twice", "Bear"), begins(7), drop, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Bear"))).toEqual([1, expect.anything()]);
+      expect(spare(seven(F, "Twice", "Twice"), begins(7), drop, ...give("Twice", "Twice | Twice"), mana(3), emit(E.cast, "Twice"), mana(3), emit(E.cast, "Bear"))).toEqual([1, expect.anything()]);
     });
     test("lands are not spare while one more may be played: then a card is right, and one that is played proves it", () => {
       expect(spare(seven(F, F, "Bear"), begins(7), ...give("Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
@@ -395,20 +401,28 @@ describe("the rules, on made-up rows", () => {
 
 describe("how many games moved is not told", () => {
   const rows = (games: number, counts: number[], unexplained = 0): TriggersDeck[] => { const d = madeUp("a", [["paid"]], {}); return [{ ...d, rows: d.rows.map((r) => ({ ...r, games, moved: counts.reduce((a, b) => a + b, 0) + unexplained, unexplained, reasons: Object.fromEntries(REASONS.map((k, i) => [k, counts[i] ?? 0])) as Record<Reason, number> })) }]; };
-  const shares = (games: number, counts: number[], unexplained = 0): unknown => attribution(rows(games, counts, unexplained))[0]!.shares;
+  const shares = (games: number, counts: number[], unexplained = 0, registered = true): unknown => attribution(rows(games, counts, unexplained), registered)[0]!.shares;
   test("the shares are whole percents of the explained games, in the JSON and in the tables", () => {
     expect(shares(27_700, [4_111, 545, 233])).toEqual({ "it triggered": 84, "it was in play": 11, "it was in hand": 5, "it was in the command zone": 0, "a tutor's choice": 0 });
     const d = rows(27_700, [4_111, 545, 233]);
-    expect(dryMarkdown(d, false).join("\n")).toContain("| greedy | 84% | 11% | 5% | 0% | 0% | 0 |");
-    expect(JSON.stringify(dryData(d, false))).not.toMatch(/\d\.\d{3}/);
+    expect(dryMarkdown(d, false, true).join("\n")).toContain("| greedy | 84% | 11% | 5% | 0% | 0% | 0 |");
+    expect(JSON.stringify(dryData(d, false, true))).not.toMatch(/\d\.\d{3}/);
     // Taken of all moved games, the shares beside an exact count of unexplained ones would give the number.
     expect(shares(27_700, [500, 0, 0], 500)).toMatchObject({ "it triggered": 100 });
   });
-  test("a small run writes none, by its games or by those that moved, and does not say which", () => {
-    expect([SHARES_GAMES, SHARES_MOVED]).toEqual([10_000, 200]);
-    expect([shares(9_999, [4_111, 545, 233]), shares(27_700, [150, 30, 19]), shares(27_700, [150, 30, 20])]).toEqual([undefined, undefined, expect.anything()]);
-    const text = (d: TriggersDeck[]): string => dryMarkdown(d, false).find((l) => l.startsWith("| greedy |"))!;
-    expect(text(rows(9_999, [4_111, 545, 233]))).toBe(text(rows(27_700, [150, 30, 19])));
+  test("only the registered run writes them, and never with fewer than 200 moved games to round", () => {
+    expect(SHARES_MOVED).toBe(200);
+    expect([shares(554_000, [4_111, 545, 233], 0, false), shares(554_000, [150, 30, 19]), shares(554_000, [150, 30, 20])]).toEqual([undefined, undefined, expect.anything()]);
+  });
+  test("a run that is not the registered one says so and shows no share, however many games it plays or decks it is padded with", () => {
+    const padded = [...rows(554_000, [4_111, 545, 233]), ...Array<TriggersDeck>(276).fill(madeUp("b", [], {}))];
+    for (const trials of [1_999, 2_001, 200_000]) {
+      const r = reportOf({ decks: padded, trials, dry: true, full: true, registered: false, rules: undefined, commit: "x", derive: 1 }), md = r.markdown.join("\n");
+      expect(md).toMatch(/No shares: they are written only for the registered run \(277 decks, no --only or --skip, 2000 games an arm\)/);
+      expect(md).toContain("| greedy | - | - | - | - | - | 0 |");
+      expect(JSON.stringify(r.json)).not.toContain("shares");
+    }
+    expect(reportOf({ decks: padded, trials: 2_000, dry: true, full: true, registered: true, rules: undefined, commit: "x", derive: 1 }).markdown.join("\n")).not.toMatch(/No shares/);
   });
   test("the count can not be got back: nearly every number of moved games the run could have gives the same shares", () => {
     for (const counts of [[4_111, 545, 233], [150, 30, 20], [201, 0, 0], [101, 100, 0], [97, 41, 37, 17, 13], [8_000, 7_000, 6_000, 5_000, 1_700]]) {
@@ -426,7 +440,7 @@ describe("how many games moved is not told", () => {
 
 describe("nothing is measured without the rules", () => {
   const frozen = "f".repeat(64);
-  const of = (decks: TriggersDeck[], over: object = {}, f: string = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, rules: frozen, commit: "abc1234", derive: 641, ...over }, f);
+  const of = (decks: TriggersDeck[], over: object = {}, f: string = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, registered: false, rules: frozen, commit: "abc1234", derive: 641, ...over }, f);
   const good = [madeUp("a", [["paid"]], {}), madeUp("b", [["header"]], {})], HAS = /cards seen by T8|spells cast by T10|Games moved|"figures"|"rows"|"moved":|"measured"/;
   test("the rules frozen are those the owner approved on 2026-12-24, and no others open the comparison", () => {
     expect(RULES_SHA).toBe("39fa3c0e5e1a0b8e65844a5caa9d3bc7a3671ccffcd79efdb3286e2fe4e0f29b");
@@ -462,7 +476,7 @@ describe("nothing is measured without the rules", () => {
     expect(measuresMarkdown(r, rulesGates(r), frozen, frozen).join("\n")).toMatch(/\| greedy \| moved \| cards seen by T8 \|/);
   });
   test("a dry run works no figure out, and writes none, nor how many games moved", () => {
-    const r = [runOf(mixed)], text = `${dryMarkdown(r, false).join("\n")}\n${JSON.stringify(dryData(r, false))}`;
+    const r = [runOf(mixed)], text = `${dryMarkdown(r, false, false).join("\n")}\n${JSON.stringify(dryData(r, false, false))}`;
     expect(r[0]!.rows.every((x) => x.figures === undefined)).toBe(true);
     expect(figuresOf(r)).toEqual([]);
     for (const m of MEASURES) expect(text).not.toContain(m);
@@ -497,7 +511,7 @@ describe("nothing is measured without the rules", () => {
     const r = of(good, { dry: true, rules: undefined });
     expect([r.pass, HAS.test(r.markdown.join("\n")), HAS.test(JSON.stringify(r.json))]).toEqual([true, false, false]);
     expect(() => of(good, { rules: undefined })).toThrow(/without the frozen rules/);
-    expect(() => reportOf({ decks: good, trials: 400, dry: false, full: false, rules: frozen, commit: "x", derive: 1 })).toThrow(/without the frozen rules/);
+    expect(() => reportOf({ decks: good, trials: 400, dry: false, full: false, registered: false, rules: frozen, commit: "x", derive: 1 })).toThrow(/without the frozen rules/);
   });
   test("what is checked and what is not is said beside the faults", () => {
     const d = structuredClone(good);

@@ -24,14 +24,14 @@ export function printOf({ card }: DeckCard): Print {
   const powers = [card.power, ...((card as { faces?: { power?: string | null }[] }).faces ?? []).map((f) => f.power)].map((x) => Number.parseInt(x ?? "", 10)).filter((x) => !Number.isNaN(x));
   const text = card.oracleText ?? "", adds = [...text.matchAll(/\badds? ([^.\n]*)/gi)].map((m) => m[1]!);
   const mana = /\buntap\b/i.test(text) || (adds.length > 0 && /\bwhenever\b|\bfor each\b|\bequal to\b|\bX\b|\bthat much\b|\badditional\b|\btwice\b|\bamount\b/i.test(text)) ? Infinity
-    : Math.max(/\bLand\b/.test(card.typeLine ?? "") || adds.length > 0 ? 1 : 0, ...adds.flatMap((a) => [...[...a.matchAll(/(?:\{[^}]+\})+/g)].map((m) => m[0].split("}").length - 1), ...["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].flatMap((w, i) => (new RegExp(`\\b${w}\\b`, "i").test(a) ? [i + 1] : []))]));
+    : Math.max(/\bLand\b/.test(card.typeLine ?? "") || adds.length > 0 ? 1 : 0, ...adds.flatMap((a) => [...[...a.matchAll(/(?:\{[^{}]+\})+/g)].map((m) => m[0].split("}").length - 1), ...["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"].flatMap((w, i) => (new RegExp(`\\b${w}\\b`, "i").test(a) ? [i + 1] : []))]));
   return { mana, faces: (card.typeLine ?? "").toLowerCase().split("//").map((f) => new Set(f.split(/[^a-z0-9'-]+/).filter((w) => w !== ""))), power: Math.max(-Infinity, ...powers) };
 }
 /** THE ON ARM'S TRACE HELD TO WHAT THE CARDS ASK. It keeps its own board, casts, draws and life gains of each turn from the events. What a card asks it takes from the engine's reading (`CardReading`: the limits, uses a turn, cards heard, condition and payment).
  *   - limit: a clause that triggers (or is done, or is used) more often in a turn, or for one batch, than its permanents may: one each for every copy that stood as the turn began or entered in it (CR 400.7: a new object); one that triggers on another spell, card or gain of the turn than the Nth;
  *   - unpaid: a step of a clause that asks for a payment with none made since the last resolution; a payment made without so much mana spent, or one card discarded, right before it;
  *   - planned: the spells the turn's plan still had to cast as a payment was made, and spells of less mana in all cast from then to our next turn, each by its mana value or what was paid for it, the larger (one with X in its cost may take a planned one's place), with no card drawn since cast, nor an instant drawn since that the pilot holds mana for: a card just drawn is a choice the plan did not have;
- *   - spare: the card discarded was one the plan casts (one of a name the deck holds twice: and the turn then casts too few of it, `many`), a land before the turn's land was played, or an instant the hold-up arm holds; or not the one the owner's rule names (2026-12-24, extra land first): the last land of the hand, a card while two lands or more were there and none more was played in the turn, or a nonland while a dearer one was there that the turn does not cast and that the mana our permanents may still give could not cast either. The hand is the watch's own, from the cards seen, drawn, found, cast, played and discarded, and is not judged from where its size is not the engine's (a card put on the bottom by a mulligan is not told) or where a dearer card might have been cast.
+ *   - spare: the card discarded was one the plan casts (of a name the deck holds twice, `many`: one the hand then holds too few of for the plan), a land before the turn's land was played, or an instant the hold-up arm holds; or not the one the owner's rule names (2026-12-24, extra land first): the last land of the hand, a card while two lands or more were there and none more was played in the turn, or a nonland while a dearer one was there that the turn does not cast and that the mana our permanents may still give could not cast either. The hand is the watch's own, from the cards seen, drawn, found, cast, played and discarded, and is not judged from where its size is not the engine's (a card put on the bottom by a mulligan is not told) or where a dearer card might have been cast.
  *   - condition: a clause with a condition that triggers, or does what it says, while the board or the casts of the turn say it is false: the types and powers are those printed (`Print`), any face counting, and a power condition that only a creature with counters could meet is not judged, for the trace does not tell how many it has.
  *  CEILING: what a card asks is the engine's reading and not the printed text, so a card read wrongly passes; no check asks whether a clause heard the right card (headers and filters), nor whether one that should have triggered did not; "spare" and "planned" take the plan from the engine (`pay`), so a spell the engine wrongly left out of the plan is not missed here, a turn in which a card drawn since the payment is cast or held is not judged by "planned", and a batch is the engine's own number (`batchNo`); the plan is held to the payment solver by `extraCheck`, which is on. */
 export function makeWatch(readings: readonly CardReading[], { held, many, print }: { held: ReadonlySet<string>; many: ReadonlySet<string>; print: ReadonlyMap<string, Print> }, kindsOf: (card: string, clause: number) => Kind[] | undefined): Watch {
@@ -51,7 +51,7 @@ export function makeWatch(readings: readonly CardReading[], { held, many, print 
   const take = (c: string): void => { const i = hand.indexOf(c); if (i >= 0) hand.splice(i, 1); else if (!commanders.includes(c)) known = false; };
   let casts: string[] = [], draws = 0, gains = 0, landPlayed = false;
   /** What was paid since the last thing that is no payment, the payment made in the resolution that runs, and the plans still open. */
-  let spent: number[] = [], out: string[] = [], pay: string | null = null, plans: { id: string; at: string; want: number; got: number; plan: string[]; gone: string[]; casts: string[]; drawn: string[]; other: boolean }[] = [];
+  let spent: number[] = [], out: string[] = [], pay: string | null = null, plans: { id: string; at: string; want: number; got: number; plan: string[]; drawn: string[]; other: boolean }[] = [];
   const newTurn = (): void => { had.clear(); for (const [c, n] of board) had.set(c, n); fired.clear(); done.clear(); used.clear(); batch.clear(); casts = []; draws = 0; gains = 0; landPlayed = false; paidNow = 0; madeNow = 0; };
   /** Is the condition of a clause true, as the board and the casts of the turn stand? Undefined: it can not be told. */
   const holds = (on: NonNullable<NonNullable<TriggerReading["asks"]>["if"]>): boolean | undefined => {
@@ -78,7 +78,6 @@ export function makeWatch(readings: readonly CardReading[], { held, many, print 
   const close = (): void => {
     for (const p of plans) checked.planned[p.other ? "exempt" : "judged"]++;
     for (const p of plans) if (p.got < p.want && !p.other) broke(faults, "planned", `${p.at} ${p.id}: planned ${p.plan.join(", ")}, and spells for ${p.got} mana were cast after it`);
-    for (const p of plans) for (const c of p.gone) if (many.has(c) && !p.other && p.plan.includes(c) && p.casts.filter((x) => x === c).length < p.plan.filter((x) => x === c).length) broke(faults, "spare", `${p.at} ${p.id}: ${c} is discarded, which the turn casts`);
     for (const x of given) broke(faults, "spare", `${x.at} ${x.id}: ${x.card} is discarded, and two lands or more are kept`);
     plans = []; given = [];
   };
@@ -100,6 +99,7 @@ export function makeWatch(readings: readonly CardReading[], { held, many, print 
   const none = (): void => { if (spent.length > 0) spent = []; if (out.length > 0) out = []; };
   const start = (trial: number): void => { close(); game = trial; board.clear(); raised.clear(); hand = []; known = true; sevens = 0; newTurn(); none(); pay = null; };
   const at = (e: { trial: number; turn: number }): void => { if (e.trial !== game) start(e.trial); turn = e.turn; where = `game ${game} T${turn}`; };
+  const count = (xs: readonly string[], c: string): number => xs.filter((x) => x === c).length;
   const nth = (t: TriggerReading): number => (t.events[0] === "cast" ? casts.filter((c) => t.hears.includes(`cast ${c}`)).length : t.events[0] === "draw" ? draws : gains);
   const w: Watch = {
     faults, did, paid, checked, made: 0, end: () => start(-1),
@@ -121,7 +121,7 @@ export function makeWatch(readings: readonly CardReading[], { held, many, print 
         if (e.event === EV_ENTERS) { bump(board, e.card); bump(had, e.card); }
         else if (e.event === EV_LEAVES) { if (bump(board, e.card, -1) <= 0) raised.delete(e.card); }
         else if (e.event === EV_COUNTER_ADDED) raised.add(e.card);
-        else if (e.event === EV_CAST) { casts.push(e.card); take(e.card); if (!stays.has(e.card)) madeNow += print.get(e.card)?.mana ?? 0; for (const p of plans) { p.got += Math.max(mv.get(e.card) ?? 0, mana); p.casts.push(e.card); if (p.drawn.includes(e.card) && !p.plan.includes(e.card)) p.other = true; } }
+        else if (e.event === EV_CAST) { casts.push(e.card); take(e.card); if (!stays.has(e.card)) madeNow += print.get(e.card)?.mana ?? 0; for (const p of plans) { p.got += Math.max(mv.get(e.card) ?? 0, mana); if (p.drawn.includes(e.card) && !p.plan.includes(e.card)) p.other = true; } }
         else if (e.event === EV_DISCARD) take(e.card);
         else if (e.event === EV_DRAW) { draws++; hand.push(e.card); for (const p of plans) { p.drawn.push(e.card); if (held.has(e.card)) p.other = true; } }
         else if (e.event === EV_GAIN_LIFE) gains++;
@@ -147,8 +147,8 @@ export function makeWatch(readings: readonly CardReading[], { held, many, print 
         pay = id;
         const plan = e.card === "" ? [] : e.card.split(" | "), p = t?.pay;
         if (p === undefined || ("mana" in p ? spent.length !== 1 || spent[0] !== p.mana || out.length > 0 : out.length !== 1 || spent.length > 0)) broke(faults, "unpaid", `${where} ${id}: a payment is told, and what was given up is ${spent.map((n) => `${n} mana`).concat(out).join(", ") || "nothing"}`);
-        if (p !== undefined && "discard" in p) for (const c of out) if ((plan.includes(c) && !many.has(c)) || (lands.has(c) && !landPlayed) || held.has(c)) broke(faults, "spare", `${where} ${id}: ${c} is discarded, ${plan.includes(c) ? "which the turn casts" : lands.has(c) ? "before the turn's land" : "which is held"}`); else tradeOf(id, c, plan);
-        if (plan.length > 0) plans.push({ id, at: where, want: plan.reduce((n, c) => n + (mv.get(c) ?? 0), 0), got: 0, plan, gone: out, casts: [], drawn: [], other: false }); else checked.planned.nothing++;
+        if (p !== undefined && "discard" in p) for (const c of out) if ((plan.includes(c) && (!many.has(c) || (known && count(hand, c) < count(plan, c)))) || (lands.has(c) && !landPlayed) || held.has(c)) broke(faults, "spare", `${where} ${id}: ${c} is discarded, ${plan.includes(c) ? "which the turn casts" : lands.has(c) ? "before the turn's land" : "which is held"}`); else tradeOf(id, c, plan);
+        if (plan.length > 0) plans.push({ id, at: where, want: plan.reduce((n, c) => n + (mv.get(c) ?? 0), 0), got: 0, plan, drawn: [], other: false }); else checked.planned.nothing++;
         none();
       } else if (e.kind === "step") {
         none();
