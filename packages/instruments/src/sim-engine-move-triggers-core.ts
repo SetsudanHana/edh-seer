@@ -1,18 +1,17 @@
 /** THE MOVE INSTRUMENT OF THE OPTION `moreTriggers`, pure half (`sim-engine-move.ts --mode triggers`; #1993). No Mongo, no Node import. Two arms, the product call as it ships (OFF) and the same with `moreTriggers` (ON), each greedy and hold-up, paired per game on the entry's seed and per-game streams.
  *
- *  NO MEASURE WITHOUT THE RULES: the rules are the owner's and are frozen before any run. `RULES_SHA` is the sha256 of that file; until it is set here, and unless the file is given, the mode compares nothing. `--dry` plays the same games and says only what is below: the touched cards, the trace, the faults and whether every moved game is explained.
+ *  NO MEASURE WITHOUT THE RULES: the rules are the owner's and are frozen before any run. `RULES_SHA` is the sha256 of that file; unless that very file is given, the mode compares nothing. `--dry` plays the same games and says only what is below: the touched cards, the trace, the faults and whether every moved game is explained.
  *  A GAME MOVED when anything of it differs: its log (every card seen, drawn, cast, played, found, discarded, put into or taken off the battlefield, every trigger, ability, payment and mana spent, with the hand, life, library and graveyard at each) or a counter the entry reads per game.
  *  THE TOUCHED CARDS are read off the engine (`CardReading`), deck by deck: `touchedOf`. */
 import type { CardReading, TriggerReading } from "@edh-seer/matcher/sim-engine-legacy";
 
-/** The sha256 of the frozen rules. Undefined: no rules are frozen, and nothing is compared. */
-export const RULES_SHA: string | undefined = undefined;
+/** The sha256 of the rules the owner approved on 2026-12-24, before any figure was worked out. */
+export const RULES_SHA: string = "39fa3c0e5e1a0b8e65844a5caa9d3bc7a3671ccffcd79efdb3286e2fe4e0f29b";
 /** The size the rules are written for. */
 export const REGISTERED = { decks: 277, trials: 2000, turns: 10 } as const;
 /** Why the run may not be made, or undefined. `sha`: of the rules file given, absent when none was; `short`: what makes the run less than the registered one (`shortOf`). Asked before a deck is loaded: the decks are compared once, whole, and never in part to look first. A dry run takes no rules, for it measures nothing. */
-export function refusal(dry: boolean, sha: string | undefined, short: readonly string[], frozen: string | undefined = RULES_SHA): string | undefined {
+export function refusal(dry: boolean, sha: string | undefined, short: readonly string[], frozen: string = RULES_SHA): string | undefined {
   if (dry) return sha === undefined ? undefined : "--dry measures nothing and takes no --prereg";
-  if (frozen === undefined) return "no rules are frozen (RULES_SHA is not set): only --dry may be run";
   if (sha === undefined) return "no --prereg <the frozen rules>, and without them only --dry may be run";
   if (sha !== frozen) return `the rules given have sha256 ${sha}, the frozen ones ${frozen}`;
   return short.length > 0 ? `the decks are compared only in the registered run (${REGISTERED.decks} decks, ${REGISTERED.trials} games): ${short.join(", ")}` : undefined;
@@ -158,7 +157,7 @@ export function soundness(decks: readonly TriggersDeck[], full: boolean): Gate[]
 export const paidDeck = (d: TriggersDeck): boolean => d.touched.some((t) => t.kinds.includes("paid"));
 /** Every touched card of the deck is a paid one and nothing else. */
 export const paidOnly = (d: TriggersDeck): boolean => d.touched.length > 0 && d.touched.every((t) => t.kinds.length === 1 && t.kinds[0] === "paid");
-/** THE RULES THAT ASK A FIGURE (R4, R5a, R5b of the rules file, draft 2 of 2026-12-24), each in both plays; R1 to R3 are `soundness`. A rule with no game to ask it of fails: it was not kept, it was not asked. */
+/** THE RULES THAT ASK A FIGURE (R4, R5a, R5b of the rules file), each in both plays; R1 to R3 are `soundness`. A rule with no game to ask it of fails: it was not kept, it was not asked. */
 export function rulesGates(decks: readonly TriggersDeck[]): Gate[] {
   const ask = (rule: string, of: (p: Play) => Change[], holds: (c: Change[]) => boolean): Gate => { const c = PLAY.map((p) => ({ p, c: of(p) })); return { rule, pass: c.every((x) => x.c[0]!.n > 0 && holds(x.c)), detail: c.map((x) => `${x.p} ${x.c[0]!.n === 0 ? "NO GAME TO ASK IT OF" : x.c.map(say).join(", cards seen ")}`).join("; ") }; };
   const paid = decks.filter(paidDeck);
@@ -233,8 +232,8 @@ export function dryMarkdown(decks: readonly TriggersDeck[], full: boolean): stri
 export interface Figure { play: Play; group: Group; measure: Measure; change: Change }
 export function figuresOf(decks: readonly TriggersDeck[]): Figure[] { return PLAY.flatMap((play) => GROUPS.flatMap((group) => MEASURES.map((measure) => ({ play, group, measure, change: overDecks(decks, play, group, measure) })))).filter((f) => f.change.n > 0); }
 /** The measures. `rules`: the sha256 of the rules file the run was given, which is asked again here: no figure is written without it. */
-export function measuresMarkdown(decks: readonly TriggersDeck[], gates: readonly Gate[], rules: string | undefined, frozen: string | undefined = RULES_SHA): string[] {
-  if (frozen === undefined || rules !== frozen) throw new Error("triggers: a measure was asked for without the frozen rules");
+export function measuresMarkdown(decks: readonly TriggersDeck[], gates: readonly Gate[], rules: string | undefined, frozen: string = RULES_SHA): string[] {
+  if (rules !== frozen) throw new Error("triggers: a measure was asked for without the frozen rules");
   const share = PLAY.map((p) => { const r = decks.flatMap((d) => d.rows.filter((x) => x.play === p)), n = r.reduce((k, x) => k + x.games, 0), m = r.reduce((k, x) => k + x.moved, 0); return `${p} ${m} of ${n} (${((100 * m) / Math.max(1, n)).toFixed(2)}%), ${r.reduce((k, x) => k + x.counterOnly, 0)} by a counter alone`; });
   const row = (c: Change): string => `${c.n} | ${c.old.toFixed(4)} | ${c.now.toFixed(4)} | ${sg(c.mean)} | ${c.se.toFixed(4)} | ${c.clustered.toFixed(4)} |`, only = decks.filter(paidOnly);
   return ["## Rules", "", ...gates.map((g) => `- ${g.pass ? "PASS" : "FAIL"} ${g.rule}: ${g.detail}`), "", "R1, R2 and R3 are under \"Faults and attribution\".", "",
@@ -245,9 +244,9 @@ export function measuresMarkdown(decks: readonly TriggersDeck[], gates: readonly
 }
 export interface Run { decks: readonly TriggersDeck[]; trials: number; dry: boolean; full: boolean; /** The sha256 of the rules file given. */ rules: string | undefined; commit: string; derive: number }
 /** ALL A RUN WRITES. A run whose faults or attribution fail (R1, R2, R3) writes what a dry one does and says why there is no figure, so the run after the repair is still blind. */
-export function reportOf(run: Run, frozen: string | undefined = RULES_SHA): { markdown: string[]; json: object; pass: boolean } {
+export function reportOf(run: Run, frozen: string = RULES_SHA): { markdown: string[]; json: object; pass: boolean } {
   const { decks, dry, full, rules, commit, derive, trials } = run, unsound = soundness(decks, full).filter((g) => !g.pass), measured = !dry && unsound.length === 0;
-  if (!dry && (frozen === undefined || rules !== frozen)) throw new Error("triggers: a comparison was asked for without the frozen rules");
+  if (!dry && rules !== frozen) throw new Error("triggers: a comparison was asked for without the frozen rules");
   const withheld = dry || measured ? undefined : unsound.map((g) => g.rule).join("; "), gates = measured ? rulesGates(decks) : [];
   const head = [`# More triggers, ${dry ? "a dry run: nothing is compared" : "on against off"} (commit ${commit}, DERIVE ${derive})`, "", `${decks.length} decks, ${trials} games an arm, T10, paired by game.${dry ? "" : ` Rules sha256 ${rules}.`}`, "",
     ...(dry ? [] : ["R6 (option off against the bank) and R7 (speed) come from other tools: a PASS here is of R1 to R5b, and not the whole verdict. A failed R6 also means that no figure may be written, and this tool can not see it: R6 is run first.", ""]),

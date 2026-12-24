@@ -426,12 +426,26 @@ describe("how many games moved is not told", () => {
 
 describe("nothing is measured without the rules", () => {
   const frozen = "f".repeat(64);
-  test("no rules are frozen yet: only a dry run may be made", () => {
-    expect(RULES_SHA).toBeUndefined();
-    expect(refusal(false, undefined, [])).toMatch(/no rules are frozen/);
-    expect(refusal(false, frozen, [])).toMatch(/no rules are frozen/);
+  const of = (decks: TriggersDeck[], over: object = {}, f: string = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, rules: frozen, commit: "abc1234", derive: 641, ...over }, f);
+  const good = [madeUp("a", [["paid"]], {}), madeUp("b", [["header"]], {})], HAS = /cards seen by T8|spells cast by T10|Games moved|"figures"|"rows"|"moved":|"measured"/;
+  test("the rules frozen are those the owner approved on 2026-12-24, and no others open the comparison", () => {
+    expect(RULES_SHA).toBe("39fa3c0e5e1a0b8e65844a5caa9d3bc7a3671ccffcd79efdb3286e2fe4e0f29b");
+    expect(refusal(false, undefined, [])).toMatch(/no --prereg/);
+    expect(refusal(false, frozen, [])).toMatch(/the rules given have sha256 f/);
+    expect(refusal(false, RULES_SHA, ["--only a"])).toMatch(/registered run .*--only a/);
     expect(refusal(true, undefined, ["--trials 100"])).toBeUndefined();
-    expect(refusal(true, frozen, [])).toMatch(/takes no --prereg/);
+    expect(refusal(true, RULES_SHA, [])).toMatch(/takes no --prereg/);
+  });
+  test("every check R1 to R3 names withholds the figures, and R4 to R5b are asked of them", () => {
+    // R1; R3 in the order of the file, with the condition of its first clarification.
+    for (const k of ["same", "limit", "unpaid", "planned", "spare", "bound", "check", "product", "outside", "condition"] as const) {
+      const d = structuredClone(good);
+      d[0]!.faults[k] = { n: 1, first: ["x"] };
+      expect([of(d).pass, (of(d).json as { withheld?: string }).withheld], k).toEqual([false, none(k)]);
+    }
+    expect(Object.keys(FAULTS).length).toBe(10);
+    expect((of(good, { full: true }).json as { withheld?: string }).withheld).toBe("every kind of touched card is in some deck");
+    expect((of(good).json as { measured: { rule: string }[] }).measured.map((g) => g.rule.split(" ")[0])).toEqual(["R4", "R5a", "R5b"]);
   });
   test("with rules frozen: the file is asked, by its sha256, and the whole registered run", () => {
     expect(refusal(false, undefined, [], frozen)).toMatch(/no --prereg/);
@@ -456,8 +470,6 @@ describe("nothing is measured without the rules", () => {
     expect(text).toContain("Mentor of the Meek");
     expect(touchedList(r).map((t) => t.name).sort()).toEqual(["Alphinaud Leveilleur", "Hazoret's Monument", "Mentor of the Meek", "Welcoming Vampire"]);
   });
-  const of = (decks: TriggersDeck[], over: object = {}, f: string | undefined = frozen): ReturnType<typeof reportOf> => reportOf({ decks, trials: 400, dry: false, full: false, rules: frozen, commit: "abc1234", derive: 641, ...over }, f);
-  const good = [madeUp("a", [["paid"]], {}), madeUp("b", [["header"]], {})], HAS = /cards seen by T8|spells cast by T10|Games moved|"figures"|"rows"|"moved":|"measured"/;
   test("a sound run writes the rules, the figures, the commit, the DERIVE version, and that PASS is not the whole verdict", () => {
     const r = of(good), md = r.markdown.join("\n");
     expect([r.pass, HAS.test(md), HAS.test(JSON.stringify(r.json))]).toEqual([true, true, true]);
