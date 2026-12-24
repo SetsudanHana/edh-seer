@@ -11,6 +11,7 @@ test.each([
   "Ball Lightning", "Phyrexian Dreadnought", "Uro, Titan of Nature's Wrath", // sacrificed at the end step, "unless ..."
   "Deranged Hermit", "Mystic Remora", "Changeling Hero", "Urza's Saga", // echo, cumulative upkeep, champion, a Saga
   "Phantasmal Bear", "Mazemind Tome", "Khârn the Betrayer", // "sacrifice it", "exile it", another player takes it
+  "Acererak the Archlich", "Sol'Kanar the Tainted", // a legendary "Word the ..." calls itself by its first word
   "Braids, Cabal Minion", "Abhorrent Overlord", "Phyrexian Negator", // one of a class it is of
 ])("%s may leave", (name) => { expect(leavesByItself(fx[name]!, NONE)).toBe(true); });
 

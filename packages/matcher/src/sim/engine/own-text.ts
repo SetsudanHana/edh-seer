@@ -11,12 +11,15 @@ type Card = DeckCard["card"];
 interface Said { head: string; says: string }
 function unplayed(card: Card, ran: ReadonlySet<number>): Said[] {
   const out: Said[] = [];
+  // "Acererak the Archlich" calls itself "Acererak": a legendary card with no comma and "the" after its first word.
+  const full = card.name.split(" // ")[0]!, short = /\blegendary\b/i.test(card.typeLine ?? "") ? /^([\p{L}'’-]{3,}) the [^,]*$/u.exec(full)?.[1] : undefined;
+  const named = (t: string): string => (short === undefined ? t : t.replaceAll(full, "~").replaceAll(short, "~"));
   for (const g of segment(card.oracleText ?? "", [...(card.keywords ?? [])], card.typeLine ?? "")) {
     // CEILING: a card played as the land on its back is read by its front, so it may be named for a clause that is not in play. Its land leaves by none of its own words in the corpus.
     if (ran.has(g.id) || ((g.face ?? 0) > 0 && card.layout !== "split") || g.cost !== undefined || g.abilityType === "activated") continue;
     // A mode is ours to choose, but for one that must come in its turn.
     if (g.kind !== "ability" && g.kind !== "modal" && !(g.kind === "mode" && /\bhasn(?:'|’)t been chosen\b/.test(card.oracleText ?? ""))) continue;
-    const t = plainWords(card.name, g.text.replace(/\([^()]*\)|"[^"]*"/g, " ")), at = t.search(/,/), trigger = /^(?:[^,.]{1,40} — )?(?:when|whenever|at)\b/.test(t) && at > 0;
+    const t = plainWords(card.name, named(g.text).replace(/\([^()]*\)|"[^"]*"/g, " ")), at = t.search(/,/), trigger = /^(?:[^,.]{1,40} — )?(?:when|whenever|at)\b/.test(t) && at > 0;
     if (!trigger && t.includes(":")) continue;
     out.push(trigger ? { head: t.slice(0, at), says: t.slice(at + 1) } : { head: "", says: t });
   }
@@ -46,7 +49,7 @@ function chosen(before: string): boolean {
   return (/\byou may\b/.test(sentence) && !/\b(?:unless|if you (?:don|do not|can))/.test(sentence)) || (/^\s*if you (?:do,|[a-z]+ [^,]*this way,)/.test(sentence) && /\byou may\b/.test(earlier));
 }
 /** MAY THE PERMANENT LEAVE BY ITS OWN TEXT, by a clause the engine does not play: "sacrifice this creature at the beginning of the end step", "sacrifice it unless ...", "return it to its owner's hand", another player taking it, "sacrifice a creature" that may be itself, echo and the other keywords above, a Saga's last chapter (CR 704.5s)? What we choose to pay or do is none: it stays while we do not (Lotus Petal).
- *  CEILING: read word by word, so a permanent that leaves in words not listed still counts, as does one that ANOTHER permanent's text ends ("each player sacrifices a creature") or that a sweep of its own damage would kill. Measured 2026-12-24 over the 25,416 permanents of the corpus: 862 are named. */
+ *  CEILING: read word by word, so a permanent that leaves in words not listed still counts, as does one that ANOTHER permanent's text ends ("each player sacrifices a creature") or that a sweep of its own damage would kill. Measured 2026-12-24 over the 25,416 permanents of the corpus: 866 are named. */
 export function leavesByItself(card: Card, ran: ReadonlySet<number>): boolean {
   const front = (card.typeLine ?? "").split("//")[0]!.toLowerCase();
   if ((card.keywords ?? []).some((k) => ENDS.has(k.toLowerCase())) || /\bsaga\b/.test(front)) return true;
