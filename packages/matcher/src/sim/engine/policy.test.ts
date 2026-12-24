@@ -251,6 +251,16 @@ describe("a tutor finds what the hand needs (owner 2026-10-07), through the poli
 
 describe("the discard and the plain choice's ranks are the policy's", () => {
   const d = build();
+  test("what a trigger trades for a draw: a land while another stays in the hand, else the costliest spare nonland, and never the last land", () => {
+    const p = policy(d, [], []), pick = (spare: string[], lands: number): string | undefined => spare[p.tradeIndex(spare.map((n) => d.at(n)), lands)];
+    expect(pick(["Wurmcoil Engine", "Forest", "Sol Ring"], 2)).toBe("Forest");
+    expect(pick(["Forest", "Sol Ring", "Wurmcoil Engine", "Serra Angel"], 1)).toBe("Wurmcoil Engine");
+    expect(pick(["Forest"], 1)).toBeUndefined();
+    expect(pick(["Serra Angel", "Wurmcoil Engine"], 0)).toBe("Wurmcoil Engine");
+    // Two lands in the hand and none of them spare (one may still be played).
+    expect(pick(["Sol Ring", "Serra Angel"], 2)).toBe("Serra Angel");
+    expect(pick([], 2)).toBeUndefined();
+  });
   test("a land when the hand holds five or more, else the costliest nonland (CR 514.1, 103.5)", () => {
     const p = policy(d, [], []);
     expect(p.discardIndex(["Forest", "Island", "Forest", "Island", "Forest", "Serra Angel"].map((n) => d.at(n)))).toBe(0);
@@ -266,6 +276,12 @@ describe("the discard and the plain choice's ranks are the policy's", () => {
     p.newGame();
     // a new game forgets them: `a` draws 0.5 and `b` 0.5, equal, so the first stays
     expect(p.discardIndex([a, b, c])).toBe(0);
+  });
+  test("the same ranks break a trade's ties, of two lands and of two costliest nonlands", () => {
+    const land = d.at("Forest"), other = { ...land }, a = d.at("Serra Angel"), b = { ...a }, p = policy(d, [], [], { runStream: false, rands: [0.9, 0.1, 0.8, 0.2] });
+    expect(p.tradeIndex([land, a, other], 2)).toBe(2);
+    expect(p.tradeIndex([a, b, land], 1)).toBe(1);
+    expect(p.discardIndex([a, b])).toBe(1);
   });
   test("the plain choice's ranks: none on the one-stream scheme or with nothing to break, else a permutation from the stream", () => {
     expect(policy(d, [], []).plainRank(3, 0, 3)).toBeUndefined();
