@@ -440,6 +440,10 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
   /** ATTRIBUTION HOOK (counting only): every activated ability as the pilot uses it, before its costs are paid. Wrapped as `sightTrace` is. */
   actTrace?: (e: { trial: number; turn: number; card: string; clause: number; cls: ActClass }) => void;
+  /** ATTRIBUTION HOOK (counting only): every number drawn from the game's POLICY stream, so a caller can say where the stream stands. Wrapped around the stream as the game takes it. */
+  policyTrace?: (trial: number) => void;
+  /** ATTRIBUTION HOOK (counting only): a tutor's choice for the hand or the library (`ChoicePolicy.tutored`): "asked" before it, with the cards of the library its search may find, and "found" after it, with the one it finds (none: the pool was empty). What it draws from the policy stream lies between the two. */
+  tutorTrace?: (e: { trial: number; turn: number; when: "asked"; pool: string[] } | { trial: number; turn: number; when: "found"; card: string | undefined }) => void;
   /** WHAT THE ENGINE READ OF EACH CARD (`CardReading`), once per run, before the first game. */
   readTrace?: (cards: readonly CardReading[]) => void;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
@@ -1765,6 +1769,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
     };
     if (sight !== undefined) { const put = execEnv.put; execEnv.put = (card, step) => { if (step.to !== "battlefield") sight({ trial: t, turn: game.turn, how: step.to === "hand" ? "found-hand" : "found-library", card: card.name }); put(card, step); }; }
+    if (opts.tutorTrace !== undefined) { const find = execEnv.search, tell = opts.tutorTrace; execEnv.search = (step) => { if (step.to !== "hand" && step.to !== "library") return find(step); const { pool } = searchPools.get(step)!; tell({ trial: t, turn: game.turn, when: "asked", pool: [...new Set(game.library.filter((c) => pool.has(c)).map((c) => c.name))] }); const card = find(step); tell({ trial: t, turn: game.turn, when: "found", card: card?.name }); return card; }; }
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
@@ -4345,7 +4350,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (heldMode && share !== undefined && !share.check && share.at[t]! >= 0) { replay(share.at[t]!); continue; }
       if (rec) { if (t > 0) flushE2(t - 1); dnMemo.clear(); hmMemo.clear(); }
       if (ccOn) { if (t > 0) flushCc(t - 1); dnMemo.clear(); hmMemo.clear(); }
-      if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; }
+      if (runRand === undefined) { const st = (opts.streamsFor ?? gameStreams)(seed0, t); gameRand = st.game; policyRand = st.policy; if (opts.policyTrace !== undefined) { const next = st.policy, tell = opts.policyTrace; policyRand = () => { tell(t); return next(); }; } }
       choices.newGame();
       if (contentIds.size > 30_000) { contentIds.clear(); idEpoch++; dnMemo.clear(); hmMemo.clear(); }
       // EVERY GAME MULLIGANS (owner 2026-10-06: "if we do not account for mulligans we are making our

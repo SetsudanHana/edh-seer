@@ -1,4 +1,4 @@
-/** THE ATTRIBUTION HOOKS (`readTrace`, `sightTrace`, `actTrace`; #1993): they tell what a game did and change nothing of it. Real rows (`__fixtures__`), no model call. */
+/** THE ATTRIBUTION HOOKS (`readTrace`, `sightTrace`, `actTrace`, `policyTrace`, `tutorTrace`; #1993): they tell what a game did and change nothing of it. Real rows (`__fixtures__`), no model call. */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test, vi } from "vitest";
@@ -26,7 +26,7 @@ const STATES = { off: {}, "half cards": { halfCards: true }, both: { halfCards: 
 describe("the attribution hooks", () => {
   for (const [name, o] of Object.entries(STATES)) for (const holdUp of [0, "held"] as const) test(`change nothing of the full result: ${name}, ${holdUp === 0 ? "greedy" : "hold-up"}`, () => {
     let n = 0;
-    const with3 = run(o, holdUp, { readTrace: () => { n++; }, sightTrace: () => { n++; }, actTrace: () => { n++; } });
+    const with3 = run(o, holdUp, { readTrace: () => { n++; }, sightTrace: () => { n++; }, actTrace: () => { n++; }, policyTrace: () => { n++; }, tutorTrace: () => { n++; } });
     expect(n).toBeGreaterThan(TRIALS * 7);
     expect(with3.sha).toBe(run(o, holdUp).sha);
   });
@@ -52,6 +52,22 @@ describe("the attribution hooks", () => {
     run(STATES.both, 0, { actTrace: (e) => uses.push(e) });
     expect(new Set(uses.map((u) => u.card)).has("War Room")).toBe(true);
     expect(uses.find((u) => u.card === "War Room")).toMatchObject({ cls: "draw", clause: 2 });
+  });
+  test("a tutor's choice is told with its pool and what it finds, and the draws between are the policy stream's", () => {
+    type Tutor = Parameters<NonNullable<LegacyOptions["tutorTrace"]>>[0];
+    const told: (Tutor & { at: number })[] = [];
+    let draws = 0, tied = 0;
+    run(STATES.both, 0, { policyTrace: () => { draws++; }, tutorTrace: (e) => told.push({ ...e, at: draws }) });
+    expect(told.length).toBeGreaterThan(20);
+    for (let i = 0; i < told.length; i += 2) {
+      const asked = told[i]!, found = told[i + 1]!;
+      if (asked.when !== "asked" || found.when !== "found") throw new Error("out of order");
+      if (asked.pool.length > 0) expect(asked.pool).toContain(found.card); else expect(found.card).toBeUndefined();
+      expect(found.at - asked.at).toBeLessThanOrEqual(1);
+      tied += found.at - asked.at;
+    }
+    expect(tied).toBeGreaterThan(0);
+    expect(draws).toBeGreaterThan(tied);
   });
   test("the reading says what each option turns on", () => {
     const read = (o: object): Map<string, CardReading> => { let m = new Map<string, CardReading>(), n = 0; run(o, 0, { readTrace: (r) => { n++; m = new Map(r.map((x) => [x.name, x])); } }); expect(n).toBe(1); return m; };
