@@ -1,10 +1,10 @@
-/** TRIGGERS THAT ASK MORE THAN AN EVENT AND A FILTER (#1993, T4; `moreTriggers`, off by default): the steps of our turn, the Nth spell or card of a turn, and the condition right after the event. Real rows from Mongo at DERIVE 641 (`__fixtures__/trigger-asks-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+/** TRIGGERS THAT ASK MORE THAN AN EVENT AND A FILTER (#1993, T4 and T5; `moreTriggers`, off by default): the steps of our turn, the Nth spell or card of a turn, the condition right after the event, one trigger for a batch, and the three limits. Real rows from Mongo at DERIVE 641 (`__fixtures__/trigger-asks-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
-import { EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_SECOND_MAIN, EV_UPKEEP } from "./events.js";
+import { EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_GAIN_LIFE, EV_SECOND_MAIN, EV_UPKEEP } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { trustedCard } from "./more-triggers.js";
@@ -79,6 +79,10 @@ describe("a doubt keeps the card refused", () => {
     expect(plan(more(["if:upkeep", "other"])).run).toEqual([]);
   });
   test("a step that is each player's", () => { expect(plan(changed("Gavel of the Righteous", 1, (u) => { u.trigger!.actor = "each-player"; })).run).toEqual([]); });
+  test("the first death of a turn is not one the engine counts", () => { expect(plan(changed("Dina, Essence Brewer", 1, (u) => { u.trigger = { events: ["sacrifice"], actor: "you", firstEachTurn: true }; })).run).toEqual([]); });
+  test("nor the first life lost in a turn: a fetch land's life is not taken", () => { expect(plan(changed("Vanguard Seraph", 2, (u, d) => { u.trigger = { events: ["lose-life"], actor: "you", firstEachTurn: true }; for (const a of d.tags!.abilities) if (a.clause === 2 && a.trigger) a.trigger = { ...a.trigger, verbs: ["lose-life"] }; })).run).toEqual([]); });
+  test("a small power of a creature that dies, whose counters are not read", () => { expect(plan(changed("Marneus Calgar", 2, (u) => { u.header = { events: ["dies"], subject: { control: "you", token: null, type: "creature", stats: [{ metric: "power", op: "lte", value: 2 }] }, batch: true }; })).run.some((d) => d.clause === 2)).toBe(false); });
+  test("a limit that is printed and not in the unit", () => { expect(plan(changed("Irreverent Gremlin", 2, (u) => { delete u.limits; })).run).toEqual([]); });
 });
 
 describe("the steps of our turn, each once and at its own moment", () => {
@@ -238,6 +242,132 @@ describe("the Nth spell and the Nth card of a turn", () => {
   });
   test("with no second draw it never triggers", () => { expect(fires(play([...times(8, () => cheap("Faerie Vandal")), ...times(12, small), ...times(22, forest)]), "Faerie Vandal#3")).toEqual([]); });
 });
+describe("ONE FOR A BATCH, and the three limits, each its own rule", () => {
+  // SYNTHETIC headers on the row of Marneus Calgar ("Whenever one or more tokens you control enter, draw a card"): the engine makes no tokens, so the noun is another one.
+  const marneus = (subject: object, more: object = {}): DeckCard => { const d = cheap("Marneus Calgar"); const u = (d.tags!.units as unknown as { clause: number; header?: object }[]).find((x) => x.clause === 2)!; u.header = { events: ["enters"], subject: { control: "you", token: null, ...subject }, batch: true, ...more }; d.tags!.units = [u] as never; return d; };
+  const ID = "Marneus Calgar#2";
+  test("what they ask", () => {
+    expect(asks("Marneus Calgar", 2)).toEqual({ batch: true });
+    expect(asks("Welcoming Vampire", 2)).toEqual({ batch: true, oncePerTurn: true });
+    expect(asks("Dina, Essence Brewer", 1)).toEqual({ oncePerTurn: true });
+    expect(asks("Vanguard Seraph", 2)).toEqual({ nth: 1 });
+    expect(asks("Leonardo, the Balance", 1)).toEqual({ doOnce: true });
+    expect(asks("Exemplar of Light", 3)).toEqual({ batch: true, counter: "+1/+1", oncePerTurn: true });
+    expect(asks("Irreverent Gremlin", 2)).toEqual({ doOnce: true });
+    for (const [name, clause] of [["Marneus Calgar", 2], ["Welcoming Vampire", 2], ["Dina, Essence Brewer", 1], ["Vanguard Seraph", 2], ["Leonardo, the Balance", 1], ["Exemplar of Light", 3]] as const) expect(plan(real(name), false).run.some((d) => d.clause === clause), name).toBe(false);
+  });
+  test("a search that puts two lands is one batch, two spells are two, and a land drop is its own", () => {
+    const ev = play([marneus({ type: "land" }), ...times(10, () => real("Skyshroud Claim", { manaCost: "{1}", manaValue: 1 })), ...times(30, forest)]), of = plan(real("Skyshroud Claim")).run[0]!.id;
+    let twos = 0, drops = 0, out = false, trial = -1;
+    for (const [i, e] of ev.entries()) {
+      if (e.trial !== trial) { trial = e.trial; out = false; }
+      if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Marneus Calgar") out = true;
+      if (!out || e.kind !== "emit" || e.event !== EV_ENTERS || e.card !== "Forest") continue;
+      const put = ev[i - 1]!.kind === "step" && ev[i - 1]!.clause === of, second = ev[i - 1]!.kind === "fire" || (ev[i - 1]!.kind === "emit" && ev[i - 1]!.event === EV_ENTERS && ev[i - 1]!.card === "Forest");
+      if (second) { twos++; expect(ev[i + 1]?.kind).not.toBe("fire"); } else { if (!put) drops++; expect([ev[i + 1]!.kind, ev[i + 1]!.clause]).toEqual(["fire", ID]); }
+    }
+    expect([twos > 20, drops > 20]).toEqual([true, true]);
+  });
+  test("creatures cast one after another are a batch each", () => {
+    const ev = play([marneus({ type: "creature" }), ...times(22, small), ...times(22, forest)]);
+    walk(ev, (e, board, fired) => { if (e.event === EV_ENTERS && e.card === "Small") expect(fired.length).toBe(n(board, "Marneus Calgar")); });
+    expect(fires(ev, ID).length).toBeGreaterThan(20);
+  });
+  test("TRIGGERS ONLY ONCE EACH TURN: Welcoming Vampire draws one card for two creatures, and again next turn", () => {
+    const ev = play([...times(3, () => cheap("Welcoming Vampire", { power: "4" })), ...times(24, small), ...times(22, forest)]), id = "Welcoming Vampire#2";
+    const per = new Map<string, number>();
+    let turn = "", seen = 0, more = 0, last = 0, again = 0;
+    walk(ev, (e, board, fired) => {
+      const t = `${e.trial}|${e.turn}`, was = turn;
+      if (t !== turn) { turn = t; seen = 0; if (was.split("|")[0] !== String(e.trial)) last = 0; }
+      if (e.event !== EV_ENTERS || e.card !== "Small" || !board.includes("Welcoming Vampire")) return;
+      // Each Vampire that was out for an earlier creature of the turn is spent; the first creature after they all came fires them all.
+      if (seen === 0) { expect(n(fired, id)).toBe(n(board, "Welcoming Vampire")); if (last > 0) again++; last = 1; } else if (n(fired, id) === 0) more++;
+      seen++;
+      per.set(t, (per.get(t) ?? 0) + n(fired, id));
+    });
+    expect([more > 20, again > 20]).toEqual([true, true]);
+    for (const [, k] of per) expect(k).toBeLessThanOrEqual(3);
+  });
+  test("kept per permanent: a Vampire that comes down after the first creature hears the second", () => {
+    const ev = play([...times(10, () => cheap("Welcoming Vampire", { power: "4" })), ...times(16, small), ...times(22, forest)]);
+    const spent = new Map<string, number>();
+    let hit = 0;
+    walk(ev, (e, board, fired) => { if (e.event !== EV_ENTERS || e.card !== "Small") return; const t = `${e.trial}|${e.turn}`, was = spent.get(t) ?? 0, now = n(board, "Welcoming Vampire"); expect(fired.length).toBe(now - was); if (was > 0 && fired.length > 0) hit++; spent.set(t, now); });
+    expect(hit).toBeGreaterThan(3);
+  });
+  test("a permanent that comes back is a new one: its limit starts again (CR 400.7)", () => {
+    // Dina hears a sacrifice; Demonic Appetite gives up a creature at the upkeep, Dina among them: the commander goes back and is cast again.
+    const dina = cheap("Dina, Essence Brewer"), id = "Dina, Essence Brewer#1";
+    const ev = play([...times(10, () => cheap("Demonic Appetite")), ...times(26, forest)], { alsoPrice: [dina] });
+    const per = new Map<string, number>();
+    let k = 0;
+    for (const e of fires(ev, id)) { const t = `${e.trial}|${e.turn}`; per.set(t, (per.get(t) ?? 0) + 1); k++; }
+    expect(k).toBeGreaterThan(10);
+    // It was never out twice in one turn before two sacrifices, so one a turn; and it triggers in turn after turn, each time it is back.
+    expect([...per.values()].every((x) => x === 1)).toBe(true);
+    expect(new Set([...per.keys()].map((x) => x.split("|")[0])).size).toBeLessThan(per.size);
+  });
+  test("FOR THE FIRST TIME EACH TURN is a fact of the turn: Vanguard Seraph is silent when life was gained before it came", () => {
+    // Two gains a turn at the least: two upkeep gains.
+    const ev = play([...times(5, () => cheap("Vanguard Seraph")), ...times(8, () => cheap("Fountain of Renewal")), ...times(12, small), ...times(22, forest)]), id = "Vanguard Seraph#2";
+    let turn = "", k = 0, hit = 0, missed = 0;
+    walk(ev, (e, board, fired) => { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; k = 0; } if (e.event !== EV_GAIN_LIFE) return; k++; expect(n(fired, id)).toBe(k === 1 ? n(board, "Vanguard Seraph") : 0); hit += n(fired, id); if (k > 1 && board.includes("Vanguard Seraph")) missed++; });
+    expect([hit > 20, missed > 20]).toEqual([true, true]);
+  });
+  test("DO THIS ONLY ONCE EACH TURN: once done, it triggers no more that turn", () => {
+    const ev = play([...times(3, () => cheap("Irreverent Gremlin", { power: "4" })), ...times(24, small), ...times(22, forest)]), id = "Irreverent Gremlin#2";
+    const made = new Map<string, number>();
+    let spent = 0, turn = "", board = 0;
+    // Nothing waits as the Small enters, so what fires is what is not done yet.
+
+    for (const e of ev) {
+      const t = `${e.trial}|${e.turn}`;
+      if (t.split("|")[0] !== turn.split("|")[0]) board = 0;
+      turn = t;
+      if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Irreverent Gremlin") board++;
+      if (e.kind === "pay" && e.clause === id) { if (e.event === 1) { made.set(t, (made.get(t) ?? 0) + 1); expect(made.get(t)!).toBeLessThanOrEqual(board); } }
+      if (e.kind === "emit" && e.event === EV_ENTERS && e.card === "Small" && (made.get(t) ?? 0) === board && board > 0) { spent++; const next = ev[ev.indexOf(e) + 1]!; expect(next.kind === "fire" && next.clause === id).toBe(false); }
+    }
+    expect(spent).toBeGreaterThan(0);
+  });
+  test("a trigger spent as it triggers stays spent when its payment is refused; one spent as it is done does not", () => {
+    // SYNTHETIC: the same card with the other limit in the place of its own.
+    const other = (): DeckCard => { const d = cheap("Irreverent Gremlin", { power: "4" }), u = (d.tags!.units as unknown as { clause: number; limits?: object; trigger: object }[]).find((x) => x.clause === 2)!; delete u.limits; u.trigger = { ...u.trigger, oncePerTurn: true }; d.card = { ...d.card, oracleText: d.card.oracleText!.replace(" Do this only once each turn.", "") } as never; return d; };
+    const id = "Irreverent Gremlin#2", asked = (g: () => DeckCard): { max: number; refusedThenAsked: number } => {
+      const ev = play([g(), ...times(26, small), ...times(22, forest)]), per = new Map<string, number>(), no = new Set<string>();
+      let k = 0;
+      for (const e of ev) if (e.kind === "pay" && e.clause === id) { const t = `${e.trial}|${e.turn}`; if (no.has(t)) k++; per.set(t, (per.get(t) ?? 0) + 1); if (e.event === 0) no.add(t); }
+      return { max: Math.max(0, ...per.values()), refusedThenAsked: k };
+    };
+    expect(plan(other()).run.find((d) => d.clause === 2)?.asks).toEqual({ oncePerTurn: true });
+    const a = asked(other), b = asked(() => cheap("Irreverent Gremlin", { power: "4" }));
+    expect([a.max, a.refusedThenAsked]).toEqual([1, 0]);
+    expect([b.max > 1, b.refusedThenAsked > 0]).toEqual([true, true]);
+  });
+  test("two of one \"do this only once\" waiting together: the second finds it done", () => {
+    // Leonardo's row with a land in the place of a token, and a search that puts two: both trigger, one is done.
+    const leo = cheap("Leonardo, the Balance"), u = (leo.tags!.units as unknown as { clause: number }[]).find((x) => x.clause === 1)!;
+    for (const a of leo.tags!.abilities) if (a.clause === 1 && a.trigger) a.trigger = { ...a.trigger, subject: { control: "you", token: null, type: "land" } } as never;
+    leo.tags!.units = [u] as never;
+    const ev = play([leo, ...times(10, () => real("Skyshroud Claim", { manaCost: "{1}", manaValue: 1 })), ...times(30, forest)]), id = "Leonardo, the Balance#1";
+    expect(fires(ev, id).length).toBeGreaterThan(steps(ev, id));
+    const per = new Map<string, number>();
+    for (const e of ev) if (e.kind === "step" && e.clause === id) { const t = `${e.trial}|${e.turn}`; per.set(t, (per.get(t) ?? 0) + 1); }
+    expect(per.size).toBeGreaterThan(10);
+    expect([...per.values()].every((x) => x === 1)).toBe(true);
+  });
+  test("Exemplar of Light: one card a turn for its own counters, of the kind it names", () => {
+    const deck = (over: object = {}): DeckCard[] => { const e = cheap("Exemplar of Light"); const u = (e.tags!.units as unknown as { header?: { counter?: string } }[]).find((x) => x.header !== undefined)!; Object.assign(u.header!, over); return [...times(4, () => e), ...times(8, () => cheap("Fountain of Renewal")), ...times(10, small), ...times(22, forest)]; };
+    const ev = play(deck()), id = "Exemplar of Light#3", per = new Map<string, number>();
+    for (const e of fires(ev, id)) { const t = `${e.trial}|${e.turn}`; per.set(t, (per.get(t) ?? 0) + 1); }
+    expect(per.size).toBeGreaterThan(40);
+    expect(Math.max(...per.values())).toBeLessThanOrEqual(4);
+    expect(count(ev, "emit", (e) => e.event === EV_COUNTER_ADDED)).toBeGreaterThan(fires(ev, id).length);
+    expect(fires(play(deck({ counter: "charge" })), id)).toEqual([]);
+  });
+});
+
 describe("the same games however they are asked", () => {
   const deck = (): DeckCard[] => [...times(3, () => cheap("Colossal Majesty")), ...times(3, () => cheap("Alphinaud Leveilleur")), ...times(3, () => cheap("Welcoming Vampire")), ...times(3, () => cheap("Faerie Vandal")), ...times(3, () => cheap("Overbeing of Myth")), ...times(3, () => cheap("Drumhunter")), ...times(6, big), ...times(8, small), ...times(24, forest)];
   test("off, none of it is played", () => {

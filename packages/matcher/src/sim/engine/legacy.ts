@@ -414,7 +414,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
-  /** MORE TRIGGERS (#1993; `more-triggers.ts`): run a clause whose trigger header is not plain but is read whole ("Whenever you cast a creature spell", "Whenever another nontoken creature you control enters"), and one that asks for mana or a discard as it resolves ("you may pay {1}. If you do, draw a card."), paid only from what the turn does not need (`payFor`); also a trigger at a step of our turn, on the Nth spell or card of a turn and under an "if" the engine can answer (`TriggerAsks`). Default off: every byte is what it was. */
+  /** MORE TRIGGERS (#1993; `more-triggers.ts`): run a clause whose trigger header is not plain but is read whole ("Whenever you cast a creature spell", "Whenever another nontoken creature you control enters"), and one that asks for mana or a discard as it resolves ("you may pay {1}. If you do, draw a card."), paid only from what the turn does not need (`payFor`); also a trigger at a step of our turn, on the Nth spell or card of a turn, for "one or more" things at once, under an "if" the engine can answer, and with a once-each-turn limit (`TriggerAsks`). Default off: every byte is what it was. */
   moreTriggers?: boolean;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
@@ -1235,13 +1235,20 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     /** E5b T2: ONE EVENT EMITTED, to the dispatcher (and the test trace). */
     const emit = (kind: number, card: DeckSlot | null): void => {
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "emit", event: kind, card: card?.name ?? "", hand: game.hand.length });
+      // What is not said to happen together (`together`) is a batch of its own (CR 603.2c).
+      if (asksOn && batchDepth === 0) batchNo++;
       disp.emit(kind, card);
     };
-    /** THE TURN AS THE TRIGGERS COUNT IT (`asks`): for every turn a player takes that we act in (ours, and the one whose end step `stubPhase` plays), the spells cast in it in order and the cards drawn. Both are reset as a turn begins (`newTurn`), and only a deck that asks keeps it.
+    /** THE TURN AS THE TRIGGERS COUNT IT (`asks`): a number of its own for every turn a player takes that we act in (ours, and the one whose end step `stubPhase` plays), the spells cast in it in order, the cards drawn and the times life was gained. All of it is reset as a turn begins (`newTurn`), and only a deck that asks keeps it.
      *  The spells and the cards of the whole turn count, those before the permanent came included ("your second spell each turn" is a fact of the turn). */
-    let drawsNow = 0;
+    let turnNo = 0, drawsNow = 0, gainsNow = 0;
     let castNow: DeckSlot[] = [];
-    const newTurn = (): void => { drawsNow = 0; castNow = []; };
+    const newTurn = (): void => { turnNo++; drawsNow = 0; gainsNow = 0; castNow = []; };
+    /** The batch an event belongs to, and how many `together`s are open. */
+    let batchNo = 0, batchDepth = 0;
+    const together = (on: boolean): void => { if (!asksOn) return; if (on) { if (batchDepth++ === 0) batchNo++; } else batchDepth--; };
+    /** The kind of counter being put; null as proliferate puts one of every kind the permanent has. */
+    let counterPut: string | null = null;
     /** IS THE CONDITION TRUE NOW (`TriggerAsks.if`, CR 603.4)? Asked of the battlefield and the turn as they are.
      *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, and a creature another permanent shrinks keeps its own, so "power 4 or greater" is mostly said too seldom (a missing card) and, with a shrinking effect of ours, may be said wrongly. Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
     const condHolds = (d: ClauseDef): boolean => {
@@ -1256,21 +1263,27 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       }
       return n >= on.need;
     };
-    /** DOES THE EVENT TRIGGER A CLAUSE THAT ASKS MORE (`TriggerAsks`)? The count, then the condition. */
+    /** DOES THE EVENT TRIGGER A CLAUSE THAT ASKS MORE (`TriggerAsks`)? The count, the kind of counter, the condition and "do this only once" first; a batch and "triggers only once each turn" are spent only by an ability that does trigger. */
     const answers = (sub: Sub<DeckSlot>, kind: number): boolean => {
       const d = sub.def, a = d.asks!;
       if (a.nth !== undefined) {
-        let n = kind === EV_DRAW ? drawsNow : 0;
+        let n = kind === EV_DRAW ? drawsNow : kind === EV_GAIN_LIFE ? gainsNow : 0;
         if (kind === EV_CAST) {
           const of = sub.heard?.[EV_CAST], unsure = asked.get(d)!.unsure;
           for (const c of castNow) { if (unsure !== undefined && unsure.has(c)) return false; if (d.filter === undefined || of!.has(c)) n++; }
         }
         if (n !== a.nth) return false;
       }
-      return a.if === undefined || condHolds(d);
+      if (a.counter !== undefined && (counterPut === null ? (game.battlefield.find((p) => p.card === sub.card)?.counters?.[a.counter] ?? 0) === 0 : counterPut !== a.counter)) return false;
+      if (a.if !== undefined && !condHolds(d)) return false;
+      // CR 603.2h: an ability whose action may be done once each turn triggers only while it has not been.
+      if (a.doOnce === true && sub.done === turnNo) return false;
+      if (a.batch === true) { if (sub.batch === batchNo) return false; sub.batch = batchNo; }
+      if (a.oncePerTurn === true) { if (sub.fired === turnNo) return false; sub.fired = turnNo; }
+      return true;
     };
     /** The cards the clauses of `laterDraw` will draw this turn, asked at the end of the first main phase (a peek, with `endDrawN`).
-     *  CEILING: the conditions are read as the board stands then, and a draw that only another trigger of the later steps sets off (a +1/+1 counter put at combat on the creature an end step asks a power of) is not seen, so `cardsAvailable` and `heldManaUp` of that turn may miss it; the game itself draws it. Measured 2026-12-24 over the same 62 decks and games, with `heldUpCheck` on: the hand counted was the hand of the cleanup every time; in random decks of odd cards it was not in 6 of 390. */
+     *  CEILING: the conditions are read as the board stands then, and a draw that only another trigger of the later steps sets off (a +1/+1 counter put at combat, on Exemplar of Light or on the creature an end step asks a power of) is not seen, so `cardsAvailable` and `heldManaUp` of that turn may miss it; the game itself draws it. Measured 2026-12-24 over the same 62 decks and games, with `heldUpCheck` on: the hand counted was the hand of the cleanup every time; in random decks of odd cards it was not in 6 of 390. */
     const laterDraws = (): number => {
       let n = 0;
       for (const p of game.battlefield) for (const d of (p.card === null ? undefined : trigDefs.get(p.card)) ?? []) if (laterDraw(d) && (d.asks?.if === undefined || condHolds(d))) for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
@@ -1491,9 +1504,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       resync(p);
       if (c === null) return;
       if (deathWatch !== null) for (const [w, own] of deathWatch) if (w === c || (!own && /\bCreature\b/.test(c.typeLine) && game.battlefield.some((b) => b.card === w))) throw new Error(`legacy: ${c.name} left the battlefield, and ${w.name}'s trigger on that was skipped as one that cannot fire`);
+      together(true);
       if (sacrificed) emit(EV_SACRIFICE, c);
       emit(EV_LEAVES, c);
       emit(EV_DIES, c);
+      together(false);
       disp.unsubscribe(c);
       const tl = trigDefs.get(c);
       if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
@@ -1638,6 +1653,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // At the end step before our turn no land can be played (CR 305.3), so the turn's land play is no longer open.
       if (extraCheck.on && !stubOn && d?.land === true && game.landsPlayed < game.landsAllowed) throw new Error(`legacy: ${c.name} discards a land at T${game.turn} with a land drop open`);
       const cards: DeckSlot[] = [], gone: Bf[] = [];
+      together(true);
       if (d !== undefined) for (let k = 0; k < d.n; k++) {
         const from = game.hand.filter((h) => !isExtra(h) && (d.land !== true || h.isLand));
         if (from.length === 0) throw new Error(`legacy: ${c.name} at T${game.turn}: its cost beside mana cannot be paid (CR 601.2h)`);
@@ -1651,6 +1667,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         gone.push(p);
         leave(p, true);
       }
+      together(false);
       if (was !== undefined && (was.hand - game.hand.length !== (d?.n ?? 0) || was.field - game.battlefield.length !== (x.sacrifice?.n ?? 0))) throw new Error(`legacy: ${c.name} at T${game.turn}: the hand went from ${was.hand} to ${game.hand.length} and the battlefield from ${was.field} to ${game.battlefield.length} as its cost was paid`);
       if (life > 0) {
         if (!payLife(game, stk, life, true)) throw new Error(`legacy: ${c.name} at T${game.turn}: ${life} life cannot be paid from ${game.life}`);
@@ -1748,6 +1765,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         enter(bf);
         if (!bf.tapped) addPool(1);
       },
+      together,
       emit: (kind): void => { emit(kind, null); },
       sacrifice: (step, n, src): void => {
         if (step.object === "self") {
@@ -1757,17 +1775,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         }
         const f = step.object as SubjectFilter;
         // CR 701.21a: a permanent we control, one at a time, each chosen on the board the one before left. CR 609.3: with none that matches, nothing happens.
+        together(true);
         for (let k = 0; k < n; k++) {
           const cands = game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
-          if (cands.length === 0) return;
+          if (cands.length === 0) break;
           leave(cands.length === 1 ? cands[0]! : chooseSacrifice(cands), true);
         }
+        together(false);
       },
       // CEILING: a counter changes nothing else yet: no +1/+1 counter moves a power or a toughness (combat comes with O2, E7c reads toughness for the SBA) and no loyalty or charge counter is spent. Measured 2026-12-18 over the 277 decks (554 runs x 100 games, flag on): 5 cards run an add-counter clause (Archangel of Thune, Victory's Envoy, Ajani's Pridemate, Lorescale Coatl, Bloodthirsty Aerialist), 267 counters put.
       addCounter: (step, n, src): void => {
         const f = step.object as SubjectFilter | "self";
         const to = f === "self" ? game.battlefield.filter((q) => q.card === src && src !== null) : game.battlefield.filter((q) => q.card !== null && objectSatisfies(f, factsAs(q.card, src)));
+        counterPut = step.counter!;
+        together(true);
         for (const q of to) { const cs = (q.counters ??= {}); cs[step.counter!] = (cs[step.counter!] ?? 0) + n; emit(EV_COUNTER_ADDED, q.card); }
+        together(false);
       },
       // E5b-F6 T8 (CR 701.34a): proliferate. The permanents of ours that carry counters, none of them a kind that hurts the holder, each get one more of every kind they have. The set is taken before any counter is added, so an event cannot change what is chosen.
       proliferate: (): void => {
@@ -1780,12 +1803,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           if (any && !hurt) chosen.push(q);
           else if (any && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 2, card: q.card.name, clause: Object.keys(cs).join("|"), hand: game.hand.length });
         }
+        counterPut = null;
+        together(true);
         for (const q of chosen) { const cs = q.counters!; for (const k in cs) if (cs[k]! > 0) cs[k]!++; if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 0, card: q.card!.name, clause: Object.keys(cs).join("|"), hand: game.hand.length }); emit(EV_COUNTER_ADDED, q.card); }
+        together(false);
         if (chosen.length === 0 && clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "proliferate", event: 1, card: "", hand: game.hand.length });
       },
       life: (delta, src): void => {
         if (delta === 0) return;
         if (delta > 0) game.life += delta; else loseLife(game, stk, -delta);
+        if (delta > 0) gainsNow++;
         emit(delta > 0 ? EV_GAIN_LIFE : EV_LOSE_LIFE, src);
       },
       // CEILING: a mill emits no event: E5b's trigger list (`E5B_TRIGGER_VERBS`) has no verb that listens to one, so nothing could hear it; the cards go to the graveyard one by one (CR 701.17a), and a library of fewer than `n` mills what is there (CR 609.3). Measured 2026-12-18 over the 277 decks: 2 cards run a mill clause (Stitcher's Supplier, Mire Triton); 0 hold a clause that listens to a mill.
@@ -1810,8 +1837,11 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else if (fx === FX_CLAUSE || fx === FX_CLAUSE_PAID) {
           const sub = src as Sub<DeckSlot>;
-          // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing.
-          if ((sub.def.asks?.if === undefined || condHolds(sub.def)) && (fx === FX_CLAUSE || payFor(sub.def))) runClause(sub.def, execEnv, sub.card);
+          // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing. "Do this only once each turn" is spent as it is done: a payment refused spends nothing, and one done since this triggered leaves nothing to do.
+          const asks = asksOn ? sub.def.asks : undefined;
+          if (asks === undefined || ((asks.if === undefined || condHolds(sub.def)) && (asks.doOnce !== true || sub.done !== turnNo))) {
+            if (fx === FX_CLAUSE || payFor(sub.def)) { if (asks?.doOnce === true) sub.done = turnNo; runClause(sub.def, execEnv, sub.card); }
+          }
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
         }
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
@@ -1869,16 +1899,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (turn === turns) e2.offPhase = off;
     };
     // CLEANUP (CR 514.1; owner 2026-11-29, CR 402.2): cut to seven in the mulligan's bottoming order. A commander in `hand` for its mana is in the command zone, not the hand.
+    const cutToSeven = (real: DeckSlot[]): void => {
+      together(true);
+      while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
+      together(false);
+    };
     hooks.handlers[Step.Cleanup] = (): void => {
       let real = game.hand.filter((c) => !isExtra(c));
-      while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
+      cutToSeven(real);
       // CEILING: the 514.3a loop discards in the cleanup's own order (`discardIndex`) and ends when the hand is at seven with nothing waiting, which a discard-then-draw trigger reaches only when the library is empty. Measured 2026-12-18: 0 cards of the 277 decks hold a discard-listening clause that draws.
       // CEILING: `heldManaUp`'s `hmPredicted` hook (below) throws if a cleanup trigger changes the hand it counted; a test hook only, and no card of the 277 decks has such a trigger (0 measured 2026-12-18).
       // CR 514.3a: a trigger the discard set off (and any state-based action) puts the active player in priority, and when the stack is empty another cleanup step follows.
       while ((stk.pendN | stk.sbaDirty) !== 0) {
         priority(stk, stackHooks);
         real = game.hand.filter((c) => !isExtra(c));
-        while (real.length > 7) { const out = real.splice(choices.discardIndex(real), 1)[0]!; game.hand.splice(game.hand.indexOf(out), 1); game.graveyard.push(out); if (out.isLand) landsDiscarded++; emit(EV_DISCARD, out); }
+        cutToSeven(real);
       }
       // TEST HOOK: the hand `heldManaUp` counted at the end of the turn is the hand this cleanup has just made.
       if (hmPredicted) {

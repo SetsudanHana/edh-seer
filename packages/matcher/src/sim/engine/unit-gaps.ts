@@ -30,9 +30,10 @@ export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
 /** E5b-F6: the verbs only the clause path runs (`proliferate`, CR 701.34a). The flag-off engine never runs them, so its not-run report keeps calling such a unit unhandled (`engineReasons` takes `clauses`). */
 export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAGE, "proliferate"]);
-/** WHAT A TRIGGER ASKS BESIDE ITS EVENT AND ITS FILTER (#1993, T4): written by `trustedCard` alone (`more-triggers.ts`, `moreTriggers`), on a unit whose whole header it could read; a unit without it is refused for a step of the turn as before.
- *  `nth`: the Nth such event of a turn, all of the turn counted. `if`: the condition right after the event (CR 603.4). */
-export interface TriggerAsks { nth?: number; if?: HeaderIf }
+/** WHAT A TRIGGER ASKS BESIDE ITS EVENT AND ITS FILTER (#1993, T4 and T5): written by `trustedCard` alone (`more-triggers.ts`, `moreTriggers`), on a unit whose whole header it could read; a unit without it is refused for a limit or a step of the turn as before.
+ *  `nth`: the Nth such event of a turn, all of the turn counted. `batch`: one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. `if`: the condition right after the event (CR 603.4).
+ *  THE THREE LIMITS ARE THREE RULES (owner ruling 2026-12-21): "for the first time each turn" is part of the event, so it is `nth: 1`; `oncePerTurn` ("this ability triggers only once each turn") is spent when it triggers; `doOnce` ("do this only once each turn", CR 603.2h) is spent when it is done. The last two are kept per permanent. */
+export interface TriggerAsks { nth?: number; batch?: true; counter?: string; if?: HeaderIf; oncePerTurn?: true; doOnce?: true }
 export type AskingUnit = Unit & { asks?: TriggerAsks };
 export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
@@ -151,7 +152,7 @@ export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] 
 
 const ONCE_PER_TURN = "limits: once-per-turn (engine)";
 /** CF3a (CR 602.5b, 603.2h, 602.5d, 307.5): THE LIMITS NOTHING HONOURS (an activated unit's on the clause path are `activationReasons`'): a unit that carries one is refused whatever its read says: a field the engine does not apply must never become invisible once derive's unread reason for it is gone. The reason is STRUCTURAL (it reads the fields, never the unread words).
- *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") are `limits: once-per-turn (engine)`: no header with one is read whole yet.
+ *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") are `limits: once-per-turn (engine)`, but for a unit whose header `more-triggers.ts` read whole (`TriggerAsks`).
  *  `limits.timing`, `perTurn` and `if` on an activated unit are the activation's own timing and count: `limits: activation (engine)`, asked of a mana ability and in the report's join. A loyalty limit alone (`limits.loyalty`, from the cost) is the legacy loyalty path's and is not refused here: it is no new field the unit's reading made visible. */
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];

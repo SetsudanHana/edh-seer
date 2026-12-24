@@ -19,7 +19,8 @@ export const dispatchCounters = { created: 0, emitted: 0, fired: 0 };
 
 /** The cards a clause hears, by event kind, worked out before the first game (`hearing`, `more-triggers.ts`); a kind with no set is asked as below. The clause's own card is judged by the clause (`self`, `other`). */
 export type Heard<S> = readonly (ReadonlySet<S> | undefined)[];
-export interface Sub<S> { def: ClauseDef; card: S; heard?: Heard<S> | undefined }
+/** A SUBSCRIPTION IS ONE ABILITY OF ONE PERMANENT: a card that enters again gets a new one, so what it keeps starts fresh (CR 400.7). `batch`, `fired`, `done` (`TriggerAsks`, `legacy.ts`): the batch it last triggered for, the turn it last triggered in, and the turn its effect was last done in; absent until then. */
+export interface Sub<S> { def: ClauseDef; card: S; heard?: Heard<S> | undefined; batch?: number; fired?: number; done?: number }
 export interface Dispatcher<S> {
   subscribe(def: ClauseDef, card: S): void;
   /** An event of `kind` about `card` (null: no object, a step). Every matching subscription is passed to `fire`, in subscription order. */

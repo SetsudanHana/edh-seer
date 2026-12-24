@@ -196,6 +196,8 @@ export interface ExecEnv<S> {
   putFromHand(step: ClauseStep): void;
   /** Put `n` cards of the hand onto the library, chosen by the cleanup discard's chooser (the cards the hand can best spare); `top` or `bottom` of the library, on top the first chosen goes deepest, so the last chosen is the next card drawn; on the bottom each is pushed under the last, so the last chosen is the deepest (CR 401.4: the owner chooses the order). With fewer than `n` cards in the hand all of them go. */
   putOnLibrary(n: number, top: boolean): void;
+  /** What is emitted from `true` to `false` happens at the same time (several cards one put moves, or one discard takes): one batch (CR 603.2c). Absent = nobody asks. */
+  together?(on: boolean): void;
   /** A step's own event (shuffle, scry, surveil). */
   emit(kind: number): void;
   /** The choice of a run of `may` steps, made at resolution (CR 603.5; CR 608.2d): true = do it. Absent = yes (the policy for a benefit run). */
@@ -224,7 +226,7 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
     env.step(def, s);
     switch (s.op) {
       case "draw": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) env.draw(); break;
-      case "discard": for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } break;
+      case "discard": env.together?.(true); for (let k = (s.amount as { fixed: number }).fixed; k > 0; k--) { if (s.random === true) env.discardRandom(); else env.discard(); } env.together?.(false); break;
       case "search": {
         splitAt = isSplitPut(s, def.steps.slice(i + 1).filter((x) => x.op === "put" || x.op === "return")) ? i : -1;
         const n = s.amount !== undefined && "fixed" in s.amount ? s.amount.fixed : 1;
@@ -245,7 +247,9 @@ export function runClause<S>(def: ClauseDef, env: ExecEnv<S>, src: S | null): vo
           break;
         }
         // The cards a search found go where the put after it says (CR 608.2c): one put moves them all.
+        env.together?.(true);
         for (const c of found) env.put(c, s);
+        env.together?.(false);
         found = NONE as readonly S[];
         break;
       }

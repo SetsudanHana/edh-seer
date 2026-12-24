@@ -4,7 +4,7 @@
  *  Pure and browser-safe.
  *  THE FILTER (T3): what the header asks for is rewritten in words the object test reads (`askable`: "a historic spell", "an Aura, Equipment, or Vehicle spell", "a colorless spell"), and which cards each clause hears is worked out once per run (`hearing`): a cast asks the spell, a discard the card, any other event the permanent.
  *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`).
- *  THE STEPS, COUNTS AND CONDITIONS (T4): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
+ *  THE STEPS, COUNTS, BATCHES, CONDITIONS AND LIMITS (T4, T5): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { HeaderIf, Unit } from "@edh-seer/tagger/schema";
@@ -57,7 +57,8 @@ const MORE_ASKED = /\b(?:may|pays?|unless|instead|otherwise|if|when|whenever|onl
  *  Derive stores no amount for a payment (`op: pay` in `read.unread`, no step), so the mana is read off the printed clause, as a card's own costs are. FAIL CLOSED: {X}, energy, life, a sacrifice, two parts ("pay {1} and discard a card"), "when you do" and any limit after it keep the clause unread. So does a card given up for anything but a card, drawn or found (Scarlet Spider, Kaine: a counter): the ruling is about one card for another. */
 function paidUnit(u: Unit, text: string): Unit | undefined {
   if (u.kind !== "triggered" || u.cost !== undefined || u.modes !== undefined || !u.read.unread.includes("link: if-did") || u.read.unread.some((r) => !PAID_UNREAD.has(r))) return undefined;
-  const t = dropParens(text).trim(), at = t.indexOf(", you may "), rest = t.slice(at + 10), end = rest.indexOf(". If you do, ");
+  // "Do this only once each turn" is the unit's own field (`limits.doOnce`): the sentence is read, and only that one, the last.
+  const whole = dropParens(text).trim(), t = u.limits?.doOnce === true ? whole.replace(/ Do this only once each turn\.$/, "") : whole, at = t.indexOf(", you may "), rest = t.slice(at + 10), end = rest.indexOf(". If you do, ");
   if (at < 0 || end < 0 || t.slice(0, at).includes(".")) return undefined;
   const asks = rest.slice(0, end), effect = rest.slice(end + 13);
   if (effect.indexOf(".") !== effect.length - 1 || MORE_ASKED.test(effect)) return undefined;
@@ -76,21 +77,25 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
 
 /** The events that may be counted over a turn: ours, about no object the count would have to know but a spell. Life lost is not one: a fetch land or a painland costs life the engine does not take, so its first loss of a turn may be a later one. */
 const COUNTED_EVENTS: ReadonlySet<string> = new Set(["cast", "draw", "gain-life"]);
-/** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4), or as it stands when only the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer. */
+/** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4 and T5), or as it stands when only a limit or the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer.
+ *  "For the first time each turn" is the first such event of the turn, so it is `nth: 1`; it is run only for an event that can be counted, never for one about a permanent ("dies for the first time each turn"). */
 function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | undefined {
-  const h = u.header;
-  // A batch and the once-each-turn limits are not run yet.
-  if (h?.batch === true || h?.counter !== undefined || u.trigger?.firstEachTurn === true || u.trigger?.oncePerTurn === true || u.limits?.doOnce === true) return undefined;
+  const h = u.header, first = u.trigger?.firstEachTurn === true;
   const events = h?.events ?? u.trigger?.events ?? [];
   const complete = u.read.unread.every((r) => r === HEADER_READ);
-  if (h === undefined && (!complete || u.trigger?.actor !== "you" || !events.includes("begin-combat"))) return undefined;
-  const asks: TriggerAsks = {}, nth = h?.nth;
+  if (h === undefined && (!complete || u.trigger?.actor !== "you" || !(first || u.trigger.oncePerTurn === true || u.limits?.doOnce === true || events.includes("begin-combat")))) return undefined;
+  if (first && (h?.nth !== undefined || h?.batch === true)) return undefined;
+  const asks: TriggerAsks = {}, nth = first ? 1 : h?.nth;
   if (nth !== undefined) { if (events.length !== 1 || !COUNTED_EVENTS.has(events[0]!)) return undefined; asks.nth = nth; }
+  if (h?.batch === true) asks.batch = true;
+  if (h?.counter !== undefined) asks.counter = h.counter;
   if (h?.if !== undefined) {
     const on: HeaderIf = h.if.kind === "cast" ? { ...h.if, subject: askable(["cast"], h.if.subject) } : h.if;
     if (on.kind === "cast" && filterGaps(on.subject).length > 0) return undefined;
     asks.if = on;
   }
+  if (u.trigger?.oncePerTurn === true) asks.oncePerTurn = true;
+  if (u.limits?.doOnce === true) asks.doOnce = true;
   if (h === undefined) return { unit: { ...u, asks } };
   const subject: SubjectFilter = h.self === true ? { control: "you", token: null, self: true } : h.subject ?? { control: "you", token: null };
   return { unit: { ...u, trigger: { events, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
