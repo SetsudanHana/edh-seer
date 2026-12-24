@@ -79,7 +79,7 @@ export const FAULTS = {
   limit: "a limit broken",
   unpaid: "a paid effect without its payment",
   planned: "a payment that a planned spell needed",
-  spare: "a card discarded for a card that was not spare",
+  spare: "a card discarded for a card that was not spare, or not the one to give up",
   condition: "a trigger whose condition was false",
   bound: "a bound reached",
   same: "a deck without a touched card that is not the same, byte for byte",
@@ -92,9 +92,9 @@ export type Broken = Record<Fault, { n: number; first: string[] }>;
 export const noFaults = (): Broken => Object.fromEntries(Object.keys(FAULTS).map((k) => [k, { n: 0, first: [] }])) as unknown as Broken;
 export function broke(b: Broken, k: Fault, what: string): void { b[k].n++; if (b[k].first.length < 5) b[k].first.push(what); }
 
-/** How much of the ON arm two of the checks could judge. `planned`: the payments made with nothing planned after them, those not judged (a card drawn since was cast or held up), and those judged. `condition`: the times a trigger with a condition triggered or did what it says, judged or not (`makeWatch`). */
-export interface Checked { planned: { nothing: number; exempt: number; judged: number }; condition: { judged: number; unknown: number } }
-export const noChecked = (): Checked => ({ planned: { nothing: 0, exempt: 0, judged: 0 }, condition: { judged: 0, unknown: 0 } });
+/** How much of the ON arm two of the checks could judge. `planned`: the payments made with nothing planned after them, those not judged (a card drawn since was cast or held up), and those judged. `condition`: the times a trigger with a condition triggered or did what it says, judged or not. `spare`: the cards given up for a draw, by whether the watch could say that it was the right one (`makeWatch`). */
+export interface Checked { planned: { nothing: number; exempt: number; judged: number }; condition: { judged: number; unknown: number }; spare: { judged: number; unknown: number } }
+export const noChecked = (): Checked => ({ planned: { nothing: 0, exempt: 0, judged: 0 }, condition: { judged: 0, unknown: 0 }, spare: { judged: 0, unknown: 0 } });
 
 /** What one clause of a touched card did in the ON arm. `uses`: of an activated one. */
 export interface Did { card: string; clause: number; kinds: Kind[]; fires: number; resolved: number; offered: number; made: number; refused: Record<string, number>; /** The condition was false as it resolved. */ falseThen: number; /** Done already this turn as it resolved. */ already: number; uses: number }
@@ -146,8 +146,8 @@ export const rose = (c: Change): boolean => c.mean > 2 * (c.decks < 2 ? c.se : M
 export const overDecks = (decks: readonly TriggersDeck[], p: Play, g: Group, m: Measure): Change => changeOf(decks.flatMap((d) => d.rows.filter((r) => r.play === p).map((r) => r.figures?.[g]?.[m] ?? noSums())));
 /** The faults and the attribution, which a dry run asks too; `full`: every deck of the registered run was played, so every kind must be found in some deck (the engine names none "another card" today, so that one need not be). */
 export function soundness(decks: readonly TriggersDeck[], full: boolean): Gate[] {
-  const sum = (f: (c: Checked) => number): number => decks.reduce((n, d) => n + f(d.checked), 0), nothing = sum((c) => c.planned.nothing), exempt = sum((c) => c.planned.exempt), of = sum((c) => c.planned.judged), asked = sum((c) => c.condition.judged), unknown = sum((c) => c.condition.unknown);
-  const judged: Partial<Record<Fault, string>> = { planned: ` (payments made ${nothing + exempt + of}: nothing planned ${nothing}, not judged ${exempt}, judged ${of})`, condition: ` (times asked ${asked + unknown}: judged ${asked}, not judged ${unknown})` };
+  const sum = (f: (c: Checked) => number): number => decks.reduce((n, d) => n + f(d.checked), 0), nothing = sum((c) => c.planned.nothing), exempt = sum((c) => c.planned.exempt), of = sum((c) => c.planned.judged), asked = sum((c) => c.condition.judged), unknown = sum((c) => c.condition.unknown), given = sum((c) => c.spare.judged), open = sum((c) => c.spare.unknown);
+  const judged: Partial<Record<Fault, string>> = { planned: ` (payments made ${nothing + exempt + of}: nothing planned ${nothing}, not judged ${exempt}, judged ${of})`, condition: ` (times asked ${asked + unknown}: judged ${asked}, not judged ${unknown})`, spare: ` (cards given up ${given + open}: judged ${given}, not judged ${open})` };
   const gates = (Object.keys(FAULTS) as Fault[]).map((k): Gate => { const n = decks.reduce((x, d) => x + d.faults[k].n, 0); return { rule: `none: ${FAULTS[k]}`, pass: n === 0, detail: `${n}${judged[k] ?? ""}${n === 0 ? "" : `: ${decks.flatMap((d) => d.faults[k].first.map((x) => `${d.deck} ${x}`)).slice(0, 10).join("; ")}`}` }; });
   const un = decks.flatMap((d) => d.rows).reduce((n, r) => n + r.unexplained, 0), missing = decks.filter((d) => d.faults.check.n + d.faults.bound.n === 0 && d.rows.length !== PLAY.length).map((d) => d.deck);
   const none = KINDS.filter((k) => k !== "another card" && !decks.some((d) => d.touched.some((t) => t.kinds.includes(k))));

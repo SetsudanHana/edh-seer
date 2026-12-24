@@ -4171,7 +4171,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const spareCards = (plan: TurnPlan): DeckSlot[] => (plan.hand ? [] : inHand().filter((c) => !plan.cards.has(c) && !(plan.land && c.isLand) && !(heldMode && heldInstants.has(c)) && !castableAfter(plan, c)));
       /** The cards really in the hand: the plain step leaves what it has cast and discarded there until it ends. */
       const inHand = (): DeckSlot[] => game.hand.filter((c, i) => !isExtra(c) && (plainGone === null || (!plainGone.has(c) && !(i < handN && (cast.has(i) || castRituals.has(i))))));
-      /** WHEN DO WE PAY (owner rulings 2026-12-24)? Mana: only if every spell the turn still plans can be cast after it. A card: only one we will not cast this turn, the one the cleanup would discard. Outside our main phase no plan and no ledger is open, so nothing is paid.
+      /** WHEN DO WE PAY (owner rulings 2026-12-24)? Mana: only if every spell the turn still plans can be cast after it. A card: only one we will not cast this turn, by `tradeIndex`. Outside our main phase no plan and no ledger is open, so nothing is paid.
        *  CEILING: the mana left at our upkeep, draw step and end step, and on another player's turn, pays for no trigger, and no card is discarded there. Measured 2026-12-24: 277 decks (39 with such a trigger), 200 games of 10 turns, both arms: 13 of 3,816 payments asked for. */
       payFor = (d): boolean => {
         const wasUnder = underTurn, wasSeen = heldSeen;
@@ -4206,8 +4206,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (plan === null) return "the turn's mana is not known yet";
         const from = spareCards(plan);
         if (from.length === 0) return "every card of the hand is wanted";
-        const held = game.hand.length - (plainGone?.size ?? 0), yard = game.graveyard.length;
-        const out = from[choices.discardIndex(from)]!;
+        const held = game.hand.length - (plainGone?.size ?? 0), yard = game.graveyard.length, at = choices.tradeIndex(from, inHand().filter((c) => c.isLand).length);
+        if (at < 0) return "the last land of the hand is kept";
+        const out = from[at]!;
         discardCard(out, plainGone !== null ? 1 : 0);
         // THE PLAIN STEP'S LISTS WERE MADE BEFORE THIS (`openPlain`): a card that has left the hand is in no later pick of them, the turn's or a plan's. (`payRuns` holds planned cards alone, and none of those is given up.)
         if (plainGone !== null && payAt === PAY_FREE) { plain = plain.filter((i) => slotAt(i) !== out); ritualsIn = ritualsIn.filter((x) => slotAt(x.i) !== out); }

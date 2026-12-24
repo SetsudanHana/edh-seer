@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
-import { EV_CAST, EV_DRAW, EV_ENTERS, EV_SACRIFICE } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_DRAW, EV_ENTERS, EV_LAND_PLAY, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type HoldTurn, type LegacyOptions } from "./legacy.js";
 import { growsItself, raisesOthers, trustedCard } from "./more-triggers.js";
@@ -201,6 +201,31 @@ describe("mana", () => {
 });
 
 describe("a card", () => {
+  // The bigs are never cast in the turns played and everything else is free, so what the hand can spare is its bigs, and its lands once the turn's land is down.
+  describe.each([["Bitter Reunion", REUNION, 14], ["Hazoret's Monument", MONUMENT, 5]] as const)("%s gives up (owner 2026-12-24)", (name, id, copies) => {
+    const run = (bigs: number, lands: number): Map<string, number> => {
+      const hands = new Map<number, string[]>(), seen = new Map<string, number>(), free = times(12, () => vanilla("Free", "Creature — Bear", 0, "1"));
+      const deck = [...times(copies, () => cheap(name, { manaCost: "{0}", manaValue: 0 })), ...free, ...times(bigs, () => vanilla("Eight", "Creature — Bear", 8, "8")), ...times(bigs, () => vanilla("Nine", "Creature — Bear", 9, "9")), ...times(lands, forest)];
+      const take = (h: string[], c: string): void => { const i = h.indexOf(c); if (i >= 0) h.splice(i, 1); };
+      let out = "";
+      play(deck, { trials: 200, turns: 7,
+        sightTrace: (e) => { if (e.how === "seven") hands.set(e.trial, [...(hands.get(e.trial) ?? []), e.card]); },
+        clauseTrace: (e) => {
+          const h = hands.get(e.trial)!, L = h.filter((c) => c === "Forest").length, big = h.includes("Nine") ? "Nine" : h.includes("Eight") ? "Eight" : "none";
+          if (e.kind === "emit" && e.event === EV_DRAW) h.push(e.card);
+          if (e.kind === "emit" && (e.event === EV_CAST || e.event === EV_LAND_PLAY || e.event === EV_DISCARD)) take(h, e.card);
+          if (e.kind === "discard") { out = `${Math.min(L, 2)} lands, dearest ${big}: ${e.card}`; }
+          if (e.kind !== "pay" || e.clause !== id) return;
+          const at = e.event === 1 ? out : `${Math.min(L, 2)} lands, dearest ${big}: ${e.card}`;
+          seen.set(at, (seen.get(at) ?? 0) + 1);
+        } });
+      return seen;
+    };
+    const of = (seen: Map<string, number>, hand: string): string[] => [...seen.keys()].filter((k) => k.startsWith(hand) && !k.endsWith("not known yet")).map((k) => k.slice(hand.length + 2));
+    test("with two lands or more a land, whatever else it holds", () => { const s = run(8, 24); expect([of(s, "2 lands, dearest Nine"), of(s, "2 lands, dearest Eight")]).toEqual([["Forest"], ["Forest"]]); });
+    test("with one land, or none, the dearest card we do not cast", () => { const s = run(10, 14); for (const l of [0, 1]) expect([of(s, `${l} lands, dearest Nine`), of(s, `${l} lands, dearest Eight`)]).toEqual([["Nine"], ["Eight"]]); });
+    test("with one land and nothing else to spare, nothing", () => { expect(of(run(0, 24), "1 lands, dearest none")).toEqual(["the last land of the hand is kept"]); });
+  });
   test("Hazoret's Monument: a card we do not cast this turn, one for one; an empty hand gives nothing", () => {
     const deck = [...times(8, () => cheap("Hazoret's Monument", { manaCost: "{0}", manaValue: 0 })), ...times(20, () => small()), ...times(6, () => big(6)), ...times(16, forest)], r = play(deck, { trials: 120 });
     const n = made(r.ev, MONUMENT);

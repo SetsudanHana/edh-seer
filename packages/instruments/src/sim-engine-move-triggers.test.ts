@@ -180,6 +180,44 @@ describe("the watch", () => {
     expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Twice"))).toEqual({});
     expect(faults(turn, ...give("Twice", "Twice"), mana(3), emit(E.cast, "Bear"))).toEqual({ spare: 1 });
   });
+  describe("the card given up is the one the rule names (extra land first), by the watch's own hand", () => {
+    const seven = (...names: string[]) => (w: W): void => { for (const n of [...names, ...Array.from({ length: 7 - names.length }, () => "Relic")]) w.sight({ trial: 0, turn: 0, how: "seven", card: n }); };
+    const begins = (hand: number) => (w: W): void => w.clause({ trial: 0, turn: 3, kind: "turn", event: 0, card: "", hand, life: 40, lib: 50, gy: 0 });
+    const give = (n: string, plan = "") => [out(n), emit(E.discard, n), pay("Gives", plan), step("Gives"), end("Gives")], drop = emit(E.land, "Forest"), F = "Forest";
+    /** Seven cards and the turn's land played: the hand given up from is what is left. */
+    const gives = (hand: string[], n: string, ...then: ((w: W) => void)[]) => [seven(F, ...hand), begins(7), drop, ...give(n), ...then];
+    const spare = (...told: ((w: W) => void)[]): unknown => { const w = watched(...told); return [w.faults.spare.n, w.checked.spare]; };
+    test("a land while another stays, and not the last one", () => {
+      expect(spare(...gives([F, F, "Bear"], F))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(...gives([F, F, "Bear"], "Bear"))).toEqual([1, { judged: 1, unknown: 0 }]);
+      expect(spare(...gives([F, "Bear"], "Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(...gives([F, "Bear"], F))).toEqual([1, { judged: 1, unknown: 0 }]);
+    });
+    test("lands are not spare while one more may be played: then a card is right, and one that is played proves it", () => {
+      expect(spare(seven(F, F, "Bear"), begins(7), ...give("Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(...gives([F, F, "Bear"], "Bear", drop))).toEqual([0, { judged: 1, unknown: 0 }]);
+    });
+    test("the dearest nonland: a dearer one that no mana of ours could cast should have gone; one that could be cast, or is planned, leaves it open or right", () => {
+      expect(spare(...gives(["Bear", "Big"], "Big"))).toEqual([1, { judged: 1, unknown: 0 }]);
+      expect(spare(seven(F, "Bear", "Big"), begins(7), drop, ...give("Big", "Bear"), mana(3), emit(E.cast, "Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(seven(F, "Bear", "Big"), ...[1, 2, 3].map(() => emit(E.enters, F)), begins(7), drop, ...give("Big"))).toEqual([0, { judged: 0, unknown: 1 }]);
+      // Three lands, one mana of them spent: two are left for a card of three.
+      expect(spare(seven(F, "Bear", "Big"), ...[1, 2, 3].map(() => emit(E.enters, F)), begins(7), drop, mana(1), emit(E.cast, "Relic"), ...give("Big"))).toEqual([1, { judged: 1, unknown: 0 }]);
+    });
+    test("a hand that is not the one the engine counts, or a card we did not know of, is not judged", () => {
+      expect(spare(seven(F, F, "Bear"), begins(6), drop, ...give("Bear"))).toEqual([0, { judged: 0, unknown: 1 }]);
+      expect(spare(...gives([F, F], "Bear"))).toEqual([0, { judged: 0, unknown: 1 }]);
+    });
+    test("the hand is the last seven looked at, with what is drawn and found and without what is cast", () => {
+      const found = (w: W): void => w.sight({ trial: 0, turn: 3, how: "found-hand", card: F });
+      expect(spare(seven(F, F, F, F), seven(F, "Bear"), begins(7), drop, ...give("Bear"))).toEqual([0, { judged: 1, unknown: 0 }]);
+      expect(spare(seven(F, "Bear"), begins(7), drop, found, emit(E.draw, F), ...give("Bear"))).toEqual([1, { judged: 1, unknown: 0 }]);
+    });
+  });
+  test("the mana a card may give is never told too low: a number of symbols or a word, and no end to it where the text counts or repeats", () => {
+    const of = (oracleText: string, typeLine = "Artifact"): number => printOf({ card: { ...blank(1, "x", typeLine).card, oracleText } } as DeckCard).mana;
+    expect([of("Flying"), of("({T}: Add {B} or {R}.)", "Land"), of("{T}: Add {C}{C}."), of("Add three mana of any one color."), of("", "Land"), of("{T}: Add {G} for each creature you control."), of("Whenever you cast a spell, add {R}."), of("Untap target land.")]).toEqual([0, 1, 2, 3, 1, Infinity, Infinity, Infinity]);
+  });
   test("a condition is held to our own board and casts, with the types and powers printed, as it triggers and as it resolves", () => {
     const enters = (n: string) => emit(E.enters, n), leaves = (n: string) => emit(E.leaves, n);
     expect(faults(enters("Giant"), turn, fire("Big"), end("Big"))).toEqual({});
@@ -451,10 +489,11 @@ describe("nothing is measured without the rules", () => {
   });
   test("what is checked and what is not is said beside the faults", () => {
     const d = structuredClone(good);
-    d[0]!.checked = { planned: { nothing: 5, exempt: 2, judged: 3 }, condition: { judged: 7, unknown: 1 } };
+    d[0]!.checked = { planned: { nothing: 5, exempt: 2, judged: 3 }, condition: { judged: 7, unknown: 1 }, spare: { judged: 4, unknown: 2 } };
     const md = of(d, { dry: true, rules: undefined }).markdown.join("\n");
     expect(md).toContain("0 (payments made 10: nothing planned 5, not judged 2, judged 3)");
     expect(md).toContain("0 (times asked 8: judged 7, not judged 1)");
+    expect(md).toContain("0 (cards given up 6: judged 4, not judged 2)");
     expect(md).toMatch(/Headers and filters have no check of their own/);
   });
   test("over every deck a kind no deck holds fails: its reader is broken", () => {
