@@ -62,7 +62,7 @@ interface CostInfo { id: number; pips: readonly (number | "any")[]; of: Map<stri
 type TaggedCost = Cost & { [COST_INFO]?: CostInfo };
 /** What the turn's loops ask of a card, kept ON its slot (SPEED, #1993: a read of the slot where a Map was asked millions of times a run): its permanent and its mana ability, as compiled; its record (`slotFx`); is it an instant the arm holds up (`heldInstants`)? The slots are the run's own, made with it, so what is kept is never another run's. */
 const SLOT_READ = Symbol("slot.read");
-interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined }
+interface SlotRead { perm: Perm | null; mana: ManaAbility; fx: SlotFx<DeckSlot>; inst: boolean; /** What its clauses draw after the first main phase (`laterDraws`); undefined for almost every card. */ later: { def: ClauseDef; n: number }[] | undefined; /** The counting slot of its name among the priced cards (`countIdx`); -1: none. */ cell: number }
 const readOf = (s: DeckSlot): SlotRead => (s as DeckSlot & { [SLOT_READ]: SlotRead })[SLOT_READ];
 /** What the run keeps ON a board array (#2004), under symbols: its content's number and the epoch of the table that gave it, and its hold boards. A board is never changed once built. */
 const BOARD_ID = Symbol("board.id"), BOARD_EPOCH = Symbol("board.epoch"), BOARD_HOLD = Symbol("board.hold"), BOARD_FLOAT = Symbol("board.float");
@@ -679,7 +679,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // E5b T4: A CARD'S DRAW, SEARCH AND PUT HAPPEN ONLY THROUGH THE CLAUSE ENGINE: `compileDefs` reads no draw, tutor or land-to-hand extractor of the frozen goldfish, so no def carries a draw, a tutor or a land-to-hand effect. What stays on its own path (E5b does not replace it): mana, E4a, the fetchland's activation.
   const deckDefs = compileDefs(deck, slots, opts.landsUntapped === true, { gateDeck, cheapest, vanillaUnread, landColours: opts.landColours }, { cards: alsoPrice ?? [], slots: extras });
   // `fx` is written when the records are done (`slotFx`, below); nothing asks for it before.
-  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined }; Object.defineProperty(s, SLOT_READ, { value: read }); }
+  for (const [s, def] of deckDefs.of) { const read: SlotRead = { perm: def.perm, mana: def.manaAbilities[0]!, fx: PLAIN_FX, inst: heldInstants.has(s), later: undefined, cell: -1 }; Object.defineProperty(s, SLOT_READ, { value: read }); }
   const manaOf = (s: DeckSlot): ManaAbility => readOf(s).mana;
   // The facts of EVERY permanent a count may meet (devotion and colours read the other cards' mana costs), only when a card of the deck is read.
   if (scaleDefs.size > 0) {
@@ -1066,7 +1066,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const liGames = { lands: [] as number[][], castable: [] as number[][], activations: [] as number[][], seen: [] as number[][], played: [] as number[][], discarded: [] as number[][] };
   for (const k of Object.keys(liGames) as (keyof typeof liGames)[]) for (let i = 0; i < turns; i++) liGames[k].push([]);
   // CARDS NEVER CASTABLE (`SimulateResult.neverCastable`): per priced card name, the games that saw it and the games it was never payable in.
-  const ncSeen = new Map<string, number>(), ncNever = new Map<string, number>();
+  /** Games by counting slot, and the slots in the order they were first seen. */
+  const ncSeen: number[] = Array(priced.length).fill(0), ncNever: number[] = Array(priced.length).fill(0), ncOrder: number[] = [];
   const ncPerDeck: number[] = [];
   const ncGames: number[] = [];
   // No combat in the fork (`combatTo` is not an option), so no turn is played past `turns` and the result's `killTurns` is empty, as `simulate` returns it without `combatTo`.
@@ -1202,6 +1203,9 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // The counting slot of each priced name (`countsForByCard`), for the cards a game has seen; and the non-extra priced costs, for `affordable`.
   const countIdx = new Map<string, number>();
   priced.forEach((x, i) => { if (countsForByCard[i]) countIdx.set(x.name, i); });
+  for (const s of [...slots, ...extras]) readOf(s).cell = countIdx.get(s.name) ?? -1;
+  // The names a game has seen, for the two that read them: the observer and the forced mode.
+  const namesSeen = opts.observe !== undefined || opts.forceName !== undefined;
   const shareCosts = nonlands.map((x) => x.cost?.total ?? x.manaValue).sort((a, b) => a - b);
   const isHeld = new Uint8Array(priced.length);
   // The counting slots `byCardCastable`'s cell has been a hit for in this game (`neverCastable`).
@@ -1222,16 +1226,15 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // in an opening seven actually is. A zero-mana rock read 0 and would have printed 0%.
     let drawn = new Set<string>();
     let heldIdx: number[] = [];
-    const holdName = (name: string): void => {
-      const i = countIdx.get(name);
-      if (i === undefined || isHeld[i] === 1) return;
+    const holdCell = (i: number): void => {
+      if (i < 0 || isHeld[i] === 1) return;
       isHeld[i] = 1;
       let at = heldIdx.length;
       heldIdx.push(i);
       for (; at > 0 && heldIdx[at - 1]! > i; at--) heldIdx[at] = heldIdx[at - 1]!;
       heldIdx[at] = i;
     };
-    const sawName = (name: string): void => { if (!drawn.has(name)) { drawn.add(name); holdName(name); } };
+    const saw = (c: DeckSlot): void => { if (namesSeen) drawn.add(c.name); holdCell(readOf(c).cell); };
     // Counted per COPY, not per name: forty Mountains share a name.
     let seenNow: Record<SeenKind, number> = { land: 0, cheap: 0, dear: 0 };
     /** THE GAME IS BEING WRITTEN DOWN for the other arm (`SharedGames`): the greedy arm of a pair, until a held instant reaches the hand. `note` appends one number. */
@@ -1250,7 +1253,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let cmdCast = new Set<DeckSlot>();
     /** A commander cast leaves the command zone (`game.command`). */
     const leaveCommand = (c: DeckSlot): void => { const k = game.command.indexOf(c); if (k >= 0) game.command.splice(k, 1); };
-    const take = (c: DeckSlot): void => { if (noting && heldInstants.has(c)) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); sawName(c.name); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
+    const take = (c: DeckSlot): void => { if (noting && readOf(c).inst) noting = false; if (rec && offNames.has(c.name)) e2.offPhase = true; game.hand.push(c); saw(c); seenNow[kindOf(c)]++; avail++; if (c.isLand) landsSeen++; };
     // A FRACTIONAL DRAW (a gated draw at its weight, `drawOf`) is carried across the game and paid out as the whole cards it adds up to. The carry STARTS at a stratified offset, (t + 0.5) / trials, so a lone
     // 0.5 draw pays in exactly the half of the games whose offset reaches it and the expectation over the trials is exact (owner ruling 2026-10-27). No random number is spent, and a whole draw leaves the carry at its
     // offset (floor(offset + n) = n for an offset below 1), so a deck with no gated draw plays byte for byte as before.
@@ -1960,8 +1963,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       for (const i of heldIdx) {
         const s = priced[i]!;
         if ((opts.forceName !== undefined && s.name !== opts.forceName) || s.cost === null) continue;
-        ncSeen.set(s.name, (ncSeen.get(s.name) ?? 0) + 1);
-        if (everPaid[i] === 0) { ncNever.set(s.name, (ncNever.get(s.name) ?? 0) + 1); never++; }
+        if (ncSeen[i]!++ === 0) ncOrder.push(i);
+        if (everPaid[i] === 0) { ncNever[i]!++; never++; }
       }
       ncPerDeck[never] = (ncPerDeck[never] ?? 0) + 1;
       if (opts.neverCastable === "perGame") ncGames.push(never);
@@ -3174,7 +3177,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (!can) return -1;
         // The choice's state, as the plain step sets it.
         if (addsOf.size !== 0) addsOf.clear();
-        helpsAt = []; helpsBf = -1; helpsSteps = -1;
+        helpsBf = -1; helpsSteps = -1;
         if (hypo.size !== 0) hypo.clear(); hypoBoards = []; hypoVer = -1;
         PR = reserveNow();
         if (payMemo.size !== 0) payMemo.clear();
@@ -3260,12 +3263,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const addsOf = new Map<number, number[]>();
       // A permanent changes a later step's board only if some board gate in the deck counts it (`permCounts`, as `isProxy`): nothing else reads `perms`.
       // Kept per candidate index while the battlefield and the turn's steps stand (#2027: the choice asks it of every spell of every set, and with a read scaling source out each ask reads the live sources): the hand is as it is until the picked set is cast, a mark reads the permanents out and the sources the turn's payments tapped, and a cast changes one of the two counts.
-      let helpsAt: (boolean | undefined)[] = [];
+      /** Per index, the era it was read in and the answer (twice the era, and one for a yes): a new era forgets them all (SPEED, #1993: emptying the list and growing it again cost more than the answers). */
+      const helpsAt: number[] = [];
+      let helpsEra = 0;
       let helpsBf = -1, helpsSteps = -1;
       const helpsOf = (i: number): boolean => {
-        if (helpsBf !== game.battlefield.length || helpsSteps !== ledgerSteps.length) { helpsAt.length = 0; helpsBf = game.battlefield.length; helpsSteps = ledgerSteps.length; }
-        let h = helpsAt[i];
-        if (h === undefined) { const q = permAt(slotAt(i)); h = q != null && helpsPerm(q); helpsAt[i] = h; }
+        if (helpsBf !== game.battlefield.length || helpsSteps !== ledgerSteps.length) { helpsEra++; helpsBf = game.battlefield.length; helpsSteps = ledgerSteps.length; }
+        const at = helpsAt[i];
+        if (at !== undefined && at >> 1 === helpsEra) return (at & 1) === 1;
+        const q = permAt(slotAt(i)), h = q != null && helpsPerm(q);
+        helpsAt[i] = helpsEra * 2 + (h ? 1 : 0);
         return h;
       };
       /** The board with the permanents of `cast` (hand indices, in order) added to the real one, which the real `ledgerBoard` reads from `perms`; the real `perms` is left as it was. */
@@ -3834,7 +3841,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           // NO RITUAL AND NO PERMANENT THAT CHANGES A BOARD (none a gate counts, or every part of those that one counts leaves the board the same sources, `turnsNoGate`): every step of every order is paid against the board as it stands, so every order has the canonical order's answer (hand index), which is the set's; `orderedPayable` would find that order or none.
           // SPEED (#1993): the set mostly comes in ascending order already, and then it is only copied.
           const canon = sp.slice();
-          for (let k = 1; k < canon.length; k++) if (canon[k - 1]! > canon[k]!) { canon.sort((a, b) => a - b); break; }
+          for (let k = 1; k < canon.length; k++) { const i = canon[k]!; let j = k; for (; j > 0 && canon[j - 1]! > i; j--) canon[j] = canon[j - 1]!; canon[j] = i; }
           let ok: boolean;
           if (canon.length === 1) ok = askOne(infoOf(slotAt(canon[0]!).cost!), PR);
           else {
@@ -3958,7 +3965,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const freshPlain = (): void => {
         if (addsOf.size !== 0) addsOf.clear();
         for (const r of ritualsIn) addsOf.set(r.i, r.adds);
-        helpsAt = [];
+        helpsEra++;
         helpsBf = -1; helpsSteps = -1;
         if (hypo.size !== 0) hypo.clear();
         hypoBoards = [];
@@ -4766,8 +4773,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // THE PRICED CELLS THIS GAME HOLDS (#2004): the counting slot of every priced name it has seen, and of every commander, ascending (the order the cells were always walked in).
       isHeld.fill(0);
       heldIdx = [];
-      for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdName(priced[i]!.name);
-      for (const c of game.hand) sawName(c.name);
+      for (let i = 0; i < priced.length; i++) if (countsForByCard[i] && i >= nonlands.length) holdCell(i);
+      for (const c of game.hand) saw(c);
       seenNow = { land: 0, cheap: 0, dear: 0 };
       for (const c of game.hand) seenNow[kindOf(c)]++;
       avail = game.hand.length;
@@ -4850,7 +4857,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     ...(opts.heldManaUp === "perGame" ? { heldManaUpGames: hmGames } : {}),
     ...(liOn ? { landsInHand: { lands: liLands.map((r) => Array.from(r, (n) => n ?? 0)), castable: liCast.map((r) => Array.from(r, (n) => n ?? 0)), joint: liJoint.map((rows) => Array.from(rows, (r) => Array.from(r ?? [], (n) => n ?? 0))) } } : {}),
     ...(opts.landsInHand === "perGame" ? { landsInHandGames: liGames } : {}),
-    ...(ncOn ? { neverCastable: { names: [...ncSeen.keys()], seen: [...ncSeen.values()], never: [...ncSeen.keys()].map((n) => ncNever.get(n) ?? 0), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
+    ...(ncOn ? { neverCastable: { names: ncOrder.map((i) => priced[i]!.name), seen: ncOrder.map((i) => ncSeen[i]!), never: ncOrder.map((i) => ncNever[i]!), perDeck: Array.from(ncPerDeck, (n) => n ?? 0), unpriced: priced.filter((s, i) => countsForByCard[i] && s.cost === null && (opts.forceName === undefined || s.name === opts.forceName)).map((s) => s.name) } } : {}),
     ...(opts.neverCastable === "perGame" ? { neverCastableGames: ncGames } : {}),
     plainCast: plainRows.map((row) => Array.from(row, (n) => n ?? 0)),
     ...(heldMode ? { underReserved: urRows } : {}),
