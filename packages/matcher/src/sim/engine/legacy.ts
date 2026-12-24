@@ -44,10 +44,10 @@ import { defMakesMana, joinUnhandled } from "./unhandled.js";
 import type { ClauseDef } from "./clauses.js";
 import { planCard, WHOLE_CARD, type ClausePlan } from "./clause-plan.js";
 import { deathsOf, type Deaths } from "./half-card.js";
-import { growsItself, hearing, raisesOthers, trustedCard } from "./more-triggers.js";
+import { askedOf, growsItself, hearing, raisesOthers, trustedCard, type Asked } from "./more-triggers.js";
 import { createDispatcher, factsOfCard, type Dispatcher, type Sub } from "./dispatch.js";
 import { PROLIFERATE_KINDS, landsPutBy, runClause, type ExecEnv } from "./clause-exec.js";
-import { type ActionEventKind, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_END_STEP, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
+import { type ActionEventKind, EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DISCARD, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_FIRST_MAIN, EV_SECOND_MAIN, TURN_STEPS, EV_ENTERS, EV_GAIN_LIFE, EV_LEAVES, EV_LOSE_LIFE, EV_SACRIFICE, EV_UPKEEP } from "./events.js";
 import { objectSatisfies, type ObjectFacts } from "./object.js";
 import type { SubjectFilter } from "@edh-seer/tagger";
 import type { LegacyBaseOptions, LegacyResult } from "./legacy-types.js";
@@ -414,7 +414,7 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   castTriggerTrace?: (e: { trial: number; turn: number; source: string; spell: string; castIndex: number; units: number }) => void;
   /** L2 (#1993, owner r3): a scaling mana tap is read literally (`scaling.ts`): it adds the count as it stands on the sim's battlefield at the payment (Gaea's Cradle with no creature adds 0), where the old model gave `max(floor, 1)`. Default false: the frozen-parity paths never set it. Needs `pay: "pool"` and no trace. */
   scalingLiteral?: boolean;
-  /** MORE TRIGGERS (#1993; `more-triggers.ts`): run a clause whose trigger header is not plain but is read whole ("Whenever you cast a creature spell", "Whenever another nontoken creature you control enters"), and one that asks for mana or a discard as it resolves ("you may pay {1}. If you do, draw a card."), paid only from what the turn does not need (`payFor`). Default off: every byte is what it was. */
+  /** MORE TRIGGERS (#1993; `more-triggers.ts`): run a clause whose trigger header is not plain but is read whole ("Whenever you cast a creature spell", "Whenever another nontoken creature you control enters"), and one that asks for mana or a discard as it resolves ("you may pay {1}. If you do, draw a card."), paid only from what the turn does not need (`payFor`); also a trigger at a step of our turn, on the Nth spell or card of a turn and under an "if" the engine can answer (`TriggerAsks`). Default off: every byte is what it was. */
   moreTriggers?: boolean;
   /** TEST-ONLY: as every main phase opens, the first source of the board is tapped by a tap step (`tapStep`, commit.ts), as an ability's {T} would, so a test can have one stand before the payments of the turn. */
   tapAtOpen?: boolean;
@@ -850,7 +850,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (isExtra(slot)) continue;
     // A DRAW CARD IS ONE THAT DRAWS MORE THAN IT DISCARDS, as `drawOf` nets it (a loot is 0), and only for the events `drawOf` reads (a cast, the card's own enters, an upkeep or end step; a draw on dies or leaves does not make a draw card): the same classification, so a net-zero loot is a plain spell.
     // A clause that is paid for as it resolves (`ClauseDef.pay`): a discard counts as one, on the card's own enters alone (Bitter Reunion, two for one); a draw for mana is one the pilot may decline.
-    const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step")) && d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : x.op === "discard" ? -(x.amount as { fixed: number }).fixed : 0), d.pay === undefined ? 0 : -1) > 0), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
+    const draws = ds.some((d) => (d.pay === undefined || ("discard" in d.pay && d.self)) && (d.kind === "spell" || (d.self && d.listen.length === 1 && d.listen[0] === "enters") || d.listen.includes("upkeep") || d.listen.includes("end-step") || d.listen.some((v) => TURN_STEPS.has(v))) && d.steps.reduce((n, x) => n + (x.op === "draw" ? (x.amount as { fixed: number }).fixed : x.op === "discard" ? -(x.amount as { fixed: number }).fixed : 0), d.pay === undefined ? 0 : -1) > 0), finds = ds.some((d) => d.steps.some((x) => x.op === "search" && x.to === "hand"));
     if (!draws && !finds) continue;
     const r = slotFx.get(slot)!;
     slotFx.set(slot, { ...r, draw: draws ? r.draw ?? MARK_DRAW : r.draw, tutor: finds ? r.tutor ?? MARK_TUTOR : r.tutor, plain: false });
@@ -894,6 +894,16 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   let fireHook: (sub: Sub<DeckSlot>, kind: number, card: DeckSlot | null) => void = (): void => {};
   /** MORE TRIGGERS: which cards each filtered clause hears, asked of every card once, before the first game. */
   const heardBy = opts.moreTriggers !== true || trigDefs.size === 0 ? undefined : hearing(new Set([...trigDefs.values()].flat()), [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]);
+  /** WHAT THE TRIGGERS ASK BESIDE THEIR EVENT (`ClauseDef.asks`): per clause, the cards its count and its condition need. A deck with none asks `asksOn` and keeps no count. */
+  const asked = new Map<ClauseDef, Asked<DeckSlot>>();
+  if (opts.moreTriggers === true) for (const d of new Set([...trigDefs.values()].flat())) if (d.asks !== undefined) asked.set(d, askedOf(d, [...readIn.map((dc, i) => [slots[i]!, dc] as const), ...(pricedIn ?? []).map((dc, i) => [extras[i]!, dc] as const)]));
+  const asksOn = asked.size > 0;
+  /** Does a clause of the deck trigger at this step? The engine emits a step's event only then. */
+  const listensAt = (verb: string): boolean => opts.moreTriggers === true && [...trigDefs.values()].some((ds) => ds.some((d) => d.listen.includes(verb)));
+  const firstMainOn = listensAt("first-main"), drawStepOn = listensAt("draw-step"), combatOn = listensAt("begin-combat"), secondMainOn = listensAt("second-main");
+  /** The clauses that may draw after our first main phase and are not in `endDrawN`: at combat, at the second main phase, and at the end step under a condition. */
+  const laterDraw = (d: ClauseDef): boolean => d.pay === undefined && (d.listen.includes("begin-combat") || d.listen.includes("second-main") || (d.listen.includes("end-step") && d.asks !== undefined)) && d.steps.some((x) => x.op === "draw");
+  const laterDrawOn = opts.moreTriggers === true && [...trigDefs.values()].some((ds) => ds.some(laterDraw));
   const disp: Dispatcher<DeckSlot> = createDispatcher<DeckSlot>({
     facts: (c, isSelf) => { const f = slotFacts.get(c)!; f.isSelf = isSelf; return f; },
     heard: heardBy === undefined ? undefined : (d) => heardBy.get(d),
@@ -1227,17 +1237,57 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "emit", event: kind, card: card?.name ?? "", hand: game.hand.length });
       disp.emit(kind, card);
     };
+    /** THE TURN AS THE TRIGGERS COUNT IT (`asks`): for every turn a player takes that we act in (ours, and the one whose end step `stubPhase` plays), the spells cast in it in order and the cards drawn. Both are reset as a turn begins (`newTurn`), and only a deck that asks keeps it.
+     *  The spells and the cards of the whole turn count, those before the permanent came included ("your second spell each turn" is a fact of the turn). */
+    let drawsNow = 0;
+    let castNow: DeckSlot[] = [];
+    const newTurn = (): void => { drawsNow = 0; castNow = []; };
+    /** IS THE CONDITION TRUE NOW (`TriggerAsks.if`, CR 603.4)? Asked of the battlefield and the turn as they are.
+     *  CEILING: a power is the printed one with the +1/+1 and -1/-1 counters our own clauses put; an anthem, an Equipment or a pump raises none, and a creature another permanent shrinks keeps its own, so "power 4 or greater" is mostly said too seldom (a missing card) and, with a shrinking effect of ours, may be said wrongly. Tokens are not made, so they count for nothing. Measured 2026-12-24 over the 277 decks: 4 clauses in 20 slots ask a power, 62 decks hold a clause of this kind; over those 62 (200 games, both arms) the condition was asked 2,044 times at an upkeep or end step and was false 1,065 times, 148 of them with a permanent out that raises others. */
+    const condHolds = (d: ClauseDef): boolean => {
+      const on = d.asks!.if!;
+      if (on.kind === "commander") return game.battlefield.some((p) => p.card !== null && isExtra(p.card));
+      const which = asked.get(d)!.cond!;
+      let n = 0;
+      if (on.kind === "cast") { for (const c of castNow) if (which.has(c)) n++; return n >= on.need; }
+      for (const p of game.battlefield) {
+        const power = p.card === null ? undefined : which.get(p.card);
+        if (power !== undefined && (on.minPower === undefined || power + (p.counters?.["+1/+1"] ?? 0) - (p.counters?.["-1/-1"] ?? 0) >= on.minPower)) n++;
+      }
+      return n >= on.need;
+    };
+    /** DOES THE EVENT TRIGGER A CLAUSE THAT ASKS MORE (`TriggerAsks`)? The count, then the condition. */
+    const answers = (sub: Sub<DeckSlot>, kind: number): boolean => {
+      const d = sub.def, a = d.asks!;
+      if (a.nth !== undefined) {
+        let n = kind === EV_DRAW ? drawsNow : 0;
+        if (kind === EV_CAST) {
+          const of = sub.heard?.[EV_CAST], unsure = asked.get(d)!.unsure;
+          for (const c of castNow) { if (unsure !== undefined && unsure.has(c)) return false; if (d.filter === undefined || of!.has(c)) n++; }
+        }
+        if (n !== a.nth) return false;
+      }
+      return a.if === undefined || condHolds(d);
+    };
+    /** The cards the clauses of `laterDraw` will draw this turn, asked at the end of the first main phase (a peek, with `endDrawN`).
+     *  CEILING: the conditions are read as the board stands then, and a draw that only another trigger of the later steps sets off (a +1/+1 counter put at combat on the creature an end step asks a power of) is not seen, so `cardsAvailable` and `heldManaUp` of that turn may miss it; the game itself draws it. Measured 2026-12-24 over the same 62 decks and games, with `heldUpCheck` on: the hand counted was the hand of the cleanup every time; in random decks of odd cards it was not in 6 of 390. */
+    const laterDraws = (): number => {
+      let n = 0;
+      for (const p of game.battlefield) for (const d of (p.card === null ? undefined : trigDefs.get(p.card)) ?? []) if (laterDraw(d) && (d.asks?.if === undefined || condHolds(d))) for (const x of d.steps) if (x.op === "draw") n += (x.amount as { fixed: number }).fixed;
+      return n;
+    };
     /** A DRAW: one `draw` event per card drawn (CR 121.2: cards are drawn one at a time), emitted as each is taken so a trigger it sets off is queued at that moment (CR 603.2). */
     const drawCardsEv = (n: number): void => {
       drawCarry += n;
       const whole = Math.floor(drawCarry + 1e-9);
       drawCarry -= whole;
       let k = 0;
-      for (; k < whole && game.library.length > 0; k++) { const c = game.library.shift()!; take(c); emit(EV_DRAW, c); }
+      for (; k < whole && game.library.length > 0; k++) { const c = game.library.shift()!; take(c); drawsNow++; emit(EV_DRAW, c); }
       if (k < whole) { sbaStats.emptyDraws += whole - k; stk.sbaDirty |= SBA_LIBRARY; }
     };
     fireHook = (sub, kind, card): void => {
       if (smallOnly.size > 0 && smallOnly.has(sub.def) && card !== null && (growers.has(card) || game.battlefield.some((p) => p.card !== null && p.card !== card && raisers.has(p.card)))) return;
+      if (asksOn && sub.def.asks !== undefined && !answers(sub, kind)) return;
       if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "fire", event: kind, card: card?.name ?? "", clause: sub.def.id, hand: game.hand.length });
       if (payOn && sub.def.pay !== undefined) { stk.paying = true; queueTrigger(stk, FX_CLAUSE_PAID, sub); } else queueTrigger(stk, FX_CLAUSE, sub);
     };
@@ -1305,7 +1355,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // E5b T2: the permanent's triggered clauses subscribe as it enters, and the enters event is about it (CR 603.6a: the newcomer is checked for its own enters trigger too).
       if (p.card !== null) {
         const tl = trigDefs.get(p.card);
-        if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN += (x.amount as { fixed: number }).fixed; }
+        if (tl !== undefined) for (const d of tl) { disp.subscribe(d, p.card); if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN += (x.amount as { fixed: number }).fixed; }
         emit(EV_ENTERS, p.card);
       }
       if (p.land !== undefined) {
@@ -1446,7 +1496,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       emit(EV_DIES, c);
       disp.unsubscribe(c);
       const tl = trigDefs.get(c);
-      if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
+      if (tl !== undefined) for (const d of tl) if (d.listen.includes("end-step") && d.pay === undefined && d.asks === undefined) for (const x of d.steps) if (x.op === "draw") endDrawN -= (x.amount as { fixed: number }).fixed;
       // CR 903.9a: a commander put into a graveyard goes back to the command zone as a state-based action (its owner may; the policy always does), and is cast again from there. A commander the engine keeps in the hand for its mana returns to the hand, which is its stand-in for the command zone.
       // CEILING: the commander tax is not charged on the second cast (the engine charges none on any cast: CR 903.8 is prose in the rules ledger). Measured 2026-12-18 over the 277 decks: 0 cards run a sacrifice clause, so no commander is sacrificed; only a synthetic deck does.
       if (isExtra(c)) {
@@ -1760,7 +1810,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         else if (fx === FX_CAST_MANA) castMana(src as CastTrigDef);
         else if (fx === FX_CLAUSE || fx === FX_CLAUSE_PAID) {
           const sub = src as Sub<DeckSlot>;
-          if (fx === FX_CLAUSE || payFor(sub.def)) runClause(sub.def, execEnv, sub.card);
+          // CR 603.4: the condition is asked again, and an ability whose condition is false now does nothing.
+          if ((sub.def.asks?.if === undefined || condHolds(sub.def)) && (fx === FX_CLAUSE || payFor(sub.def))) runClause(sub.def, execEnv, sub.card);
           if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "resolve-end", event: 0, card: sub.card.name, clause: sub.def.id, hand: game.hand.length });
         }
         else throw new Error(`legacy: a trigger resolved (effect ${fx}) that nothing queues`);
@@ -1780,7 +1831,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     let drewLand = false;
     // UPKEEP (CR 503): it runs BEFORE the draw step, as the rules have it.
     // UNTAP (CR 502.3): the active player untaps all their permanents at once. Nothing reads `tapped` yet (legacy prices its mana from the ledger), so this moves no result.
-    hooks.handlers[Step.Untap] = (): void => { for (const p of game.battlefield) p.tapped = false; };
+    hooks.handlers[Step.Untap] = (): void => { if (asksOn) newTurn(); for (const p of game.battlefield) p.tapped = false; };
     // A trigger of the upkeep is queued as the step begins (CR 503.1a, 603.2) and goes on the stack before the active player gets priority (CR 603.3).
     hooks.handlers[Step.Upkeep] = (): void => {
       emit(EV_UPKEEP, null);
@@ -1791,10 +1842,22 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       // `observe.drewLand` is the card THIS draw takes (owner 2026-12-10: the G-move unit after E3's risk (g)). `drawCards(1)` always takes at least one card (the carry is never negative), and the first one it takes is the top now.
       // Before this unit it was read at the top of upkeep, so on a deck with an upkeep draw it named the card the upkeep share took instead.
       drewLand = game.library[0]?.isLand === true;
+      // "At the beginning of your draw step" triggers as the step begins (CR 603.2b) and goes on the stack once the turn's card is drawn (CR 504.1, 504.2).
+      if (drawStepOn) emit(EV_DRAW_STEP, null);
       drawCards(1);
       // The player receives priority in the draw step (CR 504.2), where a draw from an empty library is checked (CR 704.3).
       if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
     };
+    // COMBAT ON OUR TURN (CR 507) AND THE SECOND MAIN PHASE (CR 505.1a), for a deck with a trigger there. Nobody attacks and nothing is cast after the first main phase.
+    // CEILING: a card drawn at combat or in the second main phase is cast next turn, and a land put into the hand there is played next turn. Measured 2026-12-24 over the 62 decks that hold such a clause (24,800 games of 10 turns): 1,857 cards drawn at combat, 702 of them lands, none at the second main phase.
+    const stepOf = (kind: number) => (): void => {
+      const off = e2.offPhase;
+      emit(kind, null);
+      if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
+      if (game.turn === turns) e2.offPhase = off;
+    };
+    if (combatOn) hooks.handlers[Step.BeginCombat] = stepOf(EV_BEGIN_COMBAT);
+    if (secondMainOn) hooks.handlers[Step.Main2] = stepOf(EV_SECOND_MAIN);
     // END STEP (CR 513): an end-step trigger lands before the cleanup discard (CR 514.1). It was the top of the NEXT turn before E3 (so the last turn's never ran): every counter of the turn reads
     // the carry in the main handler, which has finished by now, so the read moments are unchanged.
     hooks.handlers[Step.End] = (): void => {
@@ -2115,6 +2178,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const onCast = (c: DeckSlot): void => {
         if (extraCheck.on) { checkExtra(c); if (plainGone !== null && plainGone.has(c)) throw new Error(`legacy: ${c.name} is cast at T${turn} after it left the hand`); }
         extraPaid = null;
+        if (asksOn) castNow.push(c);
         emit(EV_CAST, c);
         if (!castOn) return;
         if (castTrigs.length > 0) {
@@ -3037,6 +3101,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       const stubPhase = (): void => {
         if (heldSeen === 0 || game.turn >= turns) return;
         stubOn = true;
+        // Another player's turn: nothing is cast, drawn or done in it yet.
+        if (asksOn) newTurn();
         let any = false;
         if (late.size !== 0) for (const c of game.hand) if (late.has(c)) { any = true; break; }
         if (!any) for (const a of acts) if (a.spec.def.activation!.timing === undefined && ready(a)) { any = true; break; }
@@ -4313,6 +4379,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
+          if (laterDrawOn) carry += laterDraws();
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           // NO HELD CARD IN THE HAND OR IN THE END-STEP DRAW: the cleanup only removes cards, so the hand the turn ends with holds none either and every count below is zero, whatever the board.
           // The counts are written and nothing else is built. A per-game run, a traced run (`rec`: the whole path counts `keeperDropped`) and the test hooks take the whole path; under `boardCheck` the whole path also proves the zero (below).
@@ -4409,6 +4476,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
           let pending = 0;
           let carry = drawCarry;
           carry += endDrawN;
+          if (laterDrawOn) carry += laterDraws();
           pending = Math.min(Math.floor(carry + 1e-9), game.library.length);
           const v = avail + pending;
           const row = availRows[turn - 1]!;
@@ -4549,7 +4617,10 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (game.graveyard.length > zoneCheck.graveyard) zoneCheck.graveyard = game.graveyard.length;
       };
     }
-    hooks.handlers[Step.Main1] = (): void => { mainPhase(); castMana = NO_CAST_MANA; addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; putLand = NO_FN1; extraLandAsked = false; boardChanged = NO_FN; if (ncOn && game.turn === turns) tallyNever(); if (share !== undefined && game.turn === turns) noteEnd(); };
+    hooks.handlers[Step.Main1] = (): void => {
+      // The trigger resolves before anything of the phase is done: we get priority as it begins (CR 505.1a, 603.3).
+      if (firstMainOn) { emit(EV_FIRST_MAIN, null); if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks); }
+      mainPhase(); castMana = NO_CAST_MANA; addPool = NO_POOL; productionNow = ZERO; dropExtra = NO_FN; putLand = NO_FN1; extraLandAsked = false; boardChanged = NO_FN; if (ncOn && game.turn === turns) tallyNever(); if (share !== undefined && game.turn === turns) noteEnd(); };
     // THE TRIAL LOOP: one game. It sets the game's state (the `let`s above) in the order the game always set it up, then plays the turns.
     if (heldMode && share !== undefined) logN = share.end;
     for (t = 0; t < trials; t++) {

@@ -14,6 +14,8 @@ import type { DeckCard, Hierarchy } from "./types.js";
 const ASSERTED = new Set(["111.7", "114.1", "903.3", "712.8d"]);
 const TESTED: Record<string, string> = {
   "602.5b": "sim/engine/clause-limits.test.ts (CF3a) — a restriction on an activated ability's use ('Activate only if ...') is `Unit.limits`: a board count is the activation's gate (Bonders' Enclave), any other condition refuses the unit by name (`limits: if <kind> (engine)`)",
+  "603.2b": "sim/engine/trigger-asks.test.ts — a trigger at the beginning of a step of our turn is queued as the step begins, once each (`moreTriggers`)",
+  "505.1a": "sim/engine/trigger-asks.test.ts — the first main phase is one step and the second another; a trigger of one is not one of the other",
   "603.2h": "sim/engine/clause-limits.test.ts (CF3a) — 'Do this only once each turn' and a trigger's once-a-turn limits are not honoured by the engine: the unit is refused (`limits: once-per-turn (engine)`)",
   "117.1b": "interaction-order.test.ts — an activated ability can be used any time its controller has priority, so it is instant speed for the order of bounce and phasing (Karakas, Vodalian Illusionist; #1891)",
   "116.2b": "interaction-order.test.ts — turning a face-down creature face up is a special action at any time its controller has priority, so a 'when turned face up' bounce is instant speed (Echo Tracer, Exit Specialist; #1891)",

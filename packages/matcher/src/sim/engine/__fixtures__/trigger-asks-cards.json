@@ -1,0 +1,4581 @@
+{
+ "Colossal Majesty": {
+  "card": {
+   "name": "Colossal Majesty",
+   "typeLine": "Enchantment",
+   "oracleText": "At the beginning of your upkeep, if you control a creature with power 4 or greater, draw a card.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b078",
+   "oracleId": "cac95494-0db0-4bec-8665-998431a6f76b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "upkeep"
+      ],
+      "if": {
+       "kind": "control",
+       "need": 1,
+       "nouns": [
+        "creature"
+       ],
+       "minPower": 4,
+       "text": "you control a creature with power 4 or greater"
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "if:upkeep"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "c43beb73dc31e76c91157a1d6e6179ee456b5d6cf7908c9ba466c5592ac5ff4b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Garruk's Uprising": {
+  "card": {
+   "name": "Garruk's Uprising",
+   "typeLine": "Enchantment",
+   "oracleText": "When this enchantment enters, if you control a creature with power 4 or greater, draw a card.\nCreatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)\nWhenever a creature you control with power 4 or greater enters, draw a card.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122218e",
+   "oracleId": "3127ae9b-a7a7-43ec-89d7-688f8445b33d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all"
+      }
+     },
+     "clause": 2,
+     "repeats": "continuous",
+     "grants": [
+      "trample"
+     ]
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "stats": [
+        {
+         "metric": "power",
+         "op": "gte",
+         "value": 4
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "enters"
+      ],
+      "self": true,
+      "if": {
+       "kind": "control",
+       "need": 1,
+       "nouns": [
+        "creature"
+       ],
+       "minPower": 4,
+       "text": "you control a creature with power 4 or greater"
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "if:enters"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "654161173a4e2889947171818b12f4d2f50e18cc821c39b4cee5ea30205701d4",
+   "clauseSource": "grammar"
+  }
+ },
+ "Loyal Drake": {
+  "card": {
+   "name": "Loyal Drake",
+   "typeLine": "Creature — Drake",
+   "oracleText": "Flying\nLieutenant — At the beginning of combat on your turn, if you control your commander, draw a card.",
+   "keywords": [
+    "Flying",
+    "Lieutenant"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222bcf",
+   "oracleId": "daebf011-ec85-4cbd-9445-02ac59675c58",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "drake"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "flying",
+     "lieutenant"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "begin-combat"
+      ],
+      "if": {
+       "kind": "commander",
+       "text": "you control your commander"
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "if:begin-combat"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "b3cbc80a3eac0425d4bd69021cf4b1907fdbf602390b02543ba20f9c0a64d27c",
+   "clauseSource": "grammar"
+  }
+ },
+ "Four Knocks": {
+  "card": {
+   "name": "Four Knocks",
+   "typeLine": "Enchantment",
+   "oracleText": "Vanishing 4 (This enchantment enters with four time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nAt the beginning of your first main phase, draw a card.",
+   "keywords": [
+    "Vanishing"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a50f6eb344af1937880",
+   "oracleId": "64fe83b1-5aae-4433-82c3-a11c8c83137e",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "vanishing"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "first-main"
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: vanishing",
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "main-phase"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "620a88c7eda85bc04a6e185b5a36d1f0b22d9b4daa827128deec5c19cc391fcc",
+   "clauseSource": "grammar"
+  }
+ },
+ "Alphinaud Leveilleur": {
+  "card": {
+   "name": "Alphinaud Leveilleur",
+   "typeLine": "Legendary Creature — Elf Wizard",
+   "oracleText": "Partner with Alisaie Leveilleur (When this creature enters, target player may put Alisaie Leveilleur into their hand from their library, then shuffle.)\nVigilance\nEukrasia — Whenever you cast your second spell each turn, draw a card.",
+   "keywords": [
+    "Partner with",
+    "Vigilance",
+    "Eukrasia",
+    "Partner"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "2",
+   "toughness": "4",
+   "layout": "normal",
+   "manaCost": "{3}{U}",
+   "allParts": [
+    {
+     "component": "combo_piece",
+     "name": "Alisaie Leveilleur",
+     "typeLine": "Legendary Creature — Elf Wizard",
+     "printingId": "de9e594c-fe46-4c24-8e64-a5929472453d"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Alphinaud Leveilleur",
+     "typeLine": "Legendary Creature — Elf Wizard",
+     "printingId": "37e4ab61-bf18-4f9f-ba78-3e08a21aaf4d"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a56f6eb344af193e40c",
+   "oracleId": "d16783a4-9980-451b-9af0-33866980bc8d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "elf",
+     "wizard"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "4",
+    "token": false,
+    "keywords": [
+     "partner with",
+     "vigilance",
+     "eukrasia",
+     "partner"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "spell"
+      },
+      "nth": 2
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:cast"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "bffc4a33498512d4bc0a8fd42a3d34fb0e26a4dd1bec33a59281d2d6413d8867",
+   "clauseSource": "grammar"
+  }
+ },
+ "Tuvasa the Sunlit": {
+  "card": {
+   "name": "Tuvasa the Sunlit",
+   "typeLine": "Legendary Creature — Merfolk Shaman",
+   "oracleText": "Tuvasa gets +1/+1 for each enchantment you control.\nWhenever you cast your first enchantment spell each turn, draw a card.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U",
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "G",
+    "U",
+    "W"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{G}{W}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935e20",
+   "oracleId": "6a83d976-8087-48d7-b6f5-63efb8329e99",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "merfolk",
+     "shaman"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "G",
+     "U",
+     "W"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump",
+      "scaling": "per-permanent",
+      "scalingSubject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment",
+       "zone": "battlefield"
+      }
+     },
+     "amount": "+1/+1 for each enchantment you control",
+     "clause": 1,
+     "repeats": "continuous",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment"
+      }
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "object": "self",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "op: modify-pt"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "enchantment"
+      },
+      "nth": 1
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:cast"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "0f8d637e1e109e2ba8e05c02afa0845a86978446cac5d0eb48cb5aab05f9827d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Faerie Vandal": {
+  "card": {
+   "name": "Faerie Vandal",
+   "typeLine": "Creature — Faerie Rogue",
+   "oracleText": "Flash (You may cast this spell any time you could cast an instant.)\nFlying\nWhenever you draw your second card each turn, put a +1/+1 counter on this creature.",
+   "keywords": [
+    "Flying",
+    "Flash"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "1",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{1}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af19407c6",
+   "oracleId": "b872f147-00eb-4cf8-af8c-4144356b2089",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "faerie",
+     "rogue"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "flying",
+     "flash"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 3,
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "draw"
+      ],
+      "nth": 2
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "faces": [
+    {
+     "face": 0,
+     "keywords": [
+      {
+       "name": "flash"
+      }
+     ]
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:draw"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "5d1ddeddd55906fc158a09887887f0cbd7bbfecf5fdb50ec0d0d27ee60645891",
+   "clauseSource": "grammar"
+  }
+ },
+ "Overbeing of Myth": {
+  "card": {
+   "name": "Overbeing of Myth",
+   "typeLine": "Creature — Spirit Avatar",
+   "oracleText": "Overbeing of Myth's power and toughness are each equal to the number of cards in your hand.\nAt the beginning of your draw step, draw an additional card.",
+   "keywords": [],
+   "colors": [
+    "G",
+    "U"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "G",
+    "U"
+   ],
+   "power": "*",
+   "toughness": "*",
+   "layout": "normal",
+   "manaCost": "{G/U}{G/U}{G/U}{G/U}{G/U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af1944aee",
+   "oracleId": "5391f601-b778-413f-a31f-9f8b23b40f5c",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "spirit",
+     "avatar"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G",
+     "U"
+    ],
+    "identity": [
+     "G",
+     "U"
+    ],
+    "cmc": 5,
+    "power": "*",
+    "toughness": "*",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump"
+     },
+     "amount": "the number of cards in your hand",
+     "clause": 1,
+     "repeats": "continuous",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "you",
+       "token": null
+      }
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "object": "self",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "draw-step"
+      ]
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "draw-step"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "53dc7edb785ac06bbd5fdb9bb1525fd20d37cfae6ac5f5ef9a7b43c02db35a0d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Gavel of the Righteous": {
+  "card": {
+   "name": "Gavel of the Righteous",
+   "typeLine": "Artifact — Equipment",
+   "oracleText": "At the beginning of combat on your turn, put a charge counter on this Equipment.\nEquipped creature gets +1/+1 for each counter on this Equipment.\nAs long as this Equipment has four or more counters on it, equipped creature has double strike.\nEquip—Pay {3} or remove a counter from this Equipment.",
+   "keywords": [
+    "Equip"
+   ],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a57f6eb344af194039a",
+   "oracleId": "204a5616-9f19-4d4c-aeb0-d1ec486b9ace",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [
+     "equipment"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "equip"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null,
+       "counter": "charge"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "begin-combat"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "charge"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump"
+     },
+     "host": true,
+     "amount": "+1/+1 for each counter on this Equipment",
+     "clause": 2,
+     "repeats": "continuous",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": {
+       "control": "any",
+       "token": null,
+       "subtype": "equipment"
+      }
+     }
+    },
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "speed-increase"
+     },
+     "host": true,
+     "clause": 3,
+     "repeats": "continuous",
+     "threshold": {
+      "atLeast": 4
+     },
+     "grants": [
+      "double strike"
+     ]
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "begin-combat"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: for-each",
+       "op: modify-pt",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "op: grant-ability",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: equip"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "7256a07383e3bfd8171efcc9710782d0647f9f47c24e2912db376295c0c52196",
+   "clauseSource": "grammar"
+  }
+ },
+ "Drumhunter": {
+  "card": {
+   "name": "Drumhunter",
+   "typeLine": "Creature — Human Druid Warrior",
+   "oracleText": "At the beginning of your end step, if you control a creature with power 5 or greater, you may draw a card.\n{T}: Add {C}.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{3}{G}",
+   "producedMana": [
+    "C"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af1941692",
+   "oracleId": "3aab84f2-731c-4079-9623-0b0c433442c3",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "druid",
+     "warrior"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "end-step"
+      ],
+      "if": {
+       "kind": "control",
+       "need": 1,
+       "nouns": [
+        "creature"
+       ],
+       "minPower": 5,
+       "text": "you control a creature with power 5 or greater"
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unknownTriggers": [
+    "if:end-step"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "295b3aa03bec0bad6c975403661756cd03ec99cabb729c770bda1a130ee8fa94",
+   "clauseSource": "grammar"
+  }
+ },
+ "Scute Mob": {
+  "card": {
+   "name": "Scute Mob",
+   "typeLine": "Creature — Insect",
+   "oracleText": "At the beginning of your upkeep, if you control five or more lands, put four +1/+1 counters on this creature.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 1,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a58f6eb344af1940d42",
+   "oracleId": "f1e0eda0-4a5e-4f1f-8131-ba58a58887cf",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "insect"
+    ],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 1,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "4",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "threshold": {
+      "atLeast": 5
+     },
+     "thresholdSubject": {
+      "control": "you",
+      "token": null,
+      "type": "land",
+      "scope": "all"
+     },
+     "count": {
+      "floor": 4,
+      "ceiling": 4
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "header": {
+      "events": [
+       "upkeep"
+      ],
+      "if": {
+       "kind": "control",
+       "need": 5,
+       "nouns": [
+        "land"
+       ],
+       "text": "you control five or more lands"
+      }
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 4
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "5fbcbddcf8a9e8a339139914dc140b4c3a02e8cf622077b516579586ec21622a",
+   "clauseSource": "grammar"
+  }
+ },
+ "H.E.R.B.I.E., Lovable Robot": {
+  "card": {
+   "name": "H.E.R.B.I.E., Lovable Robot",
+   "typeLine": "Legendary Artifact Creature — Robot Scout",
+   "oracleText": "Flying\nAt the beginning of combat on your turn, if you've cast a noncreature spell this turn, surveil 1.\n{T}: Add {C}.\n{1}, {T}: Add one mana of any color.",
+   "keywords": [
+    "Flying",
+    "Surveil"
+   ],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": "1",
+   "toughness": "1",
+   "layout": "normal",
+   "manaCost": "{2}",
+   "producedMana": [
+    "B",
+    "C",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193ae9c",
+   "oracleId": "064a2f4a-ff3f-4622-8727-24b22965416d",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "artifact",
+     "creature"
+    ],
+    "subtypes": [
+     "robot",
+     "scout"
+    ],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": "1",
+    "toughness": "1",
+    "token": false,
+    "keywords": [
+     "flying",
+     "surveil"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "surveil",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "surveil",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "conditionCares": [
+      "cast:-creature"
+     ],
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{T}",
+     "amount": "1",
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "tap": true
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "mana-generation",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{1}, {T}",
+     "amount": "1",
+     "clause": 4,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{1}",
+      "tap": true
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "header": {
+      "events": [
+       "begin-combat"
+      ],
+      "if": {
+       "kind": "cast",
+       "need": 1,
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": [
+         "artifact",
+         "enchantment",
+         "planeswalker",
+         "instant",
+         "sorcery",
+         "battle"
+        ],
+        "notType": [
+         "creature"
+        ]
+       },
+       "text": "you've cast a noncreature spell this turn"
+      }
+     },
+     "steps": [
+      {
+       "op": "surveil",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 4,
+     "kind": "activated",
+     "cost": {
+      "mana": "{1}",
+      "tap": true
+     },
+     "mana": true,
+     "steps": [
+      {
+       "op": "add-mana",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 0,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [],
+     "colourless": 1,
+     "anyColour": null,
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 1,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    },
+    {
+     "face": 0,
+     "source": "activated",
+     "repeats": "per-cycle",
+     "cost": {
+      "mana": 1,
+      "tap": true,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "W",
+      "U",
+      "B",
+      "R",
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": "any",
+     "amount": {
+      "fixed": 1,
+      "scales": null
+     },
+     "unread": false,
+     "net": 0,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "unknownTriggers": [
+    "if:begin-combat"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "b7d981ad1d7767e72a2d7bccc6da31552a3fcfe19b011befa46ce6a90ce35cec",
+   "clauseSource": "grammar"
+  }
+ },
+ "Demonic Appetite": {
+  "card": {
+   "name": "Demonic Appetite",
+   "typeLine": "Enchantment — Aura",
+   "oracleText": "Enchant creature you control\nEnchanted creature gets +3/+3.\nAt the beginning of your upkeep, sacrifice a creature.",
+   "keywords": [
+    "Enchant"
+   ],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 1,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{B}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6aa131ca22a4c97a52ec4150",
+   "oracleId": "52d34007-38c0-4858-8ec8-c622da916277",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "enchantment"
+    ],
+    "subtypes": [
+     "aura"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": [
+     "enchant"
+    ],
+    "enchants": {
+     "control": "you",
+     "token": null,
+     "type": "creature"
+    }
+   },
+   "abilities": [
+    {
+     "kind": "static",
+     "effect": {
+      "kind": "pump"
+     },
+     "host": true,
+     "amount": "+3/+3",
+     "clause": 2,
+     "repeats": "continuous"
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "static",
+     "steps": [
+      {
+       "op": "other",
+       "verb": "modify-pt",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: modify-pt"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "sacrifice",
+       "object": {
+        "control": "you",
+        "token": null,
+        "type": "creature"
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 19,
+   "segmentHash": "a998cc83396b3932dee957f5a67fd05ff3fb2bc57baf022f95ece0289977f0e9",
+   "clauseSource": "grammar"
+  }
+ },
+ "Howling Mine": {
+  "card": {
+   "name": "Howling Mine",
+   "typeLine": "Artifact",
+   "oracleText": "At the beginning of each player's draw step, if this artifact is untapped, that player draws an additional card.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 2,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{2}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222b27",
+   "oracleId": "d26b27db-a567-4631-b4b6-7294222fbdd1",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 2,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: if",
+       "cond: trigger",
+       "who: another player performs",
+       "self: unplaced"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "draw-step"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "009557d0a5a327be762a060091dfd9d4e1a1620c9de19f93f2db7043369b20ab",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dreamtide Whale": {
+  "card": {
+   "name": "Dreamtide Whale",
+   "typeLine": "Creature — Whale",
+   "oracleText": "Vanishing 2 (This creature enters with two time counters on it. At the beginning of your upkeep, remove a time counter from it. When the last is removed, sacrifice it.)\nWhenever a player casts their second spell each turn, proliferate. (Choose any number of permanents and/or players, then give each another counter of each kind already there.)",
+   "keywords": [
+    "Vanishing",
+    "Proliferate"
+   ],
+   "colors": [
+    "U"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "U"
+   ],
+   "power": "7",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{2}{U}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af1222313",
+   "oracleId": "ee8c0b4c-03c5-4da5-b4f1-028c845384af",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "whale"
+    ],
+    "layout": "normal",
+    "colors": [
+     "U"
+    ],
+    "identity": [
+     "U"
+    ],
+    "cmc": 3,
+    "power": "7",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "vanishing",
+     "proliferate"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "proliferate",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "emits": [
+      {
+       "verb": "proliferate",
+       "subject": {
+        "control": "any",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "steps": [
+      {
+       "op": "proliferate",
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: vanishing",
+       "derive: unknownTriggers"
+      ]
+     }
+    }
+   ],
+   "unknownTriggers": [
+    "narrowing:cast"
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "2d9fdd397c8566d6a51f244014e27e2f502497d88c8f0a2b557d7619cff7fd58",
+   "clauseSource": "grammar"
+  }
+ },
+ "Morbid Opportunist": {
+  "card": {
+   "name": "Morbid Opportunist",
+   "typeLine": "Creature — Human Rogue",
+   "oracleText": "Whenever one or more other creatures die, draw a card. This ability triggers only once each turn.",
+   "keywords": [],
+   "colors": [
+    "B"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B"
+   ],
+   "power": "1",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{2}{B}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af12226ef",
+   "oracleId": "322f44f0-e6da-4ee0-b474-e7d5e9a461c5",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "human",
+     "rogue"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B"
+    ],
+    "identity": [
+     "B"
+    ],
+    "cmc": 3,
+    "power": "1",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "dies"
+      ],
+      "subject": {
+       "control": "any",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "other": true
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "dies"
+      ],
+      "actor": "each-player",
+      "oncePerTurn": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "cc01a0fe2834d90dd5a6c80042bbeec41ad693313e7dffc506533530d1b7443b",
+   "clauseSource": "grammar"
+  }
+ },
+ "Welcoming Vampire": {
+  "card": {
+   "name": "Welcoming Vampire",
+   "typeLine": "Creature — Vampire",
+   "oracleText": "Flying\nWhenever one or more other creatures you control with power 2 or less enter, draw a card. This ability triggers only once each turn.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{2}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac8f6eb344af1221cfa",
+   "oracleId": "605c1ee0-5e8a-4e0a-a99b-42a38873f822",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "vampire"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "all",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you",
+      "oncePerTurn": true
+     },
+     "header": {
+      "events": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      },
+      "batch": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "c50d1acf82a01879c97e63d1045bb7ad93d54f864bf087cf10bdd75acb521b57",
+   "clauseSource": "grammar"
+  }
+ },
+ "Marneus Calgar": {
+  "card": {
+   "name": "Marneus Calgar",
+   "typeLine": "Legendary Creature — Astartes Warrior",
+   "oracleText": "Double strike\nMaster Tactician — Whenever one or more tokens you control enter, draw a card.\nChapter Master — {6}: Create two 2/2 white Astartes Warrior creature tokens with vigilance.",
+   "keywords": [
+    "Double strike",
+    "Master Tactician",
+    "Chapter Master"
+   ],
+   "colors": [
+    "B",
+    "U",
+    "W"
+   ],
+   "manaValue": 5,
+   "colorIdentity": [
+    "B",
+    "U",
+    "W"
+   ],
+   "power": "3",
+   "toughness": "5",
+   "layout": "normal",
+   "manaCost": "{2}{W}{U}{B}",
+   "allParts": [
+    {
+     "component": "token",
+     "name": "Astartes Warrior",
+     "typeLine": "Token Creature — Astartes Warrior",
+     "printingId": "2077e1c1-744b-4379-b4ab-220642873c2d"
+    },
+    {
+     "component": "combo_piece",
+     "name": "Marneus Calgar",
+     "typeLine": "Legendary Creature — Astartes Warrior",
+     "printingId": "eda1fe2f-8a95-4690-ade7-13a5b7f58233"
+    }
+   ],
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af194571a",
+   "oracleId": "f6479f7e-01f4-49f1-a444-04bf38934f6b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "astartes",
+     "warrior"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "U",
+     "W"
+    ],
+    "identity": [
+     "B",
+     "U",
+     "W"
+    ],
+    "cmc": 5,
+    "power": "3",
+    "toughness": "5",
+    "token": false,
+    "keywords": [
+     "double strike",
+     "master tactician",
+     "chapter master"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": true,
+       "scope": "all"
+      },
+      "batched": true
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "token-generation",
+      "subject": {
+       "control": "you",
+       "token": true,
+       "type": "creature",
+       "subtype": [
+        "astartes",
+        "warrior"
+       ],
+       "scope": "all",
+       "colors": [
+        "W"
+       ],
+       "stats": [
+        {
+         "metric": "power",
+         "op": "eq",
+         "value": 2
+        },
+        {
+         "metric": "toughness",
+         "op": "eq",
+         "value": 2
+        }
+       ],
+       "keyword": [
+        "vigilance"
+       ]
+      }
+     },
+     "cost": "{6}",
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "create-token",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": true,
+        "keyword": [
+         "vigilance"
+        ],
+        "colors": [
+         "W"
+        ],
+        "type": "creature",
+        "subtype": [
+         "astartes",
+         "warrior"
+        ],
+        "scope": "all",
+        "stats": [
+         {
+          "metric": "power",
+          "op": "eq",
+          "value": 2
+         },
+         {
+          "metric": "toughness",
+          "op": "eq",
+          "value": 2
+         }
+        ]
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 3,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     },
+     "payment": {
+      "mana": "{6}"
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "header": {
+      "events": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": true
+      },
+      "batch": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger",
+       "later: counted amount"
+      ]
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "activated",
+     "cost": {
+      "mana": "{6}"
+     },
+     "steps": [
+      {
+       "op": "create",
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "48e00e6f0d85a67a531b86712de5340d780a4b5a9fdd357811b2b2397fb9c319",
+   "clauseSource": "grammar"
+  }
+ },
+ "Dina, Essence Brewer": {
+  "card": {
+   "name": "Dina, Essence Brewer",
+   "typeLine": "Legendary Creature — Dryad Druid",
+   "oracleText": "Whenever you sacrifice a creature, draw a card. This ability triggers only once each turn.\n{2}, {T}, Sacrifice another creature: You gain X life and put X +1/+1 counters on target creature you control, where X is the sacrificed creature's power.",
+   "keywords": [],
+   "colors": [
+    "B",
+    "G"
+   ],
+   "manaValue": 3,
+   "colorIdentity": [
+    "B",
+    "G"
+   ],
+   "power": "2",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{1}{B}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a4ef6eb344af1935e3c",
+   "oracleId": "f61c1dc4-2f09-4b50-957f-ee656c659072",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "dryad",
+     "druid"
+    ],
+    "layout": "normal",
+    "colors": [
+     "B",
+     "G"
+    ],
+    "identity": [
+     "B",
+     "G"
+    ],
+    "cmc": 3,
+    "power": "2",
+    "toughness": "3",
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{2}, {T}, Sacrifice another creature",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "other": true,
+        "type": "creature"
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "other": true,
+        "type": "creature"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature",
+       "control": "you"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "other": true,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      },
+      "scaling": "x-cost"
+     },
+     "cost": "{2}, {T}, Sacrifice another creature",
+     "amount": "X",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature",
+       "control": "you"
+      }
+     ],
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 0,
+      "ceiling": null,
+      "scalesWith": "mana"
+     },
+     "payment": {
+      "mana": "{2}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "other": true,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "target"
+      }
+     },
+     "cost": "{2}, {T}, Sacrifice another creature",
+     "amount": "the sacrificed creature's power",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "target",
+        "counter": "+1/+1"
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "targets": [
+      {
+       "type": "creature",
+       "control": "you"
+      }
+     ],
+     "repeats": "per-cycle",
+     "payment": {
+      "mana": "{2}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "other": true,
+         "type": "creature"
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "sacrifice"
+      ],
+      "actor": "you",
+      "oncePerTurn": true
+     },
+     "header": {
+      "events": [
+       "sacrifice"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature"
+      }
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{2}",
+      "tap": true,
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "control": "you",
+         "token": null,
+         "other": true,
+         "type": "creature"
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "gain-life",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        2
+       ]
+      },
+      {
+       "op": "add-counter",
+       "unread": [
+        "counted amount"
+       ],
+       "abilities": [
+        3
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "later: counted amount"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "6028299c920a1648a170508356f6d2d7755cc0637d290807aab690e196c0c653",
+   "clauseSource": "grammar"
+  }
+ },
+ "Vanguard Seraph": {
+  "card": {
+   "name": "Vanguard Seraph",
+   "typeLine": "Creature — Angel Warrior",
+   "oracleText": "Flying\nWhenever you gain life for the first time each turn, surveil 1. (Look at the top card of your library. You may put it into your graveyard.)",
+   "keywords": [
+    "Flying",
+    "Surveil"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{3}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a5cf6eb344af19451e6",
+   "oracleId": "3250466f-82a4-45e1-9722-ff247ddf8c15",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "angel",
+     "warrior"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 4,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying",
+     "surveil"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "surveil",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "gain-life"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "surveil",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "gain-life"
+      ],
+      "actor": "you",
+      "firstEachTurn": true
+     },
+     "steps": [
+      {
+       "op": "surveil",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "41f98bfce8c14cbdf25a9166fbb7d8e8f5ed62b66b7739bd6fb7671ab1029dc2",
+   "clauseSource": "grammar"
+  }
+ },
+ "Leonardo, the Balance": {
+  "card": {
+   "name": "Leonardo, the Balance",
+   "typeLine": "Legendary Creature — Mutant Ninja Turtle",
+   "oracleText": "Whenever a token you control enters, you may put a +1/+1 counter on each creature you control. Do this only once each turn.\n{W}{U}{B}{R}{G}: Creatures you control gain menace, trample, and lifelink until end of turn.\nPartner—Character select (You can have two commanders if both have this ability.)",
+   "keywords": [
+    "Partner"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "B",
+    "G",
+    "R",
+    "U",
+    "W"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{3}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736acaf6eb344af1223d4a",
+   "oracleId": "46ea8d02-b087-44f7-8403-93ffc1d3a8ad",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "legendary",
+     "creature"
+    ],
+    "subtypes": [
+     "mutant",
+     "ninja",
+     "turtle"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "B",
+     "G",
+     "R",
+     "U",
+     "W"
+    ],
+    "cmc": 4,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "partner"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "scope": "each"
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": true
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "creature",
+        "scope": "each",
+        "counter": "+1/+1"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "keyword-grant",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "cost": "{W}{U}{B}{R}{G}",
+     "clause": 2,
+     "repeats": "repeatable",
+     "payment": {
+      "mana": "{W}{U}{B}{R}{G}"
+     },
+     "grants": [
+      "lifelink",
+      "menace",
+      "trample"
+     ]
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "limits": {
+      "doOnce": true
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger (header read whole)"
+      ]
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{W}{U}{B}{R}{G}"
+     },
+     "steps": [
+      {
+       "op": "other",
+       "verb": "grant-ability",
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability"
+      },
+      {
+       "op": "other",
+       "verb": "grant-ability"
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "op: grant-ability",
+       "bundle: duplicate step",
+       "later: duration"
+      ]
+     }
+    },
+    {
+     "clause": 0,
+     "kind": "static",
+     "steps": [],
+     "read": {
+      "complete": false,
+      "unread": [
+       "keyword: partner"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 13,
+   "segmentHash": "8cfc97891a53579443a03ab71a07a46fafdebd2e52c71b5d0b2ea46d561ff22d",
+   "clauseSource": "grammar"
+  }
+ },
+ "Exemplar of Light": {
+  "card": {
+   "name": "Exemplar of Light",
+   "typeLine": "Creature — Angel",
+   "oracleText": "Flying\nWhenever you gain life, put a +1/+1 counter on this creature.\nWhenever you put one or more +1/+1 counters on this creature, draw a card. This ability triggers only once each turn.",
+   "keywords": [
+    "Flying"
+   ],
+   "colors": [
+    "W"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "W"
+   ],
+   "power": "3",
+   "toughness": "3",
+   "layout": "normal",
+   "manaCost": "{2}{W}{W}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a736ac9f6eb344af122231b",
+   "oracleId": "9ad730b5-8950-4215-9319-387e2970dd22",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "angel"
+    ],
+    "layout": "normal",
+    "colors": [
+     "W"
+    ],
+    "identity": [
+     "W"
+    ],
+    "cmc": 4,
+    "power": "3",
+    "toughness": "3",
+    "token": false,
+    "keywords": [
+     "flying"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "counter-placement",
+      "subject": {
+       "control": "any",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "gain-life"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "counter-added",
+       "subject": {
+        "control": "any",
+        "token": null,
+        "counter": "+1/+1",
+        "self": true
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "repeatable",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "counter-added"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "self": true,
+       "counter": "+1/+1"
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 3,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "gain-life"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "add-counter",
+       "object": "self",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 3,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "counter-added"
+      ],
+      "self": true,
+      "actor": "you",
+      "oncePerTurn": true
+     },
+     "header": {
+      "events": [
+       "counter-added"
+      ],
+      "self": true,
+      "counter": "+1/+1",
+      "batch": true
+     },
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "cond: trigger"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 12,
+   "segmentHash": "e01f81ff0a6362907719baaf7892f5993bb4c34894fdbbf24d6198b770ef19ea",
+   "clauseSource": "grammar"
+  }
+ },
+ "Irreverent Gremlin": {
+  "card": {
+   "name": "Irreverent Gremlin",
+   "typeLine": "Creature — Gremlin",
+   "oracleText": "Menace (This creature can't be blocked except by two or more creatures.)\nWhenever another creature you control with power 2 or less enters, you may discard a card. If you do, draw a card. Do this only once each turn.",
+   "keywords": [
+    "Menace"
+   ],
+   "colors": [
+    "R"
+   ],
+   "manaValue": 2,
+   "colorIdentity": [
+    "R"
+   ],
+   "power": "2",
+   "toughness": "2",
+   "layout": "normal",
+   "manaCost": "{1}{R}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a59f6eb344af194269a",
+   "oracleId": "44594004-52e7-4ce6-8eb0-61f72fd9c73b",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "creature"
+    ],
+    "subtypes": [
+     "gremlin"
+    ],
+    "layout": "normal",
+    "colors": [
+     "R"
+    ],
+    "identity": [
+     "R"
+    ],
+    "cmc": 2,
+    "power": "2",
+    "toughness": "2",
+    "token": false,
+    "keywords": [
+     "menace"
+    ]
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": ""
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "discard",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 2,
+     "repeats": "per-turn",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 2,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "enters"
+      ],
+      "actor": "you"
+     },
+     "limits": {
+      "doOnce": true
+     },
+     "steps": [
+      {
+       "op": "discard",
+       "may": true,
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        1
+       ]
+      }
+     ],
+     "read": {
+      "complete": false,
+      "unread": [
+       "link: if-did",
+       "cond: trigger (header read whole)"
+      ]
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "09996a3c5476cd8e61c6bf48004effe933f20f2d96cc93a0d22425d85c98d21c",
+   "clauseSource": "grammar"
+  }
+ },
+ "Skyshroud Claim": {
+  "card": {
+   "name": "Skyshroud Claim",
+   "typeLine": "Sorcery",
+   "oracleText": "Search your library for up to two Forest cards, put them onto the battlefield, then shuffle.",
+   "keywords": [],
+   "colors": [
+    "G"
+   ],
+   "manaValue": 4,
+   "colorIdentity": [
+    "G"
+   ],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{3}{G}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a53f6eb344af193b3a8",
+   "oracleId": "376c9d3f-21d3-4251-bb6a-026fa9e1b0e1",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "sorcery"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [
+     "G"
+    ],
+    "identity": [
+     "G"
+    ],
+    "cmc": 4,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": "search",
+      "subject": {
+       "control": "you",
+       "token": null,
+       "subtype": "forest"
+      }
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "search",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": "forest",
+        "fromZone": "library",
+        "type": "land"
+       }
+      }
+     ],
+     "librarySearch": "yours",
+     "toZone": "battlefield",
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "amount": "2",
+     "emits": [
+      {
+       "verb": "enters",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "subtype": "forest",
+        "fromZone": "library",
+        "type": "land",
+        "owner": "you"
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once",
+     "count": {
+      "floor": 2,
+      "ceiling": 2
+     }
+    },
+    {
+     "kind": "on-cast",
+     "effect": {
+      "kind": ""
+     },
+     "emits": [
+      {
+       "verb": "shuffle",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "once"
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "spell",
+     "steps": [
+      {
+       "op": "search",
+       "upTo": true,
+       "amount": {
+        "fixed": 2
+       },
+       "abilities": [
+        0
+       ]
+      },
+      {
+       "op": "put",
+       "abilities": [
+        1
+       ]
+      },
+      {
+       "op": "shuffle",
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": [],
+      "foundPut": true
+     }
+    }
+   ],
+   "manaLines": [
+    {
+     "face": 0,
+     "source": "fetch",
+     "repeats": "once",
+     "cost": {
+      "mana": 4,
+      "tap": false,
+      "sacrificeSelf": false,
+      "sacrificeOther": false,
+      "life": 0,
+      "counters": null,
+      "tapOther": false,
+      "loyalty": null,
+      "consumes": [],
+      "other": []
+     },
+     "colours": [
+      "G"
+     ],
+     "colourless": 0,
+     "anyColour": null,
+     "unread": false,
+     "amount": {
+      "fixed": 2,
+      "scales": null
+     },
+     "net": -2,
+     "gate": null,
+     "restriction": null,
+     "timing": "now",
+     "producesToken": null,
+     "trigger": null
+    }
+   ],
+   "landFetch": {
+    "kind": "spell",
+    "tapped": false,
+    "reach": [
+     "G"
+    ]
+   },
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "e7fea2af8ca886eab4132982ac363e939849c138cfb8547e28ce5f0825a7212e",
+   "clauseSource": "model"
+  }
+ },
+ "Fountain of Renewal": {
+  "card": {
+   "name": "Fountain of Renewal",
+   "typeLine": "Artifact",
+   "oracleText": "At the beginning of your upkeep, you gain 1 life.\n{3}, Sacrifice this artifact: Draw a card.",
+   "keywords": [],
+   "colors": [],
+   "manaValue": 1,
+   "colorIdentity": [],
+   "power": null,
+   "toughness": null,
+   "layout": "normal",
+   "manaCost": "{1}",
+   "gameChanger": false,
+   "commanderLegality": "legal"
+  },
+  "tags": {
+   "_id": "6a932a55f6eb344af193d1ac",
+   "oracleId": "df024c55-c008-48ec-a1a5-02ce336e3de6",
+   "schemaVersion": 1,
+   "promptVersion": 0,
+   "model": "derived",
+   "characteristics": {
+    "types": [
+     "artifact"
+    ],
+    "subtypes": [],
+    "layout": "normal",
+    "colors": [],
+    "identity": [],
+    "cmc": 1,
+    "power": null,
+    "toughness": null,
+    "token": false,
+    "keywords": []
+   },
+   "abilities": [
+    {
+     "kind": "triggered",
+     "effect": {
+      "kind": "lifegain",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "trigger": {
+      "verbs": [
+       "upkeep"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "gain-life",
+       "subject": {
+        "control": "you",
+        "token": null
+       }
+      }
+     ],
+     "clause": 1,
+     "repeats": "per-cycle",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": ""
+     },
+     "cost": "{3}, Sacrifice this artifact",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "sacrifice",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "artifact",
+        "self": true
+       },
+       "instantSpeed": true
+      },
+      {
+       "verb": "dies",
+       "subject": {
+        "control": "you",
+        "token": null,
+        "type": "artifact",
+        "self": true
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    },
+    {
+     "kind": "activated",
+     "effect": {
+      "kind": "draw-card",
+      "subject": {
+       "control": "you",
+       "token": null
+      }
+     },
+     "cost": "{3}, Sacrifice this artifact",
+     "amount": "1",
+     "emits": [
+      {
+       "verb": "draw",
+       "subject": {
+        "control": "you",
+        "token": null
+       },
+       "instantSpeed": true
+      }
+     ],
+     "clause": 2,
+     "repeats": "once",
+     "count": {
+      "floor": 1,
+      "ceiling": 1
+     },
+     "payment": {
+      "mana": "{3}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     }
+    }
+   ],
+   "units": [
+    {
+     "clause": 1,
+     "kind": "triggered",
+     "trigger": {
+      "events": [
+       "upkeep"
+      ],
+      "actor": "you"
+     },
+     "steps": [
+      {
+       "op": "gain-life",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        0
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    },
+    {
+     "clause": 2,
+     "kind": "activated",
+     "cost": {
+      "mana": "{3}",
+      "sacrifice": [
+       {
+        "amount": "1",
+        "subject": {
+         "self": true
+        }
+       }
+      ]
+     },
+     "costAbilities": [
+      1
+     ],
+     "steps": [
+      {
+       "op": "draw",
+       "amount": {
+        "fixed": 1
+       },
+       "abilities": [
+        2
+       ]
+      }
+     ],
+     "read": {
+      "complete": true,
+      "unread": []
+     }
+    }
+   ],
+   "deriveVersion": 641,
+   "normalizeVersion": 14,
+   "segmentHash": "ec262338b09507e613b3161dfdae8f4fa9d2e01223a4ddfcfb39f7ce9d8411d1",
+   "clauseSource": "grammar"
+  }
+ }
+}

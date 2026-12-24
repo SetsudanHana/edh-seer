@@ -17,7 +17,8 @@
 import type { ExtraCost } from "./extra-cost.js";
 import { ENTERS_TAPPED, NO_ACTION, VERB_ALIAS } from "@edh-seer/tagger/action-verbs";
 import { whoPerforms } from "@edh-seer/tagger/census-shared";
-import type { Step, Unit } from "@edh-seer/tagger/schema";
+import type { HeaderIf, Step, Unit } from "@edh-seer/tagger/schema";
+import { TURN_STEPS } from "./events.js";
 import { boardGateOf } from "../../gate.js";
 
 /** E5b's coverage list in ACTION VERBS, as spec section 4 row E5b prints it: draw, add-mana, search, put and return (to hand or battlefield), untap, add-counter, gain-life,
@@ -29,6 +30,11 @@ export const E5B_COVERAGE_ASSUMED: readonly string[] = ["shuffle", "cost-modify"
 export const E5B_COVERAGE: ReadonlySet<string> = new Set([...E5B_COVERAGE_SPEC, ...E5B_COVERAGE_ASSUMED]);
 /** E5b-F6: the verbs only the clause path runs (`proliferate`, CR 701.34a). The flag-off engine never runs them, so its not-run report keeps calling such a unit unhandled (`engineReasons` takes `clauses`). */
 export const E5B_COVERAGE_CLAUSES: ReadonlySet<string> = new Set([...E5B_COVERAGE, "proliferate"]);
+/** WHAT A TRIGGER ASKS BESIDE ITS EVENT AND ITS FILTER (#1993, T4): written by `trustedCard` alone (`more-triggers.ts`, `moreTriggers`), on a unit whose whole header it could read; a unit without it is refused for a step of the turn as before.
+ *  `nth`: the Nth such event of a turn, all of the turn counted. `if`: the condition right after the event (CR 603.4). */
+export interface TriggerAsks { nth?: number; if?: HeaderIf }
+export type AskingUnit = Unit & { asks?: TriggerAsks };
+export const asksOf = (u: Unit): TriggerAsks | undefined => (u as AskingUnit).asks;
 /** E5b's trigger verbs (section 4 row E5b). */
 export const E5B_TRIGGER_VERBS: ReadonlySet<string> = new Set(["enters", "dies", "leaves", "cast", "land-play", "draw", "discard", "upkeep", "end-step", "taps", "create-token", "sacrifice", "counter-added", "gain-life", "lose-life"]);
 /** An action outside the list that the card form (2.9) has a Step.op for, as against a continuous effect with no unit. */
@@ -105,7 +111,7 @@ export function engineReasons(u: Unit, text: string, clauses = false, paid?: Ext
     if (!clauses && u.trigger?.union === true) out.push("trigger: union (clause path only)");
     const ev = u.trigger?.events ?? [];
     if (ev.length === 0) out.push("trigger: none derived");
-    else { const outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e)))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
+    else { const asked = asksOf(u) !== undefined, outside = [...new Set(ev.filter((e) => !E5B_TRIGGER_VERBS.has(e) && !(asked && TURN_STEPS.has(e))))]; if (outside.length > 0) out.push(`trigger: ${outside.join(", ")}`); }
   }
   const covered = clauses ? E5B_COVERAGE_CLAUSES : E5B_COVERAGE;
   const outside = [...new Set(clauses && u.modes !== undefined && chooseOne(u.modes) ? bestModeVerbs(u, text, covered) : unitVerbs(u, text, clauses).filter((v) => !covered.has(v)))];
@@ -145,11 +151,11 @@ export function activationReasons(u: Unit, paid?: ExtraCost | string): string[] 
 
 const ONCE_PER_TURN = "limits: once-per-turn (engine)";
 /** CF3a (CR 602.5b, 603.2h, 602.5d, 307.5): THE LIMITS NOTHING HONOURS (an activated unit's on the clause path are `activationReasons`'): a unit that carries one is refused whatever its read says: a field the engine does not apply must never become invisible once derive's unread reason for it is gone. The reason is STRUCTURAL (it reads the fields, never the unread words).
- *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") need a per-turn use count the engine does not keep: `limits: once-per-turn (engine)` until an engine unit tracks uses.
+ *  `trigger.oncePerTurn` ("This ability triggers only once each turn"), `trigger.firstEachTurn` ("for the first time each turn") and `limits.doOnce` ("Do this only once each turn") are `limits: once-per-turn (engine)`: no header with one is read whole yet.
  *  `limits.timing`, `perTurn` and `if` on an activated unit are the activation's own timing and count: `limits: activation (engine)`, asked of a mana ability and in the report's join. A loyalty limit alone (`limits.loyalty`, from the cost) is the legacy loyalty path's and is not refused here: it is no new field the unit's reading made visible. */
 export function limitReasons(u: Unit): string[] {
   const out: string[] = [];
-  if (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true) out.push(ONCE_PER_TURN);
+  if (asksOf(u) === undefined && (u.trigger?.oncePerTurn === true || u.trigger?.firstEachTurn === true || u.limits?.doOnce === true)) out.push(ONCE_PER_TURN);
   if (u.limits !== undefined && (u.limits.timing !== undefined || u.limits.perTurn !== undefined || u.limits.if !== undefined)) out.push("limits: activation (engine)");
   return out;
 }

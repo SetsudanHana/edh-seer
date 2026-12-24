@@ -3,10 +3,11 @@
  *  FAIL CLOSED: a header of a face that is not in play is not trusted (`faceInPlay`; CR 712.6c: a permanent with its front face up has only that face's characteristics). A header that a card's PRINTED numbers could satisfy when the object on the battlefield does not is not trusted (`misjudged`), nor is a card that a keyword ends or charges for at our upkeep.
  *  Pure and browser-safe.
  *  THE FILTER (T3): what the header asks for is rewritten in words the object test reads (`askable`: "a historic spell", "an Aura, Equipment, or Vehicle spell", "a colorless spell"), and which cards each clause hears is worked out once per run (`hearing`): a cast asks the spell, a discard the card, any other event the permanent.
- *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`). */
+ *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`).
+ *  THE STEPS, COUNTS AND CONDITIONS (T4): a header derive reads whole but `Unit.trigger` cannot hold (`Unit.header`) is made the unit's trigger, and what it asks beside its event is on the unit as `asks` (`TriggerAsks`), answered as it triggers and as it resolves (`legacy.ts`). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
-import type { Unit } from "@edh-seer/tagger/schema";
+import type { HeaderIf, Unit } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { countsAsLand } from "../../typeline.js";
 import { CREATURE_SUBTYPES } from "@edh-seer/tagger/subtypes";
@@ -16,8 +17,8 @@ import { UPKEEP_KEYWORDS } from "./clause-plan.js";
 import type { ClauseDef } from "./clauses.js";
 import { factsOfCard, namesType, type Heard } from "./dispatch.js";
 import { EVENT_OF_VERB, EV_CAST, EV_DIES, EV_DISCARD } from "./events.js";
-import { objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
-import { PAYABLE_SYMBOL, dropParens } from "./unit-gaps.js";
+import { filterGaps, objectSatisfies, type EngineFilter, type ObjectFacts } from "./object.js";
+import { PAYABLE_SYMBOL, dropParens, type AskingUnit, type TriggerAsks } from "./unit-gaps.js";
 import { segment } from "@edh-seer/tagger/segment";
 
 /** CAN THE PRINTED CARD PASS A TEST THE OBJECT FAILS, and the engine not tell? "Power 2 or less" of a creature that dies (its counters are not read; of one that ENTERS the run asks `growsItself` and `raisesOthers`), and a permanent that is no creature (a printed creature may be none, `permanentFacts`). */
@@ -73,39 +74,71 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
   return { ...u, steps: bare(u.steps), cost: { mana }, read };
 }
 
+/** The events that may be counted over a turn: ours, about no object the count would have to know but a spell. Life lost is not one: a fetch land or a painland costs life the engine does not take, so its first loss of a turn may be a later one. */
+const COUNTED_EVENTS: ReadonlySet<string> = new Set(["cast", "draw", "gain-life"]);
+/** THE UNIT AS THE HEADER DERIVE READ WHOLE (`Unit.header`, T4), or as it stands when only the step of combat kept it out: its trigger, the subject its abilities are to hold (`undefined`: the stored one), and what it asks beside them. Undefined: nothing of the kind, or something the engine cannot answer. */
+function askingUnit(u: Unit): { unit: AskingUnit; subject?: SubjectFilter } | undefined {
+  const h = u.header;
+  // A batch and the once-each-turn limits are not run yet.
+  if (h?.batch === true || h?.counter !== undefined || u.trigger?.firstEachTurn === true || u.trigger?.oncePerTurn === true || u.limits?.doOnce === true) return undefined;
+  const events = h?.events ?? u.trigger?.events ?? [];
+  const complete = u.read.unread.every((r) => r === HEADER_READ);
+  if (h === undefined && (!complete || u.trigger?.actor !== "you" || !events.includes("begin-combat"))) return undefined;
+  const asks: TriggerAsks = {}, nth = h?.nth;
+  if (nth !== undefined) { if (events.length !== 1 || !COUNTED_EVENTS.has(events[0]!)) return undefined; asks.nth = nth; }
+  if (h?.if !== undefined) {
+    const on: HeaderIf = h.if.kind === "cast" ? { ...h.if, subject: askable(["cast"], h.if.subject) } : h.if;
+    if (on.kind === "cast" && filterGaps(on.subject).length > 0) return undefined;
+    asks.if = on;
+  }
+  if (h === undefined) return { unit: { ...u, asks } };
+  const subject: SubjectFilter = h.self === true ? { control: "you", token: null, self: true } : h.subject ?? { control: "you", token: null };
+  return { unit: { ...u, trigger: { events, ...(h.self === true ? { self: true as const } : {}), actor: "you" }, asks, read: { complete: true, unread: [] } }, subject };
+}
+/** The names derive lists a refused trigger of these events under (`CardTags.unknownTriggers`). */
+const refusedAs = (events: readonly string[]): string[] => events.flatMap((e) => (e === "first-main" || e === "second-main" ? ["main-phase"] : [e])).flatMap((e) => [e, `if:${e}`, `narrowing:${e}`]);
+
 /** The reasons `trustedCard` may take away. */
-const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "cond: trigger", "link: if-did"]);
+const ASKED_FOR: ReadonlySet<string> = new Set([HEADER_READ, "link: if-did"]);
+const UNKNOWN = "derive: unknownTriggers";
 const memo = new WeakMap<DeckCard, { tags: DeckCard["tags"]; card: DeckCard["card"]; out: DeckCard }>();
 /** The card with its trusted headers read, made once per card: the plans are kept by the card they are made of (`planKept`). A card with none is itself. */
 export function trustedCard(dc: DeckCard): DeckCard {
   const units = dc.tags?.units as readonly Unit[] | undefined;
-  if (units === undefined || !units.some((u) => u.kind === "triggered" && (u.read.unread.length === 0 || u.read.unread.some((r) => ASKED_FOR.has(r))))) return dc;
+  if (units === undefined || !units.some((u) => u.kind === "triggered" && (u.header !== undefined || u.read.unread.length === 0 || u.read.unread.some((r) => ASKED_FOR.has(r))))) return dc;
   const kept = memo.get(dc);
   if (kept !== undefined && kept.tags === dc.tags && kept.card === dc.card) return kept.out;
   let out = dc;
   const face = faceInPlay(dc.card);
-  // CEILING: refused, not run, as for an activation (`planOf`): the upkeep payment and the counters are not played, so the permanent would stay and trigger for ever. Measured 2026-12-24 at DERIVE 640: 5 cards of the corpus (Soultether Golem, Cold Snap, Mystic Remora, Tangle Wire, Dystopia); of them Mystic Remora is in the 277 decks, and it waits for opponents anyway.
+  // CEILING: refused, not run, as for an activation (`planOf`): the upkeep payment and the counters are not played, so the permanent would stay and trigger for ever. Measured 2026-12-24 at DERIVE 640: 5 cards of the corpus (Soultether Golem, Cold Snap, Mystic Remora, Tangle Wire, Dystopia); of them Mystic Remora is in the 277 decks, and it waits for opponents anyway. The headers of DERIVE 641 add one, Four Knocks (1 deck).
   if (!(dc.card.keywords ?? []).some((k) => UPKEEP_KEYWORDS.has(k.toLowerCase()))) {
     // The printed clauses are asked only of a card with an "if you do".
     const texts = units.some((u) => u.read.unread.includes("link: if-did")) ? new Map(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").map((g) => [g.id, g.text] as const)) : undefined;
     let changed = false;
-    const abilities = [...dc.tags!.abilities];
+    const abilities = [...dc.tags!.abilities], unknown = [...(dc.tags!.unknownTriggers ?? [])];
     const next = units.map((u): Unit => {
       if ((u.face ?? 0) !== face || u.kind !== "triggered") return u;
-      const own = abilities.flatMap((a, i) => (a.clause === u.clause && a.kind === "triggered" && a.trigger !== undefined ? [i] : [])), text = texts?.get(u.clause) ?? "";
-      const read = paidUnit(u, text) ?? u;
-      const trusted = read.read.unread.includes(HEADER_READ);
+      const mine = abilities.flatMap((a, i) => (a.clause === u.clause && a.kind === "triggered" ? [i] : [])), own = mine.filter((i) => abilities[i]!.trigger !== undefined);
+      const paid = paidUnit(u, texts?.get(u.clause) ?? ""), asking = askingUnit(paid ?? u), read = asking?.unit ?? paid ?? u;
       // A plain header ("whenever you cast a spell") asks for a rewritten subject too.
-      if (!trusted && read === u && !u.read.complete) return u;
-      if (trusted && own.some((i) => misjudged(u.trigger!.events, abilities[i]!.trigger!.subject))) return u;
+      if (read === u && !u.read.complete && !u.read.unread.includes(HEADER_READ)) return u;
+      const events = read.trigger?.events ?? [], says = asking?.subject;
+      // The subject of a header derive read is written on the abilities of the clause, which is where the filter is read (`clauses.ts`).
+      if (says !== undefined ? mine.length === 0 || misjudged(events, says) : (read !== u || !u.read.complete) && own.some((i) => misjudged(events, abilities[i]!.trigger!.subject))) return u;
       let asks = false;
-      for (const i of own) { const a = abilities[i]!, subject = askable(u.trigger?.events ?? [], a.trigger!.subject); if (subject !== a.trigger!.subject) { abilities[i] = { ...a, trigger: { ...a.trigger!, subject } }; asks = true; } }
-      if (!trusted && read === u && !asks) return u;
-      changed = true;
+      for (const i of says !== undefined ? mine : own) {
+        const a = abilities[i]!, was = a.trigger?.subject, subject = askable(events, says ?? was!);
+        if (subject !== was) { abilities[i] = { ...a, trigger: says !== undefined ? { verbs: events, subject } as typeof a.trigger & object : { ...a.trigger!, subject } }; asks = true; }
+      }
       const unread = read.read.unread.filter((r) => r !== HEADER_READ);
+      if (read === u && unread.length === u.read.unread.length && !asks) return u;
+      changed = true;
+      if (u.trigger === undefined) { const at = unknown.findIndex((x) => refusedAs(events).includes(x)); if (at >= 0) unknown.splice(at, 1); }
       return { ...read, read: { ...read.read, complete: unread.length === 0, unread } };
     });
-    if (changed) out = { ...dc, tags: { ...dc.tags!, abilities, units: next } };
+    // THE CARD'S OWN ROW says that some trigger of it is refused: with every one of them read, it says nothing.
+    const all = unknown.length > 0 || (dc.tags!.unknownTriggers?.length ?? 0) === 0 ? next : next.map((u) => { if (u.clause !== 0 || !u.read.unread.includes(UNKNOWN)) return u; const unread = u.read.unread.filter((r) => r !== UNKNOWN); return { ...u, read: { ...u.read, complete: unread.length === 0, unread } }; });
+    if (changed) { const { unknownTriggers: _was, ...tags } = dc.tags!; out = { ...dc, tags: { ...tags, ...(unknown.length > 0 ? { unknownTriggers: unknown } : {}), abilities, units: all } }; }
   }
   memo.set(dc, { tags: dc.tags, card: dc.card, out });
   return out;
@@ -155,11 +188,30 @@ export function spellFacts(dc: DeckCard, onStack = true): ObjectFacts[] {
   const x = onStack && (costs.join("").includes("X") || (costs.join("") === "" && f.manaValue > 0));
   return x ? [...all, ...all.map((h) => ({ ...h, manaValue: Infinity }))] : all;
 }
+/** The objects a card may be on the battlefield; what is asked must hold for each. */
+const standsAs = (dc: DeckCard): ObjectFacts[] => (dc.card.layout === "split" ? spellFacts(dc, false) : [permanentFacts(dc) ?? cardFacts(dc)]);
+/** WHAT A CLAUSE'S COUNT AND CONDITION ASK OF EACH CARD, worked out once per run like `hearing`.
+ *  `unsure`: the spells that may or may not be of the kind a clause counts ("your first instant spell": a split card of an instant and a sorcery half). With one of them cast the count of that turn is not known, and the clause triggers no more in it.
+ *  `cond`: for "you control ...", the permanents that count and the power each prints (`Infinity` where no power is asked); for "you've cast ... this turn", the spells that surely are of the kind. */
+export interface Asked<S> { unsure?: ReadonlySet<S>; cond?: ReadonlyMap<S, number> }
+export function askedOf<S>(d: ClauseDef, cards: readonly (readonly [S, DeckCard])[]): Asked<S> {
+  const out: Asked<S> = {}, on = d.asks?.if;
+  if (d.asks?.nth !== undefined && d.filter !== undefined && d.listen[0] === "cast") {
+    const f = d.filter;
+    out.unsure = new Set(cards.filter(([, dc]) => { const is = spellFacts(dc).map((x) => objectSatisfies(f, x)); return is.includes(true) && is.includes(false); }).map(([s]) => s));
+  }
+  if (on?.kind === "cast") out.cond = new Map(cards.filter(([, dc]) => spellFacts(dc).every((f) => objectSatisfies(on.subject, f))).map(([s]) => [s, Infinity]));
+  if (on?.kind === "control") {
+    const is = (f: ObjectFacts): boolean => on.nouns.some((n) => n === "permanent" || f.types.includes(n) || f.subtypes.includes(n)) && (on.minPower === undefined || f.power !== undefined);
+    out.cond = new Map(cards.flatMap(([s, dc]) => { const fs = standsAs(dc); return fs.every(is) ? [[s, on.minPower === undefined ? Infinity : Math.min(...fs.map((f) => f.power!))] as const] : []; }));
+  }
+  return out;
+}
 /** WHICH CARDS EACH CLAUSE HEARS, by event kind: the filter asked once of every card of the run (`cards`, the commanders too), of the spell for a cast, of the card for a discard, of the permanent for any other event. A death a clause names no type for is a creature's (`dispatch.ts`). The clause's own card is judged as another would be; `self` and `other` are the dispatcher's. */
 export function hearing<S>(defs: Iterable<ClauseDef>, cards: readonly (readonly [S, DeckCard])[]): Map<ClauseDef, Heard<S>> {
   const out = new Map<ClauseDef, Heard<S>>();
   const kept: (ObjectFacts[][] | undefined)[] = [];
-  const factsAt = (kind: number): ObjectFacts[][] => (kept[kind === EV_CAST ? 0 : kind === EV_DISCARD ? 1 : 2] ??= cards.map(([, dc]) => (kind === EV_CAST ? spellFacts(dc) : kind === EV_DISCARD ? [cardFacts(dc)] : dc.card.layout === "split" ? spellFacts(dc, false) : [permanentFacts(dc) ?? cardFacts(dc)])));
+  const factsAt = (kind: number): ObjectFacts[][] => (kept[kind === EV_CAST ? 0 : kind === EV_DISCARD ? 1 : 2] ??= cards.map(([, dc]) => (kind === EV_CAST ? spellFacts(dc) : kind === EV_DISCARD ? [cardFacts(dc)] : standsAs(dc))));
   for (const d of defs) {
     const sets: (ReadonlySet<S> | undefined)[] = [];
     for (const verb of d.listen) {

@@ -1,0 +1,257 @@
+/** TRIGGERS THAT ASK MORE THAN AN EVENT AND A FILTER (#1993, T4; `moreTriggers`, off by default): the steps of our turn, the Nth spell or card of a turn, and the condition right after the event. Real rows from Mongo at DERIVE 641 (`__fixtures__/trigger-asks-cards.json`), some with another cost so that a small deck casts them; what is synthetic says so. */
+import { readFileSync } from "node:fs";
+import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
+import type { DeckCard } from "../../types.js";
+import { manaTags } from "../../mana-test-support.js";
+import { planCard } from "./clause-plan.js";
+import { EV_BEGIN_COMBAT, EV_CAST, EV_COUNTER_ADDED, EV_DIES, EV_DRAW, EV_DRAW_STEP, EV_END_STEP, EV_ENTERS, EV_FIRST_MAIN, EV_SECOND_MAIN, EV_UPKEEP } from "./events.js";
+import { NOTHING_DIES } from "./half-card.js";
+import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
+import { trustedCard } from "./more-triggers.js";
+import type { TriggerAsks } from "./unit-gaps.js";
+
+vi.setConfig({ testTimeout: 30_000 });
+const fx = JSON.parse(readFileSync(new URL("./__fixtures__/trigger-asks-cards.json", import.meta.url), "utf8")) as Record<string, unknown>;
+const real = (n: string, over: Record<string, unknown> = {}): DeckCard => { const d = structuredClone(fx[n]) as DeckCard; d.card = { ...d.card, ...over } as never; return d; };
+const cheap = (n: string, over: Record<string, unknown> = {}): DeckCard => real(n, { manaCost: "{1}", manaValue: 1, ...over });
+const times = (n: number, f: (i: number) => DeckCard): DeckCard[] => Array.from({ length: n }, (_, i) => f(i));
+const land = (name: string, color: string): DeckCard => ({ card: { name, typeLine: `Basic Land — ${name}`, oracleText: `({T}: Add {${color}}.)`, keywords: [], colors: [], colorIdentity: [color], producedMana: [color], manaValue: 0, manaCost: "", layout: "normal" }, tags: null }) as unknown as DeckCard;
+const forest = (): DeckCard => land("Forest", "G");
+const vanilla = (name: string, typeLine: string, mv: number, power: string | null = null): DeckCard => ({ card: { name, typeLine, oracleText: "", keywords: [], colors: [], colorIdentity: [], manaValue: mv, manaCost: `{${mv}}`, power, toughness: power, layout: "normal" }, tags: null }) as unknown as DeckCard;
+const small = (): DeckCard => vanilla("Small", "Creature — Bear", 1, "2"), big = (): DeckCard => vanilla("Big", "Creature — Bear", 1, "4"), rock = (): DeckCard => vanilla("Rock", "Sorcery", 1);
+
+type Trace = Parameters<NonNullable<LegacyOptions["clauseTrace"]>>[0];
+const play = (deck: DeckCard[], extra: Partial<LegacyOptions> = {}): Trace[] => {
+  const ev: Trace[] = [];
+  simulateLegacy(deck, { answers: new Set<string>(), protection: new Set<string>(), trials: 60, turns: 8, seed: 5, holdUp: 0, mulligan: false, memoCheck: true, moreTriggers: true, reportUnhandled: true, clauseTrace: (e) => ev.push(e), ...extra });
+  return ev;
+};
+const plan = (dc: DeckCard, on = true) => planCard(on ? trustedCard(dc) : dc, false, undefined, NOTHING_DIES);
+const asks = (name: string, clause: number): TriggerAsks | undefined => plan(real(name)).run.find((d) => d.clause === clause)?.asks;
+const count = (ev: Trace[], kind: Trace["kind"], f: (e: Trace) => boolean = () => true): number => ev.filter((e) => e.kind === kind && f(e)).length;
+const fires = (ev: Trace[], id: string): Trace[] => ev.filter((e) => e.kind === "fire" && e.clause === id);
+const steps = (ev: Trace[], id: string): number => count(ev, "step", (e) => e.clause === id);
+/** The events of the trace, one after another, with the board as the events say it: `f` sees each emit with the permanents out (the one that enters included, the one that leaves too) and the fires it made. */
+const walk = (ev: Trace[], f: (e: Trace, board: readonly string[], fired: readonly string[]) => void): void => {
+  let trial = -1, board: string[] = [];
+  for (let i = 0; i < ev.length; i++) {
+    const e = ev[i]!;
+    if (e.trial !== trial) { trial = e.trial; board = []; }
+    if (e.kind !== "emit") continue;
+    if (e.event === EV_ENTERS) board.push(e.card);
+    const fired: string[] = [];
+    for (let j = i + 1; j < ev.length && ev[j]!.kind === "fire"; j++) fired.push(ev[j]!.clause!);
+    f(e, board, fired);
+    if (e.event === EV_DIES) board.splice(board.lastIndexOf(e.card), 1);
+  }
+};
+const n = (xs: readonly string[], x: string): number => xs.filter((y) => y === x).length;
+
+beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
+afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
+
+describe("which clauses run, and what they ask", () => {
+  test.each<[string, number, unknown]>([
+    ["Colossal Majesty", 1, { if: { kind: "control", need: 1, nouns: ["creature"], minPower: 4, text: "you control a creature with power 4 or greater" } }],
+    ["Garruk's Uprising", 1, { if: { kind: "control", need: 1, nouns: ["creature"], minPower: 4, text: "you control a creature with power 4 or greater" } }],
+    ["Loyal Drake", 2, { if: { kind: "commander", text: "you control your commander" } }],
+    ["Alphinaud Leveilleur", 3, { nth: 2 }], ["Tuvasa the Sunlit", 2, { nth: 1 }], ["Faerie Vandal", 3, { nth: 2 }],
+  ])("the event's own: %s #%i", (name, clause, want) => {
+    expect(asks(name, clause)).toEqual(want);
+    expect(plan(real(name), false).run.some((d) => d.clause === clause)).toBe(false);
+  });
+  test("a plain step asks nothing more", () => {
+    expect(plan(real("Overbeing of Myth")).run.map((d) => [d.listen, d.asks])).toEqual([[["draw-step"], undefined]]);
+    expect(plan(real("Gavel of the Righteous")).run.map((d) => [d.listen, d.asks])).toEqual([[["begin-combat"], undefined]]);
+  });
+  test("refused: an upkeep keyword, another player's step or event, and what the engine cannot answer", () => {
+    for (const name of ["Four Knocks", "Howling Mine", "Dreamtide Whale", "Morbid Opportunist"]) expect(plan(real(name)).run, name).toEqual([]);
+  });
+});
+
+describe("a doubt keeps the card refused", () => {
+  type U = { clause: number; header?: Record<string, unknown>; trigger?: Record<string, unknown>; limits?: object };
+  const changed = (name: string, clause: number, f: (u: U, d: DeckCard) => void): DeckCard => { const d = real(name); f((d.tags!.units as unknown as U[]).find((u) => u.clause === clause)!, d); return d; };
+  test("a second trigger of the card that derive could not read", () => {
+    const more = (tokens: string[]) => changed("Colossal Majesty", 1, (_u, d) => { d.tags!.unknownTriggers = tokens as never; });
+    expect(plan(more(["if:upkeep"])).run.length).toBe(1);
+    expect(plan(more(["if:upkeep", "if:upkeep"])).run).toEqual([]);
+    expect(plan(more(["if:upkeep", "other"])).run).toEqual([]);
+  });
+  test("a step that is each player's", () => { expect(plan(changed("Gavel of the Righteous", 1, (u) => { u.trigger!.actor = "each-player"; })).run).toEqual([]); });
+});
+
+describe("the steps of our turn, each once and at its own moment", () => {
+  const at = (ev: Trace[], id: string): Set<number> => new Set(fires(ev, id).map((e) => e.event));
+  // SYNTHETIC: the header of a real card with other events; no card that says "each of your main phases" is one the engine can run.
+  const stepped = (events: string[]): DeckCard => { const d = cheap("Overbeing of Myth", { name: "Stepper" }); const u = (d.tags!.units as unknown as { clause: number; header?: object }[]).find((x) => x.header !== undefined)!; u.header = { events }; d.tags!.unknownTriggers = [/main/.test(events[0]!) ? "main-phase" : events[0]!] as never; return d; };
+  const id = (d: DeckCard): string => plan(d).run[0]!.id;
+  test.each([[["first-main"], [EV_FIRST_MAIN]], [["second-main"], [EV_SECOND_MAIN]], [["first-main", "second-main"], [EV_FIRST_MAIN, EV_SECOND_MAIN]], [["draw-step"], [EV_DRAW_STEP]], [["begin-combat"], [EV_BEGIN_COMBAT]]])("%j", (events, kinds) => {
+    const d = stepped(events), ev = play([d, ...times(24, small), ...times(20, forest)]);
+    expect([...at(ev, id(d))].sort()).toEqual(kinds);
+    // One card in the deck: once a step, every turn from the first one it can hear.
+    walk(ev, (e, board, fired) => { if ((kinds as number[]).includes(e.event)) expect(fired.length).toBe(n(board, "Stepper")); else expect(fired).toEqual([]); });
+    expect(steps(ev, id(d))).toBe(fires(ev, id(d)).length);
+  });
+  test("the order in a turn: upkeep, draw step, the turn's card, first main, land and spells, combat, second main, end step", () => {
+    const ev = play([...times(6, () => stepped(["first-main", "second-main", "draw-step", "begin-combat"])), ...times(20, small), ...times(24, forest)]);
+    let turn = "", last = -1;
+    const rank = (e: Trace): number => ({ [EV_UPKEEP]: 0, [EV_DRAW_STEP]: 1, [EV_FIRST_MAIN]: 3, [EV_CAST]: 4, [EV_BEGIN_COMBAT]: 5, [EV_SECOND_MAIN]: 6, [EV_END_STEP]: 7 })[e.event] ?? -1;
+    for (const e of ev) if (e.kind === "emit" && rank(e) >= 0) { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; last = -1; } expect(rank(e)).toBeGreaterThanOrEqual(last); if (rank(e) !== 4) expect(rank(e)).toBeGreaterThan(last); last = rank(e); }
+    // The draw step's own card is drawn before the trigger resolves (CR 504.1, 504.2).
+    ev.forEach((e, i) => { if (e.kind === "emit" && e.event === EV_DRAW_STEP && e.lib > 0 && ev[i + 1]!.kind === "fire") { const next = ev.slice(i + 1).find((x) => x.kind !== "fire")!; expect([next.kind, next.event]).toEqual(["emit", EV_DRAW]); } });
+  });
+  test("a card drawn at the first main phase can be cast in it, one drawn at the second waits for the next turn", () => {
+    const castAfter = (events: string[], kind: number): number => {
+      const ev = play([...times(8, () => stepped(events)), ...times(20, small), ...times(24, forest)]);
+      let k = 0, since = false, turn = "";
+      for (const e of ev) { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; since = false; } if (e.kind === "fire" && e.event === kind) since = true; if (since && e.kind === "emit" && e.event === EV_CAST) k++; }
+      return k;
+    };
+    expect(castAfter(["first-main"], EV_FIRST_MAIN)).toBeGreaterThan(50);
+    expect(castAfter(["second-main"], EV_SECOND_MAIN)).toBe(0);
+  });
+  test("a deck with no such clause sees no such step", () => {
+    const ev = play([...times(20, small), ...times(20, forest), ...times(4, () => cheap("Welcoming Vampire"))]);
+    expect(count(ev, "emit", (e) => [EV_FIRST_MAIN, EV_SECOND_MAIN, EV_DRAW_STEP, EV_BEGIN_COMBAT].includes(e.event as never))).toBe(0);
+  });
+});
+
+describe("the condition after the event (CR 603.4)", () => {
+  const MAJ = "Colossal Majesty#1";
+  test("Colossal Majesty: with a creature of power 4 it draws at every upkeep, without one at none", () => {
+    const deck = [...times(6, () => cheap("Colossal Majesty")), ...times(4, big), ...times(16, small), ...times(22, forest)], ev = play(deck);
+    let yes = 0, no = 0;
+    walk(ev, (e, board, fired) => { if (e.event !== EV_UPKEEP || !board.includes("Colossal Majesty")) return; expect(n(fired, MAJ)).toBe(board.includes("Big") ? n(board, "Colossal Majesty") : 0); if (board.includes("Big")) yes++; else no++; });
+    expect([yes > 30, no > 30]).toEqual([true, true]);
+    expect(steps(ev, MAJ)).toBe(fires(ev, MAJ).length);
+  });
+  test("a creature with a +1/+1 counter counts its counter", () => {
+    // Two counters on each creature by Loyal Guardian's kind of clause: a 2 becomes a 4.
+    const deck = [...times(6, () => cheap("Colossal Majesty")), ...times(3, () => cheap("Scute Mob")), ...times(22, forest)];
+    const ev = play(deck, { turns: 12 });
+    let put = 0;
+    walk(ev, (e, board, fired) => { if (e.event === EV_COUNTER_ADDED) put++; if (e.event === EV_UPKEEP && n(fired, MAJ) > 0) expect(put).toBeGreaterThan(0); expect(n(board, "Big")).toBe(0); });
+    expect(fires(ev, MAJ).length).toBeGreaterThan(20);
+  });
+  test("the creature is gone as it resolves: it triggered, and it does nothing", () => {
+    // Demonic Appetite's own trigger ("sacrifice a creature") was out first, so it resolves first.
+    const deck = [...times(5, () => cheap("Colossal Majesty")), ...times(5, () => cheap("Demonic Appetite")), ...times(6, big), ...times(26, forest)], ev = play(deck);
+    const f = fires(ev, MAJ).length, s = steps(ev, MAJ);
+    expect(f).toBeGreaterThan(s);
+    expect(s).toBeGreaterThan(0);
+    // Each resolution against the board of that moment.
+    let trial = -1, bigs = 0;
+    for (const [i, e] of ev.entries()) {
+      if (e.trial !== trial) { trial = e.trial; bigs = 0; }
+      if (e.kind === "emit" && e.card === "Big") bigs += e.event === EV_ENTERS ? 1 : e.event === EV_DIES ? -1 : 0;
+      if (e.kind === "resolve-end" && e.clause === MAJ) { let k = i - 1; while (ev[k]!.kind === "emit" || ev[k]!.kind === "fire") k--; expect(ev[k]!.kind === "step" && ev[k]!.clause === MAJ).toBe(bigs > 0); }
+    }
+  });
+  test("Garruk's Uprising: as it enters, and its other ability beside it", () => {
+    const ev = play([...times(6, () => cheap("Garruk's Uprising")), ...times(6, big), ...times(10, small), ...times(22, forest)]);
+    const seen = new Set<boolean>();
+    walk(ev, (e, board, fired) => {
+      if (e.event !== EV_ENTERS) return;
+      if (e.card === "Garruk's Uprising") { expect(n(fired, "Garruk's Uprising#1")).toBe(board.includes("Big") ? 1 : 0); seen.add(board.includes("Big")); }
+      expect(n(fired, "Garruk's Uprising#3")).toBe(e.card === "Big" ? n(board, "Garruk's Uprising") : 0);
+    });
+    expect(seen.size).toBe(2);
+  });
+  test("Loyal Drake: never without its commander, and at combat of the turn the commander came down", () => {
+    const deck = [...times(6, () => cheap("Loyal Drake")), ...times(14, small), ...times(24, forest)], cmd = (mv: number): DeckCard => vanilla("Boss", "Legendary Creature — Bear", mv, "3");
+    const none = play(deck, { alsoPrice: [cmd(9)] }), some = play(deck, { alsoPrice: [cmd(2)] });
+    expect(count(none, "emit", (e) => e.event === EV_BEGIN_COMBAT)).toBeGreaterThan(400);
+    expect(fires(none, "Loyal Drake#2")).toEqual([]);
+    let k = 0;
+    walk(some, (e, board, fired) => { if (e.event !== EV_BEGIN_COMBAT) return; expect(fired.length).toBe(board.includes("Boss") ? n(board, "Loyal Drake") : 0); k += fired.length; });
+    expect(k).toBeGreaterThan(100);
+  });
+  test("a spell cast this turn: H.E.R.B.I.E. hears a noncreature spell, and only this turn's", () => {
+    const ev = play([...times(6, () => cheap("H.E.R.B.I.E., Lovable Robot", { typeLine: "Legendary Creature — Robot Hero" })), ...times(8, small), ...times(6, rock), ...times(22, forest)]), of = "H.E.R.B.I.E., Lovable Robot#2";
+    let turn = "", cast = false, yes = 0, no = 0;
+    walk(ev, (e, board, fired) => {
+      const t = `${e.trial}|${e.turn}`;
+      if (t !== turn) { turn = t; cast = false; }
+      if (e.event === EV_CAST && e.card === "Rock") cast = true;
+      if (e.event !== EV_BEGIN_COMBAT || !board.some((b) => b.startsWith("H.E.R"))) return;
+      expect(n(fired, of)).toBe(cast ? board.filter((b) => b.startsWith("H.E.R")).length : 0);
+      if (cast) yes++; else no++;
+    });
+    expect([yes > 20, no > 20]).toEqual([true, true]);
+  });
+});
+
+describe("the Nth spell and the Nth card of a turn", () => {
+  test("Alphinaud Leveilleur: the second spell of a turn, once, whatever the first was", () => {
+    const ev = play([...times(5, () => cheap("Alphinaud Leveilleur")), ...times(20, small), ...times(22, forest)]), id = "Alphinaud Leveilleur#3";
+    let turn = "", k = 0, late = 0;
+    walk(ev, (e, board, fired) => {
+      const t = `${e.trial}|${e.turn}`;
+      if (t !== turn) { turn = t; k = 0; }
+      if (e.event !== EV_CAST) return;
+      k++;
+      expect(n(fired, id)).toBe(k === 2 ? n(board, "Alphinaud Leveilleur") : 0);
+      if (k > 2 && n(board, "Alphinaud Leveilleur") > 0) late++;
+    });
+    expect([fires(ev, id).length > 60, late > 10]).toEqual([true, true]);
+  });
+  test("Alphinaud cast as the first spell hears the second: the count is the turn's", () => {
+    const ev = play([...times(12, () => cheap("Alphinaud Leveilleur")), ...times(14, small), ...times(22, forest)]);
+    let turn = "", first = "", hit = 0;
+    walk(ev, (e, _b, fired) => { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; first = ""; } if (e.event === EV_CAST) { if (first === "") first = e.card; else if (first === "Alphinaud Leveilleur" && fired.length > 0) hit++; } });
+    expect(hit).toBeGreaterThan(10);
+  });
+  test("Tuvasa the Sunlit: the first enchantment spell, after any number of others", () => {
+    const aura = (): DeckCard => vanilla("Glow", "Enchantment", 1), ev = play([...times(5, () => cheap("Tuvasa the Sunlit")), ...times(10, aura), ...times(10, small), ...times(22, forest)]);
+    let turn = "", k = 0, after = 0, other = 0;
+    walk(ev, (e, board, fired) => { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; k = 0; other = 0; } if (e.event !== EV_CAST) return; if (e.card !== "Glow") { other++; expect(fired).toEqual([]); return; } k++; expect(fired.length).toBe(k === 1 ? n(board, "Tuvasa the Sunlit") : 0); if (fired.length > 0 && other > 0) after++; });
+    expect(after).toBeGreaterThan(5);
+  });
+  test("a split card that may or may not be of the kind makes the count of that turn unknown: nothing triggers after it", () => {
+    const split = (): DeckCard => ({ card: { ...vanilla("Half // Other", "Enchantment // Sorcery", 2).card, layout: "split", manaCost: "{1} // {1}" }, tags: null }) as unknown as DeckCard;
+    const ev = play([...times(5, () => cheap("Tuvasa the Sunlit")), ...times(8, split), ...times(8, () => vanilla("Glow", "Enchantment", 1)), ...times(22, forest)]);
+    let turn = "", unsure = false, silent = 0;
+    walk(ev, (e, board, fired) => { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; unsure = false; } if (e.event !== EV_CAST) return; if (e.card.startsWith("Half")) unsure = true; if (unsure) { expect(fired).toEqual([]); if (board.includes("Tuvasa the Sunlit")) silent++; } });
+    expect(silent).toBeGreaterThan(5);
+  });
+  test("Faerie Vandal: the second card of a turn, the draw step's counted, cards drawn one at a time", () => {
+    const ev = play([...times(5, () => cheap("Faerie Vandal")), ...times(5, () => cheap("Overbeing of Myth")), ...times(12, small), ...times(22, forest)]), id = "Faerie Vandal#3";
+    let turn = "", k = 0, hit = 0;
+    walk(ev, (e, board, fired) => { const t = `${e.trial}|${e.turn}`; if (t !== turn) { turn = t; k = 0; } if (e.event !== EV_DRAW) return; k++; expect(n(fired, id)).toBe(k === 2 ? n(board, "Faerie Vandal") : 0); hit += n(fired, id); });
+    expect(hit).toBeGreaterThan(40);
+  });
+  test("the end step before our turn is another turn: its second spell is a second spell again", () => {
+    const quick = (): DeckCard => { const d = vanilla("Quick", "Creature — Bear", 1, "2"); d.card = { ...d.card, oracleText: "Flash", keywords: ["Flash"] } as never; d.tags = manaTags([], { faces: [{ face: 0, keywords: [{ name: "flash" }] }] } as never); return d; }, answer = (): DeckCard => { const d = vanilla("Hold", "Instant", 3); d.tags = manaTags([]); return d; };
+    const ev = play([...times(5, () => cheap("Alphinaud Leveilleur")), ...times(10, answer), ...times(14, quick), ...times(20, forest)], { holdUp: "held", answers: new Set(["Hold"]), turns: 10 });
+    let turn = "", mine = 0, theirs = 0, ended = false, hit = 0;
+    walk(ev, (e, board, fired) => {
+      const t = `${e.trial}|${e.turn}`;
+      if (t !== turn) { turn = t; mine = 0; theirs = 0; ended = false; }
+      if (e.event === EV_END_STEP) ended = true;
+      if (e.event !== EV_CAST) return;
+      const k = ended ? ++theirs : ++mine;
+      expect(fired.length).toBe(k === 2 ? n(board, "Alphinaud Leveilleur") : 0);
+      if (ended && fired.length > 0) hit++;
+    });
+    expect(hit).toBeGreaterThan(5);
+  });
+  test("with no second draw it never triggers", () => { expect(fires(play([...times(8, () => cheap("Faerie Vandal")), ...times(12, small), ...times(22, forest)]), "Faerie Vandal#3")).toEqual([]); });
+});
+describe("the same games however they are asked", () => {
+  const deck = (): DeckCard[] => [...times(3, () => cheap("Colossal Majesty")), ...times(3, () => cheap("Alphinaud Leveilleur")), ...times(3, () => cheap("Welcoming Vampire")), ...times(3, () => cheap("Faerie Vandal")), ...times(3, () => cheap("Overbeing of Myth")), ...times(3, () => cheap("Drumhunter")), ...times(6, big), ...times(8, small), ...times(24, forest)];
+  test("off, none of it is played", () => {
+    const off = play(deck(), { moreTriggers: false });
+    expect(off.some((e) => e.kind === "fire")).toBe(false);
+  });
+  test("the hand at the end of the turn is the one counted in the main phase: the draws of combat, the second main and the end step are in it", async () => {
+    const { heldUpCheck } = await import("./legacy-support.js");
+    heldUpCheck.on = true;
+    try {
+      // Without Faerie Vandal: a counter it gets at combat may be what makes the end step's condition true (the CEILING of `laterDraws`).
+      const ev = play([...deck().filter((d) => d.card.name !== "Faerie Vandal"), ...times(3, () => vanilla("Huge", "Creature — Bear", 1, "5")), ...times(4, () => vanilla("Hold", "Instant", 1)), ...times(3, () => cheap("Loyal Drake"))], { heldManaUp: "perGame", cardsAvailable: "perGame", answers: new Set(["Hold"]), alsoPrice: [vanilla("Boss", "Legendary Creature — Bear", 2, "3")], turns: 10 });
+      expect(fires(ev, "Drumhunter#1").length).toBeGreaterThan(20);
+      expect(fires(ev, "Loyal Drake#2").length).toBeGreaterThan(20);
+    } finally { heldUpCheck.on = false; }
+  });
+});

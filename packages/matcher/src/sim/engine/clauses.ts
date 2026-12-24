@@ -20,7 +20,8 @@ import { segment } from "@edh-seer/tagger/segment";
 import type { Ability, Amount, Op, Payment, Step, Unit, Who, Zone } from "@edh-seer/tagger/schema";
 import type { DeckCard } from "../../types.js";
 import { activationExtra, engineUnits, spellCostOf, type ExtraCost, type SpellCost } from "./extra-cost.js";
-import { E5B_TRIGGER_VERBS, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
+import { TURN_STEPS } from "./events.js";
+import { E5B_TRIGGER_VERBS, asksOf, type TriggerAsks, chooseOne, engineReasons, stepVerb, stepsOf } from "./unit-gaps.js";
 import { MODE_OPS, chooseMode, landsPutBy, unrunnable } from "./clause-exec.js";
 import { boardGateOf, type BoardGate } from "../../gate.js";
 import { filterGaps } from "./object.js";
@@ -101,6 +102,8 @@ export interface ClauseDef {
   may: boolean;
   /** A TRIGGERED clause that asks for a payment as it resolves (`more-triggers.ts`: "you may pay {1}. If you do, ...", "you may discard a card. If you do, ..."): `steps` are what the payment buys, and none of them runs without it. One of the two. */
   pay?: { mana: string } | { discard: 1 };
+  /** What the trigger asks beside its event and its filter (`more-triggers.ts`): a count, a condition. Absent when nothing. */
+  asks?: TriggerAsks;
   /** CF1's `modes` (E5b-F7 T13, CR 700.2): a plain "choose one" the engine can run. `modes` are the modes whose steps COMPILE (a mode with a step outside the list, a token for one, is not in it), in printed order; `chosen` is the one the policy takes (`chooseMode`, clause-exec.ts), and `steps` IS that mode's steps, so every reader of `steps` sees what runs. Choose two, "one or more", escalate, entwine and spree are never filled. */
   modes?: { choose: number; upTo?: true; min?: 1; modes: ClauseStep[][]; chosen?: number };
 }
@@ -276,7 +279,7 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     // A modal unit's verbs are its modes' (one is chosen, so the others need not be on the list): each mode is judged below.
     const outside = u.modes !== undefined ? undefined : verbs.find((v) => !(CLAUSE_OPS as ReadonlySet<string>).has(v));
     if (outside !== undefined) { skip(outside === "create" ? "action: create (E7a)" : `action: ${outside} (not in T1)`); continue; }
-    if (u.kind === "triggered" && u.trigger !== undefined && u.trigger.events.some((e) => !E5B_TRIGGER_VERBS.has(e))) { skip(`trigger: ${u.trigger.events.join(", ")}`); continue; }
+    if (u.kind === "triggered" && u.trigger !== undefined && u.trigger.events.some((e) => !E5B_TRIGGER_VERBS.has(e) && !(asksOf(u) !== undefined && TURN_STEPS.has(e)))) { skip(`trigger: ${u.trigger.events.join(", ")}`); continue; }
     if (u.kind === "triggered" && u.trigger?.actor !== undefined && u.trigger.actor !== "you") { skip(`trigger: actor ${u.trigger.actor}`); continue; }
     if (u.functionsIn !== undefined && u.functionsIn.some((z) => z !== "stack" && z !== "battlefield")) { skip(`zone: functions ${u.functionsIn.join(", ")}`); continue; }
     const tr = u.kind === "triggered" ? triggerOf(dc, u) : {};
@@ -306,6 +309,8 @@ export function compileClausesDetailed(dc: DeckCard): Compiled {
     if (u.cost !== undefined) def.cost = u.cost;
     // Only `trustedCard` writes a cost on a trigger: no stored triggered unit has one.
     if (u.kind === "triggered" && u.cost !== undefined) def.pay = u.cost.mana !== undefined ? { mana: u.cost.mana } : { discard: 1 };
+    const asks = asksOf(u);
+    if (asks !== undefined && Object.keys(asks).length > 0) def.asks = asks;
     // Before the modes are judged: a mode of an activation is run like any other (`unrunnable`).
     if (u.kind === "activated") def.activation = activationOf(u, typeof paid === "string" ? undefined : paid);
     if (u.modes === undefined) {
