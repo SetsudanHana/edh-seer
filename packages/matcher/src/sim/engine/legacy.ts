@@ -372,6 +372,23 @@ const LIFE_FLOOR = 10;
 /** The cost of an activation that costs no mana. */
 const NO_COST: Cost = { total: 0, pips: [] };
 
+/** ONE CARD AS THIS RUN PLAYS IT (`LegacyOptions.readTrace`): what the clause plan, the pilot's declines and the additional cost come to, so a caller can say which cards an option changes without a list of names. */
+export interface CardReading {
+  name: string; commander: boolean; land: boolean; basic: boolean; permanent: boolean; held: boolean;
+  /** The clauses the game runs: the card's spell and triggered ones. */
+  run: number[];
+  /** The activated clauses the pilot may use. `source`: the permanent is a source of mana. */
+  acts: { clause: number; cls: ActClass; extra?: ExtraCost; sacrificeSelf: boolean; source: boolean }[];
+  /** The plan leaves other clauses of the card out (`ClausePlan.skipped`). */
+  half: boolean;
+  /** The clauses whose "put" is read as the searched cards (DERIVE 639, `UnitRead.foundPut`), run or not. */
+  foundPut: number[];
+  /** `SlotFx.extra`: the additional cost paid as the card is cast, null when the card waits (`waits` says why); absent when it has none here. */
+  extra?: ExtraCost | null; waits?: string;
+  /** The marks that decide when it is cast. */
+  marks: string;
+}
+
 export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   /** THE HOLD-UP (spec 2.7). A number: that many generic units are kept makeable from whole untapped sources (0 greedy, 2 the product's OLD arm). `"held"` (H1; only with `pay: "pool"` and committed taps): at each main-phase decision the reserve is the set R of the cheapest held instants in hand the untapped board can pay (`reserveNow`), and a payment is allowed iff untapped whole sources can still pay one of them.
    *  UNDER `"held"` THE END STEP BEFORE OUR NEXT TURN IS PLAYED TOO (H2, #1993; owner rulings 2026-12-22). While a held instant is in hand, payable or not, ramp waits for it: it is not cracked in the main phase unless its text limits it to sorcery timing or to our turn (`ActSpec.waits`), and the mana of the ramp that gives up no mana source is kept for it (`reserveNow`). From the first turn whose main phase had a held instant in hand, the seat-turn stub (seat 3's end step) uses activated abilities and casts instants and cards with flash that are not held, with every source the turn left untapped (`stubPhase`). A numeric hold-up does none of this. */
@@ -419,6 +436,12 @@ export type LegacyOptions = Omit<LegacyBaseOptions, "holdUp"> & {
   tapAtOpen?: boolean;
   /** L2 ATTRIBUTION HOOK (counting only): called at every payment step and when the turn's mana is counted with, for each literally read scaling source of the board that the payment could use and whose literal units differ from the old value, the trial, the turn, the card, its literal units and the old ones. */
   scalingTrace?: (e: { trial: number; turn: number; source: string; units: number; old: number; /** "pay": a payment TAPPED the source and its units differ from the old value; "board": the source stood on the battlefield when the turn's mana was counted (its units may or may not differ). */ kind: "pay" | "board" }) => void;
+  /** ATTRIBUTION HOOK (counting only): the cards a player sees that no event of `clauseTrace` names: every card of each hand of seven the mulligans look at ("seven", before one is put on the bottom), and what a search found, by where it goes. `turn` is 0 before the first turn. Called before the card moves. A hook is wrapped around the engine's own function as the run is set up, so without it nothing is asked. */
+  sightTrace?: (e: { trial: number; turn: number; how: "seven" | "found-hand" | "found-battlefield" | "found-library"; card: string }) => void;
+  /** ATTRIBUTION HOOK (counting only): every activated ability as the pilot uses it, before its costs are paid. Wrapped as `sightTrace` is. */
+  actTrace?: (e: { trial: number; turn: number; card: string; clause: number; cls: ActClass }) => void;
+  /** WHAT THE ENGINE READ OF EACH CARD (`CardReading`), once per run, before the first game. */
+  readTrace?: (cards: readonly CardReading[]) => void;
   /** L2 HELPER HOOK (counting only): called once per plain-spell candidate that the plain choice marks a HELPER OF A SCALING COUNT, with the read scaling sources whose count the candidate raises (CR 605.3b: sources on the battlefield that can still tap this turn). */
   scalingHelp?: (e: { trial: number; turn: number; card: string; sources: readonly string[]; /** The plain step pays runs of spells jointly (a reserve is kept). */ joint: boolean; /** Every candidate of the step is marked a helper (`scaleMix`). */ mix: boolean }) => void;
   /** THE PAIR'S SHARED GAMES (`shared-games.ts`, set by `simulatePair` alone): the greedy arm writes down what each game counted, the hold-up arm reads the games no held instant ever reached and does not play them again. */
@@ -699,6 +722,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   const decline = (dc: DeckCard, d: ClauseDef, reason: string): void => declineClause(dc, d.clause, reason);
   /** The cards with a mandatory additional cost, held ones too (`extraCosts`), each with its printed card and the clauses its plan runs. */
   const spellCosts = new Map<DeckSlot, { cost: SpellCost; dc: DeckCard; run: readonly ClauseDef[] }>();
+  /** The cards that run a part of what they print (`readTrace` alone fills and reads it). */
+  const halved = new Set<DeckSlot>();
   const slotFacts = new Map<DeckSlot, ObjectFacts>();
   /** The facts of a card for an object test; it is `src` itself when the question is about it ("another", "this"). */
   const factsAs = (c: DeckSlot, src: DeckSlot | null): ObjectFacts => { const f = slotFacts.get(c)!; f.isSelf = c === src; return f; };
@@ -730,6 +755,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     // A card with no card form has no plan, and its cost is one nobody read: it waits (Main Event Horizon). `dc` is played as a blank (`unreadVanilla`), so its own words are asked.
     const cost = pl?.cost ?? (extraCosts && dc.tags?.units === undefined ? spellCostOf(printed) : undefined);
     if (cost !== undefined) spellCosts.set(slot, { cost, dc, run: pl?.run ?? [] });
+    if (opts.readTrace !== undefined && pl?.skipped !== undefined) halved.add(slot);
     for (const x of pl?.deathSkips ?? []) (deathWatch ??= new Map()).set(slot, (deathWatch.get(slot) ?? true) && x.own);
     const runnable = pl === undefined ? [] : actsPlayed ? pl.run : pl.run.filter((d) => d.kind !== "activated");
     // A LAND-FETCH ACCELERANT IS ONE ONLY IF THE CLAUSE ENGINE RUNS ITS SEARCH: a card the plan does not run would be cast ahead of the plain spells, paid for, and fetch nothing. It loses the mark and falls to the plain step.
@@ -869,6 +895,21 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
     if (sl.isLand || sl.cost === null || r.held !== undefined || r.ritual !== undefined || r.fixer || r.extra === null || costedOther(r) || !castAtInstantSpeed(dc)) return;
     late.set(sl, r.accel !== null ? "ramp" : r.draw !== undefined || r.tutor !== undefined ? "draw" : "plain");
   });
+  if (opts.readTrace !== undefined) {
+    const read = (dc: DeckCard, slot: DeckSlot, commander: boolean): CardReading => {
+      const f = slotFx.get(slot)!, waits = spellCosts.get(slot)?.cost.waits;
+      return {
+        name: slot.name, commander, land: slot.isLand, basic: slot.isLand && /\bbasic\b/i.test(slot.typeLine), permanent: permAt(slot) !== null || slot.isLand, held: f.held !== undefined,
+        run: [...(spellDefs.get(slot) ?? []), ...(trigDefs.get(slot) ?? [])].map((d) => d.clause).sort((a, b) => a - b),
+        acts: (actDefs.get(slot) ?? []).map(({ def, cls }) => ({ clause: def.clause, cls, ...(def.activation!.extra === undefined ? {} : { extra: def.activation!.extra }), sacrificeSelf: def.activation!.sacrificeSelf === true, source: makesOrFixes(dc, slot) })),
+        half: halved.has(slot), foundPut: (dc.tags?.units ?? []).filter((u) => u.read.foundPut === true).map((u) => u.clause),
+        ...(f.extra === undefined ? {} : { extra: f.extra }), ...(f.extra === null && waits !== undefined ? { waits } : {}),
+        marks: [f.accel?.kind, f.draw && "draw", f.tutor && "tutor", f.fixer && "fixer", f.ritual && "ritual", f.plain && "plain"].filter(Boolean).join(" "),
+      };
+    };
+    const seen = new Set<string>();
+    opts.readTrace([...deck.flatMap((dc, i) => { const s = slots[i]!; if (seen.has(s.name)) return []; seen.add(s.name); return [read(dc, s, false)]; }), ...(alsoPrice ?? []).map((dc, i) => read(dc, extras[i]!, true))]);
+  }
   /** The end-step spend in this run: the arm holds up, and the deck has a held instant and something to spend mana on at the end step. Every other deck and arm asks one boolean. */
   const spendOn = heldMode && heldInstants.size > 0 && (actOn || late.size > 0);
   /** Does the deck hold a ritual at all (a card of the library; a commander is never read as one in hand)? A deck with none never looks a card up (the lookups are in the turn's hot loops). */
@@ -1164,7 +1205,8 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
   // A game's collections are still made new for each game (`lands = []`), so nothing a game hands out is changed by the next one. Before, all of this was built again for every game (and the main phase's part for every turn): under tsx each closure made also paid esbuild's keep-names helper (`__name`, a `defineProperty`), a third of a run's time.
   {
     let t = 0;
-    const seeOff = (h: readonly DeckSlot[]): void => { if (rec) for (const c of h) if (offNames.has(c.name)) e2.offPhase = true; };
+    const sight = opts.sightTrace;
+    const seeOff = sight !== undefined ? (h: readonly DeckSlot[]): void => { for (const c of h) sight({ trial: t, turn: 0, how: "seven", card: c.name }); } : (h: readonly DeckSlot[]): void => { if (rec) for (const c of h) if (offNames.has(c.name)) e2.offPhase = true; };
     // EVERY CARD THIS TRIAL HAS SEEN, and it never forgets one (T18b). "Still in hand" is the wrong
     // condition and it inverted the answer on exactly the cards a deck is happiest to draw: rule 3
     // casts accelerants greedily, so `Sol Ring` had already LEFT the hand by the time the cell below
@@ -1457,6 +1499,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       enter,
       landsOnBoard: () => lands.length,
     };
+    if (sight !== undefined) { const make = landRules.make; landRules.make = (card, tapped, fetched) => { if (fetched) sight({ trial: t, turn: game.turn, how: "found-battlefield", card: card.name }); return make(card, tapped, fetched); }; }
     // E5b T3: a fetchland's sacrifice is a real leave (events, views, subscriptions), paid at activation.
     landRules.sacrifice = (p) => leave(p, true);
     // WHAT THE PLAYER NEEDS NOW, for a fetch's choice (owner 2026-12-06): the pips of everything available to them -- the nonland cards in hand (a commander in the hand for its mana among them), the commander in the command zone, and the activations the sim prices (an engine's, an investment's),
@@ -1721,6 +1764,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       mill: (n): void => { for (let k = 0; k < n && game.library.length > 0; k++) game.graveyard.push(game.library.shift()!); },
       step: (d, st): void => { if (clauseTraceOn) opts.clauseTrace!({ life: game.life, lib: game.library.length, gy: game.graveyard.length, trial: t, turn: game.turn, kind: "step", event: 0, card: st.op, clause: d.id, hand: game.hand.length }); },
     };
+    if (sight !== undefined) { const put = execEnv.put; execEnv.put = (card, step) => { if (step.to !== "battlefield") sight({ trial: t, turn: game.turn, how: step.to === "hand" ? "found-hand" : "found-library", card: card.name }); put(card, step); }; }
     /** A SPELL'S OWN CLAUSES run as it resolves, in printed order (CR 608.2c); what they trigger waits for the priority after (CR 603.3). */
     const runSpell = (c: DeckSlot): void => {
       const l = spellDefs.get(c);
@@ -2862,7 +2906,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return payCheck(s.cost === null ? [...ledgerSteps, tapStep(board, key)] : [...ledgerSteps, tapStep(board, key), { board, pips: infoOf(s.cost).pips }], hold);
       };
       /** AN ABILITY IS ACTIVATED AND RESOLVES (CR 602.2b, 601.2h): its costs are paid first, the sacrifice among them, so what the sacrifice sets off waits above the ability and resolves before it (CR 603.3), as a fetchland's does (`dropLand`); then its steps run, a land it finds chosen and made as a fetch spell's is (`execEnv`). */
-      const activate = (a: Act): void => {
+      let activate = (a: Act): void => {
         const s = a.spec, d = s.def.activation!, p = a.bf;
         const on = stubOn ? turn + 0.5 : turn;
         if (a.usedTurn !== on) { a.usedTurn = on; a.used = 0; }
@@ -2891,6 +2935,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         runClause(s.def, execEnv, p.card);
         if ((stk.pendN | stk.sbaDirty) !== 0) priority(stk, stackHooks);
       };
+      if (opts.actTrace !== undefined) { const use = activate, tell = opts.actTrace; activate = (a) => { tell({ trial: t, turn, card: a.bf.card!.name, clause: a.spec.def.clause, cls: a.spec.cls }); use(a); }; }
       let actN = 0;
       /** USE EVERY ACTIVATION OF A WINDOW (0: any of them) that can be used, one at a time, the first on the list first, looking again from the top after each; true when any was. After the spells a land it brought to the hand is played at once if the turn's land play is still to be made.
        *  IT ENDS. Each use spends at least one of four things (an ability that spends none is refused by the plan, `cost: free`): the tap of a permanent, which nothing untaps before the next untap step (no clause that runs untaps); a permanent, sacrificed; a unit of mana; or, with extra costs on, a card of the library that it draws or finds (one paid with life or a discard alone buys a card, or it is declined). All four are finite in a turn: a source is tapped once, and a permanent or a source is new only from the hand or the library, whose cards are finite
