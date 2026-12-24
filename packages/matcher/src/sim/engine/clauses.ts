@@ -212,10 +212,10 @@ function triggerOf(dc: DeckCard, u: Unit): { filter?: SubjectFilter; union?: tru
   const gaps = filterGaps(subject);
   if (gaps.length > 0) return { reason: gaps[0]! };
   if (u.trigger?.self === true || subject.self === true) return {};
-  // Only a subject that names more than the owner's seat is a filter ("control: you" alone is the actor).
+  // Only a subject that names more than the owner's seat is a filter ("control: you" alone is the actor). `token: null` names nothing; "a token you control" and "a nontoken permanent" do.
   const { control, token, ...rest } = subject;
-  void control; void token;
-  return Object.keys(rest).length > 0 ? { filter: subject } : {};
+  void control;
+  return typeof token === "boolean" || Object.keys(rest).length > 0 ? { filter: subject } : {};
 }
 
 /** The facts of an activated unit `activationReasons` refused nothing of. `landsPut` waits for the steps. */

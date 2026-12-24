@@ -4,7 +4,8 @@ import type { ClauseRecord } from "../canonicalize.js";
 import type { SubjectFilter, Unit } from "../schema.js";
 import { HEADER_READ } from "./census-shared.js";
 import { normalizeTriggerVerb } from "./derive.js";
-import { headerReadWhole } from "./trigger-header.js";
+import { eventOf, headerReadWhole } from "./trigger-header.js";
+import { residueOf, type ResidueFacts } from "./residue.js";
 import fixtures from "./trigger-header-1993.fixtures.json" with { type: "json" };
 
 /** A TRIGGER HEADER READ WHOLE (#1993, "more triggers" T1). The cards are the corpus's own: printed text and stored clause record, dumped from Mongo 2026-12-24 at DERIVE 639. */
@@ -103,5 +104,103 @@ describe("each word is held by a field and each field by a word", () => {
     expect(read("Whenever a Spider Hero you control enters", "enters", { subtype: ["spider", "hero"] })).toBe(false);
     expect(read("Whenever a Spider or Hero you control enters", "enters", { subtype: ["spider", "hero"] })).toBe(true);
     expect(read("Whenever an artifact creature you control enters", "enters", { type: ["artifact", "creature"] })).toBe(false);
+  });
+});
+
+/** Both readers can refuse most headers, so a guard of one is hidden by the other: each is asked alone. */
+describe("the word reader alone", () => {
+  const words = (header: string, subject: object) => eventOf(header, { token: null, control: "you", ...subject } as SubjectFilter);
+  const enters = (what: string, subject: object): boolean => words(`Whenever ${what} enters`, subject) !== undefined;
+  const cast = (what: string, subject: object): boolean => words(`Whenever you cast ${what}`, subject) !== undefined;
+  const power = (op: string) => ({ type: "creature", stats: [{ metric: "power", op, value: 3 }] });
+  test("a number's direction", () => {
+    expect([enters("a creature you control with power 3 or greater", power("gte")), enters("a creature you control with power 3 or greater", power("lte"))]).toEqual([true, false]);
+    expect([enters("a creature you control with power 3 or less", power("lte")), enters("a creature you control with power 3 or less", power("gte"))]).toEqual([true, false]);
+    expect(enters("a creature you control with power 3 or greater", { type: "creature", stats: [{ ...power("gte").stats[0], base: true }] })).toBe(false);
+  });
+  test("what the number counts, and the number", () => {
+    const of = (metric: string, value: number) => ({ type: "creature", stats: [{ metric, op: "gte", value }] });
+    expect([of("power", 3), of("toughness", 3), of("mana-value", 3), of("power", 4)].map((s) => enters("a creature you control with power 3 or greater", s))).toEqual([true, false, false, false]);
+  });
+  test("a colour, and a colour it is not", () => {
+    expect([cast("a red spell", { type: "spell", colors: ["R"] }), cast("a red spell", { type: "spell", colors: ["G"] }), cast("a red spell", { type: "spell" }), cast("a spell", { type: "spell", colors: ["R"] })]).toEqual([true, false, false, false]);
+    expect([cast("a red or green spell", { type: "spell", colors: ["R", "G"] }), cast("a red green spell", { type: "spell", colors: ["R", "G"] })]).toEqual([true, false]);
+    expect([cast("a nonblack spell", { type: "spell", notColors: ["B"] }), cast("a nonblack spell", { type: "spell", colors: ["B"] })]).toEqual([true, false]);
+  });
+  test("\"noncreature\" names every other type a spell can have, and never a creature", () => {
+    const rest = ["artifact", "battle", "enchantment", "instant", "planeswalker", "sorcery"];
+    expect(cast("a noncreature spell", { type: rest, notType: ["creature"] })).toBe(true);
+    expect(cast("a noncreature spell", { type: rest.slice(1), notType: ["creature"] })).toBe(false);
+    expect(cast("a noncreature spell", { type: [...rest, "creature"], notType: ["creature"] })).toBe(false);
+    expect(cast("a noncreature spell", { type: rest })).toBe(false);
+    expect(cast("a noncreature spell", { type: rest, notType: ["land"] })).toBe(false);
+  });
+  test("whose: the player who acts and the words after the object", () => {
+    expect(words("Whenever you cast a creature spell", { type: "creature" })).toEqual({ event: "cast", whose: "you" });
+    expect(words("Whenever an opponent casts a creature spell", { type: "creature" })).toBeUndefined();
+    expect(words("Whenever an opponent casts a creature spell", { type: "creature", control: "opp" })).toEqual({ event: "cast", whose: "opp" });
+    expect(words("Whenever a player casts a creature spell", { type: "creature" })).toBeUndefined();
+    expect(enters("a creature an opponent controls", { type: "creature" })).toBe(false);
+    expect(enters("a creature", { type: "creature" })).toBe(false);
+    expect(words("Whenever a creature an opponent controls enters under your control", { type: "creature" })).toBeUndefined();
+    expect(words("Whenever you sacrifice a creature an opponent controls", { type: "creature", control: "opp" })).toBeUndefined();
+  });
+});
+
+describe("what the unit stores beside the words", () => {
+  const S = { token: null, control: "you", type: "creature" } as unknown as SubjectFilter;
+  type Stored = Parameters<typeof headerReadWhole>[3];
+  const ask = (text: string, stored: unknown[], actor = "you", events = ["enters"]): boolean => headerReadWhole(text, "Test Card", { events, actor } as Unit["trigger"], stored as Stored, normalizeTriggerVerb);
+  const H = "Whenever a creature you control enters, draw a card.", T = { verbs: ["enters"], subject: S };
+  test("THE GRAMMAR ALONE refuses an intervening \"if\": the words of the header are all held", () => {
+    const step = { verbs: ["end-step"], subject: { control: "any", token: null } };
+    expect(ask("At the beginning of each end step, draw a card.", [step], "each-player", ["end-step"])).toBe(true);
+    expect(ask("At the beginning of each end step, if you gained 3 or more life this turn, draw a card.", [step], "each-player", ["end-step"])).toBe(false);
+  });
+  test("the grammar's own subject and event: the words hold a reading that it does not give", () => {
+    const nonland = { ...S, type: "permanent", notType: ["land"] } as unknown as SubjectFilter, token = { control: "you", token: true, subtype: "elf" } as unknown as SubjectFilter;
+    expect([eventOf("Whenever a nonland permanent you control enters", nonland), eventOf("Whenever a token Elf you control enters", token)]).toEqual([{ event: "enters", whose: "you" }, { event: "enters", whose: "you" }]);
+    // The grammar names each type of the first, and does not read the second at all.
+    expect(ask("Whenever a nonland permanent you control enters, draw a card.", [{ ...T, subject: nonland }])).toBe(false);
+    expect(ask("Whenever a token Elf you control enters, draw a card.", [{ ...T, subject: token }])).toBe(false);
+    expect(headerReadWhole(H, "Test Card", { events: ["enters"], actor: "you" }, [T] as unknown as Stored, () => "dies")).toBe(false);
+  });
+  test("one event, the same in the unit and in its ability", () => {
+    expect(ask(H, [T], "you", ["enters", "dies"])).toBe(false);
+    expect(ask(H, [{ ...T, verbs: ["dies"] }])).toBe(false);
+  });
+  test("a trigger field more, a verb more, an absent field", () => {
+    expect(ask(H, [T])).toBe(true);
+    expect(ask(H, [{ ...T, batched: undefined }])).toBe(true);
+    for (const more of [{ batched: true }, { host: true }, { cause: "opp" }]) expect(ask(H, [{ ...T, ...more }]), JSON.stringify(more)).toBe(false);
+    expect(ask(H, [{ ...T, verbs: ["enters", "dies"] }])).toBe(false);
+    expect(ask(H, [])).toBe(false);
+  });
+  test("two abilities of one unit agree on the subject, whatever the order of its fields", () => {
+    expect(ask(H, [T, { ...T, subject: { type: "creature", control: "you" } }])).toBe(true);
+    expect(ask(H, [T, { ...T, subject: { ...S, other: true } }])).toBe(false);
+  });
+  test("the unit's actor is the one the words name", () => {
+    expect(ask(H, [T], "each-opponent")).toBe(false);
+    expect(ask(H, [T], "each-player")).toBe(false);
+  });
+});
+
+describe("the residue says a header is read for the one header it was asked about", () => {
+  const part = (text: string): ResidueFacts["parts"][number] => ({ text, abilityType: "triggered", records: [] }) as unknown as ResidueFacts["parts"][number];
+  const A = "Whenever you cast a creature spell, draw a card.", B = "Whenever a land you control enters, draw a card.", PLAIN = "Whenever you draw a card, draw a card.";
+  const conds = (texts: string[], more: Partial<ResidueFacts> = {}): string[] =>
+    residueOf({ kinds: [], parts: texts.map(part), steps: [], cardNames: ["Test Card"], abilities: [], flags: [], keywords: [], structured: true, isCardLevel: false, selfPlaced: false, fromGrammar: true, derive: { unclaimed: false, refused: false, unknownTriggers: false }, triggerEvents: 1, headerRead: true, ...more }).filter((r) => r.startsWith("cond: trigger"));
+  test("one header, asked and read", () => {
+    expect(conds([A])).toEqual([HEADER_READ]);
+    expect(conds([A], { headerRead: false })).toEqual(["cond: trigger"]);
+    expect(conds([PLAIN])).toEqual([]);
+  });
+  test("two headers, or one that is not the unit's own line", () => {
+    expect(conds([A, B])).toEqual(["cond: trigger"]);
+    expect(conds([PLAIN, A])).toEqual(["cond: trigger"]);
+  });
+  test("an actor the card form cannot map", () => {
+    expect(conds([A], { actorUnmapped: true })).toEqual(["cond: trigger"]);
   });
 });

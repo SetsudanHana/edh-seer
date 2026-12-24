@@ -108,8 +108,8 @@ function wordsAre(phrase: string, s: SubjectFilter, whose: Whose | undefined, no
 /** The types a spell can have. */
 const NONLAND_TYPES: readonly string[] = ["artifact", "battle", "creature", "enchantment", "instant", "planeswalker", "sorcery"];
 
-/** The event and whose it is, by the words alone, when they are the subject's. */
-function eventOf(header: string, s: SubjectFilter): { event: string; whose: Whose } | undefined {
+/** The event and whose it is, by the words alone, when they are the subject's: reader 2, exported so that a test can ask it without the grammar. */
+export function eventOf(header: string, s: SubjectFilter): { event: string; whose: Whose } | undefined {
   const step = STEP_HEADER.exec(header);
   const bare = (whose: Whose, event: string): { event: string; whose: Whose } | undefined => (canonical(s) === canonical({ control: whose } as SubjectFilter) ? { event, whose } : undefined);
   if (step !== null) return bare(STEP_WHOSE[step[1]!.toLowerCase()]!, step[2]!.toLowerCase() === "upkeep" ? "upkeep" : "end-step");
@@ -145,7 +145,8 @@ export function headerReadWhole(text: string, cardName: string, trigger: Unit["t
   if (words === undefined || words.event !== trigger.events[0] || ACTOR_OF[words.whose] !== trigger.actor) return false;
   const read = parseTrigger(header, interveningIfOf(selfAsTilde(text, cardName)));
   if (read === null || Array.isArray(read)) return false;
-  const { event, subject: said, control, ...more } = read;
-  if (Object.values(more).some((v) => v !== undefined) || said === undefined || control !== words.whose) return false;
+  // `control` is the subject's own, which is asked with it.
+  const { event, subject: said, control: _control, ...more } = read;
+  if (Object.values(more).some((v) => v !== undefined) || said === undefined) return false;
   return (event === "play" && said.type === "land" ? "land-play" : verbOf(event)) === words.event && canonical(said) === kept;
 }

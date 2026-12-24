@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
-import { EV_CAST, EV_ENTERS } from "./events.js";
+import { EV_CAST, EV_DISCARD, EV_ENTERS, EV_LEAVES, EV_SACRIFICE } from "./events.js";
 import { NOTHING_DIES } from "./half-card.js";
 import { boardCheck, extraCheck, simulateLegacy, zoneCheck, type LegacyOptions } from "./legacy.js";
 import { permanentFacts, trustedCard } from "./more-triggers.js";
@@ -30,6 +30,13 @@ const heard = (ev: Trace[], id: string): Set<string> => new Set(ev.filter((e) =>
 const fires = (ev: Trace[], id: string): number => ev.filter((e) => e.kind === "fire" && e.clause === id).length;
 const plan = (dc: DeckCard, on = true) => planCard(on ? trustedCard(dc) : dc, false, undefined, NOTHING_DIES);
 const DRAW = { clause: 1, kind: "triggered", steps: [{ op: "draw", amount: { fixed: 1 } }], read: { complete: true, unread: [] } };
+/** A real card whose one unit draws under the given trigger. */
+const drawsOn = (event: string, subject: object): DeckCard => {
+  const d = real("Beast Whisperer"), t = d.tags as unknown as { units: unknown[]; abilities: { trigger?: unknown }[] };
+  t.units = [{ ...structuredClone((d.tags!.units as unknown[])[0]) as object, trigger: { events: [event], actor: "you" } }];
+  t.abilities.forEach((a) => { if (a.trigger !== undefined) a.trigger = { verbs: [event], subject: { control: "you", token: null, ...subject } }; });
+  return d;
+};
 
 beforeAll(() => { extraCheck.on = true; boardCheck.on = true; zoneCheck.on = true; });
 afterAll(() => { extraCheck.on = false; boardCheck.on = false; zoneCheck.on = false; });
@@ -132,6 +139,97 @@ describe("what a card is on the battlefield", () => {
   });
 });
 
+describe("a stated token or nontoken stays in the filter", () => {
+  test.each([["Wildwood Mentor", 1], ["Nadier, Agent of the Duskenel", 1], ["Eloise, Nephalia Sleuth", 2]] as const)("%s#%i asks for a token: a deck that makes none never fires it", (name, clause) => {
+    const def = plan(real(name)).run.find((d) => d.clause === clause)!;
+    expect(def.filter).toMatchObject({ token: true });
+    const { ev } = play([...times(8, () => cheap(name, { typeLine: "Creature — Elf" })), ...times(10, () => cheap("Wayfarer's Bauble")), ...times(6, big), ...times(20, forest)], { trials: 80 });
+    // It was there, and cards entered, were sacrificed and left beside it.
+    for (const [event, card] of [[EV_ENTERS, name], [EV_ENTERS, "Forest"], [EV_SACRIFICE, "Wayfarer's Bauble"], [EV_LEAVES, "Wayfarer's Bauble"]] as const) expect(ev.some((e) => e.kind === "emit" && e.event === event && e.card === card), `${event} ${card}`).toBe(true);
+    expect(fires(ev, `${name}#${clause}`)).toBe(0);
+  });
+  test("nontoken with nothing else beside it, too; the owner's seat alone is no filter", () => {
+    expect(plan(drawsOn("enters", { token: false })).run[0]!.filter).toMatchObject({ token: false });
+    expect(plan(drawsOn("enters", {})).run[0]!.filter).toBeUndefined();
+  });
+});
+
+describe("only the face in play has triggers", () => {
+  const EPHARA = "Invasion of Theros // Ephara, Ever-Sheltering";
+  test("the back of a Siege draws nothing while its front is there; the front's own trigger runs", () => {
+    expect(plan(real(EPHARA)).run.map((d) => d.clause)).toEqual([2]);
+    const { ev } = play([...times(8, () => cheap(EPHARA)), ...times(14, aura), ...times(20, forest)]);
+    expect(ev.some((e) => e.kind === "emit" && e.event === EV_ENTERS && e.card === EPHARA)).toBe(true);
+    expect(fires(ev, `${EPHARA}#4`)).toBe(0);
+  });
+  test("a card played as the land on its back: that face's header is read, the front's is not", () => {
+    const faced = (face: number | undefined, over: object): number => {
+      const d = drawsOn("cast", { type: "creature" });
+      d.card = { ...d.card, ...over } as never;
+      for (const x of [...d.tags!.units!, ...d.tags!.abilities] as { face?: number }[]) if (face === undefined) delete x.face; else x.face = face;
+      return plan(d).run.length;
+    };
+    const mdfc = { layout: "modal_dfc", typeLine: "Creature — Elf // Land" }, land = { layout: "modal_dfc", typeLine: "Land // Land" }, front = { layout: "transform", typeLine: "Creature — Elf // Land" };
+    expect([faced(undefined, mdfc), faced(0, mdfc), faced(1, mdfc)]).toEqual([0, 0, 1]);
+    for (const over of [land, front, {}]) expect([faced(undefined, over), faced(0, over), faced(1, over)]).toEqual([1, 1, 0]);
+  });
+});
+
+describe("a creature its own text shrinks", () => {
+  const SHRINKS = ["Death's Shadow", "Geralf's Masterpiece", "Grim Strider", "Nyxathid", "Dread Slag", "Stingerback Terror", "Mogg Squad", "Sulam Djinn", "Homarid", "Snowmelt Stag", "Circle of the Moon Druid", "Canker Abomination"];
+  test.each(SHRINKS)("%s has no power or toughness to test, and its mana value", (name) => {
+    const f = permanentFacts(real(name))!;
+    expect([f.types, f.power, f.toughness, f.manaValue]).toEqual([["creature"], undefined, undefined, real(name).card.manaValue]);
+  });
+  test("Elemental Bond hears none of them", () => {
+    const { ev } = play([...times(8, () => cheap("Elemental Bond")), ...SHRINKS.flatMap((n) => times(2, () => cheap(n))), ...times(4, big), ...times(20, forest)], { trials: 80 });
+    expect(new Set(ev.filter((e) => e.kind === "emit" && e.event === EV_ENTERS && SHRINKS.includes(e.card)).map((e) => e.card)).size).toBe(SHRINKS.length);
+    expect(heard(ev, "Elemental Bond#1")).toEqual(new Set(["Big"]));
+  });
+  test("either number is enough: base power and toughness 1/9 for a printed 2/3", () => {
+    expect(permanentFacts(cheap("Beast Whisperer", { oracleText: "As long as this creature is untapped, it has base power and toughness 1/9." }))!.power).toBeUndefined();
+  });
+  test("one that only grows, a pump, an activation and a shrink of others leave it as printed", () => {
+    expect(permanentFacts(real("Doc Ock, Sinister Scientist"))).toBeUndefined();
+    for (const oracleText of ["This creature gets +1/+1 for each -1/-1 counter on creatures your opponents control.", "Other black creatures get -1/-1.", "{1}: Until end of turn, this creature gets -1/-1 and gains flying.", "{U}: This creature becomes a Bird with base power and toughness 1/1.", "Whenever this creature attacks, it gets -1/-1 until end of turn.", "Enchanted creature gets -2/-0.", "Other creatures have base power and toughness 1/1.", "When this creature enters, target creature gets -4/-4 until end of turn."])
+      expect(permanentFacts(cheap("Beast Whisperer", { oracleText })), oracleText).toBeUndefined();
+  });
+});
+
+describe("the facts of each event", () => {
+  const GOD = "Purphoros, God of the Forge";
+  const hears = (event: string): DeckCard => { const d = drawsOn(event, { type: "creature" }); d.card = { ...d.card, manaCost: "{1}", manaValue: 1, typeLine: "Enchantment" } as never; return d; };
+  const emits = (ev: Trace[], event: number, card: string): boolean => ev.some((e) => e.kind === "emit" && e.event === event && e.card === card);
+  test("a discarded God is a creature card: below its devotion it is none only on the battlefield", () => {
+    const { ev } = play([...times(8, () => hears("discard")), ...times(22, () => real(GOD, { manaCost: "{9}{R}", manaValue: 10 })), ...times(12, forest)], { trials: 80 });
+    expect(emits(ev, EV_DISCARD, GOD)).toBe(true);
+    expect(heard(ev, "Beast Whisperer#1")).toContain(GOD);
+  });
+  test("a commander is asked as a permanent when it enters, and as a card when it is cast", () => {
+    const run = (event: string): Trace[] => play([...times(12, () => hears(event)), ...times(24, forest)], { trials: 80, alsoPrice: [cheap(GOD, { manaCost: "{4}", manaValue: 4 })] }).ev;
+    const enters = run("enters"), cast = run("cast");
+    expect([emits(enters, EV_ENTERS, GOD), emits(cast, EV_CAST, GOD)]).toEqual([true, true]);
+    expect(heard(enters, "Beast Whisperer#1")).toEqual(new Set());
+    expect(heard(cast, "Beast Whisperer#1")).toEqual(new Set([GOD]));
+  });
+  test("with the option off a permanent is what its card prints, as on main", () => {
+    const plain = hears("enters");
+    for (const u of plain.tags!.units as unknown as { read: object }[]) u.read = { complete: true, unread: [] };
+    const run = (moreTriggers: boolean): Set<string> => heard(play([...times(10, () => structuredClone(plain)), ...times(12, () => cheap(GOD)), ...times(20, forest)], { moreTriggers }).ev, "Beast Whisperer#1");
+    expect([run(false), run(true)]).toEqual([new Set([GOD]), new Set()]);
+  });
+});
+
+test("a card object whose tags or card were replaced is read again", () => {
+  const dc = real("Beast Whisperer"), first = trustedCard(dc);
+  dc.card = { ...dc.card, manaValue: 9 } as never;
+  const second = trustedCard(dc);
+  expect([second === first, second.card.manaValue]).toEqual([false, 9]);
+  dc.tags = structuredClone(dc.tags);
+  (dc.tags!.units as unknown as { steps: unknown[] }[])[0]!.steps = [];
+  expect(trustedCard(dc).tags!.units![0]!.steps).toEqual([]);
+});
+
 describe("what stays refused", () => {
   test.each([["Kindred Discovery", "derive: unclaimed|op: other|cond: trigger"], ["Vanquisher's Banner", "cond: trigger"], ["Sunstar Lightsmith", "cond: trigger"], ["The Lost and the Damned", "cond: trigger"], ["Welcoming Vampire", "cond: trigger"], ["Venat, Heart of Hydaelyn // Hydaelyn, the Mothercrystal", "cond: trigger"], ["Mentor of the Meek", "link: if-did"], ["Danny Pink", "kind: granted"]])("%s", (name, why) => {
     const p = plan(real(name));
@@ -150,13 +248,6 @@ describe("what stays refused", () => {
     const golem = real("Soultether Golem");
     expect(trustedCard(golem).tags!.units!.some((u) => u.read.unread.some((r) => r.startsWith("cond: trigger")))).toBe(true);
   });
-  /** A real card whose one unit draws under the given trigger. */
-  const drawsOn = (event: string, subject: object): DeckCard => {
-    const d = real("Beast Whisperer"), t = d.tags as unknown as { units: unknown[]; abilities: { trigger?: unknown }[] };
-    t.units = [{ ...structuredClone((d.tags!.units as unknown[])[0]) as object, trigger: { events: [event], actor: "you" } }];
-    t.abilities.forEach((a) => { if (a.trigger !== undefined) a.trigger = { verbs: [event], subject: { control: "you", token: null, ...subject } }; });
-    return d;
-  };
   test("a test the printed card can pass and the object fail: power 2 or less, a spell's mana value 3 or less, a noncreature permanent", () => {
     const ask = (event: string, s: object): number => plan(drawsOn(event, s)).run.length;
     const stat = (metric: string, op: string, value: number) => ({ type: "creature", stats: [{ metric, op, value }] });
