@@ -2441,6 +2441,25 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         return boardMemo;
       };
       /** THE HOLD BOARD OF `b`, kept per board (`holdMemo`): `holdOf` of the board, its ritual mana taken off first when `dropTemps`. Under the trace it is computed afresh every time, as it was (the trace's maps are keyed on the arrays). */
+      /** THE GATES IN PLAY THAT ARE NOT MET (SPEED, #1993): of the sources on the battlefield, those whose amount or colours wait for more permanents than are out. Read once per real board (`boardVer`, which moves with every source and, in a deck with a gate, with every permanent). */
+      let shut: BoardGate[] = [], shutVer = -1;
+      const shutGates = (): readonly BoardGate[] => {
+        ledgerBoard();
+        if (shutVer === boardVer) return shut;
+        shutVer = boardVer; shut = [];
+        const see = (g: BoardGate | undefined): void => { if (g !== undefined && !shut.includes(g) && !holds(g, perms)) shut.push(g); };
+        for (const l of lands) { see(l.output.gated?.gate); see(l.colourGate); }
+        for (const r of rocks) { see(r.out?.gated?.gate); see(r.colourGate); }
+        for (const d of dorks) { see(d.out?.gated?.gate); see(d.colourGate); }
+        return shut;
+      };
+      /** Do the permanents pushed onto `perms` after the real ones leave the board as it stands? Yes when they open none of the gates in play: a gate asks for so many permanents or more, so one that is met stays met, and nothing else a board is built from reads `perms` but a scaling tap (then: not said). The gates are read before the push (`shutGates`). */
+      const opensNone = (gates: readonly BoardGate[]): boolean => {
+        if (scaleLive > 0) return false;
+        for (let k = 0; k < gates.length; k++) if (holds(gates[k]!, perms)) return false;
+        if (boardCheck.on) sameAs(buildBoard(), boardMemo);
+        return true;
+      };
       const heldBoard = (b: readonly PaySource[], dropTemps: boolean): readonly PaySource[] => {
         if (rec) return holdOf(dropTemps ? b.filter((x) => !temps.includes(x)) : b, holdUp);
         const np = retainers.size === 0 ? 0 : perms.length;
@@ -2710,10 +2729,13 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         let out = paoWithPerm.get(perm);
         if (out !== undefined) return out;
         // Built beside the real board's memo, which is left as it was (the board, the permanents and the hold-up are the same for every question of this snapshot).
-        const n = perms.length;
+        const n = perms.length, gates = direct ? shutGates() : undefined;
         perms.push(perm);
-        out = buildBoard();
+        const asIs = gates !== undefined && opensNone(gates);
+        if (!asIs) out = buildBoard();
         perms.length = n;
+        if (asIs) { paoWithPerm.set(perm, paoBoard); return paoBoard; }
+        out = out!;
         // The permanent turned no gate: the board is the board as it stands (the same sources), and is asked as that one.
         if (direct && sameBoard(out, paoBoard)) out = sameAs(out, paoBoard);
         else {
@@ -3195,7 +3217,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         // The answers kept for the main phase's steps are not these steps', and a read scaling source is tapped here if the list says so.
         if (asked.size !== 0) asked.clear();
         askEra++;
-        roomVer = -1;
+        roomVer = -1; shutVer = -1;
         if (scaleOn) scaleTapped = new Set(gone);
         casts = 0;
         for (const e of castTrigs) e.nTurn = -1;
@@ -3249,10 +3271,12 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         const known = hypo.get(key);
         if (known) return known;
         // Built beside the real board's memo, which is left as it was.
-        const n = perms.length;
+        const n = perms.length, gates = direct ? shutGates() : undefined;
         for (const i of idx) perms.push(permAt(slotAt(i))!);
-        let board = buildBoard();
+        const asIs = gates !== undefined && opensNone(gates);
+        let board = asIs ? real : buildBoard();
         perms.length = n;
+        if (asIs) { hypo.set(key, real); return real; }
         if (direct) {
           let known: PaySource[] | undefined = sameBoard(board, real) ? real : undefined;
           for (let k = 0; known === undefined && k < hypoBoards.length; k++) if (sameBoard(board, hypoBoards[k]!)) known = hypoBoards[k];
@@ -3369,16 +3393,17 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
       let noGateMemo = new Map<number, boolean>();
       const turnsNoGate = (sp: readonly number[]): boolean => {
         let bits = 0, h = 0;
-        for (const i of sp) if (helpsOf(i)) { if (i >= 30) return false; bits |= 1 << i; h++; }
+        for (let k = 0; k < sp.length; k++) { const i = sp[k]!; if (helpsOf(i)) { if (i >= 30) return false; bits |= 1 << i; h++; } }
         if (h === 0) return true;
         if (h > 4) return false;
         let v = noGateMemo.get(bits);
         if (v === undefined) {
           const idx = sp.filter(helpsOf);
           const real = ledgerBoard();
-          v = true;
-          const parts = 1 << h;
-          for (let m = 1; m < parts && v; m++) if (boardAfter(idx.filter((_, k) => ((m >> k) & 1) === 1)) !== real) v = false;
+          // With no scaling tap in play the whole set answers for its parts: a part opens no gate the whole does not, and a source its gate leaves as it was in the whole is so in the part.
+          v = scaleLive > 0 || !direct || boardAfter(idx) === real;
+          const parts = 1 << h, byWhole = scaleLive === 0 && direct;
+          if (!byWhole || boardCheck.on) for (let m = 1; m < parts && v; m++) if (boardAfter(idx.filter((_, k) => ((m >> k) & 1) === 1)) !== real) { if (byWhole) throw new Error(`legacy: a part of a set changes the board at T${turn} and the set does not`); v = false; }
           noGateMemo.set(bits, v);
         }
         return v;
@@ -3886,7 +3911,7 @@ export function simulateLegacy(deckIn: readonly DeckCard[], opts: LegacyOptions)
         if (resMemo.size !== 0) resMemo.clear();
         if (asked.size !== 0) asked.clear();
         askEra++;
-        roomVer = -1;
+        roomVer = -1; shutVer = -1;
         if (shTapped.size !== 0) shTapped.clear();
         shPool = [];
       };
