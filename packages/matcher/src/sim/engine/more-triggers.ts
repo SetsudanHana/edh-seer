@@ -81,9 +81,9 @@ const PAID_UNREAD: ReadonlySet<string> = new Set(["link: if-did", "op: pay", HEA
 /** Words after "If you do," that ask for something the steps do not say. */
 const MORE_ASKED = /\b(?:may|pays?|unless|instead|otherwise|if|when|whenever|only)\b/i;
 /** A TRIGGER THAT ASKS FOR A PAYMENT AS IT RESOLVES (T2, #1993; CR 603.5, CR 608.2d, CR 118.12: the "if you do" asks whether the choice was made and the cost paid): "<header>, you may pay {1}. If you do, <effect>." or "... you may discard a card. If you do, <effect>.", those words and no other. The unit with the payment as its `cost`, and the steps the payment buys with no "may" of their own; undefined for any other clause.
- *  Derive stores no amount for a payment (`op: pay` in `read.unread`, no step), so the mana is read off the printed clause, as a card's own costs are. FAIL CLOSED: {X}, energy, life, a sacrifice, two parts ("pay {1} and discard a card"), "when you do" and any limit after it keep the clause unread. */
+ *  Derive stores no amount for a payment (`op: pay` in `read.unread`, no step), so the mana is read off the printed clause, as a card's own costs are. FAIL CLOSED: {X}, energy, life, a sacrifice, two parts ("pay {1} and discard a card"), "when you do" and any limit after it keep the clause unread. So does a card given up for anything but a card, drawn or found (Scarlet Spider, Kaine: a counter): the ruling is about one card for another. */
 function paidUnit(u: Unit, text: string): Unit | undefined {
-  if (u.kind !== "triggered" || u.cost !== undefined || u.modes !== undefined || u.limits !== undefined || !u.read.unread.includes("link: if-did") || u.read.unread.some((r) => !PAID_UNREAD.has(r))) return undefined;
+  if (u.kind !== "triggered" || u.cost !== undefined || u.modes !== undefined || !u.read.unread.includes("link: if-did") || u.read.unread.some((r) => !PAID_UNREAD.has(r))) return undefined;
   const t = dropParens(text).trim(), at = t.indexOf(", you may "), rest = t.slice(at + 10), end = rest.indexOf(". If you do, ");
   if (at < 0 || end < 0 || t.slice(0, at).includes(".")) return undefined;
   const asks = rest.slice(0, end), effect = rest.slice(end + 13);
@@ -92,7 +92,7 @@ function paidUnit(u: Unit, text: string): Unit | undefined {
   const read = { ...u.read, unread: u.read.unread.filter((r) => r === HEADER_READ) };
   if (asks === "discard a card") {
     const [first, ...buys] = u.steps;
-    if (first === undefined || first.op !== "discard" || first.may !== true || Object.keys(first).some((k) => k !== "op" && k !== "may" && k !== "amount" && k !== "abilities") || JSON.stringify(first.amount) !== '{"fixed":1}' || buys.length === 0 || u.read.unread.includes("op: pay")) return undefined;
+    if (first === undefined || first.op !== "discard" || first.may !== true || Object.keys(first).some((k) => k !== "op" && k !== "may" && k !== "amount" && k !== "abilities") || JSON.stringify(first.amount) !== '{"fixed":1}' || !buys.some((x) => x.op === "draw" || (x.op === "search" && x.to === "hand")) || u.read.unread.includes("op: pay")) return undefined;
     return { ...u, steps: bare(buys), cost: { discard: [{ amount: "1", subject: {} }] } as unknown as NonNullable<Unit["cost"]>, read };
   }
   if (!asks.startsWith("pay {") || !u.read.unread.includes("op: pay") || u.steps.length === 0 || u.steps[0]!.may !== true) return undefined;
