@@ -829,7 +829,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 638: #1993 -- card form reads a spell's additional cost exactly (Unit.additional), War Room's life by colours, and says cost: words left over
 // 639: #1993 -- a put that repeats the words of the search right before it is the put of the cards found (Harrow, Blighted Woodland, Skyshroud Claim); UnitRead.foundPut; units only
 // 640: #1993 -- a trigger header the unit holds whole says "cond: trigger (header read whole)" in the place of "cond: trigger" (Beast Whisperer, Elemental Bond, Soul of the Harvest); units only
-export const DERIVE_VERSION = 640;
+// 641: #1993 -- Unit.header: a step of our turn, the Nth spell or card of a turn, a batch, counters on the card and the condition after the event are read whole beside the old reasons; the second reading of a plain header moved here from the matcher
+export const DERIVE_VERSION = 641;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;

@@ -32,7 +32,7 @@ const LIFE_EVENTS: Readonly<Record<string, string>> = { "gain life": "gain-life"
 const STEP_HEADER = /^at the beginning of (your|each|the|each player's|each opponent's) (upkeep|end step)$/i;
 const STEP_WHOSE: Readonly<Record<string, Whose>> = { your: "you", each: "any", the: "any", "each player's": "any", "each opponent's": "opp" };
 
-const TYPE_WORDS: ReadonlySet<string> = new Set(["artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery", "permanent"]);
+export const TYPE_WORDS: ReadonlySet<string> = new Set(["artifact", "battle", "creature", "enchantment", "instant", "land", "planeswalker", "sorcery", "permanent"]);
 const COLOR_WORDS: Readonly<Record<string, string>> = { white: "W", blue: "U", black: "B", red: "R", green: "G" };
 const FLAG_WORDS: Readonly<Record<string, readonly [keyof SubjectFilter, boolean]>> = { token: ["token", true], nontoken: ["token", false], legendary: ["legendary", true], nonlegendary: ["legendary", false], basic: ["basic", true], nonbasic: ["basic", false], snow: ["snow", true], historic: ["historic", true] };
 const STAT_TAIL = / with (power|toughness|mana value) (\d+) or (greater|less)$/;
@@ -41,7 +41,7 @@ const listOf = (v: unknown): string[] => (v === undefined || v === null ? [] : A
 const has = (v: unknown): boolean => v !== undefined && v !== null && !(Array.isArray(v) && v.length === 0);
 const sameSet = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((x) => b.includes(x));
 /** One subject as text: its fields in order, what is absent left out. */
-const canonical = (s: SubjectFilter): string => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && v !== null).sort(([a], [b]) => (a < b ? -1 : 1))));
+export const canonical = (s: SubjectFilter): string => JSON.stringify(Object.fromEntries(Object.entries(s).filter(([, v]) => v !== undefined && v !== null).sort(([a], [b]) => (a < b ? -1 : 1))));
 
 /** ARE THE WORDS OF AN OBJECT THE SUBJECT, no more and no less? `whose` is what the header says around them, `spell` that they name a spell or a card ("a creature spell", "a land card"). */
 function wordsAre(phrase: string, s: SubjectFilter, whose: Whose | undefined, noun: "spell" | "card" | undefined): boolean {
@@ -149,4 +149,33 @@ export function headerReadWhole(text: string, cardName: string, trigger: Unit["t
   const { event, subject: said, control: _control, ...more } = read;
   if (Object.values(more).some((v) => v !== undefined) || said === undefined) return false;
   return (event === "play" && said.type === "land" ? "land-play" : verbOf(event)) === words.event && canonical(said) === kept;
+}
+
+const PART_KEYS: ReadonlySet<string> = new Set(["type", "allTypes", "subtype", "legendary"]);
+const COLOUR_WORD: Readonly<Record<string, string>> = { W: "white", U: "blue", B: "black", R: "red", G: "green", C: "colorless" };
+/** The kinds a subject lists, as printed; undefined when a field beside them would go unsaid. */
+function nounsOf(f: Partial<SubjectFilter>): string[] | undefined {
+  const types = [f.type ?? []].flat().filter((t) => t !== "spell");
+  if (f.anyOf !== undefined) {
+    const parts = f.anyOf.map((x) => (Object.keys(x).every((k) => PART_KEYS.has(k) && k !== "legendary") ? nounsOf(x) : undefined));
+    return types.length > 0 || f.subtype !== undefined || f.allTypes !== undefined || parts.some((x) => x === undefined || x.length === 0) ? undefined : parts.flatMap((x) => x!);
+  }
+  if (f.subtype !== undefined) return types.length > 0 || f.allTypes !== undefined ? undefined : [f.subtype].flat();
+  if (f.allTypes !== undefined) return types.some((t) => !f.allTypes!.includes(t)) ? undefined : [f.allTypes.join(" ")];
+  return f.umbrella !== undefined ? [f.umbrella] : types;
+}
+/** A HEADER THE CHECK ABOVE LEAVES UNREAD, READ BY PRINTING THE STORED SUBJECT (T3, #1993): "Whenever you cast a colorless spell", "Whenever another nontoken artifact creature or Vehicle you control enters". The words the unit's subject makes must be the words of the card, letter for letter but for the capitals, so nothing the card says is dropped and nothing is added.
+ *  Only a cast of ours and a permanent of ours that enters, named by at most one colour and one list of kinds; any other field of the subject, of the trigger or of the clause, and a second trigger in the text, leave it unread. */
+export function headerPrinted(text: string, trigger: Unit["trigger"], stored: readonly StoredTrigger[]): boolean {
+  const t = trigger, event = t?.events[0], f = stored[0]?.subject;
+  if (t === undefined || f === undefined || t.events.length !== 1 || t.actor !== "you" || (event !== "cast" && event !== "enters") || Object.entries(t).some(([k, v]) => k !== "events" && k !== "actor" && v !== undefined)) return false;
+  if (stored.some((x) => Object.entries(x).some(([k, v]) => k !== "verbs" && k !== "subject" && v !== undefined) || x.verbs.join() !== event || JSON.stringify(x.subject) !== JSON.stringify(f))) return false;
+  const { control, token, other, colors, type: _t, allTypes: _a, subtype: _s, umbrella: _u, anyOf: _o, ...more } = f;
+  if (control !== "you" || token === true || (colors?.length ?? 0) > 1 || Object.values(more).some((v) => v !== undefined && v !== null)) return false;
+  const nouns = nounsOf(f);
+  if (nouns === undefined) return false;
+  const list = nouns.length < 3 ? nouns.join(" or ") : `${nouns.slice(0, -1).join(", ")}, or ${nouns[nouns.length - 1]!}`;
+  const said = [token === false ? "nontoken" : "", ...(colors ?? []).map((c) => COLOUR_WORD[c] ?? "?"), list, event === "cast" ? "spell" : "you control enters"].filter((w) => w !== "").join(" ").toLowerCase();
+  const low = text.toLowerCase(), head = (other === true ? ["another"] : ["a", "an"]).map((d) => `whenever ${event === "cast" ? "you cast " : ""}${d} ${said}, `).find((h) => low.startsWith(h));
+  return head !== undefined && !/\b(?:when|whenever|at the beginning)\b/.test(low.slice(head.length));
 }

@@ -2,7 +2,7 @@
  *  With the option off a card is read as before: `engineUnits` calls the reason `cond: trigger`. With it on `simulateLegacy` reads `trustedCard`, a copy without that reason, so the plan, the deaths and the report all see one card. What the header asks is then the engine's own to answer: an actor other than us and a filter key it cannot test are refused by name in `clauses.ts`.
  *  FAIL CLOSED: a header of a face that is not in play is not trusted (`faceInPlay`; CR 712.6c: a permanent with its front face up has only that face's characteristics). A header that a card's PRINTED numbers could satisfy when the object on the battlefield does not is not trusted (`misjudged`), nor is a card that a keyword ends or charges for at our upkeep.
  *  Pure and browser-safe.
- *  THE FILTER (T3): what the header asks for is rewritten in words the object test reads (`askable`: "a historic spell", "an Aura, Equipment, or Vehicle spell", "a colorless spell"), a few more headers are read here (`headerPrinted`), and which cards each clause hears is worked out once per run (`hearing`): a cast asks the spell, a discard the card, any other event the permanent.
+ *  THE FILTER (T3): what the header asks for is rewritten in words the object test reads (`askable`: "a historic spell", "an Aura, Equipment, or Vehicle spell", "a colorless spell"), and which cards each clause hears is worked out once per run (`hearing`): a cast asks the spell, a discard the card, any other event the permanent.
  *  THE PAYMENT (T2): a trigger that says "you may pay {1}. If you do, ..." or "you may discard a card. If you do, ..." is read by `paidUnit`; when it is paid is the turn's to answer (`payFor`, `legacy.ts`). */
 import type { SubjectFilter } from "@edh-seer/tagger";
 import { HEADER_READ } from "@edh-seer/tagger/census-shared";
@@ -43,34 +43,6 @@ function askable(events: readonly string[], f: SubjectFilter): SubjectFilter {
   const parts = f.historic === true ? undefined : f.anyOf?.map(({ type, ...x }): Partial<SubjectFilter> => (type === undefined || (cast && type === "spell") ? x : { ...x, type }));
   if (parts?.every((x) => Object.keys(x).length > 0 && Object.keys(x).every((k) => PART_KEYS.has(k)))) { delete out.anyOf; out.among = parts; }
   return JSON.stringify(out) === JSON.stringify(f) ? f : out;
-}
-
-const COLOUR_WORD: Readonly<Record<string, string>> = { W: "white", U: "blue", B: "black", R: "red", G: "green", C: "colorless" };
-/** The kinds a subject lists, as printed; undefined when a field beside them would go unsaid. */
-function nounsOf(f: Partial<SubjectFilter>): string[] | undefined {
-  const types = [f.type ?? []].flat().filter((t) => t !== "spell");
-  if (f.anyOf !== undefined) {
-    const parts = f.anyOf.map((x) => (Object.keys(x).every((k) => PART_KEYS.has(k) && k !== "legendary") ? nounsOf(x) : undefined));
-    return types.length > 0 || f.subtype !== undefined || f.allTypes !== undefined || parts.some((x) => x === undefined || x.length === 0) ? undefined : parts.flatMap((x) => x!);
-  }
-  if (f.subtype !== undefined) return types.length > 0 || f.allTypes !== undefined ? undefined : [f.subtype].flat();
-  if (f.allTypes !== undefined) return types.some((t) => !f.allTypes!.includes(t)) ? undefined : [f.allTypes.join(" ")];
-  return f.umbrella !== undefined ? [f.umbrella] : types;
-}
-/** A HEADER THAT DERIVE LEAVES UNREAD, READ BY PRINTING THE STORED SUBJECT: "Whenever you cast a colorless spell", "Whenever another nontoken artifact creature or Vehicle you control enters". The words the unit's subject makes must be the words of the card, letter for letter but for the capitals, so nothing the card says is dropped and nothing is added.
- *  Only a cast of ours and a permanent of ours that enters, named by at most one colour and one list of kinds; any other field of the subject, of the trigger or of the clause, and a second trigger in the text, leave it unread. */
-function headerPrinted(u: Unit, stored: readonly { verbs: readonly string[]; subject: SubjectFilter }[], text: string): boolean {
-  const t = u.trigger, event = t?.events[0], f = stored[0]?.subject;
-  if (t === undefined || f === undefined || t.events.length !== 1 || t.actor !== "you" || (event !== "cast" && event !== "enters") || Object.entries(t).some(([k, v]) => k !== "events" && k !== "actor" && v !== undefined)) return false;
-  if (stored.some((x) => Object.entries(x).some(([k, v]) => k !== "verbs" && k !== "subject" && v !== undefined) || x.verbs.join() !== event || JSON.stringify(x.subject) !== JSON.stringify(f))) return false;
-  const { control, token, other, colors, type: _t, allTypes: _a, subtype: _s, umbrella: _u, anyOf: _o, ...more } = f;
-  if (control !== "you" || token === true || (colors?.length ?? 0) > 1 || Object.values(more).some((v) => v !== undefined && v !== null)) return false;
-  const nouns = nounsOf(f);
-  if (nouns === undefined) return false;
-  const list = nouns.length < 3 ? nouns.join(" or ") : `${nouns.slice(0, -1).join(", ")}, or ${nouns[nouns.length - 1]!}`;
-  const said = [token === false ? "nontoken" : "", ...(colors ?? []).map((c) => COLOUR_WORD[c] ?? "?"), list, event === "cast" ? "spell" : "you control enters"].filter((w) => w !== "").join(" ").toLowerCase();
-  const low = text.toLowerCase(), head = (other === true ? ["another"] : ["a", "an"]).map((d) => `whenever ${event === "cast" ? "you cast " : ""}${d} ${said}, `).find((h) => low.startsWith(h));
-  return head !== undefined && !/\b(?:when|whenever|at the beginning)\b/.test(low.slice(head.length));
 }
 
 /** The land face a card is played as, when that is not its front (`countsAsLand`; CR 712.9); 0 is the front. */
@@ -114,15 +86,15 @@ export function trustedCard(dc: DeckCard): DeckCard {
   const face = faceInPlay(dc.card);
   // CEILING: refused, not run, as for an activation (`planOf`): the upkeep payment and the counters are not played, so the permanent would stay and trigger for ever. Measured 2026-12-24 at DERIVE 640: 5 cards of the corpus (Soultether Golem, Cold Snap, Mystic Remora, Tangle Wire, Dystopia); of them Mystic Remora is in the 277 decks, and it waits for opponents anyway.
   if (!(dc.card.keywords ?? []).some((k) => UPKEEP_KEYWORDS.has(k.toLowerCase()))) {
-    // The printed clauses are asked only of a card with an "if you do" or an unread header.
-    const texts = units.some((u) => u.read.unread.includes("link: if-did") || u.read.unread.includes("cond: trigger")) ? new Map(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").map((g) => [g.id, g.text] as const)) : undefined;
+    // The printed clauses are asked only of a card with an "if you do".
+    const texts = units.some((u) => u.read.unread.includes("link: if-did")) ? new Map(segment(dc.card.oracleText ?? "", [...(dc.card.keywords ?? [])], dc.card.typeLine ?? "").map((g) => [g.id, g.text] as const)) : undefined;
     let changed = false;
     const abilities = [...dc.tags!.abilities];
     const next = units.map((u): Unit => {
       if ((u.face ?? 0) !== face || u.kind !== "triggered") return u;
       const own = abilities.flatMap((a, i) => (a.clause === u.clause && a.kind === "triggered" && a.trigger !== undefined ? [i] : [])), text = texts?.get(u.clause) ?? "";
       const read = paidUnit(u, text) ?? u;
-      const trusted = read.read.unread.includes(HEADER_READ) || (read.read.unread.includes("cond: trigger") && headerPrinted(u, own.map((i) => abilities[i]!.trigger!), text));
+      const trusted = read.read.unread.includes(HEADER_READ);
       // A plain header ("whenever you cast a spell") asks for a rewritten subject too.
       if (!trusted && read === u && !u.read.complete) return u;
       if (trusted && own.some((i) => misjudged(u.trigger!.events, abilities[i]!.trigger!.subject))) return u;
@@ -130,7 +102,7 @@ export function trustedCard(dc: DeckCard): DeckCard {
       for (const i of own) { const a = abilities[i]!, subject = askable(u.trigger?.events ?? [], a.trigger!.subject); if (subject !== a.trigger!.subject) { abilities[i] = { ...a, trigger: { ...a.trigger!, subject } }; asks = true; } }
       if (!trusted && read === u && !asks) return u;
       changed = true;
-      const unread = read.read.unread.filter((r) => r !== HEADER_READ && !(trusted && r === "cond: trigger"));
+      const unread = read.read.unread.filter((r) => r !== HEADER_READ);
       return { ...read, read: { ...read.read, complete: unread.length === 0, unread } };
     });
     if (changed) out = { ...dc, tags: { ...dc.tags!, abilities, units: next } };

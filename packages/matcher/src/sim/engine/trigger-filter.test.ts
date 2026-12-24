@@ -2,6 +2,7 @@
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test, vi } from "vitest";
 import type { SubjectFilter } from "@edh-seer/tagger";
+import { HEADER_READ } from "@edh-seer/tagger/census-shared";
 import type { DeckCard } from "../../types.js";
 import { manaTags } from "../../mana-test-support.js";
 import { planCard } from "./clause-plan.js";
@@ -166,31 +167,10 @@ describe("a number", () => {
   });
 });
 
-describe("a header derive leaves unread, read by printing its subject", () => {
-  const unread = (dc: DeckCard, clause: number): readonly string[] => trustedCard(dc).tags!.units!.find((u) => u.clause === clause)!.read.unread;
-  test.each([["Canoptek Spyder", 2], ["Sire of the Storm", 2], ["Forsaken Monument", 3], ["Relic Amulet", 1]] as const)("%s#%i", (n, clause) => { expect(real(n).tags!.units!.find((u) => u.clause === clause)!.read.unread).toEqual(["cond: trigger"]); expect(unread(real(n), clause)).toEqual([]); });
-  const SPYDER = "Whenever another nontoken artifact creature or Vehicle you control enters, draw a card.";
-  test.each([
-    ["a word more", SPYDER.replace("Vehicle", "untapped Vehicle")], ["a word less", SPYDER.replace("nontoken ", "")], ["another's", SPYDER.replace("you control", "an opponent controls")], ["any, not another", SPYDER.replace("another", "a")],
-    ["one or more", SPYDER.replace("another nontoken", "one or more other nontoken")], ["from a zone", SPYDER.replace("enters,", "enters from exile,")], ["and, not or", SPYDER.replace(" or ", " and ")], ["another event", SPYDER.replace("enters,", "dies,")], ["a second trigger", SPYDER.replace("draw a card.", "draw a card, and whenever you do, sacrifice it.")],
-  ])("%s keeps it unread", (_why, text) => {
-    const d = real("Canoptek Spyder");
-    expect(d.card.oracleText).toContain(SPYDER);
-    d.card = { ...d.card, oracleText: d.card.oracleText!.replace(SPYDER, text) } as never;
-    expect(unread(d, 2)).toEqual(["cond: trigger"]);
-  });
-  test("a field the words do not say keeps it unread", () => {
-    for (const more of [{ keyword: ["haste"] }, { stats: [{ metric: "power", op: "gte", value: 3 }] }, { type: "creature" }, { legendary: true }, { control: "any" }, { other: undefined }]) {
-      const d = real("Canoptek Spyder");
-      for (const a of d.tags!.abilities) if (a.clause === 2 && a.trigger !== undefined) Object.assign(a.trigger.subject, more);
-      expect(unread(d, 2), JSON.stringify(more)).toEqual(["cond: trigger"]);
-    }
-    for (const field of [{ self: true }, { union: true }, { actor: "each-player" }]) {
-      const d = real("Canoptek Spyder");
-      Object.assign(d.tags!.units!.find((u) => u.clause === 2)!.trigger!, field);
-      expect(unread(d, 2), JSON.stringify(field)).toEqual(["cond: trigger"]);
-    }
-  });
+test.each([["Canoptek Spyder", 2], ["Sire of the Storm", 2], ["Forsaken Monument", 3], ["Relic Amulet", 1]] as const)("a header derive reads by printing its subject (`headerPrinted`, its own tests in `derive/trigger-form.test.ts`): %s#%i", (n, clause) => {
+  const unread = (dc: DeckCard): readonly string[] => dc.tags!.units!.find((u) => u.clause === clause)!.read.unread;
+  expect(unread(real(n))).toEqual([HEADER_READ]);
+  expect(unread(trustedCard(real(n)))).toEqual([]);
 });
 
 describe("what stays refused", () => {

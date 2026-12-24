@@ -1,6 +1,6 @@
 {
  "format": 1,
- "deriveVersion": 640,
+ "deriveVersion": 641,
  "corpus": {
   "all": {
    "cards": 33133,
@@ -1712,8 +1712,8 @@
    "cond: if": 5881,
    "cond: marker": 205,
    "cond: roll": 186,
-   "cond: trigger": 6303,
-   "cond: trigger (header read whole)": 1837,
+   "cond: trigger": 6212,
+   "cond: trigger (header read whole)": 1928,
    "cost: energy": 103,
    "cost: exert": 41,
    "cost: unsettled": 208,
@@ -1775,8 +1775,8 @@
    "cond: if": 3007,
    "cond: marker": 121,
    "cond: roll": 88,
-   "cond: trigger": 3952,
-   "cond: trigger (header read whole)": 1355,
+   "cond: trigger": 3902,
+   "cond: trigger (header read whole)": 1405,
    "cost: energy": 85,
    "cost: exert": 19,
    "cost: unsettled": 100,

@@ -2195,6 +2195,14 @@ export interface UnitRead {
   /** #1993: a put of the unit repeats the words of the search right before it where the text prints "them", and is read as the put of the cards found (Harrow, Skyshroud Claim). Written only where `filter: no object` would be a reason without that reading. */
   foundPut?: true;
 }
+/** The condition right after a trigger's event (CR 603.4: checked as the ability triggers and again as it resolves): `control`: we control `need` permanents of one of the kinds (`nouns`: card types and subtypes, lower case), each of power `minPower` or more; `commander`: we control a commander of ours; `cast`: we have cast `need` spells of the kind this turn. */
+export type HeaderIf =
+  | { kind: "control"; need: number; nouns: string[]; minPower?: number; text: string }
+  | { kind: "commander"; text: string }
+  | { kind: "cast"; need: number; subject: SubjectFilter; text: string };
+/** #1993: a trigger of ours read whole where `Unit.trigger` cannot hold it (`derive/trigger-form.ts`). `events` are trigger verbs, or a step of our turn that is no verb: `first-main`, `second-main` (both for "each of your main phases"), `draw-step`, `begin-combat`. `self`: the card's own event; else `subject`, absent when the event names no object.
+ *  `nth`: the Nth such spell or card of a turn. `batch`: "one or more", one trigger for what happens at the same time (CR 603.2c). `counter`: the kind of counter put on the card. The limits stay where they were (`trigger.oncePerTurn`, `trigger.firstEachTurn`, `limits.doOnce`). */
+export interface TriggerHeader { events: string[]; self?: true; subject?: SubjectFilter; nth?: number; batch?: true; counter?: string; if?: HeaderIf }
 /** ONE PRINTED RULES CLAUSE AS ONE RESOLUTION (spec 2.9): the segmenter's clause, its steps in record order. `CardTags.abilities` stay the edge records; this is the record the engine compiles from.
  *  CEILING: written so far: `clause`, `face`, `kind`, `steps` (op, may, fixed / X / opponents amounts, a stored unless-pays, `from` / `to` for a put from or into the hand), `cost`, `mana` (activated only: a triggered mana ability, CR 605.1b, is not marked), `modes`, `functionsIn` (stack only: a self-cast trigger and an own-cost modifier; other zones wait for CF3), `trigger`, `Step.object: "self"`, `read`; the residue check is the next CF1 task. */
 export interface Unit {
@@ -2223,13 +2231,15 @@ export interface Unit {
    *  (`you`, `each-opponent` for an opponent's event, `each-player` for anyone's). Written only on a triggered unit. CEILING: a unit whose abilities differ in subject, or whose record names no actor, writes no `self` / `actor`; a mixed-kind unit is read as its first ability's kind (`kindOf`). */
   trigger?: {
     events: string[]; self?: true; /** E5b-F7 T11 (CR 603.2): the trigger hears the card itself OR another object of the class its non-self ability names ("this creature or another enchantment you control"); `self` stays absent (not every ability watches the card). */ union?: true; actor?: Who;
-    /** CF3a: "This ability triggers only once each turn": the TRIGGER fires at most once a turn, whatever the number of events. Printed riders only. Not honoured by the engine (a unit carrying it is refused). */
+    /** CF3a: "This ability triggers only once each turn": the TRIGGER fires at most once a turn, whatever the number of events. Printed riders only. The simulator honours it only under `moreTriggers`; else a unit carrying it is refused. */
     oncePerTurn?: true;
-    /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. Not honoured by the engine (a unit carrying it is refused). */
+    /** CF3a: "... for the first time each turn": part of the trigger EVENT (the grammar's `TriggerReading.oncePerTurn`): only the first such event of the turn triggers it. Read off the printed header. The simulator honours it only under `moreTriggers`; else a unit carrying it is refused. */
     firstEachTurn?: true;
   };
   /** CF3a (CR 602.5, 606.3, 603.2h): when and how often the unit's ability may be used, read once from the printed restriction sentence. Absent = none printed. The engine honours an activation's sorcery and your-turn timing, a count a turn and a board-count condition, and refuses a unit carrying any other (matcher `activationReasons`, `limitReasons`). See `derive/limits.ts`. */
   limits?: UnitLimits;
+  /** #1993: the header read whole where `trigger` does not hold it. Written only when nothing else of the clause is unread; `read.unread` keeps the reasons it had, so a reader that does not ask for this refuses the unit. */
+  header?: TriggerHeader;
   steps: Step[];
   read: UnitRead;
 }

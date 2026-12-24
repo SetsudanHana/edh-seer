@@ -11,11 +11,12 @@ import type { Ability, Amount, FaceForm, Op, Payment, Step, SubjectFilter, Unit,
 import { OPS } from "../schema.js";
 import type { ClauseKind } from "../segment.js";
 import { EMIT_ACTION, NO_ACTION, VERB_ALIAS, settleCostStrict } from "./action-verbs.js";
-import { KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
+import { HEADER_READ, KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
-import { headerReadWhole } from "./trigger-header.js";
+import { triggerFormOf } from "./trigger-form.js";
+import { headerPrinted, headerReadWhole } from "./trigger-header.js";
 import { residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
 
 /** One clause record as `deriveAbilities` read it: its id and its actions AFTER the grammar's reading and every rewrite, in record order. */
@@ -719,6 +720,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     if (seg === "chapter" || seg === "granted" || seg === "level") kinds.push(`kind: ${seg}`);
     if (seg === "mode" && parent !== undefined) kinds.push(input.modalHeads?.has(parent) ? "kind: modal" : "kind: nonmodal-mode");
     if (!m && kidsOf.has(d.clause) && input.modalHeads?.has(d.clause)) kinds.push("kind: modal");
+    const storedTriggers = d.abilities.flatMap((a) => (a.kind === "triggered" && a.trigger ? [a.trigger] : []));
     const residue: ResidueFacts = {
       kinds, parts, steps: facts, abilities: d.abilities, fromGrammar: input.fromGrammar === true, flags: d.unread, limitReasons: lim.unread, firstEachTurn: firstEach,
       keywords: d.clause === 0 ? orphanKeywords : keywordsOf.get(d.clause) ?? [],
@@ -737,7 +739,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
       cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerUnion: trigger?.union === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
-      headerRead: d.clause !== 0 && input.triggerVerbOf !== undefined && headerReadWhole(clauseTexts?.[d.clause] ?? "", input.cardName ?? "", trigger, d.abilities.flatMap((a) => (a.kind === "triggered" && a.trigger ? [a.trigger] : [])), input.triggerVerbOf),
+      headerRead: d.clause !== 0 && input.triggerVerbOf !== undefined && (headerReadWhole(clauseTexts?.[d.clause] ?? "", input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) || headerPrinted(clauseTexts?.[d.clause] ?? "", trigger, storedTriggers)),
       afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && (/^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) || clauseKinds[Number(k)] === "level" || /^level\b/i.test(clauseMarkers?.[Number(k)] ?? "")) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     };
     const plain = residueOf(residue);
@@ -748,12 +750,16 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
     const readAs = additional === undefined ? unread : [];
     const costOf = additional === undefined ? d.costAbilities : [...new Set([...d.costAbilities, ...steps.flatMap((s) => s.abilities ?? [])])];
     if (readAs.length === 0) counts.readComplete++;
+    // THE HEADER READ WHOLE (`trigger-form.ts`): kept when the clause with a plain header in its place has no reason left.
+    const formed = unitKind === "triggered" && input.triggerVerbOf !== undefined && clauses.length === 1 && kinds.length === 0 && unread.some((r) => r === "cond: trigger" || r === "cond: if") ? triggerFormOf(parts[0]!.text, input.cardName ?? "", trigger, storedTriggers, input.triggerVerbOf) : undefined;
+    const ofSelf = formed?.form.self === true;
+    const header = formed !== undefined && residueOf({ ...residue, parts: [{ ...parts[0]!, text: formed.plain }], headerRead: true, triggerEvents: 1, selfTrigger: ofSelf, selfPlaced: residue.selfPlaced === true || ofSelf, foundPuts: foundPut }).every((r) => r === HEADER_READ) ? formed.form : undefined;
     units.push({
       clause: d.clause, ...(face ? { face } : {}), kind: unitKind, ...(stack ? { functionsIn: ["stack" as const] } : {}), ...(trigger ? { trigger } : {}), ...(cost ? { cost } : {}), ...(additional ? { additional } : {}),
       ...(costOf.length > 0 ? { costAbilities: [...costOf].sort((x, y) => x - y) } : {}),
       ...(headerAbilities.length > 0 ? { headerAbilities: [...new Set(headerAbilities)].sort((x, y) => x - y) } : {}),
       ...(mana ? { mana: true as const } : {}),
-      ...(limits ? { limits } : {}),
+      ...(limits ? { limits } : {}), ...(header ? { header } : {}),
       ...(modes ? { modes } : {}), steps: additional === undefined ? steps : [],
       read: { complete: readAs.length === 0, unread: readAs, ...(foundPut && additional === undefined ? { foundPut: true as const } : {}) },
     });
@@ -783,7 +789,7 @@ export function reindexUnits(units: readonly Unit[], before: readonly Ability[],
     return {
       clause: u.clause, ...(u.face ? { face: u.face } : {}), kind: u.kind, ...(u.functionsIn ? { functionsIn: u.functionsIn } : {}), ...(u.trigger ? { trigger: u.trigger } : {}), ...(u.cost ? { cost: u.cost } : {}), ...(u.additional ? { additional: u.additional } : {}),
       ...(cost.length > 0 ? { costAbilities: cost } : {}), ...(header.length > 0 ? { headerAbilities: header } : {}), ...(u.mana ? { mana: u.mana } : {}),
-      ...(u.limits ? { limits: u.limits } : {}),
+      ...(u.limits ? { limits: u.limits } : {}), ...(u.header ? { header: u.header } : {}),
       ...(u.modes ? { modes: { ...u.modes, modes: u.modes.modes.map((m) => m.map(step)) } } : {}), steps: u.steps.map(step), read: u.read,
     };
   });

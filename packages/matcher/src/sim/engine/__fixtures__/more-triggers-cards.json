@@ -113,7 +113,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "817e4d184545f7a2ae9c9d2b17cd17614219706e902dca372806296076d8df39",
    "clauseSource": "grammar"
@@ -237,7 +237,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 13,
    "segmentHash": "da98600fee6c2e65db51119665148a97396daf0de954491afd5ef600f2c648c2",
    "clauseSource": "grammar"
@@ -365,7 +365,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "74cf583a0e878d36f2f9a797d759f6cc064f9c39efa84bc03c7d7d93db39b000",
    "clauseSource": "grammar"
@@ -490,7 +490,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "7d6fd1463515f431ab2ed1dca7036eeb1e754647ccab41a4a511093235931909",
    "clauseSource": "grammar"
@@ -611,7 +611,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 13,
    "segmentHash": "51d18964337cb04b917eb273c11e987e4259b5c36f56003b6dadc2a61e448ffc",
    "clauseSource": "grammar"
@@ -728,7 +728,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 13,
    "segmentHash": "5ad6124fc31dd8b459350711a780c582d57848b9a74884d4977643644dac146f",
    "clauseSource": "grammar"
@@ -892,7 +892,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "05b00d479c1c0bb5297921ae75828fb0c9d52b4d82a244ceb67ca9b1f45e4c39",
    "clauseSource": "grammar"
@@ -1066,7 +1066,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "8f6b0e3b1b321ed9727aaa1cc91593b253c5d51b38ef313d3c5a569f26d6018b",
    "clauseSource": "grammar"
@@ -1251,7 +1251,7 @@
      "object": "choose a creature type"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "1b6d915a7a870f11704175fdac64fcd9cbef26846b1385099ab0c5fa72e60e42",
    "clauseSource": "grammar"
@@ -1427,7 +1427,7 @@
      "object": "choose a creature type"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "453f54ae228d0deda7c8661511365222d77f770dd7c58ef00e93dde9dc7ea8a3",
    "clauseSource": "grammar"
@@ -1558,7 +1558,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "80752766fa638f24d327148f96d3903ae891cec645edb53df8daa0c7a40d6a9b",
    "clauseSource": "grammar"
@@ -1673,6 +1673,25 @@
       "actor": "you",
       "oncePerTurn": true
      },
+     "header": {
+      "events": [
+       "enters"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "creature",
+       "other": true,
+       "stats": [
+        {
+         "metric": "power",
+         "op": "lte",
+         "value": 2
+        }
+       ]
+      },
+      "batch": true
+     },
      "steps": [
       {
        "op": "draw",
@@ -1693,7 +1712,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "c50d1acf82a01879c97e63d1045bb7ad93d54f864bf087cf10bdd75acb521b57",
    "clauseSource": "grammar"
@@ -1804,6 +1823,17 @@
     {
      "clause": 1,
      "kind": "triggered",
+     "header": {
+      "events": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "spell"
+      },
+      "nth": 2
+     },
      "steps": [
       {
        "op": "add-counter",
@@ -1847,7 +1877,7 @@
    "unknownTriggers": [
     "narrowing:cast"
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "edbb0bcceae2ee550471ecdc2fb426644f448ef175ff65976ee8b8f462e975b5",
    "clauseSource": "grammar"
@@ -2055,7 +2085,7 @@
    "unknownTriggers": [
     "narrowing:enters"
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "41a02303377d3f47c7d3a97ec8ac99f2aafe36dc35b6b5c54a29172316fdab89",
    "clauseSource": "grammar"
@@ -2405,7 +2435,7 @@
      "object": "Nezahal"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 18,
    "segmentHash": "c8b814d8bab44e7de9f7163159d1b215b8a9f7402006f44a91c743bdd14592cb",
    "clauseSource": "model"
@@ -2608,7 +2638,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 0,
    "segmentHash": "9deb69e46342e5fb3578f89345eea76cd47b8aa509239f64e550a17e39121743",
    "clauseSource": "grammar"
@@ -2740,7 +2770,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "7d1d056a68e4a71cf70276e7bb3e4ebd13d62750a7cdfb484b2eca6074004c50",
    "clauseSource": "grammar"
@@ -2906,7 +2936,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "ce6d70fa65c49d29e9b079e2016567c88bd6bb56a2aed04043e98d58a6ec485a",
    "clauseSource": "grammar"
@@ -3112,7 +3142,7 @@
      "object": "be a creature"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 13,
    "segmentHash": "fa34d1c400be3e1aefdeacd0cd01f5b63f9b44b082fe10bb5f8b8f54227b7774",
    "clauseSource": "grammar"
@@ -3366,7 +3396,7 @@
      "object": "This land"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "beb619d71f92e96da1bec0e7f4c1e5a188e97d58e524a67e1f35959cef4b3fb4",
    "clauseSource": "grammar"
@@ -3630,7 +3660,7 @@
      "object": "block this creature this turn"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "a11c40bece7c6ec6e6f7586818aef3ac1fbad9da8c2c7e29b02067aef0a990d0",
    "clauseSource": "grammar"
@@ -3733,7 +3763,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "16ec20440eb20107279417228dd5db246ec3b88c19f61ac4fec8878022f694b8",
    "clauseSource": "grammar"
@@ -4047,7 +4077,7 @@
      "object": "it"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "db701d11e9a0add5c41d589d347a9f4069b3b6e57aef19b15a7c275a005b1e68",
    "clauseSource": "grammar"
@@ -4440,6 +4470,17 @@
       "actor": "you",
       "oncePerTurn": true
      },
+     "header": {
+      "events": [
+       "cast"
+      ],
+      "subject": {
+       "control": "you",
+       "token": null,
+       "type": "spell",
+       "legendary": true
+      }
+     },
      "steps": [
       {
        "op": "draw",
@@ -4539,7 +4580,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "4db509580ab48b2cfb25c599a5519080e3f46c2e46582ccff116eacfcefcff58",
    "clauseSource": "grammar"
@@ -4704,7 +4745,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "c7721998f558f754163c88b9c7d01f60a33cc4f243c00edf1d9e5b9d2f1fb62c",
    "clauseSource": "grammar"
@@ -4997,7 +5038,7 @@
      "object": "this"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "bca84fefed340340114cc17d9f197301b9c594f92b5aeaf409c90ede3f2136a4",
    "clauseSource": "grammar"
@@ -5169,7 +5210,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 13,
    "segmentHash": "e19f36d6ffc75c2437c2facc41246da7f8f63a6dc41cc3034dc6f3243708ca9d",
    "clauseSource": "grammar"
@@ -5359,7 +5400,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "dccb97d72360ded5143f09a9ca0df09f0a73404a5cee764359bcb99c2b66f223",
    "clauseSource": "grammar"
@@ -5630,7 +5671,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "aca84b505096cb953322afc0f91f6aa211e16f466f2412d16b43683038b6677d",
    "clauseSource": "grammar"
@@ -5845,7 +5886,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "b777c2e00b9658c0d83fcf9ca3d9d16a1370617e0b8c18a675a2cd2ef5c6b24e",
    "clauseSource": "grammar"
@@ -6164,7 +6205,7 @@
      "object": "that card"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 12,
    "segmentHash": "98d9a7f4250f919c40f0240d94be391ffec1ae561811bfdd31474b5a34393202",
    "clauseSource": "grammar"
@@ -6506,7 +6547,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "ce2f85fb25bbe1171ede91072b1186a1ee77d9878d800a809b564c59a96346ca",
    "clauseSource": "grammar"
@@ -6597,7 +6638,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "ec328cde20ea3b64f40360eb8f3cd228cef431f2f3a41a924a8d3daed5915f62",
    "clauseSource": "grammar"
@@ -6834,7 +6875,7 @@
      "object": "this card"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "010777f69ea8c8c8ae1a40e4af6c37cca08cbae7aa31a5d189c9ffc778ffa29d",
    "clauseSource": "grammar"
@@ -6928,7 +6969,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "0acd526de49a7beaad679bb777bf94806d5102191962c79ffee30c60bc6703e4",
    "clauseSource": "grammar"
@@ -7048,7 +7089,7 @@
      "object": "choose an opponent"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "910777b9cfbf6450f92f72acfea21af67199b60c8f7243766962e748791e94db",
    "clauseSource": "model"
@@ -7150,7 +7191,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "eb690b6c2a4bb7e3bf2a7e7fbace997c808254a4994ead4bcc03d2985d55e60c",
    "clauseSource": "grammar"
@@ -7278,7 +7319,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "d98cd217acadc4a4da6ad289e4918eabe17a309c58e1b3b8a9ac53d47937a22c",
    "clauseSource": "grammar"
@@ -7384,7 +7425,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "36f16b9e1f86b41a53a523cf2b6ff77b202420bc5a8c9ada7e77c45a53081a87",
    "clauseSource": "grammar"
@@ -7513,7 +7554,7 @@
      "object": "this creature"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "bfd6938b6d593c2e5ef22cbff6428e74651bb3974e252bf37c4911116ed26a83",
    "clauseSource": "grammar"
@@ -7633,7 +7674,7 @@
      "object": "this creature"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "3d8e0717b5570450b80327597964c2b855e9970db44a86b26433af433736537a",
    "clauseSource": "grammar"
@@ -7918,7 +7959,7 @@
    "unknownTriggers": [
     "state"
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "52cf20ff3421140a72b0c583e6fd721e2b1642ae6423adef5d2a80b3721d5f6f",
    "clauseSource": "grammar"
@@ -8008,7 +8049,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "c0fa328de134bf7d3e50b73b5a54964d4fc968b54a33e064519d687c29997fc6",
    "clauseSource": "grammar"
@@ -8125,7 +8166,7 @@
      }
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 19,
    "segmentHash": "905065f987207715ae78cfc3f8d6fa3081a61584ad5f889203847ddcacfbcaa6",
    "clauseSource": "model"
@@ -8268,7 +8309,7 @@
      "object": "this"
     }
    ],
-   "deriveVersion": 640,
+   "deriveVersion": 641,
    "normalizeVersion": 14,
    "segmentHash": "7aa6a96ac368a7ad864d20ea388241c1ca292c81879c740845e089ca648be504",
    "clauseSource": "grammar"
