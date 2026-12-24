@@ -1,5 +1,5 @@
 /** The files a run writes (`sim-engine-move.ts --json, --md`): asked for before the games, and each written whatever becomes of the other. */
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, test } from "vitest";
@@ -10,10 +10,10 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 const at = (n: string): string => join(dir, n);
 
 describe("before the games", () => {
-  test("a file that is there keeps what it holds, and one that is not is not left behind", () => {
+  test("a file that is there keeps what it holds, and one that is not is made empty for the run to fill", () => {
     writeFileSync(at("old.json"), "the last run");
     expect(cannotWrite([at("old.json"), at("new.md"), undefined])).toEqual([]);
-    expect([readFileSync(at("old.json"), "utf8"), existsSync(at("new.md"))]).toEqual(["the last run", false]);
+    expect([readFileSync(at("old.json"), "utf8"), readFileSync(at("new.md"), "utf8")]).toEqual(["the last run", ""]);
   });
   test("a folder that is not there, a path that is a folder, and one file for both are each named", () => {
     expect(cannotWrite([at("none/a.json"), dir])).toEqual([expect.stringContaining(at("none/a.json")), expect.stringContaining(dir)]);
