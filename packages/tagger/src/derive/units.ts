@@ -15,6 +15,7 @@ import { KEYWORD_PARAM, VERB_WORD } from "./census-shared.js";
 import { mentionsSelf } from "./self-reference.js";
 import { additionalCostOf, unitCostOf } from "./payment.js";
 import { firstEachTurnOf, readLimits } from "./limits.js";
+import { headerReadWhole } from "./trigger-header.js";
 import { residueOf, type PartFacts, type ResidueFacts, type StepFact } from "./residue.js";
 
 /** One clause record as `deriveAbilities` read it: its id and its actions AFTER the grammar's reading and every rewrite, in record order. */
@@ -324,6 +325,8 @@ export interface UnitsInput {
   unknownTriggers?: readonly string[];
   /** `paymentOf` for an unless-pays cost ("{1}", "sacrifice a creature"); undefined when the words are not a cost it reads. */
   paymentOf?: (cost: string) => Payment | undefined;
+  /** A trigger grammar event as the engine's verb (`normalizeTriggerVerb`, derive.ts); absent = no qualified trigger header is read (`trigger-header.ts`). */
+  triggerVerbOf?: (event: string) => string | null;
   /** CR 605.1a for a unit's activated abilities: derive's own group test (`manaAbilityGroup`), so `stampManaRider` and `Unit.mana` cannot disagree. */
   isManaGroup?: (group: readonly Ability[], clause: number) => boolean;
 }
@@ -734,6 +737,7 @@ export function buildUnits(input: UnitsInput): { units: Unit[]; counts: UnitCoun
       },
       selfPlaced: trigger?.self === true || JSON.stringify(cost ?? {}).includes('"self":true'),
       cardNames, structured: m !== undefined || d.costAbilities.length > 0 || headerAbilities.length > 0, isCardLevel: d.clause === 0, unitCost: cost, selfTrigger: trigger?.self === true, triggerUnion: trigger?.union === true, triggerEvents: trigger?.events?.length ?? 0, actorUnmapped: d.clause !== 0 && trigger !== undefined && actorUnmapped(d),
+      headerRead: d.clause !== 0 && input.triggerVerbOf !== undefined && headerReadWhole(clauseTexts?.[d.clause] ?? "", input.cardName ?? "", trigger, d.abilities.flatMap((a) => (a.kind === "triggered" && a.trigger ? [a.trigger] : [])), input.triggerVerbOf),
       afterLevel: d.clause !== 0 && Object.keys(clauseTexts ?? {}).some((k) => Number(k) < d.clause && (/^level \d/i.test((clauseTexts?.[Number(k)] ?? "").trim()) || clauseKinds[Number(k)] === "level" || /^level\b/i.test(clauseMarkers?.[Number(k)] ?? "")) && (clauseFaces?.[Number(k)] ?? 0) === (clauseFaces?.[d.clause] ?? 0)),
     };
     const plain = residueOf(residue);

@@ -163,6 +163,8 @@ const TESTED: Record<string, string> = {
   "702.73a": "legality.test.ts — 702.73a: Kaheera accepts a changeling as every creature type",
   "712.8a": "legality.test.ts — 712.8a: Umori reads a double-faced card by its FRONT face",
   "702.145b": "reanimate-self-etb.test.ts — a DAYBOUND card enters transformed at night, so its back face is reachable from a graveyard return (Howlpack Piper)",
+  "202.3e": "sim/engine/more-triggers.test.ts — a spell's X counts in its mana value on the stack, so \"mana value 3 or less\" is not trusted of a cast by the printed number",
+  "712.9": "sim/engine/more-triggers.test.ts — a modal double-faced card played as a land has that face up, so no creature enters (Kazandu Mammoth // Kazandu Valley)",
   "603.2c": "edge-magnitude.test.ts — a batched ('one or more') consumer hears the whole batch once, so the magnitude caps at one; sim/engine/clause-union-trigger.test.ts — an ability triggers once each time its trigger event occurs: the card itself entering, an enchantment itself, fires the union trigger once, not once for the self part and once for the class part (Eidolon of Blossoms; E5b-F7)",
   "603.12": "reflexive-sacrifice.test.ts — a reflexive sacrifice trigger hears only its own card's sacrifice, never another card's outlet (#1565)",
   "202.3": "stats.test.ts — mana value is a whole number, so a mana-value parity test holds and 0 is even (#713)",

@@ -48,7 +48,9 @@ describe("E5c: unhandled and needsOpponents", () => {
     const u = plunderer.tags!.units!.find((x) => x.clause === 1)!;
     expect(u.read.complete).toBe(false);
     const r = simulateLegacy(deckWith(plunderer), { ...base, reportUnhandled: true });
-    expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: u.read.unread[0], class: "benefit" }]);
+    expect(r.unhandled).toEqual([{ card: "Pitiless Plunderer", clause: 1, sentence: expect.stringContaining("create a Treasure token"), sentenceCount: expect.any(Number), reason: "cond: trigger", class: "benefit" }]);
+    // Its header is read, but not trusted without `moreTriggers`: the report names it as it always did.
+    expect(u.read.unread[0]).toBe("cond: trigger (header read whole)");
   });
 
   test("the join: Sol Ring's add-mana clause is handled (no row); a read.complete mana clause no path runs is the plan's `mana: mana line`", () => {

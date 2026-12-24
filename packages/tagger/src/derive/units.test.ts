@@ -603,7 +603,7 @@ const READ: Record<string, ReadWant[]> = {
   "Evolving Wilds": [[1, true, []]],
   "Sol Ring": [[1, true, []]],
   // "a land you control enters": the land is a qualifier Unit.trigger does not hold
-  "Tireless Tracker": [[1, false, ["cond: trigger"]], [2, false, ["cond: trigger"]]],
+  "Tireless Tracker": [[1, false, ["cond: trigger (header read whole)"]], [2, false, ["cond: trigger (header read whole)"]]],
   // The additional cost is `Unit.additional` (#1993); "this spell" there names what the cost is paid for, not an effect on the card.
   "Big Score": [[1, true, []], [2, true, []]],
   "Rhystic Study": [[1, true, []]],
@@ -788,7 +788,7 @@ describe("precision fixes: an absent field is never read as its default", () => 
         ["Aerial Doombot", 2, ["later: timing-limit"]],
     ["Dissipation Field", 1, ["cond: trigger"]],
     ["Devoted Grafkeeper // Departed Soulkeeper", 2, ["cond: trigger"]],
-    ["Spark Elemental", 2, ["cond: trigger"]],
+    ["Spark Elemental", 2, ["cond: trigger (header read whole)"]],
     ["Aeon Chronicler", 3, ["cond: trigger"]],
     // the fourth sample (seed 619): the trigger header is now an ALLOW-list (a plain self event, "you cast a spell", "at the beginning of your upkeep"); anything else is unread
     ["Zndrsplt, Eye of Wisdom", 3, ["cond: trigger"]],

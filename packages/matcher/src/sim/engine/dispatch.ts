@@ -48,8 +48,8 @@ export function factsOfCard(dc: DeckCard): ObjectFacts {
 }
 
 export interface DispatchEnv<S> {
-  /** The facts of a card; the caller keeps one per slot and sets `isSelf`. */
-  facts(card: S, isSelf: boolean): ObjectFacts;
+  /** The facts of a card in an event of `kind`; the caller keeps them per slot and sets `isSelf`. */
+  facts(card: S, isSelf: boolean, kind: number): ObjectFacts;
   /** A subscription matched: queue its trigger. */
   fire(sub: Sub<S>, kind: number, card: S | null): void;
 }
@@ -73,10 +73,10 @@ export function createDispatcher<S>(env: DispatchEnv<S>): Dispatcher<S> {
         const d = sub.def;
         // Our events only (the seats do nothing yet): an actor other than us is refused at compile (`clauses.ts`).
         // A UNION (`self` and a filter: "this creature or another enchantment you control enters", CR 603.2) hears the card itself or another object that satisfies the filter; the subscription is ONE, so an event fires it once (CR 603.2c).
-        if (d.self) { if (card === null || (card !== sub.card && (d.filter === undefined || !objectSatisfies(d.filter, env.facts(card, false))))) continue; }
-        else if (d.filter !== undefined) { if (card === null || !objectSatisfies(d.filter, env.facts(card, card === sub.card))) continue; }
+        if (d.self) { if (card === null || (card !== sub.card && (d.filter === undefined || !objectSatisfies(d.filter, env.facts(card, false, kind))))) continue; }
+        else if (d.filter !== undefined) { if (card === null || !objectSatisfies(d.filter, env.facts(card, card === sub.card, kind))) continue; }
         // The implied class of `dies` (a creature) where the clause names no type of its own.
-        if (kind === EV_DIES && !(d.self && card === sub.card) && card !== null && !namesType(d.filter) && !env.facts(card, card === sub.card).types.includes("creature")) continue;
+        if (kind === EV_DIES && !(d.self && card === sub.card) && card !== null && !namesType(d.filter) && !env.facts(card, card === sub.card, kind).types.includes("creature")) continue;
         dispatchCounters.fired++;
         env.fire(sub, kind, card);
       }

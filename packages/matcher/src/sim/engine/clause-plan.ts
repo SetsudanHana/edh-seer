@@ -81,7 +81,7 @@ export interface ClausePlan {
 
 const CAST_COPY: ReadonlySet<string> = new Set(["storm", "conspire", "gravestorm"]);
 /** The keywords whose cost comes due at our own upkeep: cumulative upkeep (CR 702.24a), echo (CR 702.30a), fading (CR 702.32a), vanishing (CR 702.63a). */
-const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
+export const UPKEEP_KEYWORDS: ReadonlySet<string> = new Set(["cumulative upkeep", "echo", "fading", "vanishing"]);
 const RULES_SEGMENTS: ReadonlySet<string> = new Set(["ability", "mode", "modal", "chapter", "granted", "level"]);
 const NO_PLAN: ClausePlan = { run: [], ran: new Set(), reasons: new Map(), opponents: new Set(), refusal: undefined };
 

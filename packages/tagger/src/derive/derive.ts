@@ -828,7 +828,8 @@ import { castClassFromPrint, castIsOnlyACondition, castsYourOwnCard } from "./ca
 // 637: #1993 -- CF3a: activation limits (Unit.limits: timing, perTurn, loyalty, if), trigger limits (trigger.oncePerTurn, firstEachTurn; limits.doOnce) and printed Flash (CardTags.faces); narrower limits: reasons replace later: timing-limit; units and faces only
 // 638: #1993 -- card form reads a spell's additional cost exactly (Unit.additional), War Room's life by colours, and says cost: words left over
 // 639: #1993 -- a put that repeats the words of the search right before it is the put of the cards found (Harrow, Blighted Woodland, Skyshroud Claim); UnitRead.foundPut; units only
-export const DERIVE_VERSION = 639;
+// 640: #1993 -- a trigger header the unit holds whole says "cond: trigger (header read whole)" in the place of "cond: trigger" (Beast Whisperer, Elemental Bond, Soul of the Harvest); units only
+export const DERIVE_VERSION = 640;
 
 /** "a nonland card from target opponent's graveyard or hand" (#1592): the object of a stored hand-or-graveyard pick. */
 const GRAVEYARD_OR_HAND_PICK = /\bfrom (?:target opponent|target player|that player|that opponent|an opponent)'s (?:graveyard or hand|hand or graveyard)$/i;
@@ -6244,7 +6245,7 @@ export function deriveCardTags(input: DeriveInput, opts: { foldGrantTwins?: bool
   const built = input.clauseKinds
     ? buildUnits({ abilities: finalAbilities, slotOf: finalAbilities.map((a) => slotByAbility.get(a)), read: derived.read, clauseKinds: input.clauseKinds,
       ...(input.clauseFaces ? { clauseFaces: input.clauseFaces } : {}), ...(input.clauseParents ? { clauseParents: input.clauseParents } : {}), ...(input.clauseTwins ? { clauseTwins: input.clauseTwins } : {}), ...(input.clauseCostActions ? { clauseCostActions: input.clauseCostActions } : {}), ...(input.clauseMarkers ? { clauseMarkers: input.clauseMarkers } : {}), ...(input.clauseCosts ? { clauseCosts: input.clauseCosts } : {}), ...(input.modalHeads ? { modalHeads: input.modalHeads } : {}), fromGrammar: input.readings !== undefined, cardName: input.name, unclaimedAt, unknownTriggers, ...(input.clauseTexts ? { clauseTexts: input.clauseTexts } : {}),
-      paymentOf: (cost) => paymentOf(cost, input.name),
+      paymentOf: (cost) => paymentOf(cost, input.name), triggerVerbOf: normalizeTriggerVerb,
       // The same group `stampManaRider` forms: the unit's activated abilities that share the mana ability's cost.
       isManaGroup: (group, clause) => group.filter((g) => g.effect.kind === "mana-generation").some((m) => manaAbilityGroup(group.filter((o) => o.cost === m.cost), input.clauseTexts?.[clause] ?? "")) })
     : undefined;

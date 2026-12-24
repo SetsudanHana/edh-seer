@@ -3,7 +3,7 @@
  *
  *   1. `kind: chapter | granted | level | modal | nonmodal-mode | after-level | static-effect`   a unit kind nobody builds; a modal header whose choice is unread (its modes stay units, each says `kind: modal`); a mode clause under a header that chooses nothing (an ability word, Tiered, a chapter)
  *   2. `link: may | if-did | for-each | unless | otherwise | instead | or`   a printed lexicon token with no structure, COUNTED PER TOKEN (two "may"s and one optional step is unread; so is an optional step with no printed "may"). `then` is order only and never a reason. `or`: an unless-pays the record states and the words do not
- *   2b. `cond: if | trigger | roll | marker`   a printed "if" / "as long as" no step carries (the if-did lexicon's tokens are the links'); a trigger header whose subject says more than `Unit.trigger` holds
+ *   2b. `cond: if | trigger | roll | marker`   a printed "if" / "as long as" no step carries (the if-did lexicon's tokens are the links'); a trigger header whose subject says more than `Unit.trigger` holds. `cond: trigger (header read whole)` in the place of `cond: trigger` (#1993): every word of the header is in the unit's own trigger and the trigger grammar reads the same (`trigger-header.ts`); it is a reason still, until a reader asks for it
  *   3. `order: unverified`   a model-sourced unit of two or more steps whose stored action order the grammar's reading (or the printed words) does not confirm
  *   4. `op: <verb> | energy | note | open | remove-from-combat | set-life | pay | move-counter | mana-unread`   a step with no `Op` (the stored verb; a stored "other" is `op: other`)
  *   5. `unit: no clause record` / `unit: record has no printed clause` / `unit: twin record mapped by content` / `unit: no step` (a stepless unit that is not a bare keyword list), `bundle: unattributed ability` / `bundle: duplicate step`   the bundle half's own reasons
@@ -20,7 +20,7 @@
  *  12. `filter: <field> | shared-controller | target unread | no object | counter kind`   a subject qualifier outside the ObjectFilter list (spec 2.9)
  *
  *  Coverage reasons (`action:`, `unit:` of the engine, `trigger:`) are the ENGINE's, not derive's, and stay out of `read`.
- *  CEILING: `cond: trigger` is an allow-list of plain header shapes (anything else is unread), not a reading of the header; the other reasons are word tests (`if`, `during`, `until`, `at random`, ...), not parses; `zone` and `filter` are conservative, not exhaustive: `zone` reads only the zones of put / return / exile steps (draw, search, shuffle, mill, scry, counters, life and the like have theirs implied), and `filter` reads the
+ *  CEILING: a header is plain by an allow-list of shapes, not by a reading (one that is not is read whole by `trigger-header.ts`, or unread); the other reasons are word tests (`if`, `during`, `until`, `at random`, ...), not parses; `zone` and `filter` are conservative, not exhaustive: `zone` reads only the zones of put / return / exile steps (draw, search, shuffle, mill, scry, counters, life and the like have theirs implied), and `filter` reads the
  *  subject of the abilities a step made; an object the records state in free text and in no subject field is not seen. */
 import crKeywords from "./cr-keywords.json" with { type: "json" };
 import { mentionsSelf } from "./self-reference.js";
@@ -29,7 +29,7 @@ import type { Action } from "../canonicalize.js";
 import type { Ability, Step } from "../schema.js";
 import { withoutFirstEachTurn } from "./limits.js";
 import { costWordsLeftOver } from "./payment.js";
-import { COUNTED, DURATION, LINK_RES, laterNeedsOf, orderCheck, whoPerforms } from "./census-shared.js";
+import { COUNTED, DURATION, HEADER_READ, LINK_RES, laterNeedsOf, orderCheck, whoPerforms } from "./census-shared.js";
 
 // ---- the words the CARD FORM refuses on top of the census's tables (precision review of CF1, 2026-12-17). Units-side only: the census (`census-shared.ts`) keeps its own words, so E5c's snapshot does not move.
 /** A schema field whose ABSENCE has a meaning (no `who` is you, no `when` is unconditional, no `duration` is permanent) is carried or refused, never omitted. Players other than you performing a verb the census's WHO_RE does not list. */
@@ -232,6 +232,8 @@ export interface ResidueFacts {
   triggerUnion?: boolean;
   /** How many events the unit's trigger names (`Unit.trigger.events`); a triggered clause with none read nothing of its header. */
   triggerEvents?: number;
+  /** Every word of the qualified header is in the unit's own trigger and the grammar reads the same thing (`trigger-header.ts`). */
+  headerRead?: boolean;
   /** The trigger's control is a value `CONTROL_WHO` does not map (or two), so `Unit.trigger.actor` was dropped. */
   actorUnmapped?: boolean;
   /** A `level` segment of the same face comes before this clause: its level range is a gate the unit does not carry. */
@@ -297,7 +299,9 @@ export function residueOf(f: ResidueFacts): string[] {
   // 2b. a printed condition (after the links: "if you do" is the lexicon's), and a trigger header's qualifier
   if (condIf(text) || ESCAPES_WITH.test(text)) out.push("cond: if");
   if (f.parts.some((p) => ROLL_ROW.test(p.text.trim()))) out.push("cond: roll");
-  if (f.parts.some((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true, f.firstEachTurn === true)) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
+  const headers = f.parts.filter((p) => p.abilityType === "triggered" && triggerQualified(p.text, f.cardNames, f.triggerUnion === true, f.firstEachTurn === true));
+  if ((headers.length > 0 && !(f.headerRead === true && headers.length === 1 && headers[0] === f.parts[0])) || (f.kinds.length === 0 && !f.isCardLevel && f.parts.some((p) => p.abilityType === "triggered") && (f.triggerEvents ?? 1) === 0) || f.actorUnmapped === true) out.push("cond: trigger");
+  else if (headers.length > 0) out.push(HEADER_READ);
   // an ability word that is not known to be gate-free (Boast, Max speed, Visit, a flavour label) may hold a condition the text does not print
   if (f.kinds.length === 0 && f.parts.some((p) => p.marker !== undefined && p.marker !== "" && !/^choose\b/i.test(p.marker) && !markerIsFree(p.marker))) out.push("cond: marker");
 

@@ -108,9 +108,12 @@ export function priority(s: Stack, h: StackHooks): void {
   if ((s.pendN | s.sbaDirty) !== 0) runPriority(s, h);
 }
 
+/** The most triggers one priority resolves: more is a trigger that causes itself, and it throws (as `legacy.ts` ACT_BOUND does for activations), never a silent cut. The widest priority of the 277 decks is far below it. */
+export const TRIGGER_BOUND = 1000;
 /** CR 117.5: the state-based actions as a single event, repeated until none is performed; then the triggers go on the stack; then the top resolves and the player gets priority again. Objects below the one the caller has on the stack (a spell with its cast triggers above it) are left alone. */
 function runPriority(s: Stack, h: StackHooks): void {
   const floor = s.depth;
+  let resolved = 0;
   for (;;) {
     while (s.sbaDirty !== 0) {
       const bits = s.sbaDirty;
@@ -129,6 +132,7 @@ function runPriority(s: Stack, h: StackHooks): void {
     const fx = s.fx[d]!;
     const src = s.src[d];
     s.depth = d;
+    if (++resolved > TRIGGER_BOUND) throw new Error(`stack: more than ${TRIGGER_BOUND} triggers resolved in one priority`);
     if (s.sink !== null) s.sink(EV_RESOLVE, OBJ_TRIGGER, fx, src);
     h.trigger(fx, src);
   }
