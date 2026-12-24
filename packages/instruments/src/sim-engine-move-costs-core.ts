@@ -111,7 +111,8 @@ export const CAUSES = ["a rock cracked", "a nonbasic land given up", "another mu
 export type Cause = (typeof CAUSES)[number];
 /** THE TUTOR CASE. A tutor picks among the cards of its pool that can be used, so a card of the LIBRARY that waits, or that is marked otherwise, moves the pick, or how many numbers the pick draws from the policy's stream and with it a later choice, before any touched card is seen. R2 as it is written does not name it, so such a game fails R2 under its own label.
  *  The owner's ruling is this one line: true takes the TUTOR games as explained. */
-export const TUTOR_EXPLAINED: boolean = false;
+// Ruled yes by the owner 2026-12-24, before the run (amendment 1 to the pre-registration).
+export const TUTOR_EXPLAINED: boolean = true;
 /** What stands at the first difference of a game no rule explains: a help to whoever reads it. TUTOR is proven game by game (`isTutor`); the others excuse nothing. */
 export const NOTES = ["TUTOR", "a search found another card, and it is not the tutor case", "a search was made before it, and it is not the tutor case", "no search before it"] as const;
 export type Note = (typeof NOTES)[number];
