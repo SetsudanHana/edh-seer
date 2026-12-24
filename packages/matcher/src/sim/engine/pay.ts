@@ -142,7 +142,7 @@ function rec(k: number): boolean {
  *  SPEED (#1993): the sorted pips and their unions are a function of the cost alone, and a cost is one array for a run (a card's, a reserve's), asked many thousands of times: they are kept per array (`pipsMemo`), and the search only reads them.
  *  The memo is by IDENTITY, so it rests on a cost array never being written to after it is first asked; `pipsCheck` (on under `memoCheck`) makes them again on every hit and throws on a difference. */
 function setPips(pips: readonly PayPip[]): void { const e = readPips(pips); gPips = e.g; gUnions = e.u; gNeeds = e.need; }
-interface ReadPips { /** The pips, narrowest first, generic last. */ g: number[]; /** The unions of their colour sets. */ u: number[]; /** Per union, the coloured pips inside it. */ need: number[] }
+interface ReadPips { /** The pips, narrowest first, generic last. */ g: number[]; /** The unions of their colour sets. */ u: number[]; /** Per union, the coloured pips inside it. */ need: number[]; /** This cost and another as one (`bothOf`). */ both?: Map<readonly PayPip[], readonly PayPip[]> }
 function readPips(pips: readonly PayPip[]): ReadPips {
   const e = pipsMemo.get(pips);
   if (e !== undefined && !pipsCheck.on) return e;
@@ -235,33 +235,38 @@ let ON = new Uint8Array(64);
 
 /** What `board` makes, tapped whole, into `out`: one entry a source. */
 function readSupply(board: readonly PaySource[], out: BoardSupply): BoardSupply {
-  let units = 0, n = 0, bonus = false;
+  let units = 0, n = 0, bonus = false, ones = true;
   const cols = out.cols, cnts = out.cnts;
   for (let s = 0; s < board.length; s++) {
     const src = board[s]!, u = unitsMax(src);
     units += u;
+    if (u > 1) ones = false;
     let colours = src.colors;
-    if (src.bonus !== undefined) { bonus = true; for (const b of src.bonus) colours |= b.colors; }
+    if (src.bonus !== undefined) { bonus = true; ones = false; for (const b of src.bonus) colours |= b.colors; }
     cols[n] = colours; cnts[n] = u; n++;
   }
-  out.units = units; out.bonus = bonus; out.n = n;
+  out.units = units; out.bonus = bonus; out.ones = ones; out.n = n;
   return out;
 }
 /** The same for a board that is kept, sources of the same colours as one entry. */
 function makeSupply(board: readonly PaySource[]): BoardSupply {
   const all = readSupply(board, SUPPLY), cols: number[] = [], cnts: number[] = [];
   for (let i = 0; i < all.n; i++) { const at = cols.indexOf(all.cols[i]!); if (at < 0) { cols.push(all.cols[i]!); cnts.push(all.cnts[i]!); } else cnts[at]! += all.cnts[i]!; }
-  return { units: all.units, bonus: all.bonus, n: cols.length, cols, cnts };
+  return { units: all.units, bonus: all.bonus, ones: all.ones, n: cols.length, cols, cnts };
 }
 // Scratch for a board nobody keeps (one thread, no re-entry: it is read before the next one is made).
-const SUPPLY: BoardSupply = { units: 0, bonus: false, n: 0, cols: [], cnts: [] };
+const SUPPLY: BoardSupply = { units: 0, bonus: false, ones: true, n: 0, cols: [], cnts: [] };
+const supplyOf = (board: readonly PaySource[]): BoardSupply => keptSupply(board, makeSupply) ?? readSupply(board, SUPPLY);
 
 /** Can the sources of `board` (all untapped), tapped now, plus `pool` (one colour set per unit) pay `pips`?
  *  SPEED (#1993): the two counts of `coverable` are asked of what the board makes, which is read once of a registered board (`stableBoard`) however many costs are asked of it; only a board with a tap bonus that passes them is searched. */
 export function canPayNow(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[] = NO_POOL): boolean {
   const n = pips.length;
   if (n === 0) return true;
-  const have = keptSupply(board, makeSupply) ?? readSupply(board, SUPPLY);
+  return pays(pips, board, pool, supplyOf(board));
+}
+function pays(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], have: BoardSupply): boolean {
+  const n = pips.length;
   if (have.units + pool.length < n) return false;
   const e = readPips(pips), u = e.u;
   // Only generic pips: every unit pays one, so the first count is the answer.
@@ -282,6 +287,22 @@ export function canPayNow(pips: readonly PayPip[], board: readonly PaySource[], 
   const ok = search(board, on, pool);
   release();
   return ok;
+}
+/** CAN `pips` BE PAID AND ONE OF `costs` KEPT, the sources kept being whole ones of the same `board` that the payment leaves (`reserveSearch`'s question, `commit.ts`), as far as one count of both together says (SPEED, #1993)?
+ *  False: not both, for no cost: the board and the pool cannot pay the two as one cost, which gives up the rule that a source is wholly the payment's or wholly the reserve's (and lets the pool pay the reserve). True: both, when that rule gives up nothing: every source makes one unit at most, so the units that pay the reserve are whole sources, and the pool is empty. Undefined: this does not say. A cost with an `also` is two costs over one set of sources, which is not asked here. */
+export function paysAndKeeps(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], costs: readonly (readonly PayPip[] & { also?: readonly PayPip[] })[]): boolean | undefined {
+  for (const r of costs) if (r.also !== undefined) return undefined;
+  const have = supplyOf(board);
+  for (const r of costs) if (have.units + pool.length >= pips.length + r.length && pays(bothOf(pips, r), board, pool, have)) return have.ones && pool.length === 0 ? true : undefined;
+  return false;
+}
+/** The two costs as one, made once for the pair of arrays (kept beside what is read of the first, on the rule `readPips` rests on). */
+function bothOf(a: readonly PayPip[], b: readonly PayPip[]): readonly PayPip[] {
+  if (pipsCheck.on) return [...a, ...b];
+  const e = readPips(a);
+  let v = (e.both ??= new Map<readonly PayPip[], readonly PayPip[]>()).get(b);
+  if (v === undefined) { v = [...a, ...b]; e.both.set(b, v); }
+  return v;
 }
 const NO_POOL: readonly number[] = [];
 

@@ -50,8 +50,8 @@ const keyIds = new Map<string, number>();
 const MAX_KEYS = 1 << 18;
 /** What is kept of a registered board: its compiled form, made when it is first asked for (many boards never reach the pool's check), and what its sources make (`BoardSupply`, `engine/pay.ts`). */
 interface Kept { compiled: Compiled | undefined; supply: BoardSupply | undefined }
-/** What a board makes, tapped whole: `units` the largest outputs added up; per source its colours and its largest output (`cols[i]`, `cnts[i]`, `n` of them; sources of the same colours may be one entry); `bonus`: a source has a tap bonus. */
-export interface BoardSupply { units: number; bonus: boolean; n: number; cols: number[]; cnts: number[] }
+/** What a board makes, tapped whole: `units` the largest outputs added up; per source its colours and its largest output (`cols[i]`, `cnts[i]`, `n` of them; sources of the same colours may be one entry); `bonus`: a source has a tap bonus; `ones`: none has, and none makes more than one unit. */
+export interface BoardSupply { units: number; bonus: boolean; ones: boolean; n: number; cols: number[]; cnts: number[] }
 /** Where a registered board carries what is kept of it: on the array itself (a symbol, so no listing, copy or JSON of the board shows it). A WeakMap did the same at several times the cost per check. */
 const KEPT = Symbol("pool.kept");
 type Registered = readonly PaySource[] & { [KEPT]?: Kept };

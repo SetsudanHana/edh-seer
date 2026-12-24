@@ -4,7 +4,7 @@ import type { PaySource } from "../pay-ledger.js";
 import type { PoolStep } from "../pay-pool.js";
 import { commitStep, committedPayable, committedPayableCounted, committedProbe, lastStepAfter, lastStepPayable, releaseCommitted, replayStamped, stampStep, type HeldStep, type HoldSpec } from "./commit.js";
 import { refCommitStepCosts, refCommittedPayableCosts, refHoldAllows } from "./commit-hold-reference.js";
-import type { PayPip } from "./pay.js";
+import { paysAndKeeps, pipsCheck, type PayPip } from "./pay.js";
 
 /** H1 task 1: the cost-set hold-up is EXACT. `commitStep`, `lastStepPayable` and `committedPayable` with `costs` are held to a brute-force reference that tries every subset of the hold sources (`commit-hold-reference.ts`), on random small boards, pools, payments and one to three costs, with colour-bound pips ({U}{U}), hybrid pips, {C} and generic. */
 const COLOURS = [BIT.W, BIT.U, BIT.B, BIT.R, BIT.G] as const;
@@ -401,4 +401,27 @@ describe("#2027: the last step asked apart, and the pre-check asked only where i
     expect(yes).toBeGreaterThan(800);
     expect(no).toBeGreaterThan(800);
   }, 180_000);
+});
+
+/** SPEED (#1993): a payment and its reserve counted as one cost (`paysAndKeeps`, pay.ts) before any set is searched: `pipsCheck` asks the search too and throws where the two differ. */
+describe("#1993: a payment and its reserve, counted together", () => {
+  test("the count's yes and no are the search's, 20000 boards of one-unit and of many-unit sources, with and without a pool and an `also`", () => {
+    const r = rng(0x1993), pick = (n: number): number => Math.floor(r() * n);
+    const cost = (m: number): PayPip[] => Array.from({ length: 1 + pick(m) }, () => (pick(2) ? "any" : 1 << pick(6)));
+    const said = { yes: 0, no: 0, open: 0 };
+    const was = pipsCheck.on;
+    pipsCheck.on = true;
+    try {
+      for (let t = 0; t < 20_000; t++) {
+        const ones = pick(2) === 0;
+        const board: PaySource[] = Array.from({ length: 1 + pick(8) }, (_, i) => ({ key: `s${i}`, mana: ones ? 1 : 1 + pick(3), colors: pick(2) ? 1 << pick(6) : pick(64), ...(!ones && pick(10) === 0 ? { bonus: [{ colors: 1 + pick(63), ifColourless: pick(2) === 0 }] } : {}) }) as PaySource);
+        const pool = pick(3) ? [] : [pick(64)], pips = cost(4);
+        const costs = Array.from({ length: 1 + pick(2) }, () => (pick(8) ? cost(3) : Object.assign(cost(2), { also: cost(2) })));
+        const both = paysAndKeeps(pips, board, pool, costs);
+        lastStepPayable(pips, board, pool, board, costs); // throws where the count and the search differ
+        if (both === undefined) said.open++; else if (both) said.yes++; else said.no++;
+      }
+    } finally { pipsCheck.on = was; }
+    for (const n of Object.values(said)) expect(n).toBeGreaterThan(1000);
+  });
 });

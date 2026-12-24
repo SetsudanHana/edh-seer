@@ -5,7 +5,7 @@
 import type { PaySource } from "../pay-ledger.js";
 import { poolPayable, type PoolStep } from "../pay-pool.js";
 import { hallCheck, poolCounted, stableCheck } from "../pay-pool-fast.js";
-import { canPayNow, commitTaps, pipsCheck, unitsMax, type PayPip } from "./pay.js";
+import { canPayNow, commitTaps, paysAndKeeps, pipsCheck, unitsMax, type PayPip } from "./pay.js";
 
 const bits = (m: number): number => { let n = 0; for (; m !== 0; m &= m - 1) n++; return n; };
 /** The most units one tap of `x` can make (cached per source object, `pay.ts`). */
@@ -181,12 +181,18 @@ const sparePips = (board: readonly PaySource[], pool: readonly number[], pips: r
 function commitStepCosts(plain: CommitResult, take: (b: readonly PaySource[]) => CommitResult | null, costs: HoldCosts, pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], hold: readonly PaySource[]): CommitResult | null {
   const left = hold.filter((x) => !plain.tapped.includes(x.key));
   for (const r of costs) if (canPayNow(r, left) && (r.also === undefined || canPayNow(r.also, left))) return plain;
+  if (hold === board && !pipsCheck.on && paysAndKeeps(pips, board, pool, costs) === false) return null;
   return reserveSearch(costs, board, hold, sparePips(board, pool, pips), (ids) => take(board.filter((x) => !ids.has(x.key))));
 }
 
 /** THE LAST STEP OF A CHECK, only its verdict (nothing reads the taps after it): is there a set of whole untapped sources, `reserve`, with units (and the off-board ones) enough for the hold-up, such that the payment still pays from the rest and the pool? That is exactly when `commitStep` returns a result: its plain choice, when it leaves the hold-up, is one such set (the sources it leaves untapped), and every other result it returns is one by construction; and when none exists it returns null. So the same sets are tried (the two fixed orders, then every inclusion-minimal set) with `canPayNow` (one search each) in place of `commitTaps` (one search per source of the board). With a cost-set hold the same holds: `commitStep` returns non-null exactly when a T exists for which the payment pays (`reserveSearch`), and so does this. `commit-fuzz.test.ts` holds it equal to `commitStep`. */
 export function lastStepPayable(pips: readonly PayPip[], board: readonly PaySource[], pool: readonly number[], hold: readonly PaySource[], holdMana: number | HoldCosts): boolean {
   if (!canPayNow(pips, board, pool)) return false;
+  if (typeof holdMana !== "number" && holdMana.length > 0 && hold === board) {
+    const both = paysAndKeeps(pips, board, pool, holdMana);
+    if (both !== undefined && !pipsCheck.on) return both;
+    if (both !== undefined) { const is = reserveSearch(holdMana, board, hold, sparePips(board, pool, pips), (ids) => canPayNow(pips, board.filter((x) => !ids.has(x.key)), pool) ? true : null) === true; if (is !== both) throw new Error(`commit: one count of a payment and its reserve says ${both} and the search ${is}`); return is; }
+  }
   if (typeof holdMana !== "number") return holdMana.length === 0 || reserveSearch(holdMana, board, hold, sparePips(board, pool, pips), (ids) => canPayNow(pips, board.filter((x) => !ids.has(x.key)), pool) ? true : null) === true;
   if (holdMana <= 0) return true;
   const keep = hold.filter((x) => board.some((y) => y.key === x.key));
