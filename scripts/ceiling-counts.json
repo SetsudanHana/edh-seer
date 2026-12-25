@@ -7,6 +7,8 @@
   "packages/instruments/src/derive-impact.ts": 2,
   "packages/instruments/src/dropped-clauses-core.ts": 3,
   "packages/instruments/src/sim-cards-available-core.ts": 1,
+  "packages/instruments/src/sim-engine-move-amounts-core.ts": 1,
+  "packages/instruments/src/sim-engine-move-amounts-run.ts": 1,
   "packages/instruments/src/working-cards-core.ts": 1,
   "packages/matcher/src/analyze.ts": 5,
   "packages/matcher/src/answer-coverage.ts": 1,
